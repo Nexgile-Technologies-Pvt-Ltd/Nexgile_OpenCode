@@ -197,7 +197,7 @@ export function Several({ part, groups, filter, choices, onFilter, onBack }: For
         {fits.length === 0 && <p className="text-secondary">{t(all.length + unknown.length === 0 ? 'runs.find.several.nothing' : 'runs.find.several.none')}</p>}
         {fits.map(({ name, options }, at) => (
           <fieldset key={name ?? `all ${at}`} className="min-w-0">
-            <legend className={name === null ? 'sr-only' : 'mb-1 font-medium break-words text-secondary'}>{name ?? partName(texts, part)}</legend>
+            <legend className={name === null ? 'sr-only' : 'mb-1 font-medium wrap-anywhere text-secondary'}>{name ?? partName(texts, part)}</legend>
             <div className="grid gap-x-4 sm:grid-cols-2">
               {options.map(({ value, words }) => (
                 <Ticked key={value} isTicked={chosen.includes(value)} onTick={(isTicked) => {

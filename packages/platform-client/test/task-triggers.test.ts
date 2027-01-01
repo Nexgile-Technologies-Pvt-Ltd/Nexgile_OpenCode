@@ -116,7 +116,7 @@ describe('a trigger of a task', () => {
 
 test('the guide has every trigger of a task in its table, with what a run gets of it', async () => {
   const guide = await Bun.file(new URL('../../../docs/cloud/start-a-task.md', import.meta.url)).text()
-  const rows = guide.slice(guide.indexOf('## Triggers\n'), guide.indexOf('## What came in\n')).split('\n').filter((line) => line.startsWith('| **'))
+  const rows = guide.slice(guide.indexOf('## Triggers\n'), guide.indexOf('## Only when\n')).split('\n').filter((line) => line.startsWith('| **'))
   const fields = rows.map((row) => [...row.split('|')[4]!.matchAll(/`(\w+)`/g)].map((found) => found[1]!))
   // in the order of the catalogue
   expect(fields).toEqual(triggersOf('cowork').filter((type) => (TASK_TRIGGER_TYPES as string[]).includes(type)).map(triggerFields))

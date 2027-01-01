@@ -73,6 +73,12 @@ describe('Git accounts', () => {
     expect([at('person', null, false, false), at('person', 'valid', true, false)]).toEqual(['closed', 'works'])
   })
 
+  test('to ask what a person may read, a name beside our bot is not enough (CTL-5)', () => {
+    const at = (identity: 'bot' | 'bot_with_person', state: null | 'identity' | 'valid' | 'ended', linked = true) =>
+      placeStateOf({ identity, repositoriesByPerson: true }, { state, person: linked ? { login: 'mia', name: 'Mia', email: 'mia@acme.test' } : null, canSignIn: true })
+    expect([at('bot_with_person', 'identity'), at('bot', null), at('bot', null, false), at('bot', 'ended'), at('bot', 'valid'), at('bot_with_person', 'valid')]).toEqual(['link', 'link', 'link', 'again', 'works', 'works'])
+  })
+
   test('the return is taken out of the address (other parameters and the hash stay); nothing to take out is null', () => {
     expect(withoutLinkReturn('http://localhost:5180/account/git-accounts?linked=github')).toBe('/account/git-accounts')
     expect(withoutLinkReturn('http://localhost:5180/account/git-accounts?error=cancelled&tab=1#top')).toBe('/account/git-accounts?tab=1#top')

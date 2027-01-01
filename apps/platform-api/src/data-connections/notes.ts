@@ -2,8 +2,9 @@
  * WIS-5 (#2367): the notes on the tables and the words of a database, in the database of the platform (migration 0728_data_notes.sql says what the rows mean), and
  * which of them fit a question. A note is what somebody of the organisation says that a table or a word means. It never changes what may be asked.
  */
+import { isSameWord, wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { DataNoteAbout, DataNoteState, DataTableName } from '@nexgile/platform-client'
+import type { DataNoteAbout, DataNoteState, DataTableName, OnCompanyMap } from '@nexgile/platform-client'
 import { textArray } from '../modules/directory/store.ts'
 
 export interface NoteRow {
@@ -22,6 +23,8 @@ export interface NoteRow {
   version: number
   createdAt: Date
   updatedAt: Date
+  /** CMP-6: what became of it in the company map, for whoever asks. */
+  map?: OnCompanyMap | undefined
 }
 
 export const aboutOf = ({ schema, table, term }: Pick<NoteRow, 'schema' | 'table' | 'term'>): DataNoteAbout => (term === null ? { schema: schema!, table: table! } : { term })
@@ -29,7 +32,7 @@ const partsOf = (about: DataNoteAbout) => ('term' in about ? { schema: null, tab
 
 /** Its table is among those that a chat may ask. */
 const isThere = (tx: OrgTx): SqlFragment => tx.fragment`
-  (n.term is not null or exists (select 1 from data_tables t where t.org_id = n.org_id and t.connection_id = n.connection_id and t.schema_name = n.schema_name and t.name = n.table_name and t.state = 'seen'))`
+  (n.term is not null or exists (select 1 from data_tables t where t.org_id = n.org_id and t.connection_id = n.connection_id and t.schema_name = n.schema_name and t.name = n.table_name and t.state in ('seen', 'own_rows')))`
 const subject = (tx: OrgTx): SqlFragment => tx.fragment`lower(coalesce(n.term, n.schema_name || '.' || n.table_name))`
 const COLUMNS = (tx: OrgTx): SqlFragment => tx.fragment`
   n.id, n.connection_id as "connectionId", n.schema_name as schema, n.table_name as "table", n.term, n.note, n.state,
@@ -119,11 +122,19 @@ export interface KeptNote extends DataNoteParts {
   note: string
   person: string | null
   at: Date
+  /** CMP-6: it stands in the company map, as this entry (`word/active-customer`), for which `person` is responsible. */
+  entry?: string
+  /** The notes that it is given for, by their ids. */
+  of?: string[]
 }
 interface DataNoteParts {
   schema: string | null
   table: string | null
   term: string | null
+  /** Other words for the same. */
+  also?: readonly string[]
+  /** It is not about this database: about the whole company, or about another source that the person may ask. */
+  scope?: 'company' | 'elsewhere' | undefined
 }
 /** What people have kept about the tables that may be asked and about words. A proposed note is given to nobody's agent. */
 export async function keptNotes(tx: OrgTx, connectionId: string): Promise<KeptNote[]> {
@@ -135,42 +146,30 @@ export async function keptNotes(tx: OrgTx, connectionId: string): Promise<KeptNo
 
 // ── which notes fit ─────────────────────────────────────────────────────────
 
-const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
-const PLAIN = /\p{M}+/gu
-/** The words of a text, small and without accents, `ordersOld` and `orders_old` as two. */
-export function wordsOf(text: string): string[] {
-  const apart = text.slice(0, 4_000).replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2').replaceAll('_', ' ')
-  return [...segmenter.segment(apart)].filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment.normalize('NFKD').replace(PLAIN, '').toLowerCase()).filter(Boolean)
-}
-const ENDINGS = ['s', 'n', 'r', 'e', 'es', 'en', 'er', 'em'] as const
-/** A word as it stands, and without what a plural or a case adds: "customers" is "customer", "aktiver" is "aktive", "countries" is "country". */
-const formsOf = (word: string): string[] => [
-  word, ...(word.length > 4 && word.endsWith('ies') ? [`${word.slice(0, -3)}y`] : []), ...ENDINGS.filter((end) => word.endsWith(end) && word.length - end.length >= (end === 's' ? 3 : 4)).map((end) => word.slice(0, -end.length)),
-]
-function isSameWord(one: string, other: string): boolean {
-  if (one === other) return true
-  const forms = formsOf(other)
-  return formsOf(one).some((form) => forms.includes(form))
-}
 const holds = (words: readonly string[], word: string): boolean => words.some((one) => isSameWord(one, word))
 
 /**
  * Whether a note belongs to a question. A word does when all of its parts are in the question, in any order: "how many customers are active" is about "active
  * customer". A table does when the question is asked of it, or when a word of its name is in the question, so "never use orders_old" comes to a question about orders.
  */
-export function fits({ schema, table, term }: DataNoteParts, { words, tables }: { words: readonly string[]; tables: readonly DataTableName[] }): boolean {
+export function fits({ schema, table, term, also = [] }: DataNoteParts, { words, tables }: { words: readonly string[]; tables: readonly DataTableName[] }): boolean {
   if (term !== null) {
-    const parts = wordsOf(term)
-    return parts.length > 0 && parts.every((part) => holds(words, part))
+    return [term, ...also].some((one) => { const parts = wordsOf(one); return parts.length > 0 && parts.every((part) => holds(words, part)) })
   }
   if (tables.some((one) => one.schema === schema && one.name === table)) return true
   const parts = wordsOf(table!)
   return parts.some((part) => (part.length >= 4 || parts.length === 1) && holds(words, part))
 }
 
-/** The notes for a question, those that fit first. The others follow as long as there is room: a question may name the same thing with another word, or in another language. */
-export function notesFor<T extends DataNoteParts>(notes: readonly T[], { question = '', tables = [], most }: { question?: string; tables?: readonly DataTableName[]; most: number }): Array<T & { fits: boolean }> {
-  const words = wordsOf(question)
+/** More words of the whole company than these are given only to a question that has them. */
+const FEW = 20
+/**
+ * The notes for a question, those that fit first. The others follow as long as there is room: a question may name the same thing with another word, or in another language. What the company map
+ * says about the whole company comes last of these, and only when it is little; what it says about another source comes only when it fits.
+ */
+export function notesFor<T extends DataNoteParts>(notes: readonly T[], { question = '', tables = [], words = wordsOf(question), most = Number.POSITIVE_INFINITY }: { question?: string; words?: readonly string[]; tables?: readonly DataTableName[]; most?: number }): Array<T & { fits: boolean }> {
   const marked = notes.map((note) => ({ ...note, fits: fits(note, { words, tables }) }))
-  return [...marked.filter((note) => note.fits), ...marked.filter((note) => !note.fits)].slice(0, most)
+  const others = marked.filter((note) => !note.fits)
+  const isFew = notes.filter(({ scope }) => scope === 'company').length <= FEW
+  return [...marked.filter((note) => note.fits), ...others.filter(({ scope }) => scope === undefined), ...others.filter(({ scope }) => isFew && scope === 'company')].slice(0, most)
 }

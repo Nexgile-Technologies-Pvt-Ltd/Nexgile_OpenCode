@@ -24,7 +24,7 @@ import type { AuditEventSummary, PlatformClient, SecretMeta, Workspace } from '@
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { REPO_ROOT, signedInRequestContext } from './support/people.ts'
-import { onDevelopmentServer } from './support/perf.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
@@ -187,7 +187,7 @@ test('owner: Secrets among the pages about security; DEPLOY_TOKEN added with its
   await expect(replace).toContainText('req_e2e_leak')
   const reports = await settingsReports(page)
   // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
-  if (await onDevelopmentServer(page)) expect(reports).toEqual([{ message: 'Settings page secrets: internal (500)', tags: { area: 'settings', page: 'secrets' }, extra: { requestId: 'req_e2e_leak' } }])
+  if (await isDevelopmentVersion(page)) expect(reports).toEqual([{ message: 'Settings page secrets: internal (500)', tags: { area: 'settings', page: 'secrets' }, extra: { requestId: 'req_e2e_leak' } }])
   expect(JSON.stringify(reports)).not.toContain(value)
   await replace.getByRole('button', { name: en('cloud.common.cancel') }).click()
   await expect(replace).toHaveCount(0)
@@ -518,13 +518,13 @@ test('failures: a 500 keeps the dialog and the typed value with the request id; 
 })
 
 // The budget is the built app's (the production bundle people get): CI runs @perf against `cloud:dev --web=dist` in
-// Chromium, not on the stack jobs' Vite development server, whose unbundled modules and React's development build are
-// not what the budget measures (CI's Firefox took 557 ms and WebKit 1,151 ms there); on a development server (Vite's
+// Chromium, not on the stack jobs' development version of the app: unbundled modules and React's development build are
+// not what the budget measures (CI's Firefox took 557 ms and WebKit 1,151 ms there); on a development version (Vite's
 // client script in the page) it skips
 test('@perf 500 secrets: the list draws its 500 rows within 500 ms of its answer', async ({ page, org, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
   await page.goto(secretsPage(org))
-  test.skip(await page.locator('script[src="/@vite/client"]').count() > 0, 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   await expect(table(page)).toContainText(en('web.settings.secrets.empty'))
   await answerFiveHundredSecrets(page, org)
   const renderedIn = await renderFiveHundredSecrets(page)

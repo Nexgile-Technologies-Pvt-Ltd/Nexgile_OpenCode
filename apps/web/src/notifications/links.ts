@@ -136,13 +136,36 @@ registerNotificationLink('security.', (item, org) => {
   const [finding, repository] = [payloadString(item, 'findingId'), payloadString(item, 'repositoryId')]
   return orgPath(org, `/agents/security${finding ? `/${enc(finding)}` : repository ? `?repository=${enc(repository)}` : ''}`)
 })
+// SCN-4: every weakness that is new stands there
+registerNotificationLink('security.packages.hit', (_item, org) => orgPath(org, '/agents/security/packages'))
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
+registerNotificationLink('browser.sign_in_stopped', (_item, org) => orgPath(org, '/settings/browser-sign-ins'))
+registerNotificationLink('plugins.', (_item, org) => orgPath(org, '/settings/plugins'))
+// CMP-7: both versions beside each other, with who uses what changed
+registerNotificationLink('company_map.changed', (item, org) => {
+  const [from, to] = [payloadString(item, 'since'), payloadString(item, 'at')]
+  return to && orgPath(org, `/map/versions?${new URLSearchParams({ ...(from ? { from } : {}), to })}`)
+})
+// CMP-6: the entry, with the notes and terms that say something about it; for whoever may not see that one, what became of their own
+const toMapNote: NotificationLink = (item, org) => {
+  const entry = item.payload.entry as { kind?: unknown; id?: unknown } | null | undefined
+  return orgPath(org, typeof entry?.kind === 'string' && typeof entry.id === 'string' ? `/map/entries?${new URLSearchParams({ entry: `${entry.kind}/${entry.id}` })}` : '/map/notes')
+}
+registerNotificationLink('company_map.note_asked', toMapNote)
+registerNotificationLink('company_map.note_decided', toMapNote)
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {
   const id = payloadString(item, 'pageId')
   return id ? orgPath(org, `/agents/data/${enc(id)}`) : orgPath(org, '/agents/data')
 })
+// CMP-8: the source of the company map that changed, with what is different there
+for (const type of ['company_map.source_changed', 'company_map.source_repaired']) {
+  registerNotificationLink(type, (item, org) => {
+    const source = payloadString(item, 'source')
+    return orgPath(org, `/map/sources${source ? `/${enc(source)}` : ''}`)
+  })
+}
 registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
 // MCH-4: the build that failed, with why
 registerNotificationLink('environment.', (item, org) => {
@@ -150,6 +173,8 @@ registerNotificationLink('environment.', (item, org) => {
   if (proposal) return orgPath(org, `/settings/environments?proposal=${enc(proposal)}`)
   return orgPath(org, `/settings/environments${environment ? `?environment=${enc(environment)}${typeof number === 'number' ? `&version=${number}` : ''}` : ''}`)
 })
+// CTL-9: to the card of the key, or to the page that says that the key does not open the data
+registerNotificationLink('customer_key.', (_item, org) => orgPath(org, '/settings/sign-in-data'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
 // OPS-07: the breach notice opens the organisation; the details follow from support by email
 registerNotificationLink('privacy.breach_notice', (_item, org) => orgPath(org, '/agents'))

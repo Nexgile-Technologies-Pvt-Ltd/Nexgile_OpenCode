@@ -171,6 +171,8 @@ async function runCommand(command: string, cwd: string, env: Record<string, stri
   const launcher = getCommandLauncher()
   const full = Object.fromEntries(Object.entries({ ...process.env, ...env }).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
   const plan: LaunchPlan | null = launcher ? await launcher({ command, shell: true, cwd, env: full, purpose: 'setup', writable: [cwd] }) : null
+  // a signal that was given while the clean copy was made is not heard again
+  signal.throwIfAborted()
   return new Promise((done, fail) => {
     const isGroup = process.platform !== 'win32'
     const options = { cwd, stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: isGroup }

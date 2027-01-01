@@ -111,7 +111,7 @@ function ByAddress({ form, busy, onAddress }: { form: 'openapi' | 'wsdl'; busy: 
     <form onSubmit={read} noValidate className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={LABEL}>{t('studio.map.service.address.label')}</label>
       <div className="flex min-w-0 flex-wrap gap-2">
-        <input ref={input} id={id} type="url" inputMode="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={2_000} value={address} aria-invalid={isMissing || undefined} aria-describedby={`${id}-hint${isMissing ? ` ${id}-missing` : ''}`} onChange={({ target }) => { setAddress(target.value); setIsMissing(false) }} className={`${FIELD} h-9 min-w-0 flex-1 basis-56`} data-service-address="" />
+        <input ref={input} id={id} type="url" inputMode="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={2_000} value={address} aria-invalid={isMissing || undefined} aria-describedby={`${id}-hint${isMissing ? ` ${id}-missing` : ''}`} onChange={({ target }) => { setAddress(target.value); setIsMissing(false) }} className={`${FIELD} h-9 min-w-0 flex-1 basis-56`} data-service-address="" data-is-secret="" />
         <SecondaryButton type="submit" disabled={busy} data-read-address="">{t('studio.map.service.address.read')}</SecondaryButton>
       </div>
       {isMissing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.map.service.address.missing')}</p>}
@@ -140,7 +140,7 @@ function ByText({ form, field, busy, onText }: { form: Form; field?: RefObject<H
       <label htmlFor={id} className={LABEL}>{t(`studio.map.service.paste.${form}`)}</label>
       <textarea
         ref={area} id={id} dir="ltr" rows={form === 'curl' ? 6 : 8} spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off" value={text} aria-invalid={isMissing || undefined} aria-describedby={[form === 'curl' ? `${id}-hint` : '', isMissing ? `${id}-missing` : ''].filter(Boolean).join(' ') || undefined}
-        onChange={({ target }) => { setText(target.value); setIsMissing(false) }} className={`${FIELD} w-full resize-y py-2 font-mono text-label-sm`} data-service-text=""
+        onChange={({ target }) => { setText(target.value); setIsMissing(false) }} className={`${FIELD} w-full resize-y py-2 font-mono text-label-sm`} data-service-text="" data-is-secret=""
       />
       {isMissing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.map.service.paste.missing')}</p>}
       {form === 'curl' && <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('studio.map.service.paste.hint')}</p>}

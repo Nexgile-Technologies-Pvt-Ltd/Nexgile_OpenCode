@@ -166,9 +166,9 @@ test('a command and a terminal of a workspace use Amazon, Google, Azure and a Va
   await asOwner(org, (client) => client.call('cloudSignIns.delete', { params: { orgId: org.id, signInId: made.amazon.id }, query: { expectedVersion: made.amazon.version } }))
   await expect.poll(() => sh(`nexgile identity token --name amazon; echo "exit $?"; ${VARIABLES} | grep -c AWS; find / -name '*.jwt' -not -path '/proc/*' 2>/dev/null | wc -l`), { timeout: 60_000, intervals: [2_000] }).toMatch(/exit 1\n0\n3/)
 
-  // the switch goes off: as if it had never been
+  // the switch goes off: as if it had never been. The platform reads the switches every 30 seconds, and the workspace asks it as often
   await setFlag(IDENTITY_FLAG, '--enabled', 'false')
-  await expect.poll(() => sh(`nexgile identity list; echo "exit $?"; ${VARIABLES} | wc -l; find / -name '*.jwt' -not -path '/proc/*' 2>/dev/null | wc -l`), { timeout: 60_000, intervals: [2_000] }).toMatch(/exit 1\n0\n0/)
+  await expect.poll(() => sh(`nexgile identity list; echo "exit $?"; ${VARIABLES} | wc -l; find / -name '*.jwt' -not -path '/proc/*' 2>/dev/null | wc -l`), { timeout: 120_000, intervals: [2_000] }).toMatch(/exit 1\n0\n0/)
   // no token went to the model, whose requests are what an agent reads and what is kept of a chat
   expect(JSON.stringify(shell.model.requests)).not.toMatch(/eyJ[\w-]{20,}\.eyJ/)
 })

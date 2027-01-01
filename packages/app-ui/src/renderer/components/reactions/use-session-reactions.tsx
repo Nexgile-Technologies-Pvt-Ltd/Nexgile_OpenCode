@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import type { MessageReaction } from '@nexgile/core/types'
 import { personGave } from '@nexgile/shared/reactions'
 import type { ResponseReactionsSlot } from '@nexgile/ui'
-import { useMemberId, useRightsAllow } from '@/host'
+import { useMemberId, useRoleAllows } from '@/host'
 import { ReactButton, ReactionBar } from './Reactions'
 
 /** Toggle the person's `emoji` on `messageId` in `sessionId`: true once saved; a failure is a toast and false. */
@@ -28,7 +28,7 @@ export function useToggleSessionReaction(sessionId: string | undefined): (messag
 }
 
 /** Whether the person's own roles let them react to a message, highlight it and comment on it (CTL-3). */
-export const useMayReact = (): boolean => useRightsAllow('threads:toggleReaction')
+export const useMayReact = (): boolean => useRoleAllows('threads:toggleReaction')
 
 /** TurnCard's `renderReactions` for a chat: React in the reply's footer, the chips under it. */
 export function useResponseReactions(sessionId: string | undefined): ((messageId: string, reactions: MessageReaction[] | undefined) => ResponseReactionsSlot) | undefined {

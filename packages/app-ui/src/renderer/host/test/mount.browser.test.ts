@@ -15,6 +15,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
+import { RPC_CHANNELS } from '../../../shared/types'
 
 const ROOT = resolve(import.meta.dir, '../../../../../..')
 const CHECK_SCRIPT = join(ROOT, 'scripts/check-app-ui-browser.ts')
@@ -246,6 +247,91 @@ describe.skipIf(launchProblem !== null)('the app shell in a browser, on the test
     expect(await page.getByRole('switch', { name: /Keep screen awake/ }).isVisible()).toBe(true)
     expect(await calledChannels(page)).not.toContain('background:getSettings')
     await expectClean(visit)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  /** The answer of `channel` is held back until the function that this gives is called with it, or with `refused`. */
+  async function holdAnswer(page: Page, channel: string): Promise<(answer: { value: unknown } | { refused: string }) => Promise<void>> {
+    type Held = Window & { __nexgileTestHost: { rpc: { answer(channel: string, value: unknown): void } }; letGo(answer: { value?: unknown; refused?: string }): void }
+    await page.evaluate((channel) => {
+      const held = window as unknown as Held
+      held.__nexgileTestHost.rpc.answer(channel, () => new Promise((done, fail) => {
+        held.letGo = answer => (answer.refused === undefined ? done(answer.value) : fail(new Error(answer.refused)))
+      }))
+    }, channel)
+    return answer => page.evaluate(answer => (window as unknown as Held).letGo(answer), answer)
+  }
+
+  /** The dialog "New steering file", with a name; the answer to Create is held back. */
+  async function steeringFileInTheMaking() {
+    const { page } = await open('?route=steering')
+    const letGo = await holdAnswer(page, RPC_CHANNELS.steering.CREATE)
+    const openDialog = () => page.getByRole('button', { name: 'New steering file' }).first().click()
+    const name = page.getByRole('textbox', { name: 'Name', exact: true })
+    const content = page.getByRole('textbox', { name: 'Content', exact: true })
+    await openDialog()
+    await name.fill('api-style')
+    return { page, letGo, openDialog, name, content, create: page.getByRole('button', { name: 'Create', exact: true }) }
+  }
+  const MADE = { value: { scope: 'workspace', name: 'api-style' } }
+  const routeOf = (page: Page) => new URL(page.url()).searchParams.get('route')
+
+  test('a new file is opened once it is made, unless the person went to another page meanwhile (#2490)', async () => {
+    const stays = await steeringFileInTheMaking()
+    await stays.create.click()
+    await stays.letGo(MADE)
+    await stays.page.waitForURL(/api-style/, { timeout: PAGE_TIMEOUT_MS })
+
+    const leaves = await steeringFileInTheMaking()
+    await leaves.create.click()
+    await leaves.page.keyboard.press('Escape')
+    await leaves.page.getByRole('navigation', { name: 'Navigation' }).getByRole('button', { name: 'Creations' }).click()
+    await leaves.page.waitForURL(/route=artifacts/, { timeout: PAGE_TIMEOUT_MS })
+    await leaves.letGo(MADE)
+    await leaves.page.getByText('Created api-style').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(leaves.page)
+    expect(routeOf(leaves.page)).toBe('artifacts')
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('a dialog takes no words while its thing is made, and a late answer never closes the dialog that was opened after it (#2490)', async () => {
+    const { page, letGo, openDialog, name, content, create } = await steeringFileInTheMaking()
+    // The answer is a refusal: what stands there can be changed again, and the person goes on where they were
+    await content.fill('Small functions.')
+    await content.focus()
+    await create.evaluate((button: HTMLButtonElement) => button.click())
+    await page.keyboard.type(' And this was never saved.')
+    expect(await content.isDisabled()).toBe(true)
+    expect(await content.inputValue()).toBe('Small functions.')
+    await letGo({ refused: 'The disk is full' })
+    await page.getByText('The disk is full').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(page)
+    await page.keyboard.type(' Short names.')
+    expect(await content.inputValue()).toContain(' Short names.')
+
+    // The person does not wait, and begins with the next one
+    await create.click()
+    await page.keyboard.press('Escape')
+    await openDialog()
+    await name.fill('tests')
+    await letGo(MADE)
+    await page.getByText('Created api-style').waitFor({ state: 'visible', timeout: PAGE_TIMEOUT_MS })
+    await settle(page)
+    expect(await name.inputValue()).toBe('tests')
+    expect(await create.isEnabled()).toBe(true)
+  }, PAGE_TIMEOUT_MS * 2)
+
+  test('a field is empty once its words are saved, but what was typed since stays (#2490)', async () => {
+    const { page } = await open()
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'settings/directory' } })))
+    const letGo = await holdAnswer(page, RPC_CHANNELS.catalog.ADD_REGISTRY)
+    const name = page.getByRole('textbox', { name: 'Registry name' })
+    const url = page.getByRole('textbox', { name: 'Registry URL' })
+    await name.fill('Tools')
+    await url.fill('https://registry.example.test/catalog.json')
+    await page.getByRole('button', { name: 'Add registry' }).click()
+    await name.fill('Designs')
+    await letGo({ value: { settings: {}, managed: null, includeBuiltin: true, allowCustomRegistries: true, includeLiveRegistries: false } })
+    await page.waitForFunction(() => (document.querySelector('input[aria-label="Registry URL"]') as HTMLInputElement | null)?.value === '', undefined, { timeout: PAGE_TIMEOUT_MS })
+    expect(await name.inputValue()).toBe('Designs')
   }, PAGE_TIMEOUT_MS * 2)
 
   test('still renders when the crash reporter fails to start, and logs that once', async () => {

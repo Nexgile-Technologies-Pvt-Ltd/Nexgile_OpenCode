@@ -23,12 +23,13 @@
  * BRN-4: when the organisation turned on "Agents read only repositories the person can open on the Git host", a person
  * who may read only some of the project's repositories gets a second agent workspace of the project, made by
  * `createAgentWorkspace` with an `accessKey` (`workspaces.spec_access_key`, the SHA-256 of the sorted repository ids it
- * holds, modules/git/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
+ * holds, modules/repository-rights/person-access.ts): it holds only those repositories, and everyone who may read the same ones shares
  * it. It is never `spec_projects.agent_workspace_id` and never follows the project's repositories (another set is
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PLAIN_RESOURCE_CLASS_NAMES, PROJECT_REPOSITORIES_MAX, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName, type WorkspaceKind } from '@nexgile/platform-client'
+import { mustNotBeHalted } from '../../authz/halted.ts'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import { isOwnerRow } from '../../authz/own-roles.ts'
@@ -45,7 +46,7 @@ import type { Line } from './line/line.ts'
 import type { MachineRunners } from './machines.ts'
 import type { RunnerProvider } from './provider.ts'
 import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
-import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
+import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
 import { createWorkspaceDeletionRequest, type DeletionSource } from '../../privacy/requests.ts'
 
 /** The actor of these functions' audit rows and events. */
@@ -173,7 +174,7 @@ type NewAgentWorkspace = { kind: Exclude<WorkspaceKind, 'interactive'> } & Pick<
 /** The row of a new agent workspace, which starts at once when there is room. `repositories`: all that it will hold. The caller holds the organisation's limit lock. */
 export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: readonly string[]): Promise<string> {
   // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
-  if (await orgSuspended(tx)) throw new ApiError('org_suspended')
+  await mustNotBeHalted(tx)
   // MCH-10: the pool to which a rule sends the repositories. There it is made without a machine, and its first work asks for one.
   const poolId = (await deps.machines?.poolForAgent(tx, repositories)) ?? null
   const starts = poolId === null && (!deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx)))

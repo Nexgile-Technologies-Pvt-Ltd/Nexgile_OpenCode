@@ -2,30 +2,19 @@
  * IMP-7: the files of an oddity in a form: each with its repository (when the project has more than one), its path and
  * its lines, of which none means the whole file. What the server could not use is said under the place it is about.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
+import { NotRead, useChoices, type Choices } from '../components/choices'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FIELD, type Place } from './parts'
 import { checkPlace, emptyPlace, isEmptyPlace, mayAddPlace, type PlaceValues } from './places'
 
-/** The names of the project's repositories, the one that is taken without a name first; null while they are read, and when they cannot be. */
-export function useRepositoryNames(client: SpecsClient, orgId: string, projectId: string): readonly string[] | null {
-  const [names, setNames] = useState<readonly string[] | null>(null)
-  useEffect(() => {
-    let open = true
-    allRepositories(client, { orgId, projectId }).then(
-      (items) => open && setNames(items.map((r) => r.fullName)),
-      // the field for the repository is left out: the server takes the project's first one
-      () => {},
-    )
-    return () => {
-      open = false
-    }
-  }, [client, orgId, projectId])
-  return names
+/** The names of the project's repositories, the one that is taken without a name first. Unread, the server still takes that one, and the form says that no other can be named. */
+export function useRepositoryNames(client: SpecsClient, orgId: string, projectId: string): Choices<string> {
+  return useChoices('repositories', useMemo(() => async () => (await allRepositories(client, { orgId, projectId })).map((r) => r.fullName), [client, orgId, projectId]))
 }
 
 export interface PlaceFieldsProps {
@@ -44,7 +33,8 @@ export interface PlaceFieldsProps {
 export function PlaceFields({ client, at, projectId, places, tried, busy, refused, onChange }: PlaceFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const connected = useRepositoryNames(client, at.orgId, projectId)
+  const repositories = useRepositoryNames(client, at.orgId, projectId)
+  const connected = repositories.items
   const names = connected ?? []
   /** No file can be named; those that were named while a repository was connected can still be taken off. */
   const none = connected?.length === 0
@@ -56,6 +46,7 @@ export function PlaceFields({ client, at, projectId, places, tried, busy, refuse
     <fieldset ref={area} className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-hint`} data-oddity-places={places.length}>
       <legend className="text-label-sm font-medium">{t('specs.oddities.place.legend')}</legend>
       <p id={`${id}-hint`} className="mt-1 text-label-sm text-foreground/70">{t(none ? 'specs.oddities.place.noRepository' : 'specs.oddities.place.hint')}</p>
+      <NotRead choices={repositories} />
       {shown.map((place, i) => {
         const faults = tried ? checkPlace(place) : {}
         const why = refused.get(place.id)

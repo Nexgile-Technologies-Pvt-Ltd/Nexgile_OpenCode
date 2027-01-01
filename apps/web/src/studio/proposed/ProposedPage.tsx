@@ -19,6 +19,7 @@ import { FIELD, LABEL, Section, SUMMARY } from '../tests/parts'
 import type { TestsPlace } from '../tests/place'
 import { useKeptFresh } from '../tests/use-kept'
 import { Proposal } from './Proposal'
+import { useFindInAddress } from '../find-in-address'
 
 /** So many lines at first, and with each press. */
 const PAGE = 50
@@ -55,7 +56,7 @@ function Proposed({ client, params, hrefOf, onMove, onShown, heading, mayEdit }:
     if (isThere) onShown()
   }, [isThere, onShown])
   const id = useId()
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useFindInAddress('find')
   const isWanted = ({ title, runtime, package: name, release }: StudioCaseTestInfo) => holdsWords(search, title, runtime.name, name, release)
   const [open, decided] = [value?.open.filter(isWanted) ?? [], value?.decided.filter(isWanted) ?? []]
   const found = open.length + decided.length

@@ -243,6 +243,12 @@ describe('the pending list', () => {
     expect(compact).toContain('No pending suggestions.')
     expect(compact).not.toContain('0 pending suggestions')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [], status: 'loading' })} />))).toContain('Loading suggestions…')
+    // before they are there nobody knows how many
+    expect(textOf(render(<SuggestionsPanelView {...props({ pending: [], status: 'loading' })} />))).not.toContain('0 pending')
+    const failed = render(<SuggestionsPanelView {...props({ pending: [], status: 'failed' })} />)
+    expect(textOf(failed)).toContain('The suggestions could not be read, so some may wait here. Retry')
+    expect(textOf(failed)).not.toMatch(/No pending|0 pending/)
+    expect(textOf(render(<SuggestionsPanelView {...props({ pending: [], status: 'failed', compactEmpty: true })} />))).not.toContain('No pending')
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [record(1)] })} />))).toContain('1 pending suggestion ')
   })
 })

@@ -106,7 +106,8 @@ export function MemoryRing({ chatId, part, messageCount, busy, isAnswering, loca
     const onToggle = () => {
       const opened = box.matches(':popover-open')
       setIsOpen(opened)
-      if (opened) box.focus({ preventScroll: true })
+      // this comes a moment after the opening: a quick Tab is in the panel already and is not taken back
+      if (opened && !box.contains(document.activeElement)) box.focus({ preventScroll: true })
     }
     box.addEventListener('beforetoggle', onBefore)
     box.addEventListener('toggle', onToggle)

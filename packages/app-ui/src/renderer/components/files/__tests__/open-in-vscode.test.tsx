@@ -1,11 +1,11 @@
-/** SHW-6: where Open in VS Code and Open this file in are offered, and what they open. The browser test is apps/web/e2e/web-editor.e2e.ts. */
+/** SHW-6, CLI-4: where Open in VS Code and Open this file in are offered, in the browser and on the person's own computer, and what they open. The browser tests are `web-editor.e2e.ts` and `ssh-into-a-workspace.e2e.ts` in `apps/web/e2e`. */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import * as React from 'react'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { installAppHost, resetAppHostForTests, type HostEditorPlace, type HostWebEditor } from '../../../host'
+import { installAppHost, resetAppHostForTests, type HostComputerEditor, type HostEditorPlace, type HostWebEditor } from '../../../host'
 import { createConsoleLogger } from '../../../host/console'
 import { createTestHost } from '../../../host/test'
 import { threadEditorPlace } from '../../projects/threads/thread-editor-place'
@@ -27,19 +27,21 @@ const g = globalThis as unknown as { window?: unknown }
 const originalWindow = g.window
 const opened: Array<HostEditorPlace | undefined> = []
 const editor = (isOffered = true): HostWebEditor => ({ useIsOffered: () => isOffered, useIsBeside: () => false, open: (place) => { opened.push(place) } })
+const onComputer: Array<HostEditorPlace | undefined> = []
+const ownEditor = (isOffered = true): HostComputerEditor => ({ useIsOffered: () => isOffered, open: (place) => { onComputer.push(place) } })
 
 /** What a menu's item draws, and how to press it. */
 const Item = ({ children, onClick, ...rest }: React.ComponentProps<'button'>) => { press = onClick as () => void; return <button type="button" {...rest}>{children}</button> }
 let press: () => void = () => undefined
 
-function draw(element: React.ReactElement, host: HostWebEditor | undefined): string {
+function draw(element: React.ReactElement, host: HostWebEditor | undefined, computer?: HostComputerEditor): string {
   resetAppHostForTests()
   const made = createTestHost({ logger: quiet })
   g.window = { electronAPI: made.api }
-  installAppHost({ ...made, ...(host && { webEditor: host }) })
+  installAppHost({ ...made, ...(host && { webEditor: host }), ...(computer && { computerEditor: computer }) })
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}>{element}</I18nextProvider>)
 }
-beforeEach(() => { opened.length = 0 })
+beforeEach(() => { opened.length = 0; onComputer.length = 0 })
 afterEach(() => {
   resetAppHostForTests()
   if (originalWindow === undefined) delete g.window
@@ -60,6 +62,23 @@ describe('Open in VS Code in a menu', () => {
   })
 })
 
+describe("on the person's own computer", () => {
+  const place = { file: '/workspace/shop/src/total.ts', line: 42 }
+  test('is a second line in the menu, and the only one where the editor in the browser is not offered', () => {
+    const item = <OpenInVsCodeItem item={Item} place={place} />
+    const both = draw(item, editor(), ownEditor())
+    expect(both.indexOf('data-testid="open-in-vscode"')).toBeGreaterThan(-1)
+    expect(both.indexOf('data-testid="open-on-computer"')).toBeGreaterThan(both.indexOf('data-testid="open-in-vscode"'))
+    press()
+    expect([opened, onComputer]).toEqual([[], [place]])
+    for (const other of [undefined, editor(false)]) expect(draw(item, other, ownEditor()).match(/<button/g)).toHaveLength(1)
+  })
+  test('is not there where it is not offered, and where there is nothing to open', () => {
+    expect(draw(<OpenInVsCodeItem item={Item} place={place} />, editor(), ownEditor(false))).not.toContain('open-on-computer')
+    expect(draw(<OpenInVsCodeItem item={Item} place={null} />, editor(), ownEditor())).toBe('')
+  })
+})
+
 describe('Open this file in, below a file', () => {
   test('names the editor, and only where it is offered', () => {
     const row = <OpenThisFileIn place={() => Promise.resolve({ file: '/workspace/a.ts' })} />
@@ -67,6 +86,9 @@ describe('Open this file in, below a file', () => {
     expect(markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).toBe('Open this file in VS Code in the browser')
     expect(draw(row, editor(false))).toBe('')
     expect(draw(row, undefined)).toBe('')
+    const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    expect(words(draw(row, editor(), ownEditor()))).toBe('Open this file in VS Code in the browser VS Code on your computer')
+    expect(words(draw(row, editor(false), ownEditor()))).toBe('Open this file in VS Code on your computer')
   })
 })
 

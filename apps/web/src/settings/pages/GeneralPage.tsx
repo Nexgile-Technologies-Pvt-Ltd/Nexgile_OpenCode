@@ -19,7 +19,7 @@ import { TakeFreeSlug } from '../../pages/TakeFreeSlug'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { currentPath, navigateShell } from '../../shell/router'
 import { sessionStore, useSession } from '../../shell/session'
 import { SLUG_MAX_CHARS } from '../../shell/slug'
 import { allMembers } from '../all-members'
@@ -205,8 +205,11 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
       await sessionStore.refresh().catch(() => {})
       onSaved(true)
       if (answer.org.slug === org.slug) return
-      movedOrg = org.orgId
-      navigateShell(settingsPath(answer.org.slug, 'general'), { replace: true })
+      // whoever has gone on to another page of the organisation by then stays on it, at its new address
+      const at = currentPath()
+      if (at === settingsPath(org.slug, 'general')) movedOrg = org.orgId
+      const before = `/o/${org.slug}/`
+      if (at.startsWith(before)) navigateShell(`/o/${answer.org.slug}/${at.slice(before.length)}${window.location.search}`, { replace: true })
     } catch (error) {
       const found = generalProblem(error)
       setProblem(found)

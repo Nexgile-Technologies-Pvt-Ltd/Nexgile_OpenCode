@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
+import { getEventListeners } from 'node:events'
 import { frameOf } from '../frames.ts'
 import { BenchKeeper } from '../benches.ts'
 import { BoxKeeper, type KeeperOptions } from '../keeper.ts'
@@ -192,6 +193,17 @@ describe('the walls', () => {
     maker.broken = 'Docker does not answer.'
     expect(await keeper.run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
     expect(keeper.state.way).toBeNull()
+  })
+
+  test('looks for weeks and leaves nothing in the memory, and a stop ends the wait', async () => {
+    const keeper = await keeperOf(new MadeUpMaker(), { againMs: 1 })
+    await Bun.sleep(100)
+    expect(getEventListeners(keeper['over'].signal, 'abort').length).toBeLessThan(3)
+    const long = await keeperOf(new MadeUpMaker(), { againMs: 60_000 })
+    await Bun.sleep(20)
+    const from = performance.now()
+    await long.stop()
+    expect(performance.now() - from).toBeLessThan(1_000)
   })
 })
 

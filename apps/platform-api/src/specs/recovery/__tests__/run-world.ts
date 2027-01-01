@@ -171,15 +171,15 @@ export async function runWorld(prefix: string, repositories: Record<string, Reco
   const at = (p: Project) => `/spec-projects/${p.id}/recovery-runs`
   const runOf = (p: Project, id: string): Promise<RecoveryRun> => x.ok(P.viewer, 'GET', `${at(p)}/${id}`)
   /** A run whose areas are cut by folder, unless it is to have a tree (WHL-1): the map is made the same way, and these need no agent before the plan. */
-  async function planned(p: Project, way: 'areas' | 'tree' = 'areas'): Promise<string> {
-    const run: RecoveryRun = await x.ok(P.editor, 'POST', at(p), way === 'areas' ? { filesPerArea: 100 } : {})
+  async function planned(p: Project, way: 'areas' | 'tree' = 'areas', filesPerArea = 100): Promise<string> {
+    const run: RecoveryRun = await x.ok(P.editor, 'POST', at(p), way === 'areas' ? { filesPerArea } : {})
     expect(run.way).toBe(x.w.deps.flags.isEnabled('specs.full_depth', { orgId: x.A }) ? 'tree' : undefined)
     await x.w.t.admin`update recovery_runs set way = ${way} where id = ${run.id}`
     await planRun(planEnv(), x.A, run.id, { attempt: 1, maxAttempts: 60 })
     return run.id
   }
-  async function started(p: Project): Promise<string> {
-    const id = await planned(p)
+  async function started(p: Project, filesPerArea?: number): Promise<string> {
+    const id = await planned(p, 'areas', filesPerArea)
     await x.ok(P.owner, 'PUT', `${at(p)}/${id}/budget`, { budgetUsd: 100 })
     await x.ok(P.editor, 'POST', `${at(p)}/${id}/start`)
     return id

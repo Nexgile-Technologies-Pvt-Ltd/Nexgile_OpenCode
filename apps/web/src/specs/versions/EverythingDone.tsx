@@ -147,6 +147,10 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
             setTaken(work)
             void pages.refresh()
           }}
+          onGone={() => {
+            setTaking(null)
+            void pages.refresh()
+          }}
         />
       )}
     </>

@@ -5,6 +5,7 @@
  */
 import type { PlatformApiError } from '@nexgile/platform-client'
 import { isPageRefused } from './address-refusals'
+import { isPageLocked } from './key-refusals'
 
 type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds' | 'method'>>
 
@@ -130,12 +131,13 @@ export const invalidReasons = (error: unknown): string[] =>
  * `org_suspended` (the session is read again and the suspension page shows, OPS-13), a 403
  * `sso_required` (the tab signs in through the organisation's provider, PLT-18), or a 403
  * `legal_not_accepted` (the acceptance screen shows, OPS-14), so the page shows no message of its own. A 403 `address_refused`
- * too, where the page of the organisation has given way to the one that says so (CTL-4). Also a question that
+ * and a 403 `own_key_refused` too, where the page of the organisation has given way to the one that says so (CTL-4, CTL-9). Also a question that
  * the person has just answered with Cancel (`askedAndCanceled`).
  */
 export function isHandledBySession(error: unknown): boolean {
   if (wasCanceled(error)) return true
   const code = codeOf(error)
   if (code === 'address_refused') return isPageRefused()
+  if (code === 'own_key_refused') return isPageLocked()
   return code === 'unauthenticated' || code === 'reauth_required' || code === 'org_suspended' || code === 'sso_required' || code === 'legal_not_accepted'
 }

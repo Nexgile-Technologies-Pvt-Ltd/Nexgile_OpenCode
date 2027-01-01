@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import net from 'node:net'
+import { Duplex } from 'node:stream'
 import { serveAdb } from '../../../../../infra/dev/fake-android/adb.ts'
 import { serveEmulator } from '../../../../../infra/dev/fake-android/emulator.ts'
 import { MadeUpPhone } from '../../../../../infra/dev/fake-android/phone.ts'
@@ -113,4 +114,15 @@ test('without a phone nothing is open', async () => {
 test('what the server says of forwarded ports', () => {
   expect(forwardedPorts('emulator-5554 tcp:7001 tcp:7001\nemulator-5556 tcp:9222 localabstract:chrome_devtools_remote\n\n')).toEqual([7001, 9222])
   expect(forwardedPorts('')).toEqual([])
+})
+
+test('a phone without the help of the processor may take longer for an answer: every limit is longer by the same', async () => {
+  const silent = () => new Duplex({ read() {}, write: (_chunk, _encoding, done) => done() })
+  const took = async (patience?: number) => {
+    const from = performance.now()
+    await expect(new Adb(async () => silent(), 'emulator-5554', patience).shell('echo here', { limitMs: 40 })).rejects.toThrow('did not answer in time')
+    return performance.now() - from
+  }
+  expect(await took()).toBeLessThan(200)
+  expect(await took(10)).toBeGreaterThanOrEqual(395)
 })

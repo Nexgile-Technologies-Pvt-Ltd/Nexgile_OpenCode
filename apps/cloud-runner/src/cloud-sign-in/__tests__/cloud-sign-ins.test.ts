@@ -32,7 +32,7 @@ afterEach(() => {
   for (const clean of cleanups.splice(0)) clean()
 })
 
-function made(options: { seconds?: number; saved?: Record<string, string>; timeScale?: number } = {}) {
+function made(options: { seconds?: number; saved?: Record<string, string>; savedAt?: (place: string) => Record<string, string>; timeScale?: number } = {}) {
   // short: the path of a Unix socket has at most about 100 characters
   const home = mkdtempSync(join(tmpdir(), 'ci-'))
   const seen: RunnerIdentityTokensRequest[] = []
@@ -60,7 +60,7 @@ function made(options: { seconds?: number; saved?: Record<string, string>; timeS
     },
   }
   const signIns = new CloudSignIns({
-    root: join(home, 'cloud'), api, token: () => 'nrs_x', workOf: async () => world.work, peopleAt: () => world.people, runsStill: () => world.runs, saved: () => options.saved ?? {},
+    root: join(home, 'cloud'), api, token: () => 'nrs_x', workOf: async () => world.work, peopleAt: () => world.people, runsStill: () => world.runs, saved: options.savedAt ?? (() => options.saved ?? {}),
     timeScale: options.timeScale ?? 1, now: () => world.clock,
   })
   cleanups.push(() => {
@@ -163,6 +163,21 @@ describe('what a turn finds', () => {
     const chosen = Bun.spawnSync(['bash', '--norc', '-c', `${out}\necho "$AWS_ROLE_ARN $AWS_WEB_IDENTITY_TOKEN_FILE"`]).stdout.toString()
     expect(chosen).toBe(`arn:aws:iam::123456789012:role/other ${join(folder('s1'), 'tokens', 'reports.jwt')}\n`)
     expect(await nexgile(folder('s1'), 'identity', 'env', 'half')).toMatchObject({ code: 1, out: '', err: expect.stringContaining('names of the cloud are missing') })
+  })
+
+  test('what a person saved for themselves counts in their own chat alone, and from the moment it changes (CTL-8)', async () => {
+    const own: Record<string, Record<string, string>> = { s1: { AWS_ROLE_ARN: 'arn:aws:iam::123456789012:role/mine' } }
+    const { signIns, world, folder } = made({ savedAt: (place) => own[place] ?? {} })
+    world.allowed = [at('amazon', AWS)]
+    signIns.onHeartbeat('v1')
+    await Promise.all([signIns.turnBegins('s1'), signIns.turnBegins('s2')])
+    const has = (id: string) => 'AWS_ROLE_ARN' in signIns.commandEnv(id)
+    expect([has('s1'), has('s2')]).toEqual([false, true])
+    own.s1 = {}
+    own.s2 = { AWS_ROLE_ARN: 'arn:aws:iam::123456789012:role/mine' }
+    for (const id of ['s1', 's2', 'nobody-knows-it']) signIns.savedChanged(id)
+    expect([has('s1'), has('s2')]).toEqual([true, false])
+    expect(existsSync(join(folder('s2'), 'tokens', 'amazon.jwt'))).toBe(true)
   })
 
   test('each chat, and the shells of each chat, have their own; a shell is also the work of whoever sits there', async () => {

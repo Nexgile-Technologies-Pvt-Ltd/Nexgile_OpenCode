@@ -1,9 +1,23 @@
 /** A press that is repeated, because the answer to the first one never came. */
 import { useState } from 'react'
 import { createIdempotencyKey } from '@nexgile/platform-client'
+import { reasonOf, statusOf } from '../shell/errors'
 
 /** Sends a change. `what` is what the person wants: the same again, after a failure, goes out with the same key. */
-export type Once = <T>(what: unknown, send: (idempotencyKey: string) => Promise<T>) => Promise<T>
+export interface Once {
+  <T>(what: unknown, send: (idempotencyKey: string) => Promise<T>): Promise<T>
+  /**
+   * For a change that names the version it was made on. A page looks again after a failure, and may then know a newer version, which the lost
+   * change itself has made. The same wish goes out with the body of the first time, or the service would take it for a second change.
+   */
+  <T, B>(what: unknown, send: (idempotencyKey: string, body: B) => Promise<T>, body: B): Promise<T>
+}
+
+/** The service has said no, so the change is not made. Without an answer, or with one of a service that broke, nobody knows. */
+export const isRefused = (error: unknown): boolean => {
+  const status = statusOf(error)
+  return typeof status === 'number' && status >= 400 && status < 500 && reasonOf(error) !== 'idempotency_in_progress'
+}
 
 /**
  * The service may have done what was asked although its answer got lost. It knows the key again, does nothing twice, and gives the answer
@@ -11,14 +25,20 @@ export type Once = <T>(what: unknown, send: (idempotencyKey: string) => Promise<
  */
 export function makeOnce(): Once {
   /** By what was asked and has no answer yet: two questions on one page can be answered at the same time. */
-  const keys = new Map<string, string>()
-  return async (what, send) => {
+  const unanswered = new Map<string, { key: string; body: unknown }>()
+  return async <T, B>(what: unknown, send: (idempotencyKey: string, body: B) => Promise<T>, body?: B) => {
     const text = JSON.stringify(what)
-    const key = keys.get(text) ?? createIdempotencyKey()
-    keys.set(text, key)
-    const answer = await send(key)
-    keys.delete(text)
-    return answer
+    const { key, body: first } = unanswered.get(text) ?? { key: createIdempotencyKey(), body }
+    unanswered.set(text, { key, body: first })
+    try {
+      const answer = await send(key, first as B)
+      unanswered.delete(text)
+      return answer
+    } catch (error) {
+      // the next press is about the version that the page shows by then
+      if (body !== undefined && isRefused(error)) unanswered.delete(text)
+      throw error
+    }
   }
 }
 

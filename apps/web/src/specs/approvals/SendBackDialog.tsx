@@ -3,7 +3,7 @@
  * comment on the document. The people who approved, the spec's author and the ones who asked for review are told. What
  * happens to the approvals given before is the policy's (`earlierApprovals`), and the dialog says it.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type EarlierApprovals } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -13,6 +13,7 @@ import { codeOf } from '../../shell/errors'
 import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
 import { NothingLeft } from './NothingLeft'
 import { approvalProblem, type ApprovalProblem, type StepView } from './model'
+import { useStillOpen } from './still-open'
 
 /** What the dialog says of the approvals given before. */
 export const EARLIER_WORDS: Record<EarlierApprovals, string> = {
@@ -29,13 +30,8 @@ export function SendBackDialog({ target, step, isOver = false, earlier, onClose,
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const title = t('specs.approvals.sendBack.title', { file: step.file })
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title, { label: t('specs.approvals.sendBack.reason'), text: reason })
   const trimmed = reason.trim()
   const fault = !trimmed ? 'specs.approvals.sendBack.reasonRequired' : trimmed.length > APPROVAL_LIMITS.noteChars ? 'specs.approvals.sendBack.reasonTooLong' : null
 
@@ -49,7 +45,7 @@ export function SendBackDialog({ target, step, isOver = false, earlier, onClose,
       await target.client.call('specs.phases.sendBack', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { reason: trimmed } })
       if (open.current) onDone()
     } catch (error) {
-      if (!open.current) return
+      if (!open.current) return tellLeft(error)
       setProblem(approvalProblem(error))
       if (STEP_CHANGED.has(codeOf(error))) onStale?.()
     } finally {
@@ -63,7 +59,7 @@ export function SendBackDialog({ target, step, isOver = false, earlier, onClose,
   return (
     <SettingsDialog
       name="send-back-phase"
-      title={t('specs.approvals.sendBack.title', { file: step.file })}
+      title={title}
       description={
         <>
           <p>{t('specs.approvals.sendBack.description', { file: step.file })}</p>

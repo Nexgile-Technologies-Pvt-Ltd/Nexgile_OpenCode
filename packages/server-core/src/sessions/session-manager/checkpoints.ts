@@ -48,6 +48,7 @@ import type {
 } from '@nexgile/shared/protocol'
 import { generateMessageId, type Message, type MessageAuthor } from '@nexgile/core/types'
 import type { FileAttachment } from '@nexgile/shared/protocol'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { readFileAttachment } from '@nexgile/shared/utils'
 import { sessionLog } from './runtime'
 import { getClaudeTurnAnchor, getPiTurnAnchor, isClaudeMessageUuid } from './turn-anchors'
@@ -333,7 +334,8 @@ export async function editCheckpointMessage(this: SessionManager, sessionId: str
   const replyTo = original?.replyTo
   const outcome = await restoreCheckpoint.call(this, sessionId, messageId, { prompt: false, stopReply: true })
   const files = stored.flatMap((attachment): FileAttachment[] => {
-    const file = readFileAttachment(attachment.storedPath)
+    // Who sent the message said where its file is
+    const file = isClosedInCloud(attachment.storedPath) ? null : readFileAttachment(attachment.storedPath)
     return file ? [{ ...file, name: attachment.name }] : []
   })
   if (files.length < stored.length) sessionLog.warn(`Edit of ${messageId} in ${sessionId}: ${stored.length - files.length} attachment(s) could not be read again`)

@@ -215,12 +215,16 @@ describe('limits and rights', () => {
   test('somebody who may only read in Nexgile starts nothing, though they may push at GitHub', async () => {
     await world.link(gh, world.c.members.A.viewer)
     const n = await world.pr(gh, CHANGED)
+    await world.threads.refusals()
     for (const command of ['fix the total', 'review']) {
       const id = await world.ask(gh, n, `/nexgile ${command}`)
       expect(world.answerTo(gh, n, id)).not.toStartWith(WORKS)
     }
     const id = await world.ask(gh, n, '/nexgile fix the total')
     expect(world.answerTo(gh, n, id)).toStartWith('Your role in this organisation of Nexgile may not start work')
+    // the administrator reads each try; the review is off here, so nobody was kept from it
+    const viewer = { said: 'comment start rights', by: world.c.members.A.viewer.userId, threadId: null }
+    expect(await world.threads.refusals()).toEqual([viewer, viewer])
     await world.link(gh, olivia)
   })
   test('the person who was named for others lost the right to work here', async () => {
@@ -229,16 +233,50 @@ describe('limits and rights', () => {
     const works = await world.ask(gh, n, '/nexgile fix the total', { who: LEA })
     expect(world.answerTo(gh, n, works)).toStartWith(WORKS)
     await world.w.t.admin`update memberships set role = 'viewer' where org_id = ${world.A} and user_id = ${dana.userId}`
+    await world.threads.refusals()
     const id = await world.ask(gh, n, '/nexgile fix the total', { who: LEA })
     expect(world.answerTo(gh, n, id)).toStartWith('Nexgile does not know who you are.')
+    expect(await world.threads.refusals()).toEqual([{ said: 'comment start not_known', by: `comment:${id}`, threadId: null }])
     await world.w.t.admin`update memberships set role = 'editor' where org_id = ${world.A} and user_id = ${dana.userId}`
+  })
+  test('an account that is switched off or suspended, and a member after the last day: nothing begins, also where somebody else is named for strangers', async () => {
+    const n = await world.pr(gh, CHANGED)
+    const { admin } = world.w.t
+    const off: Array<[() => Promise<unknown>, () => Promise<unknown>]> = [
+      [() => admin`update users set disabled_at = now() where id = ${olivia.userId}`, () => admin`update users set disabled_at = null where id = ${olivia.userId}`],
+      [() => admin`update users set suspended_at = now(), suspended_reason = 'made up', suspended_by = 'ops@nexgile.test' where id = ${olivia.userId}`,
+        () => admin`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${olivia.userId}`],
+      [() => admin`update memberships set ends_at = now() - interval '1 minute' where org_id = ${world.A} and user_id = ${olivia.userId}`,
+        () => admin`update memberships set ends_at = null where org_id = ${world.A} and user_id = ${olivia.userId}`],
+    ]
+    for (const [on, back] of off) {
+      for (const named of [undefined, dana.userId]) {
+        await admin`delete from comment_command_repositories`
+        if (named) await settings({ actsFor: named })
+        await on()
+        const before = await world.count()
+        await world.threads.refusals()
+        const id = await world.ask(gh, n, '/nexgile fix the total')
+        expect(world.answerTo(gh, n, id)).toStartWith('Your role in this organisation of Nexgile may not start work')
+        expect(await world.threads.refusals()).toEqual([{ said: 'comment start not_member', by: olivia.userId, threadId: null }])
+        expect(await world.count()).toBe(before)
+        await back()
+        expect(world.answerTo(gh, n, await world.ask(gh, n, '/nexgile fix the total'))).toStartWith(WORKS)
+      }
+    }
+    // and the same of the person who is named
+    await admin`update users set suspended_at = now(), suspended_reason = 'made up', suspended_by = 'ops@nexgile.test' where id = ${dana.userId}`
+    expect(world.answerTo(gh, n, await world.ask(gh, n, '/nexgile fix the total', { who: LEA }))).toStartWith('Nexgile does not know who you are.')
+    await admin`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${dana.userId}`
   })
   test('whoever may push no more stops nothing and starts nothing', async () => {
     const n = await world.pr(gh, CHANGED)
     const id = await world.ask(gh, n, '/nexgile fix the total')
     await gh.mayPush(OTTO, false)
+    await world.threads.refusals()
     const [stop, more] = [await world.ask(gh, n, '/nexgile stop'), await world.ask(gh, n, '/nexgile write a test')]
     for (const c of [stop, more]) expect(world.answerTo(gh, n, c)).toStartWith('Nexgile takes commands from people who may push to this repository.')
+    expect(await world.threads.refusals()).toEqual(['stop', 'start'].map((asked) => ({ said: `comment ${asked} rights`, by: olivia.userId, threadId: null })))
     expect((await world.threads.row(await world.threadOf(gh, n, id))).state).toBe('working')
     await gh.mayPush(OTTO, true)
   })

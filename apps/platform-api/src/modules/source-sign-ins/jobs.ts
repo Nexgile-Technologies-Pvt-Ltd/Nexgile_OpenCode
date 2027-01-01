@@ -7,6 +7,7 @@
  */
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { sweepSystemSignIns } from '../../knowledge/systems/store.ts'
+import { sweepOwnTries } from '../../data-connections/own-accounts.ts'
 import { sweepTries } from '../person-sources/store.ts'
 import { sweepSignIns } from './store.ts'
 
@@ -31,7 +32,7 @@ export function registerSourceSignInJobs(registry: JobRegistry): void {
         }
         return deleted
       }
-      ctx.log.info('Source sign-ins swept', { event: 'source_sign_ins_sweep', deleted: await swept(sweepSignIns), systems: await swept(sweepSystemSignIns), persons: await swept(sweepTries) })
+      ctx.log.info('Source sign-ins swept', { event: 'source_sign_ins_sweep', deleted: await swept(sweepSignIns), systems: await swept(sweepSystemSignIns), persons: await swept(sweepTries), databases: await swept(sweepOwnTries) })
     },
   })
 }

@@ -1,0 +1,166 @@
+/**
+ * DRF-1 (#2446): the agent drafts the map of a company over two real databases, in the name of one person: the programs alone, and with a model that says what the test says. Every source is asked
+ * the one way that every question goes, nothing is approved, and no row of a source stands anywhere afterwards.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { DRAFT_TITLE } from '../run.ts'
+import { type DraftWorld, draftWorld, MODEL, OF_A_ROW, ORDER, steps } from './draft-world.ts'
+
+let w: DraftWorld
+beforeAll(async () => { w = await draftWorld() }, 120_000)
+afterAll(async () => { await w?.close() }, 60_000)
+afterEach(() => w.empty())
+
+const keys = async () => (await w.entries()).map(({ key }) => key)
+const groupsOf = ({ groups }: CompanyMapDraftRun) => groups.map(({ kind, title, entries }) => [kind, title, entries.map((one) => `${one.kind}/${one.id}`)])
+const stepsOf = (run: CompanyMapDraftRun) => Object.fromEntries(run.steps.map(({ do: what, ...numbers }) => [what, numbers]))
+const BEFORE_THE_ANSWER = ['link/call-order', 'link/contact-account', 'link/deal-account', 'link/vbap-vbak', 'object/account', 'object/call', 'object/contact', 'object/deal', 'object/vbak', 'object/vbap', 'thing/order']
+
+describe('the programs alone, without a model', () => {
+  test('write what they can, ask which of two tables counts, and write the rest after the answer. The same once more brings nothing new', async () => {
+    const run = await w.start()
+    expect(run).toMatchObject({ state: 'waiting', model: null, steps: [], groups: [], questions: [], person: { id: w.P.editor.userId }, may: { stop: true, answer: true } })
+    expect(await w.work(run.id)).toBe('asking')
+
+    const asking = await w.get(run.id)
+    expect(await keys()).toEqual(BEFORE_THE_ANSWER)
+    for (const one of await w.entries()) expect([one.key, one.state, one.counts]).toEqual([one.key, 'draft', false])
+    expect(groupsOf(asking)).toEqual([
+      ['thing', 'Customer', ['object/account']],
+      ['source', 'CRM', ['object/call', 'object/contact', 'object/deal', 'link/contact-account', 'link/deal-account']],
+      ['source', 'ERP', ['object/vbak', 'object/vbap', 'thing/order', 'link/call-order', 'link/vbap-vbak']],
+    ])
+    expect(stepsOf(asking)).toMatchObject({ read: { isDone: true, sources: 2, tables: 11 }, found: { isDone: true, things: 6, several: 1 }, tried: { isDone: true }, rest: { isDone: true } })
+    expect(asking.leftOut.map(({ source, table, why }) => [source, table, why])).toEqual([['crm', 'sales.accounts_old', 'copy'], ['crm', 'sales.user_rights', 'rights'], ['erp', 'sales.job_log', 'by_itself']])
+    expect(asking.openPoints).toEqual([{ why: 'no_key', source: 'erp', of: 'sales.VBAP', count: null, said: null }])
+    const [question] = asking.questions
+    expect(question).toMatchObject({ asks: 'which_table', source: 'erp', options: [{ id: '1', text: 'KNA1' }, { id: '2', text: 'CUST_ALL' }], answer: null })
+    expect([asking.openQuestions, asking.openDrafts, asking.endedAt]).toEqual([1, 11, null])
+
+    expect((await w.answer(run.id, question!.id, '1')).status).toBe(200)
+    expect(await w.work(run.id)).toBe('done')
+    const done = await w.get(run.id)
+    expect(await keys()).toEqual([...BEFORE_THE_ANSWER, 'link/vbak-kna1', 'object/kna1', 'thing/customer'].sort())
+    expect(groupsOf(done)[0]).toEqual(['thing', 'Customer', ['object/account', 'object/kna1', 'thing/customer']])
+    expect(done.leftOut).toContainEqual({ source: 'erp', table: 'sales.CUST_ALL', why: 'same_as', instead: 'sales.KNA1', said: null })
+    expect(done).toMatchObject({ state: 'done', why: null, openQuestions: 0, usd: 0, asked: { model: 0 }, may: { stop: false, answer: false } })
+    const thing = (await w.entries()).find(({ key }) => key === 'thing/customer')!.content
+    expect(thing).toMatchObject({ leading: 'crm', in: { crm: { object: 'account' }, erp: { object: 'kna1' } } })
+    // what only the work needed is gone
+    expect((await w.w.t.admin`select count(*)::int as n from company_draft_work`)[0]!.n).toBe(0)
+
+    const again = await w.start()
+    expect(await w.work(again.id)).toBe('done')
+    expect(await w.get(again.id)).toMatchObject({ drafts: 0, questions: [], groups: [] })
+    expect((await w.entries()).length).toBe(14)
+  }, 90_000)
+
+  test('when the other table counts, what led to the first one leads there', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    await w.answer(run.id, (await w.get(run.id)).questions[0]!.id, '2')
+    expect(await w.work(run.id)).toBe('done')
+    const entries = await w.entries()
+    expect(entries.find(({ key }) => key === 'thing/customer')!.content.in).toMatchObject({ erp: { object: 'cust-all' } })
+    expect(entries.map(({ key }) => key)).toContain('link/vbak-cust-all')
+    expect(entries.map(({ key }) => key)).not.toContain('object/kna1')
+  }, 60_000)
+
+  test('a question that nobody answers for two weeks is "I do not know"', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    expect(await w.due()).toMatchObject({ unanswered: 0 })
+    await w.w.t.admin`update company_draft_questions set asked_at = asked_at - interval '15 days'`
+    expect(await w.due()).toMatchObject({ unanswered: 1 })
+    expect(await w.work(run.id)).toBe('done')
+    expect(await keys()).toContain('object/kna1')
+    expect((await w.get(run.id)).questions[0]).toMatchObject({ answer: null, answeredBy: null })
+  }, 60_000)
+
+  test('each question stands in the record of its source as theirs, and who started, answered and stopped in the audit log', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    await w.answer(run.id, (await w.get(run.id)).questions[0]!.id, 'unknown')
+    await w.stop(run.id)
+    const asked = (await w.w.t.admin`select distinct title, user_id as "userId", state from data_questions where title = ${DRAFT_TITLE}`).map((row: object) => ({ ...row }))
+    expect(asked).toEqual([{ title: DRAFT_TITLE, userId: w.P.editor.userId, state: 'ok' }])
+    const audits = (await w.w.t.admin`select action, actor_type as actor, details from audit_events where target_id = ${run.id} order by occurred_at, id`).map((row: object) => ({ ...row }))
+    expect(audits).toEqual([
+      { action: 'company_map.draft_started', actor: 'user', details: { sources: ['crm', 'erp'], model: null, most_usd: 10 } },
+      { action: 'company_map.draft_answered', actor: 'user', details: { question: expect.any(String), answer: 'unknown' } },
+      { action: 'company_map.draft_stopped', actor: 'user', details: {} },
+    ])
+    expect(await w.w.t.admin`select 1 from audit_events where action = 'company_map.drafts_put' and details->>'from' = 'agent'`).not.toEqual([])
+  }, 60_000)
+})
+
+describe('with a model', () => {
+  test('it gives words, leaves out, finds a link and asks; the programs write what it did not', async () => {
+    w.model.reset(steps(
+      [
+        ['write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Company', meaning: 'A company that buys from us.' }, { table: 'sales.contacts', title: 'Contact', meaning: 'A person at a company.' }] }],
+        ['write_tables', { source: 'crm', tables: [{ table: 'sales.deals', title: 'Deal', meaning: 'A chance to sell.', area: 'Sales', columns: [{ column: 'worth', title: 'Worth' }] }] }],
+      ],
+      (got) => { expect(got.talk.join('\n')).toContain('Written: 2 tables and 1 links.'); return [['leave_out', { source: 'crm', tables: [{ table: 'sales.calls', why: 'Notes of one evening.' }] }]] },
+      [['ask_person', { question: 'Does a deal count before it is won?', because: 'The stages say nothing about it.', options: ['Yes', 'No'], source: 'crm' }]],
+      [['write_tables', { source: 'erp', tables: [{ table: 'sales.VBAK', title: 'Order', meaning: 'What a customer ordered.' }, { table: 'sales.VBAP', title: 'Position', meaning: 'One line of an order.' }] }]],
+      [['note', { text: 'Nobody says in which currency the orders are.', source: 'erp', table: 'sales.VBAK' }]],
+    ))
+    const run = await w.start({ model: MODEL })
+    expect(await w.work(run.id)).toBe('asking')
+    const asking = await w.get(run.id)
+    expect(asking.questions.map(({ asks, text }) => [asks, text])).toEqual([['which_table', expect.any(String)], ['agent', 'Does a deal count before it is won?']])
+    const entries = await w.entries()
+    expect(entries.find(({ key }) => key === 'object/account')).toMatchObject({ content: { title: 'Company', description: 'Companies that buy from us' } })
+    expect(entries.find(({ key }) => key === 'object/vbap')).toMatchObject({ content: { title: 'Position', description: 'One line of an order.' } })
+    expect(entries.find(({ key }) => key === 'object/deal')).toMatchObject({ area: 'Sales', content: { fields: { worth: { title: 'Worth' } } } })
+    expect(entries.map(({ key }) => key)).not.toContain('object/call')
+    expect(asking.leftOut).toContainEqual({ source: 'crm', table: 'sales.calls', why: 'agent', instead: null, said: 'Notes of one evening.' })
+    expect(asking.openPoints).toContainEqual({ why: 'said', source: 'erp', of: 'sales.VBAK', count: null, said: 'Nobody says in which currency the orders are.' })
+    expect(stepsOf(asking).named).toMatchObject({ isDone: true, tables: 5 })
+    expect(asking.asked.model).toBeGreaterThanOrEqual(6)
+    expect(asking.usd).toBeGreaterThan(0)
+    expect(asking.tokens.in).toBe(100 * asking.asked.model)
+
+    // two answers: it goes on, and hears both of them
+    w.model.reset(steps((got) => {
+      expect(got.talk.at(-1)).toContain('the table sales.KNA1 counts')
+      expect(got.talk.at(-1)).toContain('answered: "No"')
+      return [['write_things', { things: [{ thing: 'crm sales.accounts', title: 'Customer', parts: [{ source: 'erp', table: 'sales.KNA1', same: 'yes', why: 'Both hold companies that buy.' }] }] }]]
+    }))
+    await w.answer(run.id, asking.questions[0]!.id, '1')
+    expect((await w.answer(run.id, asking.questions[1]!.id, '2')).status).toBe(200)
+    expect(await w.work(run.id)).toBe('done')
+    const done = await w.get(run.id)
+    expect(done.questions.map(({ answer }) => answer)).toEqual(['1', '2'])
+    expect((await w.entries()).find(({ key }) => key === 'thing/customer')).toMatchObject({ content: { title: 'Customer' } })
+    expect(done.groups[0]).toMatchObject({ kind: 'thing', title: 'Customer' })
+    // what it cost stands in the use of AI of the organisation, once for each question
+    const used = (await w.w.t.admin`select count(*)::int as n from usage_events where source = 'company_map_draft' and meter = 'ai.tokens.input' and idempotency_key like ${`%${run.id}%`}`)[0]!.n
+    expect(used).toBe(done.asked.model)
+
+    // what it left out stays out of the next draft, and nobody is asked again
+    w.model.reset(steps())
+    const again = await w.start({ model: MODEL })
+    expect(await w.work(again.id)).toBe('done')
+    expect(await w.get(again.id)).toMatchObject({ drafts: 0, questions: [] })
+    // and where nothing is new no model is asked
+    expect(w.model.asked).toEqual([])
+  }, 120_000)
+
+  test('it gets no row and no value of one, and an order in a comment reaches nobody', async () => {
+    w.model.reset(steps(
+      [['look_at_tables', { source: 'crm', tables: ['sales.deals', 'sales.accounts'] }], ['find_tables', { source: 'erp', words: 'KUNNR' }]],
+      [['try_link', { from_source: 'crm', from_table: 'sales.calls', from_columns: ['note'], to_source: 'crm', to_table: 'sales.accounts' }], ['try_link', { from_source: 'crm', from_table: 'sales.deals', from_columns: ['belongs'], to_source: 'crm', to_table: 'sales.contacts' }]],
+    ))
+    const run = await w.start({ model: MODEL })
+    await w.work(run.id)
+    const everything = JSON.stringify(w.model.asked)
+    expect(everything).not.toMatch(OF_A_ROW)
+    expect(everything).not.toContain(ORDER)
+    expect(everything).toContain('different values have a partner')
+    expect(JSON.stringify(await w.get(run.id))).not.toMatch(OF_A_ROW)
+    expect(JSON.stringify(await w.entries())).not.toMatch(OF_A_ROW)
+  }, 60_000)
+})

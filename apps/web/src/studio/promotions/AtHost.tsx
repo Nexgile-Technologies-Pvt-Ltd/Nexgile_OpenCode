@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
+import { useSeen } from '../seen'
 import { useKeptFresh } from '../tests/use-kept'
 import { SELECT } from './Bring'
 import type { Params } from './use-look'
@@ -86,6 +87,8 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
   const { t } = useTranslation()
   const id = useId()
   const [way, setWay] = useState(at.ways[0]!)
+  // another commit may come while the question stands there, and nobody has looked at that one
+  const [head, orTold] = useSeen(at.head, (one) => one)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const once = useOnce()
@@ -97,8 +100,8 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
     setBusy(true)
     setFailed(null)
     try {
-      const body = { head: at.head!, way }
-      const { state } = await once(body, (idempotencyKey) => client.call('studio.promotions.merge', { params: { ...params, promotionId: promotion.id }, body }, { idempotencyKey }))
+      const body = { head: head!, way }
+      const { state } = await orTold(once(body, (idempotencyKey) => client.call('studio.promotions.merge', { params: { ...params, promotionId: promotion.id }, body }, { idempotencyKey })))
       onDone(state === 'merged')
     } catch (caught) {
       setFailed(caught)

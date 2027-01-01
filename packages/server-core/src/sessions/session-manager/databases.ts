@@ -23,7 +23,7 @@ import {
 import { getSessionDataPath } from '@nexgile/shared/sessions'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
-import { turnPersonOf } from './turn-persons'
+import { comesFrom, turnPersonOf } from './turn-persons'
 
 export type DatabasesLook = { personId: string } & ({ what: 'list' } | { what: 'describe'; connection: string; table?: string; query?: string } | { what: 'notes'; connection: string; question: string })
 export interface DatabasesSeen {
@@ -44,6 +44,10 @@ export type DatabaseNoteProposed = 'proposed' | 'there' | 'no_right' | 'no_conne
 export interface DatabaseQuestion {
   personId: string
   sessionId: string
+  /** The chat for which this session works, when it is not the chat itself. */
+  chatId?: string
+  /** Where the work comes from when that is outside of the app, such as `door:slack`: its answer can go back there. */
+  from?: readonly string[]
   /** The same for a question that is sent once more. */
   id: string
   connection: string
@@ -87,8 +91,20 @@ const AWAY = 'The platform that asks the databases does not answer just now. Try
 const NOBODY = 'A database is only asked in the name of one person, and this turn works for nobody known or for several people at once. Ask one of them to write the question in a message of their own.'
 const notThere = (name: string): string => `There is no database "${name.replace(/\s+/g, ' ').slice(0, 60)}" that this person may ask. database_list has those that there are.`
 
+/** Who can read what comes out of it, for the platform: it gives nobody the rows that somebody else may see (ACR-5). */
+function whereItGoes(managed: ManagedSession, of: (sessionId: string) => ManagedSession | undefined): Pick<DatabaseQuestion, 'chatId' | 'from'> {
+  let chat = managed
+  for (let depth = 0; depth < 20 && chat.parentSessionId; depth++) {
+    const above = of(chat.parentSessionId)
+    if (!above || above === chat) break
+    chat = above
+  }
+  const from = [...new Set([...comesFrom(managed), ...comesFrom(chat)])].filter((one) => one.startsWith('door:')).slice(0, 20)
+  return { ...(chat === managed ? {} : { chatId: chat.id }), ...(from.length > 0 ? { from } : {}) }
+}
+
 /** The answer of a tool. What it cannot give it says in words. */
-export async function answerDatabases(host: DatabasesHost | null, managed: ManagedSession, tool: string, args: Record<string, unknown>): Promise<string> {
+export async function answerDatabases(host: DatabasesHost | null, managed: ManagedSession, tool: string, args: Record<string, unknown>, of: (sessionId: string) => ManagedSession | undefined = () => undefined): Promise<string> {
   if (!host) return NO_DATABASE
   const person = turnPersonOf(managed)
   if (person.kind !== 'person') return NOBODY
@@ -130,7 +146,7 @@ export async function answerDatabases(host: DatabasesHost | null, managed: Manag
   running.set(managed.id, mine.add(stop))
   let asked: DatabaseAsked
   try {
-    asked = await host.ask({ personId: person.id, sessionId: managed.id, id: randomUUID(), connection, ...(title && !isEstimate ? { title } : {}), statement, isEstimate }, stop.signal)
+    asked = await host.ask({ personId: person.id, sessionId: managed.id, ...whereItGoes(managed, of), id: randomUUID(), connection, ...(title && !isEstimate ? { title } : {}), statement, isEstimate }, stop.signal)
   } finally {
     mine.delete(stop)
     if (mine.size === 0) running.delete(managed.id)
@@ -188,7 +204,7 @@ const askedFile = (managed: ManagedSession, id: string): string => join(getSessi
 async function keepAsked(managed: ManagedSession, connection: string, statement: string, { id, at, tables, notes, readBytes, statedBytes, usd, rows }: AgentDatabaseAnswer): Promise<void> {
   if (!rows) return
   const isTooMuch = rows.rows.length > CARD_ROWS || rows.rows.reduce((sum, row) => sum + row.reduce((all, value) => all + (value?.length ?? 0), 0), 0) > CARD_CHARS
-  const kept: KeptQuestion = { id, connection, statement, at, tables, notes, bytes: readBytes ?? statedBytes, usd, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut } }
+  const kept: KeptQuestion = { id, connection, statement, at, tables, notes, bytes: readBytes ?? statedBytes, usd, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes } }
   await keep(managed, askedFile(managed, id), kept)
 }
 async function questionOf(managed: ManagedSession, id: string): Promise<KeptQuestion | string> {
@@ -232,7 +248,7 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
     const seen = await host.see({ what: 'notes', personId, connection, question })
     if (typeof seen !== 'string') for (const note of seen.notes?.items ?? []) known.set(shortId(note.id), note)
   }
-  const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ id: note.id, about: note.about, note: note.note, by: note.by }] : [] })
+  const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ id: note.id, about: note.about, note: note.note, by: note.by, ...(note.entry !== undefined && { entry: note.entry }) }] : [] })
 
   let card: AnswerCard
   let words: string

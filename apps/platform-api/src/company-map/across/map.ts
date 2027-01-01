@@ -1,0 +1,95 @@
+/**
+ * ACR-3 (#2458): what of the company map somebody may ask about in one question, as tables, links and numbers with names (docs/cloud/questions-over-several-sources.md).
+ *
+ * It is what counts today for this person (`countingEntries`): never a draft, never an entry that is outdated, nothing that rests on a source which they may not ask, and no entry that names
+ * something which does not count. Whose rows they see stands at the connection, and is looked at where the source is asked (data-connections/ask.ts).
+ */
+import { withoutPapers } from '@nexgile/agent-ontology/checks'
+import type { EntryContent } from '@nexgile/agent-ontology/entry'
+import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries } from '@nexgile/agent-spec/asked'
+import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
+import type { OrgTx } from '@nexgile/db'
+import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
+import { mayWrite, type Viewer } from '../access.ts'
+import { countingEntries, type CountingEntry } from '../counting.ts'
+import { nameOf } from '../needs.ts'
+
+/** An entry that an answer rests on. */
+export interface Rests extends CompanyMapKey {
+  title: string
+  digest: string
+}
+export interface OpenMap {
+  askable: Askable
+  version: CompanyMapVersionMark | null
+  /** Something of an entry is missing here, because it is not for this person. Said only to people who may write in the map. */
+  isCut: boolean
+  entries: ReadonlyMap<string, Rests>
+}
+
+const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', thing: 'things' } as const satisfies Partial<Record<CompanyMapKind, keyof MapEntries>>
+type AskedKind = keyof typeof PARTS
+const ASKED_KINDS = Object.keys(PARTS) as AskedKind[]
+const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema } as const
+
+/** What was read of a text, by its digest: the same text says the same, and an organisation asks it again and again. Null: it has a mistake. */
+const kept = new Map<string, object | null>()
+const MOST_KEPT = 5_000
+function readOf({ kind, digest, content, more }: Pick<CountingEntry, 'kind' | 'digest' | 'content' | 'more'>): object | null {
+  // of a text that was cut for this person there are as many as people
+  const key = more ? null : `${kind} ${digest}`
+  const known = key === null ? undefined : kept.get(key)
+  if (known !== undefined) return known
+  const found = SCHEMAS[kind as AskedKind].safeParse(withoutPapers(content as EntryContent))
+  const read = found.success ? found.data : null
+  if (key !== null) {
+    if (kept.size >= MOST_KEPT) kept.delete(kept.keys().next().value!)
+    kept.set(key, read)
+  }
+  return read
+}
+
+/** Everything that this person may ask about now. */
+export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date): Promise<OpenMap> {
+  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS })
+  return { ...askableFrom(entries), version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) }
+}
+
+function askableFrom(entries: readonly CountingEntry[]): Pick<OpenMap, 'askable' | 'entries'> {
+  const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
+  // nothing is answered out of an entry that names something which does not count
+  const good = entries.filter(({ missing }) => missing.length === 0)
+  for (const entry of good) { const read = readOf(entry); if (read !== null) map[PARTS[entry.kind as AskedKind]][entry.id] = read }
+  const all = map as unknown as Required<MapEntries>
+  const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]
+  const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections })
+  return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, entries: new Map(good.map(({ kind, id, title, digest }) => [nameOf({ kind, id }), { kind, id, title, digest }])) }
+}
+/** A plan wants to know whose rows are meant. Here the connection says it for every question, and the map has no second rule. */
+const seenBySource = (table: AskableTable): AskableTable => ({
+  ...table, seen: { where: null }, ...(table.thing && { thing: { ...table.thing, parts: table.thing.parts.map((part) => ({ ...part, table: { ...part.table, seen: { where: null } } })) } }),
+})
+
+/** The objects in whose tables the rows of a question lie: of a thing, those of its parts. */
+export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: CheckedQuestion): AskableTable[] {
+  const named = new Set(everyTableOf(question).map(({ id }) => id))
+  const objects = tables.filter(({ id }) => named.has(id)).flatMap((table) => (table.thing ? table.thing.parts.map(({ table: part }) => part) : [table]))
+  return [...new Map(objects.map((table) => [table.id, table])).values()]
+}
+
+/** What an answer rests on: the things and links that the question names, the numbers, and the objects that were asked. */
+export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries'>, question: CheckedQuestion, asked: readonly string[]): Rests[] {
+  const things = everyTableOf(question).flatMap(({ id }) => (askable.tables.find((table) => table.id === id)?.thing ? [{ kind: 'thing', id } as const] : []))
+  const keys: CompanyMapKey[] = [
+    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const),
+  ]
+  return [...new Map(keys.flatMap((key) => { const entry = entries.get(nameOf(key)); return entry ? [[nameOf(key), entry] as const] : [] })).values()]
+}
+
+/** Whether they say today what they said when the question began, for this person. */
+export async function stillSay(tx: OrgTx, viewer: Viewer, now: number | Date, rests: readonly Rests[]): Promise<boolean> {
+  if (rests.length === 0) return true
+  const { entries } = await countingEntries(tx, viewer, { now, keys: rests.map(({ kind, id }) => ({ kind, id })) })
+  const today = new Map(entries.map((entry) => [nameOf(entry), entry]))
+  return rests.every((one) => { const entry = today.get(nameOf(one)); return entry?.digest === one.digest && entry.missing.length === 0 })
+}

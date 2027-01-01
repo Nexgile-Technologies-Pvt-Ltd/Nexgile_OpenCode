@@ -2,7 +2,8 @@
  * The settings pages' dialog (WEB-07): a native `<dialog>` opened with `showModal()`, as WEB-04's delete dialog. The
  * browser keeps the focus inside and the page behind inert; when it closes the focus goes back to the button that
  * opened it, or near it when its row is gone (`focusPlace`). Escape and clicks on the backdrop cancel it unless an action is running (`busy`). A double click on its last
- * button presses nothing on the page behind it. A link in it to a page of the app closes it.
+ * button presses nothing on the page behind it. A link in it to a page of the app closes it. A press that is refused leads to the first field
+ * that has to be changed.
  *
  * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
  * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
@@ -12,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from './DialogSections'
 import { noteClosed } from '../../shell/left-typing'
 import { focusPlace } from './focus-place'
+import { leadToFault } from './lead-to-fault'
 import { dropSecondClick } from './second-click'
 
 /** Pages with several dialogs can use the same scroll layout for all of them, including confirmations. */
@@ -24,8 +26,8 @@ export interface SettingsDialogProps {
   /** Read out with the title (`aria-describedby`). */
   description?: ReactNode
   children?: ReactNode
-  /** The buttons, at the bottom right. */
-  actions: ReactNode
+  /** The buttons, at the bottom right. Left out: what stands in it is a form of its own, with its own buttons. */
+  actions?: ReactNode
   onClose(): void
   /** While true, Escape and backdrop clicks do nothing. */
   busy?: boolean
@@ -36,17 +38,29 @@ export interface SettingsDialogProps {
   wide?: boolean | 'lg' | 'xl'
   /** Keep the heading and actions in view while long content scrolls. */
   scrollBody?: boolean
+  /** With `scrollBody`: as high as this from the start, whatever stands in it. For one that shows one thing after the other, or more after a moment: nothing moves away from under a press. */
+  steady?: boolean
 }
 
-export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody }: SettingsDialogProps) {
+export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody, steady = false }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const scrollByDefault = useContext(ScrollDialogBodyContext)
   const scroll = scrollBody ?? scrollByDefault
+  const layout = scroll ? `${DIALOG_SCROLL_LAYOUT} ${steady ? 'h-144 [&>[data-dialog-body]]:flex-1' : ''}` : 'flex flex-col gap-4 p-5'
   const content = (
     <>
       {description && <div id={`${id}-description`} className="flex flex-col gap-2 text-label-sm">{description}</div>}
       {children}
+    </>
+  )
+  const inside = scroll ? (
+    <DialogSections titleId={`${id}-title`} title={title} beside={besideTitle} actions={actions}>{content}</DialogSections>
+  ) : (
+    <>
+      {besideTitle ? <div className="flex min-w-0 items-center gap-1"><h2 id={`${id}-title`} className="min-w-0 text-label-lg font-semibold">{title}</h2>{besideTitle}</div> : <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>}
+      {content}
+      {actions !== undefined && <div className="flex flex-wrap justify-end gap-2 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11">{actions}</div>}
     </>
   )
   // A layout effect: its cleanup runs while the dialog is still in the page, so closing it there gives the focus back
@@ -84,25 +98,21 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
       }}
       className={`${DIALOG_SURFACE} ${wide === 'xl' ? 'max-w-5xl' : wide === 'lg' ? 'max-w-2xl' : wide ? 'max-w-lg' : 'max-w-md'} ${scroll ? 'overflow-hidden' : ''}`}
     >
-      <form
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          onSubmit?.(event)
-        }}
-        className={scroll ? DIALOG_SCROLL_LAYOUT : 'flex flex-col gap-4 p-5'}
-      >
-        {scroll ? (
-          <DialogSections titleId={`${id}-title`} title={title} beside={besideTitle} actions={actions}>{content}</DialogSections>
-        ) : (
-          <>
-            {besideTitle ? <div className="flex min-w-0 items-center gap-1"><h2 id={`${id}-title`} className="min-w-0 text-label-lg font-semibold">{title}</h2>{besideTitle}</div> : <h2 id={`${id}-title`} className="text-label-lg font-semibold">{title}</h2>}
-            {content}
-            <div className="flex flex-wrap justify-end gap-2 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11">{actions}</div>
-          </>
-        )}
-      </form>
+      {actions === undefined ? <div className={layout}>{inside}</div> : (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            const before = document.activeElement
+            onSubmit?.(event)
+            leadToFault(event.currentTarget, before)
+          }}
+          className={layout}
+        >
+          {inside}
+        </form>
+      )}
     </dialog>,
     document.body,
   )

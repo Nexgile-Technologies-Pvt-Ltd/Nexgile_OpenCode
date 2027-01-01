@@ -29,9 +29,12 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'taskEventSeen', runner: 'installed', note: 'Runner-only: an event of GitHub that a task with a check looks for itself, as the runner event `task_event.seen` (AUT-4, `task-starts.ts`): the platform asks the check before a run begins. The desktop installs none, and starts the task at once.' },
   { hook: 'taskLimitReached, taskLimitsSet, taskFullChanged', runner: 'installed', note: 'Runner-only: the limits of the tasks (AUT-5, `task-starts.ts`): a message for the owners of the workspace (`task_limits.reached`), what a person changed for the audit log (`task_limits.changed`), and which tasks are full now, for the platform (`POST /internal/v1/runner/tasks`). The desktop shows the first one as a notification of the system and installs neither of the others.' },
   { hook: 'memoryTidy', runner: 'installed', note: 'The look through the notes of a memory (WIS-7): whether it is on (`cloud.memory_tidy`), and whether whoever turned the weekly look on may still start work here. The desktop installs none: there it is on.' },
+  { hook: 'lookBack', runner: 'installed', note: 'The look back at chats (WIS-6, `look-back.ts`): whether it is on (`cloud.look_back`, and the organisation did not switch it off), whether whoever wrote last may still start work here, what a model costs, the databases beside the workspace, and what people decided, which goes to the platform for the audit log. The desktop installs none: there it is on.' },
+  { hook: 'stackedPullRequests', runner: 'installed', note: 'Stacks of pull requests (PRQ-10, `stacked-prs.ts`): whether they are on (`cloud.stacked_prs`). The desktop installs none: there they are on.' },
   { hook: 'workstreamGoals', runner: 'installed', note: 'Runner-only: goals of workstreams that are a number (AUT-7, `workstream-goals.ts`): whether they are on (`cloud.workstream_goal`), whether whoever set one may still start work here, and what people do with one, as the runner event `workstream_goal.changed`. The desktop installs none.' },
   { hook: 'outsideThreadChanged', runner: 'installed', note: 'Runner-only: the changes of a thread that somebody started from outside the app, as the runner event `outside_thread.changed` (DOR-1). The desktop installs none.' },
   { hook: 'outsideThreadsOff', runner: 'installed', note: 'Runner-only: whether the platform switched work from outside the app off (`cloud.start_outside`, DOR-1). The desktop installs none.' },
+  { hook: 'workstreamTold', runner: 'installed', note: 'Runner-only: news of a workstream that lives in a channel of a chat program, as the runner event `workstream.news` (AUT-8, `workstream-news.ts`). The desktop installs none.' },
   { hook: 'platformAddress', runner: 'installed', note: 'Runner-only: the public address of the platform. A thread from outside the app that calls the platform\'s own MCP server says which one it is (DOR-3). The desktop installs none.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome and the desktop\'s artifact web host are not offered.' },
@@ -68,8 +71,11 @@ export interface RunnerHostHooks {
   /** DOR-1: the changes of threads from outside the app, and whether such work is switched off. */
   workstreamGoals?: NonNullable<Hooks['workstreamGoals']>
   memoryTidy?: NonNullable<Hooks['memoryTidy']>
+  lookBack?: NonNullable<Hooks['lookBack']>
+  stackedPullRequests?: NonNullable<Hooks['stackedPullRequests']>
   outsideThreadChanged?: NonNullable<Hooks['outsideThreadChanged']>
   outsideThreadsOff?: NonNullable<Hooks['outsideThreadsOff']>
+  workstreamTold?: NonNullable<Hooks['workstreamTold']>
   /** DOR-3: the platform's public address. */
   platformAddress?: NonNullable<Hooks['platformAddress']>
 }
@@ -97,9 +103,12 @@ export function installRunnerHosts(_sessionManager: unknown, platform: PlatformS
     ...(runner?.taskLimitsSet ? { taskLimitsSet: runner.taskLimitsSet } : {}),
     ...(runner?.workstreamGoals ? { workstreamGoals: runner.workstreamGoals } : {}),
     ...(runner?.memoryTidy ? { memoryTidy: runner.memoryTidy } : {}),
+    ...(runner?.lookBack ? { lookBack: runner.lookBack } : {}),
+    ...(runner?.stackedPullRequests ? { stackedPullRequests: runner.stackedPullRequests } : {}),
     ...(runner?.taskFullChanged ? { taskFullChanged: runner.taskFullChanged } : {}),
     ...(runner?.outsideThreadChanged ? { outsideThreadChanged: runner.outsideThreadChanged } : {}),
     ...(runner?.outsideThreadsOff ? { outsideThreadsOff: runner.outsideThreadsOff } : {}),
+    ...(runner?.workstreamTold ? { workstreamTold: runner.workstreamTold } : {}),
     ...(runner?.platformAddress ? { platformAddress: runner.platformAddress } : {}),
   })
 }

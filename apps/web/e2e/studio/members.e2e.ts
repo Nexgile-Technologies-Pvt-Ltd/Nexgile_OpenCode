@@ -27,6 +27,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { bar, codePath, colleagueSaves, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
 import { Hands } from './support/hands.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
@@ -339,6 +340,32 @@ test('a group: people come and go, and one that a project needs is not deleted',
   await page.locator('[data-group-person]').filter({ hasText: 'Mia Member' }).locator('[data-group-take]').click()
   await expect(page.locator('[data-group-said]')).toHaveText(say('studio.access.group.taken', { name: 'Mia Member' }))
   await expect(page.locator('[data-group-people="1"]')).toBeVisible()
+})
+
+test('a group is deleted, and who goes back to the first page of Studio before the answer comes stays there', async ({ page, org }) => {
+  const group = await makeGroup(page.request, org, 'Support team', [])
+  await page.goto(`/o/${org.slug}/studio`)
+  const toAccess = page.locator('[data-studio-access-link]')
+  await toAccess.click()
+  await page.getByRole('link', { name: 'Support team' }).click()
+  await page.locator('[data-group-delete]').click()
+  let go = () => {}
+  const until = new Promise<void>((resolve) => (go = resolve))
+  await page.route(`**/groups/${group.id}`, async (route) => {
+    if (route.request().method() === 'DELETE') await until
+    await route.continue()
+  })
+  const sent = page.waitForRequest((request) => request.method() === 'DELETE')
+  await page.getByRole('dialog').getByRole('button', { name: en('studio.access.group.delete') }).click()
+  const request = await sent
+  // two pages back, past the one where the answer would lead
+  await page.evaluate(() => history.go(-2))
+  await expect(toAccess).toBeVisible()
+  go()
+  expect((await request.response())?.ok()).toBe(true)
+  await holds(() => page.evaluate(() => location.pathname), `/o/${org.slug}/studio`, 1_000, 'the page that they went to')
+  await toAccess.click()
+  await expect(page.locator('[data-groups-none]')).toBeVisible()
 })
 
 test('whoever gives or takes a right can say why: it goes with the next change alone, stays after a refusal, and the audit log shows it', async ({ page, org, addMember, consoleGuard }) => {

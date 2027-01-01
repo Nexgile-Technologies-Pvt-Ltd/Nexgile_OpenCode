@@ -100,6 +100,7 @@ export class TryStore {
       })
       const stop = this.start()
       signal.addEventListener('abort', () => end(null), { once: true })
+      if (signal.aborted) end(null)
     })
   }
 

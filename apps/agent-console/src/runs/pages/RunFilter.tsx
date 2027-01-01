@@ -271,7 +271,8 @@ function Adding({ parts, onAdd }: { parts: readonly Part[]; onAdd(part: Part): v
         <span aria-hidden>+</span>
         {t('runs.find.add')}
       </button>
-      <ul id={id} hidden={!isOpen} className="absolute start-0 top-full z-20 mt-1 max-h-96 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border bg-floating py-1 shadow-elev-2">
+      {/* without a place of its own in the row of Tab: Firefox would stop at the list, because it scrolls, and only then at its first entry */}
+      <ul id={id} tabIndex={-1} hidden={!isOpen} className="absolute start-0 top-full z-20 mt-1 max-h-96 w-56 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border bg-floating py-1 shadow-elev-2">
         {parts.map((part) => (
           <li key={part}>
             <button type="button" className="block min-h-9 w-full px-3 py-1.5 text-start text-label pointer-coarse:min-h-11 hover:bg-fill-hover" onClick={() => {

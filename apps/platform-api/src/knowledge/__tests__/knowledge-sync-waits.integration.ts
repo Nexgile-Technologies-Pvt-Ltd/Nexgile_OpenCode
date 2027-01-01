@@ -10,15 +10,18 @@
  *   gone later join the question, files that are back leave it.
  * - **What was not copied**: listed with its reason, page by page, and tried again together.
  * - **Told once**: the third failed run in a row, to the organisation's Owners and Admins; the question to who may answer it.
+ * - **At the same moment as a person**: a run that fails, waits, starts over or ends while somebody pauses its connection or changes how its
+ *   files are read. Neither ends the other.
  * - **Late**: how far the worst source is behind, without the ones that are paused, switched off or making progress.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { DbDeadlockError, type OrgTx } from '@nexgile/db'
 import { KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createHttpMetrics } from '../../observability/metrics.ts'
 import { ConnectorError } from '../connectors/connector.ts'
-import { beginSyncing, startDueSyncs, SYNC_LOST_AFTER_MS, type SyncDeps, type SyncMetrics } from '../sync.ts'
+import { beginSyncing, startDueSyncs, stopOpenRuns, SYNC_LOST_AFTER_MS, type SyncDeps, type SyncMetrics } from '../sync.ts'
 import { latestSource, startSyncLateGauge } from '../sync-health.ts'
 import { MemoryConnector } from './memory-connector.ts'
 import { A, B, clearSources, connected, converted, depsWith, drain, files, items, lastRun, log, MANY, nextJob, now, openSyncWorld, originals, P, project, runJob, start, sync, w } from './sync-world.ts'
@@ -594,6 +597,83 @@ describe('a source that keeps failing', () => {
     expect(a.lost + b.lost).toBe(1)
     expect((await shown(id)).sync).toMatchObject({ failedRuns: 3, run: { state: 'failed', errorCode: 'lost' } })
     expect(names(await told('specs.knowledge_source.failing'))).toEqual(['admin', 'owner'])
+  })
+})
+
+describe('a run at the same moment as a person', () => {
+  /** A person's change holds the source, a job of its run begins and waits for that, and then the change goes on to what the job may hold. */
+  async function beside<T>(id: string, job: () => Promise<T>, goesOn: (tx: OrgTx) => Promise<unknown>, how: 'changes' | 'names' = 'changes'): Promise<T> {
+    let came: Promise<T> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await tx.named('test.person_holds')`select 1 from knowledge_sources where id = ${id} ${how === 'changes' ? tx.fragment`for no key update` : tx.fragment`for key share`}`
+        came = job()
+        came.catch(() => {})
+        for (let i = 0; ; i++) {
+          const [waiting] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+          if (waiting.n > 0) break
+          if (i > 400) throw new Error('the job did not wait for the source')
+          await Bun.sleep(25)
+        }
+        await goesOn(tx)
+      },
+      { files: 'platform' },
+    )
+    return came!
+  }
+  const paused = (id: string) => (tx: OrgTx) => stopOpenRuns(tx, [id], now())
+
+  test.each([
+    ['fails', 'unauthorized'],
+    ['is told to wait', 'throttled'],
+    ['starts over', 'marker_expired'],
+  ] as const)('one that %s while its connection is paused: the pause counts, and the job finds the run ended', async (_, code) => {
+    const m = new MemoryConnector().put(...originals(2))
+    const id = await connected()
+    const o = { deps: depsWith([m]) }
+    await sync(id, o)
+    await converted(id)
+    m.onPage = () => {
+      throw new ConnectorError(code)
+    }
+    await start(id)
+    const job = (await nextJob(id))!
+    expect(await beside(id, () => runJob(job, o), paused(id))).not.toBeInstanceOf(DbDeadlockError)
+    expect(await lastRun(id)).toMatchObject({ kind: 'changes', state: 'stopped', error_code: 'source_paused' })
+    expect(((await w.t.admin`select count(*)::int as n from knowledge_sync_runs where source_id = ${id}`) as [{ n: number }])[0].n).toBe(2)
+  })
+
+  test('one that lost its job, and one that ends, while the readers of its files are asked for again', async () => {
+    const m = new MemoryConnector().put(...originals(2))
+    const id = await connected()
+    const o = { deps: depsWith([m]) }
+    const again = (tx: OrgTx) => tx.named('test.readers_again')`update knowledge_files set access_checked_at = null where source_id = ${id}`
+    await start(id)
+    await runJob((await nextJob(id))!, o)
+    // the files are there, and the last step of the run comes: it changes them, and then says so at the source
+    const last = (await nextJob(id))!
+    expect(await beside(id, () => runJob(last, o), again)).toBe('done')
+    expect(await lastRun(id)).toMatchObject({ state: 'done', added: 2 })
+
+    await start(id)
+    w.clock.now += SYNC_LOST_AFTER_MS + 1
+    await beside(id, () => startDueSyncs(o.deps, { db: w.t.db, now, log: log.logger }), paused(id))
+    expect(await lastRun(id)).toMatchObject({ state: 'stopped', error_code: 'source_paused' })
+  })
+
+  test('a source is deleted while its readers are listed: the list is stored, and the source goes', async () => {
+    const m = new MemoryConnector().put(...originals(2))
+    const id = await connected()
+    await sync(id, { deps: depsWith([m]) })
+    await converted(id)
+    const kept = (await files(id)).map((f) => f.id)
+    await w.t.admin`update knowledge_sources set state = 'disconnected', readers_rule = 'everyone' where id = ${id}`
+    // a list of readers names the source and then changes the files
+    const listed = (tx: OrgTx) => tx.named('test.readers_listed')`update knowledge_files set access_checked_at = ${now()} where source_id = ${id}`
+    expect((await beside(id, () => w.call(P.owner, 'DELETE', path(id)), listed, 'names')).status).toBe(204)
+    const left = (await w.t.admin`select source_id, access_checked_at is not null as listed from knowledge_files where id = any(${`{${kept.join()}}`}::uuid[])`) as Array<{ source_id: string | null; listed: boolean }>
+    expect(left).toEqual(kept.map(() => ({ source_id: null, listed: true })))
   })
 })
 

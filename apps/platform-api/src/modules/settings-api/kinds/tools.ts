@@ -186,6 +186,15 @@ export const tools = [
     },
     set: (c, value, was) => c.call('ai.dictation.put', { body: { ...value, expectedVersion: was.seen as number } }),
   }),
+  only('talk', {
+    read: 'talk.get',
+    write: 'talk.put',
+    async get(c) {
+      const { place, minutesPerDay, isGone, version, updatedAt } = await c.call('talk.get')
+      return { value: { place, minutesPerDay }, about: { isGone, updatedAt }, seen: version }
+    },
+    set: (c, value, was) => c.call('talk.put', { body: { ...value, expectedVersion: was.seen as number } }),
+  }),
   only('helpers', { read: 'orgs.agentHelpers.get', write: 'orgs.agentHelpers.set', get: async (c) => ({ value: await c.call('orgs.agentHelpers.get') }), set: (c, value) => c.call('orgs.agentHelpers.set', { body: value }) }),
   aSwitch('cowork-specs', 'orgs.coworkSpecs'),
   aSwitch('web-search', 'orgs.specsWebSearch'),

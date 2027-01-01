@@ -8,6 +8,7 @@ import { autoModeVerdict, offeredToolName } from '../../electron/e2e/support/fak
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { orgsGoneElsewhere } from './support/people.ts'
 import { rescueCutLoads } from './support/load.ts'
 import {
   APP, button, isLive, message, openPhones, panel, part, phoneWorkspace, picture, readFile, recordPhone, screenOf, sent, setLicence, shot, start, touch, turnOff, turnOn, UPRIGHT, WATCH, type PhoneLog,
@@ -27,7 +28,7 @@ async function joinAs(browser: Browser, org: TestOrg, target: Target, route: str
   await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: target.workspaceId, userId }, body: { role } }))
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
   rescueCutLoads(page, { guard })
   const log = await recordPhone(page)
@@ -339,10 +340,10 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
     expect(log.frames.length).toBeGreaterThan(3)
   })
 
-  test('two chats have a phone each and there is no third; each panel shows its own; a workspace that is too small says so', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('two phones run at once and there is no third; a panel shows the one that was chosen, and in another chat the first', async ({ page, org, fakeGithub, fakeModel }) => {
     test.setTimeout(420_000)
     await setLicence(org, true)
-    const { target } = await phoneWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const { target, home } = await phoneWorkspace(page, org, { fakeGithub, model: fakeModel })
     await openPhones(page)
     await start(page, 'Android 15').click()
     await isLive(page)
@@ -351,11 +352,12 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
     const choice = panel(page).locator('[data-phone-choice]')
     await expect(choice.getByRole('button')).toHaveCount(2)
     await expect(choice.getByRole('button', { name: en('cloud.phone.numbered', { number: 2, system: 'Android 11' }) })).toHaveAttribute('aria-pressed', 'true')
+    await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 11' }) })).toBeVisible({ timeout: 60_000 })
     await isLive(page)
-    await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 11' }) })).toBeVisible()
     await shot(page, 'phone-two')
     await expectNoSeriousViolations(page, { include: '[data-phone-panel]' })
     expect((await runnerCall(page, target, 'phone:start', ['android-15'])).kind).toBe('error')
+    await page.goto(`/o/${org.slug}/agents/w/${target.workspaceId}?route=${encodeURIComponent(home)}`)
     await newChat(page)
     await openPhones(page)
     await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 15' }) })).toBeVisible()

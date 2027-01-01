@@ -108,6 +108,18 @@ from: { object: ${first('objects', 'write-the-first-object')}, fields: [id] }
 to: { object: ${first('objects', 'write-the-second-object')}, fields: [id] }
 many: from
 ${entry(owner, day)}`,
+  things: ({ id, title, owner, day, first, connection }) => `id: ${id}
+title: ${title}
+description: Write here what this is in your company.
+in:
+  # One for each source in which it lies, by the name of the connection.
+  ${connection}: { object: ${first('objects', 'write-an-object')}, key: id }
+leading: ${connection}
+${entry(owner, day)}`,
+  words: ({ id, title, owner, day }) => `id: ${id}
+title: ${title}
+description: Write here what people mean when they say this word.
+${entry(owner, day)}`,
   reads: ({ id, title, owner, day, first, connection }) => `id: ${id}
 title: ${title}
 object: ${first('objects', 'write-an-object')}

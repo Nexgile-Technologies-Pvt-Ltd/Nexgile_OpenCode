@@ -13,11 +13,12 @@
  * - Nothing else is written: no text of the document, and no decision of anybody else.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { CommentAnchor, RaisedFlags, ReviewWalkAnswer } from '@nexgile/platform-client'
+import type { RaisedFlags, ReviewWalkAnswer } from '@nexgile/platform-client'
 import { wordOverlap, wordsOf } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import type { readLiveDocument } from '../collab/index.ts'
-import { insertThread, lockThreadsOf, writeDecision, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { insertThread, lockThreadsOf, rangeAnchor, writeDecision, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { belowHeading } from '../heading-changes.ts'
 import { placeFlags, type PlacedFlag } from './place.ts'
 import { isOpenFlag, type ProposalFlag, type SettledFlag } from './stored.ts'
 import { markOf } from './threads.ts'
@@ -43,7 +44,7 @@ function asksTheSame(a: string, b: string): boolean {
   return ofA.every((n) => ofB.includes(n)) || ofB.every((n) => ofA.includes(n))
 }
 
-const answersOf = (flag: ProposalFlag): ReviewWalkAnswer[] => flag.answers.map((a) => ({ ...a, settles: [] }))
+const answersOf = (flag: ProposalFlag, heading: string | null): ReviewWalkAnswer[] => flag.answers.map((a) => ({ ...(a.side === 'there' ? a : belowHeading(a, heading)), settles: [] }))
 
 interface Closed {
   mark: string
@@ -137,12 +138,12 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
     const at = placed[n]?.anchor ?? null
     try {
       const { id } = await insertThread(env.comments, tx, actor, documentId, {
-        anchor: at ? ({ type: 'range', start: at.start, end: at.end, quote: at.quote } as CommentAnchor) : { type: 'document' },
+        anchor: at ? rangeAnchor(at) : { type: 'document' },
         body: flag.question,
         mentions: [],
         kind: flag.kind,
         other: flag.other,
-        flag: { said: { says: flag.says, wrote: flag.wrote, ...(flag.settled && !isOpenFlag(flag) ? { decided: { text: flag.settled.text, why: flag.settled.why, at: flag.settled.at, line: flag.settled.line } } : {}) }, raisedFrom, line: lineOf(n), ask: flag.answers.length > 0 ? { question: flag.question, answers: answersOf(flag), recommended: flag.recommended } : null },
+        flag: { said: { says: flag.says, wrote: flag.wrote, ...(flag.settled && !isOpenFlag(flag) ? { decided: { text: flag.settled.text, why: flag.settled.why, at: flag.settled.at, line: flag.settled.line } } : {}) }, raisedFrom, line: lineOf(n), ask: flag.answers.length > 0 ? { question: flag.question, answers: answersOf(flag, placed[n]?.heading ?? null), recommended: flag.recommended } : null },
       })
       if (flag.settled) await decidedBefore(env, tx, actor, id, flag.settled)
       threads?.set(n, id)

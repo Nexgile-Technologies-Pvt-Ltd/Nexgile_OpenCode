@@ -16,6 +16,8 @@
  * Like `threadMergeRefusal` it reads the command to stop what a person did not know, not as a sandbox: what the workspace's access may do at the Git
  * server is decided there.
  */
+import type { RefusedByRight } from '@nexgile/platform-client';
+import { noteRefusedWork } from '../../rule-sets/refused-work.ts';
 import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
 
 export type PersonAct = 'merge' | 'sources' | 'sign_ins' | 'threads' | 'commands';
@@ -27,6 +29,8 @@ export interface PersonRights {
   refusal(people: readonly string[], act: PersonAct): string | undefined;
   /** False while nobody knows what holds, such as while the platform does not answer: `refusal` then refuses, and asking again later makes sense. */
   known(): boolean;
+  /** Asks once more what holds now. What the host knows can be some seconds old, and a merge cannot be taken back. */
+  askNow?(): Promise<void>;
   /** The branches that count as the main one, beside `main` and `master`. */
   mainBranches?(): readonly string[];
   /** PRQ-9: why an agent never approves a change here, whoever asks; undefined: nobody said so. */
@@ -43,22 +47,46 @@ export function setPersonRights(next: PersonRights | null): void {
 /** Why the agent of this session does not do it for whoever it works for now. */
 export const personRefusal = (sessionId: string, act: PersonAct): string | undefined => host?.refusal(host.behind(sessionId), act);
 
+/** What a tool call does, as far as the rights of a person go. `source`: the connected source whose tool it is. */
+export interface PersonCall {
+  command?: unknown;
+  source?: string;
+  tool?: string;
+  input?: Record<string, unknown>;
+}
+
+/** To wait for before `personToolRefusal`, and again after somebody was asked: a merge is decided by what holds at that moment. Undefined: nothing to wait for. */
+export const rightsOfNow = (call: PersonCall): Promise<void> | undefined => (host?.askNow && merges(call) ? host.askNow() : undefined);
+
+/** For a merge that somebody asked for and that happens later, by itself. */
+export async function mayStillMerge(personId: string | undefined): Promise<'yes' | 'no' | 'later'> {
+  await host?.askNow?.();
+  return stillMay(personId, 'merge');
+}
+
 /** For something that somebody asked for and that happens later, by itself: `yes`, `no`, or `later` while nobody knows. */
 export function stillMay(personId: string | undefined, act: PersonAct): 'yes' | 'no' | 'later' {
   if (!host?.refusal(personId ? [personId] : [], act)) return 'yes';
   return host.known() ? 'no' : 'later';
 }
 
-/** Why this tool call does not run for whoever the session works for, or undefined. `source`: the connected source whose tool it is. */
-export function personToolRefusal(sessionId: string, call: { command?: unknown; source?: string; tool?: string; input?: Record<string, unknown> }): string | undefined {
+/** Why this tool call does not run for whoever the session works for, or undefined. */
+export function personToolRefusal(sessionId: string, call: PersonCall): string | undefined {
   if (!host) return undefined;
   const never = host.approvals?.();
   if (never && (call.source !== undefined ? toolApproves(call.tool ?? '', call.input ?? {}) : typeof call.command === 'string' && MAY_APPROVE.test(call.command) && approvesChange(call.command))) return never;
-  if (call.source !== undefined) {
-    return personRefusal(sessionId, 'sources') ?? (MERGE_TOOL.test(call.tool ?? '') ? personRefusal(sessionId, 'merge') : undefined);
-  }
-  if (typeof call.command !== 'string' || !MAY_MERGE.test(call.command)) return undefined;
-  return mergesChange(call.command, host.mainBranches?.() ?? []) ? personRefusal(sessionId, 'merge') : undefined;
+  return (call.source === undefined ? undefined : refusedTo(sessionId, 'sources')) ?? (merges(call) ? refusedTo(sessionId, 'merge') : undefined);
+}
+
+const merges = (call: PersonCall): boolean => call.source !== undefined
+  ? MERGE_TOOL.test(call.tool ?? '')
+  : typeof call.command === 'string' && MAY_MERGE.test(call.command) && mergesChange(call.command, host?.mainBranches?.() ?? []);
+
+/** The same for something that is tried now: the administrators read of it. */
+function refusedTo(sessionId: string, act: RefusedByRight): string | undefined {
+  const refusal = personRefusal(sessionId, act);
+  if (refusal) noteRefusedWork({ by: 'right', what: act, sessionId });
+  return refusal;
 }
 
 /** A tool of a Git server's source that merges a change, such as `merge_pull_request`. */

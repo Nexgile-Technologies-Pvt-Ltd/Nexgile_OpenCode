@@ -71,8 +71,13 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('says that it was counted as the company map says it (CMP-6)', () => {
+    const notes = [{ about: 'active customer', note: 'has paid', by: 'Olivia Owner', entry: 'word/active-customer' }, { about: 'margin', note: 'without tax', by: null, entry: 'word/margin' }, { about: 'bundle', note: 'in one box', by: null }]
+    expect(html(nothingSaid({ question: 'Why?', connection: 'sales', why: 'No table has the reason.', asked: null, notes })).match(/dataAnswer\.note\w*/g)).toEqual(['dataAnswer.noteOfMap', 'dataAnswer.noteOfMap', 'dataAnswer.noteOfNobody'])
+  })
   it('has the number, whether it was counted in two ways, why, both statements, what it read, and the note with its writer', () => {
     const text = html(made())
+    expect([text, html({ ...made(), ownRows: true })].map((one) => one.includes('dataAnswer.ownRows'))).toEqual([false, true])
     for (const part of ['data-answer-number="2914"', '2,914 customers', 'data-answer-check="same"', '28 December to 3 January, dataAnswer.asOf · dataAnswer.change.less', 'Two shops were closed.', 'SELECT 1', 'SELECT 2', 'sales.orders', '$0.008', 'dataAnswer.note', 'dataAnswer.asFile']) expect(text).toContain(part)
     // what was typed is shown as it was typed
     expect(text).toContain('How many &lt;b&gt;customers&lt;/b&gt;')

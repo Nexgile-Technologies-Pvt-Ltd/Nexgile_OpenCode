@@ -1,0 +1,2 @@
+{ "name": "shop-demo", "version": "1.0.0", "private": true, "workspaces": ["packages/*"],
+  "dependencies": { "lodash": "4.17.20", "express": "4.17.1", "old-ms": "npm:ms@2.0.0", "is-number": "github:jonschlinkert/is-number#7.0.0" }, "devDependencies": { "mkdirp": "0.5.6" } }

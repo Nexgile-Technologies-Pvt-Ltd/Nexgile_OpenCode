@@ -1,5 +1,5 @@
 /** Loads the code of a page, or of a large part of one, and shows it. A mistake in one page leaves the frame around it, with the way to the other pages. */
-import { Component, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { ConsolePage, ConsolePageProps } from '../pages/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Waiting } from '../ui/Page.tsx'
@@ -7,6 +7,8 @@ import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 
 const loaded = new Map<string, ComponentType<never>>()
+/** One request may get lost. So its code is asked for once more, after this time, before the page says that it does not come. */
+const AGAIN_MS = 1000
 
 type Opens<Props> = Props & { /** `path`: under which it is remembered that the code is there. */ page: Pick<ConsolePage, 'path'> & { load(): Promise<ComponentType<Props>> }; /** Its code is there, and it stands on the page. */ onShown?(): void }
 
@@ -19,27 +21,43 @@ function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) 
   const props = rest as unknown as Props
   const [Loaded, setLoaded] = useState<ComponentType<Props> | null>(() => (loaded.get(page.path) as ComponentType<Props> | undefined) ?? null)
   const [hasFailed, setFailed] = useState(false)
+  const { leaving } = useConsole()
+  /** Whether its code came. */
+  const load = useCallback(
+    () =>
+      page.load().then(
+        (component) => {
+          loaded.set(page.path, component as ComponentType<never>)
+          setLoaded(() => component)
+          return true
+        },
+        () => false,
+      ),
+    [page],
+  )
   useEffect(() => {
     if (Loaded) return
     let isGone = false
-    page.load().then(
-      (component) => {
-        loaded.set(page.path, component as ComponentType<never>)
-        if (!isGone) setLoaded(() => component)
-      },
-      () => {
-        if (!isGone) setFailed(true)
-      },
-    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let forget: (() => void) | undefined
+    const ask = async (isLast: boolean): Promise<void> => {
+      if ((await load()) || isGone) return
+      // Whoever goes to another page broke it off themselves
+      if (leaving.isNow) forget = leaving.whenHere(() => void ask(isLast))
+      else if (isLast) setFailed(true)
+      else timer = setTimeout(() => void ask(true), AGAIN_MS)
+    }
+    void ask(false)
     return () => {
       isGone = true
+      clearTimeout(timer)
+      forget?.()
     }
-  }, [page, Loaded])
+  }, [load, Loaded])
   useEffect(() => {
     if (Loaded) onShown?.()
   }, [Loaded])
-  if (hasFailed) return <NotLoaded />
-  if (!Loaded) return <Waiting />
+  if (!Loaded) return hasFailed ? <NotLoaded again={load} /> : <Waiting />
   return (
     <PageGuard fallback={<Broken />}>
       <Loaded {...props} />
@@ -47,16 +65,28 @@ function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) 
   )
 }
 
-/** Its files are those of another version, or the Runtime is away. Loading everything anew loses nothing: this page never opened. */
-function NotLoaded() {
+/** Its files are those of another version, or the Runtime is away. Loading everything anew loses nothing: this page never opened. `again`: asks for its code alone. */
+function NotLoaded({ again }: { again(): Promise<boolean> }) {
   const { t } = useTexts()
-  const { client, connection } = useConsole()
+  const { client, connection, leaving } = useConsole()
   const { awaySince } = useConnection()
   useEffect(() => {
     // Its answer, or that there is none, says which of the two it is
     client('me.get').catch(() => undefined)
-    return connection.onBack(() => location.reload())
-  }, [client, connection])
+    let isGone = false
+    let forget: (() => void) | undefined
+    const off = connection.onBack(async () => {
+      // Safari does not ask a second time for a file that failed
+      if ((await again()) || isGone) return
+      forget?.()
+      forget = leaving.whenHere(() => location.reload())
+    })
+    return () => {
+      isGone = true
+      off()
+      forget?.()
+    }
+  }, [client, connection, leaving, again])
   return (
     <div role="alert">
       <Notice kind="bad" title={t('shell.pageNotLoaded')}>

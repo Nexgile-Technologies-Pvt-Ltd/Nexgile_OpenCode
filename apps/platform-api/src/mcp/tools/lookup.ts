@@ -60,6 +60,7 @@ async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: M
   }
   if (decision.reason === 'not_member') throw new OrgRefused('not_found', `You are no longer a member of ${org.slug}.`)
   if (decision.reason === 'suspended') throw new OrgRefused('forbidden', `The organisation ${org.slug} is suspended.`, { reason: 'org_suspended', organisation: org.slug })
+  if (decision.reason === 'own_key') throw new OrgRefused('forbidden', `The data of ${org.slug} lies under a key of its own that cannot be used at the moment. Only an owner or admin of the organisation can change that.`, { reason: 'own_key_refused', organisation: org.slug })
   if (decision.reason === 'sso_required') {
     throw new OrgRefused('forbidden', `${org.slug} requires signing in through its single sign-on provider: sign this app in again through it.`, {
       reason: 'sso_required',

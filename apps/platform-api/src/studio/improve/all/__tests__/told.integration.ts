@@ -306,6 +306,23 @@ describe('chats and addresses of one’s own', () => {
     ])
   })
 
+  test('the same chat twice from the same person is a press after a lost answer: one chat, with the secret that it has', async () => {
+    network()
+    const desk = { kind: 'webhook', address: 'https://desk.example.test/in?key=1', name: 'Desk', tells: ['digest', 'critical'] }
+    const first = await add(desk)
+    expect(await add({ ...desk, tells: ['critical', 'digest'] })).toEqual(first)
+    // another address at the same host, another name, and other news are other chats
+    for (const other of [{ address: 'https://desk.example.test/in?key=2' }, { name: 'Desk 2' }, { tells: ['digest'] }]) expect((await add({ ...desk, ...other })).chat.id).not.toBe(first.chat.id)
+    const ids = async () => (await mine(w.A.owner)).chats.length
+    expect(await ids()).toBe(4)
+    // one that somebody has changed since, and a later press, are no second press
+    await w.j.ok(w.A.owner, 'PATCH', `/findings/chats/${first.chat.id}`, { version: 1, isOn: false })
+    const third = await add(desk)
+    expect([third.chat.id === first.chat.id, third.secret === first.secret, await ids()]).toEqual([false, false, 5])
+    clock().now += 11 * MINUTE
+    expect((await add(desk)).chat.id).not.toBe(third.chat.id)
+  })
+
   test('the message of the day, for a chat of Slack and for an address of one’s own that is signed', async () => {
     network()
     await add({ kind: 'slack', address: 'https://hooks.slack.com/services/T0/B0/x', name: 'Slack' })

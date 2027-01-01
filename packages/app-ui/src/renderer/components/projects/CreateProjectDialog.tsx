@@ -74,6 +74,8 @@ import {
   type NewProjectMode,
   type ProjectDraft,
 } from './project-draft'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 interface CreateProjectDialogProps {
   open: boolean
@@ -293,16 +295,22 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
   const instructionsOver = instructionsOverBy(draft.details)
   const canCreate = !blocker && !creating && !checking && !!workspaceId
 
+  const sameOpening = useSameOpening(open)
   const handleCreate = async () => {
     if (!canCreate || !workspaceId) return
+    const isThisOne = sameOpening()
     setCreating(true)
     setCreateError(null)
     try {
       const project = await window.electronAPI.createProject(workspaceId, buildCreateProjectInput(draft, { threads: threadsEnabled }))
       saveDraft(null)
-      onCreated(project)
+      if (isThisOne()) onCreated(project)
     } catch (err) {
       console.error('[CreateProjectDialog] Failed to create project:', err)
+      if (!isThisOne()) {
+        toast.error(t('newProject.createFailed', { error: cleanError(err) }))
+        return
+      }
       setCreateError(cleanError(err))
       setCreating(false)
     }
@@ -383,6 +391,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
             </DialogHeader>
 
             <div className={BODY_CLASS}>
+            <SavingFields saving={creating} className="contents">
             <Field label={t('newProject.nameLabel')}>
               <Input
                 autoFocus
@@ -510,6 +519,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 </ul>
               )}
             </div>
+            </SavingFields>
             </div>
 
             {/* Outside the scrolling body, so it shows next to Create wherever the form is scrolled to */}

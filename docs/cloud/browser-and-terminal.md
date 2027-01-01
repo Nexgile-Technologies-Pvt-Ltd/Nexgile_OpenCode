@@ -54,9 +54,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   back, even when the agent's turn has ended or been stopped meanwhile.
 - **If you can only view the workspace.** You watch the chat's browser once the agent or an editor has opened it; until
   then the panel says that none is open yet. The address shows as text, and nothing in the panel changes the page: there
-  is no Take over, no new tab, no Select element, Annotate or recording, and the agent's requests show what it asks
+  is no Take over, no new tab, no **Select an element**, Annotate or recording, and the agent's requests show what it asks
   without Done or Skip.
-- **Changing the page by hand.** After Select element a small panel changes the element's words, colours, sizes and spaces on
+- **Changing the page by hand.** After **Select an element** a small panel changes the element's words, colours, sizes and spaces on
   the page, and the agent writes them into the code when you send them: [Change a page by hand](page-edits.md).
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.
@@ -90,8 +90,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Kept sign-ins live in the workspace.** After the agent signed in to one of the project's test environments with a test
   account, or after you took over the agent's browser, signed in there and gave it back, the panel asks "Remember this
   sign-in". It does not ask after you sign in by yourself in "Your browsing". With Save the sign-in is kept in the
-  workspace's credential store on the runner for 30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
-  production.
+  workspace's credential store on the runner for 30 days, not on your computer. Every member's browser sessions in this workspace use it. An Owner or Admin can
+  press **For the whole organisation** instead: then every workspace that opens the same environment is signed in ([browser sign-ins](browser-sign-ins.md)).
+  Nothing is kept for production.
 - **A folder's browser file.** `.nexgile/browser.json` in a folder names sites, environments and test accounts for it.
   At the root of a repository it is for the whole repository: a chat in one of its folders uses the nearest file on the
   way up to the root.

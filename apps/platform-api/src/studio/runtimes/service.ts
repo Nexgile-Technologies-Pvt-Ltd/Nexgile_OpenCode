@@ -9,6 +9,7 @@ import { STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS as L, type StudioPairingCode, type StudioRuntime, type StudioRuntimeMade } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { unitForNew } from '../units/rights.ts'
@@ -64,8 +65,9 @@ export async function createRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActo
   return { runtime: await json(env, tx, id), pairing }
 }
 
-export async function renameRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string, name: string): Promise<StudioRuntime> {
+export async function renameRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string, { name, was }: { name: string; was?: { name: string } | undefined }): Promise<StudioRuntime> {
   const row = await hold(tx, id)
+  refuseOverwriting({ name: row.name }, { name }, was)
   if (row.name !== name) {
     await tx.named('studio.runtimes.rename')`update studio_runtimes set name = ${name} where org_id = ${tx.orgId} and id = ${id}`
     await record(env, tx, actor, 'studio.runtime.renamed', id, {})

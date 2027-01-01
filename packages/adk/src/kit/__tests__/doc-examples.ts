@@ -7,7 +7,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, time, today, uri, wish, workflow, workingDaysBetween } from '@nexgile/adk'
+import { aboutFile, action, agent, agentPackage, all, any, askTables, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, example, ExpressionError, facts, fieldNames, fields, fieldValues, file, fromPerson, integer, isMissing, judge, judgeProgram, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, otherAgent, otherWorkflow, person, policy, read, role, rule, script, simulatedUser, skill, smallest, sql, tableFile, template, testCase, text, thing, time, today, uri, wish, word, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -39,6 +39,34 @@ export const customer = object('customer', {
 export const invoiceCustomer = link('invoice-customer', {
   from: { object: invoice, fields: ['customerId'] }, to: { object: customer, fields: ['id'] }, many: 'from',
   state: 'draft', source: { kind: 'database', ref: 'finance', foundBy: { method: 'key' } }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+const account = object('account', { key: ['account_no'], fields: { account_no: 'text', account_name: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null } })
+const kna1 = object('kna1', { key: ['kunnr'], fields: { kunnr: 'text', name: 'text', country: 'text' }, state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null } })
+
+// @example things.ts thing
+export const oneCustomer = thing('customer', {
+  in: {
+    crm: { object: account, key: 'account_no', strip: 'C-', zeros: 'none', fields: { name: 'account_name' } }, // C-004711 becomes 4711
+    erp: { object: kna1, key: 'kunnr', zeros: 'none' }, // 0000004711 becomes 4711
+  },
+  leading: 'crm', leads: { name: 'crm', country: 'erp' },
+  state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+})
+// @end
+
+// @example things.ts word
+export const customerWord = word('customer', {
+  title: 'Customer', description: 'A company that has ordered from us at least once.', also: ['client'], avoid: ['debtor'], language: 'en', standsFor: { thing: oneCustomer },
+  state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+})
+// @end
+
+// @example map.ts link
+export const invoiceOfCustomer = link('invoice-of-customer', {
+  from: { object: invoice, fields: ['customerId'], keyRule: { zeros: 'none' } }, to: { thing: oneCustomer }, many: 'from',
+  state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
 })
 // @end
 
@@ -694,9 +722,9 @@ export const everyExample = agentPackage({
   title: 'Every example',
   description: 'Every example of the kit in one package.',
   owner: role('finance-head'),
-  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' }, solutions: { kind: 'knowledge', base: 'solutions', access: 'itself' } },
+  connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, crm: { kind: 'sql', access: 'itself' }, erp: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' }, solutions: { kind: 'knowledge', base: 'solutions', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
+  contents: [turnover, byRegion, askSales, findLetter, refund, steps, invoiceCustomer, oneCustomer, customerWord, invoiceOfCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters, offering, keeping],
 })
 
 /** Writes the package into a folder. */

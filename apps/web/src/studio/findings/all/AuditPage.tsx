@@ -133,6 +133,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
           </search>
           <div aria-busy={isOther || undefined} className={`flex min-w-0 flex-col gap-3 ${isOther ? 'opacity-60' : ''}`}>
             <p id={`${id}-found`} role="status" className="text-label-sm text-secondary" data-audit-found={list.total}>{t('studio.findings.found', { count: list.total, number: formatNumber(list.total) })}</p>
+            {list.total === 0 && <p className={PAGE_DESCRIPTION} data-audit-none="">{t(asked.project || asked.state || asked.severity ? 'studio.findings.audit.noneFits' : 'studio.findings.audit.none')}</p>}
             {list.findings.length > 0 && (
               <div role="region" aria-label={t('studio.findings.audit.title')} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border bg-raised shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <table aria-describedby={`${id}-found`} className="w-full border-collapse text-label-sm">

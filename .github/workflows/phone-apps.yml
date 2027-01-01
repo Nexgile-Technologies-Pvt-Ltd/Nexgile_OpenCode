@@ -7,7 +7,7 @@ name: Phone apps
 
 on:
   push:
-    branches: [main, claude/project-thread-0moyzr]
+    branches: [main]
     paths:
       - apps/cloud-runner/src/phone/**
       - apps/cloud-runner/src/layers/**
@@ -29,7 +29,7 @@ permissions:
 
 # A run on main goes to its end: this is the only place with a real phone
 concurrency:
-  group: phone-apps-${{ github.ref }}
+  group: phone-apps-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

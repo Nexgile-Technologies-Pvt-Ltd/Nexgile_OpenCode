@@ -15,7 +15,7 @@ import { ActiveOptionBadges } from '../ActiveOptionBadges'
 import { InputContainer } from './InputContainer'
 import { InputErrorBoundary } from './InputErrorBoundary'
 import { COMPOSER_META_CHIP } from './composer-styles'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { LooksOnly, LooksOnlyContext, NoStartRight } from '@/components/NoStartRight'
 
 /**
@@ -91,7 +91,7 @@ export function ChatInputZone({
   inputProps,
 }: ChatInputZoneProps) {
   const setPendingLabelValueEdit = useSetAtom(pendingLabelValueEditAtom)
-  const mayWrite = useRightsAllow('sessions:sendMessage')
+  const mayWrite = useRoleAllows('sessions:sendMessage')
   const looksOnly = React.useContext(LooksOnlyContext)
   const shell = useOptionalAppShellContext()
   const panelId = shell?.panelId

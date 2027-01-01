@@ -21,7 +21,7 @@ import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolRe
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -73,6 +73,8 @@ function ownKey(passphrase = ''): { privateHalf: string; publicHalf: string } {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.beforeEach(async ({ org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')

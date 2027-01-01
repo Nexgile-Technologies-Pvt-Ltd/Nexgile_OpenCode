@@ -15,7 +15,9 @@ import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../../../config/storage.ts';
 import { isCodeGraphOffered } from '../../../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../../../code-history/index.ts';
+import { areStacksOffered } from '../../../threads/stacks-offered.ts';
 import { isRepositoryWikiOffered } from '../../../repository-wiki/offered.ts';
+import { areComputersOffered } from '../../../computers/offered.ts';
 import { areDatabasesOffered } from '../../../databases/offered.ts';
 import { isLargeFileFetchOffered } from '../../../large-files/index.ts';
 import { computerUseOffer } from '../../../computer-use/settings.ts';
@@ -42,8 +44,10 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     includePhones: isPhoneToolOffered(),
     includeCodeGraph: isCodeGraphOffered(),
     includeCodeHistory: isCodeHistoryOffered(),
+    includeStacks: areStacksOffered(),
     includeRepositoryWiki: isRepositoryWikiOffered(),
     includeDatabases: areDatabasesOffered(),
+    includeComputers: areComputersOffered(sessionId),
     includeLargeFiles: isLargeFileFetchOffered(),
     // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
     includeArtifacts: getArtifactsPolicyState().enabled,

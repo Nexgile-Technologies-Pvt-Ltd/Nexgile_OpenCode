@@ -18,6 +18,7 @@ import { mayOnTests } from '../../testing/authz.ts'
 import type { DifferencesEnv } from './env.ts'
 import { askToTell, askToWithdraw } from './queue.ts'
 import { keepAsItIs, type MustStayEnv } from './must-stay.ts'
+import { lockDocuments } from './record.ts'
 import { EITHER, refuseUnlessMayDecide, RIGHT_FOR, type Answer } from './rights.ts'
 import { changed, openAgain, recordOf, type Who } from './states.ts'
 import { placesOf, readDifference, type DifferenceRow } from './store.ts'
@@ -32,6 +33,21 @@ async function lockFor(tx: OrgTx, actions: ReadonlySet<SpecsAction>, projectId: 
   if (!row) throw new ApiError('not_found')
   if (!needs.some((action) => actions.has(action))) throw new ApiError('forbidden')
   return row
+}
+
+/** The bugs of a difference before it: whoever deletes one holds it, and asks for its difference next. */
+async function lockItems(tx: OrgTx, projectId: string, number: number): Promise<void> {
+  await tx.named('drift.differences.item_lock')`
+    select w.id from work_items w where w.org_id = ${tx.orgId}
+      and w.id in (select unnest(array[d.work_item_id, d.made_item_id]) from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.number = ${number})
+    order by w.id for no key update`
+}
+
+/** The documents of a difference before it: whoever saves one comes to it next. */
+async function lockTexts(tx: OrgTx, projectId: string, number: number): Promise<void> {
+  const seen = await readDifference(tx, projectId, number)
+  if (!seen) return
+  await lockDocuments(tx, projectId, ((await placesOf(tx, [seen.id])).get(seen.id) ?? []).flatMap((p) => p.documentId ?? []))
 }
 
 const conflict = (reason: string, message: string, more: object = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
@@ -56,6 +72,8 @@ async function refuseUnlessASide(tx: OrgTx, row: DifferenceRow, answer: 'code_wr
 
 /** Keeps an answer. The state is as it was when the same answer is there already. `stay`: what "it must stay" (MAP-5) needs. */
 export async function decide(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer, stay: MustStayEnv | null = null): Promise<void> {
+  if (body.answer === 'not_a_difference') await lockTexts(tx, projectId, number)
+  else if (body.answer === 'code_wrong') await lockItems(tx, projectId, number)
   const row = await lockFor(tx, actions, projectId, number, RIGHT_FOR[body.answer])
   const at = new Date(env.now())
   if (body.answer === 'asked') {
@@ -134,9 +152,7 @@ export async function handOver(tx: OrgTx, env: DifferencesEnv, actor: SpecsChang
 
 /** Takes an answer back, or says that one that ended is still there. */
 export async function reopen(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
-  // the bug first: whoever deletes one holds it, and asks for its difference next
-  const seen = await readDifference(tx, projectId, number)
-  if (seen?.workItemId) await tx.named('drift.differences.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${seen.workItemId} for update`
+  await lockItems(tx, projectId, number)
   const row = await lockFor(tx, actions, projectId, number, EITHER)
   if (row.state === 'open') return
   if (row.state === 'gone' && row.endedWhy !== 'agree') refuseGone(row)
@@ -150,6 +166,7 @@ export async function reopen(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChan
 export async function workAgain(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
   const seen = await readDifference(tx, projectId, number)
   if (!seen) throw new ApiError('not_found')
+  await lockItems(tx, projectId, number)
   const row = await lockFor(tx, actions, projectId, number, seen.state === 'code_wrong' ? RIGHT_FOR.code_wrong : seen.state === 'text_wrong' ? RIGHT_FOR.text_wrong : EITHER)
   const nothing = () => conflict('nothing_to_do', 'Nothing has to be started for this difference now.')
   if ((row.state !== 'code_wrong' && row.state !== 'text_wrong') || row.beforeMerge) throw nothing()

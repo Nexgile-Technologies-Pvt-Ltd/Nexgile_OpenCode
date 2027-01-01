@@ -64,9 +64,13 @@ const FROM = (tx: OrgTx) => tx.fragment`
   join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
   left join users u on u.id = sp.decided_by`
 
-/** The proposal, or null; `lock` takes its row until the transaction ends. */
+/** The proposal, or null; `lock` takes its work item and its row until the transaction ends, in the order in which a deletion of the item takes them. */
 export async function readProposal(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<ProposalRow | null> {
   if (!UUID.test(id)) return null
+  if (opts.lock) {
+    await tx.named('specs.status_proposals.lock_item')`
+      select 1 from work_items w where w.org_id = ${tx.orgId} and w.id = (select sp.work_item_id from work_item_status_proposals sp where sp.org_id = ${tx.orgId} and sp.id = ${id}) for no key update`
+  }
   const rows = opts.lock
     ? await tx.named('specs.status_proposals.lock')<ProposalRow>`select ${COLUMNS(tx)} from ${FROM(tx)} where sp.id = ${id} and sp.org_id = ${tx.orgId} for update of sp`
     : await tx.named('specs.status_proposals.get')<ProposalRow>`select ${COLUMNS(tx)} from ${FROM(tx)} where sp.id = ${id} and sp.org_id = ${tx.orgId}`

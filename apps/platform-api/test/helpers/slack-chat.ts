@@ -225,6 +225,7 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
         const place = await inRoom(at.room, who, by.id)
         await slack.do('slack', 'press', { person: who, ...place, ts: shown.id, action_id: `choose:${shown.buttons.indexOf(button)}`, value: button.choice, before: true, ...(inputs ? { inputs: Object.fromEntries(Object.entries(inputs).map(([name, value]) => [`field:${name}`, value])) } : {}) })
       }),
+    types: (by, room, text) => does(async () => slack.do('slack', 'command', { person: await person(by), ...(await inRoom(room, await person(by), by.id)), command: '/nexgile', text })),
     edit: ({ by, key, text }) =>
       does(async () => {
         const { channel, ts } = written.get(key)!
@@ -251,11 +252,19 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
       await slack.do('slack', 'join', { person: await person(account), channel: room.id, ...(isIn ? {} : { leave: true }) })
     },
     added: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id })),
+    async opens(room, isClosed = false) {
+      await slack.do('slack', 'open', { channel: room.id, ...(isClosed ? { undo: true } : {}) })
+    },
     removed: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id, remove: true })),
     renamed: ({ id, name, isArchived }) => does(() => (isArchived === undefined ? slack.do('slack', 'rename', { channel: id, name }) : slack.do('slack', 'archive', { channel: id, ...(isArchived ? {} : { undo: true }) }))),
     forged: ({ headers, body }) => ({ headers: new Headers({ ...Object.fromEntries(headers), 'x-slack-signature': `v0=${'0'.repeat(64)}` }), body }),
     shown: (at) => below(at).map(shownOf),
-    begun: (room) => roomIn(room.id).messages.filter((m) => m.bot && !m.deleted && (m.thread === null || m.thread === m.ts)).map(shownOf),
+    under(room, { id }) {
+      const at = { id: `${room.id}/${id}`, room }
+      threads.set(at, id)
+      return at
+    },
+    begun: (room) => roomIn(room.id).messages.filter((m) => m.bot && !m.deleted && m.only === null && (m.thread === null || m.thread === m.ts)).map(shownOf),
     fail(...problems) {
       for (const problem of problems) {
         const fault = FAULTS[problem]

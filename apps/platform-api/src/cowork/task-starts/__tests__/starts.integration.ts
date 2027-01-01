@@ -53,6 +53,32 @@ async function withSpaces<T>(change: Partial<Pick<FakeWorkspaces, 'before' | 'af
 }
 
 describe('from a message to its run', () => {
+  // first in this file: the plans of the connections are made while the table is empty, as on the first day of an installation
+  test('with thousands that wait in another workspace a start is as quick as before', async () => {
+    await s.w.t.admin`alter table cowork_task_messages set (autovacuum_enabled = false)`
+    const { ws, url } = await fresh()
+    for (let i = 0; i < 12; i++) {
+      await s.send(url, { title: `Alarm ${i}` })
+      await s.jobs()
+    }
+    const other = await fresh()
+    await s.send(other.url, { title: 'Many' })
+    await s.w.t.admin`
+      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, received_at, title, content, bytes, state, taken_at, ended_at)
+      select gen_random_uuid(), org_id, workspace_id, task_id, kind, number + n, received_at, title, case when n % 3 = 0 then content end, bytes,
+        case when n % 3 = 0 then 'waiting' else 'finished' end, case when n % 3 > 0 then received_at end, case when n % 3 > 0 then received_at end
+      from cowork_task_messages, generate_series(1, 9000) n where workspace_id = ${other.ws}`
+    const at = performance.now()
+    await s.send(url, { title: 'One more' })
+    await s.send(other.url, { title: 'One more of many' })
+    await withSpaces({ before: (id) => { if (id === other.ws) refuse('timeout') } }, () => s.jobs())
+    expect(performance.now() - at).toBeLessThan(1_500)
+    expect(s.spaces.runs.get(ws)).toHaveLength(13)
+    await s.w.t.admin`delete from cowork_task_messages where workspace_id = ${other.ws}`
+    await s.w.t.admin`alter table cowork_task_messages reset (autovacuum_enabled)`
+    later(waitMs(1))
+    await s.jobs()
+  })
   test('in the order in which they came, with their fields, in the name of who made the address, and written down', async () => {
     const { ws, id, url } = await fresh(['t1'], { uses: ['title', 'who'] })
     for (let i = 1; i <= 3; i++) {
@@ -236,6 +262,37 @@ describe('the rights of a run', () => {
     await s.jobs()
     expect(s.spaces.numbers(ws, 'theirs')).toEqual([1])
     expect((await s.messages(ws, 'theirs'))[0]!.in_name_of).toBe(s.P.owner.userId)
+  })
+  test('the company goes by what each person may read at the Git host: a message in the next second waits, before the look of each minute closed their place', async () => {
+    const { ws, url } = await fresh()
+    const [installation, repository, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(s.w.clock.now)]
+    const db = s.w.t.admin
+    await db`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at) values (${installation}, ${s.A}, 'github', ${installation}, 'shop-vault', 'organization', 'selected', ${now}, ${now})`
+    await db`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${s.A}, ${installation}, 'github', ${repository}, 'shop-vault/prices', 'main', true, 'https://github.com/shop-vault/prices', 'https://github.com/shop-vault/prices.git', ${now})`
+    await db`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${ws}, ${s.A}, ${repository}, 0)`
+    // in the database alone: the page that sets the rule asks the hosts for everybody, and may be slower than a message
+    const goesBy = (by: string) => db`insert into org_git_settings (org_id, repositories_by, updated_by, updated_at) values (${s.A}, ${by}, ${s.P.owner.userId}, now()) on conflict (org_id) do update set repositories_by = excluded.repositories_by`
+    await s.flag(true, 'cloud.repository_rights')
+    try {
+      await s.send(url, { n: 1 })
+      await s.jobs()
+      expect(s.spaces.numbers(ws)).toEqual([1])
+      await goesBy('person')
+      await s.send(url, { n: 2 })
+      await s.jobs()
+      expect(s.spaces.numbers(ws)).toEqual([1])
+      expect([(await s.messages(ws, 't1')).map((m) => m.state), (await s.queue(ws))?.reason]).toEqual([['working', 'waiting'], 'rights'])
+      await goesBy('list')
+      await s.app.deps.rights.settle(s.A)
+      later(15 * MINUTE)
+      await s.jobs()
+      expect(s.spaces.numbers(ws)).toEqual([1, 2])
+    } finally {
+      await goesBy('list')
+      await s.flag(false, 'cloud.repository_rights')
+    }
   })
   test('a budget in money that is used up: its messages wait and wake nobody, the others go, and they go when it is raised', async () => {
     const { ws, urls } = await fresh(['mine', 'theirs'])

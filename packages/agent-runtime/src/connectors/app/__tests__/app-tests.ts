@@ -695,7 +695,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
             continue
           }
           if (!one.takes?.includes(403)) expect({ at, kind: (await wrongAt(at, { status: 403 })).kind }).toEqual({ at, kind: isBegun ? 'not_known' : 'refused' })
-          expect({ at, kind: (await wrongAt(at, { lost: true })).kind }).toEqual({ at, kind: isBegun || !action.changes || isChange(one) ? 'not_known' : 'not_sent' })
+          expect({ at, kind: (await wrongAt(at, { lost: true })).kind }).toEqual({ at, kind: isBegun || !action.changes || isChange(one) || one.stays ? 'not_known' : 'not_sent' })
           if (goesAgain(one)) expect({ at, output: outputOf(await wrongAt(at, { status: 503 }, true))?.output }).toEqual({ at, output: example.output as Json })
           for (const body of ['<html>Sign in</html>', '{"half":', '[]', 'null', '"text"', '7', '{}']) {
             const { kind } = await wrongAt(at, { body })

@@ -4,9 +4,12 @@
  * moment for its headings, and not longer.
  */
 import type { Locator, Page } from '@playwright/test'
-import { steady } from '../support/waits.ts'
+import { en } from '../support/session-checks.ts'
+import { holds, steady } from '../support/waits.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { pressTool } from './support/own-bar.ts'
+import { goToProjectTab } from './support/project-tabs.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { makeWaits } from './support/waits.ts'
 
@@ -133,4 +136,156 @@ test('the index comes with its headings, and without them when they take longer 
   await expect(page.getByRole('status').filter({ hasText: /./ }).first()).toBeVisible()
   await expect(headings).toHaveCount(2)
   await expect(parts).toHaveCount(2)
+})
+
+test('whoever goes on to another page before the answer comes stays there, and hears there what was refused', async ({ browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/status of (403|404)/)
+  const team = await specsTeam(browser, [])
+  const { page } = team.owner
+  const { at, client, home } = await shopOf(team)
+  const { testCase } = await client.call('specs.testCases.create', { params: at, body: { title: 'Sign in with a card', steps: [{ action: 'Open the page', expected: 'It shows' }] } })
+  const feedback = page.getByRole('heading', { name: en('specs.help.empty.feedback.heading') })
+
+  /** Presses, goes on to another page while the request waits, and looks where the person is for a second after its answer. */
+  const pressAndGoOn = async (address: string, method: string, press: () => Promise<void>, goOn: () => Promise<void>, where: string, isRefused = false) => {
+    let go = () => {}
+    const until = new Promise<void>((resolve) => (go = resolve))
+    await page.route(address, async (route) => {
+      if (route.request().method() !== method) return route.continue()
+      await until
+      return isRefused ? route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'No.', requestId: 'r-1' } } }) : route.continue()
+    })
+    const sent = page.waitForRequest((request) => request.method() === method && request.url().includes(team.orgId))
+    await press()
+    const request = await sent
+    await goOn()
+    go()
+    expect((await request.response())?.ok()).toBe(!isRefused)
+    const path = () => page.evaluate(() => location.pathname)
+    await expect.poll(path).toBe(where)
+    await holds(path, where, 1_000, 'the page that they went to')
+    await page.unroute(address)
+  }
+
+  const deleteCase = async (isRefused: boolean) => {
+    await openShown(page, team, `${home}/feedback`, feedback)
+    await goToProjectTab(page, 'tests')
+    await page.locator('[data-case-row="TC-1"] a').first().click()
+    await pressTool(page, '[data-case-delete]')
+    await pressAndGoOn(
+      `**/test-cases/${testCase.id}`, 'DELETE',
+      () => page.locator('[data-settings-dialog="delete-test-case"]').getByRole('button', { name: en('specs.tests.page.delete') }).click(),
+      async () => {
+        // two pages back, past the list where the answer would lead
+        await page.evaluate(() => history.go(-2))
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+      isRefused,
+    )
+  }
+
+  await test.step('something is not deleted after all: the corner says it, and leads back', async () => {
+    await deleteCase(true)
+    const said = page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: en('web.common.leftBehind.refused', { action: en('specs.tests.page.delete') }) })
+    await expect(said).toHaveCount(1)
+    await said.getByRole('button', { name: en('web.common.leftBehind.open') }).click()
+    await expect(page).toHaveURL(new RegExp(`${home}/tests/cases/1$`))
+    await expect(said).toHaveCount(0)
+  })
+
+  await test.step('something is deleted', async () => {
+    await deleteCase(false)
+    expect((await client.call('specs.testCases.list', { params: at })).items).toEqual([])
+  })
+
+  await test.step('something new is made', async () => {
+    await goToProjectTab(page, 'items')
+    await pressTool(page, '[data-new-item-open]')
+    await page.locator('[data-new-item-title]').fill('Send the receipt by email')
+    await pressAndGoOn(
+      '**/work-items', 'POST',
+      () => page.locator('[data-new-item-create]').click(),
+      async () => {
+        await page.goBack()
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.workItems.list', { params: at })).items.map(({ title }) => title)).toEqual(['Send the receipt by email'])
+  })
+
+  await test.step('the page of a work item hears from its own question that it is deleted', async () => {
+    await goToProjectTab(page, 'items')
+    await page.getByRole('link', { name: 'Send the receipt by email' }).first().click()
+    await page.locator('[data-sheet-open-full]').click()
+    await pressTool(page, '[data-item-delete]')
+    await pressAndGoOn(
+      '**/work-items/*', 'DELETE',
+      () => page.locator('[data-settings-dialog="delete-item"]').getByRole('button', { name: en('specs.workItems.page.deleteItem') }).click(),
+      async () => {
+        // past the sheet beside the list and the list
+        await page.evaluate(() => history.go(-3))
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.workItems.list', { params: at })).items).toEqual([])
+  })
+
+  await test.step('the project is copied', async () => {
+    await goToProjectTab(page, 'settings')
+    await page.locator('[data-copy-project-button]').click()
+    await pressAndGoOn(
+      '**/copy', 'POST',
+      () => page.locator('[data-copy-submit]').click(),
+      async () => {
+        await page.goBack()
+        await expect(feedback).toBeVisible()
+      },
+      `${home}/feedback`,
+    )
+    expect((await client.call('specs.projects.list', { params: { orgId: team.orgId } })).items).toHaveLength(2)
+  })
+
+  await test.step('back before the answer and at the next one: its words stay, and the corner says what was refused', async () => {
+    await openShown(page, team, `${home}/feedback`, feedback)
+    await goToProjectTab(page, 'items')
+    const title = page.locator('[data-new-item-title]')
+    for (const isRefused of [false, true]) {
+      if (!(await title.isVisible())) await pressTool(page, '[data-new-item-open]')
+      await title.fill(`Refund a card ${isRefused ? 2 : 1}`)
+      await pressAndGoOn(
+        '**/work-items', 'POST',
+        () => page.locator('[data-new-item-create]').click(),
+        async () => {
+          await page.goBack()
+          await expect(feedback).toBeVisible()
+          await page.goForward()
+          await pressTool(page, '[data-new-item-open]')
+          await title.fill('Refund to an account')
+        },
+        `${home}/items`,
+        isRefused,
+      )
+      await expect(title).toHaveValue('Refund to an account')
+      await expect(page.locator('[data-sonner-toast][data-type="error"]').filter({ hasText: /^Not done/ })).toHaveCount(isRefused ? 1 : 0)
+    }
+    expect((await client.call('specs.workItems.list', { params: at })).items.map((item) => item.title)).toEqual(['Refund a card 1'])
+  })
+
+  await test.step('the organisation gets another address', async () => {
+    const address = page.locator('#settings-org-slug')
+    await openShown(page, team, `/o/${team.orgSlug}/settings/general`, address)
+    const next = `${team.orgSlug}-2`
+    await address.fill(next)
+    await pressAndGoOn(
+      `**/orgs/${team.orgId}`, 'PATCH',
+      () => address.press('Enter'),
+      () => page.locator('[data-settings-nav="members"]').click(),
+      `/o/${next}/settings/members`,
+    )
+    // what clears up after the test knows the organisation by its first address
+    await client.call('orgs.update', { params: { orgId: team.orgId }, body: { slug: team.orgSlug } })
+  })
 })

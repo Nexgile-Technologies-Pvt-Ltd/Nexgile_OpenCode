@@ -36,11 +36,12 @@ const NAME = /[A-Za-z_][A-Za-z0-9_]*/y
 /** What stands behind the first name of output.order.id. Only the id of a step has a "-": elsewhere it is a minus. */
 const FIELDS = /(?:\.[A-Za-z_][A-Za-z0-9_]*)+/y
 const FIELDS_OF_STEP = /\.[a-z][a-z0-9-]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/y
+const TABLE_AND_COLUMN = /^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$/
 const SPACE = /[ \t\r\n]+/y
 const PLAIN_NUMBER = /^(?:0|[1-9]\d*)(?:\.\d+)?$/
 
-/** `inRows`: a name without quotes is a column of a table. */
-export function tokensOf(text: string, inRows = false): Token[] {
+/** `inRows`: a name without quotes is a column of a table. `ofTables`: one of several tables, whose name can stand in front of it. */
+export function tokensOf(text: string, inRows = false, ofTables = false): Token[] {
   const tokens: Token[] = []
   let at = 0
   const take = (pattern: RegExp): string | null => {
@@ -92,6 +93,12 @@ export function tokensOf(text: string, inRows = false): Token[] {
     const before = tokens.at(-1)
     const fields = before?.kind === 'name' && before.to === from ? take(before.text === 'steps' ? FIELDS_OF_STEP : FIELDS) : null
     if (before && fields !== null) {
+      if (ofTables && TABLE_AND_COLUMN.test(`${before.text}${fields}`)) {
+        at += fields.length
+        before.text += fields
+        before.to = at
+        continue
+      }
       if (inRows) throw new ExprError('unexpected', `${shown(`${before.text}${fields}`)} is not known here. All columns are those of one table: write only the name of the column.`, before.from, from + fields.length)
       throw new ExprError('unexpected', `A field stands inside "\${ }": write \${${before.text}${fields}}.`, before.from, from + fields.length)
     }

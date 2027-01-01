@@ -3,11 +3,15 @@
  * MCH-8's end-to-end check of phones against the runner image in `platform` mode, with Google's real emulator:
  *
  *   bun run runner:image
- *   bun infra/runner/phone-smoke.ts [--kills <number>] [--pictures <folder>] [--json <file>] [--without-kvm | --made-up] [--keep]
+ *   bun infra/runner/phone-smoke.ts [--kills <number>] [--pictures <folder>] [--json <file>] [--without-kvm | --made-up] [--only <system>] [--archives <folder> --built <folder>] [--port <number>] [--keep]
  *
  * It needs a machine with `/dev/kvm` (the workflow "Phone apps" runs it on GitHub's Linux machines), 25 GB of free disk and the way to Google's, Gradle's and
  * GitHub's servers. `--without-kvm` tries the same without virtualisation, which takes an hour and proves only that it works. `--made-up` has the made-up phones
- * of `infra/dev/fake-android` instead, on any machine, and does the parts 1 and 6 alone.
+ * of `infra/dev/fake-android` instead, on any machine, and does the parts 1 and 6 alone. `--only android-15` leaves the other system out.
+ *
+ * Where the workspace has no way out: `--archives` is a folder with Google's archives under their own names (`apps/cloud-runner/src/phone/version.ts`), which the
+ * runner then fetches from there as from a company's own mirror, and `--built` the fixture where somebody built `assembleDebug assembleDebugAndroidTest` before. Its
+ * tests are then started with `adb shell am instrument`.
  *
  * It starts, on this host, RUN-01's fake platform, a scripted model and the image (`RUNNER_IMAGE`, default nexgile/cloud-runner:dev) as a workspace of the
  * size `large` with RUN-09's security profile and `/dev/kvm` as the Docker provider passes it on. Then:
@@ -24,10 +28,10 @@
  */
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
 import { CliRpcClient } from '../../apps/test-client/src/client.ts'
@@ -43,6 +47,7 @@ const MODEL = 'phone-smoke-model'
 const APP = 'test.notes'
 const PROJECT = '/data/workspace/android-notes'
 const APK = `${PROJECT}/app/build/outputs/apk/debug/app-debug.apk`
+const TEST_APK = `${PROJECT}/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
 /** Once the tools are there (#2333, "Evaluation criteria"). */
 const START_SECONDS = 60
 const RIGHT_STEPS = 24
@@ -52,8 +57,13 @@ const pictures = option('--pictures')
 const json = option('--json')
 const keep = process.argv.includes('--keep')
 const kills = Number(option('--kills') ?? 3)
+/** Of the first of three: another run beside this one needs others. */
+const port = Number(option('--port') ?? 9150)
 const isSlow = process.argv.includes('--without-kvm')
 const isMadeUp = process.argv.includes('--made-up')
+const only = option('--only')
+const archives = option('--archives')
+const builtProject = option('--built')
 /** Nothing is quick without virtualisation. */
 const patience = isSlow ? 15 : 1
 
@@ -169,7 +179,7 @@ async function main(): Promise<number> {
   const credFile = join(credDir, 'runner-credential')
   const container = `nexgile-phone-smoke-${process.pid}`
   const data = `${container}-data`
-  const [rpcPort, healthPort] = [9150, 9151]
+  const [rpcPort, healthPort, mirrorPort] = [port, port + 1, port + 2]
   const measured: Record<string, unknown> = {}
   let platform: FakePlatform | null = null
   let model: ScriptedLlmServer | null = null
@@ -192,7 +202,17 @@ async function main(): Promise<number> {
     if (isMadeUp) {
       const files = layerFiles(join(work, 'layers'))
       mirror = createServer((req, res) => { void files(req.url ?? '', res) })
-      await new Promise<void>(done => mirror!.listen(9152, '127.0.0.1', done))
+      await new Promise<void>(done => mirror!.listen(mirrorPort, '127.0.0.1', done))
+    }
+
+    if (archives) {
+      mirror = createServer((req, res) => {
+        const file = join(archives, basename(req.url ?? ''))
+        if (!existsSync(file)) return void res.writeHead(404).end()
+        res.writeHead(200, { 'content-length': statSync(file).size })
+        createReadStream(file).pipe(res)
+      })
+      await new Promise<void>(done => mirror!.listen(mirrorPort, '127.0.0.1', done))
     }
 
     docker('volume', 'create', data)
@@ -203,7 +223,8 @@ async function main(): Promise<number> {
       NEXGILE_RUNNER_CREDENTIAL_FILE: '/run/nexgile-cred/runner-credential', NO_PROXY: '127.0.0.1,localhost', NEXGILE_DEV_ENDPOINT_HOSTS: new URL(modelUrl).host,
       NEXGILE_EGRESS_ALLOWED_DOMAINS: [...java.hosts, ...ANDROID_PRESET.hosts, 'github.com', '*.githubusercontent.com'].join(','),
       ...(isSlow && { NEXGILE_RUNNER_PHONES_ON_TRIAL: 'without-kvm' }),
-      ...(isMadeUp && { NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up', NEXGILE_RUNNER_LAYERS_URL: `http://127.0.0.1:9152${LAYERS_PATH}` }),
+      ...(archives && { NEXGILE_RUNNER_LAYERS_URL: `http://127.0.0.1:${mirrorPort}` }),
+      ...(isMadeUp && { NEXGILE_RUNNER_PHONES_ON_TRIAL: 'made-up', NEXGILE_RUNNER_LAYERS_URL: `http://127.0.0.1:${mirrorPort}${LAYERS_PATH}` }),
     }
     const started = docker('run', '-d', '--name', container, '--network', 'host', '--user', '10001:10001', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
       '--security-opt', `seccomp=${join(ROOT, 'infra/runner/security/seccomp-runner.json')}`, '--security-opt', 'systempaths=unconfined',
@@ -216,7 +237,11 @@ async function main(): Promise<number> {
     let workspaceId = ''
     /** The runner answers, and she has the page open. */
     const connect = async (): Promise<Member> => {
-      await waitFor('the runner', () => fetch(`http://127.0.0.1:${healthPort}/ready`).then(answer => answer.ok, () => false), 60_000, 100)
+      await waitFor('the runner', () => {
+        // As the platform does. One that is killed within two seconds of its start and started again at once takes its own lock for that of another, and ends
+        if (docker('inspect', '-f', '{{.State.Running}}', container).out.trim() === 'false') docker('start', container)
+        return fetch(`http://127.0.0.1:${healthPort}/ready`).then(answer => answer.ok, () => false)
+      }, 60_000, 250)
       client = new CliRpcClient(`ws://127.0.0.1:${rpcPort}`, { token: await platform!.mintClientToken({ sub, role: 'owner', name: 'Olivia Owner' }), requestTimeout: 900_000, connectTimeout: 15_000 })
       await client.connect()
       workspaceId = ((await client.invoke('workspaces:get')) as Array<{ id: string }>)[0]!.id
@@ -268,14 +293,17 @@ async function main(): Promise<number> {
     if (!isMadeUp) {
       console.log('2. the project is built in the workspace')
       let at = performance.now()
-      docker('cp', join(ROOT, 'infra/dev/fixtures/android-notes'), `${container}:/data/workspace/`)
+      docker('cp', builtProject ?? join(ROOT, 'infra/dev/fixtures/android-notes'), `${container}:/data/workspace/`)
       docker('exec', '--user', '0:0', container, 'chown', '-R', '10001:10001', PROJECT)
-      const jdk = 'mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz -C ~/.local/jdk --strip-components 1 && export JAVA_HOME=~/.local/jdk PATH=~/.local/jdk/bin:$PATH && java -version 2>&1 | grep version'
-      check((await olivia.run(terminal, jdk, 240_000)).includes('21.'), 'a JDK is fetched', `${seconds(at)} s`)
-      at = performance.now()
-      const built = await olivia.run(terminal, `cd ${PROJECT} && ./gradlew --no-daemon -q assembleDebug assembleDebugAndroidTest > /tmp/build.log 2>&1; tail -n 12 /tmp/build.log | cut -c1-180; ls ${APK}`, 900_000)
-      measured.buildSeconds = seconds(at)
-      if (!check(built.endsWith(APK) && !/no such file/i.test(built), 'Gradle fetches the platform and the build tools and builds the app', built.split('\n').slice(-12).join(' | '))) return 1
+      if (builtProject) await olivia.run(terminal, `cd ${PROJECT}`)
+      if (!builtProject) {
+        const jdk = 'mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz -C ~/.local/jdk --strip-components 1 && export JAVA_HOME=~/.local/jdk PATH=~/.local/jdk/bin:$PATH && java -version 2>&1 | grep version'
+        check((await olivia.run(terminal, jdk, 240_000)).includes('21.'), 'a JDK is fetched', `${seconds(at)} s`)
+        at = performance.now()
+        const built = await olivia.run(terminal, `cd ${PROJECT} && ./gradlew --no-daemon -q assembleDebug assembleDebugAndroidTest > /tmp/build.log 2>&1; tail -n 12 /tmp/build.log | cut -c1-180; ls ${APK}`, 900_000)
+        measured.buildSeconds = seconds(at)
+        if (!check(built.endsWith(APK) && !/no such file/i.test(built), 'Gradle fetches the platform and the build tools and builds the app', built.split('\n').slice(-12).join(' | '))) return 1
+      }
 
       console.log('3. a phone starts')
       // The model: one script for each walk
@@ -332,7 +360,7 @@ async function main(): Promise<number> {
         await served.close()
       }
 
-      for (const system of Object.keys(PHONE_SYSTEMS) as PhoneSystem[]) {
+      for (const system of (Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).filter(one => !only || one === only)) {
         const first = await startOf(system)
         measured[`${system} first start, seconds`] = first.seconds
         shoot(`${system}-start`)
@@ -350,9 +378,12 @@ async function main(): Promise<number> {
         if (system === 'android-15') {
           console.log("5. the project's own tests, and a server of the workspace")
           at = performance.now()
-          const tested = await olivia.run(terminal, `./gradlew --no-daemon -q connectedDebugAndroidTest > /tmp/test.log 2>&1; echo "rc $?"; tail -n 8 /tmp/test.log | cut -c1-180; grep -ho '<testsuite [^>]*' -r app/build/outputs/androidTest-results | cut -c1-200`, 900_000 * patience)
-          measured.connectedTestSeconds = seconds(at)
-          check(/rc 0/.test(tested) && /tests="2"[^>]*failures="0"|tests="2" failures="0"/.test(tested), 'connectedDebugAndroidTest finds the phone, and both tests pass', tested.replace(/\s+/g, ' ').slice(0, 500))
+          const tested = await olivia.run(terminal, builtProject
+            ? `adb install -r -t ${TEST_APK} > /tmp/test.log 2>&1; adb shell am instrument -w ${APP}.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tail -n 12 | cut -c1-180`
+            : `./gradlew --no-daemon -q connectedDebugAndroidTest > /tmp/test.log 2>&1; echo "rc $?"; tail -n 8 /tmp/test.log | cut -c1-180; grep -ho '<testsuite [^>]*' -r app/build/outputs/androidTest-results | cut -c1-200`, 900_000 * patience)
+          measured.testSeconds = seconds(at)
+          check(builtProject ? /OK \(2 tests\)/.test(tested) : /rc 0/.test(tested) && /tests="2"[^>]*failures="0"|tests="2" failures="0"/.test(tested),
+            `${builtProject ? 'the runner of the tests on the phone' : 'connectedDebugAndroidTest'} finds the app, and both tests pass`, tested.replace(/\s+/g, ' ').slice(0, 500))
           await olivia.run(terminal, 'mkdir -p /tmp/served && echo from-the-workspace > /tmp/served/note && (cd /tmp/served && python3 -m http.server 8787 > /dev/null 2>&1 &); sleep 4')
           for (const host of ['10.0.2.2', 'localhost']) {
             const heard = await olivia.run(terminal, `adb shell "printf 'GET /note HTTP/1.0\\r\\n\\r\\n' | nc -w 5 ${host} 8787" | tail -n 1`, 30_000 * patience)
@@ -373,15 +404,16 @@ async function main(): Promise<number> {
     const partsOf = async (terminal: string) => [...(await olivia.run(terminal, "adb shell uiautomator dump /dev/tty 2> /dev/null | sed 's/<node/\\n<node/g' | grep -o ' text=.*'", 60_000 * patience)).matchAll(/ text="([^"]*)" resource-id="([^"]*)".*? bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
       .map(([, text = '', id = '', ...box]) => { const [left, top, right, bottom] = box.map(Number) as [number, number, number, number]; return { text, id: id.split('/').at(-1)!, x: (left + right) / 2, y: (top + bottom) / 2 } })
     const partOf = (terminal: string, name: string) => waitFor(`"${name}" on the phone`, async () => (await partsOf(terminal)).find(({ id, text }) => id === name || text === name), 60_000 * patience, 300)
-    const tap = async (terminal: string, name: string) => {
+    const tap = async (terminal: string, name: string, before = () => undefined as void) => {
       const { x, y } = await partOf(terminal, name)
+      before()
       const id = olivia.state!.phones[0]!.id
       await olivia.call('phone:input', id, (['down', 'up'] as const).map(action => ({ kind: 'mouse' as const, x, y, button: 'left' as const, action })))
     }
     const type = (text: string) => olivia.call('phone:input', olivia.state!.phones[0]!.id, [{ kind: 'text', text }])
     /** The app is on the phone and shows its notes. */
     const openNotes = async (terminal: string) => {
-      const installed = await olivia.run(terminal, `adb shell pm list packages ${APP} | grep -c ${APP}`, 60_000)
+      const installed = await olivia.run(terminal, `adb shell pm list packages ${APP} 2> /dev/null | grep -c ${APP}`, 60_000)
       if (installed !== '1') await olivia.run(terminal, `adb install -r ${apk}`, 180_000 * patience)
       await olivia.run(terminal, `adb shell am start -n ${APP}/.MainActivity`, 60_000)
       await olivia.call('phone:takeover', olivia.state!.phones[0]!.id, 'take-over')
@@ -397,12 +429,13 @@ async function main(): Promise<number> {
       await partOf(terminal, 'add')
       return installed === '1'
     }
-    /** All that the app keeps, also what is below the end of the screen. */
+    /** All notes that the app keeps, also those below the end of the screen; not the title that was typed last, which stays in its field. */
     const notesOn = async (terminal: string): Promise<string[]> => {
-      const kept = isMadeUp
-        ? docker('exec', container, 'cat', '/data/.phones/home/avd/phone-1-android-15.avd/made-up.json').out
-        : await olivia.run(terminal, `adb shell run-as ${APP} cat shared_prefs/notes.xml`, 60_000)
-      return kept.match(/Note \d+/g) ?? []
+      if (isMadeUp) {
+        const apps = JSON.parse(docker('exec', container, 'cat', '/data/.phones/home/avd/phone-1-android-15.avd/made-up.json').out) as Array<[string, { state: { notes: string[] } }]>
+        return new Map(apps).get(APP)!.state.notes.filter(note => /^Note \d+$/.test(note))
+      }
+      return (await olivia.run(terminal, `adb shell run-as ${APP} cat shared_prefs/notes.xml`, 60_000 * patience)).match(/Note \d+/g) ?? []
     }
 
     const once = await startOf('android-15')
@@ -417,18 +450,22 @@ async function main(): Promise<number> {
     for (let i = 1; i <= kills; i++) {
       const lastSaved = saved.length
       let isKilled = false
+      const terminal = work6
+      // Whoever wrote is gone with the runner: a step that waited does not go on after the next start
+      const alive = () => { if (isKilled) throw new Error('killed') }
       const writing = (async () => {
-        for (let n = 1; !isKilled; n++) {
+        for (let n = 1; ; n++) {
           const note = `Note ${i * 100 + n}`
-          await tap(work6, 'add')
-          await tap(work6, 'title')
+          await tap(terminal, 'add', alive)
+          await tap(terminal, 'title', alive)
           await type(note)
-          await tap(work6, 'save')
-          await partOf(work6, 'Saved')
-          if (!isKilled) saved.push(note)
+          await tap(terminal, 'save', alive)
+          await partOf(terminal, 'Saved')
+          alive()
+          saved.push(note)
         }
       })().catch(() => undefined)
-      await sleep(Math.random() * (isMadeUp ? 8_000 : 30_000))
+      await sleep(Math.random() * (isMadeUp ? 15_000 : 40_000))
       isKilled = true
       docker('kill', container)
       client!.destroy()
@@ -437,7 +474,7 @@ async function main(): Promise<number> {
       for (let again = i % 3 === 0 ? 1 : 0; again >= 0; again--) {
         docker('start', container)
         olivia = await connect()
-        await waitFor('phones to be offered', () => olivia.state?.status === 'ready')
+        await waitFor('phones to be offered', async () => (olivia.state = await olivia.call<PhonesState>('phone:state')).status === 'ready', 60_000, 200)
         if (again === 0) break
         await olivia.call('phone:start', 'android-15')
         await sleep(Math.random() * (isMadeUp ? 5_000 : 40_000))

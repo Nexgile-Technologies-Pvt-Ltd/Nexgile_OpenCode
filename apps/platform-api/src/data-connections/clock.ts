@@ -12,17 +12,20 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import type { DataAnswerCard, DataNoAnswer } from '@nexgile/platform-client'
+import type { DataAnswerCard, DataAnswerLook, DataNoAnswer } from '@nexgile/platform-client'
 import { memberAllows } from '../authz/policy.ts'
 import { standingIn } from '../authz/own-roles.ts'
 import { enqueueSend } from '../cowork/chat/queue.ts'
 import { privatePlaceOf } from '../cowork/chat/say.ts'
 import { wantMessage } from '../cowork/chat/store.ts'
+import { usedVersions } from '../company-map/versions/store.ts'
 import { ApiError } from '../http/errors.ts'
-import { askForAnswer } from './answers.ts'
+import { askForAnswer, lookFor } from './answers.ts'
 import { answerInChat, channelMissing, missingInChat, payloadOf } from './answer-says.ts'
-import type { DataEnv } from './env.ts'
+import { rulesOf } from './ask.ts'
+import { type DataEnv, isThere } from './env.ts'
 import * as pages from './pages.ts'
+import { connectionFor } from './store.ts'
 
 export const CLOCK_JOB = 'data.by_clock'
 /** Longer than a question takes, with all its waiting. */
@@ -84,6 +87,7 @@ interface Taken {
   run: pages.RunRow
   page: pages.PageRow | null
   manages: boolean
+  look: DataAnswerLook | null
   ids: { asked: string; checked: string }
   /** Of this one try: whoever finds another one there has lost it. */
   holder: string
@@ -102,8 +106,12 @@ async function take(env: DataEnv, orgId: string, runId: string): Promise<Taken |
     // new ones for each try: those of a worker that was stopped are in the record, and their rows are lost
     const ids = { asked: Bun.randomUUIDv7(), checked: Bun.randomUUIDv7() }
     const holder = `data:${randomUUID()}`
-    await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), ids)
-    return { schedule, run: { ...run, tries: run.tries + 1 }, page, manages, ids, holder }
+    await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), { ...ids, mapVersion: page && ((await usedVersions(tx, 'answer', [page.id])).get(page.id) ?? null) })
+    const found = page && (await connectionFor(tx, page.connection.id, { userId: schedule.personId, manages }))
+    const connection = found && isThere(env, orgId, found) ? found : null
+    const statements = page ? [page.statement, ...(page.checkStatement === null ? [] : [page.checkStatement])] : []
+    const look = page && connection ? lookFor(page.look, { ...connection, keptRules: page.keptRules, rules: await rulesOf(tx, connection, statements, { userId: schedule.personId, manages }) }) : null
+    return { schedule, run: { ...run, tries: run.tries + 1 }, page, manages, look, ids, holder }
   }, { name: 'data.clock_take' })
 }
 
@@ -117,7 +125,7 @@ export async function askByTheClock(env: DataEnv, orgId: string, runId: string, 
   if (page) {
     try {
       outcome = await askForAnswer(env, {
-        orgId, connectionId: page.connection.id, userId: schedule.personId, manages: taken.manages, title: page.title, statement: page.statement, checkStatement: page.checkStatement, look: page.look, noteIds: page.noteIds, isAgain: true, ids: taken.ids,
+        orgId, connectionId: page.connection.id, userId: schedule.personId, manages: taken.manages, title: page.title, statement: page.statement, checkStatement: page.checkStatement, look: taken.look ?? page.look, noteIds: page.noteIds, isAgain: true, isForOthers: schedule.goesTo === 'channel', ids: taken.ids,
       }, AbortSignal.any([signal, AbortSignal.timeout(ASK_MS)]))
     } catch (error) {
       // the program is being stopped: the next one goes on when this one no longer holds it

@@ -46,8 +46,10 @@ import {
   type RelayWorkResult,
 } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
+import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { MemoryRateLimitStore } from '../http/middleware/rate-limit.ts'
+import { onPurpose } from '../http/waited.ts'
 import type { StoredPlace } from '../knowledge/connections/kinds.ts'
 import { storeCheck } from '../knowledge/connections/store.ts'
 import { ConnectorError, ITEM_ERRORS, SOURCE_ERRORS, type ConnectorErrorCode } from '../knowledge/connectors/connector.ts'
@@ -248,7 +250,7 @@ export class RelayService implements RelayPort {
       async (tx) => {
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`
@@ -300,7 +302,7 @@ export class RelayService implements RelayPort {
       (tx) => tx.named('relay.by_id')<{ orgId: string; connectionId: string; publicKey: string | null; state: string }>`
         select r.org_id as "orgId", r.connection_id as "connectionId", r.public_key as "publicKey", c.state from relays r
           join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id join organizations o on o.id = r.org_id
-        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null`,
+        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
       { name: 'relay.by_id' },
     )
     // of a relay that was removed there is nothing left, so it hears the same as one that never was
@@ -327,7 +329,8 @@ export class RelayService implements RelayPort {
   // ── work ───────────────────────────────────────────────────────────────────
 
   /** What the relay says of itself is kept, and it gets orders, as soon as there are any. */
-  async work(me: SignedIn, body: RelayWorkBody, signal: AbortSignal): Promise<RelayWorkResult> {
+  async work(me: SignedIn, body: RelayWorkBody, ctx: Pick<RequestContext, 'signal' | 'waited'>): Promise<RelayWorkResult> {
+    const { signal } = ctx
     const { db, now } = this.deps
     const standing = standingOf(body.version)
     await db.withOrg(
@@ -368,7 +371,7 @@ export class RelayService implements RelayPort {
         woken.cancel()
         return answer(orders)
       }
-      await woken
+      await onPurpose(ctx, () => woken)
     }
   }
 

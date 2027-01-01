@@ -29,8 +29,7 @@
 @import "../../../packages/ui/src/styles/finger-room.css";
 @import "./shell/select.css";
 @import "../../../packages/ui/src/styles/tour.css";
-/* Last of the shared styles: what a contrast theme of the system leaves out */
-@import "../../../packages/ui/src/styles/forced-colors.css";
+/* The last of the shared styles, what a contrast theme of the system leaves out (forced-colors.css), comes behind this file: seldom-styles.ts */
 
 /* Somebody uses a finger on a computer that also has a mouse (finger.ts): for what else only shows under the mouse */
 @custom-variant finger (&:where([data-finger], [data-finger] *));
@@ -123,6 +122,30 @@ html {
   label:has(> input[type="checkbox"], > input[type="radio"]) {
     min-height: 1.5rem;
   }
+
+  /* Studio and the dialogs for a finger, where `data-finger-room` does not stand (finger-room.css): what is only as high as its words takes 24 px too.
+     A link that stands alone gets its room above and below it, so no line of a text moves; a switch stays as it is drawn and takes the presses around it. */
+  @media (pointer: coarse) {
+    :is([data-studio-area], body > dialog) {
+      a[href]:not([class*="after:inset-0"]) {
+        padding-block: 0.3rem;
+      }
+
+      :is(button, summary):not([role="switch"], [data-hit-area], [class*="after:inset-0"]) {
+        min-height: 1.5rem;
+      }
+
+      label:has(> :is(input[type="checkbox"], input[type="radio"])) {
+        min-height: 1.5rem;
+      }
+
+      button[role="switch"]::after {
+        position: absolute;
+        inset: -0.25rem;
+        content: "";
+      }
+    }
+  }
 }
 
 /* Shared menus explicitly use the desktop arrow cursor. */
@@ -206,6 +229,10 @@ html {
     animation-iteration-count: 1 !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  /* The notices stand beside the frame. Their own rules for less motion leave out the list that holds them. */
+  [data-sonner-toaster] {
+    transition: none !important;
   }
 }
 
@@ -379,6 +406,22 @@ html {
 [data-sonner-toast] [data-close-button] {
   width: 24px !important;
   height: 24px !important;
+}
+
+/* For a finger it is 44 px (finger-room.css), and on the corner it would cover the first word: it stands inside, as in a workspace. */
+@media (pointer: coarse) {
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) {
+    padding-inline-end: 52px !important;
+  }
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) [data-close-button] {
+    inset: 50% 4px auto auto !important;
+    width: 44px !important;
+    height: 44px !important;
+    transform: translateY(-50%) !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
 }
 
 [data-sonner-toast][data-type="error"] [data-close-button] {

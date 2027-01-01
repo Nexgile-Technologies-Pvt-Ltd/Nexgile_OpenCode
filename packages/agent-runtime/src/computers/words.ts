@@ -91,6 +91,8 @@ export function pageAsText({ address, title, text: body, controls, tabs, here }:
   return lines.join('\n')
 }
 export const pageForModel = (page: ComputerPage): string => `The page now:\n${markAsData('page', pageAsText(page))}`
+/** What the browser says of it. That holds words of the page: the text of a window that it has opened, the name of a file, what a list has. */
+export const browserForModel = (said: readonly string[]): string => `The browser says:\n${markAsData('browser', said.join('\n'))}`
 
 const WAS_ASKED: Readonly<Record<ComputerReason, string>> = { send: 'sends something', buy: 'costs money', delete: 'deletes something', terms: 'accepts something' }
 export const reasonWords = (reason: ComputerReason): string => WAS_ASKED[reason]

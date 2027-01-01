@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { ALARM_TOOLS, INCIDENT_LIMITS as L, type IncidentAgent, type IncidentAgentChoices } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
-import { browserTimeZone, timeZones, zoneName } from '../../format'
+import { browserTimeZone, formatDollars, timeZones, zoneName } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ChoiceCards } from '../../settings/components/ChoiceCards'
@@ -17,16 +17,17 @@ import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { feedbackPath } from '../../specs/paths'
 import { useUnsentForm } from '../../studio/unsent'
 import { Labelled, saidOf } from '../Labelled'
 import { MoneyField } from '../MoneyField'
 import { SwitchLine } from '../SwitchLine'
+import { useNoneWords } from '../repository-rights/my-rights'
 import { useStep } from '../use-step'
 import { incidentsPath } from './address'
-import { addBody, changeBody, firstForm, type Form, formOf, isForm, workspaceFor, wrongIn } from './form'
+import { addBody, changeBody, firstForm, type Form, formOf, isForm, lessThanTyped, workspaceFor, wrongIn } from './form'
 import { CARD, FIELD, HEADING, LINK, NotRead, Refused } from './parts'
 import { PickMany } from './PickMany'
 import { FIELD_KEYS, type IncidentField, incidentProblem } from './problems'
@@ -89,6 +90,7 @@ function Sources({ client, orgId, workspaceId, chosen, disabled, problem, onChan
 }
 
 function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; choices: IncidentAgentChoices; agent: IncidentAgent | null; onSaid(words: string): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const { orgId, slug } = useCurrentOrg()
@@ -97,6 +99,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
   const [address, setAddress] = useState('')
   const [isPressed, setPressed] = useState(false)
   const [isRemoving, setRemoving] = useState(false)
+  const forThem = useNoneWords(orgId)
   const { busy, error, run, clear } = useStep()
   const root = useRef<HTMLFormElement>(null)
   const said = error === null ? null : incidentProblem(error)
@@ -111,7 +114,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
   }), [])
   useEffect(() => { if (said?.field) showWrong() }, [said?.field, showWrong])
 
-  const back = () => navigateShell(incidentsPath(slug))
+  const back = () => leadOn(incidentsPath(slug))
   const save = () => {
     setPressed(true)
     if (wrongIn(form, address, agent).length > 0) return void showWrong()
@@ -124,6 +127,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
     })
   }
   const pickCode = (repositoryIds: string[]) => set({ repositoryIds, workspaceId: agent && repositoryIds.every((one) => choices.workspaces.find((w) => w.id === form.workspaceId)?.repositoryIds.includes(one)) ? form.workspaceId : workspaceFor(choices, repositoryIds, form.workspaceId) })
+  const less = lessThanTyped(form.budget, choices.mostUsd)
   const workspaces = choices.workspaces.filter((one) => form.repositoryIds.every((repository) => one.repositoryIds.includes(repository)))
   const isElsewhere = agent?.workspace && form.workspaceId === agent.workspace.id && !workspaces.some(({ id: one }) => one === form.workspaceId)
   const deaf = choices.projects.filter((one) => form.projectIds.includes(one.id) && !one.hasAddress)
@@ -148,7 +152,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
       </Part>
 
       <Part title={t('web.incidents.form.code')} about={t('web.incidents.form.codeAbout')} name="code">
-        <PickMany label={t('web.incidents.form.repositories')} hint={t('web.incidents.form.repositoriesHint', { count: L.repositories })} empty={t('web.incidents.form.repositoriesNone')} items={choices.repositories} chosen={form.repositoryIds} disabled={busy} problem={problemOf('repositoryIds')} name="repositories" onChange={pickCode} />
+        <PickMany label={t('web.incidents.form.repositories')} hint={t('web.incidents.form.repositoriesHint', { count: L.repositories })} empty={t(forThem?.sentence ?? 'web.incidents.form.repositoriesNone')} items={choices.repositories} chosen={form.repositoryIds} disabled={busy} problem={problemOf('repositoryIds')} name="repositories" onChange={pickCode} />
         {input('workspace', 'workspaceId', t('web.incidents.form.workspace'), t('web.incidents.form.workspaceHint'), (
           <select {...about('workspace', 'workspaceId')} value={form.workspaceId} disabled={busy} onChange={({ target }) => set({ workspaceId: target.value })} className={`${FIELD} h-9 w-full max-w-md pointer-coarse:h-11`} data-field="workspace">
             {isElsewhere && <option value={agent.workspace!.id}>{written(agent.workspace!.name)}</option>}
@@ -184,7 +188,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
       <Part title={t('web.incidents.form.limits')} name="limits">
         <div className="max-w-2xl"><SwitchLine label={t('web.incidents.form.repair')} hint={t('web.incidents.form.repairHint')} checked={form.mayRepair} disabled={busy} onChange={(mayRepair) => set({ mayRepair })} name="repair" /></div>
         <div className="grid min-w-0 max-w-3xl gap-4 sm:grid-cols-3">
-          <MoneyField id={`${id}-budget`} label={t('web.incidents.form.budget')} hint={t('web.incidents.form.budgetHint')} value={form.budget} disabled={busy} problem={problemOf('budgetUsd')} onChange={(budget) => set({ budget })} />
+          <MoneyField id={`${id}-budget`} label={t('web.incidents.form.budget')} hint={less === null ? t('web.incidents.form.budgetHint') : t('web.incidents.form.budgetLess', { amount: formatDollars(less) })} value={form.budget} disabled={busy} problem={problemOf('budgetUsd')} onChange={(budget) => set({ budget })} />
           {input('per-day', 'perDay', t('web.incidents.form.perDay'), t('web.incidents.form.perDayHint'), <input {...about('per-day', 'perDay')} type="text" inputMode="numeric" value={form.perDay} maxLength={3} readOnly={busy} autoComplete="off" onChange={({ target }) => set({ perDay: target.value })} className={`${FIELD} h-9 w-full`} data-field="per-day" />)}
           {input('zone', 'timeZone', t('web.incidents.form.timeZone'), t('web.incidents.form.timeZoneHint'), (
             <select {...about('zone', 'timeZone')} value={form.timeZone} disabled={busy} onChange={({ target }) => set({ timeZone: target.value })} className={`${FIELD} h-9 w-full`} data-field="zone">{zones.map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}</select>

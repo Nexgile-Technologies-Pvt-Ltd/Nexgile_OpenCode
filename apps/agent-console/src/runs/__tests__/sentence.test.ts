@@ -467,13 +467,21 @@ describe('every event has a sentence in every language', () => {
     // what stands in a fact or a word of the pages is not a sentence
     const keys = Object.keys(LOCALES.de).filter((key) => /^runs\.(story|content\.(kind|mark|gap)|code)\./.test(key))
     const ofTheStory = /^runs\.story\.(rounds_|items|loop|branches|helper$|helpers|workers|item$|round$|chosen|stepOpen)/
+    // an event that never reads a text is the same without it, so each text is taken away from those alone that read it
+    const readers = new Map<string, typeof events>()
+    for (const view of events) {
+      const read = new Set<string>()
+      const watched = new Proxy(LOCALES.de, { get: (texts, key: string) => { read.add(key); return texts[key] } })
+      sentenceOf(view, around(view), new Words(makeTexts('de', watched), NAMES, wordsFor('de', events).times))
+      for (const key of read) readers.set(key, [...(readers.get(key) ?? []), view])
+    }
     const notFound: string[] = []
     for (const key of keys) {
       if (ofTheStory.test(key)) continue
       const { [key]: _, ...lacking } = LOCALES.de
       const words = new Words(makeTexts('de', lacking), NAMES, wordsFor('de', events).times)
       try {
-        for (const view of events) sentenceOf(view, around(view), words)
+        for (const view of readers.get(key) ?? []) sentenceOf(view, around(view), words)
         notFound.push(key)
       } catch (err) {
         expect(String(err)).toContain('There is no text')

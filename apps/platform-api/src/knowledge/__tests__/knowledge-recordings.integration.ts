@@ -20,6 +20,7 @@ import { KNOWLEDGE_CONTENT_TYPES, KnowledgeFileDetail, PERSONAL_DATA_KINDS } fro
 import { KnowledgeSpeakers } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import { adjustUsage } from '../../modules/storage/quota.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
 import { ExtractUnavailable, processExtractor } from '../extractor.ts'
@@ -506,6 +507,28 @@ describe('naming the speakers', () => {
     expect((await name(u.fileId, 2, { 'Speaker 2': 'Anna Schmidt' })).body.file.currentVersion).toBe(3)
     await convert(u.fileId)
     expect((await speakers(u.fileId)).speakers.map((s) => [s.label, s.turns])).toEqual([['Anna Schmidt', 3]])
+  })
+
+  test('at the moment at which somebody gives storage of the same file free: the one waits for the file, not for the count, and both are done', async () => {
+    const u = await written('at-once.mp3')
+    let naming: ReturnType<typeof name> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await tx.named('test.deletes')`select 1 from knowledge_files where id = ${u.fileId} for no key update`
+        naming = name(u.fileId, 1, { 'Speaker 1': 'Anna Schmidt' })
+        for (let i = 0; ; i++) {
+          const [waiting] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+          if (waiting.n > 0) break
+          if (i > 400) throw new Error('the new version did not wait for the file')
+          await Bun.sleep(25)
+        }
+        await adjustUsage(tx, A, -1)
+      },
+      { files: 'platform' },
+    )
+    const named = await naming!
+    expect([named.status, named.body.file.currentVersion]).toEqual([200, 2])
   })
 
   test('refuses what is not there, and does nothing when nothing changes', async () => {

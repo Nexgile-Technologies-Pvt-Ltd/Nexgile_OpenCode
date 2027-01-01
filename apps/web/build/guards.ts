@@ -15,7 +15,7 @@
  *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
  */
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Plugin, Rolldown } from 'vite'
 
@@ -76,6 +76,8 @@ export interface BundleReport {
   /** The strings of the pages of Cowork that not everybody opens, which load with one of them and with no other page (SCN-1, WIS-3). */
   coworkLocales: BundleSizes
   /** The strings of the settings and the account, which load with those pages and with no other. */
+  /** The company map's (GRF-1). */
+  mapLocales: BundleSizes
   settingsLocales: BundleSizes
   /** EVR-5: the texts of each other language, all parts together, by its code in small letters. */
   languages: Record<string, BundleSizes>
@@ -103,6 +105,7 @@ const isOtherLanguage = (fileName: string) => /(?:^|\/)locale-lang-/.test(fileNa
 const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
 const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
 const isCoworkLocale = (fileName: string) => /(?:^|\/)locale-en-cowork-/.test(fileName)
+const isMapLocale = (fileName: string) => /(?:^|\/)locale-en-map-/.test(fileName)
 const isSettingsLocale = (fileName: string) => /(?:^|\/)locale-en-settings-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
@@ -146,15 +149,16 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
   }))
   const everyLocale = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
   const localeChunks = everyLocale.filter(name => !isOtherLanguage(name))
-  const languages = Map.groupBy(everyLocale.filter(isOtherLanguage), name => /locale-lang-([a-z-]+)-(?:shell|app|cowork|settings)-/.exec(name)?.[1] ?? name)
+  const languages = Map.groupBy(everyLocale.filter(isOtherLanguage), name => /locale-lang-([a-z-]+)-(?:shell|app|cowork|map|settings)-/.exec(name)?.[1] ?? name)
   return {
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
-    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isCoworkLocale(name) && !isSettingsLocale(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isCoworkLocale(name) && !isMapLocale(name) && !isSettingsLocale(name))),
     specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),
     studioLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isStudioLocale(name))),
     coworkLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isCoworkLocale(name))),
+    mapLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isMapLocale(name))),
     settingsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSettingsLocale(name))),
     languages: Object.fromEntries([...languages].map(([code, names]) => [code, sizesOf(bundle, names)])),
   }
@@ -208,8 +212,25 @@ export interface WebBuildGuardOptions {
   reportFileName?: string
 }
 
+/** `vite build --mode tests` (`bun run web:build:tests`): the development version of the app in a few files, for the browser tests. */
+export const TESTS_MODE = 'tests'
+/** Where that build goes: never to `dist`, which a deployment takes. */
+export const TESTS_DIST = 'dist-tests'
+/** What its page says of itself in `<meta name="nexgile-build">` (e2e/support/perf.ts). */
+export const TESTS_MARK = 'tests'
+
+/** Why a build may not be made: a development version only as the one for the tests, in its own folder and for no environment that people use. */
+export function developmentBuildProblem(build: { isProduction: boolean; mode: string; outDir: string; environment: string | undefined }): string | null {
+  const isForTests = build.mode === TESTS_MODE && basename(build.outDir) === TESTS_DIST
+  if (build.isProduction) return build.mode === TESTS_MODE || basename(build.outDir) === TESTS_DIST ? `The build for the tests is the development version: run \`bun run web:build:tests\`, which sets NODE_ENV=development.` : null
+  if (!isForTests) return `NODE_ENV is not "production": only the build for the tests may be the development version (\`bun run web:build:tests\`, into ${TESTS_DIST}).`
+  if (build.environment && DEPLOYED_ENVIRONMENTS.has(build.environment)) return `The build for the tests is the development version and may not go to ${build.environment} (NEXGILE_ENV=${build.environment}).`
+  return null
+}
+
 export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
   let envProblem: string | null = null
+  let isProduction = true
   return {
     name: 'nexgile:web-build-guards',
     apply: 'build',
@@ -219,10 +240,14 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
       envProblem = devEndpointHostsProblem({
         NEXGILE_ENV: process.env.NEXGILE_ENV,
         NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS: (config.env as Record<string, string | undefined>).NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS ?? process.env.NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS,
-      })
+      }) ?? developmentBuildProblem({ isProduction: config.isProduction, mode: config.mode, outDir: config.build.outDir, environment: process.env.NEXGILE_ENV })
+      isProduction = config.isProduction
     },
     buildStart() {
       if (envProblem) this.error(envProblem)
+    },
+    transformIndexHtml() {
+      return isProduction ? [] : [{ tag: 'meta', attrs: { name: 'nexgile-build', content: TESTS_MARK }, injectTo: 'head' as const }]
     },
     generateBundle(_outputOptions, bundle) {
       const forbidden = findForbiddenWebModules(this.getModuleIds())
@@ -233,17 +258,20 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
             + '\nImport from packages/app-ui, packages/shared or @nexgile/agent-resources (the shared resources, FND-05) instead.',
         )
       }
-      const marked = chunksWithDevRunnerMarker(bundle)
-      if (marked.length > 0) {
-        this.error(`The development runner connection is in a production chunk (${marked.join(', ')}): import it only inside \`if (import.meta.env.DEV)\`.`)
-      }
-      const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
-      if (counted.length > 0) {
-        this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
-      }
-      const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
-      if (frameReports.length > 0) {
-        this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
+      // what only a development version has: the build for the tests has it on purpose
+      if (isProduction) {
+        const marked = chunksWithDevRunnerMarker(bundle)
+        if (marked.length > 0) {
+          this.error(`The development runner connection is in a production chunk (${marked.join(', ')}): import it only inside \`if (import.meta.env.DEV)\`.`)
+        }
+        const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
+        if (counted.length > 0) {
+          this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
+        }
+        const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
+        if (frameReports.length > 0) {
+          this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
+        }
       }
       const early = studioAtStart(bundle)
       if (early.length > 0) {

@@ -15,15 +15,19 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { ORG_PLUGINS_DIR } from '../plugins/paths.ts';
 import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
-import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
+import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxMount, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { ANDROID_TOOLS_FOLDER, applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, phoneCommandEnv, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_PHONES_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts';
+import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
+import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
@@ -83,7 +87,7 @@ export interface WrapSpawnExtra {
   /** RUN-21: `blocked` takes the network away whatever the settings say; nothing here can widen it. */
   network?: 'blocked';
   /** SHW-6: folders that this command sees, and writes, in place of others. Both exist. With bubblewrap only. */
-  mounts?: readonly { source: string; target: string }[];
+  mounts?: readonly SandboxMount[];
   /** MCH-8: devices for this command alone, and a folder of open ports in the place of Docker's (`LaunchRequest`). */
   devices?: readonly string[];
   ports?: string;
@@ -100,6 +104,8 @@ export interface SessionSandboxOptions {
   sessionId: string;
   /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
   rulesOf?: (() => HeldRules) | false;
+  /** LST-3: told of each host that these rules keep from the command. Default: those of the chat `sessionId` go to whoever listens in this process. */
+  onRuledOut?: (host: string) => void;
   /** The session's folder (writable inside the sandbox). */
   sessionPath?: string;
   /** The workspace folder (readable inside the sandbox even though the config folder is hidden). Leave it out for a session that is kept from the workspace's others. */
@@ -168,8 +174,15 @@ export interface SessionSandboxOptions {
    * the one that all share. Default: the session's.
    */
   gitOf?: () => string | null;
+  /** False: commands get no caches of package managers from the home folder (CLI-7: what else is in `~/.cache` is nobody's business). Default: they do. */
+  hasCaches?: boolean;
   /** Whose sign-in to the organisation's cloud accounts the commands get (MCH-13, `session-identity.ts`). Read on every command; null: none. Default: the session's. */
   identityOf?: () => string | null;
+  /**
+   * Whose own secrets the commands get, where people have some (CTL-8, `session-secrets.ts`): the session, or a shell of it (`shellOf`). Read on every command.
+   * Default: nobody's, because most of what starts here is no command of the person who asked: a tool server, a hook, a dev server that everybody sees.
+   */
+  ownSecretsOf?: () => string | null;
   /**
    * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
@@ -205,6 +218,12 @@ export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
 /** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
 export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+/**
+ * Between `prlimit` and bubblewrap: the system ends a command before the agent that runs it when the container's memory is used up
+ * (the runner gives the agent's own process a lower score). Without it an agent that used a little more than its command went first,
+ * and its run with it. Fails closed.
+ */
+const FIRST_TO_GO = ['/bin/sh', '-c', 'echo 1000 > /proc/self/oom_score_adj || exit 125; exec "$@"', 'first-to-go'] as const;
 
 /**
  * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
@@ -381,6 +400,16 @@ function processRuns(pid: number): boolean {
 }
 
 /**
+ * A folder that a sandbox sees in the place of another one is mounted from outside, where a link in its path would be followed: to the runner's own files, for one. So
+ * it must not lie where the sandbox writes, as an earlier command of the same person could have put a link there.
+ */
+function refuseMovableSource(source: string, writable: readonly string[]): void {
+  const path = resolve(source);
+  const around = writable.find((folder) => path === resolve(folder) || path.startsWith(`${resolve(folder)}/`));
+  if (around) throw new Error(`A sandbox cannot mount ${path}: it lies in ${around}, which the sandbox writes to`);
+}
+
+/**
  * Whether `path` is one of `paths`, sits inside one or holds one (POSIX or Windows separators). RUN-21: a folder
  * that a command wrote the name of is bound into a sandbox only when this is false for every hidden path.
  */
@@ -422,11 +451,18 @@ export class SessionSandbox {
     const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
     const git = this.ownGit();
     const identity = this.identity();
+    const secrets = this.ownSecrets();
     return [
       ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
       ...(git ? [{ path: git.folder, writable: false }] : []),
       ...(identity ? [{ path: identity, writable: false }] : []),
+      ...(secrets ? [{ path: secrets, writable: false }] : []),
     ];
+  }
+
+  private ownSecrets(): string | null {
+    const of = this.options.ownSecretsOf?.() ?? null;
+    return of === null ? null : ownSecretsPlace(of);
   }
 
   private identity(): string | null {
@@ -518,7 +554,12 @@ export class SessionSandbox {
   private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
     // CTL-6: the rules of the chat narrow whatever the settings say
-    if (this.options.rulesOf !== false && !hostAllowedByRules(this.options.rulesOf ? this.options.rulesOf() : rulesOfSession(this.options.sessionId), host, port)) return false;
+    const { rulesOf, sessionId, onRuledOut } = this.options;
+    if (rulesOf !== false && !hostAllowedByRules(rulesOf ? rulesOf() : rulesOfSession(sessionId), host, port)) {
+      if (onRuledOut) onRuledOut(host);
+      else if (!rulesOf) noteRefusedWork({ by: 'rules', what: 'network', sessionId, host });
+      return false;
+    }
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
@@ -576,7 +617,7 @@ export class SessionSandbox {
       mkdirSync(this.options.sessionPath, { recursive: true });
       writable.push(resolve(this.options.sessionPath));
     }
-    for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
+    if (this.options.hasCaches !== false) for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
@@ -599,6 +640,7 @@ export class SessionSandbox {
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
     const systems = network === 'limited' && backend.kind === 'bwrap' ? this.systems?.forSandbox() : null;
     if (systems) readable.push(systems.shared);
+    for (const { source } of extra.mounts ?? []) refuseMovableSource(source, writable);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -662,13 +704,14 @@ export class SessionSandbox {
     if (ownGit) Object.assign(plan.env, sessionGitPlaces(ownGit.folder));
     const identity = this.identity();
     if (identity) Object.assign(plan.env, sessionIdentityEnv(identity));
+    Object.assign(plan.env, ownSecretsEnv(this.ownSecrets()));
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
       const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
       if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...FIRST_TO_GO, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
     return { ...plan, sandboxed: true, ...inboundSocket };
   }
@@ -698,6 +741,8 @@ export class SessionSandbox {
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
+    const ofEngine = engineTempFolder(this.options.sessionId);
+    if (ofEngine) writable.push(ofEngine);
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const readable: string[] = [];
     for (const bind of this.extraBinds()) {
@@ -739,7 +784,8 @@ export class SessionSandbox {
   /**
    * Read-only, the skills that sit in the hidden config folder: a skill's text tells the agent to run the scripts beside
    * it, and its `mcp.json` starts one. These are the global ones (`skills`, `skills-<mode>`) and the checkouts of the
-   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden.
+   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden. So are the plugins that an organisation gives out
+   * (`org-plugins`, CTL-14), which nobody changes in here.
    */
   private skillFolders(): string[] {
     const configDir = resolve(this.options.configDir ?? CONFIG_DIR);
@@ -747,6 +793,7 @@ export class SessionSandbox {
     return [
       ...folders(configDir).filter(name => name === 'skills' || name.startsWith('skills-')).map(name => join(configDir, name)),
       ...folders(join(configDir, 'org-skills')).map(id => join(configDir, 'org-skills', id, 'checkouts')).filter(path => existsSync(path)),
+      ...[join(configDir, ORG_PLUGINS_DIR)].filter(path => existsSync(path)),
     ];
   }
 

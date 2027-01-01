@@ -173,13 +173,13 @@ export async function isUnfinished(tx: OrgTx, specId: string): Promise<boolean> 
   return rows.length > 0
 }
 
-/** Whether an open spec of the feature, or an open work item of one, has this id. */
+/** Whether an open spec of the feature, or an open work item of one, has this id. An item stays until what is decided about it is stored: whoever deletes it has it before that, too. */
 export async function isOpenWork(tx: OrgTx, documentId: string, but: string | null, kind: 'spec' | 'work_item', id: string): Promise<boolean> {
   const rows =
     kind === 'spec'
       ? await tx.named('specs.retirement.is_open_spec')`select 1 from ${OPEN_SPECS(tx, documentId, but)} and s.id = ${id}`
       : await tx.named('specs.retirement.is_open_item')`
-          select 1 from work_items w where w.org_id = ${tx.orgId} and w.id = ${id} and w.status not in ('done', 'canceled') and w.spec_id in (select s.id from ${OPEN_SPECS(tx, documentId, but)})`
+          select 1 from work_items w where w.org_id = ${tx.orgId} and w.id = ${id} and w.status not in ('done', 'canceled') and w.spec_id in (select s.id from ${OPEN_SPECS(tx, documentId, but)}) for key share of w`
   return rows.length > 0
 }
 

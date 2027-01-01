@@ -96,6 +96,7 @@ import { evaluateAgentToolPolicy, getSessionAgentToolPolicy } from '../../custom
 import { evaluateSessionModeToolUse, getSessionMode } from '../../modes/policy.ts';
 import { browserAskPrompt, browserCommandRefusal } from '../../modes/browser-modes.ts';
 import { browserCommandNames, normalizeBrowserCommand } from '../browser-tool-runtime.ts';
+import { computerApprovalPrompt, computerCommand, isDecidedForComputer } from './computer-approval.ts';
 import { delegationApprovalPrompt, delegationToolKind } from './delegation-approval.ts';
 import { getDelegationAutoApprovals } from '../../config/storage/preferences.ts';
 import { isManualPermissionMode } from '../mode-types.ts';
@@ -115,9 +116,10 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
+import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
-import { personToolRefusal } from './person-rights.ts';
+import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
 // ============================================================
@@ -882,6 +884,7 @@ export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nob
 function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
+  if (isSaveInEditor(ctx.toolName)) return checkSaveInEditorCall(ctx);
   const result = askedByRules(ctx, runChecks(ctx));
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
@@ -892,6 +895,24 @@ function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
 function ruledCall({ toolName, input, sessionId, workspaceRootPath }: PreToolUseInput): RuledCall {
   const [, slug = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
   return { toolName, input, sessionId, workspaceRootPath, ...(tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(slug) ? { source: { slug, tool: tool.join('__') } } : {}) };
+}
+
+/** What a call does, as far as the rights of a person go. */
+function personCall(toolName: string, input: Record<string, unknown>): PersonCall {
+  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  return tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server) ? { source: server, tool: tool.join('__'), input } : { command: input.command };
+}
+
+/** To wait for before `runPreToolUseChecks`: what a person may do is asked at this moment where the call cannot be taken back. Undefined: nothing to wait for. */
+export const beforeToolChecks = (toolName: string, input: Record<string, unknown>): Promise<void> | undefined => rightsOfNow(personCall(toolName, input));
+
+/**
+ * Why a call that somebody has just allowed does not run after all. They can have thought about it for hours, and the rights of whoever the turn works for
+ * and the sets of rules of the chat hold at the moment in which it runs.
+ */
+export async function refusedMeanwhile(ctx: PreToolUseInput): Promise<string | undefined> {
+  await beforeToolChecks(ctx.toolName, ctx.input);
+  return personToolRefusal(ctx.sessionId, personCall(ctx.toolName, ctx.input)) ?? refusedByRules(ruledCall(ctx));
 }
 
 /** A folder without a permissions.json. */
@@ -1104,6 +1125,14 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
   }
 }
 
+/** `save_in_editor` (CLI-3) writes what the person typed into their file: judged exactly as an edit of that file, so that nothing is saved that may not be edited. */
+function checkSaveInEditorCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const edit = runPreToolUseChecks({ ...ctx, toolName: 'Edit', input: asEditOfFile(ctx.input) });
+  if (edit.type === 'block') return edit;
+  if (edit.type === 'prompt') return { ...edit, description: edit.alwaysAsk === 'rules' ? edit.description : `Save in the editor: ${edit.command ?? ''}`, modifiedInput: undefined };
+  return 'byRule' in edit && edit.byRule ? { type: 'allow', byRule: edit.byRule } : { type: 'allow' };
+}
+
 function isRunJourneysToolName(toolName: string): boolean {
   return toolName === 'run_journeys' || toolName.endsWith('__run_journeys');
 }
@@ -1228,9 +1257,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     return { type: 'block', reason: notForReaders };
   }
   // CTL-3: what whoever the turn works for may not do themselves, in every mode
-  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
-  const isSource = tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server);
-  const notTheirs = personToolRefusal(sessionId, isSource ? { source: server, tool: tool.join('__'), input } : { command: input.command });
+  const notTheirs = personToolRefusal(sessionId, personCall(toolName, input));
   if (notTheirs) {
     onDebug?.(`Person's rights: blocking ${toolName}`);
     return { type: 'block', reason: notTheirs };
@@ -1254,6 +1281,12 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const threadGrant = isThreadSession(sessionId) ? getThreadApprovals(sessionId) : undefined;
     const allRules = threadGrant ? [...rules, ...threadApprovalRules(threadGrant)] : rules;
     ruleDecision = evaluatePermissionRules(toolName, expandToolPaths(toolName, input).input, allRules, ruleContext);
+    // CLI-7: what a chat may not run here it may not have run on the person's own computer either
+    const there = computerCommand(toolName, input);
+    if (there !== null && ruleDecision?.effect !== 'deny') {
+      const asCommand = evaluatePermissionRules('Bash', { command: there }, allRules, ruleContext);
+      if (asCommand?.effect === 'deny') ruleDecision = asCommand;
+    }
   } catch (error) {
     onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -1411,6 +1444,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     onDebug?.(`Mode switch / delegation: asking before ${toolName}`);
     return { type: 'prompt', ...delegationPrompt };
   }
+
+  // ============================================================
+  // 1f. THE PERSON'S OWN COMPUTER (CLI-7): a change of a file there asks here, in every mode but Bypass
+  // permissions; a command asks at the computer each time, so it does not ask here once more.
+  // ============================================================
+  const computerPrompt = computerApprovalPrompt(toolName, input, effectivePermissionMode, key => permissionManager.isCommandWhitelisted(key));
+  if (computerPrompt) {
+    onDebug?.(`Own computer: asking before ${toolName}`);
+    return { type: 'prompt', ...computerPrompt };
+  }
+  const isDecided = isDecidedForComputer(toolName);
+  if (isDecided) planPrompt = false;
 
   // ============================================================
   // 2. SOURCE BLOCKING (inactive MCP sources)
@@ -1800,7 +1845,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
         remember: { kind: 'command', key: toolName },
       };
     }
-  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit) {
+  } else if (isManualPermissionMode(effectivePermissionMode) && !acceptedEdit && !isDecided) {
     // Browser steps (Coding Agent `browserApproval`): run unasked in the testing modes; elsewhere a
     // step that acts on the page asks; JavaScript in the page asks in every mode
     const browserPrompt = browserAskPrompt(

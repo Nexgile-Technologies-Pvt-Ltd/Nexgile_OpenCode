@@ -88,6 +88,7 @@ export async function makeBase(of: BaseOf): Promise<BaseMade> {
 }
 
 async function* streamOf(bin: string, adminUrl: string, signal: AbortSignal): AsyncGenerator<Uint8Array> {
+  signal.throwIfAborted()
   const { hostname, port, username, password } = new URL(adminUrl)
   // its log is not in it: the files of the log are copied already. It ends only when PostgreSQL has laid the last one down that it needs
   const child = Bun.spawn([programIn(bin, 'pg_basebackup'), '--host', hostname, '--port', port, '--username', username, '--no-password', '--pgdata', '-', '--format', 'tar', '--wal-method', 'none', '--checkpoint', 'fast', '--no-estimate-size'], {

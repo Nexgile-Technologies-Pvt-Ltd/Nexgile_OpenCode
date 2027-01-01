@@ -5,9 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import type { StudioAsked, StudioMapEntry } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { readPackage } from '@nexgile/agent-spec/files'
+import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
 import { ChangeForm } from '../../ChangeForm'
 import { EntryView, type EntryViewProps } from '../../EntryView'
+import { InFile, Uses } from '../../InPackage'
+import { projectMap } from '../../map-calls'
 import { AskedList } from '../AskedList'
 import { AskedForm, drawnFields } from '../AskedForm'
 import { AskersPage, type AskersPageProps } from '../AskersPage'
@@ -20,9 +22,10 @@ const textOf = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x2
 const RAW = /studio\.(changes|words|map|form)\.|\{\{|\}\}|undefined|\[object|NaN/
 const CLIENT = { call: () => new Promise<never>(() => {}) }
 const PARAMS = { orgId: 'o', projectId: 'p' }
-const NO_MODEL = {} as EntryViewProps['model']
+const CALLS = projectMap(CLIENT, PARAMS)
+const NO_MODEL = {} as PackageModel
 const view = (entry: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(
-  <EntryView client={CLIENT} params={PARAMS} entry={entry} was={null} refused={null} busy={false} mayDecide model={NO_MODEL} hrefOf={({ kind, id }) => `#${kind}/${id}`} asked={SALES} onDecide={() => {}} onSeen={() => {}} {...over} />,
+  <EntryView calls={CALLS} entry={entry} was={null} refused={null} busy={false} mayDecide uses={<Uses model={NO_MODEL} entry={entry} />} keptIn={<InFile entry={entry} />} hrefOf={({ kind, id }) => `#${kind}/${id}`} asked={SALES} onDecide={() => {}} onSeen={() => {}} {...over} />,
 )
 const DIGEST = `sha256:${'a'.repeat(64)}`
 
@@ -70,7 +73,7 @@ describe('an entry about questions', () => {
     expect(view(shown('object', 'order', { digest: DIGEST, blocks: ['open'] as unknown as StudioMapEntry['blocks'] }))).not.toContain('data-decide="approve"')
   })
   test('while this part of Studio is off, the entry looks as any other', () => {
-    const page = html(<EntryView client={CLIENT} params={PARAMS} entry={shown('object', 'order')} was={null} refused={null} busy={false} mayDecide model={NO_MODEL} hrefOf={() => '#'} onDecide={() => {}} onSeen={() => {}} />)
+    const page = html(<EntryView calls={CALLS} entry={shown('object', 'order')} was={null} refused={null} busy={false} mayDecide uses={<Uses model={NO_MODEL} entry={shown('object', 'order')} />} keptIn={<InFile entry={shown('object', 'order')} />} hrefOf={() => '#'} onDecide={() => {}} onSeen={() => {}} />)
     expect(page).not.toContain('data-asked-table')
     expect(textOf(page)).not.toMatch(RAW)
   })
@@ -129,7 +132,7 @@ describe('the page that lets an agent ask', () => {
 })
 
 describe('the form', () => {
-  const form = (entry: StudioMapEntry, asked: StudioAsked | undefined = SALES) => html(<ChangeForm entry={entry} busy={false} asked={asked} client={CLIENT} params={PARAMS} onSave={() => {}} onCancel={() => {}} />)
+  const form = (entry: StudioMapEntry, asked: StudioAsked | undefined = SALES) => html(<ChangeForm entry={entry} busy={false} asked={asked} calls={CALLS} onSave={() => {}} onCancel={() => {}} />)
   test('of a table has every column with its rights, and never offers what a kind cannot do', () => {
     const page = form(shown('object', 'order'))
     expect(page.match(/data-change-column=/g)).toHaveLength(12)
@@ -152,7 +155,7 @@ describe('the form', () => {
     const plain = shown('object', 'order')
     const { questions: _questions, ...content } = plain.content
     expect(form({ ...plain, content })).toContain('data-let-ask')
-    expect(html(<AskedForm kind="rule" content={{ table: 'x' }} disabled={false} asked={SALES} client={CLIENT} params={PARAMS} onChange={() => {}} />)).toBe('')
+    expect(html(<AskedForm kind="rule" content={{ table: 'x' }} disabled={false} asked={SALES} calls={CALLS} onChange={() => {}} />)).toBe('')
     expect([...drawnFields('object', content, true)]).toEqual([])
     expect([...drawnFields('object', plain.content, false)]).toEqual([])
     expect([...drawnFields('object', plain.content, true)]).toEqual(['questions', 'fields'])

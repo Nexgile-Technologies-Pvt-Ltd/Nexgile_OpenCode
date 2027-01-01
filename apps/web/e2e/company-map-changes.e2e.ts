@@ -1,0 +1,320 @@
+/**
+ * "ERP changed on 30 December" (CMP-8, docs/cloud/company-map-changes.md) on the local stack: a made-up ERP whose owner renames a column, drops a table and makes a new one, and what the page
+ * Sources says of it.
+ *
+ * - A new name that one press confirms, a table that is gone, a new one that somebody drafts; as the owner, as somebody who asks, as somebody who only looks, and for another organisation.
+ * - A name that several columns could have taken, another type, two people who answer the same, and a source that is as it was again.
+ * - 120 changes at once; answers that fail; by the keyboard alone; narrow pages, both themes, 200 %, German, a personal space.
+ */
+import { randomUUID } from 'node:crypto'
+import type { Browser, Page } from '@playwright/test'
+import { closeShop, setDatabases } from './support/databases.ts'
+import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
+import { card, done as mapDone, field } from './support/company-map.ts'
+import { answer, approved, box, connectErp, CUSTOMER, customerOf, type Erp, inErp, INVOICE, line, numberOf, readAgain, said, stateOf, wide, words } from './support/company-map-changes.ts'
+import { setCompanyMap } from './support/company-map-ask.ts'
+import { pathOf, row, sourcesOf } from './support/company-sources.ts'
+import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { said as inLanguage, setLanguages } from './support/languages.ts'
+import { layoutProblems } from './support/layout.ts'
+import { STAGING_DIR } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+let erp: Erp | undefined
+test.beforeEach(async ({ page, org }) => {
+  test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  test.slow()
+  await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
+  await page.setViewportSize(WIDE)
+})
+test.afterEach(async ({ page, org }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.goto('about:blank').catch(() => {})
+  await signInAs(page, org.owner.email, '/unsubscribe')
+  await Promise.all([setCompanyMap(page, org, false), setDatabases(page.request, org, false)])
+  if (erp) await closeShop(erp.shop)
+  erp = undefined
+})
+
+async function asPerson<T>(browser: Browser, email: string, run: (page: Page) => Promise<T>): Promise<T> {
+  const context = await browser.newContext({ viewport: WIDE })
+  try {
+    const page = await context.newPage()
+    await signInAs(page, email)
+    return await run(page)
+  } finally {
+    await context.close()
+  }
+}
+const open = async (page: Page, org: TestOrg, source?: string): Promise<void> => {
+  await page.goto(pathOf(org, source))
+  await expect(page.locator(source === undefined ? '[data-sources-page=""]' : '[data-one-source]')).toBeVisible()
+}
+const RENAME = 'alter table dbo."KNA1" rename column "LAND1" to "COUNTRY"'
+const DROP = 'drop table dbo."INVOICE_OLD"'
+const MAKE = 'create table dbo."RETURNS" ("ID" bigint primary key, "INVOICE" bigint, "WHY" varchar(80))'
+
+/** The ERP with two objects and two numbers, of which one needs the country; each of them counts. */
+async function withEntries(page: Page, org: TestOrg, options?: Parameters<typeof connectErp>[2]): Promise<Erp> {
+  erp = await connectErp(page, org, options)
+  await approved(page, org, [
+    ['object', CUSTOMER], ['object', INVOICE], ['number', numberOf('customers', 'Customers', 'customer', 'count()')],
+    ['number', numberOf('customers-abroad', 'Customers abroad', 'customer', "count(country != 'DE')")],
+  ])
+  await readAgain(page, org)
+  return erp
+}
+const ROUTE = '**/company-map/source-changes**'
+
+test('a column with a new name, a table that is gone and a new one: what each hits, one press, and who sees what of it', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of (403|404)/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  await addMember(org, 'member@acme.test', 'editor')
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  const source = await withEntries(page, org)
+  await open(page, org)
+  await expect(row(page, 'erp')).toBeVisible()
+  await expect(page.locator('[data-changes-of]')).toHaveCount(0)
+
+  for (const change of [RENAME, DROP, MAKE]) await inErp(source, change)
+  await readAgain(page, org)
+  // somebody who has the page open sees it without doing anything
+  await expect(box(page)).toBeVisible({ timeout: 30_000 })
+  await expect(row(page, 'erp').locator('[data-said="changes"]')).toHaveText(words('badge_other', { number: 2 }))
+  await expect(line(page, 'KNA1.LAND1')).toContainText('Column dbo.KNA1.LAND1 is probably called COUNTRY now')
+  await expect(line(page, 'KNA1.LAND1').locator('[data-hits]')).toContainText('Customer, 2 numbers')
+  await expect(line(page, 'KNA1.LAND1')).toHaveAttribute('data-change-state', 'stopped')
+  await expect(line(page, 'INVOICE_OLD')).toHaveAttribute('data-change-state', 'waiting')
+  await expect(line(page, 'RETURNS')).toContainText(words('nothingYet'))
+  await shot(page, 'changed')
+  await inBothThemes(page)
+  expect(await layoutProblems(page)).toEqual([])
+  expect([await stateOf(page, org, 'object/customer'), await stateOf(page, org, 'object/invoice'), await stateOf(page, org, 'number/customers')]).toEqual(['outdated: The column "LAND1" of the table "dbo.KNA1" is gone.', 'approved', 'approved'])
+
+  // who asks reads the same and decides nothing; who may ask nothing sees nothing
+  await asPerson(browser, 'member@acme.test', async (mia) => {
+    await open(mia, org)
+    await expect(line(mia, 'KNA1.LAND1')).toContainText(words('othersDecide'))
+    for (const none of ['[data-answer]', '[data-all-same]', '[data-all-again]']) await expect(box(mia).locator(none)).toHaveCount(0)
+    await shot(mia, 'as-member')
+    const client = platformClient(mia.request)
+    const { mark, changes } = (await client.call('companyMap.sourceChanges', { params: { orgId: org.id }, query: {} })).items[0]!
+    await expect(client.call('companyMap.answerChanges', { params: { orgId: org.id, source: 'erp' }, body: { mark, answers: [{ id: changes[0]!.id, is: 'same', fit: 0 }] } })).rejects.toMatchObject({ status: 403 })
+  })
+  await asPerson(browser, 'viewer@acme.test', async (victor) => {
+    await victor.goto(pathOf(org))
+    await expect(victor.locator('main')).toBeVisible()
+    await expect(victor.locator('[data-changes-of]')).toHaveCount(0)
+    await expect(victor.locator('main')).not.toContainText('KNA1')
+  })
+  await asPerson(browser, 'owner@globex.test', async (grace) => {
+    for (const rest of ['source-changes', 'source-changes?source=erp']) expect((await grace.request.get(`${stack.web}/api/v1/orgs/${org.id}/company-map/${rest}`)).status()).toBe(404)
+  })
+
+  // the same on the page of the source, where one press puts it right
+  await row(page, 'erp').locator('[data-open-source]').click()
+  await expect(page.locator('[data-one-source="erp"]')).toBeVisible()
+  await expect(box(page)).toBeVisible()
+  await shot(page, 'changed-one-source')
+  await answer(page, 'KNA1.LAND1', 'same').dblclick()
+  await expect(said(page)).toBeFocused()
+  await expect(said(page)).toContainText('ERP')
+  await expect(line(page, 'KNA1.LAND1')).toHaveCount(0)
+  await shot(page, 'answered')
+  for (const key of ['object/customer', 'number/customers', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
+  const customer = await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'object', entryId: 'customer' } })
+  expect((customer.content as { fields: Record<string, { column?: string }> }).fields.country!.column).toBe('COUNTRY')
+  await page.locator('[data-back]').click()
+  await expect(row(page, 'erp').locator('[data-said="changes"]')).toHaveText(words('badge_one', { number: 1 }))
+
+  // a look at what the table that is gone hits, and back
+  await line(page, 'INVOICE_OLD').locator('[data-open-hits]').click()
+  await expect(card(page).getByRole('heading', { level: 2 })).toHaveText('Invoice')
+  await page.goBack()
+  // the new table as a draft: nobody types what the source says
+  await line(page, 'RETURNS').locator('[data-draft-it]').click()
+  await expect(page.locator('[data-new-entry="object"]')).toBeVisible()
+  await expect(field(page, 'source')).toHaveValue('erp')
+  await expect(page.locator('[data-change-group="table"] input')).toHaveValue('dbo.RETURNS')
+  await expect(page.locator('[data-change-column]')).toHaveCount(3)
+  await shot(page, 'draft')
+  await field(page, 'title').fill('Return')
+  await field(page, 'description').fill('What a customer sent back.')
+  await page.locator('[data-change-group="key"] [data-key-field="0"]').selectOption({ index: 1 })
+  await page.locator('[data-write-save="draft"]').click()
+  await expect(mapDone(page)).toBeVisible({ timeout: 20_000 })
+  await open(page, org)
+  await expect(box(page)).toBeVisible()
+  await expect(line(page, 'RETURNS')).toHaveCount(0)
+})
+
+test('several names that fit, another type, two people who answer the same, and a source that is as it was again', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  const source = await withEntries(page, org)
+  // two that could be the name, and a number that is a text now
+  await inErp(source, 'alter table dbo."KNA1" drop column "NAME1", add column "COMPANY" varchar(200), add column "CONTACT" varchar(200)')
+  await inErp(source, 'alter table dbo."INVOICE_OLD" alter column "AMOUNT" type text using "AMOUNT"::text')
+  await readAgain(page, org)
+  await open(page, org)
+  const name = line(page, 'KNA1.NAME1')
+  await expect(name).toContainText('Column dbo.KNA1.NAME1 is gone')
+  await expect(name.locator('[data-answer="same"]')).toBeDisabled()
+  await expect(name.locator('[data-which] option')).toHaveText([en('studio.map.questions.form.choose'), 'COMPANY', 'CONTACT'])
+  await expect(line(page, 'AMOUNT')).toContainText('dbo.INVOICE_OLD.AMOUNT')
+  await shot(page, 'which')
+  await inBothThemes(page)
+
+  await asPerson(browser, 'admin@acme.test', async (adam) => {
+    await open(adam, org)
+    await adam.locator('[data-which]').selectOption('COMPANY')
+    // the other one was faster
+    await page.locator('[data-which]').selectOption('CONTACT')
+    await name.locator('[data-answer="same"]').click()
+    await expect(said(page)).toBeFocused()
+    await answer(adam, 'KNA1.NAME1', 'same').click()
+    await expect(box(adam).getByText(words('refused.changed'))).toBeVisible()
+    await expect(line(adam, 'KNA1.NAME1')).toHaveCount(0)
+    await expect(line(adam, 'AMOUNT')).toBeVisible()
+    await shot(adam, 'too-late')
+  })
+  const fields = async () => ((await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'object', entryId: 'customer' } })).content as { fields: Record<string, { column?: string }> }).fields
+  expect((await fields()).name!.column).toBe('CONTACT')
+
+  // as it was: one press, and everything counts again
+  await inErp(source, 'alter table dbo."INVOICE_OLD" alter column "AMOUNT" type numeric(12, 2) using "AMOUNT"::numeric')
+  await page.locator('[data-look-again]').click()
+  await expect(line(page, 'AMOUNT')).toHaveAttribute('data-change-state', 'back', { timeout: 60_000 })
+  await shot(page, 'back')
+  await inBothThemes(page)
+  await answer(page, 'AMOUNT', 'again').click()
+  await expect(said(page)).toBeFocused()
+  await expect(page.locator('[data-changes-of]')).toHaveCount(0)
+  await expect(row(page, 'erp').locator('[data-said="changes"]')).toHaveCount(0)
+  for (const key of ['object/customer', 'object/invoice']) expect(await stateOf(page, org, key), key).toBe('approved')
+})
+
+test('120 columns with new names: five stand there, all on one press, and two presses answer them', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of 500|Failed to load resource/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  const many = 120
+  erp = await connectErp(page, org, { more: many })
+  await approved(page, org, [['object', wide(many)]])
+  await readAgain(page, org)
+  await inErp(erp, `do $$ begin for n in 1..${many} loop execute format('alter table dbo."WIDE" rename column "F%s" to "${'N'.repeat(40)}_%s"', n, n); end loop; end $$`)
+  await readAgain(page, org)
+  await open(page, org)
+  await expect(box(page).locator('[data-change]')).toHaveCount(5)
+  await box(page).locator('[data-all-changes]').click()
+  // of one entry the first hundred are said
+  await expect(box(page).locator('[data-change]')).toHaveCount(100)
+  await box(page).locator('[data-all-changes]').waitFor({ state: 'detached' })
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }, { width: 720, height: 450 }]) {
+    await page.setViewportSize(viewport)
+    await expectNoSidewaysScroll(page, String(viewport.width))
+    expect((await layoutProblems(page)).filter(({ kind, text }) => !(kind === 'broken word' && /N{5}/.test(text))), String(viewport.width)).toEqual([])
+  }
+  await page.setViewportSize(WIDE)
+
+  // it fails: nothing is lost, and the same press works a moment later
+  await page.route(ROUTE, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"no"}}' }) : route.continue()))
+  await box(page).locator('[data-all-same]').click()
+  await expect(page.locator('.web-request-error').filter({ hasText: en('web.common.unexpected') })).toBeVisible()
+  await expect(box(page).locator('[data-all-same]')).toBeEnabled()
+  await page.unroute(ROUTE)
+  await box(page).locator('[data-all-same]').click()
+  // nothing counts again while one of them is open
+  await expect(said(page)).toBeFocused({ timeout: 20_000 })
+  await expect(box(page).locator('[data-change]')).toHaveCount(20)
+  expect(await stateOf(page, org, 'object/wide')).toContain('outdated')
+  await box(page).locator('[data-all-same]').click()
+  await expect(page.locator('[data-changes-of]')).toHaveCount(0)
+  await expect(said(page)).toBeFocused()
+  expect(await stateOf(page, org, 'object/wide')).toBe('approved')
+})
+
+test('by the keyboard alone, on a phone, in German, and when the changes cannot be read', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of 500|Failed to load resource/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  const source = await withEntries(page, org)
+  for (const change of [RENAME, DROP, MAKE]) await inErp(source, change)
+  await readAgain(page, org)
+
+  await page.route(ROUTE, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"no"}}' }))
+  await page.goto(pathOf(org))
+  await expect(row(page, 'erp')).toBeVisible()
+  await expect(page.locator('[data-source-changes], main').getByRole('alert').first()).toBeVisible()
+  await page.unroute(ROUTE)
+
+  await setLanguages(page.request, org, true)
+  try {
+    await platformClient(page.request).call('me.update', { body: { language: 'de' } })
+    for (const viewport of [{ width: 390, height: 844 }, WIDE]) {
+      await page.setViewportSize(viewport)
+      await open(page, org)
+      await expect(answer(page, 'KNA1.LAND1', 'same')).toHaveText(inLanguage('de', 'companyMap.changes.same'))
+      expect(await layoutProblems(page), String(viewport.width)).toEqual([])
+      await expectNoSidewaysScroll(page, String(viewport.width))
+      await shot(page, `german-${viewport.width}`)
+    }
+  } finally {
+    await platformClient(page.request).call('me.update', { body: { language: null } })
+    await setLanguages(page.request, org, false)
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, org)
+  await expect(box(page)).toBeVisible()
+  await inBothThemes(page)
+  await shot(page, 'phone')
+  const button = answer(page, 'KNA1.LAND1', 'same')
+  for (let n = 0; n < 80 && !(await button.evaluate((one) => one === document.activeElement)); n++) await page.keyboard.press('Tab')
+  await expect(button).toBeFocused()
+  await expectFocusInSight(page)
+  await expect(button).toHaveAccessibleDescription(/KNA1\.LAND1/)
+  await page.keyboard.press('Enter')
+  await expect(said(page)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-look-again]')).toBeFocused()
+})
+
+test('in a personal space the one person decides, and no word is about an organisation', async ({ org, browser }) => {
+  await asPerson(browser, 'member@acme.test', async (mia) => {
+    const client = platformClient(mia.request)
+    const { org: personal } = await client.call('me.personalSpace.create', {})
+    const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name, owner: { ...org.owner, email: 'member@acme.test' } }
+    await Promise.all([setDatabases(mia.request, space, true), setCompanyMap(mia, space, true)])
+    await emptied(mia, space)
+    try {
+      // an entry and the key of a source stay there for ever, so each run has its own
+      const mine = randomUUID().slice(0, 8)
+      erp = await connectErp(mia, space, { name: `ERP ${mine}` })
+      const { source } = erp
+      await approved(mia, space, [['object', customerOf(source, `customer-${mine}`)]], 'member@acme.test')
+      await readAgain(mia, space, source)
+      await inErp(erp, RENAME)
+      await readAgain(mia, space, source)
+      await open(mia, space)
+      const renamed = box(mia, source).locator('[data-change]')
+      await expect(renamed).toHaveAttribute('data-change-state', 'stopped')
+      expect(await mia.locator('main').innerText()).not.toMatch(/organisation|\bowners?\b|\badmins?\b|administrator|colleague|\bteam\b/i)
+      await renamed.locator('[data-answer="same"]').click()
+      await expect(said(mia)).toBeFocused()
+      expect(await stateOf(mia, space, `object/customer-${mine}`)).toBe('approved')
+    } finally {
+      await emptied(mia, space)
+      await Promise.all([setDatabases(mia.request, space, false), setCompanyMap(mia, space, false)])
+    }
+  })
+})
+/** A person has one personal space for ever: what a run left there is not there for the next one. */
+async function emptied(page: Page, space: TestOrg): Promise<void> {
+  const client = platformClient(page.request)
+  const params = { orgId: space.id }
+  for (const { kind, id: entryId, revision } of (await client.call('companyMap.list', { params, query: { kind: 'object' } as never })).entries) await client.call('companyMap.decide', { params: { ...params, kind, entryId }, body: { decision: 'take_out', revision, note: '' } })
+  for (const { id } of (await client.call('data.list', { params })).items) await client.call('data.delete', { params: { ...params, connectionId: id } })
+  for (const { key } of await sourcesOf(page.request, space)) await client.call('companySources.delete', { params: { ...params, source: key } })
+}

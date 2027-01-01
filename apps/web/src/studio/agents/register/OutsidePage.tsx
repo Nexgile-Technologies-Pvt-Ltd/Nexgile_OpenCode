@@ -103,6 +103,7 @@ export function NewOutsidePage({ client = platform }: { client?: StudioClient })
                       <option value="">{t('studio.registry.folders.none')}</option>
                       {folders.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                     </select>
+                    {choices.error !== null && <Problem error={choices.error} reading={choices.reading} onRetry={choices.again} />}
                   </div>
                   <TextField id="outside-tags" label={t('studio.registry.tags')} hint={t('studio.registry.note.tagsHint')} value={fields.tags} maxLength={L.tags * (L.tag + 2)} dir="auto" autoComplete="off" disabled={busy !== null} error={tagWrong} onChange={(event) => change({ ...fields, tags: event.target.value })} data-outside-tags="" />
                 </div>
@@ -261,12 +262,15 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
       {isDeleting && outside && (
         <ConfirmDialog
           name="registry-outside-delete" title={t('studio.registry.outside.deleteTitle', { name })} description={t('studio.registry.outside.deleteAbout')} confirmLabel={t('studio.registry.outside.delete')} busyLabel={t('studio.registry.note.busy')} danger describe={studioProblem} onClose={() => setDeleting(false)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.registry.deleteOutside', { params }))
-            keepUnsent(placeOf(outsideId), null)
-            setDeleting(false)
-            navigateShell(studioAgentsPath(slug), { replace: true })
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.registry.deleteOutside', { params }))
+              keepUnsent(placeOf(outsideId), null)
+              setDeleting(false)
+              now.go(studioAgentsPath(slug), { replace: true })
+            })())
+          }}
         />
       )}
     </div>

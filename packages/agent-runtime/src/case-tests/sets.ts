@@ -344,8 +344,7 @@ export class CaseSetDesk {
     const closed = its && at && (await closeOne(this.options, areaId, { id: at.test!, runId: at.run }, { ...its, why }))
     const isDone = await store.inArea(areaId, async (tx) => {
       const now = clock.now()
-      if (!(await returnCaseSet(tx, seen, { by, at: now, whyIn: closed ? at!.test : null }))) return false
-      if (closed) await putSetBodies(tx, seen.id, [{ test: at!.test!, body: closed }], now)
+      if (!(await returnCaseSet(tx, seen, { by, at: now, whyIn: closed ? at!.test : null, body: closed }))) return false
       await addAreaEvent(tx, clock, { type: 'case_set.returned', v: 1, actor: { kind: 'person', id: by }, details: { set: seen.id } })
       return true
     }, 'case_sets.return')

@@ -5,12 +5,8 @@ same repositories: how many people use an agent, how many pull requests were ope
 person changed afterwards, how many were taken back, and what each merged one cost. It shows numbers, not a verdict: beside each one
 stands what it does not say.
 
-Behind the switch [`cloud.adoption_numbers`](../runbooks/kill-switches.md#cloudadoption_numbers) (off by default, CTL-11). Owners
-and administrators see the page (`usage.read`), nobody else. What was used and what it cost is on
-[Usage and plan](usage-and-quotas.md), what may be spent in [budgets](budgets.md).
-
-The code is in `apps/platform-api/src/benefit/`, the routes in `packages/platform-client/src/schemas/benefit.ts`, the page in
-`apps/web/src/settings/pages/BenefitPage.tsx`.
+Owners and administrators see the page (`usage.read`), nobody else. What was used and what it cost is under **Settings, Usage and
+plan**; what may be spent stands there too, under Budgets.
 
 ## What the numbers mean
 
@@ -54,7 +50,7 @@ linked their account at the Git host under **Account**, **Git accounts**; else i
 
 ### Groups
 
-Each person counts in one group, the same as in the [budgets](budgets.md#groups): so the lines add up. A day keeps the group in which
+Each person counts in one group, the same as in the budgets: so the lines add up. A day keeps the group in which
 somebody counted on it, also after they went to another one.
 
 **A group of under five people has no numbers**, on the page, in the file and through the API. If only one group were left out, the
@@ -106,9 +102,6 @@ is kept 400 days, and the numbers 25 months.
 - **What a thread costs** goes, for each day, to the first of its pull requests that ended on this day or later. What it uses after
   its last one was merged belongs to none.
 
-For whoever runs it: `benefit.counted` in the log has the time that a count took, `benefit.not_read` a host that did not answer. A
-year of 300 people (9,000 pull requests) is counted in about 6 seconds, one of 1,500 people (45,000 pull requests) in about 10.
-
 ## As a file and through the API
 
 **As a file** gives the table that is shown, by group, month, repository, kind of work or person, as CSV. Each file is in the audit
@@ -123,12 +116,25 @@ log (`benefit.exported`).
 | `PUT /api/v1/orgs/:orgId/benefit/settings` | `org.update`, in the app | the two values, and the list of single people |
 | `POST /api/v1/orgs/:orgId/benefit/count` | `org.update`, in the app, 6 an hour | works them out again |
 
-The first four also take an [API token](api-tokens.md) with the scope `usage:read`. The choices are `from` and `to` (`2026-10`),
+The first four also take an API token (Settings, API tokens) with the scope `usage:read`. The choices are `from` and `to` (`2026-10`),
 `group`, `repository` and `work`.
 
 ## What is kept, and for how long
 
-No title, no text and no code. Which rows there are is in the [data inventory](../privacy/data-inventory.md). When a person is
+No title, no text and no code. When a person is
 deleted, their rows stay without them, so that the numbers of the past stay right. When an organisation is deleted, everything goes.
 A person's own export has what is counted of them (`benefit-days.json`, `benefit-pull-requests.json`, `benefit-threads.json`); the
 organisation's has the pull requests, without whose they were.
+
+## For whoever runs the platform
+
+The page is behind the switch `cloud.adoption_numbers` (off by default, CTL-11; `docs/runbooks/kill-switches.md`). While it is off,
+nothing is asked of the Git hosts and nothing is counted; after it is on again, the days in between are made up for.
+
+`benefit.counted` in the log has the time that a count took, `benefit.not_read` a host that did not answer. A year of 300 people
+(9,000 pull requests) is counted in about 6 seconds, one of 1,500 people (45,000 pull requests) in about 10. What rows there are
+is in `docs/privacy/data-inventory.md`.
+
+The code is in `apps/platform-api/src/benefit/`, the routes in `packages/platform-client/src/schemas/benefit.ts`, the page in
+`apps/web/src/settings/pages/BenefitPage.tsx` and `apps/web/src/benefit/`. `bun scripts/seed-benefit.ts` in `apps/platform-api`
+gives an organisation of a local database a made-up past, to look at the page with.

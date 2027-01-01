@@ -2,7 +2,8 @@
  * What somebody typed and did not send before their sign-in ended by itself (`KeptTyping.tsx`): a card over the page that they come back to,
  * with the words of each field. **Put it back** writes them into the field of the page that has the same name and is empty. A dialog covers
  * the card, so what was typed in one stands in its fields again as soon as the dialog of that name is open. Whatever has no place any more
- * can be copied. The card stays until the words are back or somebody removes them. It lies over the top of the page, where the button of a dialog can be
+ * can be copied. It has the words of a form too that closed while somebody wrote in it (`closed-typing.ts`); those go into no dialog by themselves, because
+ * the next one of that name is about another thing. The card stays until the words are back or somebody removes them. It lies over the top of the page, where the button of a dialog can be
  * (CTL-4: Add ranges), so it can be made small.
  */
 import { useEffect, useId, useRef, useState } from 'react'
@@ -28,7 +29,7 @@ export default function KeptTypingCard({ kept, onTaken, onClose }: { kept: Kept;
         <div className="flex items-start justify-between gap-2">
           <div role="status" className="flex min-w-0 flex-col gap-1">
             <h2 id={`${id}-title`} className="text-label font-semibold text-foreground">{t('web.keptTyping.title')}</h2>
-            {!isSmall && <p className="text-label-sm text-foreground/80">{t('web.keptTyping.body')}</p>}
+            {!isSmall && <p className="text-label-sm text-foreground/80">{t(kept.isClosed ? 'web.keptTyping.closed' : 'web.keptTyping.body')}</p>}
           </div>
           <button
             type="button" onClick={() => setSmall(!isSmall)} aria-expanded={!isSmall} aria-controls={`${id}-words`} title={t(isSmall ? 'web.keptTyping.show' : 'web.keptTyping.small')} data-kept-small=""
@@ -40,7 +41,7 @@ export default function KeptTypingCard({ kept, onTaken, onClose }: { kept: Kept;
         </div>
         {/* the words go back into their fields also while the card is small */}
         <ul id={`${id}-words`} className={isSmall ? 'hidden' : 'flex flex-col gap-3'}>
-          {kept.fields.map((field, at) => <KeptWords key={`${at}-${field.dialog}-${field.label}`} field={field} onTaken={() => onTaken(field)} />)}
+          {kept.fields.map((field, at) => <KeptWords key={`${at}-${field.dialog}-${field.label}`} field={field} isClosed={kept.isClosed === true} onTaken={() => onTaken(field)} />)}
         </ul>
         <div className={isSmall ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
           <button type="button" onClick={onClose} className={BUTTON} data-kept-close="">{t('web.keptTyping.close')}</button>
@@ -51,7 +52,7 @@ export default function KeptTypingCard({ kept, onTaken, onClose }: { kept: Kept;
   )
 }
 
-function KeptWords({ field, onTaken }: { field: KeptField; onTaken(): void }) {
+function KeptWords({ field, isClosed, onTaken }: { field: KeptField; isClosed: boolean; onTaken(): void }) {
   const { t } = useTranslation()
   const [hasPlace, setHasPlace] = useState(false)
   const took = useRef(onTaken)
@@ -59,7 +60,7 @@ function KeptWords({ field, onTaken }: { field: KeptField; onTaken(): void }) {
   useEffect(() => {
     const look = () => {
       const place = fieldFor(field)
-      if (!place || field.dialog === '') return setHasPlace(place !== null)
+      if (!place || field.dialog === '' || isClosed) return setHasPlace(place !== null)
       clearInterval(timer)
       putBack(place, field.text)
       took.current()
@@ -67,9 +68,9 @@ function KeptWords({ field, onTaken }: { field: KeptField; onTaken(): void }) {
     const timer = setInterval(look, LOOK_MS)
     look()
     return () => clearInterval(timer)
-  }, [field])
+  }, [field, isClosed])
   return (
-    <WordsToCopy field={field} note={field.dialog !== '' && <p className="text-label-sm text-foreground/75" data-kept-dialog="">{t('web.keptTyping.inDialog', { name: field.dialog })}</p>}>
+    <WordsToCopy field={field} note={field.dialog !== '' && !isClosed && <p className="text-label-sm text-foreground/75" data-kept-dialog="">{t('web.keptTyping.inDialog', { name: field.dialog })}</p>}>
       {hasPlace && (
         <button
           type="button"

@@ -39,7 +39,7 @@ export function cloudLibraryAddress(address: string, orgSlug: string): string {
 }
 
 /** Reads a response's body, refusing one past `max` bytes before keeping more than that. */
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   const declared = Number(res.headers.get('content-length') ?? Number.NaN)
   if (Number.isFinite(declared) && declared > max) throw new Error(`The bundle is larger than ${max} bytes.`)
   if (!res.body) return new Uint8Array(await res.arrayBuffer())

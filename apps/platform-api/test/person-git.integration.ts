@@ -19,8 +19,8 @@ let g: GitHubWorld
 let people: PersonGit
 let removeHooks: () => void
 
-const flag = async (enabled: boolean) => {
-  await g.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${PERSON_COMMITS_FLAG}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
+const flag = async (enabled: boolean, key: string = PERSON_COMMITS_FLAG) => {
+  await g.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
     on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   await g.w.deps.flags.refresh()
 }
@@ -137,7 +137,11 @@ describe('whose name stands on commits', () => {
     await choose('person')
     await link(g.members.editor)
     await flag(false)
-    expect(Object.keys(await settings(g.members.admin)).sort()).toEqual(['agentReadsPersonAccess', 'updatedAt'])
+    const names = async () => Object.keys(await settings(g.members.admin)).sort()
+    expect(await names()).toEqual(['agentReadsPersonAccess', 'repositories', 'updatedAt'])
+    await flag(false, 'cloud.repository_rights')
+    expect(await names()).toEqual(['agentReadsPersonAccess', 'updatedAt'])
+    await flag(true, 'cloud.repository_rights')
     expect(await organisations(g.members.editor)).toBeUndefined()
     const refused = await choose('bot')
     expect([refused.status, refused.body.error?.code ?? refused.body.code]).toEqual([403, 'feature_disabled'])
@@ -171,6 +175,9 @@ describe('asking people to link an account', () => {
     expect((await g.w.call(g.members.owner, 'POST', REMIND())).body).toEqual({ people: 2 })
     expect((await asked()).slice(-2).map((a) => a.userId).sort()).toEqual([g.members.owner.userId, g.members.admin.userId].sort())
     expect((await g.w.call(g.members.owner, 'POST', REMIND())).body).toEqual({ people: 0 })
+    // "twice" is for each organisation: a key is kept once for a person over all of theirs, so it names this one
+    const keys = (await g.w.t.admin`select dedupe_key as key from notifications where type = 'git.account_needed'`) as Array<{ key: string }>
+    expect(keys.every(({ key }) => key.startsWith(`git.account_needed:${g.org.id}:`))).toBe(true)
     for (const who of [g.members.editor, g.members.viewer]) expect((await g.w.call(who, 'POST', REMIND())).status).toBe(403)
     await choose('bot')
     expect((await g.w.call(g.members.admin, 'POST', REMIND())).status).toBe(409)

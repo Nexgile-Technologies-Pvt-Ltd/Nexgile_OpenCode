@@ -2,19 +2,20 @@
  * The library of skills, `/o/:orgSlug/studio/skills` (LIB-2, docs/agents/skills.md): how something is done in the company, written once. The
  * list stands beside the skill that is open. On a narrow page, each of them has the page for itself.
  */
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowUpFromLine, GitBranch, Plus, Search, Sparkles } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioSkillInfo, type StudioSkillList } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
+import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -31,8 +32,8 @@ import { SkillTabs } from './from/SkillTabs'
 import { SkillTable } from './SkillTable'
 import { SkillView } from './SkillView'
 
-const ZipDialog = lazy(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
-const GitDialog = lazy(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
+const ZipDialog = lazyPart(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
+const GitDialog = lazyPart(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
 
 /** What somebody else writes or approves shows without a reload. */
 const REFRESH_MS = 30_000
@@ -77,6 +78,7 @@ function Tools({ list, search, waits, newer, onChange }: Wanted & { list: Studio
 }
 
 function OpenSkills({ client, textId }: { client: StudioClient; textId: string | null }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -92,10 +94,8 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   if (value) known.current = value
   usePeriodicRefresh(again, REFRESH_MS)
   const [dialog, setDialog] = useState<'zip' | 'git' | null>(null)
-  const skillHeading = useRef<HTMLHeadingElement>(null)
-  // On a narrow page the list is gone when a skill opens, and with it the link that had the focus
   const isAlone = textId !== null && !isWide
-  useEffect(() => { if (isAlone) skillHeading.current?.focus() }, [isAlone, textId])
+  const skillHeading = useOpenedHeadingFocus(textId, isAlone)
   const off = useWhileOn(error, orgId)
   if (off) return off
   const list = known.current
@@ -159,7 +159,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
             <SkillView
               key={openId} client={client} textId={openId} stamp={info ? stampOf(info) : ''} heading={skillHeading} version={textId === null ? null : numberIn(query.get('version'))} file={textId === null ? null : query.get('file')} line={textId === null ? null : numberIn(query.get('line'))}
               pathOf={({ version, file, line }) => studioSkillPath(slug, openId, { ...place, version: version ? String(version) : null, file: file ?? null, line: line ? String(line) : null })}
-              onChanged={again} onGone={() => { again(); navigateShell(studioSkillsPath(slug, place)) }}
+              onChanged={again} onGone={() => { again(); leadOn(studioSkillsPath(slug, place)) }}
             />
           )}
         </div>

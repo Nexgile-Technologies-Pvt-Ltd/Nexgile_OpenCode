@@ -13,7 +13,7 @@ import { formatDate, formatDay, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform as platformClient } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -130,6 +130,7 @@ export function UpgradeList({ upgrades, at }: { upgrades: readonly PlatformUpgra
 type Dialog = { kind: 'upgrade' } | { kind: 'risk'; platform: Platform; way: PlatformWayCount } | null
 
 function UpgradesOf({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const { orgId } = org
@@ -238,7 +239,7 @@ function UpgradesOf({ org, project, client }: { org: CurrentOrg; project: SpecPr
         )}
       </div>
       {dialog?.kind === 'upgrade' && value && (
-        <UpgradeDialog client={client} params={params} platforms={inventory?.platforms.map((p) => p.platform) ?? []} upgrade={null} onClose={() => setDialog(null)} onStale={() => void load()} onDone={(u) => navigateShell(platformUpgradePath(org.slug, project.key, u.id))} />
+        <UpgradeDialog client={client} params={params} platforms={inventory?.platforms.map((p) => p.platform) ?? []} upgrade={null} onClose={() => setDialog(null)} onStale={() => void load()} onDone={(u) => leadOn(platformUpgradePath(org.slug, project.key, u.id))} />
       )}
       {dialog?.kind === 'risk' && <RiskDialog client={client} params={params} platform={dialog.platform} way={inventory?.platforms.find((p) => p.platform === dialog.platform)?.ways.find((w) => w.way === dialog.way.way) ?? dialog.way} onClose={() => setDialog(null)} onStale={() => void load()} onDone={take} />}
     </ProjectFrame>

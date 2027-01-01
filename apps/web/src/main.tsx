@@ -31,6 +31,7 @@ import { matchShellRoute } from './shell/router'
 import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
 import { startSpecsCode } from './shell/routes'
+import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
@@ -42,7 +43,7 @@ import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
-import { installPaperStyles } from './paper-styles'
+import { installSeldomStyles } from './seldom-styles'
 import { serverNow } from './server-clock'
 import { installDialogDismissal } from './dialog-dismissal'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
@@ -87,10 +88,11 @@ const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTranslated = installTranslatedPage()
+const cleanupFrameFocus = installFrameFocus()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
-const cleanupPaperStyles = installPaperStyles()
+const cleanupSeldomStyles = installSeldomStyles()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
@@ -104,10 +106,11 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
-if (import.meta.hot) import.meta.hot.dispose(cleanupPaperStyles)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSeldomStyles)
 
 if (!showsUnsupportedPage(missing, continuedAnyway())) startSpecsCode(window.location.pathname)
 else webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))

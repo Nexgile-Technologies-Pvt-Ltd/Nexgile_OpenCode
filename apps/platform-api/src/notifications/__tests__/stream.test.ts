@@ -4,10 +4,10 @@
  * it sent, never below where it started.
  */
 import { describe, expect, test } from 'bun:test'
-import type { Db } from '@nexgile/db'
+import { DbUnavailableError, type Db } from '@nexgile/db'
 import type { Inbox, NotificationItem } from '../inbox.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
-import { NotificationStreams, STREAM_CATCH_UP_SLACK_MS, uuidV7Floor } from '../stream.ts'
+import { NotificationStreams, STREAM_CATCH_UP_SLACK_MS, STREAM_READS_AT_ONCE, uuidV7Floor } from '../stream.ts'
 
 const USER = '01a26186-765b-70ee-b135-6411b70fd348'
 const T0 = 1_781_000_000_000
@@ -67,6 +67,23 @@ describe('uuidV7Floor', () => {
     expect(uuidV7Floor(idAt(T0, 77), 60_000)).toBe(idAt(T0 - 60_000, 0))
     expect(uuidV7Floor(idAt(T0, 77), 60_000) < idAt(T0 - 59_999, 0)).toBe(true)
     expect(uuidV7Floor(idAt(5, 1), 60_000)).toBe(idAt(0, 0))
+  })
+})
+
+describe('somebody who leaves while their stream begins', () => {
+  test('keeps no place, neither of their own nor of this instance', async () => {
+    const w = world()
+    for (let i = 0; i < 12; i++) {
+      const gone = new AbortController()
+      const beginning = w.hub.stream(USER, null, gone.signal)
+      gone.abort()
+      expect(await new Response(await beginning).text()).toBe('')
+    }
+    expect(w.hub.size).toBe(0)
+    const s = await reader(await w.hub.stream(USER, null, new AbortController().signal))
+    expect(w.hub.size).toBe(1)
+    await s.cancel()
+    await w.hub.close()
   })
 })
 
@@ -137,6 +154,94 @@ describe('the stream with rows committing out of id order', () => {
     await Bun.sleep(30)
     expect(s.sent).toEqual([ids[1], ids[2]])
     await s.cancel()
+    await w.hub.close()
+  })
+})
+
+describe('many streams when the database was away (LST-4)', () => {
+  const person = (n: number) => idAt(T0, 1_000 + n)
+
+  /** `people` with one open page each. The reads take a moment, as those of a database do. */
+  async function many(people: number) {
+    const state = { isAway: false, isHeard: true, now: 0, most: 0, reads: 0 }
+    const rows: string[] = []
+    let deliver: (payload: string) => void = () => {}
+    let connected: () => void = () => {}
+    const db = {
+      listen: async (_channel: string, onPayload: (p: string) => void, opts?: { onListen?: () => void }) => {
+        deliver = onPayload
+        connected = () => opts?.onListen?.()
+        connected()
+        return { unlisten: async () => {} }
+      },
+      notify: async (_channel: string, payload: string) => { if (state.isHeard) deliver(payload) },
+    } as unknown as Db
+    const ask = async <T,>(answer: () => T): Promise<T> => {
+      state.reads++
+      state.most = Math.max(state.most, ++state.now)
+      await Bun.sleep(1)
+      state.now--
+      if (state.isAway) throw new DbUnavailableError('connection', 'The database is away')
+      return answer()
+    }
+    const inbox = {
+      latestId: async () => null,
+      unreadCount: () => ask(() => rows.length),
+      newer: (_user: string, o: { afterId?: string | null; ids?: readonly string[] }) =>
+        ask(() => rows.filter((id) => (!o.afterId || id > o.afterId) && (!o.ids || o.ids.includes(id))).map(item)),
+    } as unknown as Inbox
+    const { logger, entries } = createCapturingLogger()
+    const hub = new NotificationStreams({ db, inbox, log: logger, max: 10_000, heartbeatMs: 20, pollMs: 20, commentMs: 60_000 })
+    const pages = []
+    for (let n = 0; n < people; n++) pages.push(await reader(await hub.stream(person(n), null, new AbortController().signal)))
+    await Bun.sleep(30)
+    Object.assign(state, { most: 0, reads: 0 })
+    return { state, rows, hub, pages, live: (n: number, id: string) => deliver(`${person(n)}:${id}`), reconnect: () => connected(), failures: () => entries().filter((e) => e.event === 'notification_stream_failed') }
+  }
+
+  test('each of them reads what it missed, a few at a time', async () => {
+    const w = await many(300)
+    const missed = idAt(T0 + 5_000, 1)
+    w.rows.push(missed)
+    w.reconnect()
+    for (let i = 0; i < 200 && w.pages.some((page) => page.sent.length === 0); i++) await Bun.sleep(5)
+    expect(w.pages.every((page) => page.sent.length === 1 && page.sent[0] === missed)).toBe(true)
+    expect(w.state.most).toBeLessThanOrEqual(STREAM_READS_AT_ONCE)
+    await w.hub.close()
+  })
+
+  test('while it is away only a few of them ask it, the log says it once, and nothing that came meanwhile is lost', async () => {
+    const w = await many(300)
+    w.state.isAway = true
+    // what the listener still told of, and could not be read
+    const told = idAt(T0 + 5_000, 1)
+    w.rows.push(told)
+    w.live(7, told)
+    await Bun.sleep(20)
+    w.state.isHeard = false
+    await Bun.sleep(200)
+    expect(w.hub.polling).toBe(true)
+    // about ten looks of a few streams, and not ten times three hundred
+    expect(w.state.reads).toBeLessThan(200)
+    expect(w.failures().map(({ streams }) => streams)).toEqual([300])
+    Object.assign(w.state, { isAway: false, isHeard: true })
+    for (let i = 0; i < 200 && w.pages.some((page) => page.sent.length === 0); i++) await Bun.sleep(5)
+    expect(w.pages.every((page) => page.sent.length === 1)).toBe(true)
+    await w.hub.close()
+  })
+
+  test('a read that failed while the listener went on is made good at the next look', async () => {
+    const w = await many(3)
+    w.state.isAway = true
+    const told = idAt(T0 + 5_000, 1)
+    w.rows.push(told)
+    w.live(1, told)
+    await Bun.sleep(50)
+    expect(w.pages[1]!.sent).toEqual([])
+    w.state.isAway = false
+    for (let i = 0; i < 100 && w.pages[1]!.sent.length === 0; i++) await Bun.sleep(5)
+    expect(w.pages[1]!.sent).toEqual([told])
+    expect(w.hub.polling).toBe(false)
     await w.hub.close()
   })
 })

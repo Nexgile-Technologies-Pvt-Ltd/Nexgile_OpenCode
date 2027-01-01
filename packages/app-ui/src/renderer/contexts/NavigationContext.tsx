@@ -55,7 +55,7 @@ import {
 import { linkRoute } from '../../shared/link-route'
 import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
-import { listenForNavigate, type NavigateOptions } from '../lib/navigate'
+import { listenForNavigate, sayRoute, type NavigateOptions } from '../lib/navigate'
 import { ARTIFACT_WINDOW, staysInArtifactWindow } from '../lib/artifact-window'
 import { normalizePanelRouteForReconcile, panelsWithView } from './navigation-reconcile'
 import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute, writeHistoryAfterRender } from './navigation-history'
@@ -1289,6 +1289,7 @@ export function NavigationProvider({
   const navigateRef = useRef(navigate)
   useLayoutEffect(() => { navigateRef.current = navigate }, [navigate])
   useLayoutEffect(() => listenForNavigate(navigateRef), [])
+  useLayoutEffect(() => sayRoute(() => store.get(focusedPanelRouteAtom)), [store])
 
   // =========================================================================
   // SIDEBAR HELPERS

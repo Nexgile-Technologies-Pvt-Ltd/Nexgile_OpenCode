@@ -107,7 +107,7 @@ database and undoes it, such as filling its disk (`AGENTS_LOAD_TROUBLE='<command
 
 **A8 is the Monday of a large company** ([END-4](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2214)). Every part of the area is on, and Studio is joined.
 At scale 1, 2,000 people have the Console open, 300 of them talk with an agent that looks into a handbook of a million parts,
-50 orders come in a second, 40 files of 50 MB come in at the same moment, every ten minutes, 20 programs run in boxes, and judges look at the work.
+50 orders come in a second, 40 files of 50 MB come in at the same moment, every ten minutes (five times in a run of less than 50 minutes), 20 programs run in boxes, and judges look at the work.
 The day begins with 5,000 approvals that wait for a person, and still wait at its end, and with a conversation of 500 messages, which goes on.
 Programs of customers ask for refunds all day, one in each language, with the library as the [dry run of a release](../../docs/agents/publish-libraries.md) packs it,
 and one over [gRPC](../../docs/agents/grpc.md) ([agents/customers.ts](agents/customers.ts)). They have one address, behind which a load balancer leaves out a program that does not answer.
@@ -134,6 +134,7 @@ of the box and of the last version are built when they are not there. `AGENTS_LO
 | `AGENTS_LOAD_BREAKS` | other breaks: `none`, or some of `program`, `stands-still`, `changeover`, `database`, `objects`, `index`, `boxes`, `model`, `model-silent`, `studio`, `stopped` and `clock`, two at once with a plus sign, as `program,changeover+model`. Also `update`, `back` and `new-parts`, in this order; without them it runs on the new version from the start |
 | `AGENTS_LOAD_BACK_MINUTES` | how many minutes before the end the copy is made (30, and a quarter of a shorter run). `0`: the database does not go back |
 | `AGENTS_LOAD_PARTS` | how many parts the handbook has (a million at scale 1). A million take about four minutes to write on a machine with nothing else to do |
+| `AGENTS_LOAD_FILE_MB` | how large each file is (50, which every area takes; up to 100, which the settings of the area then allow). Over 50 only without an update: the last version does not know the setting |
 | `AGENTS_LOAD_WAITING` | how many approvals wait all day (5,000 at scale 1) |
 | `AGENTS_LOAD_LIBRARIES` | the languages of the customers' programs: some of `typescript`, `python`, `java` and `csharp`, and `grpc` for the one without a library, or `none`. Without a word, all for which the machine has the tools: Node with npm, Python with uv, a JDK with Maven, .NET |
 | `AGENTS_LOAD_KEEP_BASE` | `1`: the container of the handbook stays for the next run. Take it away with `docker rm -f -v agents-handbook-<parts>`. Not for two runs at the same time |
@@ -259,6 +260,7 @@ toward PLT-08's limits for 25 s, so a run started within that time is refused 42
 | A6 Agent Runtime, a moved database | the database moves to a second, smaller server while cases are open | the same | every case goes on, and the gateway adds ≤ 100 ms p95 there |
 | A7 Agent Runtime, everything at once | 200 people talk with an agent, a shop sends 50 events a second, 20 programs are at work in sealed boxes, 10 reports are written, and a refund a second goes on beside them, for 5 minutes. Meanwhile somebody opens one page of the Console after the other | `--scale 0.1` | 95 of 100 answers of the Console are there within a second; no event, answer, sum, report or payment is lost or there twice |
 | S1 Specs, a very large product | 40 people work in a product with 1,000 features, 1,000 designs, 1,000 files and 5,000 items, beside 3 people of another organisation and three long runs that write 160 pages; then the API, the worker and the database are taken away, by hand for an hour with `--duration 1h` | `--scale 1`, 3 min | each page is there within a second for 95 of 100, errors < 0.1%, memory at the end < 5% above a sixth of the time, nothing that was written is lost or there twice, nobody of another organisation gets anything |
+| C1 Cowork, many at once | 2,000 people have the app open, 400 threads are at work, alarms send 50 messages a second to the addresses of tasks, 200 pull requests an hour get a review, 100 apps are shared and 1,000 programs wait for a change of their thread; one organisation of ten makes nine tenths of it. Then ten things break, alone and together, and at the end the load rises until something gives way | `--scale 0.02 --duration 1m`: 40 people, 10 threads, 2 messages a second | without trouble under 0.1% of the requests fail and an answer takes p95 ≤ 1 s, also for the organisations beside the large one; after each trouble the platform and the workspaces say the same within 5 min; nothing lost, doubled or stuck; no word of another organisation in any answer |
 
 The thresholds are in [budgets.json](budgets.json) (OPS-04's beta targets, [slo.md](../../docs/cloud/slo.md)). A
 `driver` threshold is measured by the driver; a `server` one comes from OPS-04's metrics store in staging, and a local
@@ -336,6 +338,19 @@ result shows it as "not checked locally".
   7,200 an hour per client): the run refuses to start where they would be measured instead of the endpoint. Locally
   `PLATFORM_RATE_LIMIT_FACTOR` (100) lifts them; staging needs the `MCP_*` settings raised for the run and the
   generators spread over 20 addresses or more (#580 A).
+- **C1** starts all that it needs by itself (`cowork/`), so it wants no running stack, only Docker on Linux: a database of its own whose disk lies in
+  memory, platform-api as three programs (two that answer, one that does the jobs), a store for files, the fake GitHub, a Prometheus with our own
+  alarm rules, and one program that plays the workspaces (`cowork/runner.ts`: it registers, gives signs of life, takes messages, runs threads and
+  answers reviews as a runner does, without a container and without a model). Three more workspaces are real (`cowork/real.ts`): containers of the runner
+  image of this machine (`bun run runner:image`; without it the walk says so and has none), with the size of a small workspace and a made-up model, in an
+  organisation of their own. At full size it wants about 14 GB of memory, and five minutes until it begins: it keeps to the limits for addresses and reviews too.
+  Bun lets 256 requests go at once unless told otherwise, and the open streams alone are more:
+  `BUN_CONFIG_MAX_HTTP_REQUESTS=16384 bun infra/load/run.ts --scenario C1 --env local --scale 1 --duration 30m`.
+  After the quiet time and after each trouble (`cowork/troubles.ts`) it compares what the made-up outside knows with what the platform and the
+  workspaces hold (`cowork/compare.ts`): every message that was taken, every thread, review, file and job, once and in the same state.
+  `COWORK_TROUBLES='clock;api,git'` picks troubles (`none`: only the quiet time), `COWORK_STEPS='threads:2,4;all:2'` by what each part of the load is raised at the end, and `COWORK_LOGS` names a
+  folder for the logs of all programs. Beside the result lies a page with everything it found (`cowork/page.ts`). A small walk is part of the platform's
+  integration tests (`cowork/walk.integration.ts`). What it found and what gives way first: [limits under load](../../docs/cloud/limits-under-load.md).
 
 ## The fake model
 

@@ -3,7 +3,8 @@
  * (migration 0674_data_connections.sql says what the rows mean). A connection is locked before its tables, and a question is written alone.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
+import { DATA_CALLS_DEFAULTS, isDataApp } from '@nexgile/platform-client'
+import type { CompanySourceReference, DataCalls, DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataRowRules, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
@@ -31,8 +32,13 @@ export interface ConnectionRow {
   hidden: DataHidden[]
   trustedViews: Array<DataTableName & { mark: string }>
   limits: DataLimits
+  /** ACR-8: of a system that is no database, how often it is called for a question and in a day, and how often it was on `on` (UTC). Null for a database. */
+  calls: (DataCalls & { on: string | null; used: number }) | null
+  /** ACR-8: somebody has looked that the account can only read, where the system does not tell it. Gone with another place or account. */
+  confirmed: { by: { id: string | null; name: string | null }; at: string } | null
   price: DataPrice
   audience: 'everyone' | 'people'
+  rowRules: DataRowRules
   isPaused: boolean
   proof: DataProof | null
   provenAt: Date | null
@@ -47,6 +53,7 @@ export interface ConnectionRow {
   updatedAt: Date
   tables: number
   toLookAt: number
+  rowsNotSet: number
   /** Those that may be asked. */
   tablesSeen: number
 }
@@ -57,7 +64,7 @@ export interface Asker {
   manages: boolean
 }
 
-const json = (value: unknown): string => JSON.stringify(value)
+export const json = (value: unknown): string => JSON.stringify(value)
 /** A bigint comes as a text. */
 const limitsColumn = (tx: OrgTx, c: SqlFragment): SqlFragment =>
   tx.fragment`jsonb_build_object('seconds', ${c}.max_seconds, 'rows', ${c}.max_rows, 'bytes', ${c}.max_bytes, 'personDayBytes', ${c}.person_day_bytes, 'asksWithoutEstimate', ${c}.asks_without_estimate)`
@@ -69,14 +76,17 @@ export const isOpenFor = (tx: OrgTx, { userId, manages }: Asker): SqlFragment =>
 
 const columns = (tx: OrgTx): SqlFragment => tx.fragment`
   c.id, c.name, c.about, c.system, c.way, c.settings, c.account, c.secret_set_at as "secretSetAt", c.relay_system_id as "relaySystemId", c.relay_digest as "relayDigest", c.place_version as "placeVersion", c.seen, c.hidden,
-  c.trusted_views as "trustedViews", ${limitsColumn(tx, tx.fragment`c`)} as limits, jsonb_build_object('perTerabyte', c.usd_per_terabyte, 'perHour', c.usd_per_hour) as price, c.audience, c.is_paused as "isPaused", c.proof,
+  c.trusted_views as "trustedViews", ${limitsColumn(tx, tx.fragment`c`)} as limits,
+  case when c.max_calls is null then null else jsonb_build_object('question', c.max_calls, 'day', c.day_calls, 'on', c.calls_on, 'used', c.calls_used) end as calls,
+  case when c.reading_confirmed_at is null then null else jsonb_build_object('at', c.reading_confirmed_at, 'by', jsonb_build_object('id', c.reading_confirmed_by, 'name', (select u.display_name from users u where u.id = c.reading_confirmed_by))) end as confirmed, jsonb_build_object('perTerabyte', c.usd_per_terabyte, 'perHour', c.usd_per_hour) as price, c.audience, c.row_rules as "rowRules", c.is_paused as "isPaused", c.proof,
   c.proven_at as "provenAt", c.check_id as "checkId", c.check_until as "checkUntil", c.catalogue_at as "catalogueAt", c.catalogue_is_cut as "catalogueIsCut", c.catalogue_place as "cataloguePlace", c.version,
   case when c.created_by is null then null else jsonb_build_object('id', c.created_by, 'name', (select u.display_name from users u where u.id = c.created_by)) end as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt"`
 
 const counts = (tx: OrgTx): SqlFragment => tx.fragment`
   (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id) as tables,
   (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state in ('look_at_view', 'lost_rule')) as "toLookAt",
-  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state = 'seen') as "tablesSeen"`
+  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state = 'rows_not_set') as "rowsNotSet",
+  (select count(*)::int from data_tables t where t.org_id = c.org_id and t.connection_id = c.id and t.state in ('seen', 'own_rows')) as "tablesSeen"`
 
 export async function connectionsFor(tx: OrgTx, asker: Asker): Promise<ConnectionRow[]> {
   const rows = await tx.named('data.list')<ConnectionRow>`select ${columns(tx)}, ${counts(tx)} from data_connections c where c.org_id = ${tx.orgId} and ${isOpenFor(tx, asker)} order by lower(c.name), c.id limit 200`
@@ -113,10 +123,10 @@ export async function connectionNamed(tx: OrgTx, name: string, asker: Asker): Pr
 }
 
 /** Whether somebody may still ask one, at this moment: they are here, may ask, it is open for them, and it is the one that they asked. */
-export async function mayStillAsk(tx: OrgTx, { id, placeVersion, seen, hidden, trustedViews }: Pick<ConnectionRow, 'id' | 'placeVersion' | 'seen' | 'hidden' | 'trustedViews'>, userId: string): Promise<boolean> {
+export async function mayStillAsk(tx: OrgTx, { id, placeVersion, seen, hidden, trustedViews, rowRules }: Pick<ConnectionRow, 'id' | 'placeVersion' | 'seen' | 'hidden' | 'trustedViews' | 'rowRules'>, userId: string): Promise<boolean> {
   const [row] = await tx.named('data.may_still')<{ ok: boolean }>`
     select true as ok from memberships m join data_connections c on c.org_id = m.org_id and c.id = ${id} where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid and ${memberMay(tx, 'data.ask')}
-      and c.place_version = ${placeVersion} and c.seen = ${json(seen)}::text::jsonb and c.hidden = ${json(hidden)}::text::jsonb and c.trusted_views = ${json(trustedViews)}::text::jsonb
+      and c.place_version = ${placeVersion} and c.seen = ${json(seen)}::text::jsonb and c.hidden = ${json(hidden)}::text::jsonb and c.trusted_views = ${json(trustedViews)}::text::jsonb and c.row_rules = ${json(rowRules)}::text::jsonb
       and not c.is_paused and c.proven_at is not null
       and (c.audience = 'everyone' or ${memberMay(tx, 'data.manage')} or exists (select 1 from data_connection_people p where p.org_id = c.org_id and p.connection_id = c.id and p.user_id = m.user_id))`
   return row !== undefined
@@ -154,12 +164,16 @@ export interface NewConnection {
 }
 export async function insertConnection(tx: OrgTx, row: NewConnection): Promise<void> {
   await tx.named('data.insert')`
-    insert into data_connections (org_id, id, name, about, system, way, settings, account, secret_encrypted, secret_set_at, relay_system_id, relay_digest, max_seconds, max_rows, max_bytes, person_day_bytes, asks_without_estimate, created_by, created_at, updated_at)
+    insert into data_connections (org_id, id, name, about, system, way, settings, account, secret_encrypted, secret_set_at, relay_system_id, relay_digest, max_seconds, max_rows, max_bytes, person_day_bytes, asks_without_estimate, max_calls, day_calls, created_by, created_at, updated_at)
     values (${tx.orgId}, ${row.id}, ${row.name}, ${row.about}, ${row.system}, ${row.way}, ${json(row.settings)}::text::jsonb, ${row.account}, ${row.secret}, ${row.secret ? row.at : null}, ${row.relay?.systemId ?? null}, ${row.relay?.digest ?? null},
-      ${row.limits.seconds}, ${row.limits.rows}, ${row.limits.bytes}, ${row.limits.personDayBytes}, ${row.limits.asksWithoutEstimate}, ${row.createdBy}, ${row.at}, ${row.at})`
+      ${row.limits.seconds}, ${row.limits.rows}, ${row.limits.bytes}, ${row.limits.personDayBytes}, ${row.limits.asksWithoutEstimate}, ${isDataApp(row.system) ? DATA_CALLS_DEFAULTS.question : null},
+      ${isDataApp(row.system) ? DATA_CALLS_DEFAULTS.day : null}, ${row.createdBy}, ${row.at}, ${row.at})`
 }
 
-export interface ChangedConnection extends Pick<ConnectionRow, 'name' | 'about' | 'seen' | 'hidden' | 'trustedViews' | 'limits' | 'price' | 'audience' | 'isPaused'> {
+export interface ChangedConnection extends Pick<ConnectionRow, 'name' | 'about' | 'seen' | 'hidden' | 'trustedViews' | 'limits' | 'price' | 'audience' | 'rowRules' | 'isPaused'> {
+  calls: DataCalls | null
+  /** Who has just said that the account can only read. */
+  confirmedBy: string | null
   /** Another place or another secret: what was found out about the one before is gone. */
   place: { way: DataWay; settings: DataSettings; account: string | null; relay: { systemId: string; digest: string } | null; secret: Uint8Array | null | undefined; isMoved: boolean } | null
   at: Date
@@ -169,13 +183,14 @@ export async function updateConnection(tx: OrgTx, id: string, row: ChangedConnec
   await tx.named('data.update')`
     update data_connections set name = ${row.name}, about = ${row.about}, seen = ${json(row.seen)}::text::jsonb, hidden = ${json(row.hidden)}::text::jsonb, trusted_views = ${json(row.trustedViews)}::text::jsonb,
       max_seconds = ${row.limits.seconds}, max_rows = ${row.limits.rows}, max_bytes = ${row.limits.bytes}, person_day_bytes = ${row.limits.personDayBytes}, asks_without_estimate = ${row.limits.asksWithoutEstimate},
-      usd_per_terabyte = ${row.price.perTerabyte}, usd_per_hour = ${row.price.perHour}, audience = ${row.audience}, is_paused = ${row.isPaused}, version = version + 1, updated_at = ${row.at}
+      usd_per_terabyte = ${row.price.perTerabyte}, usd_per_hour = ${row.price.perHour}, audience = ${row.audience}, row_rules = ${json(row.rowRules)}::text::jsonb, is_paused = ${row.isPaused}, version = version + 1, updated_at = ${row.at},
+      max_calls = ${row.calls?.question ?? null}, day_calls = ${row.calls?.day ?? null}${row.confirmedBy === null ? tx.fragment`` : tx.fragment`, reading_confirmed_by = ${row.confirmedBy}, reading_confirmed_at = ${row.at}`}
     where org_id = ${tx.orgId} and id = ${id}`
   const { place } = row
   if (!place) return
   await tx.named('data.update_place')`
     update data_connections set way = ${place.way}, settings = ${json(place.settings)}::text::jsonb, account = ${place.account}, relay_system_id = ${place.relay?.systemId ?? null}, relay_digest = ${place.relay?.digest ?? null},
-      place_version = place_version + 1, proof = null, proven_at = null, check_id = null, check_until = null
+      place_version = place_version + 1, proof = null, proven_at = null, check_id = null, check_until = null, reading_confirmed_by = null, reading_confirmed_at = null
       ${place.secret === undefined ? tx.fragment`` : tx.fragment`, secret_encrypted = ${place.secret}, secret_set_at = ${place.secret ? row.at : null}`}
     where org_id = ${tx.orgId} and id = ${id}`
   if (!place.isMoved) return
@@ -193,6 +208,11 @@ export async function putPeople(tx: OrgTx, id: string, people: readonly string[]
 export const secretOfConnection = async (tx: OrgTx, id: string, placeVersion: number): Promise<Uint8Array | null> => {
   const [row] = await tx.named('data.secret')<{ value: Uint8Array | null }>`select secret_encrypted as value from data_connections where org_id = ${tx.orgId} and id = ${id} and place_version = ${placeVersion}`
   return row?.value ? new Uint8Array(row.value) : null
+}
+
+/** Some database of the organisation gives each person only their own rows. */
+export async function hasRowRules(tx: OrgTx): Promise<boolean> {
+  return (await tx.named('data.has_row_rules')`select 1 from data_connections where org_id = ${tx.orgId} and row_rules ->> 'by' <> 'everyone' limit 1`).length > 0
 }
 
 export async function deleteConnection(tx: OrgTx, id: string): Promise<boolean> {
@@ -223,10 +243,10 @@ export async function checkEnds(tx: OrgTx, id: string, checkId: string, to: { pr
 /** The account can change something, as a question has just found out. */
 export const provenNoMore = (tx: OrgTx, id: string, placeVersion: number) => tx.named('data.not_proven')`update data_connections set proven_at = null where org_id = ${tx.orgId} and id = ${id} and place_version = ${placeVersion}`
 
-/** Connections whose check is due, or whose check nobody works on any more; in the organisations that have the switch on. */
-export async function dueConnections(tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> {
+/** Connections whose check is due, or whose check nobody works on any more; in the organisations that have the switch on. `apps`: those in which a system that is no database is there too. */
+export async function dueConnections(tx: Tx, orgIds: { all: readonly string[]; apps: readonly string[] }, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> {
   const rows = await tx.named('data.due')<{ orgId: string; id: string }>`
-    select org_id as "orgId", id from data_connections where org_id = any(${textArray(orgIds)}::uuid[]) and not is_paused and (check_until < ${at} or (check_id is null and next_check_at <= ${at})) order by coalesce(check_until, next_check_at), id limit ${limit}`
+    select org_id as "orgId", id from data_connections where org_id = any(${textArray(orgIds.all)}::uuid[]) and (max_calls is null or org_id = any(${textArray(orgIds.apps)}::uuid[])) and not is_paused and (check_until < ${at} or (check_id is null and next_check_at <= ${at})) order by coalesce(check_until, next_check_at), id limit ${limit}`
   return rows.map((row) => ({ ...row }))
 }
 export const organisationsWithConnections = async (tx: Tx): Promise<string[]> => (await tx.named('data.orgs')<{ id: string }>`select distinct org_id as id from data_connections`).map(({ id }) => id)
@@ -237,14 +257,17 @@ export interface TableRow extends KnownTable {
   about: string | null
   rows: number | null
   columns: Array<{ name: string; type: string; about: string | null; madeOf: string | null }>
+  /** CMP-3: null where nobody has read the keys yet, or where the database does not say them. */
+  primaryKey: string[] | null
+  references: CompanySourceReference[] | null
   state: TableState
   hidden: Record<string, DataShown>
   lost: string[]
 }
-const tableColumns = (tx: OrgTx): SqlFragment => tx.fragment`t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, t.columns, t.others, t.definition, t.uses, t.is_part_of as "isPartOf", t.state, t.hidden, t.lost`
+const tableColumns = (tx: OrgTx): SqlFragment => tx.fragment`t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, t.columns, t.others, t.definition, t.uses, t.is_part_of as "isPartOf", t.primary_key as "primaryKey", t.refs as "references", t.state, t.hidden, t.lost`
 
 export async function allTables(tx: OrgTx, connectionId: string): Promise<TableRow[]> {
-  const rows = await tx.named('data.tables_all')<TableRow>`select ${tableColumns(tx)} from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId}`
+  const rows = await tx.named('data.tables_all')<TableRow>`select ${tableColumns(tx)} from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} order by t.schema_name, t.name`
   return rows.map((row) => ({ ...row }))
 }
 
@@ -262,14 +285,34 @@ export async function tablesIn(tx: OrgTx, connectionId: string, statement: strin
   return rows.map((row) => ({ ...row }))
 }
 
-/** For a chat, which names a table as `schema.name` or by its name alone: what may be asked, as it was written, or else whatever the case of its letters. */
-export async function tablesCalled(tx: OrgTx, connectionId: string, said: string, limit: number): Promise<TableRow[]> {
+/**
+ * For a chat, which names a table as `schema.name` or by its name alone: what may be asked, as it was written, or else whatever the case of its letters. `orNotSet`: also one of which nobody has
+ * said who sees which rows, which is open for whoever looks after the connection alone.
+ */
+export async function tablesCalled(tx: OrgTx, connectionId: string, said: string, limit: number, { orNotSet = false } = {}): Promise<TableRow[]> {
   const rows = await tx.named('data.tables_called')<TableRow & { isExact: boolean }>`
     select ${tableColumns(tx)}, (t.name = ${said} or t.schema_name || '.' || t.name = ${said}) as "isExact" from data_tables t
-    where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and t.state = 'seen' and lower(${said}::text) in (lower(t.name), lower(t.schema_name || '.' || t.name))
+    where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (t.state in ('seen', 'own_rows') or (${orNotSet} and t.state = 'rows_not_set')) and lower(${said}::text) in (lower(t.name), lower(t.schema_name || '.' || t.name))
     order by t.schema_name, t.name limit 50`
   const exact = rows.filter(({ isExact }) => isExact)
   return (exact.length > 0 ? exact : [...rows]).slice(0, limit).map(({ isExact: _, ...row }) => row)
+}
+
+/**
+ * What may be asked in these databases under one of these names, in small letters, whatever their case is there, also where each person gets only their own rows. A reference stays only when its other end
+ * may be asked too. At most `limit`, those of one database together.
+ */
+export async function tablesWithNames(tx: OrgTx, connectionIds: readonly string[], names: readonly string[], limit: number): Promise<Array<TableRow & { connectionId: string }>> {
+  if (connectionIds.length === 0 || names.length === 0) return []
+  const rows = await tx.named('data.tables_with_names')<TableRow & { connectionId: string }>`
+    select t.connection_id as "connectionId", ${tableColumns(tx)} from data_tables t
+    where t.org_id = ${tx.orgId} and t.connection_id = any(${textArray(connectionIds)}::uuid[]) and t.state in ('seen', 'own_rows') and lower(t.name) = any(${textArray(names)}::text[])
+    order by t.connection_id, t.schema_name, t.name limit ${limit}`
+  const ends = [...new Map(rows.flatMap(({ connectionId, references }) => (references ?? []).map(({ to }) => [`${connectionId}\n${to.schema}\n${to.name}`, { connection: connectionId, schema: to.schema, name: to.name }] as const))).entries()]
+  const seen = new Set((ends.length === 0 ? [] : await tx.named('data.ends_seen')<{ connection: string; schema: string; name: string }>`
+    select t.connection_id as connection, t.schema_name as schema, t.name from jsonb_to_recordset(${JSON.stringify(ends.map(([, end]) => end))}::text::jsonb) as x(connection uuid, schema text, name text)
+      join data_tables t on t.org_id = ${tx.orgId} and t.connection_id = x.connection and t.schema_name = x.schema and t.name = x.name and t.state in ('seen', 'own_rows')`).map(({ connection, schema, name }) => `${connection}\n${schema}\n${name}`))
+  return rows.map((row) => ({ ...row, references: row.references && row.references.filter(({ to }) => seen.has(`${row.connectionId}\n${to.schema}\n${to.name}`)) }))
 }
 
 /** Those whose names stand in the record of a question. */
@@ -283,7 +326,8 @@ export async function tablesNamed(tx: OrgTx, connectionId: string, names: readon
 export interface TablePage {
   query?: string
   schema?: string
-  state?: 'seen' | 'to_look_at'
+  /** `chosen`: all that somebody chose, whatever holds it back. */
+  state?: 'seen' | 'to_look_at' | 'rows_not_set' | 'chosen'
   /** Only what a chat can ask. */
   isAsked: boolean
   after?: DataTableName
@@ -303,8 +347,9 @@ export const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&'
 export async function pageOfTables(tx: OrgTx, connectionId: string, { query, schema, state, isAsked, after, limit }: TablePage): Promise<TableEntryRow[]> {
   const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.tables_page')<TableEntryRow>`
-    select t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, jsonb_array_length(t.columns) as columns, (select count(*)::int from jsonb_object_keys(t.hidden)) as hidden, t.state from data_tables t
-    where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (${!isAsked && state !== 'seen'} or t.state = 'seen') and (${state !== 'to_look_at'} or t.state in ('look_at_view', 'lost_rule'))
+    select t.schema_name as schema, t.name, t.kind, t.about, case when ${isAsked} and t.state <> 'seen' then null else t.row_count end as rows, jsonb_array_length(t.columns) as columns, (select count(*)::int from jsonb_object_keys(t.hidden)) as hidden, t.state from data_tables t
+    where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (${!isAsked && state !== 'seen'} or t.state in ('seen', 'own_rows')) and (${state !== 'to_look_at'} or t.state in ('look_at_view', 'lost_rule'))
+      and (${state !== 'rows_not_set'} or t.state = 'rows_not_set') and (${state !== 'chosen'} or t.state <> 'not_chosen')
       and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and (t.schema_name || '.' || t.name || ' ' || coalesce(t.about, '')) ilike all (${textArray(words)}::text[])
       and (${after?.schema ?? null}::text is null or (t.schema_name, t.name) > (${after?.schema ?? null}::text, ${after?.name ?? null}::text))
     order by t.schema_name, t.name limit ${limit}`
@@ -313,7 +358,7 @@ export async function pageOfTables(tx: OrgTx, connectionId: string, { query, sch
 
 export async function schemasOf(tx: OrgTx, connectionId: string, isAsked: boolean): Promise<Array<{ name: string; tables: number }>> {
   const rows = await tx.named('data.schemas')<{ name: string; tables: number }>`
-    select t.schema_name as name, count(*)::int as tables from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (${!isAsked} or t.state = 'seen') group by 1 order by 1 limit 500`
+    select t.schema_name as name, count(*)::int as tables from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (${!isAsked} or t.state in ('seen', 'own_rows')) group by 1 order by 1 limit 500`
   return rows.map((row) => ({ ...row }))
 }
 
@@ -324,12 +369,13 @@ export interface KeptTable extends Omit<TableRow, 'uses'> {
 export async function putTables(tx: OrgTx, connectionId: string, tables: readonly KeptTable[], to: { at: Date; isCut: boolean; place: CataloguePlace }): Promise<void> {
   await tx.named('data.tables_out')`delete from data_tables where org_id = ${tx.orgId} and connection_id = ${connectionId}`
   for (let from = 0; from < tables.length; from += 500) {
-    const rows = tables.slice(from, from + 500).map((table) => ({ ...table, schema_name: table.schema, row_count: table.rows, is_part_of: table.isPartOf }))
+    const rows = tables.slice(from, from + 500).map((table) => ({ ...table, schema_name: table.schema, row_count: table.rows, is_part_of: table.isPartOf, primary_key: table.primaryKey, refs: table.references }))
     await tx.named('data.tables_in')`
-      insert into data_tables (org_id, connection_id, schema_name, name, kind, about, row_count, columns, others, definition, uses, is_part_of, state, hidden, lost)
-      select ${tx.orgId}, ${connectionId}, x.schema_name, x.name, x.kind, x.about, x.row_count, x.columns, x.others, x.definition, case when jsonb_typeof(x.uses) = 'object' then x.uses end, x.is_part_of, x.state, x.hidden, x.lost
+      insert into data_tables (org_id, connection_id, schema_name, name, kind, about, row_count, columns, others, definition, uses, is_part_of, primary_key, refs, state, hidden, lost)
+      select ${tx.orgId}, ${connectionId}, x.schema_name, x.name, x.kind, x.about, x.row_count, x.columns, x.others, x.definition, case when jsonb_typeof(x.uses) = 'object' then x.uses end, x.is_part_of,
+        case when jsonb_typeof(x.primary_key) = 'array' then x.primary_key end, case when jsonb_typeof(x.refs) = 'array' then x.refs end, x.state, x.hidden, x.lost
       from jsonb_to_recordset(${json(rows)}::text::jsonb)
-        as x(schema_name text, name text, kind text, about text, row_count double precision, columns jsonb, others jsonb, definition text, uses jsonb, is_part_of jsonb, state text, hidden jsonb, lost jsonb)`
+        as x(schema_name text, name text, kind text, about text, row_count double precision, columns jsonb, others jsonb, definition text, uses jsonb, is_part_of jsonb, primary_key jsonb, refs jsonb, state text, hidden jsonb, lost jsonb)`
   }
   await tx.named('data.catalogue')`update data_connections set catalogue_at = ${to.at}, catalogue_is_cut = ${to.isCut}, catalogue_place = ${json(to.place)}::text::jsonb where org_id = ${tx.orgId} and id = ${connectionId}`
 }
@@ -366,8 +412,19 @@ export interface QuestionRow {
   statedBytes: number | null
   readBytes: number | null
   usd: number | null
+  /** ACR-8: so many calls to a system that is no database. Null for a database. */
+  calls: number | null
   ms: number | null
+  /** It read a table of which each person sees only their own rows, so its numbers say nothing to others. */
+  ownRows: boolean
+  /** ACR-3: it was asked for a part of a question over several sources. */
+  across: InAcross | null
   at: Date
+}
+/** A question over several sources, and the part of it. */
+export interface InAcross {
+  id: string
+  part: string
 }
 export interface NewQuestion {
   id: string
@@ -376,6 +433,8 @@ export interface NewQuestion {
   userId: string
   workspaceId: string | null
   sessionId: string | null
+  /** The chat for which this session worked, when that is another one. */
+  chatId: string | null
   title: string
   statement: string
   state: DataQuestionState
@@ -383,21 +442,25 @@ export interface NewQuestion {
   message?: string
   tables: readonly string[]
   statedBytes: number | null
+  /** Of one that runs: so many as it was said to need. */
+  calls: number | null
+  ownRows: boolean
+  across: InAcross | null
   at: Date
 }
 /** False: there is one with this id. */
 export async function insertQuestion(tx: OrgTx, row: NewQuestion): Promise<boolean> {
   const rows = await tx.named('data.question_in')`
-    insert into data_questions (org_id, id, connection_id, connection_name, user_id, workspace_id, session_id, title, statement, state, reason, message, tables, stated_bytes, asked_at, seen_at)
-    values (${tx.orgId}, ${row.id}, ${row.connectionId}, ${row.connectionName}, ${row.userId}, ${row.workspaceId}, ${row.sessionId}, ${row.title}, ${row.statement}, ${row.state}, ${row.reason ?? null}, ${row.message?.slice(0, 2_000) ?? null},
-      ${json(row.tables)}::text::jsonb, ${row.statedBytes}, ${row.at}, ${row.at}) on conflict do nothing returning 1`
+    insert into data_questions (org_id, id, connection_id, connection_name, user_id, workspace_id, session_id, chat_id, title, statement, state, reason, message, tables, stated_bytes, calls, own_rows, across_id, part, asked_at, seen_at)
+    values (${tx.orgId}, ${row.id}, ${row.connectionId}, ${row.connectionName}, ${row.userId}, ${row.workspaceId}, ${row.sessionId}, ${row.chatId}, ${row.title}, ${row.statement}, ${row.state}, ${row.reason ?? null}, ${row.message?.slice(0, 2_000) ?? null},
+      ${json(row.tables)}::text::jsonb, ${row.statedBytes}, ${row.calls}, ${row.ownRows}, ${row.across?.id ?? null}, ${row.across?.part ?? null}, ${row.at}, ${row.at}) on conflict do nothing returning 1`
   return rows.length > 0
 }
 
 /** Only one that runs ends, and once. */
-export async function endQuestion(tx: OrgTx, id: string, to: { state: DataQuestionState; reason: DataReason | null; message: string | null; rows: number | null; readBytes: number | null; usd: number | null; ms: number }): Promise<boolean> {
+export async function endQuestion(tx: OrgTx, id: string, to: { state: DataQuestionState; reason: DataReason | null; message: string | null; rows: number | null; readBytes: number | null; usd: number | null; calls: number | null; ms: number }): Promise<boolean> {
   const rows = await tx.named('data.question_ends')`
-    update data_questions set state = ${to.state}, reason = ${to.reason}, message = ${to.message?.slice(0, 2_000) ?? null}, row_count = ${to.rows}, read_bytes = ${to.readBytes}, usd = ${to.usd}, ms = ${to.ms}
+    update data_questions set state = ${to.state}, reason = ${to.reason}, message = ${to.message?.slice(0, 2_000) ?? null}, row_count = ${to.rows}, read_bytes = ${to.readBytes}, usd = ${to.usd}, calls = ${to.calls}, ms = ${to.ms}
     where org_id = ${tx.orgId} and id = ${id} and state = 'running' returning 1`
   return rows.length > 0
 }
@@ -420,11 +483,36 @@ export async function readToday(tx: OrgTx, connectionIds: readonly string[], use
   return new Map(rows.map(({ id, bytes, running }) => [id, { bytes: Number(bytes), running }]))
 }
 
+const dayText = (at: Date): string => at.toISOString().slice(0, 10)
+/** ACR-8: so many calls the connection has made on the day of `at`. */
+export const callsOn = ({ calls }: Pick<ConnectionRow, 'calls'>, at: Date): number => (calls?.on === dayText(at) ? calls.used : 0)
+/** The same, as it is now. */
+export async function callsToday(tx: OrgTx, id: string, at: Date): Promise<number> {
+  const [row] = await tx.named('data.calls_today')<{ used: number }>`select calls_used as used from data_connections where org_id = ${tx.orgId} and id = ${id} and calls_on = ${dayText(at)}::date`
+  return row?.used ?? 0
+}
+/** Takes so many calls out of the day of a connection, for all who ask it. False: they do not fit any more, and nothing is taken. Two at the same moment do not both get the last ones. */
+export async function takeCalls(tx: OrgTx, id: string, { at, calls }: { at: Date; calls: number }): Promise<boolean> {
+  const day = dayText(at)
+  return (await tx.named('data.calls_take')`
+    update data_connections set calls_used = (case when calls_on = ${day}::date then calls_used else 0 end) + ${calls}, calls_on = ${day}::date
+    where org_id = ${tx.orgId} and id = ${id} and (calls_on is null or calls_on <= ${day}::date) and (case when calls_on = ${day}::date then calls_used else 0 end) + ${calls} <= day_calls returning 1`).length > 0
+}
+/** Calls that were made without being taken before, or that were taken and not made (less than 0). Of a day that is over nothing is counted any more. */
+export async function countCalls(tx: OrgTx, id: string, { at, calls }: { at: Date; calls: number }): Promise<void> {
+  if (calls === 0) return
+  const day = dayText(at)
+  await tx.named('data.calls_count')`
+    update data_connections set calls_used = greatest(0, (case when calls_on = ${day}::date then calls_used else 0 end) + ${calls}), calls_on = ${day}::date
+    where org_id = ${tx.orgId} and id = ${id} and max_calls is not null and (calls_on is null or calls_on <= ${day}::date)`
+}
+
 const questionColumns = (tx: OrgTx): SqlFragment => tx.fragment`
   q.id, q.connection_id as "connectionId", q.connection_name as "connectionName", exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id) as "isThere", q.title, q.statement, q.state, q.reason, q.message,
   jsonb_build_object('id', q.user_id, 'name', (select u.display_name from users u where u.id = q.user_id)) as person,
   (select jsonb_build_object('id', w.id, 'name', w.name) from workspaces w where w.org_id = q.org_id and w.id = q.workspace_id) as workspace, q.session_id as "sessionId", q.tables, q.row_count as rows,
-  q.stated_bytes::float8 as "statedBytes", q.read_bytes::float8 as "readBytes", q.usd::float8 as usd, q.ms, q.asked_at as at`
+  q.stated_bytes::float8 as "statedBytes", q.read_bytes::float8 as "readBytes", q.usd::float8 as usd, q.calls, q.ms, q.own_rows as "ownRows",
+  case when q.across_id is not null then jsonb_build_object('id', q.across_id, 'part', q.part) end as across, q.asked_at as at`
 
 export async function questionById(tx: OrgTx, id: string): Promise<QuestionRow | null> {
   const [row] = await tx.named('data.question')<QuestionRow>`select ${questionColumns(tx)} from data_questions q where q.org_id = ${tx.orgId} and q.id = ${id}`

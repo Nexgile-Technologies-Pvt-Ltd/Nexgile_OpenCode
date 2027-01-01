@@ -4,6 +4,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { COPIES } from '../../../../infra/dev/connection-copies/accounts.ts'
 import type { Program } from '../program.ts'
 import { ChecksWorld } from './checks-world.ts'
 import { killAll, killProcess, type OwnProcess } from './own-process.ts'
@@ -47,6 +48,18 @@ async function again(method: string, connection: string, more = '', body?: unkno
 }
 const lastOf = async (connection: string): Promise<any> => (await again('GET', connection)).body.last
 const isOver = ({ state }: any): boolean => !['open', 'leaving'].includes(state)
+/** Waits until it is over. What it asks a person to do over there, such as a comment at a word of a page, a person does. */
+async function over(connection: string): Promise<any> {
+  for (let last = await lastOf(connection); ; last = await lastOf(connection)) {
+    if (isOver(last)) return last
+    if (last.question && !last.question.isAgreed) {
+      await COPIES[connection]!.person!(world.apps, last.question)
+      // it may be over by now, or ask something else, since it was given to another program
+      expect([204, 409]).toContain((await again('POST', connection, '/answer', { id: last.id, question: last.question.number, does: true })).status)
+    }
+    await Bun.sleep(100)
+  }
+}
 async function begin(connection: string): Promise<string> {
   const { body: { name } } = await again('POST', connection, '/account')
   const id = crypto.randomUUID()
@@ -81,8 +94,7 @@ test('two programs are killed 50 times in the middle of checks: each check ends,
   const checks = NAMES.map(async (name) => {
     while (falls < 50) {
       const id = await begin(name)
-      let last = await lastOf(name)
-      for (; !isOver(last); last = await lastOf(name)) await Bun.sleep(100)
+      const last = await over(name)
       expect([name, last.id]).toEqual([name, id])
       count++
       ends[last.why ?? last.state] = (ends[last.why ?? last.state] ?? 0) + 1
@@ -145,8 +157,7 @@ test('a program that is told to end gives its checks back at once, and the next 
   const next = await start()
   const from = performance.now()
   for (const [name, id] of ids) {
-    let last = await lastOf(name)
-    for (; !isOver(last); last = await lastOf(name)) await Bun.sleep(100)
+    const last = await over(name)
     expect([name, last.id, last.state, last.left, world.marks(name)]).toEqual([name, id, 'done', [], []])
   }
   // nobody has waited for a time to run out

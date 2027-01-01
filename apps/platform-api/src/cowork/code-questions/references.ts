@@ -97,7 +97,7 @@ function placeOf({ at, line, to }: NamedPlace, path: string, { repository, commi
   const text = lines.slice(from - 1, Math.min(last + AFTER, from - 1 + LINES_MAX)).map((one) => (one.length > LINE_CHARS ? `${one.slice(0, LINE_CHARS)} …` : one)).join('\n')
   const { id, fullName, provider, htmlUrl, defaultBranch } = repository
   return {
-    at, repositoryId: id, repository: fullName, path, line, ...(last > line ? { to: last } : {}), commit, branch: defaultBranch,
+    at, repositoryId: id, provider, repository: fullName, path, line, ...(last > line ? { to: last } : {}), commit, branch: defaultBranch,
     url: filePage({ provider, htmlUrl }, { path, commit, branch: defaultBranch, from: line, to: last }), from, text,
   }
 }

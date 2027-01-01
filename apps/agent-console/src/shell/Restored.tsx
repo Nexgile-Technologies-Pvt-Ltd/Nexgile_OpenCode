@@ -4,6 +4,7 @@ import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -55,6 +56,7 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since, t
               )}
             </div>
             {since !== null && <Since since={since} timeZone={timeZone} />}
+            {(recovery.backTo !== null || (since !== null && since.count > 0)) && <AreaClock timeZone={timeZone} of="here" />}
             {area.roles.includes(OPEN) &&
               (otherRuns === 'no' ? (
                 <OpenForm areaId={area.id} at={at} refresh={refresh} onSend={onSend} />

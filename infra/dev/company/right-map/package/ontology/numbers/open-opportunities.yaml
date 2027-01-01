@@ -1,0 +1,13 @@
+id: open-opportunities
+title: Open opportunities
+description: What the opportunities are worth that are neither won nor lost.
+object: opportunity
+formula: sum(amount)
+where: stage != "Closed Won" and stage != "Closed Lost"
+unit: EUR
+also: [pipeline]
+known: { is: "29521000" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: An opportunity is open as long as it is neither won nor lost. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

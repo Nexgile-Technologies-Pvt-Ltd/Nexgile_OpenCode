@@ -160,7 +160,7 @@ describe('saving', () => {
     expect(saves[1]!.body).toMatchObject({ base: 2, deleted: ['agents/new.yaml'] })
   })
 
-  test('others saved meanwhile: the joined version is read, and with more typed the changes stay on the old one', async () => {
+  test('others saved meanwhile: the joined version is read, and what is typed meanwhile is a change of it', async () => {
     const joined = { ...OLD, [HEAD]: 'title: mine\n', [ALL]: 'theirs' }
     const { store, now } = setUp({ save: () => saved(3, { joined: { from: 2, to: 2, files: [HEAD] } }), packages: { 3: joined } })
     store.change(HEAD, 'title: mine\n')
@@ -178,8 +178,107 @@ describe('saving', () => {
     other.store.change(HEAD, 'title: mine too\n')
     answer(saved(3, { joined: { from: 2, to: 2, files: [HEAD] } }))
     expect(await saving).toBe(true)
-    expect([other.now().base.version, other.now().newer]).toEqual([1, 3])
+    // and not of the one before: the next save would meet the person's own words there, as if somebody else had written them
+    expect([other.now().base.version, other.now().newer, other.now().toDecide.size]).toEqual([3, null, 0])
     expect(changesOf(other.store)).toEqual({ [HEAD]: 'title: mine too\n' })
+  })
+
+  test('a save whose answer never came goes first, as it was, and then what was changed since', async () => {
+    let answers: Answer[] = [errorAnswer(500, 'internal'), saved(2), saved(3)]
+    const { store, saves, now } = setUp({ save: () => answers.shift()! })
+    store.change(HEAD, 'x: 1\n')
+    store.change(ALL, null)
+    expect(await store.save('First', { named: true })).toBe(false)
+    expect([now().unanswered?.key, now().refused === null]).toEqual([saves[0]!.key, false])
+    store.change(HEAD, 'x: 2\n')
+    store.change(ALL, OLD[ALL].slice(1))
+    expect(await store.save('Second', { named: true })).toBe(true)
+    expect(saves.map(({ body: { base, message, files, deleted } }) => [base, message, files!.map(({ content }) => content), deleted])).toEqual([
+      [1, 'First', ['x: 1\n'], [ALL]], [1, 'First', ['x: 1\n'], [ALL]], [2, 'Second', ['x: 2\n', OLD[ALL].slice(1)], []],
+    ])
+    expect([saves[1]!.key === saves[0]!.key, saves[2]!.key === saves[0]!.key]).toEqual([true, false])
+    expect([now().base.version, now().changes.size, now().unanswered, now().refused]).toEqual([3, 0, null, null])
+
+    // refused after all: it is no version, and everything is one save
+    answers = [errorAnswer(500, 'internal'), errorAnswer(409, 'conflict', { reason: 'locked' }), saved(4)]
+    store.change(HEAD, 'x: 3\n')
+    await store.save('')
+    store.change(REFUND, 'id: x\n')
+    expect(await store.save('Both')).toBe(true)
+    expect(saves.at(-1)!.body).toMatchObject({ base: 3, message: 'Both', files: [{ content: 'x: 3\n' }, { content: 'id: x\r\n' }] })
+  })
+
+  test('without a network nothing has left the computer: all that was written meanwhile is one version, and a save that may have arrived before is still asked for first', async () => {
+    const answers: Answer[] = [errorAnswer(500, 'internal'), errorAnswer(500, 'internal'), saved(2), errorAnswer(500, 'internal'), errorAnswer(500, 'internal'), saved(3), saved(4)]
+    const { store, saves, now } = setUp({ save: () => answers.shift()! })
+    const known = Object.getOwnPropertyDescriptor(navigator, 'onLine')
+    const network = (isThere: boolean) => Object.defineProperty(navigator, 'onLine', { value: isThere, configurable: true })
+    try {
+      network(false)
+      store.change(HEAD, 'x: 1\n')
+      expect([await store.save('First'), now().unanswered, now().refused === null]).toEqual([false, null, false])
+      store.change(HEAD, 'x: 2\n')
+      expect([await store.save('Second'), now().unanswered]).toEqual([false, null])
+      network(true)
+      expect([await store.save('All'), now().base.version, now().changes.size]).toEqual([true, 2, 0])
+      expect(saves.map(({ body: { message } }) => message)).toEqual(['First', 'Second', 'All'])
+
+      // the line breaks while it is on its way, and only then the computer knows that there is none
+      store.change(HEAD, 'x: 3\n')
+      await store.save('Third')
+      const { key } = saves.at(-1)!
+      network(false)
+      store.change(HEAD, 'x: 4\n')
+      await store.save('Fourth')
+      expect([saves.at(-1)!.key, now().unanswered?.key]).toEqual([key, key])
+      network(true)
+      expect([await store.save('Fourth'), now().base.version, now().unanswered]).toEqual([true, 4, null])
+      expect(saves.slice(-2).map(({ body: { message } }) => message)).toEqual(['Third', 'Fourth'])
+    } finally {
+      if (known) Object.defineProperty(navigator, 'onLine', known)
+      else delete (navigator as { onLine?: boolean }).onLine
+    }
+  })
+
+  test('the same changes with another message are one save with that message, and not the one that got lost', async () => {
+    const answers: Answer[] = [errorAnswer(500, 'internal'), saved(2)]
+    const { store, saves } = setUp({ save: () => answers.shift()! })
+    store.change(HEAD, 'x: 1\n')
+    await store.save('Frist')
+    expect(await store.save('First')).toBe(true)
+    expect(saves.map(({ body: { message } }) => message)).toEqual(['Frist', 'First'])
+    expect(saves[1]!.key).not.toBe(saves[0]!.key)
+  })
+
+  test('bringing in a newer version that is the save whose answer never came asks about nothing', async () => {
+    const answers: Answer[] = [errorAnswer(500, 'internal'), saved(2)]
+    const { store, now, saves } = setUp({ save: () => answers.shift()! })
+    store.change(HEAD, 'x: 1\n')
+    await store.save('')
+    store.change(HEAD, 'x: 2\n')
+    store.follow({ version: 2, files: bytes({ ...OLD, [HEAD]: 'x: 1\n' }) })
+    expect(now().newer).toBe(2)
+    await store.bringIn()
+    expect([now().base.version, now().newer, now().toDecide.size, changesOf(store), saves.length]).toEqual([2, null, 0, { [HEAD]: 'x: 2\n' }, 2])
+  })
+
+  test('without a network it can still be brought in, and is asked about', async () => {
+    const { store, now } = setUp({ save: () => errorAnswer(500, 'internal') })
+    store.change(HEAD, 'x: 1\n')
+    await store.save('')
+    store.change(HEAD, 'x: 2\n')
+    store.follow({ version: 2, files: bytes({ ...OLD, [HEAD]: 'x: 1\n' }) })
+    await store.bringIn()
+    expect([now().base.version, now().toDecide.size, now().unanswered]).toEqual([2, 1, null])
+  })
+
+  test('who takes everything back after a lost answer sees what the project has, where nothing is saved by itself', async () => {
+    const { store, now } = setUp({ save: () => errorAnswer(500, 'internal') })
+    store.change(HEAD, 'x: 1\n')
+    await store.save('')
+    store.change(HEAD, 'title: Refunds\n')
+    store.follow({ version: 2, files: bytes({ ...OLD, [HEAD]: 'x: 1\n' }) })
+    expect([now().base.version, now().unanswered, textOf(now().files, HEAD)]).toEqual([2, null, 'x: 1\n'])
   })
 
   test('nothing new: the version stays, and the changes are none any more', async () => {

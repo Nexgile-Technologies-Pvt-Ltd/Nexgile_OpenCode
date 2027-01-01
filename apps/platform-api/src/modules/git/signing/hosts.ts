@@ -26,6 +26,7 @@ import { PersonRefusal } from '../person/words.ts'
 import type { PersonRepository } from '../person/workspace.ts'
 import { credentialOf, tokenOf } from '../token-store.ts'
 import { SafeFetchError } from '../../../http/safe-fetch.ts'
+import { fetchOut } from '../../installation/gate.ts'
 import type { SignedRepository } from './workspace.ts'
 
 /** What a server says of one commit; null: it does not know the commit (any more). `unsaid`: it says nothing about signatures. */
@@ -151,5 +152,5 @@ export async function remoteOf(deps: AppDeps, orgId: string, repository: SignedR
   }
   const { authorization } = await ownAccess({ deps, who: { orgId }, repository: { ...repository, defaultBranch: null } as PersonRepository })
   // GitHub's address is the deployment's own, which may be in its own network; the others are the customers'
-  return { cloneUrl, authorization, rules: repository.provider === 'github' ? { via: (url, init) => fetch(url, init) } : rulesOf(deps.gitTokens) }
+  return { cloneUrl, authorization, rules: repository.provider === 'github' ? { via: fetchOut('git_host') } : rulesOf(deps.gitTokens) }
 }

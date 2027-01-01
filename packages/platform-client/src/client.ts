@@ -445,11 +445,21 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
   }
 
   const loading = new Map<string, Promise<void>>()
-  /** One load for all who wait for it. One that fails is tried again by the next call. */
+  /** One load for all who wait for it. It is tried as often as a request, since its file may be lost on the way like any; one that fails to the end is tried again by the next call. */
   function loadOnce(name: string, load: () => Promise<void>): Promise<void> {
     const before = loading.get(name)
     if (before) return before
-    const now = load().catch((error: unknown) => {
+    const tries = async () => {
+      for (const delay of delays) {
+        try {
+          return await load()
+        } catch {
+          await sleep(jitter(delay), undefined)
+        }
+      }
+      return load()
+    }
+    const now = tries().catch((error: unknown) => {
       loading.delete(name)
       throw error
     })

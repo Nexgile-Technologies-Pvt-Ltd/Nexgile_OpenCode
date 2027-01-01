@@ -1,0 +1,188 @@
+/**
+ * DRF-1 (#2446): a draft of the company map as a person sees it, and what they do with it: start one, stop it, answer what it asks (docs/cloud/company-map-drafts.md). Each function runs in the
+ * transaction of who calls it.
+ *
+ * The texts of a run name the tables of each of its sources. So it is there only for people who may write or approve in the map and may ask all of them: for everybody else it is a run that is not
+ * there, in the list, by its number, and in the count of a source that is in use.
+ */
+import type { OrgTx, SqlFragment } from '@nexgile/db'
+import {
+  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, type CompanyMapKind, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
+} from '@nexgile/platform-client'
+import type { AuditEventInput } from '../../audit/sink.ts'
+import { AuthzRefusal } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
+import { ApiError } from '../../http/errors.ts'
+import { chatConnection, modelsOffered } from '../../modules/ai-settings/cowork.ts'
+import { askerOf, DATABASE, isVisible, mayWrite, type OpenSources, openSources, seesDrafts, type Viewer } from '../access.ts'
+import { facesOfKeys, pageOfSources } from '../sources/store.ts'
+import { waysFor, waysTo } from '../sources/ways.ts'
+import { areasOf } from '../store.ts'
+import type { DraftEnv } from './env.ts'
+import * as store from './store.ts'
+import { enqueueDraft } from './work.ts'
+
+export interface DraftOrder { id: string; sources: readonly string[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string }
+type Audit = Pick<AuditEventInput<'company_map.draft_started'>, 'ip' | 'userAgent' | 'requestId'>
+type Person = Viewer & { userId: string }
+
+const conflict = (reason: string, message: string, more: object = {}): ApiError => new ApiError('conflict', message, { details: { reason, ...more } })
+const invalid = (path: string, message: string): ApiError => new ApiError('validation_failed', undefined, { details: [{ path: `body.${path}`, message }] })
+const iso = (at: Date | null): string | null => at?.toISOString() ?? null
+const personOf = ({ id, name }: { id: string | null; name: string | null }) => (id === null ? null : { id, name })
+const isActive = ({ state }: Pick<store.DraftRun, 'state'>): boolean => state === 'waiting' || state === 'asking'
+/** Sources in the choice of a new run. */
+const MOST_SOURCES = 200
+
+/** The sources of these runs that this person may ask, by every key that leads to one. */
+async function facesFor(tx: OrgTx, viewer: Viewer, runs: readonly store.DraftRun[]): Promise<Map<string, { key: string; name: string }>> {
+  const keys = [...new Set(runs.flatMap(({ about }) => about.sources))]
+  const asker = askerOf(viewer)
+  const faces = asker.manages || memberAllows(viewer.standing, 'data.ask') ? await facesOfKeys(tx, asker, keys) : []
+  return new Map(faces.map(({ key, name }) => [key, { key, name }]))
+}
+const isFor = (viewer: Viewer, run: store.DraftRun, faces: ReadonlyMap<string, unknown>): boolean => seesDrafts(viewer) && run.sources.length === run.about.sources.length && run.about.sources.every((key) => faces.has(key))
+
+type Written = { runId: string; kind: CompanyMapKind; id: string; title: string; isOpen: boolean; part: string; partTitle: string }
+/** What these runs wrote and this person sees, as it stands in the map now. */
+const written = (tx: OrgTx, open: OpenSources, runIds: readonly string[]): SqlFragment => tx.fragment`
+  select d.run_id, d.part, d.title as part_title, d.place, e.kind, e.entry_id, e.title,
+    e.state in ('draft', 'tested') or coalesce(json_array_length(e.about -> 'proposals'), 0) > 0 as is_open from company_draft_entries d join company_map_entries e on e.org_id = d.org_id and e.kind = d.kind and e.entry_id = d.entry_id
+  where d.org_id = ${tx.orgId} and d.run_id = any(${runIds}::uuid[]) and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}`
+
+async function summaries(tx: OrgTx, viewer: Viewer, runs: readonly store.DraftRun[], faces: ReadonlyMap<string, { key: string; name: string }>): Promise<CompanyMapDraftRunSummary[]> {
+  if (runs.length === 0) return []
+  const ids = runs.map(({ id }) => id)
+  const open = await openSources(tx, viewer)
+  const counted = new Map((await tx.named('company_map.draft_counts')<{ id: string; all: number; open: number }>`
+    select w.run_id as id, count(*)::int as "all", (count(*) filter (where w.is_open))::int as open from (${written(tx, open, ids)}) w group by w.run_id`).map((row) => [row.id, row] as const))
+  const asked = new Map((await tx.named('company_map.draft_open_questions')<{ id: string; n: number }>`
+    select q.run_id as id, count(*)::int as n from company_draft_questions q where q.org_id = ${tx.orgId} and q.run_id = any(${ids}::uuid[]) and q.answer is null and not q.is_used group by q.run_id`).map(({ id, n }) => [id, n] as const))
+  return runs.map((run) => ({
+    id: run.id, state: run.state, why: run.why, pause: run.pause && run.nextTryAt ? { ...run.pause, next: run.nextTryAt.toISOString() } : null, person: personOf(run.person), sources: run.about.sources.map((key) => faces.get(key)!), areas: run.about.areas, model: run.model,
+    mostUsd: run.mostUsd, usd: run.usd, at: run.createdAt.toISOString(), endedAt: iso(run.endedAt), seconds: Math.round(run.workedMs / 1000), drafts: counted.get(run.id)?.all ?? 0, openDrafts: counted.get(run.id)?.open ?? 0, openQuestions: isActive(run) ? asked.get(run.id) ?? 0 : 0,
+  }))
+}
+
+async function ofPerson(tx: OrgTx, viewer: Viewer, id: string, { lock = false } = {}): Promise<{ run: store.DraftRun; faces: Map<string, { key: string; name: string }> }> {
+  const run = await store.runById(tx, id, { lock })
+  const faces = run ? await facesFor(tx, viewer, [run]) : new Map<string, never>()
+  if (!run || !isFor(viewer, run, faces)) throw new ApiError('not_found')
+  return { run, faces }
+}
+
+export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promise<CompanyMapDraftRun> {
+  const { run, faces } = await ofPerson(tx, viewer, id)
+  const [summary] = await summaries(tx, viewer, [run], faces)
+  const rows = await tx.named('company_map.draft_written')<Written>`
+    select w.run_id as "runId", w.part, w.part_title as "partTitle", w.kind, w.entry_id as id, w.title, w.is_open as "isOpen" from (${written(tx, await openSources(tx, viewer), [id])}) w order by w.place, w.part, w.kind = 'link', w.kind, w.title, w.entry_id limit ${L.entries}`
+  const groups = new Map<string, Omit<CompanyMapDraftGroup, 'entries'> & { entries: CompanyMapDraftEntry[] }>()
+  for (const { part, partTitle, kind, id: entry, title, isOpen } of rows) {
+    if (!groups.has(part)) groups.set(part, { kind: part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind'], title: partTitle, entries: [] })
+    groups.get(part)!.entries.push({ kind, id: entry, title, isOpen })
+  }
+  const may = isActive(run) && mayWrite(viewer)
+  return {
+    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], leftOut: run.leftOut, openPoints: run.openPoints,
+    questions: (await store.questionsOf(tx, id)).map(({ id: question, asks, question: { text, because, options, source, reasons = [] }, askedAt, answer, answeredBy, answeredAt }) => ({
+      id: question, asks, text, because, options, source: source ?? null, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })), askedAt: askedAt.toISOString(), answer, answeredBy: answeredBy && personOf(answeredBy), answeredAt: iso(answeredAt),
+    })),
+    may: { stop: may, answer: may },
+  }
+}
+
+const mayStart = (viewer: Viewer): viewer is Person => viewer.isPerson && viewer.userId !== null && mayWrite(viewer) && memberAllows(viewer.standing, 'data.ask')
+
+export async function draftRunsView(env: DraftEnv, tx: OrgTx, viewer: Viewer, before: string | null): Promise<CompanyMapDraftRuns> {
+  if (!seesDrafts(viewer)) return { runs: [], next: null, start: null }
+  const shown: store.DraftRun[] = []
+  const faces = new Map<string, { key: string; name: string }>()
+  // those that are not for this person are left out, and nothing says that there were some
+  let [at, isMore] = [before, true]
+  while (isMore && shown.length <= L.page) {
+    const runs = await store.runsBefore(tx, { before: at, limit: 50 })
+    for (const [key, face] of await facesFor(tx, viewer, runs)) faces.set(key, face)
+    shown.push(...runs.filter((run) => isFor(viewer, run, faces)))
+    isMore = runs.length === 50
+    at = runs.at(-1)?.id ?? null
+  }
+  const page = shown.slice(0, L.page)
+  return { runs: await summaries(tx, viewer, page, faces), next: shown.length > L.page ? page.at(-1)!.id : null, start: before === null && mayStart(viewer) ? await choices(env, tx, viewer) : null }
+}
+
+/** What a new run can begin with. */
+async function choices(env: DraftEnv, tx: OrgTx, viewer: Person): Promise<CompanyMapDraftRuns['start']> {
+  const asker = askerOf(viewer)
+  const rows = await pageOfSources(tx, asker, { limit: MOST_SOURCES })
+  const ways = await waysFor({ isDataOn: env.isOn, now: env.now }, tx, asker, rows.map(({ id }) => id))
+  const sources = rows.flatMap(({ id, key, name }) => {
+    const own = (ways.get(id) ?? []).flatMap((way) => (way.kind === 'cowork' && way.connectionId !== null ? [{ ...way, connectionId: way.connectionId }] : []))
+    return own.length === 0 ? [] : [{ key, name, connections: own.map(({ connectionId }) => connectionId), tables: Math.max(...own.map(({ tables }) => tables ?? 0)), isReady: own.some(({ state }) => state === 'ready') }]
+  })
+  const taken = new Set(await store.takenConnections(tx))
+  const names = sources.map(({ key }) => `${DATABASE}${key}`)
+  const inMap = new Map((await tx.named('company_map.draft_in_map')<{ source: string; n: number }>`
+    select s.source, count(*)::int as n from company_map_entries e, unnest(e.sources) as s (source) where e.org_id = ${tx.orgId} and e.kind = 'object' and e.state <> 'removed' and s.source = any(${names}) group by s.source`).map(({ source, n }) => [source, n] as const))
+  return {
+    sources: sources.map(({ key, name, connections, tables, isReady }) => ({ key, name, tables, inMap: inMap.get(`${DATABASE}${key}`) ?? 0, isReady, isTaken: connections.some((one) => taken.has(one)) })),
+    areas: await areasOf(tx, viewer, await openSources(tx, viewer)), models: await modelsOffered(tx, { userId: viewer.userId }),
+  }
+}
+
+/** A second request with the same number is the same run. */
+export async function startDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, order: DraftOrder, audit: Audit): Promise<void> {
+  if (!mayStart(viewer)) throw new AuthzRefusal(mayWrite(viewer) ? 'data.ask' : 'company_map.write', 'role')
+  if (await store.runById(tx, order.id)) { await ofPerson(tx, viewer, order.id); return }
+  const asker = askerOf(viewer)
+  const sources = new Map<string, { key: string; name: string; connectionId: string }>()
+  for (const [at, wanted] of order.sources.entries()) {
+    const found = await waysTo({ isDataOn: env.isOn, now: env.now }, tx, wanted, asker)
+    if (!found) throw invalid(`sources.${at}`, 'There is no such source, or you may not ask it.')
+    const { key, name } = found.source
+    const ready = found.ways.flatMap((way) => (way.kind === 'cowork' && way.connectionId !== null && way.state === 'ready' ? [way.connectionId] : []))[0]
+    if (ready === undefined) throw conflict('not_ready', `No question gets to ${name} now. Look at it under Settings, Databases, and start again.`, { source: key })
+    sources.set(key, { key, name, connectionId: ready })
+  }
+  const selected = order.model === null ? null : await chatConnection(tx, order.model, { userId: viewer.userId })
+  if (order.model !== null && !selected) throw invalid('model', 'This model is not offered here any more. Choose another one, or none.')
+  const at = new Date(env.now())
+  const isFree = new Set(order.areas.map((area) => area.toLowerCase())).size === order.areas.length
+  if (!isFree) throw invalid('areas', 'Each area once.')
+  const made = await store.insertRun(tx, {
+    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], language: order.language, ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
+  })
+  // the same request at the same moment
+  if (made === 'there') return
+  if (made === 'taken') {
+    const taken = new Set(await store.takenConnections(tx, order.id))
+    const names = [...sources.values()].filter(({ connectionId }) => taken.has(connectionId)).map(({ name }) => name)
+    throw conflict('taken', `Another draft works with ${names.join(' and ') || 'one of these sources'} now. Wait for its end, or stop it.`, { sources: [...sources.values()].filter(({ connectionId }) => taken.has(connectionId)).map(({ key }) => key) })
+  }
+  await env.audit.record({ action: 'company_map.draft_started', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id: order.id }, outcome: 'success', details: { sources: [...sources.keys()], model: selected?.model ?? null, most_usd: order.mostUsd }, ...audit }, tx)
+  await enqueueDraft(env, tx, order.id, at)
+}
+
+/** It ends now. What it wrote stays, and waits for a person. */
+export async function stopDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, id: string, audit: Audit): Promise<void> {
+  const { run } = await ofPerson(tx, viewer, id, { lock: true })
+  if (!isActive(run)) return
+  await store.ends(tx, id, { state: 'stopped', why: null }, new Date(env.now()))
+  await env.audit.record({ action: 'company_map.draft_stopped', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id }, outcome: 'success', details: {}, ...audit }, tx)
+}
+
+export async function answerDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, id: string, { question: questionId, answer }: { question: string; answer: string }, audit: Audit): Promise<void> {
+  const { run } = await ofPerson(tx, viewer, id, { lock: true })
+  const question = (await store.questionsOf(tx, id)).find((one) => one.id === questionId)
+  if (!question) throw new ApiError('not_found')
+  if (answer !== MAP_DRAFT_UNKNOWN && !question.question.options.some((option) => option.id === answer)) throw invalid('answer', 'is none of the answers to this question')
+  // the same press twice
+  if (question.answer === answer && question.answeredBy?.id === viewer.userId) return
+  if (question.answer !== null) throw conflict('answered', `${question.answeredBy?.name ?? 'Somebody'} has answered this question already.`)
+  if (!isActive(run) || question.isUsed) throw conflict('over', 'This draft has ended, or went on without the answer.')
+  const at = new Date(env.now())
+  await store.answerQuestion(tx, id, questionId, { answer, by: viewer.userId!, at })
+  await env.audit.record({ action: 'company_map.draft_answered', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id }, outcome: 'success', details: { question: questionId, answer }, ...audit }, tx)
+  if (run.state !== 'asking') return
+  await store.waits(tx, id, at)
+  await enqueueDraft(env, tx, id, at)
+}

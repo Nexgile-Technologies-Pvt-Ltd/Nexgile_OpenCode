@@ -92,6 +92,8 @@ export function workspacesProblem(error: unknown): SettingsProblem {
       return { key: 'web.settings.workspaces.ownerFixed' }
     case 'access_list_full':
       return { key: 'web.settings.workspaces.accessListFull', values: { max: detailNumber(error, 'max') ?? 1000 } }
+    case 'own_rows':
+      return { key: 'web.settings.workspaces.ownRows' }
     case 'owner_is_member':
       return { key: 'web.settings.workspaces.ownerIsMember' }
     case 'workspace_deleted':

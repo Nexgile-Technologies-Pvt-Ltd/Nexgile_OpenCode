@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import type { ComparedFeature, ComparedProject } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { useLastWords } from '../hooks/last-words'
 import { featurePath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { AT_WORK_MS, compareProblem } from './model'
@@ -36,23 +37,19 @@ export function usePress(onStale: () => void, describe: (error: unknown) => Prob
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const { open, failed } = useLastWords()
   async function press(send: () => Promise<void>): Promise<void> {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       await send()
     } catch (error) {
-      if (!open.current) return
       const found = describe(error)
+      failed(found, error)
+      if (!open.current) return
       setProblem(found)
       if (found.stale || found.notAllowed) onStale()
     } finally {

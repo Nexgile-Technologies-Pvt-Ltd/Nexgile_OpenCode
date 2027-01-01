@@ -46,6 +46,11 @@ it('does not follow a page to an address that the rules do not allow, and does n
   expect(await get('https://8.8.8.8/one')).toEqual({ text: expect.stringContaining('it leads to 1.1.1.1, an address that the rules of this chat do not allow (set of rules: Strict)'), isError: true })
   expect(asked).toEqual(['https://8.8.8.8/one', 'https://8.8.8.8/two'])
   expect((await get('https://8.8.8.8/two-pages-on')).isError).toBe(false)
+  // The program that knows whose chat it is hears which host it was, and of none that is allowed (LST-3)
+  const told: string[] = []
+  const refusal = refusedAddress((host) => { told.push(host) })!
+  expect([refusal(new URL('https://8.8.8.8/one')), refusal(new URL('https://a.example.com:8443/x')), refusal(new URL('https://1.1.1.1:8443/three?key=1'))]).toEqual([undefined, undefined, expect.stringContaining('it leads to 1.1.1.1:8443')])
+  expect(told).toEqual(['1.1.1.1'])
   pages({ 'https://8.8.8.8/one': '/two' })
   expect((await get('https://8.8.8.8/one')).text).toContain('The text of https://8.8.8.8/two')
 })

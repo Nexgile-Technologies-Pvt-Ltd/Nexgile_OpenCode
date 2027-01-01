@@ -71,6 +71,7 @@ import {
   peopleNames,
   projectKeyOf,
   readAutomation,
+  restReason,
   readOrgPause,
   runOfAgentJob,
   type AutomationRow,
@@ -98,12 +99,18 @@ import { eventWords } from './event-words.ts'
 /** A run whose agent job or cloud run cannot be found this long after it began ends `lost`. */
 export const LOST_AFTER_MS = 5 * 60_000
 
-/** Why no run may go on now: the operator switch or OPS-16's `specs.automations`, or the organisation's pause. */
+/** Why no run of the organisation may go on now: the operator switch or OPS-16's `specs.automations`, or the organisation's pause. */
 export async function stopReason(tx: OrgTx, env: AutomationsEnv): Promise<'feature_disabled' | 'org_paused' | null> {
   if (env.limits.disabled || !env.featureEnabled(tx.orgId)) return 'feature_disabled'
   if (await readOrgPause(tx)) return 'org_paused'
   return null
 }
+
+/** Why a run that began may not go on now: what stops all of them, or that its project rests. */
+async function endReason(tx: OrgTx, env: AutomationsEnv, automation: Pick<AutomationRow, 'projectId'>): Promise<EndReason | null> {
+  return (await stopReason(tx, env)) ?? (await restReason(tx, automation.projectId))
+}
+type EndReason = NonNullable<Awaited<ReturnType<typeof stopReason>> | Awaited<ReturnType<typeof restReason>>>
 
 /** The effective permissions a run was queued with (null for a run skipped before they were worked out). */
 const permissionsOf = (run: RunRow): AutomationEffectivePermissions | null =>
@@ -158,8 +165,8 @@ function logStarted(env: AutomationsEnv, run: RunRow, automation: AutomationRow)
   env.log.info('Automation run started', { event: 'automations.run_started', automation_id: automation.id, run_id: run.id, action: automation.action.type })
 }
 
-/** Cancel a run that was going (the organisation paused, a switch is off); its work is stopped by `automations.stop`. */
-async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: 'feature_disabled' | 'org_paused'): Promise<void> {
+/** Cancel a run that was going (the organisation paused, a switch is off, its project rests); its work is stopped by `automations.stop`. */
+async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: EndReason): Promise<void> {
   const ended = await endRun(tx, env, run, { status: 'canceled', errorCode: reason })
   if (ended && run.startedAt) await enqueueStop(tx, ended.run)
 }
@@ -408,6 +415,12 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
   if (run.status !== 'queued') return DONE
   const p = permissionsOf(run)
   let reason: AutomationSkipReason | null = await stopReason(tx, env)
+  // not "its person lost access", which pauses the automation: after a restore it goes on
+  const rests = reason ? null : await restReason(tx, automation.projectId)
+  if (rests) {
+    await cancelRun(tx, env, run, rests)
+    return DONE
+  }
   if (!reason && automation.pausedReason) reason = 'automation_paused'
   if (!reason && (!p || !(await projectRoleOf(tx, p.runAsUserId as string, automation.projectId)))) reason = 'run_as_no_access'
   if (reason || !p) {
@@ -600,7 +613,7 @@ export async function runWebhookRetryJob(env: AutomationRunEnv, orgId: string, r
       const run = await lockRun(tx, runId)
       const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
       if (!run || run.status !== 'running' || automation?.action.type !== 'webhook') return DONE
-      const reason = await stopReason(tx, env)
+      const reason = await endReason(tx, env, automation)
       if (reason) {
         await cancelRun(tx, env, run, reason)
         return DONE
@@ -775,7 +788,7 @@ export async function runWatchdogJob(env: AutomationRunEnv, orgId: string, runId
       const run = await lockRun(tx, runId)
       const automation = run ? await readAutomation(tx, run.automationId, { forUpdate: true }) : null
       if (!run || !automation || (run.status !== 'running' && run.status !== 'waiting')) return { status: 'ended' }
-      const reason = await stopReason(tx, env)
+      const reason = await endReason(tx, env, automation)
       if (reason) {
         await cancelRun(tx, env, run, reason)
         return { status: 'canceled' }

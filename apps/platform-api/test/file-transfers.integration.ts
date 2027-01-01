@@ -42,6 +42,7 @@ import { sweepStorage } from '../src/modules/storage/lifecycle.ts'
 import { createFsStore, type DevObjectStore } from '../src/modules/storage/local-stores.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
+import { withOnly } from './helpers/own-role.ts'
 import { spawnOnDb } from './helpers/platform-db.ts'
 import { acceptLegalDocuments, authHeaders } from './helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
@@ -380,6 +381,12 @@ describe('the create route refuses', () => {
     expect([viewer.status, viewer.body.error?.code]).toEqual([403, 'forbidden'])
     const denied = (await w.t.admin`select details from audit_events where action = 'authz.denied' and actor_id = ${ctx.members.A.viewer.userId} order by occurred_at desc limit 1`) as Array<{ details: any }>
     expect(denied[0]?.details).toMatchObject({ action: 'workspace.connect', reason: 'workspace_viewer' })
+    expect(viewer.body.error?.message).toBe('Viewers cannot add files to this workspace.')
+    // whoever works here and lost the rights in the organisation hears that, and not that they are a viewer; one of the two is enough
+    const { editor } = ctx.members.A
+    const without = await withOnly(w, A(), editor.userId, ['cowork.terminal'], () => create(editor, ws, createBody(body)))
+    expect([without.status, without.body.error?.message]).toEqual([403, 'Your roles in the organisation have neither the right "Change files" nor "Start threads", and adding a file needs one of them.'])
+    for (const right of ['cowork.files.change', 'cowork.threads.start']) expect((await withOnly(w, A(), editor.userId, [right], () => create(editor, ws, createBody(body)))).status).toBe(201)
     const admin = await create(ctx.members.A.admin, ws, createBody(body))
     expect([admin.status, admin.body.error?.code]).toEqual([404, 'not_found'])
     for (const other of [ctx.members.B.owner, ctx.members.B.admin]) {

@@ -9,7 +9,7 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
@@ -67,6 +67,8 @@ export interface PreparedRead extends Tool {
   own: ToolConnector | null
   /** The model writes the question, over the names of these tables (DAT-5). Null: the package has written what is asked. */
   asks: Asks | null
+  /** The other sources of a question over several (#2459). Whatever the gateway asks about the connection of a tool, it asks about each of these too. */
+  others: Tool['connection'][]
   /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
   inTries: ToolConnector | null
 }
@@ -268,6 +270,7 @@ export class PreparedRelease {
     return {
       kind: 'read',
       id,
+      others: connectionsOfRead(read).slice(1).map((name) => this.connection(name)),
       title: read.title,
       object: read.object ?? null,
       input: read.input,

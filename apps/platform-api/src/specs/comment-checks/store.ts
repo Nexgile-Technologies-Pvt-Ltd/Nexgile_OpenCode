@@ -86,7 +86,7 @@ export async function askableThreads(tx: OrgTx, documentId: string, { ids = null
   const chosen = ids ? tx.fragment`t.id = any(${uuids(ids)}::uuid[])` : tx.fragment`t.status = 'open'`
   if (isHeld)
     await tx.named('specs.comment_checks.hold')`
-      select t.id from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and ${chosen} order by t.id for update`
+      select t.id from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and ${chosen} order by t.id for no key update`
   return tx.named('specs.comment_checks.askable')<AskableThread>`
     select t.id, t.document_id as "documentId", t.anchor, t.offer, t.other, t.status,
       (t.asked_problem is null and j.status is not null and j.finished_at is null) as "isAsked",

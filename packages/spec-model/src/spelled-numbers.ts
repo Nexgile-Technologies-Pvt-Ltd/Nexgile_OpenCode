@@ -160,8 +160,8 @@ const G_TENS = 'zwanzig|drei(?:ß|ss)ig|vierzig|fünfzig|sechzig|siebzig|achtzig
 const G_SMALL = 'eins|elf|zwölf|(?:drei|vier|fünf|sech|sieb|acht|neun)?zehn';
 const below100 = (n: number) => `(?:(?:(?<one${n}>${G_UNIT})und)?(?<ten${n}>${G_TENS})|(?<small${n}>${G_SMALL}|${G_UNIT}))`;
 const below1000 = (n: number) => `(?:(?<hundreds${n}>(?:${G_UNIT})?hundert)(?:und)?${below100(n)}?|${below100(n + 1)})`;
-/** Also at the start of a word: dreißigtägig, zwanzigmal. */
-const G_NUMBER = new RegExp(`(?<!\\p{L})(?:(?<thousands>(?:${below1000(1)})?tausend)(?:und)?)?(?:${below1000(3)})?(?=(?<end>mal|fach|malig|stündig|tägig|wöchig|monatig|prozentig)?(?<rest>\\p{L}*))`, 'giu');
+/** Also at the start of a word: dreißigtägig, zwanzigmal. In "3 Tausend" the word belongs to the digits. */
+const G_NUMBER = new RegExp(`(?<!\\p{L})(?<!\\d[\\s\\u00a0\\u202f-]?(?=hundert|tausend))(?:(?<thousands>(?:${below1000(1)})?tausend)(?:und)?)?(?:${below1000(3)})?(?=(?<end>mal|fach|malig|stündig|tägig|wöchig|monatig|prozentig)?(?<rest>\\p{L}*))`, 'giu');
 
 /** What a German number word says, and whether an ending is stuck to it (zwanzigmal); null for a word that is no number from 13 on. */
 function germanValue(all: string, g: Record<string, string | undefined>): number | null {

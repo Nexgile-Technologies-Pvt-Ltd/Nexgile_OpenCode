@@ -3,7 +3,7 @@
  * use, written once. A table comes out of a project, so nothing is made here. The list stands beside the table that is open. On a narrow page,
  * each of them has the page for itself.
  */
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search, Table2 } from 'lucide-react'
 import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioDecisionTableInfo, type StudioDecisionTableList } from '@nexgile/platform-client'
@@ -12,9 +12,9 @@ import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-hea
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { usePageHeadingFocus } from '../../shell/page-heading'
+import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -63,6 +63,7 @@ function Tools({ tables, search, waits, onChange }: { tables: readonly StudioDec
 }
 
 function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: string | null }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -76,10 +77,8 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
   const known = useRef<StudioDecisionTableList | null>(null)
   if (value) known.current = value
   usePeriodicRefresh(again, REFRESH_MS)
-  const tableHeading = useRef<HTMLHeadingElement>(null)
-  // On a narrow page the list is gone when a table opens, and with it the link that had the focus
   const isAlone = tableId !== null && !isWide
-  useEffect(() => { if (isAlone) tableHeading.current?.focus() }, [isAlone, tableId])
+  const tableHeading = useOpenedHeadingFocus(tableId, isAlone)
   const off = useWhileOn(error, orgId)
   if (off) return off
   const list = known.current
@@ -120,7 +119,7 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
             <TableView
               key={openId} client={client} tableId={openId} stamp={info ? stampOf(info) : ''} heading={tableHeading} version={tableId === null ? null : numberIn(query.get('version'))}
               pathOf={(version) => studioTableLibraryPath(slug, openId, { ...place, version: version === null ? null : String(version) })}
-              onChanged={again} onGone={() => { again(); navigateShell(studioTableLibraryPath(slug, null, place)) }}
+              onChanged={again} onGone={() => { again(); leadOn(studioTableLibraryPath(slug, null, place)) }}
             />
           )}
         </div>

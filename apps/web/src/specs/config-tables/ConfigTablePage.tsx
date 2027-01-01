@@ -8,6 +8,7 @@
  *
  * A table of another project, and one that is gone, is WEB-01's not-found page.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,7 +21,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { USES_LINK } from '../code-uses/UsesResult'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -74,6 +75,7 @@ function Frame({ org, project, title, children }: Pick<PageProps, 'org' | 'proje
 }
 
 function Loader({ org, project, tableId, client }: PageProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const params = { orgId: org.orgId, projectId: project.id, tableId }
   const read = useCallback((): Promise<ConfigTableDetail> => client.call('specs.configTables.get', { params: { orgId: org.orgId, projectId: project.id, tableId } }), [client, org.orgId, project.id, tableId])
@@ -131,7 +133,7 @@ function Loader({ org, project, tableId, client }: PageProps) {
             setImported(result)
             setOpen(null)
             // the lists open on the new version as they do at first, and not on what was looked for in the old one
-            navigateShell(window.location.pathname, { replace: true })
+            leadOn(window.location.pathname, { replace: true })
             void reload(true)
           }}
           onStale={() => void reload(true)}
@@ -149,8 +151,8 @@ function Loader({ org, project, tableId, client }: PageProps) {
           describe={tablesProblem}
           onClose={() => setOpen(null)}
           onConfirm={async () => {
-            await client.call('specs.configTables.remove', { params })
-            navigateShell(configTablesPath(org.slug, project.key), { isGone: true })
+            await unlessGone(client.call('specs.configTables.remove', { params }))
+            leadOn(configTablesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

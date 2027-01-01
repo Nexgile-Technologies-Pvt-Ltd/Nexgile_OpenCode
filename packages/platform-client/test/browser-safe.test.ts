@@ -1194,7 +1194,38 @@
  * 2,132 KB and 527 KB. The sign-in to a cloud account (MCH-13: seven routes, the names of four clouds, and what stands
  * in a token, 10 KB) makes it 2,142 KB and 530 KB. The numbers that show whether it helps (CTL-11: six routes, the numbers of the page and of its
  * tables, 5 KB) make it 2,150 KB and 532 KB. A check before a run begins (AUT-4: its settings, what it said of a message, five routes, and the words
- * of its limits, 7 KB) makes it 2,154 KB and 533 KB.
+ * of its limits, 7 KB) makes it 2,154 KB and 533 KB. Folders of people's own computers (CLI-7: seven routes, and what a computer can be asked, 5 KB)
+ * make it 2,160 KB and 535 KB. Workstreams that live in a channel (AUT-8: five routes, when a summary comes and what holds one, 5 KB) make it 2,165 KB
+ * and 537 KB.
+ * Secrets of one person (CTL-8: seven routes, what an organisation allows, and which names a shell needs itself, 4 KB) make it 2,169 KB and 538 KB.
+ * The browser's sign-ins for the whole organisation (SHW-9: six routes, one entry of the list, how an address is written, and the words of its limits,
+ * 6 KB) make it 2,184 KB and 536 KB.
+ * The company map (CMP-1: thirteen routes, an entry with what was decided about it, its drafts and its events, 11 KB) makes it 2,204 KB and 543 KB.
+ * Its sources (CMP-3: twelve routes, the ways to a source, what was found and what is in it, 6 KB) make it 2,212 KB and 545 KB.
+ * Attack tests (SCN-6: twelve routes, a target with its proof, the agreement, a run and the words of its ends, 6 KB) make it 2,218 KB and 547 KB.
+ * Are we affected by a weakness (SCN-4: nine routes, what an answer says of a package, and the lists as files, 6 KB) makes it 2,224 KB and 548 KB.
+ * Matches of the company map (ONE-3: five routes, what came out in numbers, why one found nothing, and how a pair came out, 4 KB) make it 2,228 KB and 549 KB.
+ * The company map as a graph (GRF-1: two routes, a box of it and where it stands, 3 KB) makes it 2,232 KB and 550 KB.
+ * A workspace reached with SSH (CLI-4: three routes, the rule of it, a ticket and the sentences of its refusals, 3 KB) makes it 2,236 KB and 551 KB.
+ * Who sees which rows of a database (ACR-5: five routes, the choice on a connection and what is kept of people for it, 6 KB) makes it 2,243 KB and 553 KB.
+ * Versions of the company map (CMP-7: six routes, what is different between two, who uses an entry, and the way back, 4 KB) make it 2,247 KB and 554 KB.
+ * Plugins of the organisation (CTL-14: nineteen routes, what a plugin may do, its versions and what is different in one, and what a runner hears, 7 KB)
+ * make it 2,254 KB and 554 KB.
+ * What goes out of an installation for one customer (CTL-10: four routes, the kinds of connections and the version, 2 KB) makes it 2,256 KB and 554 KB.
+ * Changing the company map in its graph (GRF-2: three routes, a link that is tried, everything that is saved at once and what became of each, 4 KB) makes it 2,261 KB and 555 KB.
+ * Presses in Studio whose answer got lost (END-5: a key, and the version that somebody saw, in more requests), who uses an entry of the company map (CMP-7),
+ * and one right (1 KB) make it 2,262 KB and 556 KB.
+ * Models of other programs that come into the company map (DRF-4: six routes, what each entry would become, and how a number came out, 4 KB) make it 2,267 KB and 557 KB.
+ * Four systems that are no database beside the databases of a chat (ACR-8: their forms, calls and who confirmed what an account may do, 2 KB) makes it 2,270 KB and 558 KB.
+ * When a source of the company map changes (CMP-8: three routes, a change with what it hits, and what a person says to it, 3 KB) makes it 2,273 KB and 559 KB.
+ * The ways in for threads that an administrator closes (the epic DOR: two routes, 1 KB) make it 2,274 KB and 559 KB.
+ * An organisation's own key (CTL-9: six routes, a key at each of three clouds, what lies under it, and what a check and a change-over say, 5 KB) makes it
+ * 2,279 KB and 561 KB.
+ * How right the company map is (PRV-2: eight routes, a question with its known answer, a measurement and what came out, 5 KB) makes it 2,284 KB and 563 KB.
+ * Notes on databases and terms of Specs beside the company map (CMP-6: four routes, and what became of each, 2 KB) make it 2,286 KB and 564 KB.
+ * The agent that drafts the company map (DRF-1: five routes, a draft with its steps, groups, questions and what stays open, 4 KB), beside what a question over several sources says (ACR-3),
+ * make it 2,292 KB and 565 KB.
+ * A note and a term that say what became of them in the company map (CMP-6, 2 KB) make it 2,294 KB and 565 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1210,7 +1241,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2154 * 1024, gzipBytes: 533 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2294 * 1024, gzipBytes: 565 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -1365,9 +1396,13 @@ describe('browser build', () => {
       '.': './src/index.ts',
       // the files for a build server, which one page of Studio shows (OPN-1)
       './build-server': './src/build-server.generated.ts',
+      // CLI-7: the line between the platform and a person's own computer, which platform-api and the desktop app read
+      './computer-line': './src/computer-line.ts',
       './connect-snippets': './src/connect-snippets.ts',
       // DOR-3: the tools for threads of Cowork, which only the server reads
       './cowork-mcp-tools': './src/cowork-mcp-tools.ts',
+      // what the cloud refuses, for programs that load the client only when they ask the cloud (CLI-1): it needs zod only
+      './errors': './src/errors.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
       // a newer cloud's answers, read by the web app and the desktop app: it needs zod's types only
@@ -1377,6 +1412,10 @@ describe('browser build', () => {
       './schemas/*': './src/schemas/*.ts',
       // Studio's part of it, which its pages load instead (`routesOf`)
       './studio-routes': './src/studio-routes.ts',
+      // and the company map's
+      './company-map-routes': './src/company-map-routes.ts',
+      // CLI-4: the line between the terminal program and a workspace, which platform-api and the runner read
+      './tunnel-line': './src/tunnel-line.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])
   })

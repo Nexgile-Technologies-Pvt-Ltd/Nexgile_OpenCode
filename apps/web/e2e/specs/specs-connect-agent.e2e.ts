@@ -18,6 +18,7 @@ import type { Download, Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
 import { connectSnippets, skillInstalls, WORK_ITEM_SKILL_FOLDER, WORK_ITEM_SKILL_ZIP } from '@nexgile/platform-client/connect-snippets'
 import { workItemSkillFiles } from '@nexgile/spec-model/skills/coding-agent/work-item-skill'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -95,7 +96,7 @@ test('a work item’s "Work on this in your editor" opens the page with the veri
 
 /** The files of a downloaded zip, by path. */
 function zipFiles(download: Download): Promise<Record<string, string>> {
-  return download.path().then((path) => Object.fromEntries(Object.entries(unzipSync(readFileSync(path))).map(([name, bytes]) => [name, strFromU8(bytes)])))
+  return savedAt(download).then((path) => Object.fromEntries(Object.entries(unzipSync(readFileSync(path))).map(([name, bytes]) => [name, strFromU8(bytes)])))
 }
 
 test('CAG-2: Download the skill saves the skill folder as a zip and says so; every agent has its install steps; 320 px, keyboard and axe', async ({ page, browser, specsTeam }) => {
@@ -118,7 +119,7 @@ test('CAG-2: Download the skill saves the skill folder as a zip and says so; eve
   await expect(status).toHaveText(en('specs.connectAgent.skill.downloaded', { file: WORK_ITEM_SKILL_ZIP }))
   // A second press (as a double click) gives a second, identical file
   const [second] = await Promise.all([page.waitForEvent('download'), button.click()])
-  expect(readFileSync(await second.path())).toEqual(readFileSync(await first.path()))
+  expect(readFileSync(await savedAt(second))).toEqual(readFileSync(await savedAt(first)))
 
   // Each agent: its project folder in the steps, its documentation
   const picker = page.getByLabel(en('specs.connectAgent.clientLabel'))

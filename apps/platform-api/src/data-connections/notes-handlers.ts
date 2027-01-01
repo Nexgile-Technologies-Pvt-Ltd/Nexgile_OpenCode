@@ -4,10 +4,12 @@ import { DATA_NOTE_LIMITS, type DataNote, type DataNoteAbout, type ROUTES } from
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
+import { notesOnMap, textNow, textToKeep } from '../company-map/notes/shown.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import * as notes from './notes.ts'
+import { isAskedState } from './seen.ts'
 import * as store from './store.ts'
 import type { Viewer } from './views.ts'
 
@@ -17,6 +19,7 @@ export type NoteRouteId = 'data.notes' | 'data.addNote' | 'data.updateNote' | 'd
 /** What handlers.ts has for all routes of the databases. */
 export interface NoteKit {
   now(): Date
+  mapIsOn(orgId: string): boolean
   viewer(ctx: RequestContext): Viewer
   person(ctx: RequestContext): string
   inOrg<T>(ctx: RequestContext, orgId: string, name: string, run: (tx: OrgTx) => Promise<T>): Promise<T>
@@ -31,24 +34,29 @@ const kindOf = (about: DataNoteAbout) => ('term' in about ? ('term' as const) : 
 const isSameAbout = (one: DataNoteAbout, other: DataNoteAbout) => ('term' in one ? 'term' in other && one.term === other.term : !('term' in other) && one.schema === other.schema && one.table === other.table)
 
 export const noteView = (row: notes.NoteRow, { userId, manages, isPerson }: Viewer): DataNote => ({
-  id: row.id, about: notes.aboutOf(row), note: row.note, state: row.state, person: row.person.id === null ? { id: null, name: null } : row.person, isFromAgent: row.isFromAgent, keptBy: row.keptBy, isAway: row.isAway, others: row.others,
-  version: row.version, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), may: { change: isPerson && (manages || row.person.id === userId), keep: isPerson && row.state === 'proposed' },
+  id: row.id, about: notes.aboutOf(row), note: textNow(row.note, row.map, DATA_NOTE_LIMITS.noteChars), state: row.state, person: row.person.id === null ? { id: null, name: null } : row.person, isFromAgent: row.isFromAgent, keptBy: row.keptBy, isAway: row.isAway, others: row.others,
+  version: row.version, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), may: { change: isPerson && (manages || row.person.id === userId), keep: isPerson && row.state === 'proposed' }, ...(row.map && { map: row.map }),
 })
 
 /** A note is about a table that its writer can see. The other ones have no word here. */
 export async function checkAbout(tx: OrgTx, connectionId: string, about: DataNoteAbout, manages: boolean): Promise<boolean> {
   if ('term' in about) return true
   const table = await store.tableByName(tx, connectionId, { schema: about.schema, name: about.table })
-  return table !== null && (manages || table.state === 'seen')
+  return table !== null && (manages || isAskedState(table.state))
 }
 
-export function noteHandlers({ now, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }: NoteKit): { [Id in NoteRouteId]: HandlerDef<Routes[Id]> } {
+export function noteHandlers({ now, mapIsOn, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }: NoteKit): { [Id in NoteRouteId]: HandlerDef<Routes[Id]> } {
   const authz = { action: 'data.ask', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
   const change = { authz, rateLimit: { key: 'user', limit: 60, windowSeconds: 60 }, audit: { none: 'the handler writes the audit row in the transaction of the change' } } as const
+  /** CMP-6: one whose text stands in the company map shows that text. */
+  const withMap = async <R extends notes.NoteRow>(ctx: RequestContext, tx: OrgTx, connectionId: string, rows: R[]): Promise<R[]> => {
+    const map = await notesOnMap(tx, { isOn: rows.length > 0 && mapIsOn(tx.orgId), userId: viewer(ctx).userId, standing: ctx.org?.standing, now: now() }, connectionId)
+    return rows.map((row) => ({ ...row, map: map.get(row.id) }))
+  }
   const noteOf = async (ctx: RequestContext, tx: OrgTx, connectionId: string, id: string, o?: { lock: boolean }): Promise<notes.NoteRow> => {
     const row = await notes.noteById(tx, connectionId, id, o)
     if (!row || (row.isAway && !viewer(ctx).manages)) throw new ApiError('not_found')
-    return row
+    return (await withMap(ctx, tx, connectionId, [row]))[0]!
   }
   const answer = async (ctx: RequestContext, tx: OrgTx, connectionId: string, id: string) => ({ note: noteView(await noteOf(ctx, tx, connectionId, id), viewer(ctx)) })
   const isAboutSomething = async (ctx: RequestContext, tx: OrgTx, connectionId: string, about: DataNoteAbout): Promise<void> => {
@@ -66,7 +74,7 @@ export function noteHandlers({ now, viewer, person, inOrg, connectionOf, noted, 
           seesAll: who.manages, limit: query.limit + 1, ...(query.query ? { query: query.query } : {}), ...(query.state ? { state: query.state } : {}), ...(query.schema ? { schema: query.schema } : {}), ...(query.table ? { table: query.table } : {}),
           ...(after ? { after: { subject: after[0], id: after[1] } } : {}),
         })
-        const rows = found.slice(0, query.limit)
+        const rows = await withMap(ctx, tx, id, found.slice(0, query.limit))
         const last = rows.at(-1)
         return { items: rows.map((row) => noteView(row, who)), nextCursor: found.length > query.limit && last ? encodeCursor([last.subject, last.id]) : null, ...(await notes.countNotes(tx, id, who.manages)) }
       }),
@@ -96,10 +104,11 @@ export function noteHandlers({ now, viewer, person, inOrg, connectionOf, noted, 
         if (!view.may.change && !(view.may.keep && isKept)) throw new AuthzRefusal('data.manage', 'role', 'forbidden')
         if (row.version !== body.expectedVersion) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict', currentVersion: row.version } })
         const about = body.about ?? view.about
-        const fields = [...(isSameAbout(about, view.about) ? [] : ['about' as const]), ...((body.note ?? row.note) === row.note ? [] : ['note' as const]), ...(isKept ? ['kept' as const] : [])]
+        const fields = [...(isSameAbout(about, view.about) ? [] : ['about' as const]), ...((body.note ?? view.note) === view.note ? [] : ['note' as const]), ...(isKept ? ['kept' as const] : [])]
         if (fields.length === 0) return { note: view }
+        const note = textToKeep(row.note, row.map, body.note ?? view.note, DATA_NOTE_LIMITS.noteChars)
         if (fields.includes('about')) await isAboutSomething(ctx, tx, connection.id, about)
-        await notes.updateNote(tx, row.id, { about, note: body.note ?? row.note, state: isKept ? 'kept' : row.state, keptBy: isKept ? person(ctx) : (row.keptBy?.id ?? null), at: now() })
+        await notes.updateNote(tx, row.id, { about, note, state: isKept ? 'kept' : row.state, keptBy: isKept ? person(ctx) : (row.keptBy?.id ?? null), at: now() })
         await noted(ctx, tx, 'data.note_changed', connection.id, { connection: connection.name, note: row.id, fields })
         return answer(ctx, tx, connection.id, row.id)
       }),

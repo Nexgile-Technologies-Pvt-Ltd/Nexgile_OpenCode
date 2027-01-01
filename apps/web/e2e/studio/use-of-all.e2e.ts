@@ -16,6 +16,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { daysBeside, daysOf } from '@nexgile/agent-spec/use-times'
 import type { StudioLinkPayer, StudioLinkUseDay, StudioLinkUseLine } from '@nexgile/agent-spec/studio-link'
 import type { StudioUseReport } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
@@ -195,7 +196,7 @@ test('last quarter by cost centre and then agent beside the quarter before: colu
   const save = async (as: 'csv' | 'xlsx') => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-use-file="${as}"]`).click()])
     expect(file.suggestedFilename()).toMatch(new RegExp(`^[\\w.-]+\\.${as}$`))
-    return readFile(await file.path())
+    return readFile(await savedAt(file))
   }
   const rows = (await save('csv')).toString('utf8').replace(/^\uFEFF/, '').trim().split('\r\n').map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/))
   expect(rows[0]).toEqual(expect.arrayContaining(['Cost centre', 'Agent', 'Runs', 'Cost in USD', '95 of 100 within seconds', 'Of the cost in %']))
@@ -386,7 +387,7 @@ test('slow answers, an error, a lost line, and a file that cannot be made: one s
   await expect(page.locator('.web-request-error')).toHaveCount(0)
 })
 
-test('1,000 lines: the report is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
+test('@speed 1,000 lines: the report is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
   test.slow()
   const berlin = await connect(page.request, org, 'Berlin', { finance: 'numbers' })
   await berlin.tells([dayWith(dayBefore(1), 'finance', Array.from({ length: 1_000 }, (_, at) => ({ agent: `agent-${at}`, centre: `centre-${at % 10}`, runs: 1 + (at % 7), cents: 1 + (at % 90) })))])

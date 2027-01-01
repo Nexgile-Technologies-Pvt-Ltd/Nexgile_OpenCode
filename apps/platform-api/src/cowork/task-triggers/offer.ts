@@ -101,7 +101,7 @@ export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q, sys
   const pattern = like(q)
   if (of === 'repositories') {
     if (!memberAllows(who, 'repo.list')) return answer([])
-    const rows = await listRepositories(tx, { limit: L.choices, ...(q ? { query: q } : {}), ...(system ? { provider: system } : {}) })
+    const rows = await listRepositories(tx, { limit: L.choices, readable: await access.readable(), ...(q ? { query: q } : {}), ...(system ? { provider: system } : {}) })
     const servers = new Map((await tx.named('cowork.trigger_servers')<{ id: string; host: string }>`select installation_id as id, host from git_token_credentials where org_id = ${tx.orgId}`).map((c) => [c.id, c.host]))
     return answer(
       rows.flatMap((r) => {

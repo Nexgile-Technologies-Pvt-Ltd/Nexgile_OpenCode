@@ -1,6 +1,7 @@
 /** The first page of an organisation, and what its administrators set up (docs/cloud/home.md). */
 import type { OrgHomeRecentEntry, OrgHomeWelcomeEntry, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { isAskReady } from '../../company-map/ask/offered.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -47,6 +48,7 @@ export function homeHandlers(deps: AppDeps): { 'orgs.home.get': HandlerDef<Route
           recent,
           today: await todayFor(tx, deps, person),
           facts: await factsFor(tx, deps, person.userId),
+          ...(await isAskReady(tx, deps, ctx.org!.orgId, { userId: person.userId, standing }) && { asks: true as const }),
         }
       },
     },

@@ -11,11 +11,13 @@ let programs: PhonePrograms
 const ended: string[] = []
 const asked: LaunchRequest[] = []
 
-/** The keeper as it is, in no sandbox, with two programs that say how they were called. */
-function made({ emulator = 'trap "echo ended >> $HERE/calls; exit 0" TERM; while :; do sleep 0.05; done', isSlow = false }: { emulator?: string; isSlow?: boolean } = {}): void {
+const STAYS = 'while [ -d $HERE ]; do sleep 0.05; done'
+
+/** The keeper as it is, in no sandbox, with two programs that say how they were called. No sandbox takes them along when the test ends, so they go with their folder. */
+function made({ emulator = `trap "echo ended >> $HERE/calls; exit 0" TERM; ${STAYS}`, bridge = STAYS, isSlow = false }: { emulator?: string; bridge?: string; isSlow?: boolean } = {}): void {
   folder = mkdtempSync(join(tmpdir(), 'phone-programs-'))
   ended.length = asked.length = 0
-  for (const [path, text] of [['emulator/emulator', `echo "emulator $*" >> $HERE/calls; ${emulator}`], ['platform-tools/adb', 'echo "adb $*" >> $HERE/calls; while :; do sleep 0.05; done']] as const) {
+  for (const [path, text] of [['emulator/emulator', `echo "emulator $*" >> $HERE/calls; ${emulator}`], ['platform-tools/adb', `echo "adb $*" >> $HERE/calls; ${bridge}`]] as const) {
     const place = join(folder, 'tools', path)
     mkdirSync(join(place, '..'), { recursive: true })
     writeFileSync(place, `#!/bin/bash\nHERE=${folder}\n${text}\n`)
@@ -47,7 +49,7 @@ test('one sandbox for all phones, with the processor\'s virtualisation and no se
   expect(asked[0]).toMatchObject({ purpose: 'engine', devices: ['/dev/kvm'], writable: [join(folder, 'data/home')], ports: join(folder, 'own') })
   expect(asked[0]!.env).not.toHaveProperty('ANDROID_I_WANT_MY_TCG')
   expect(calls().sort()).toEqual([
-    'adb -L tcp:127.0.0.1:5037 nodaemon server',
+    'adb -L tcp:localhost:5037 nodaemon server',
     'emulator -avd phone-1-android-15 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -ports 5554,5555 -grpc 8554',
     'emulator -avd phone-2-android-11 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -accel on -ports 5556,5557 -grpc 8555',
   ])
@@ -60,7 +62,7 @@ test('one sandbox for all phones, with the processor\'s virtualisation and no se
 })
 
 test('stop: it may put away what it has, nobody hears of it, and the next one of that name waits for it', async () => {
-  made({ emulator: 'trap "sleep 0.3; echo ended >> $HERE/calls; exit 0" TERM; while :; do sleep 0.05; done' })
+  made({ emulator: 'trap "sleep 0.3; echo ended >> $HERE/calls; exit 0" TERM; while [ -d $HERE ]; do sleep 0.05; done' })
   await programs.start('phone-1', 0, 'android-15')
   await until(() => calls().length === 2)
   programs.stop('phone-1')
@@ -89,4 +91,27 @@ test('without virtualisation it is told to calculate the processor', async () =>
   expect(asked[0]!.env).toMatchObject({ ANDROID_I_WANT_MY_TCG: 'yes' })
   expect(asked[0]).not.toHaveProperty('devices')
   expect(calls().find(one => one.startsWith('emulator'))).toContain('-accel off')
+})
+
+test('the emulator calls itself without the sandbox\'s proxy, by every name that it uses', async () => {
+  made({ emulator: `echo "near $no_proxy $NO_PROXY" >> $HERE/calls; ${STAYS}` })
+  await programs.start('phone-1', 0, 'android-15')
+  await until(() => calls().some(one => one.startsWith('near')))
+  const [, ...near] = calls().find(one => one.startsWith('near'))!.split(' ')
+  expect(near).toHaveLength(2)
+  for (const names of near) expect(names.split(',')).toEqual(expect.arrayContaining(['localhost', '127.0.0.1', '::1', '::']))
+})
+
+test('a bridge that does not stay up ends the phone with its words', async () => {
+  made({ bridge: 'echo "F adb: listening on specified hostname currently unsupported" >&2; exit 134' })
+  await programs.start('phone-1', 0, 'android-15')
+  await until(() => ended.length === 1)
+  expect(ended).toEqual(['phone-1 exit 134 adb: F adb: listening on specified hostname currently unsupported'])
+})
+
+test('a bridge that a command ended comes again, however often', async () => {
+  made({ bridge: 'exit 0' })
+  await programs.start('phone-1', 0, 'android-15')
+  await until(() => calls().filter(one => one.startsWith('adb')).length === 6)
+  expect(ended).toEqual([])
 })

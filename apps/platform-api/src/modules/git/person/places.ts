@@ -8,7 +8,8 @@ import { acrossOrganisations, memberMayAcross } from '../../../authz/own-roles.t
 import type { Notifier } from '../../../notifications/notify.ts'
 import { GIT_ACCOUNTS_PATH } from '../github/identity-link.ts'
 import { serverName } from './hosts.ts'
-import type { LinkEnd, PersonGit, Who } from './service.ts'
+import type { CommitChoice, LinkEnd, PersonGit, Who } from './service.ts'
+import { isByPerson } from '../../repository-rights/rule.ts'
 import { keyPageOf } from '../signing/hosts.ts'
 import type { CommitSigning } from '../signing/service.ts'
 
@@ -19,7 +20,7 @@ export const linkEndLocation = (end: LinkEnd): string => `${GIT_ACCOUNTS_PATH}?$
 export async function isMember(db: Db, who: Who): Promise<boolean> {
   const rows = await db.withUser(
     who.userId,
-    (tx) => tx.named('git.person.is_member')`select 1 from memberships m join organizations o on o.id = m.org_id where m.org_id = ${who.orgId} and m.user_id = ${who.userId} and o.deleted_at is null and o.suspended_at is null`,
+    (tx) => tx.named('git.person.is_member')`select 1 from memberships m join organizations o on o.id = m.org_id where m.org_id = ${who.orgId} and m.user_id = ${who.userId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
     { name: 'git.person.is_member' },
   )
   return rows.length > 0
@@ -49,27 +50,27 @@ async function placesOf(tx: OrgTx, people: PersonGit, userId: string): Promise<P
   return places
 }
 
-/** The person's organisations that put their people's names on commits. */
+/** The person's organisations that put their people's names on commits, or show each of them what they may read at the Git host. */
 export async function gitOrganisationsOf(db: Db, people: PersonGit, signing: CommitSigning, userId: string): Promise<PersonGitOrganisation[]> {
   const orgs = await db.withUser(
     userId,
     (tx) => tx.named('git.person.organisations')<{ id: string; slug: string; name: string; personal: boolean }>`
-      select o.id, o.slug, o.name, o.personal from memberships m join organizations o on o.id = m.org_id where m.user_id = ${userId} and o.deleted_at is null and o.suspended_at is null order by o.name, o.id limit 1000`,
+      select o.id, o.slug, o.name, o.personal from memberships m join organizations o on o.id = m.org_id where m.user_id = ${userId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by o.name, o.id limit 1000`,
     { name: 'git.person.organisations' },
   )
   const out: PersonGitOrganisation[] = []
   for (const org of orgs) {
-    if (!people.isOn({ orgId: org.id, userId })) continue
     const found = await db.withOrg(
       org.id,
       async (tx) => {
         const choice = await people.choiceOf(tx, userId)
-        if (choice.identity === 'bot') return null
+        const byPerson = await isByPerson(tx)
+        if (choice.identity === 'bot' && !byPerson) return null
         const signs = choice.identity === 'person' && signing.isOn({ orgId: org.id, userId })
         const own = signs ? await signing.keysOf(tx, userId) : null
         const places = await placesOf(tx, people, userId)
         return {
-          ...org, ...choice, places: own ? places.map((p) => ({ ...p, signature: own.key?.checks[p.baseUrl] ?? null, keyPage: keyPageOf(p.provider, p.baseUrl) })) : places,
+          ...org, ...choice, ...(byPerson ? { repositoriesByPerson: true as const } : {}), places: own ? places.map((p) => ({ ...p, signature: own.key?.checks[p.baseUrl] ?? null, keyPage: keyPageOf(p.provider, p.baseUrl) })) : places,
           ...(own ? { signing: signing.shown(own, await signing.commentFor(tx)) } : {}),
         }
       },
@@ -80,28 +81,36 @@ export async function gitOrganisationsOf(db: Db, people: PersonGit, signing: Com
   return out
 }
 
+/** What people's accounts are for: whose name stands on commits, and whether each of them sees what they may read at the Git host (CTL-5). */
+export interface AccountsFor {
+  name: CommitIdentity
+  rights: boolean
+}
+
 /**
- * `m` (a membership) has linked an account that is enough for the choice: with the person's name one whose access works, else any.
- * `at`: at this server, not only at some.
+ * `m` (a membership) has linked an account that is enough: with the person's name, or to ask what they may read, one whose access works, else any. The GitHub
+ * account that somebody linked for what agents read (BRN-4) is enough for all but the name. `at`: at this server, not only at some.
  */
-const isLinked = (tx: Tx, identity: CommitIdentity, at: string | null = null) => tx.fragment`(
-  exists (select 1 from person_git_accounts a where a.org_id = m.org_id and a.user_id = m.user_id and (a.state = 'valid' or ${identity !== 'person'}) and (${at}::text is null or a.base_url = ${at}::text))
-  or (${identity !== 'person' && at === null} and exists (select 1 from user_git_identities i where i.user_id = m.user_id)))`
+const isLinked = (tx: Tx, use: AccountsFor, at: string | null = null) => tx.fragment`(
+  exists (select 1 from person_git_accounts a where a.org_id = m.org_id and a.user_id = m.user_id and (a.state = 'valid' or ${use.name !== 'person' && !use.rights}) and (${at}::text is null or a.base_url = ${at}::text))
+  or (${use.name !== 'person' && at === null} and exists (select 1 from user_git_identities i where i.user_id = m.user_id)))`
 
 /** `m` works with code in a workspace: what they do there becomes commits. */
 const worksWithCode = (tx: Tx) => memberMayAcross(tx, ['cowork.threads.start', 'cowork.approve', 'cowork.files.change', 'cowork.terminal'])
+/** Whoever needs an account for it: everybody sees repositories. */
+const needsOne = (tx: Tx, use: AccountsFor) => (use.rights ? tx.fragment`true` : worksWithCode(tx))
 
 /**
- * How many of those who may work in a workspace have linked an account. Whom a person linked for BRN-4 is theirs alone to see, so
+ * How many of those who need an account have linked one. Whom a person linked for BRN-4 is theirs alone to see, so
  * this counts across people, and says no name.
  */
-export async function peopleLinked(db: Db, orgId: string, identity: CommitIdentity): Promise<{ linked: number; total: number }> {
+export async function peopleLinked(db: Db, orgId: string, use: AccountsFor): Promise<{ linked: number; total: number }> {
   const [row] = await db.system(
     'git.person_accounts',
     async (tx) => {
       await acrossOrganisations(tx, [orgId])
       return tx.named('git.person.count')<{ linked: number; total: number }>`
-        select count(*)::int as total, count(*) filter (where ${isLinked(tx, identity)})::int as linked from memberships m where m.org_id = ${orgId} and ${worksWithCode(tx)}`
+        select count(*)::int as total, count(*) filter (where ${isLinked(tx, use)})::int as linked from memberships m where m.org_id = ${orgId} and ${needsOne(tx, use)}`
     },
     { name: 'git.person.count' },
   )
@@ -115,7 +124,7 @@ const ASKED_AT_ONCE = 100
  * Admin reminds them, and (`at`) when people can sign in at one more server. Nobody is asked twice in a day for the same. Answers how
  * many were asked now.
  */
-export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): number }, people: PersonGit, who: Who, identity: CommitIdentity, at: string | null = null): Promise<number> {
+export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): number }, people: PersonGit, who: Who, use: AccountsFor, at: string | null = null): Promise<number> {
   const { db, notifier, now } = deps
   const servers = await db.withOrg(
     who.orgId,
@@ -131,7 +140,7 @@ export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): nu
     async (tx) => {
       await acrossOrganisations(tx, [who.orgId])
       return tx.named('git.person.others')<{ userId: string }>`
-        select m.user_id as "userId" from memberships m where m.org_id = ${who.orgId} and ${worksWithCode(tx)} and not ${isLinked(tx, identity, at)} order by m.user_id`
+        select m.user_id as "userId" from memberships m where m.org_id = ${who.orgId} and ${needsOne(tx, use)} and not ${isLinked(tx, use, at)} order by m.user_id`
     },
     { name: 'git.person.others' },
   )
@@ -142,7 +151,7 @@ export async function askTheOthers(deps: { db: Db; notifier: Notifier; now(): nu
       who.orgId,
       (tx) => notifier.notify(tx, {
         type: 'git.account_needed', orgId: tx.orgId, recipients: others.slice(from, from + ASKED_AT_ONCE).map((o) => o.userId),
-        payload: { why: 'asked', host: servers[0]!, ...(servers.length > 1 ? { several: true as const } : {}) }, dedupeKey: `git.account_needed:${day}${at === null ? '' : `:${at}`}`,
+        payload: { why: 'asked', host: servers[0]!, ...(servers.length > 1 ? { several: true as const } : {}), ...(use.rights ? { rights: true as const } : {}) }, dedupeKey: `git.account_needed:${tx.orgId}:${day}${at === null ? '' : `:${at}`}`,
       }),
       { userId: who.userId, name: 'git.person.ask' },
     )

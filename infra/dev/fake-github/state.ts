@@ -518,7 +518,16 @@ export class FakeState {
   // ─── pull requests ────────────────────────────────────────────────────
 
   pullsOf(fullName: string): Pull[] {
-    return this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+    const own = this.pulls.filter(p => p.repo.toLowerCase() === fullName.toLowerCase())
+    // PRQ-10, https://docs.github.com/en/pull-requests/collaborating-with-pull-requests (read 2027-01-01): where the branch goes that a pull request goes into,
+    // it goes into what that one was merged into, or is closed when nobody merged it
+    for (const p of own) {
+      const below = p.state === 'open' ? own.findLast(one => one.head === p.base) : undefined
+      if (!below || this.sha(p.repo, p.base)) continue
+      if (below.merged) p.base = below.base
+      else Object.assign(p, { state: 'closed', closedAt: this.iso(), frozenHeadSha: this.sha(p.repo, p.head), frozenBaseSha: below.frozenHeadSha })
+    }
+    return own
   }
 
   pull(fullName: string, number: number): Pull | undefined {

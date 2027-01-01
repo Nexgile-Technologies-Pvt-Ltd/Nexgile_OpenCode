@@ -25,6 +25,8 @@ import { SettingsSegmentedControl } from '@/components/settings/SettingsSegmente
 import { useRegisterModal } from '@/context/ModalContext'
 import { showFileLabel } from '@/lib/file-place'
 import type { FeedbackCategory } from '@nexgile/shared/feedback'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 /** Same limit the main process enforces (MAX_FEEDBACK_LENGTH). */
 const MAX_LENGTH = 10_000
@@ -63,9 +65,11 @@ export function FeedbackDialog({ open, onClose, sessionId, workspaceId }: Feedba
   const trimmed = message.trim()
   const canSend = trimmed.length > 0 && trimmed.length <= MAX_LENGTH && !sending
 
+  const sameOpening = useSameOpening(open)
   const handleSend = async () => {
     if (!canSend) return
     setSending(true)
+    const isThisOne = sameOpening()
     try {
       const result = await window.electronAPI.submitFeedback({
         category,
@@ -85,10 +89,10 @@ export function FeedbackDialog({ open, onClose, sessionId, workspaceId }: Feedba
       } else {
         toast.success(t('feedback.saved'), { description: result.filePath, action: showFile })
       }
-      onClose()
+      if (isThisOne()) onClose()
     } catch (error) {
       toast.error(t('feedback.failed'), { description: error instanceof Error ? error.message : String(error) })
-      setSending(false)
+      if (isThisOne()) setSending(false)
     }
   }
 
@@ -102,6 +106,7 @@ export function FeedbackDialog({ open, onClose, sessionId, workspaceId }: Feedba
           </DialogDescription>
         </DialogHeader>
 
+        <SavingFields saving={sending} className="contents">
         <SettingsSegmentedControl<FeedbackCategory>
           aria-label={t('feedback.typeLabel')}
           className="justify-self-start"
@@ -138,6 +143,7 @@ export function FeedbackDialog({ open, onClose, sessionId, workspaceId }: Feedba
           </label>
           <Switch id={diagnosticsId} checked={includeDiagnostics} onCheckedChange={setIncludeDiagnostics} />
         </div>
+        </SavingFields>
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>

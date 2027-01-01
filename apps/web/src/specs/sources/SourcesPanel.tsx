@@ -21,10 +21,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { useFlag } from '../../shell/flags'
 import { KNOWLEDGE_OWNERS_FLAG } from '../knowledge/owner-model'
 import { KNOWLEDGE_VALIDITY_FLAG } from '../knowledge/validity-model'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { wayFromHere, useShellSearch } from '../../shell/router'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { UsesPanel, usesOfCode } from '../code-uses/UsesPanel'
@@ -271,6 +272,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   /** QAL-2: the lines do something else now: their difference is where somebody says which side is right. */
   const noLonger = (source: RequirementSource) => {
     if (confirming) return
+    const leadOn = wayFromHere()
     setConfirming(source.id)
     setConfirmProblem(null)
     setNotice(null)
@@ -278,7 +280,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
       (number) => {
         setConfirming(null)
         const href = differenceHref(number, window.location.pathname)
-        if (href) navigateShell(href)
+        if (href) leadOn(href)
         else void store.refresh()
       },
       (error: unknown) => {
@@ -468,7 +470,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
           describe={sourceProblem}
           onClose={() => setRemoving(null)}
           onConfirm={async () => {
-            await client.call('specs.sources.remove', { params: { orgId, documentId, sourceId: removing.id } })
+            await unlessGone(client.call('specs.sources.remove', { params: { orgId, documentId, sourceId: removing.id } }))
             store.drop(removing.id)
             setRemoving(null)
             setNotice(t('specs.sources.removed'))

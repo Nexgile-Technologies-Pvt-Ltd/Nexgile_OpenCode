@@ -5,11 +5,12 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
+import { placeIn } from '@nexgile/platform-client'
 import { activityVisibilityTypes } from '../../audit/activity.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { defaultResourceGrants } from '../../authz/authorize.ts'
 import { registerOnMemberRemoved, runMemberRemovedHooks, type MemberRemoved } from '../orgs/hooks.ts'
-import { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver } from './access.ts'
+import { mayNotThere, WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver } from './access.ts'
 import { accessLevel } from './store.ts'
 
 describe('accessLevel', () => {
@@ -20,6 +21,24 @@ describe('accessLevel', () => {
     expect(accessLevel(null, { role: 'admin' })).toBe('manage')
     expect(accessLevel(null, { role: 'editor' })).toBeNull()
     expect(accessLevel(null, { role: 'viewer' })).toBeNull()
+  })
+})
+
+describe('mayNotThere', () => {
+  const ASK = "Only the workspace's owner and its editors can start work in it."
+  const said = (...[role, who]: Parameters<typeof placeIn>) => {
+    const { code, message, details } = mayNotThere(placeIn(role, who), 'cowork.threads.start', ASK)
+    return { code, message, details }
+  }
+  const noRight = { code: 'forbidden', message: 'Your roles in the organisation do not have a right that this needs (cowork.threads.start).', details: { right: 'cowork.threads.start' } } as const
+
+  test('whoever works there and lacks the right hears which one, the owner of the workspace too', () => {
+    const merges = { role: 'viewer', rights: ['cowork.comment', 'cowork.merge'], roles: 1 } as never
+    for (const role of ['editor', 'owner'] as const) expect([role, said(role, merges)]).toEqual([role, noRight])
+  })
+  test('whoever only looks on there, or has no place, hears who works there', () => {
+    expect(said('viewer', { role: 'editor' } as never)).toEqual({ code: 'forbidden', message: ASK, details: { workspaceRole: 'viewer' } })
+    expect(said(null, { role: 'editor' } as never)).toEqual({ code: 'forbidden', message: ASK, details: { workspaceRole: null } })
   })
 })
 

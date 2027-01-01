@@ -135,7 +135,7 @@ export async function receiveFigmaMessage(deps: MessageDeps, message: FigmaMessa
     'webhook.route',
     (tx) => tx.named('specs.figma.hook_find')<{ orgId: string; fileId: string; key: string; secret: Uint8Array }>`
       select m.org_id as "orgId", m.id as "fileId", m.file_key as key, m.hook_secret as secret from figma_files m join organizations o on o.id = m.org_id
-      where m.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null`,
+      where m.hook_id = ${message.hookId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
     { name: 'specs.figma.hook_find' },
   )
   if (!hook) return answer('refused', { reason: 'unknown' })

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { setPersonRights } from '@nexgile/shared/agent/person-rights'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
 import { addWorkspace } from '@nexgile/shared/config'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { AUTOMATIONS_HISTORY_FILE } from '@nexgile/shared/automations/constants'
 import { SessionManager } from './SessionManager.ts'
@@ -47,11 +48,15 @@ const history = async (): Promise<Array<{ skipped?: string; sessionId?: string }
 
 describe('whether the owner may start work', () => {
   it('asks for nobody and for the right to start threads', async () => {
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     owner = 'yes'
     expect(await ownerMayNotStart()).toBeNull()
-    expect(asked).toEqual([[[], 'threads']])
+    expect([asked, told]).toEqual([[[[], 'threads']], []])
     owner = 'no'
-    expect(await ownerMayNotStart()).toContain('do not have the right "Start threads", or they left')
+    expect(await ownerMayNotStart()).toContain('do not have the right "Start threads", this workspace has a repository that they may not read at its Git host, or they left')
+    onRefusedWork(null)
+    expect(told).toEqual([{ by: 'right', what: 'threads' }])
   })
 
   it('waits for the first answer of the platform, and starts nothing without one', async () => {

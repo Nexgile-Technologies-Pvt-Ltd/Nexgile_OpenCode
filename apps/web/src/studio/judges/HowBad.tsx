@@ -48,7 +48,7 @@ function Table({ judges }: { judges: readonly Judge[] }) {
             {ranges.map((range, index) => (
               <tr key={range.severity} className={`align-top ${index === ranges.length - 1 ? 'border-b border-border last:border-0' : ''}`} data-how-bad-of={judge.name}>
                 {index === 0 && (
-                  <th scope="rowgroup" rowSpan={ranges.length} className="min-w-0 py-2 pe-3 text-start font-normal">
+                  <th scope="row" rowSpan={ranges.length} className="min-w-0 py-2 pe-3 text-start font-normal">
                     <span dir="auto" className="wrap-anywhere">{titleOf(judge)}</span>
                     {judge.severity.isLooser
                       ? <span className="block text-label-sm text-destructive" data-looser="">{t('studio.judges.severity.isLooser')}</span>

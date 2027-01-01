@@ -35,7 +35,7 @@ import { isSetupHidden, setSetupHidden } from './setup-hidden'
 import { setupSteps } from './setup-steps'
 import { SetupList } from './SetupList'
 import { StartBox } from './StartBox'
-import { isAboutCode, suggestProduct } from './suggest-product'
+import { isAboutCode, isAboutNumbers, suggestProduct } from './suggest-product'
 import { AskForEditor } from '../pages/AskForEditor'
 import { CompanyCard } from '../pages/first-run/CompanyCard'
 import { WaitingCards } from './WaitingCards'
@@ -87,6 +87,8 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   const draft: HomeDraft = { text, files: files.files, repository, isWhereAsked: !repository && hasCode && isAboutCode(text) }
   const isEmpty = text.trim() === '' && files.files.length === 0 && !repository
   const fits = suggestProduct(text, products, { files: files.files.length > 0, repository: repository !== null })
+  // a number of the organisation is counted in its sources, and no product is started for it
+  const isAsk = home.asks === true && fits === 'agents' && files.files.length === 0 && !repository && isAboutNumbers(text)
   const order = useRef<Order>('quiet')
   if (isEmpty) order.current = orderOf(home)
   const steps = setup ? setupSteps(setup, { personal: org.personal, who: org, usesAi: on.ai }) : []
@@ -121,11 +123,13 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (
         <StartBox
-          orgId={org.orgId} orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits}
+          orgId={org.orgId} orgSlug={org.slug} draft={draft} onText={setText} files={files} product={fits} slim={waits} asks={isAsk ? 'now' : home.asks ? 'may' : null}
           code={hasCode || mayConnect ? { orgId: org.orgId, userId: person.id, mayConnect, onChoose: setRepository } : null}
         />
       )}
-      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} draft={draft} pictures={order.current === 'first' && !list} />}
+      {/* Whoever may start nothing can still ask for a number */}
+      {!mayStart && home.asks && <StartBox orgId={org.orgId} orgSlug={org.slug} draft={draft} onText={setText} files={files} product={null} slim={waits} code={null} asks="only" />}
+      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={isAsk ? null : fits} draft={draft} pictures={order.current === 'first' && !list} />}
       {home.running.length > 0 && <AgentsAtWork runs={home.running} orgSlug={org.slug} now={now} />}
       {(home.recent.length > 0 || list) && (
         <div className="home-details">

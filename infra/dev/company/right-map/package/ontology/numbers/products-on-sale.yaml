@@ -1,0 +1,11 @@
+id: products-on-sale
+title: Products on sale
+description: Products whose last day of sale is not over.
+object: product
+formula: count()
+where: is_missing(last_day_of_sale) or last_day_of_sale > today()
+unit: products
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: A product is on sale until its last day of sale. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

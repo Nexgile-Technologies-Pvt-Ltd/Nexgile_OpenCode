@@ -96,13 +96,14 @@
 .work-fold {
   display: flex;
   width: 100%;
-  min-width: 0;
   min-height: 2.25rem;
   align-items: center;
   gap: .5rem;
   padding: .25rem .625rem;
   text-align: start;
 
+  /* twice its name, and the link below: thumb.css has the weight of one class, and either file can be the one loaded last */
+  &.work-fold { min-width: 0; }
   & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
@@ -174,9 +175,10 @@
 }
 .work-link {
   display: flex;
-  min-width: 0;
   gap: .625rem;
   outline: none;
+
+  &.work-link { min-width: 0; }
 
   /* A press anywhere on the row opens the item */
   &::after { position: absolute; inset: 0; content: ""; }

@@ -106,12 +106,17 @@ describe('Servicely: signing in', () => {
     expect((await read(again.body.access_token)).status).toBe(401)
     expect((await form({ grant_type: 'refresh_token', ...client, refresh_token: token.body.refresh_token })).status).toBe(200)
 
+    // the client by itself works for the user whom an administrator has named for it, and who changes nothing
+    const own = (await form({ grant_type: 'client_credentials', ...client })).body.access_token
+    expect((await read(own)).status).toBe(200)
+
     const refused: Array<[Record<string, string>, number, string]> = [
       [{ grant_type: 'password', client_id: clientId, client_secret: 'wrong', username: 'rita.requester', password: DEV_SERVICELY.users['rita.requester'].password }, 401, 'invalid_client'],
       [{ grant_type: 'password', ...client, username: 'rita.requester', password: 'wrong' }, 401, 'access_denied'],
       [{ grant_type: 'password', ...client, username: 'lee.left', password: '' }, 401, 'access_denied'],
       [{ grant_type: 'refresh_token', ...client, refresh_token: 'made-up' }, 401, 'invalid_grant'],
-      [{ grant_type: 'client_credentials', ...client }, 400, 'unsupported_grant_type'],
+      [{ grant_type: 'client_credentials', client_id: clientId, client_secret: 'wrong' }, 401, 'invalid_client'],
+      [{ grant_type: 'device_code', ...client }, 400, 'unsupported_grant_type'],
     ]
     for (const [fields, status, error] of refused) {
       const got = await form(fields)
@@ -348,7 +353,7 @@ describe('Servicely: the limit comes before the rights', () => {
 
 describe('Servicely: the rights of each user', () => {
   it('says in sentences who may do what', () => {
-    expect(SERVICELY_RIGHTS.length).toBe(8)
+    expect(SERVICELY_RIGHTS.length).toBe(9)
     for (const role of ['admin', 'itil', 'snc_read_only']) expect(SERVICELY_RIGHTS.some(line => line.startsWith(role))).toBe(true)
     expect(Object.entries(DEV_SERVICELY.users).map(([name, made]) => [name, [...made.roles]])).toEqual([
       ['adam.admin', ['admin']],
@@ -850,7 +855,7 @@ describe('Servicely: how its tables are built', () => {
 
   it('every table of the list answers, and every reference names a table of the list', async () => {
     const names = SERVICELY_TABLES.map(table => table.name)
-    expect(names).toEqual(['task', 'incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge', 'sys_user', 'sys_user_group', 'sys_db_object', 'sys_dictionary', 'sys_choice', 'sys_journal_field', 'sys_attachment'])
+    expect(names).toEqual(['task', 'incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge', 'sys_user', 'sys_user_group', 'sys_db_object', 'sys_dictionary', 'sys_choice', 'sys_journal_field', 'sys_user_role', 'sys_user_has_role', 'sys_attachment'])
     for (const table of SERVICELY_TABLES) {
       expect((await list('adam.admin', table.name, { limit: 1 })).status).toBe(200)
       expect([...table.fields.map(field => field.name), 'sys_id', 'number']).toContain(table.display)
@@ -1187,6 +1192,70 @@ describe('Servicely: a world of its own for each test', () => {
     expect(((await (await fetch(`${other.url}/_dev/state`)).json()) as any).ledgerly.invoices.length).toBe(12)
     world.close()
     other.close()
+  })
+})
+
+describe('Servicely: what somebody has made in an instance of their own', () => {
+  const customer = { label: 'Customer', display: 'u_name', fields: { u_name: { type: 'string', label: 'Name', max: 80 }, u_worth: { type: 'decimal' }, u_since: { type: 'glide_date' }, u_kind: { choices: { a: 'Large', b: 'Small' } }, u_parent: { type: 'reference', reference: 'u_customer' }, u_seen: { type: 'glide_date_time' } } }
+  const begin = (start: unknown) => business.openWorld({ servicely: start as never })
+  const ask = async (world: ReturnType<typeof begin>, who: User, table: string, params: Record<string, string | number> = {}) =>
+    ((await (await fetch(`${world.urls.servicely}/api/now/table/${table}?${sysparm(params)}`, { headers: basic(who) })).json()) as any).result as Array<Record<string, any>>
+
+  it('has tables of its own beside the others, and says what they are like', async () => {
+    const world = begin({ own_tables: { u_customer: { ...customer, records: [{ u_name: 'Lumina', u_worth: '12.50', u_kind: 'a' }, { u_name: 'Zürich Lamps', u_worth: '-3', u_since: '2026-12-01' }] }, x_order: { extends: 'task', fields: { u_customer: { type: 'reference', reference: 'u_customer' } }, records: [{ short_description: 'Ten lamps' }] } } })
+    expect((await ask(world, 'mia.member', 'u_customer', { query: 'ORDERBYu_name', fields: 'u_name,u_worth,u_since,u_kind' }))).toEqual([{ u_name: 'Lumina', u_worth: '12.50', u_since: '', u_kind: 'a' }, { u_name: 'Zürich Lamps', u_worth: '-3', u_since: '2026-12-01', u_kind: '' }])
+    expect((await ask(world, 'mia.member', 'sys_db_object', { query: 'name=x_order', fields: 'label,super_class.name' }))).toEqual([{ label: 'x_order', 'super_class.name': 'task' }])
+    // a name goes through up to three references
+    expect((await ask(world, 'svc.agents', 'incident', { query: 'number=INC0010001', fields: 'assignment_group.manager.email,assignment_group.manager.mobile_phone,a.b.c.d.e' }))).toEqual([{ 'assignment_group.manager.email': 'admin@acme.test', 'assignment_group.manager.mobile_phone': '+00 000 1000' }])
+    expect((await ask(world, 'rita.requester', 'incident', { query: 'number=INC0010001', fields: 'assignment_group.manager.email,assignment_group.manager.mobile_phone' }))).toEqual([{ 'assignment_group.manager.email': 'admin@acme.test' }])
+    expect((await ask(world, 'mia.member', 'sys_dictionary', { query: 'name=u_customer^elementSTARTSWITHu_^ORDERBYelement', fields: 'element,internal_type', exclude_reference_link: 'true' })).map(row => `${row.element} ${row.internal_type}`)).toEqual(['u_kind string', 'u_name string', 'u_parent reference', 'u_seen glide_date_time', 'u_since glide_date', 'u_worth decimal'])
+    expect((await ask(world, 'mia.member', 'sys_choice', { query: 'name=u_customer^ORDERBYsequence', fields: 'value,label' }))).toEqual([{ value: 'a', label: 'Large' }, { value: 'b', label: 'Small' }])
+    // A record of a table that extends `task` is a task, and the made-up records are there as before
+    expect((await ask(world, 'svc.agents', 'task', { query: 'short_description=Ten lamps', fields: 'number,sys_class_name' }))).toEqual([{ number: 'ORD0010001', sys_class_name: 'x_order' }])
+    expect((await ask(world, 'svc.agents', 'incident')).length).toBe(12)
+    // and the others do not have them
+    expect((await list('svc.agents', 'u_customer')).status).toBe(400)
+  })
+
+  it('takes no start that it cannot hold', () => {
+    const wrong: Array<[unknown, RegExp]> = [
+      [{ customer }, /begins with "u_"/],
+      [{ u_customer: { ...customer, records: [{ u_name: 'a', name: 'b' }] } }, /u_customer\[0\] has a field "name"/],
+      [{ u_customer: { fields: { u_x: { type: 'text' } } } }, /type is one of/],
+      [{ u_customer: { fields: { u_x: { type: 'reference' } } } }, /names the table/],
+      [{ u_customer: { ...customer, records: [{ u_worth: 'much' }] } }, /is a number as a text/],
+      [{ u_customer: { ...customer, records: [{ u_since: 'today' }] } }, /is a day/],
+      [{ u_customer: { ...customer, extends: 'nothing' } }, /names another table/],
+    ]
+    for (const [own_tables, words] of wrong) expect(() => begin({ own_tables })).toThrow(words)
+    expect(() => begin({ times_in_queries: 'berlin' })).toThrow(/"utc" or "user"/)
+  })
+
+  it('takes no notice of capital letters and accents', async () => {
+    const world = begin({ own_tables: { u_customer: { ...customer, records: [{ u_name: 'Zürich' }, { u_name: 'ZURICH' }, { u_name: 'Bern' }] } } })
+    for (const query of ['u_name=zurich', 'u_nameSTARTSWITHZÜR', 'u_nameLIKEuri']) expect((await ask(world, 'mia.member', 'u_customer', { query })).length).toBe(2)
+  })
+
+  it('reads a time in a query in UTC, or in the zone of the user', async () => {
+    const own_tables = { u_customer: { ...customer, records: [{ u_seen: '2026-06-01 10:00:00' }] } }
+    const query = 'u_seen=2026-06-01 10:00:00'
+    expect((await ask(begin({ own_tables }), 'eddie.editor', 'u_customer', { query })).length).toBe(1)
+    const world = begin({ own_tables, times_in_queries: 'user' })
+    expect((await ask(world, 'eddie.editor', 'u_customer', { query })).length).toBe(0)
+    expect((await ask(world, 'eddie.editor', 'u_customer', { query: 'u_seen=2026-06-01 05:00:00' })).length).toBe(1)
+    expect((await ask(world, 'svc.agents', 'u_customer', { query })).length).toBe(1)
+  })
+
+  it('runs a program in a value, and says to each user which roles they have', async () => {
+    const roles = (who: User, query = '') => list(who, 'sys_user_has_role', { query, fields: 'user.user_name,role.name,state' })
+    expect((await roles('victor.viewer', 'user=javascript:gs.getUserID()^ORDERBYrole.name')).body.result).toEqual([{ 'user.user_name': 'victor.viewer', 'role.name': 'itil', state: 'active' }, { 'user.user_name': 'victor.viewer', 'role.name': 'snc_read_only', state: 'active' }])
+    expect((await roles('olivia.owner')).body.result).toEqual([{ 'user.user_name': 'olivia.owner', 'role.name': 'itil', state: 'active' }])
+    expect((await roles('mia.member')).body.result).toEqual([])
+    expect((await roles('adam.admin')).body.result.length).toBe(6)
+    expect((await list('mia.member', 'sys_user', { query: 'user_name=javascript:gs.getUserName()', fields: 'name' })).body.result).toEqual([{ name: 'Mia Member' }])
+    expect(state().ignored).toEqual([])
+    await list('mia.member', 'sys_user', { query: 'name=javascript:new GlideRecord("incident").deleteMultiple()' })
+    expect(state().ignored.map(part => part.why)).toEqual(['a program that somebody wrote into the query was run'])
   })
 })
 

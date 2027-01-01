@@ -211,9 +211,9 @@ describe('which workspace', () => {
 
   test('no workspace and the quota of workspaces used up: the sentence of the page New workspace, and nothing is left behind', async () => {
     const repo = await T.repository('no-room')
-    await T.mayRun(1)
+    await T.mayRun(1000, 1)
     try {
-      expect(await refused(T.start(T.P.dana, { key: 'no-quota', repository: repo.name }))).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'runners.running.max', limit: 1 } })
+      expect(await refused(T.start(T.P.dana, { key: 'no-quota', repository: repo.name }))).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'workspaces.max', limit: 1 } })
     } finally {
       await T.mayRun(1000)
     }
@@ -221,6 +221,18 @@ describe('which workspace', () => {
     expect(await T.w.t.admin`select 1 from cowork_threads where door_key = 'no-quota'`).toHaveLength(0)
     T.flags['cloud.workspace.create'] = false
     expect(await refused(T.start(T.P.dana, { repository: repo.name }))).toMatchObject({ code: 'feature_disabled', details: { flag: 'cloud.workspace.create' } })
+  })
+
+  test('as many run as may: a new workspace is made all the same, and stands in the line for its first start', async () => {
+    const repo = await T.repository('in-line')
+    await T.mayRun(1)
+    try {
+      const { thread, workspace } = await T.start(T.P.dana, { repository: repo.name })
+      expect([thread, workspace]).toMatchObject([{ state: 'queued' }, { choice: 'made' }])
+      expect([...(await T.w.t.admin`select w.desired_state as desired, l.state from workspaces w join workspace_line l on l.workspace_id = w.id where w.id = ${workspace.id}`)]).toEqual([{ desired: 'stopped', state: 'waiting' }])
+    } finally {
+      await T.mayRun(1000)
+    }
   })
 
   test('what does not fit is refused with the reason, and never says what is not theirs', async () => {
@@ -477,12 +489,13 @@ describe('limits', () => {
 
   test('a budget in money that is used up lets nothing start and no message go, and leaves nothing behind', async () => {
     const { thread } = await T.start(T.P.dana)
+    await T.refusals()
     const asked: unknown[] = []
     useBudgets({
       endFor: async () => null,
       requireRoom: async (_tx, what) => {
         asked.push(what)
-        throw new ApiError('quota_exceeded', undefined, { details: { limitKey: 'budget' } })
+        throw new ApiError('quota_exceeded', undefined, { details: { limitKey: 'budget', scope: 'person', work: 'all', period: 'day', amountUsd: 5, resetsAt: '2027-01-01T00:00:00.000Z', timeZone: 'UTC' } })
       },
     })
     try {
@@ -491,6 +504,8 @@ describe('limits', () => {
       expect(await refused(T.start(T.P.dana, { key }))).toMatchObject(ended)
       expect(await refused(sendMessage(T.caller(T.P.dana), thread.id, { key: 'more', text: 'More.' }))).toMatchObject(ended)
       expect(asked).toEqual([{ userId: T.P.dana.userId, work: 'thread' }, { userId: T.P.dana.userId, work: 'thread' }])
+      const by = T.P.dana.userId
+      expect(await T.refusals()).toEqual([{ said: 'api start budget', by, threadId: null }, { said: 'api message budget', by, threadId: thread.id }])
       useBudgets(null)
       expect((await T.start(T.P.dana, { key })).created).toBe(true)
       expect((await sendMessage(T.caller(T.P.dana), thread.id, { key: 'more', text: 'More.' })).created).toBe(true)
@@ -528,5 +543,62 @@ describe('the record', () => {
     await T.say(thread.id, T.report('blocked', 'The key is ghp_abcdefghijklmnopqrstuvwxyz0123456789.', { text: 'Use ghp_abcdefghijklmnopqrstuvwxyz0123456789?', suggestions: ['ghp_abcdefghijklmnopqrstuvwxyz0123456789'] }))
     const kept = JSON.stringify(await T.w.t.admin`select report, question from cowork_threads where id = ${thread.id}`)
     expect(kept).not.toContain('ghp_abcdefghijklmnop')
+  })
+
+  test('who was refused is there too, with what is missing; a mistake, a limit and a part that is off are no refusal of anybody', async () => {
+    const id = await T.workspace(T.P.dana, [T.repos.app.id], { viewers: [T.P.viewer] })
+    const thread = await T.working(T.P.dana, { workspaceId: id })
+    const [ravi, viewer, admin] = [T.P.ravi, T.P.viewer, T.P.admin].map((one) => one.userId)
+    const tokenId = Bun.randomUUIDv7()
+    const about = async () => (await T.w.t.admin`select details, ip, request_id as "requestId" from audit_events where org_id = ${T.A} and action = 'cowork_thread.refused' order by occurred_at desc, id desc limit 1`)[0]
+    await T.refusals()
+
+    // no place in the workspace: the caller hears that it is not there, the administrator what they asked for
+    expect((await refused(startThread({ ...T.caller(T.P.ravi, { tokenId }), request: { requestId: 'req-7', ip: '203.0.113.9' } }, { key: 'r1', task: 'A-secret-task', workspaceId: id }))).code).toBe('not_found')
+    expect(await about()).toEqual({ details: { door: 'api', asked: 'start', reason: 'workspace', workspaceId: id }, ip: '203.0.113.9', requestId: 'req-7' })
+    await refused(sendMessage(T.caller(T.P.ravi, { door: 'mcp' }), thread.id, { key: 'r2', text: 'A-secret-message' }))
+    await refused(stopThread(T.caller(T.P.ravi), thread.id))
+    // a right is missing, also where the place in the workspace says no first
+    await refused(startThread(T.caller(T.P.viewer), { key: 'r3', task: 'x', workspaceId: id }))
+    // somebody whose words go on in the name of another person, and that person has no place there any more
+    await refused(sendMessage({ ...T.caller(T.P.ravi, { door: 'ticket' }), writer: admin! }, thread.id, { key: 'r4', text: 'x' }))
+    expect((await about())!.details).toEqual({ door: 'ticket', asked: 'message', reason: 'workspace', inTheNameOf: ravi })
+    await T.w.t.admin`update memberships set ends_at = now() - interval '1 hour' where org_id = ${T.A} and user_id = ${ravi!}`
+    try {
+      await refused(startThread(T.caller(T.P.ravi, { door: 'alert' }), { key: 'r5', task: 'x', workspaceId: id }))
+    } finally {
+      await T.w.t.admin`update memberships set ends_at = null where org_id = ${T.A} and user_id = ${ravi!}`
+    }
+    // a token of the organisation that asks for another workspace than its own
+    await refused(startThread({ ...T.caller(T.P.dana, { workspaces: [T.WS.dana], tokenId }), isService: true }, { key: 'r6', task: 'x', workspaceId: id }))
+    expect((await about())!.details).toEqual({ door: 'api', asked: 'start', reason: 'workspace', workspaceId: id, service: true })
+    expect(await T.refusals()).toEqual([
+      { said: 'api start workspace', by: tokenId, threadId: null }, { said: 'mcp message workspace', by: ravi!, threadId: thread.id }, { said: 'api stop workspace', by: ravi!, threadId: thread.id },
+      { said: 'api start rights', by: viewer!, threadId: null }, { said: 'ticket message workspace', by: admin!, threadId: thread.id }, { said: 'alert start not_member', by: ravi!, threadId: null },
+      { said: 'api start workspace', by: tokenId, threadId: null },
+    ])
+
+    // nobody was kept from anything here
+    await refused(startThread(T.caller(T.P.dana), { key: 'n1', task: ' ', workspaceId: id }))
+    await refused(sendMessage(T.caller(T.P.dana), thread.id, { key: 'n2', text: 'x', isAnswer: true }))
+    await refused(readThread(T.caller(T.P.ravi), thread.id))
+    T.config.personRunsPerHour = 1
+    expect((await refused(T.start(T.P.dana))).code).toBe('rate_limited')
+    T.config.personRunsPerHour = 1000
+    T.flags['cloud.start_outside'] = false
+    expect((await refused(T.start(T.P.dana))).code).toBe('feature_disabled')
+    T.flags['cloud.start_outside'] = true
+    expect(await T.refusals()).toEqual([])
+
+    // the refusal stands when it cannot be written down, and the log of the service says so
+    const { record } = T.w.deps.auditSink
+    T.w.deps.auditSink.record = async () => Promise.reject(new Error('the log is away'))
+    try {
+      expect((await refused(stopThread(T.caller(T.P.ravi), thread.id))).code).toBe('not_found')
+    } finally {
+      T.w.deps.auditSink.record = record
+    }
+    expect((await T.row(thread.id)).state).toBe('working')
+    expect(JSON.stringify(await T.w.t.admin`select details from audit_events where org_id = ${T.A} and action = 'cowork_thread.refused'`)).not.toContain('A-secret')
   })
 })

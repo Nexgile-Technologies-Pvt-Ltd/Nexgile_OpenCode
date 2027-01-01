@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard } from './support/clipboard.ts'
 import { fits as hasRoom } from './support/fits.ts'
+import { opensTwentyTimes } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -625,19 +626,13 @@ test('a thousand addresses, and a thousand events at one: each page is there wit
   const rows = main(page).locator('[data-address]')
   await expect.poll(async () => (await api('GET', 'event-addresses?limit=1')).body.count, { timeout: 40_000 }).toBe(1001)
   await bench.tell('pastArrivals', { area: 'vestibule', address: BY_SHOP, count: 1000 })
-  const timed = async (path: string, there: () => Promise<unknown>): Promise<number> => {
-    const took: number[] = []
-    for (let time = 0; time < 20; time++) {
-      const from = Date.now()
-      await page.goto(`${bench.address}/areas/vestibule/starts/systems${path}`)
-      await there()
-      took.push(Date.now() - from)
-    }
-    took.sort((a, b) => a - b)
-    console.log(`1,000 ${path === '' ? 'addresses' : 'events'}: p50 ${took[10]} ms, p95 ${took[18]} ms`)
-    return took[18]!
+  const timed = async (path: string, what: string): Promise<number> => {
+    const { p50, p95 } = await opensTwentyTimes(page, `${bench.address}/areas/vestibule/starts/systems${path}`, what)
+    console.log(`1,000 ${path === '' ? 'addresses' : 'events'}: p50 ${p50} ms, p95 ${p95} ms`)
+    return p95
   }
-  expect(await timed('', () => expect(rows.first()).toBeVisible())).toBeLessThan(1000)
+  expect(await timed('', 'main [data-address]')).toBeLessThan(1000)
+  await expect(rows.first()).toBeVisible()
   await expectAccessible(page)
   const shown = await rows.count()
   await main(page).getByRole('navigation', { name: 'More addresses' }).getByRole('button', { name: 'The next ones' }).click()
@@ -651,7 +646,7 @@ test('a thousand addresses, and a thousand events at one: each page is there wit
   await page.keyboard.press('Enter')
   await expect(main(page)).toContainText('No address fits this.')
 
-  expect(await timed(`?open=${BY_SHOP}`, () => expect(lines(page).first()).toBeVisible())).toBeLessThan(1000)
+  expect(await timed(`?open=${BY_SHOP}`, 'main [data-arrival]')).toBeLessThan(1000)
   await expect(lines(page)).toHaveCount(10)
   await expectAccessible(page)
   await arrived(page).getByRole('button', { name: 'Older' }).click()

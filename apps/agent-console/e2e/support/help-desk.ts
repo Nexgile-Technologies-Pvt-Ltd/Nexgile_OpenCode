@@ -78,13 +78,19 @@ export async function walkHelpDesk({ company, step, people: { olivia, adam, mia 
     await main(page).getByLabel('Pages to take').fill('/guides/*')
     await button(page, 'Add and read it').click()
     await said(page, 'The website is added and is being read now.')
+    // the button stood far below, and the page begins at its beginning all the same
+    await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
     await expect.poll(async () => (await adam.call('GET', `${BASE}/sources`)).sources.map((one: any) => [one.kind, one.open === null, one.last?.state]).sort(), { timeout: 90_000 }).toEqual([['sharepoint', true, 'done'], ['website', true, 'done']])
     await page.goto(at(`${AREA}/knowledge-bases`))
     await expect(main(page).getByRole('row').filter({ hasText: 'Help desk' })).toContainText(/SharePoint, website/)
   })
   await step('Adam, operator', 'activates the release, now that nothing is missing', async () => {
     const { page } = adam
-    await page.goto(pageOfRelease)
+    await page.goto(at(BASE))
+    await expect(main(page)).toContainText('The documents are here.')
+    await main(page).getByRole('link', { name: 'Go on with the release' }).click()
+    await expect(page).toHaveURL(pageOfRelease)
     await expect(main(page)).not.toContainText('has no knowledge base')
     await button(page, /^Activate /).click()
     await dialog(page).getByRole('textbox').first().fill('The first version')

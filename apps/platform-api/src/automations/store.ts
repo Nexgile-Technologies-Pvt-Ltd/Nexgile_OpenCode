@@ -19,7 +19,7 @@ import type {
   AutomationTrigger,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
-import { runsProjectRow } from '../specs/authz.ts'
+import { readOnlyRow, runsProjectRow } from '../specs/authz.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -107,14 +107,37 @@ export async function insertAutomation(tx: OrgTx, row: Omit<AutomationRow, 'orgI
   return out
 }
 
-export async function readAutomation(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<AutomationRow | null> {
+/**
+ * An automation, locked with `forUpdate` for a change that the caller makes. **An automation is always held before its runs** (`lockRun`,
+ * `endRun`, a deletion, Pause all): two changes that take both in the opposite order would wait for each other until PostgreSQL ends one.
+ * The lock lets others write what only names the automation, such as a note or a run; `goes`, for a deletion, waits for them too.
+ */
+export async function readAutomation(tx: OrgTx, id: string, opts: { forUpdate?: boolean; goes?: boolean } = {}): Promise<AutomationRow | null> {
   if (!UUID.test(id)) return null
   const rows = opts.forUpdate
     ? await tx.named('automations.get_lock')<AutomationRow>`
-        select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and id = ${id} for update`
+        select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and id = ${id}
+        ${opts.goes ? tx.fragment`for update` : tx.fragment`for no key update`}`
     : await tx.named('automations.get')<AutomationRow>`
         select ${AUTOMATION_COLUMNS(tx)} from automations where org_id = ${tx.orgId} and id = ${id}`
   return rows[0] ?? null
+}
+
+/**
+ * Why the automations of a project rest, null when they may work: it is archived, or read only since its system was switched off (RPL-9), and
+ * nobody could turn them off there. They start nothing then, and what happens meanwhile starts nothing later either. They stay as they are
+ * (on, off, paused), and go on when the project is restored or opened again.
+ */
+export async function restReason(tx: OrgTx, projectId: string): Promise<'project_archived' | 'project_read_only' | null> {
+  const [p] = await tx.named('automations.rests')<{ archived: boolean; readOnly: boolean }>`
+    select p.archived_at is not null as archived, ${readOnlyRow(tx)} as "readOnly" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId}`
+  return !p || p.archived ? 'project_archived' : p.readOnly ? 'project_read_only' : null
+}
+
+/** An automation that may start something, locked; null when it is gone or its project rests (`restReason`). */
+export async function lockLiveAutomation(tx: OrgTx, id: string): Promise<AutomationRow | null> {
+  const row = await readAutomation(tx, id, { forUpdate: true })
+  return row && (await restReason(tx, row.projectId)) === null ? row : null
 }
 
 /** A project's automations, oldest first (at most `limit`). */
@@ -139,7 +162,7 @@ export async function listRecommendedAutomations(tx: OrgTx, projectId: string, e
  */
 export async function countForCreate(tx: OrgTx, projectId: string): Promise<number | null> {
   const project = await tx.named('automations.project_lock')<{ id: string }>`
-    select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for update`
+    select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for no key update`
   if (!project[0]) return null
   const rows = await tx.named('automations.count')<{ n: number }>`
     select count(*)::int as n from automations where org_id = ${tx.orgId} and project_id = ${projectId}`
@@ -281,7 +304,7 @@ export function encodeRunCursor(us: string, id: string): string {
 export function decodeRunCursor(cursor: string | undefined): RunCursor | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  const m = /^(\d{1,18})\.([0-9a-f-]{36})$/i.exec(text)
   if (!m || !UUID.test(m[2] as string)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   return { us: m[1] as string, id: (m[2] as string).toLowerCase() }
 }
@@ -376,9 +399,21 @@ export async function automationTypes(tx: OrgTx, ids: readonly string[]): Promis
   return new Map(rows.map((r) => [r.id, { trigger: { type: r.trigger }, action: { type: r.action } } as Pick<AutomationRow, 'trigger' | 'action'>]))
 }
 
-/** A run, locked for the change the caller makes (null when it is gone). */
+const lockAutomationOfRun = (tx: OrgTx, runId: string) => tx.named('automations.of_run_lock')`
+  select 1 from automations a where a.org_id = ${tx.orgId} and a.id = (select automation_id from automation_runs where org_id = ${tx.orgId} and id = ${runId}) for no key update`
+
+/** The organisation's automations that have runs going, locked before those runs are. */
+export async function lockAutomationsWithRuns(tx: OrgTx): Promise<void> {
+  await tx.named('automations.with_runs_lock')`
+    select 1 from automations a where a.org_id = ${tx.orgId}
+      and exists (select 1 from automation_runs r where r.org_id = a.org_id and r.automation_id = a.id and r.status in ('queued', 'running', 'waiting'))
+    order by a.created_at, a.id for no key update`
+}
+
+/** A run, locked for the change the caller makes, after its automation (null when it is gone). */
 export async function lockRun(tx: OrgTx, id: string): Promise<RunRow | null> {
   if (!UUID.test(id)) return null
+  await lockAutomationOfRun(tx, id)
   const rows = await tx.named('automations.run_lock')<RunRow>`
     select ${RUN_COLUMNS(tx)} from automation_runs where org_id = ${tx.orgId} and id = ${id} for update`
   return rows[0] ?? null
@@ -454,10 +489,10 @@ export async function markRunWaiting(tx: OrgTx, id: string, costUsd: number | nu
 
 /** The running run whose agent job this is (locked), or null. */
 export async function runOfAgentJob(tx: OrgTx, agentJobId: string): Promise<RunRow | null> {
-  const rows = await tx.named('automations.run_of_agent_job')<RunRow>`
-    select ${RUN_COLUMNS(tx)} from automation_runs where org_id = ${tx.orgId} and status = 'running' and agent_job_id = ${agentJobId}
-    for update`
-  return rows[0] ?? null
+  const [of] = await tx.named('automations.run_of_agent_job')<{ id: string }>`
+    select id from automation_runs where org_id = ${tx.orgId} and status = 'running' and agent_job_id = ${agentJobId}`
+  const run = of ? await lockRun(tx, of.id) : null
+  return run?.status === 'running' ? run : null
 }
 
 /** The cloud run (HND-02's `work_item_runs`) an automation run started, or null. */
@@ -498,7 +533,7 @@ export interface OrgPauseRow {
 export async function readOrgPause(tx: OrgTx, opts: { forUpdate?: boolean } = {}): Promise<OrgPauseRow | null> {
   const rows = opts.forUpdate
     ? await tx.named('automations.org_pause_lock')<{ pausedAt: Date | null; pausedBy: string | null }>`
-        select automations_paused_at as "pausedAt", automations_paused_by as "pausedBy" from organizations where id = ${tx.orgId} for update`
+        select automations_paused_at as "pausedAt", automations_paused_by as "pausedBy" from organizations where id = ${tx.orgId} for no key update`
     : await tx.named('automations.org_pause')<{ pausedAt: Date | null; pausedBy: string | null }>`
         select automations_paused_at as "pausedAt", automations_paused_by as "pausedBy" from organizations where id = ${tx.orgId}`
   const row = rows[0]

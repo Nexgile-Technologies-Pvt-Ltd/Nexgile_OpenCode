@@ -12,9 +12,12 @@ export type Risk = (typeof RISKS)[number]
 export const CHANGE_KINDS = ['added', 'removed', 'changed', 'moved', 'renamed'] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
+/** What stands inside a file. Studio and the Console have a name for each of them. `source`: where a thing of the map lies. */
+export const THING_KINDS = ['step', 'trigger', 'branch', 'class', 'row', 'variant', 'form_field', 'connection', 'model', 'kept', 'statement', 'thing', 'fact', 'source', 'field', 'input', 'output', 'items'] as const
+
 /** Something inside a file that has a name of its own: a step, a branch, a row of a table, a field. */
 export interface Thing {
-  what: 'step' | 'trigger' | 'branch' | 'class' | 'row' | 'variant' | 'form_field' | 'connection' | 'model' | 'kept' | 'statement' | 'thing' | 'fact' | 'field' | 'input' | 'output' | 'items'
+  what: (typeof THING_KINDS)[number]
   id?: string
   title?: string
 }

@@ -96,7 +96,7 @@ export async function checksOfRules(tx: OrgTx, ruleIds: readonly string[]): Prom
 
 /** Locks the checks of a rule, in one order. */
 export async function lockChecks(tx: OrgTx, ruleId: string): Promise<CheckRow[]> {
-  await tx.named('specs.rule_checks.lock')`select 1 from rule_checks where org_id = ${tx.orgId} and rule_id = ${ruleId} order by id for update`
+  await tx.named('specs.rule_checks.lock')`select 1 from rule_checks where org_id = ${tx.orgId} and rule_id = ${ruleId} order by id for no key update`
   return checksOfRules(tx, [ruleId])
 }
 
@@ -115,12 +115,12 @@ export interface LockedRule {
   unconfirmedAt: Date | null
 }
 
-/** Locks these rules, in one order. */
+/** Locks these rules, in one order; who only names one, as a check that is sent does, does not wait. */
 export async function lockRules(tx: OrgTx, ruleIds: readonly string[]): Promise<LockedRule[]> {
   return tx.named('specs.rule_checks.lock_rule')<LockedRule>`
     select id, document_id as "documentId", project_id as "projectId", ref, text, coalesce(text_key, '') as "textKey", gone_at is not null as gone, confirmed_key as "confirmedKey",
            confirmed_by as "confirmedBy", confirmed_expert as "confirmedExpert", unconfirmed_at as "unconfirmedAt"
-    from feature_rules where org_id = ${tx.orgId} and id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))) order by id for update`
+    from feature_rules where org_id = ${tx.orgId} and id = any(array(select value::uuid from jsonb_array_elements_text((${ids(ruleIds)}::jsonb) -> 'v'))) order by id for no key update`
 }
 
 export const lockRule = async (tx: OrgTx, ruleId: string): Promise<LockedRule | null> => (await lockRules(tx, [ruleId]))[0] ?? null
@@ -192,7 +192,7 @@ export interface Asked {
 export async function ask(tx: OrgTx, asked: readonly Asked[], by: { sentBy: string; passedBy?: string | undefined }, now: Date): Promise<Array<{ ruleId: string; personId: string }>> {
   const out: Array<{ ruleId: string; personId: string }> = []
   await tx.named('specs.rule_checks.lock_asked')`
-    select 1 from rule_checks where org_id = ${tx.orgId} and rule_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(asked.map((a) => a.ruleId))}::jsonb) -> 'v'))) order by id for update`
+    select 1 from rule_checks where org_id = ${tx.orgId} and rule_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(asked.map((a) => a.ruleId))}::jsonb) -> 'v'))) order by id for no key update`
   for (let i = 0; i < asked.length; i += WRITE_BATCH) {
     const rows = asked.slice(i, i + WRITE_BATCH).map((a) => ({ id: Bun.randomUUIDv7(), rule_id: a.ruleId, person_id: a.personId, needed: a.needed, evidence_key: a.evidenceKey }))
     const written = await tx.named('specs.rule_checks.ask')<{ ruleId: string; personId: string }>`

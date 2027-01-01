@@ -362,7 +362,7 @@ async function post(address: string, body: string, headers: Record<string, strin
   const { env, fetch: ownFetch, resolve } = callbacksEnv()
   const url = new URL(address)
   if (!(url.protocol === 'http:' && localProvidersAllowed(env) && LOCAL.test(url.host))) {
-    return (await safeFetch(url, { method: 'POST', body, headers, readBody: false, pinned: true, timeoutMs: ANSWER_MS, ...(ownFetch && { fetch: ownFetch }), ...(resolve && { resolve }) })).status
+    return (await safeFetch(url, { out: 'addresses', method: 'POST', body, headers, readBody: false, pinned: true, timeoutMs: ANSWER_MS, ...(ownFetch && { fetch: ownFetch }), ...(resolve && { resolve }) })).status
   }
   const timeout = AbortSignal.timeout(ANSWER_MS)
   try {
@@ -441,7 +441,7 @@ export async function tellLost(): Promise<number> {
 }
 
 /** An address may be slow: these jobs leave half of the worker to the others. */
-const AT_CALLERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)) }
+const AT_CALLERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)), isInTurn: true }
 
 export function registerCallbackJob(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'

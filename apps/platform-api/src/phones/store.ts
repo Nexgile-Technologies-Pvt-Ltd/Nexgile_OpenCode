@@ -1,4 +1,4 @@
-/** Who of an organisation accepted the licence of the Android tools (MCH-8; migration 0765_phone_licences.sql says what the row means). */
+/** Who of an organisation accepted the licence of the Android tools (MCH-8; migration 0771_phone_licences.sql says what the row means). */
 import type { OrgTx } from '@nexgile/db'
 import { ANDROID_LICENCE, type OrgPhones } from '@nexgile/platform-client'
 

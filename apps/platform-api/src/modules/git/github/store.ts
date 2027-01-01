@@ -6,6 +6,7 @@
  */
 import { sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { GitEvent } from '../event-bus.ts'
+import type { ReadLimit } from '../../repository-rights/service.ts'
 import { askToReadAgain } from '../read-again-queue.ts'
 import { tellRenamed, type EarlierName } from '../renamed.ts'
 
@@ -273,6 +274,8 @@ export interface RepositoryListOptions {
   /** Of this host. */
   provider?: string
   limit: number
+  /** CTL-5: only what the person may read at the Git host; null or absent: every one. */
+  readable?: ReadLimit | null
   /** The `[pushedAt or null, id]` of the last item of the previous page. */
   after?: { pushedAt: string | null; id: string }
 }
@@ -283,8 +286,8 @@ export async function listRepositories(tx: OrgTx, opts: RepositoryListOptions): 
   const afterTime = opts.after ? (opts.after.pushedAt ?? '-infinity') : null
   const afterId = opts.after?.id ?? null
   const rows = await tx.named('git.repositories.list')`
-    select * from repositories
-    where removed_at is null and provider <> 'import'
+    select r.* from repositories r
+    where removed_at is null and provider <> 'import' ${opts.readable ? tx.fragment`and ${opts.readable.mayRead(tx)}` : tx.fragment``}
       and (${opts.installationId ?? null}::uuid is null or installation_id = ${opts.installationId ?? null}::uuid)
       and (${opts.provider ?? null}::text is null or provider = ${opts.provider ?? null}::text)
       and (${pattern}::text is null or full_name ilike ${pattern}::text)

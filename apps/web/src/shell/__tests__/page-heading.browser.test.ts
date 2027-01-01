@@ -36,4 +36,32 @@ describe.skipIf(fixture.isMissing)('the heading of a page', () => {
   test('it takes the focus inside the sheet that it stands in', async () => {
     expect(await after('row', 'sheet')).toBe('late')
   }, 60_000)
+
+  test('what opens in place of its list has the focus once its answer is there, each time; what the page came with leaves it where it is', async () => {
+    const has: string[] = []
+    await fixture.open(async (page) => {
+      await page.locator('#button').waitFor()
+      const now = async (what: string) => has.push(`${what}: ${await page.evaluate(() => document.activeElement!.id || 'nothing')}`)
+      const call = (name: 'show' | 'answer', with_?: string) => page.evaluate(([one, what]) => (window as unknown as Record<string, (what?: string) => void>)[one!]!(what), [name, with_])
+      await call('show', 'list')
+      for (const turn of ['first', 'again']) {
+        await page.locator('#link').press('Enter')
+        await page.locator('#back').waitFor()
+        await now(`${turn}, on its way`)
+        await call('answer')
+        await now(turn)
+        await page.locator('#back').press('Enter')
+      }
+      await page.locator('#link').press('Enter')
+      await page.locator('#field').focus()
+      await call('answer')
+      await now('who types meanwhile')
+      await call('show', 'none')
+      await call('show', 'one')
+      await page.locator('#button').focus()
+      await call('answer')
+      await now('came with the page')
+    })
+    expect(has).toEqual(['first, on its way: nothing', 'first: opened', 'again, on its way: nothing', 'again: opened', 'who types meanwhile: field', 'came with the page: button'])
+  }, 60_000)
 })

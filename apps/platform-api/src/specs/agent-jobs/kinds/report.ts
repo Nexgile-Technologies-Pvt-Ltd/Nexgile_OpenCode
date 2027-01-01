@@ -67,7 +67,7 @@ export async function saveReport(env: Pick<AgentJobsEnv, 'db'>, job: Pick<AgentJ
     job.orgId,
     async (tx) => {
       const rows = await tx.named('specs.agent_jobs.report_lock')<{ result: Record<string, unknown> | null }>`
-        select result from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for update`
+        select result from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for no key update`
       if (!rows[0]) return
       const next = fitReport(change(rows[0].result ?? {}))
       await tx.named('specs.agent_jobs.report')`update agent_jobs set result = ${next}::jsonb where id = ${job.id} and org_id = ${tx.orgId}`

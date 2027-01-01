@@ -28,7 +28,7 @@ import { navigateShell } from '../../shell/router'
 import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
 import { SuggestionsMark } from '../components/SuggestionsMark'
-import { useBeforePaint } from '../editor/under-title'
+import { useBeforePaint } from '../components/before-paint'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
@@ -104,6 +104,7 @@ const REFUSAL_KEYS: Record<MoveRefusal, string | null> = {
   top: 'specs.features.tree.refused.top',
   tooDeep: 'specs.features.tree.refused.tooDeep',
   cycle: 'specs.features.tree.refused.cycle',
+  gone: 'specs.features.tree.refused.gone',
   notInTree: 'specs.features.tree.refused.notInTree',
   readOnly: 'specs.features.tree.refused.readOnly',
   self: null,

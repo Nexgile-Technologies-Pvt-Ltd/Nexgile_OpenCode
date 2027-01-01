@@ -1,0 +1,113 @@
+# Limits under load
+
+What Nexgile Cloud does when many people, threads and programs use it at once, and when something breaks in the middle of it (LST-4, #2404). Most of
+the work comes through doors that others push open: an alarm that calls the address of a task, a program that starts threads, a host that tells of a
+pull request. How often they do that is not in our hands. So this page says what was tried, which limits are met first and what a person is told then,
+and which alarm rings.
+
+The load comes from the program [C1](../../infra/load/README.md). It runs the whole platform on one machine, lets things break and compares both sides
+after each trouble. Anybody can run it again:
+
+```sh
+BUN_CONFIG_MAX_HTTP_REQUESTS=16384 bun infra/load/run.ts --scenario C1 --env local --scale 1 --duration 30m
+```
+
+## What is tried
+
+| What | How much |
+| --- | --- |
+| People who are signed in and open a page every minute | 2,000, half of them in one organisation |
+| Threads from outside that are at work at the same time | 400 |
+| Messages at the addresses of tasks | 50 a second |
+| Pull requests with a review | 200 an hour |
+| Shared apps that are visited | 100 |
+| Calls that wait for a change of a thread | 1,000 |
+| Organisations | 10, and one of them makes nine tenths of everything |
+
+A program plays most of the workspaces. Three are real containers.
+
+## The limits, and what they say
+
+Over a limit nobody sees a page that does not end, or an error without words. The answer is 429 with the seconds after which to come again, or a state with
+a sentence. Every limit of every route stands in [limits.md](limits.md). These are the ones that many at once meet first:
+
+| What | Limit | Where the limit is met, this is said |
+| --- | --- | --- |
+| Messages at the address of one task | 3,600 in a minute | "This address got too many messages in this minute. Send this one again later." |
+| Messages of one task that wait for its workspace | 1,000, or 32 MB | "Too many messages of this task wait for its workspace. Send this one again later." |
+| Threads that one API token starts | 30 in an hour, 200 in a day (`COWORK_THREADS_PER_TOKEN_PER_HOUR`, `_PER_DAY`) | "One API token may start 30 threads in an hour. The next one can start in 12 min." |
+| Calls of one API token that read threads | 300 in a minute, 200 waiting at once | "Too many requests. Try again later.", and for the waiting ones "At most 200 calls of one caller wait for a change at the same time." |
+| Threads and cloud runs of an organisation at work | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | No refusal: the thread is `queued` and says that it waits for room (`waitsFor`). Over 500 that wait: "As many threads and cloud runs of the organisation wait as may: stop one, or wait until one starts." |
+| What they may cost in a day | US$200 (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | "The organisation's threads and cloud runs reached the budget of today." with the time when the next day begins |
+| Messages that wait for one thread | 20 | "20 messages wait for this thread already. Send the next one when it has them." |
+| Workspaces in the plan | as the plan says | The review says "The plan of the organisation has no room for its workspace." |
+| Commands of one chat at the same time | 16 | No refusal: the others wait for their turn |
+| Time of one turn of an agent | 240 minutes (`NEXGILE_RUNNER_MAX_TURN_MINUTES`) | "This task was stopped at the 240-minute limit for one task in Nexgile Cloud. Send a message to continue from here." |
+| What a thread from outside may cost | its `budgetUsd` | The thread ends as `stopped` and says "It reached its budget." |
+| Output of one command | 50 KB go to the model | The whole output stays as a file, and the answer names it |
+
+An organisation that lets much more go on at once than the usual numbers allow has to ask for it: the operator sets the variables that stand in the table.
+
+## What was found, and repaired
+
+Each of these came out of the walk, was repaired, and has a test that fails without the repair:
+
+- **A message that waited for ever.** A thread from outside ended just before the program of the jobs, which was starting again, had handed a message over. The
+  thread was finished, and nobody looked at the message again. Now the thread goes on with it.
+- **A clock that jumps.** The jobs took the time of their own machine. After a clock that was ten minutes ahead came back, 81 messages waited for more than
+  five minutes. Now the database's clock counts.
+- **GitHub refuses a sign-in with a wrong time**, and the platform read that as "the access is lost" and disconnected the repositories. Now it signs in again
+  with the time that GitHub's answer gives.
+- **A webhook that never arrived**, because the database was away, brought its review after 15 minutes. Now after three.
+- **A call that waits for a change** was cut after 40 seconds, and counted as a slow answer in the numbers of our service level.
+- **An object storage that is away** took every instance out of rotation, also for work that needs no file, and an instance that started meanwhile ended
+  itself. Now only what needs a file says so, and a starting instance waits.
+- **100 MB of output** of one command filled the memory disk that all chats of a workspace share. Now each output keeps its beginning and its end there.
+- **1,000 commands in one message** of a model took every process of the workspace, and the chat stood still for ever. Now a chat runs 16 at once, and the
+  others wait in their order.
+- **A file in a shared chat** could arrive twice when its upload ended in the middle of a round.
+- **A thread's own machine that starts again** could tell the platform of its chat before it had read it from the disk, so the last messages were missing.
+- **The tokens of builds shared one allowance.** All tokens of an organisation that one administrator had made counted together, and together with the
+  administrator's own pages: one busy build could shut out the others and the person. Now each token counts for itself.
+- **A busy workspace was refused when it told how it is.** With many short threads it told each change at once, more often than the platform takes it, and
+  then tried again and again. Now it tells the first three changes of a minute at once, and the next regular message carries the others.
+- **Hundreds of threads that start at once** waited for each other at the database, each with a connection in its hand. Everybody else waited two to four
+  seconds for a page, also people of other organisations. Now they wait in the program, and a connection that is free goes to the organisation that holds the
+  fewest.
+- **A job that ended just as the database went away** could not say so, and nobody took it up before its lock passed, five minutes later. Now the worker says
+  it when the database answers again.
+- **Each message to a workspace that runs** queued a look after that workspace, in two places. After the database had been away, 1,900 of these looks
+  stood in the line, and the messages of threads behind them. Now only a workspace that does not run yet is looked after.
+- **Who may see a thread** was the question that the database heard most often, and it took four milliseconds because of roles that hardly any
+  organisation has. Now it asks for them only where they are switched on.
+- **A start compared thousands of messages with each other.** On the first day of an installation the database plans its questions for empty tables. Three
+  of them joined the list of messages with itself, and with some thousand messages in it one start took up to 15 seconds. Now they ask first which messages
+  are meant.
+- **The worker left places empty.** Each job that ended put off the next look at the line by 50 milliseconds. With eight quick jobs all eight places stood
+  empty until the last one was over, and messages to threads waited for up to a minute behind the messages of tasks. Now the first place that is free is
+  taken at once.
+- **2,000 open pages read at the same moment** when the database was back, and each of them asked every second while it was away: 56,000 lines in the log in
+  half a minute, and no connection for the people who waited. Now a few read at a time, one line says it, and nothing that came meanwhile is missed.
+- **Messages to threads stood still behind a noisy sender.** Their jobs go to the runner, which may take minutes, so they keep to half of the places of a
+  worker. They also came after all others, and while an alarm sent 50 messages a second there was always another one. Now both take turns.
+- **Work that may wait for minutes at a runner** also took a place that became free while the worker was looking at the line, and then held more than its
+  half. Now the worker counts the places once more when it has the answer.
+- **A program of the jobs that is killed** cannot give back what it was doing, and its jobs kept their lock for five minutes: messages, starts and looks
+  after a workspace waited that long. Now the lock holds for one minute (`PLATFORM_JOBS_LOCK_SECONDS`) and a worker that lives renews it.
+- **A request stood in the line of the database again for each of its questions.** After an outage thousands waited, each got one answer and went to the
+  end: all of them reached their time limit, and the work that was done for them was lost. Now a request that had its turn keeps its place, so the first
+  ones are ready first.
+- **News of a runner that the full disk of the database refused** were counted as taken, and the answer of a model was missing in the chat. Now the
+  platform asks the runner for them again when the disk has room.
+- **A program that may work in many workspaces** asked for the rights of whoever had named them once for each workspace: 12 milliseconds for each call.
+- **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
+  4 of the 6 milliseconds of the question that each page begins with.
+
+## Alarms
+
+`CoworkWorkLiesStill` rings when a message, a thread or a review from outside waits for more than 15 minutes ([what to do then](../runbooks/platform-tickets.md#work-from-outside-lies-still)).
+It was missing: before, all the numbers of the platform could be good while nobody took the work. Its number is `cowork_waiting_seconds`, the age of the
+oldest one of each kind, which the worker looks up every minute.
+
+The others that ring in these troubles were there already: `DatabaseFailover`, `ApiServerErrors` and `ApiAvailabilityBudgetBurnFast` when the database is
+away, `DatabasePoolWaiting` when it is too slow for what is asked, `ObjectStorageErrors` when the object storage answers 503.

@@ -66,7 +66,7 @@ export async function checkTaskTrigger(tx: OrgTx, access: Access, trigger: TaskT
  * The triggers of a task for whoever reads the page. What it listens to is shown to those who may open that themselves; the others see that there
  * is one, of which kind and whose, and why it starts nothing now, which is asked for the person whose rights count.
  */
-export async function shownTriggers(tx: OrgTx, env: Pick<TaskStartsEnv, 'flags' | 'chat'>, readerId: string, rows: readonly TriggerRow[], now: Date): Promise<ShownTaskTrigger[]> {
+export async function shownTriggers(tx: OrgTx, env: Pick<TaskStartsEnv, 'flags' | 'chat' | 'rights'>, readerId: string, rows: readonly TriggerRow[], now: Date): Promise<ShownTaskTrigger[]> {
   const reader = new Access(tx, env, readerId)
   const makers = new Map<string, Access>([[readerId, reader]])
   const out: ShownTaskTrigger[] = []

@@ -15,6 +15,7 @@ import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { StudioAllRuntimes } from '@nexgile/platform-client'
 import type { StudioLinkAreaNow, StudioLinkNumber } from '@nexgile/agent-spec/studio-link'
+import { savedAt } from '../support/downloads.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
@@ -194,7 +195,7 @@ test('the whole way with the keyboard, and a number that a Runtime does not tell
   await expect(page).toHaveURL(/days=30$/)
   const [file] = await Promise.all([page.waitForEvent('download'), hands.press(page.locator('[data-all-runtimes-csv]'))])
   expect(file.suggestedFilename()).toMatch(/^[\w.-]+\.csv$/)
-  const rows = (await readFile(await file.path(), 'utf8')).trim().split('\r\n')
+  const rows = (await readFile(await savedAt(file), 'utf8')).trim().split('\r\n')
   expect(rows).toHaveLength(4)
   expect(rows[0]).toContain('Runtime')
   expect(rows.find((row) => row.includes('finance'))).toContain('Kept back')
@@ -214,7 +215,7 @@ test.describe('in a browser of France', () => {
     await told(paris.numbers({ day: day(1), started: 12, done: 12, costUsd: '1.5' }))
     await open(page, org)
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-all-runtimes-csv]').click()])
-    const [head, line] = (await readFile(await file.path(), 'utf8')).split('\r\n')
+    const [head, line] = (await readFile(await savedAt(file), 'utf8')).split('\r\n')
     expect(head).toContain('Runtime;')
     expect(head).not.toContain(',')
     expect(line).toMatch(/^Paris;finance;.*;"?1,5"?;/)
@@ -345,7 +346,7 @@ test('slow answers, an error, a lost line, and other days that cannot be read: o
   await expect(page.locator('.web-request-error')).toHaveCount(0)
 })
 
-test('1,000 lines: the page is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
+test('@speed 1,000 lines: the page is there within a second, is searched at once, and shows more on demand', async ({ page, org }) => {
   test.slow()
   for (let i = 0; i < 5; i++) {
     const plant = await connect(page.request, org, `Plant ${i}`, Array.from({ length: 200 }, (_, k) => ({ id: `area-${k}` })))

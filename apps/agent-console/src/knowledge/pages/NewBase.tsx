@@ -7,6 +7,7 @@ import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath } from '../address.ts'
+import { noteWanted } from '../wanted-by.ts'
 import { askedBase, firstWritten, idOf, settingsOf, type Written, type Wrong, wrongIn } from '../settings.ts'
 import type { Base } from '../words.ts'
 import { Refused } from './Refused.tsx'
@@ -71,7 +72,10 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
       at={at}
       hasArrived={() => bases.some((base) => base.id === id && base.title === written.title.trim() && base.owner === written.owner)}
       said={() => t('bases.new.said')}
-      onDone={() => address.go(basePath(area.id, id))}
+      onDone={() => {
+        if (asked?.release && asked.id === id) noteWanted(area.id, id, asked.release)
+        address.go(basePath(area.id, id))
+      }}
     >
       <div key={round} ref={form} className="space-y-4">
         {asked && <Notice>{t(asked.searchers.length > 0 ? 'bases.new.asked.for' : 'bases.new.asked', { id: asked.id, roles: new Intl.ListFormat(language).format(asked.searchers) })}</Notice>}

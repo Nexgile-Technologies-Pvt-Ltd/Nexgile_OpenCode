@@ -27,7 +27,7 @@ import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
-import type { SignedInAt } from '@nexgile/shared/sandbox'
+import type { OwnSecretsAt, SignedInAt } from '@nexgile/shared/sandbox'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { ActingAt } from '@nexgile/shared/git/person-git'
 import type { OwnSignIn, OwnSignInRule } from '@nexgile/shared/sources/own-sign-ins'
@@ -38,6 +38,8 @@ import type { HookChat } from './hook-chats'
 import type { FarChatState } from './far-sessions'
 import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
+import type { EditorFiles } from '@nexgile/shared/agent/editor'
+import type { ChatEditor } from './editor'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -427,6 +429,10 @@ export interface ManagedSession {
   turnClouds?: SignedInAt[]
   agentCloudEnv?: string
   toldClouds?: string
+  /** CTL-8: the own secrets of the person of the turn, by name, where the agent's process was told to look for them, and what the agent was told. */
+  turnSecrets?: OwnSecretsAt
+  agentSecretsEnv?: string
+  toldSecrets?: string
   gitAccountThere?: string
   /** The sources that people sign in to themselves, as the turn found them (CTL-7), by the source's id; who a card is for, as `turn-persons.ts` knows them; and what goes on after the turn. */
   ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
@@ -438,6 +444,8 @@ export interface ManagedSession {
   shellEnv?: Record<string, string>
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
+  /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
+  editor?: { given: ChatEditor; files: EditorFiles }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.

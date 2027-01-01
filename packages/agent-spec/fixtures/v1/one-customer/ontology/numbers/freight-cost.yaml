@@ -1,0 +1,13 @@
+id: freight-cost
+title: Freight cost
+description: 'What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.'
+thing: order-line
+formula: sum(cost)
+unit: EUR
+rates: { object: rate, day: sent_on }
+day: sent_on
+known: { from: 2026-10-01, to: 2026-12-31, is: "31000.00" }
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

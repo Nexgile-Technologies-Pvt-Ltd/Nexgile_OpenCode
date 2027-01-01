@@ -95,8 +95,8 @@ export function RunQuality({ area, run, name, isOver, isDeleted, times }: RunQua
 function Judged({ area, one, isAlone }: { area: string; one: JudgedRun; isAlone: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { agent, agentTitle, score, state, problem, judges, words, why } = one
-  const hidden = judges.length > 0 ? hiddenText(texts, words) : null
+  const { agent, agentTitle, score, state, problem, judges, why } = one
+  const hidden = judges.length > 0 ? hiddenText(texts, one) : null
   return (
     <div className="rounded-lg border bg-paper px-4 py-3 text-label">
       <p>

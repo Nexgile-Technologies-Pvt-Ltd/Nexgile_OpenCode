@@ -98,6 +98,7 @@ import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { ticketExportField } from '../../trackers/exports.ts'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { isClosed } from '../../modules/installation/gate.ts'
 import { MAX_STARTING_MS, RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
@@ -216,7 +217,7 @@ export interface AgentChatTurnsDeps {
    * (the feedback writes in the prompt), IMP-10's `specs.security_findings` (where a weakness goes), and LIV-3's
    * `specs.agent_helpers` (the answer's helpers).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.agent_tracker_items' | 'specs.tracker_comments' | 'specs.full_depth' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data' | 'specs.outside_actions', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.agent_tracker_items' | 'specs.tracker_comments' | 'specs.full_depth' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'cloud.company_map' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data' | 'specs.outside_actions', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -556,7 +557,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   // IMP-10: reporting a security weakness while its kill switch is on (a turn that only reads reports too)
   const securityFindings = tools && deps.toolFlag('specs.security_findings', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
-  const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
+  const webFlag = tools && !isClosed('web_search') && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
   // LIV-3: helpers while their kill switch is on (and as many as the organisation set, read below)
   const helpersOn = tools && deps.toolFlag('specs.agent_helpers', { orgId: turn.orgId, userId: turn.userId })
   // the organisation's other systems, while their kill switch is on

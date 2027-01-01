@@ -1,13 +1,13 @@
 /** The form of an agent that looks into alarms (AUT-6): what is chosen at first, what is wrong with it, and that what it sends is what the platform takes. */
 import { describe, expect, test } from 'bun:test'
 import { AddIncidentAgentBody, ChangeIncidentAgentBody, INCIDENT_LIMITS as L, type IncidentAgent, type IncidentAgentChoices } from '@nexgile/platform-client'
-import { addBody, changeBody, commandsIn, firstForm, formOf, isForm, workspaceFor, wrongIn, type Form } from '../form'
+import { addBody, changeBody, commandsIn, firstForm, formOf, isForm, lessThanTyped, workspaceFor, wrongIn, type Form } from '../form'
 
 const id = (n: number) => `01890000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const project = (n: number, hasAddress = false) => ({ id: id(n), key: `P${n}`, name: `Project ${n}`, hasAddress })
 const CHOICES: IncidentAgentChoices = {
   projects: [project(1), project(2, true)], repositories: [{ id: id(10), name: 'shop/web' }], workspaces: [{ id: id(20), name: 'Other', repositoryIds: [id(11)] }, { id: id(21), name: 'Shop', repositoryIds: [id(10), id(11)] }],
-  channels: [{ id: id(30), name: '#incidents', program: 'slack' }], secrets: [], severities: [], services: [], environments: [],
+  channels: [{ id: id(30), name: '#incidents', program: 'slack' }], secrets: [], severities: [], services: [], environments: [], mostUsd: 50,
 }
 const AGENT: IncidentAgent = {
   id: id(1), version: 3, name: 'Night watch', isOn: true, projects: [{ id: id(2), key: 'SHOP', name: 'Web shop' }], otherProjects: 0, tools: ['grafana'], severities: ['critical'], services: ['checkout'], environments: [], workspace: null,
@@ -16,6 +16,14 @@ const AGENT: IncidentAgent = {
 }
 const HOOK = 'https://hooks.example.test/services/made-up'
 const good = (over: Partial<Form> = {}): Form => ({ ...firstForm(CHOICES, 'Night watch', 'Europe/Berlin'), ...over })
+
+describe('what the organisation allows for one thread', () => {
+  test.each([['60', 50, 50], ['50', 50, null], ['50.01', 50, 50], ['3', 0.05, 0.05], ['3', 50, null], ['', 50, null], ['many', 50, null], ['500', 50, null]])('%p with a limit of %p: %p', (typed, most, says) => {
+    expect(lessThanTyped(typed, most)).toBe(says)
+    // it is no mistake: the limit may rise again
+    if (says !== null) expect(wrongIn(good({ budget: typed }), '', null)).toEqual([])
+  })
+})
 
 describe('what stands in it at first', () => {
   test('where there is only one thing to choose, it is chosen', () => {

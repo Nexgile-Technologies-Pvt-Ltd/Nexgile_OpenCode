@@ -2,6 +2,7 @@
  * "Check everything" of a database, an index, a model or a service that looks at texts, for an administrator (RDY-4, docs/agents/check-a-connection.md),
  * and what is known of each kind: how it was tried, when, and with which version. No answer holds a value of a row, a text of the company or a secret.
  */
+import { isApp } from '@nexgile/agent-runtime/connectors/sql'
 import { type CanProve, PROOF_ENDS, type ProofEnded, ProofRefused, type ProofView } from '@nexgile/agent-runtime/connection-proofs'
 import { APARTS, MORE_WHYS, PROOF_KINDS, type ProofKind, type ProofWhy, STEPS, type StepName, TRIED, TRIED_WITH } from '@nexgile/agent-runtime/proof'
 import { STATES, WHYS } from '@nexgile/agent-connectors/proof'
@@ -124,6 +125,9 @@ async function orRefused<T>(work: Promise<T | false | null>, gone: string): Prom
 const lookOf = (view: ProofView, names: ReadonlyMap<string, string>): z.input<typeof Last> => ({ ...view, by: { id: view.by, name: names.get(view.by) ?? null }, now: view.now && { ...view.now, results: view.now.results } })
 const canOf = (can: CanProve): z.input<typeof Look>['can'] => can
 const isOn = ({ settings }: Runtime, area: string, kind: ProofKind): boolean => hasFeature(settings, area, PART_OF[kind])
+/** A business system that is asked like a database has a part of its own. An area without it hears nothing of these systems. */
+const canBe = (runtime: Runtime, area: string, { kind, system }: { kind: ProofKind; system: string }): boolean =>
+  isOn(runtime, area, kind) && (kind !== 'database' || !isApp(system) || hasFeature(runtime.settings, area, 'app_sources'))
 
 export const connectionProofRoutes = [
   route({
@@ -142,7 +146,7 @@ export const connectionProofRoutes = [
     async handle({ runtime, area }) {
       // what there is and what it is called says a setting, and it can have been changed at another copy
       await runtime.areaSettings.look()
-      return { here: await runtime.connectionProofs.all(area), tried: TRIED.filter(({ kind }) => isOn(runtime, area, kind)).map((one) => ({ ...one })), timeZone: zoneOf(runtime, area) }
+      return { here: await runtime.connectionProofs.all(area), tried: TRIED.filter((one) => canBe(runtime, area, one)).map((one) => ({ ...one })), timeZone: zoneOf(runtime, area) }
     },
   }),
   route({

@@ -151,11 +151,25 @@ export async function projectOfTracker(tx: OrgTx, trackerId: string): Promise<st
   return (await findTracker(tx, trackerId))?.projectId ?? null
 }
 
-/** Locks the row until the transaction ends; null when there is none. */
-export async function lockTracker(tx: OrgTx, trackerId: string): Promise<TrackerRow | null> {
+/**
+ * For a person's change: the project stays as it is until the transaction ends; null when there is none. `beside`: so do the others of
+ * the same tracker, whose tickets such a change looks at again.
+ *
+ * **Who changes two of these takes them in this order**, or two changes wait for each other until PostgreSQL ends one of them: the
+ * connection, the project, the work items by their ids, `tracker_sync`, the pairs (`tracker_links`), the runs and the tickets.
+ */
+export async function lockTracker(tx: OrgTx, trackerId: string, opts: { beside?: boolean } = {}): Promise<TrackerRow | null> {
   if (!isUuid(trackerId)) return null
-  await tx.named('trackers.lock')`select 1 from tracker_projects where id = ${trackerId} and org_id = ${tx.orgId} for update`
+  const which = opts.beside ? tx.fragment`p.address = (select address from tracker_projects where org_id = ${tx.orgId} and id = ${trackerId})` : tx.fragment`p.id = ${trackerId}`
+  await tx.named('trackers.lock_connection')`
+    select 1 from knowledge_connections where org_id = ${tx.orgId} and id in (select p.connection_id from tracker_projects p where p.org_id = ${tx.orgId} and ${which}) order by id for no key update`
+  await tx.named('trackers.lock')`select 1 from tracker_projects p where p.org_id = ${tx.orgId} and ${which} order by p.id for no key update`
   return findTracker(tx, trackerId)
+}
+
+/** For a job that stores what it read or sent: a person who changes the project's settings waits until it is stored, and the other way round. */
+export async function holdTracker(tx: OrgTx, trackerId: string): Promise<void> {
+  await tx.named('trackers.hold_project')`select 1 from tracker_projects where id = ${trackerId} and org_id = ${tx.orgId} for no key update`
 }
 
 async function countsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, { here: number; gone: number }>> {
@@ -213,7 +227,7 @@ export async function insertTracker(tx: OrgTx, row: { id: string; projectId: str
 /** The project's row in this Specs project, whatever connection it was read through. */
 export async function sameTracker(tx: OrgTx, projectId: string, address: string, externalId: string): Promise<{ id: string; state: StoredState } | null> {
   const [row] = await tx.named('trackers.same')<{ id: string; state: StoredState }>`
-    select id, state from tracker_projects where org_id = ${tx.orgId} and project_id = ${projectId} and address = ${address} and external_id = ${externalId} and state <> 'removing' for update`
+    select id, state from tracker_projects where org_id = ${tx.orgId} and project_id = ${projectId} and address = ${address} and external_id = ${externalId} and state <> 'removing' for no key update`
   return row ?? null
 }
 

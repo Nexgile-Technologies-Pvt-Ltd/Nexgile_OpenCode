@@ -156,7 +156,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         select w.id, w.org_id, w.name, w.owner_user_id, coalesce(w.last_active_at, w.created_at) as last_opened
         from workspaces w join organizations o on o.id = w.org_id
         where w.kind = 'interactive' and w.desired_state <> 'deleted' and w.state <> 'deleted' and w.suspended_at is null
-          and o.deleted_at is null and o.suspended_at is null and coalesce(w.last_active_at, w.created_at) <= ${firstWarning}
+          and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and coalesce(w.last_active_at, w.created_at) <= ${firstWarning}
         order by w.org_id, w.id`
       return {
         invitations: invitations.length,

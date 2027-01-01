@@ -12,7 +12,7 @@ import { SESSION_TOOL_REGISTRY, type ToolResult as SessionToolResult } from '@ne
 import { createClaudeContext, type SessionToolContext } from '../claude-context.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
-import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
@@ -38,6 +38,7 @@ import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
+import { beforeCallInEditor, copyFromEditor, isForEditor } from '../editor/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -154,15 +155,17 @@ export async function handlePreToolUseRequest(
   }
 
   // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
-  const baseline = await captureFileBaselineForTool({
+  const captureBaseline = (finalInput: Record<string, unknown>, isAgain = false) => captureFileBaselineForTool({
     workspaceRootPath: rootPath,
     sessionId,
     toolName,
     toolCallId,
-    input,
+    input: finalInput,
     workingDirectory: this.resolvedCwd(),
+    isAgain,
     onDebug: (msg) => this.debug(msg),
   });
+  const baseline = await captureBaseline(input);
   const plansFolderPath = sessionId
     ? getSessionPlansPath(rootPath, sessionId)
     : undefined;
@@ -208,6 +211,8 @@ export async function handlePreToolUseRequest(
     onDebug: (msg: string) => this.debug(`PreToolUse(sessionId=${sessionId}): ${msg}`),
   });
 
+  const rights = beforeToolChecks(toolName, input);
+  if (rights) await rights;
   let checkResult = runPreToolUseChecks(buildCheckInput());
 
   // Activate an inactive source first, then run the whole pipeline again so the
@@ -266,10 +271,18 @@ export async function handlePreToolUseRequest(
 
   // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change. The
   // subprocess waits for this response before running the tool, so the snapshot is the original.
-  // Called for every allowed call: also records the edit for Supervised mode's next review.
-  const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+  // Called for every allowed call: also records the edit for Supervised mode's next review. An editor that the
+  // chat is used from saves what the person typed in the file first (CLI-3). False: refused, and answered so.
+  const isReadyToRun = async (finalInput: Record<string, unknown>): Promise<boolean> => {
+    const editor = await beforeCallInEditor({ sessionId, toolName, callId: toolCallId, input: finalInput, cwd: this.resolvedCwd() });
+    if (editor.refusal !== undefined) {
+      this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: editor.refusal });
+      return false;
+    }
+    if (editor.isSaved) await captureBaseline(finalInput, true);
     if (baseline && toolCallId) this.supervisedReview.recordEdit(toolCallId, step);
-    return captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+    await captureCheckpointForToolUse(sessionId, toolName, finalInput, (msg) => this.debug(msg));
+    return true;
   };
 
   // Search / list tools (grep, find, ls): the subprocess drops result lines that point at
@@ -304,7 +317,7 @@ export async function handlePreToolUseRequest(
       this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: blockReason });
       return false;
     }
-    const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName);
+    const postToolHooks = this.hasAgentHooksFor('postToolUse', toolName) || isForEditor(sessionId, toolName);
     // Skills that apply only to some files (SKL-06): offered after the result of a call that works on one
     const skillOffer = this.fileSkillOfferFor(finalInput);
     const joined = [hooksJsonContext, context, skillOffer].filter(Boolean).join('\n');
@@ -335,24 +348,30 @@ export async function handlePreToolUseRequest(
     ? { type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields }
     : { type: 'pre_tool_use_response' as const, requestId, action: 'allow' as const, ...ignoreFilterFor(finalInput), ...hookFields });
 
-  // SKL-07: a skill's SKILL.md with `!` commands is read from a copy with their output in place
   const modifyAs = (finalInput: Record<string, unknown>) =>
     ({ type: 'pre_tool_use_response' as const, requestId, action: 'modify' as const, input: finalInput, ...ignoreFilterFor(finalInput), ...hookFields });
-  const skillRead = (finalInput: Record<string, unknown>) => this.expandSkillFileRead(toolName, finalInput, turnSignal);
+  // What is read from a copy instead: a skill's SKILL.md with the output of its `!` commands in place (SKL-07), and a file
+  // that the person has in an editor with text that is not saved (CLI-3)
+  const readInstead = async (finalInput: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
+    const skill = await this.expandSkillFileRead(toolName, finalInput, turnSignal);
+    if (skill || !sessionId) return skill;
+    const copy = await copyFromEditor({ sessionId, toolName, callId: toolCallId, input: finalInput, cwd: this.resolvedCwd() }, getSessionPath(rootPath, sessionId));
+    if (!copy) return null;
+    hookFields = { ...hookFields, hookContext: [hookFields.hookContext, copy.note].filter(Boolean).join('\n') };
+    return copy.path === undefined ? null : { ...finalInput, [typeof finalInput.file_path === 'string' ? 'file_path' : 'path']: copy.path };
+  };
 
   switch (checkResult.type) {
     case 'allow': {
-      if (!await passesUserHooks(input)) return;
-      await captureCheckpoint(input);
-      const rendered = await skillRead(input);
-      await run(rendered ? modifyAs(rendered) : allowAs(input));
+      if (!await passesUserHooks(input) || !await isReadyToRun(input)) return;
+      const other = await readInstead(input);
+      await run(other ? modifyAs(other) : allowAs(input));
       return;
     }
 
     case 'modify': {
-      if (!await passesUserHooks(checkResult.input)) return;
-      await captureCheckpoint(checkResult.input);
-      await run(modifyAs(await skillRead(checkResult.input) ?? checkResult.input));
+      if (!await passesUserHooks(checkResult.input) || !await isReadyToRun(checkResult.input)) return;
+      await run(modifyAs(await readInstead(checkResult.input) ?? checkResult.input));
       return;
     }
 
@@ -449,15 +468,18 @@ export async function handlePreToolUseRequest(
         this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: this.takeHookPermissionDenial(permRequestId) ?? 'Permission denied by user.' });
         return;
       }
+      const meanwhile = await refusedMeanwhile(buildCheckInput());
+      if (meanwhile) {
+        this.debug(`PreToolUse(sessionId=${sessionId}): ${toolName} was allowed, but may not run any more`);
+        this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: meanwhile });
+        return;
+      }
       if (toolCallId) rememberPromptAllowed(this, toolCallId);
 
-      if (!await passesUserHooks(checkResult.modifiedInput ?? input)) return;
-      await captureCheckpoint(checkResult.modifiedInput ?? input);
-      if (checkResult.modifiedInput) {
-        await run({ type: 'pre_tool_use_response', requestId, action: 'modify', input: checkResult.modifiedInput, ...ignoreFilterFor(checkResult.modifiedInput), ...hookFields });
-      } else {
-        await run(allowAs(input));
-      }
+      const asked = checkResult.modifiedInput ?? input;
+      if (!await passesUserHooks(asked) || !await isReadyToRun(asked)) return;
+      const other = await readInstead(asked);
+      await run(other ? modifyAs(other) : checkResult.modifiedInput ? modifyAs(asked) : allowAs(input));
       return;
     }
   }

@@ -141,7 +141,7 @@ function Talk({ agents }: { agents: readonly AgentPackage['agents'][string][] })
   )
 }
 
-const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
+const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link'], ['things', 'thing'], ['words', 'word']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
 
 /** What is in the package, in words. A file that can not be read stands among the files. */
 export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened; wantedFile: string | null }) {

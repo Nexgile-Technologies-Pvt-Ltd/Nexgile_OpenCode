@@ -1,7 +1,7 @@
 /** The file with tables that somebody has chosen (DAT-6): it is read beside the page, again with each thing that they say about it, and forgotten when the dialog closes. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { FilesWorker, type WorkerLike } from '../code/files-worker'
+import { FilesWorker, WorkerStopped, type WorkerLike } from '../code/files-worker'
 import { THE_FILE, type HowMeant, type SeenColumn, type SeenSheet, type SheetToWrite, type TableFileAnswer, type TableFileQuestion, type WhyNoTables } from './table-file'
 
 export const TABLE_KINDS = ['.xlsx', '.xlsm', '.csv', '.tsv', '.txt', '.json', '.jsonl', '.ndjson'] as const
@@ -11,7 +11,7 @@ const LIMIT_MS = 60_000
 /** Vite finds the program of a worker by this very form. */
 const startWorker = () => new Worker(new URL('./table-file-worker.ts', import.meta.url), { type: 'module', name: 'studio-tables' }) as unknown as WorkerLike<TableFileQuestion, TableFileAnswer>
 
-export type WhyNoTableFile = WhyNoTables | 'kind' | 'too_large' | 'empty' | 'gone'
+export type WhyNoTableFile = WhyNoTables | 'kind' | 'too_large' | 'empty' | 'gone' | 'not_loaded'
 export function whyNoTableFile({ name, size }: Pick<File, 'name' | 'size'>): WhyNoTableFile | null {
   if (!TABLE_KINDS.some((kind) => name.toLowerCase().endsWith(kind))) return 'kind'
   return size === 0 ? 'empty' : size > MOST_TABLE_BYTES ? 'too_large' : null
@@ -64,7 +64,7 @@ export function useTableFile(zone: string, howFor: (name: string, columns: Colum
         of: file,
         columns: new Map([...answer.sheets.flatMap((one) => (one.ok ? [[one.at, { sheet: one.sheet, columns: one.table.columns }] as const] : [])), ...(now?.of === file ? now.columns : [])]),
       }))
-    }, () => refuse('too_much'))
+    }, (error: unknown) => refuse(error instanceof WorkerStopped && error.isMissing ? 'not_loaded' : 'too_much'))
     return () => { isOver = true }
   }, [file, how, zone, ask])
 

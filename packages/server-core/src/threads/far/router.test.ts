@@ -211,7 +211,7 @@ describe('the table', () => {
     // Written into the workspace's own list
     'browser-workflow': 'save',
     threads: `getSettings setSettings getProject getSummaries checkGitHubCli sendMessage openProject stopThread setThreadMarks markRead resolveThread reopenThread updateProjectSettings getSettingsInfo
-      restartCoordinator stopCoordinator savePastedFile measureWorktrees cardAction getThreadSteps getApps recordingPreview getThreadStep sendToThread runInsights useInsightsChange rememberInsights setPrSwitch
+      restartCoordinator stopCoordinator savePastedFile measureWorktrees cardAction getThreadSteps getApps recordingPreview getThreadStep sendToThread runInsights useInsightsChange rememberInsights setPrSwitch stackAction
       getPrJobLog getPrText answerBudget resumeThreads setViewing editMessage deleteMessage toggleReaction retryCoordinator askSideQuestion stopSideQuestion getSideQuestions clearSideQuestions getThreadChanges
       applyToFolder moveBackToFolder getMoveTargets moveChatToThread setPaused continueChat compareThreads keepAttempt setThreadMachine answerMemoryNote getGoal setGoal actOnGoal tryGoal`,
   }

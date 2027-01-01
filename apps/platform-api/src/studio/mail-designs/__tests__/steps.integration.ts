@@ -7,6 +7,7 @@ import { verifyDesign, type MailDesign } from '@nexgile/agent-spec/mail-designs'
 import { generateKeys, keySigner } from '@nexgile/agent-spec/release'
 import { STUDIO_MAIL_DESIGN_LIMITS as L, StudioMailDesign, StudioMailDesignList, StudioMailDesignStatement, StudioMailDesignTested, StudioSigning } from '@nexgile/platform-client'
 import { z } from 'zod'
+import { setClosed } from '../../../modules/installation/gate.ts'
 import { EmailTransientError } from '../../../notifications/email/provider.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { designsWorld, type DesignsWorld, GREEN, LOGO, OWN } from './designs-world.ts'
@@ -112,6 +113,18 @@ describe('steps', () => {
     expect((one.status === 409 ? one : two).body.error.details).toEqual({ reason: 'changed' })
     expect((await s.get(info.id)).info.title).toBe(one.status === 200 ? 'By Adam' : 'By Bea')
     for (const [step, body] of [['draft/discard', {}], ['draft/back', { to: 1 }], ['withdraw', {}]] as const) expect(await s.refused(s.call(one.status === 409 ? s.A.admin : s.A.bea, 'POST', `/${info.id}/${step}`, { revision, ...body }))).toEqual([409, 'conflict', 'changed'])
+  })
+
+  test('an installation that sends no email says so, before anything is made (CTL-10)', async () => {
+    const { info, revision } = await s.used('suppliers', own(OWN))
+    setClosed(['mail'])
+    try {
+      expect(await s.refused(s.call(s.A.admin, 'POST', `/${info.id}/draft/test`, { revision, language: 'en' }))).toEqual([409, 'conflict', 'no_mail'])
+    } finally {
+      setClosed([])
+    }
+    expect(s.provider.messages).toHaveLength(0)
+    expect((await s.audits(info.id)).map(({ action }) => action)).not.toContain('studio.mail_design.tested')
   })
 
   test('a second press of each button changes nothing and is no mistake', async () => {

@@ -45,6 +45,8 @@ export interface OneQuestionProps {
   /** Null where nobody else can be asked. */
   ask: AskPeople | null
   onAnswer(answers: CardAnswers): void
+  /** What is chosen and typed by now: the card may be closed by another tab of the same person. */
+  onDraft?(draft: CourseDraft): void
 }
 
 /** Two presses within this time are one. */
@@ -63,11 +65,15 @@ export function OneQuestion(props: OneQuestionProps) {
   const title = useRef<HTMLHeadingElement>(null)
   /** Since when the question stands in the place of the one before: a second press on that one is not for it. */
   const shownAt = useRef(Number.NEGATIVE_INFINITY)
+  /** Whether the last thing done here was a key. Not `:focus-visible`: in Safari an arrow key on an answer does not count as that. */
+  const isByKeys = useRef(false)
   useEffect(() => {
     // who answered the card before goes on with the keyboard; who is somewhere else stays there. For the empty box a phone shows its keyboard, over half
     // of the question (WLK-1)
     if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])') || (hasFingers() && document.activeElement?.matches('[data-chat-question]:placeholder-shown'))) title.current?.focus({ preventScroll: true })
   }, [])
+  const { onDraft } = props
+  useEffect(() => onDraft?.(draft), [onDraft, draft])
   const at = Math.min(draft.at, questions.length - 1)
   const q = questions[at]!
   const pick = draft.picks[q.id] ?? NO_PICK
@@ -93,7 +99,7 @@ export function OneQuestion(props: OneQuestionProps) {
     if (next.choice === pick.choice || next.choice === OWN) return
     requestAnimationFrame(() => {
       root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' })
-      root.current?.querySelector('[data-course-choices] input:focus-visible')?.scrollIntoView({ block: 'nearest' })
+      if (isByKeys.current) root.current?.querySelector('[data-course-choices] input:focus')?.scrollIntoView({ block: 'nearest' })
     })
   }
   const isTooSoon = () => performance.now() - shownAt.current < TWICE_MS
@@ -116,11 +122,23 @@ export function OneQuestion(props: OneQuestionProps) {
     goOn('take', { ...own, done: true })
   }
   const say = (as: 'unknown' | 'decide') => goOn(as, { ...pick, instead: { as }, done: true })
-  const skip = () => (withWays ? say('unknown') : send('unknown', { messageId, skipped: true }))
+  const skip = () => {
+    if (withWays) return say('unknown')
+    if (busy || isTooSoon()) return
+    change({ ...draft, picks: { ...draft.picks, [q.id]: { ...pick, instead: { as: 'unknown' } } } })
+    send('unknown', { messageId, skipped: true })
+  }
 
   const { n, more } = props.stand(at)
   return (
-    <div ref={root} className="chat-one-question flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
+    <div
+      ref={root}
+      className="chat-one-question flex min-w-0 flex-col gap-3"
+      onKeyDownCapture={() => void (isByKeys.current = true)}
+      onPointerDownCapture={() => void (isByKeys.current = false)}
+      data-one-question={q.id}
+      data-one-question-at={at + 1}
+    >
       {!isPlan && <CourseLine n={n} more={more} locale={locale} />}
       <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (

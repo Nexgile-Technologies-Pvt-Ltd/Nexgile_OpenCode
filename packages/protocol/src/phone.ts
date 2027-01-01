@@ -7,13 +7,17 @@ import type { ScreenHolder, ScreenSize, ScreenTakeoverAction } from './screen'
 /** The switch: the panel, the page of the licence and the `phone_tool` of the agents. */
 export const PHONE_FEATURE = 'cloud.phone_emulator'
 
-/** The systems that a phone can have, newest first. */
-export const PHONE_SYSTEMS = {
+/** The systems that an Android phone can have, newest first. */
+export const ANDROID_SYSTEMS = {
   'android-15': { name: 'Android 15', api: 35 },
   'android-11': { name: 'Android 11', api: 30 },
 } as const
+export type AndroidSystem = keyof typeof ANDROID_SYSTEMS
+export const USUAL_PHONE: AndroidSystem = 'android-15'
+export const isAndroid = (system: PhoneSystem): system is AndroidSystem => Object.hasOwn(ANDROID_SYSTEMS, system)
+/** And an iPhone, on a Mac of the organisation (MCH-11): Xcode's simulator, with the newest iOS that it has there. */
+export const PHONE_SYSTEMS = { ...ANDROID_SYSTEMS, iphone: { name: 'iPhone' } } as const
 export type PhoneSystem = keyof typeof PHONE_SYSTEMS
-export const USUAL_PHONE: PhoneSystem = 'android-15'
 
 export const PHONE_LIMITS = {
   /** At once in one workspace. */
@@ -72,6 +76,8 @@ export interface PhoneState {
 
 export interface PhonesState {
   status: PhonesStatus
+  /** Which ones there are here, the usual one first; absent: those with Android. */
+  systems?: PhoneSystem[]
   /** Why there is none, in words, with `not-here`. */
   reason?: string
   phones: PhoneState[]

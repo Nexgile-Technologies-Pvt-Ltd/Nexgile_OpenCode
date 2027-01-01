@@ -19,6 +19,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { PRODUCT_MERGE_LIMITS, type ProductMerge, type ProductMergeRow } from '@nexgile/platform-client'
 import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { productMergeWorld, type ProductMergeWorld } from './product-merge-world.ts'
 
 setDefaultTimeout(60_000)
@@ -316,6 +317,24 @@ describe('the choices', () => {
     const mixed = await m.call('editor', 'specs.productMerges.choose', merge, { rows: [m.ref(await m.row(merge, 'Till')), m.ref(cart)], choice: 'side', side: 'a', reason: 'x' })
     expect([mixed.status, mixed.body.error.details.rows]).toEqual([409, [cart.id]])
     expect((await m.get(merge)).counts.a).toBe(0)
+  })
+
+  test('a choice while somebody opens the merge and finds a new feature: the two do not wait for each other in a circle', async () => {
+    const [a, b] = [await m.product('Shop A', ['Till', 'Cart']), await m.product('Shop B', ['Till'])]
+    const merge = await m.start({ target: (await m.product('New shop', [])).id, sides: [a.id, b.id] })
+    const till = await m.row(merge, 'Till')
+    await m.add(b.id, 'Bags')
+    let choice: ReturnType<typeof m.call>
+    await m.w.t.admin.begin(async (tx) => {
+      // as whoever opens it: the list of the side that changed, and then the merge, for the new row
+      await tx`set local lock_timeout = '500ms'`
+      await tx`select 1 from parity_plans p join product_merge_sides s on s.plan_id = p.id where s.merge_id = ${merge.mergeId} and s.side = 'b' for update of p`
+      choice = m.call('editor', 'specs.productMerges.choose', merge, { rows: [m.ref(till)], choice: 'new', reason: 'x' })
+      expect(await answeredOrWaiting(m.w, choice)).toBe('waiting')
+      await tx`select 1 from product_merges where id = ${merge.mergeId} for update`
+    })
+    expect((await choice!).status).toBe(200)
+    expect((await m.rows(merge)).map((r) => [r.name, r.choice?.kind ?? null])).toEqual([['Till', 'new'], ['Cart', null], ['Bags', null]])
   })
 
   test('the facts and the name of a row: their limits', async () => {

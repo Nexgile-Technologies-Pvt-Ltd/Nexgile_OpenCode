@@ -186,8 +186,8 @@ export function TagDialog(props: NoteDialogProps) {
 
 /** The people of the organisation, read once for each dialog. */
 export function useOrgPeople(client: StudioClient, orgId: string, isWanted = true): PeopleLoad {
-  const { value, error } = useRead(useMemo(() => (isWanted ? () => loadOrgPeople(client, orgId) : null), [client, orgId, isWanted]))
-  return value ? { status: 'ready', value } : error !== null ? { status: 'error', error } : { status: 'loading' }
+  const { value, error, again } = useRead(useMemo(() => (isWanted ? () => loadOrgPeople(client, orgId) : null), [client, orgId, isWanted]))
+  return value ? { status: 'ready', value } : error !== null ? { status: 'error', error, again } : { status: 'loading' }
 }
 
 export type OwnerKind = 'person' | 'role' | 'nobody'

@@ -14,6 +14,8 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { orgHomePath, useKnownSession, type Membership } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { useMayTalk } from '../../talk/host'
+import { TalkLink } from '../../talk/TalkLink'
 import { coworkPath } from '../agents/agents-model'
 import { refusalOf, useAppBadge, useCloudWork, type WorkClient } from './cloud-work'
 import { allWorkPath } from './waiting'
@@ -55,6 +57,7 @@ export default function AllWorkPage({ client = platform }: ShellPageProps & { cl
   const nextAsked = useNextAsked(slug)
   const cloud = useCloudWork(orgId, memberships, 'page', client)
   const { items, sources, waiting } = cloud
+  const mayTalk = useMayTalk()
   useAppBadge(waiting)
   const host = useMemo((): AllWorkHost => ({
     find: words => cloud.find(words),
@@ -73,6 +76,7 @@ export default function AllWorkPage({ client = platform }: ShellPageProps & { cl
       <AllWork
         items={items} sources={sources} hasComputer={false} host={host} heading={heading} headingLook={PAGE_TITLE} nextAsked={nextAsked} nextHotkey={formatHotkeyDisplay(NEXT_HOTKEY)}
         start={<ShellLink href={coworkPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-11`} data-new-chat="">{t('allWork.newChat')}</ShellLink>}
+        actions={mayTalk && <TalkLink slug={slug} className={`${SECONDARY_BUTTON_CLASS} min-h-11 shrink-0 gap-2`} />}
       />
     </div>
   )

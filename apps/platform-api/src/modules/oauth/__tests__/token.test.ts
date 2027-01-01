@@ -153,4 +153,13 @@ describe('the consent view', () => {
     expect(leftOutScopes(all.scopes, false)).toEqual(['cowork:read', 'cowork:write'])
     expect([leftOutScopes(all.scopes, true), leftOutScopes(base.scopes, false), leftOutScopes(['cowork:read'], false)]).toEqual([[], [], []])
   })
+
+  test('the terminal (CLI-2) asks for them as our own program: in the list, with the word to approve, and without the card of other tools', () => {
+    const ours = { ...base, clientKind: 'first_party' as const, clientId: 'nexgile-desktop-cloud', clientUri: null, scopes: ['specs:read', 'cowork:read', 'cowork:write', 'cowork:approve'] as typeof base.scopes }
+    const there = consentView(ours, ['Acme Dev'])
+    expect(there.scopes.map(({ scope }) => scope)).toEqual(ours.scopes)
+    expect(there).not.toHaveProperty('coworkIn')
+    expect(leftOutScopes(ours.scopes, false)).toEqual(['cowork:read', 'cowork:write', 'cowork:approve'])
+    expect(consentView(ours, []).scopes.map(({ scope }) => scope)).toEqual(['specs:read'])
+  })
 })

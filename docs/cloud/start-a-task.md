@@ -177,7 +177,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
 - **Who can read it.** What came in is shown to everybody who may open the workspace, as with an address. Do not let a workspace that many people
   open listen to a project that only a few may read.
 - **From now on.** A trigger hears what happens after it was saved or switched on. An event that arrives late counts when it happened after that, and
-  a ticket's change when it is at most a day old.
+  a ticket's change when it is at most a day old. Nexgile compares a ticket with what it knew of it before: one that is made and moved to another status
+  before Nexgile has seen it for the first time is new, and did not change its status.
 - **One thing that happens starts a task once,** also when two of its triggers match and when a tool sends the same event twice. The first one that matches, in
   the order in which they were added, is the one that the run names, with the filters that matched.
 - **An alarm** starts a task when it goes off, and once more when it comes back after it was over. While it goes on it is the same alarm, however often the tool

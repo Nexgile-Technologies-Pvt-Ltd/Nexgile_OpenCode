@@ -27,7 +27,7 @@ import { automationsAtom } from '@/atoms/automations'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useRegisterModal } from '@/context/ModalContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -78,6 +78,8 @@ import { useOpenThreadPane } from './threads/useOpenThreadPane'
 import { useThreadDesktopActions } from './threads/desktop-only'
 import { ScheduleTimesChoice, type ScheduleTimes } from './ScheduleTimesChoice'
 import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 const DEFAULT_CRON = '0 9 * * 1-5'
 const HISTORY_LIMIT = 20
@@ -594,9 +596,11 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
   const canSave = prompt.trim().length > 0 && !saving && !githubProblem &&
     (repeat === 'once' ? !!runAt : repeat === 'none' || !cronProblem(cron))
 
+  const sameOpening = useSameOpening(form)
   const handleSave = async () => {
     if (!canSave || !form) return
     setSaving(true)
+    const isThisOne = sameOpening()
     setError(null)
     const input = {
       workspaceId,
@@ -620,16 +624,18 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
         await window.electronAPI.updateProjectSchedule({ ...input, id: form.task.id })
         toast.success(t('projectSchedules.saved'))
       } else {
+        const goFromHere = navigateFromHere()
         const created = await window.electronAPI.createProjectSchedule(input)
         toast.success(t('projectSchedules.created'))
         // What starts it is added on its page, so that is where it goes on (AUT-2)
-        if (repeat === 'none') navigate(routes.view.automationsScheduled(created.id))
+        if (repeat === 'none') goFromHere(routes.view.automationsScheduled(created.id))
       }
-      onClose()
+      if (isThisOne()) onClose()
     } catch (err) {
       const message = cleanError(err)
-      setError(message)
       toast.error(form.mode === 'edit' ? t('projectSchedules.saveFailed') : t('projectSchedules.createFailed'), { description: message })
+      if (!isThisOne()) return
+      setError(message)
       setSaving(false)
     }
   }
@@ -649,6 +655,7 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
         </DialogHeader>
 
         <DialogBody>
+        <SavingFields saving={saving} className="contents">
 
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.nameLabel')}</div>
@@ -709,6 +716,7 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
 
         {threadsEnabled && <ScheduleGitHubTrigger draft={github} onChange={setGithub} />}
         {githubProblem && <div className="text-label-sm text-destructive">{githubProblem}</div>}
+        </SavingFields>
 
         {error && (
           <div role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">{error}</div>

@@ -1,8 +1,16 @@
 /** WIS-4 (#2366): how each kind of warehouse writes a name and a text, for the statements that go there. */
 import type { DialectName } from '@guanmingchiu/sqlparser-ts'
+import { DATA_APPS, type DataApp } from '@nexgile/platform-client'
 
-export const SYSTEM_KINDS = ['snowflake', 'bigquery', 'databricks', 'redshift', 'postgresql', 'sqlserver'] as const
+/**
+ * ACR-8 (#2463): systems that are no database. A question to them is in the SQL of DuckDB: our program reads from the system what the statement looks at, and DuckDB works the answer out
+ * of it (`packages/agent-runtime/src/connectors/sql/apps`). So the four have one language here.
+ */
+export const DATABASE_KINDS = ['snowflake', 'bigquery', 'databricks', 'redshift', 'postgresql', 'sqlserver'] as const
+export const SYSTEM_KINDS = [...DATABASE_KINDS, ...DATA_APPS] as const
 export type SystemKind = (typeof SYSTEM_KINDS)[number]
+/** The same for each of the four. */
+export const ofApps = <T>(one: T): Readonly<Record<DataApp, T>> => ({ salesforce: one, sap: one, servicenow: one, dynamics: one })
 
 export interface Writing {
   /** The name of its SQL in the parser. */
@@ -25,8 +33,18 @@ const doubled = (quote: string, close = quote) => (name: string): string => `${q
 /** For a system in whose texts `\` begins a sign of its own. */
 const withBackslash = (value: string): string => `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n').replaceAll('\r', '\\r')}'`
 const plain = (value: string): string => `'${value.replaceAll("'", "''")}'`
+/** SQL Server takes a text without the `N` in the letters of the database and puts a `?` for the ones that it does not have: a search for them would find nothing, and say so. */
+const inAllLetters = (value: string): string => `${/^[\0-\x7f]*$/.test(value) ? '' : 'N'}${plain(value)}`
+/** The same for one that stands beside a column with all letters, whatever is in it. */
+export const wide = (text: string): string => (text.startsWith('N') ? text : `N${text}`)
+
+const inDuckdb = (title: string): Writing => ({
+  dialect: 'duckdb', title, language: `SQL as DuckDB writes it, which Nexgile answers out of the records of ${title}`, quoted: doubled('"'), nameQuotes: ['"'], text: plain,
+  asText: (name) => `cast(${name} as varchar)`, lengthOf: (text) => `length(${text})`, behindAt: (text) => `nullif(substr(${text}, nullif(strpos(${text}, '@'), 0) + 1), '')`,
+})
 
 export const WRITING: Readonly<Record<SystemKind, Writing>> = {
+  salesforce: inDuckdb('Salesforce'), sap: inDuckdb('SAP'), servicenow: inDuckdb('ServiceNow'), dynamics: inDuckdb('Microsoft Dynamics 365'),
   postgresql: {
     dialect: 'postgresql', title: 'PostgreSQL', language: 'PostgreSQL', quoted: doubled('"'), nameQuotes: ['"'],
     // with a `\` in it, the form that says how it is meant, whatever the server is set to
@@ -51,7 +69,7 @@ export const WRITING: Readonly<Record<SystemKind, Writing>> = {
     asText: (name) => `cast(${name} as string)`, lengthOf: (text) => `length(${text})`, behindAt: (text) => `nullif(substr(${text}, nullif(charindex('@', ${text}), 0) + 1), '')`,
   },
   sqlserver: {
-    dialect: 'mssql', title: 'SQL Server', language: 'Transact-SQL', quoted: doubled('[', ']'), text: plain, nameQuotes: ['"', '['],
+    dialect: 'mssql', title: 'SQL Server', language: 'Transact-SQL', quoted: doubled('[', ']'), text: inAllLetters, nameQuotes: ['"', '['],
     asText: (name) => `cast(${name} as nvarchar(max))`, lengthOf: (text) => `len(${text})`, behindAt: (text) => `nullif(substring(${text}, nullif(charindex('@', ${text}), 0) + 1, 4000), '')`,
   },
 }

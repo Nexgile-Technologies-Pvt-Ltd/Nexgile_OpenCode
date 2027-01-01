@@ -7,7 +7,7 @@ export const DIALOG_SURFACE = 'm-auto w-[calc(100vw-2rem)] rounded-lg border bor
 export const DIALOG_SCROLL_LAYOUT = 'flex max-h-[calc(100dvh-3rem-2px)] min-w-0 flex-col'
 
 /** `beside`: a small button after the title, which is not part of the dialog's name. */
-export function DialogSections({ titleId, title, beside, children, actions }: { titleId: string; title: ReactNode; beside?: ReactNode; children: ReactNode; actions: ReactNode }) {
+export function DialogSections({ titleId, title, beside, children, actions }: { titleId: string; title: ReactNode; beside?: ReactNode; children: ReactNode; actions?: ReactNode }) {
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => (body.current ? keepNoticesInView(body.current) : undefined), [])
   return (
@@ -23,9 +23,11 @@ export function DialogSections({ titleId, title, beside, children, actions }: { 
       >
         <div className="flex min-w-0 flex-col gap-4">{children}</div>
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-sunken px-4 py-3 sm:px-6 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11" data-dialog-footer="">
-        {actions}
-      </div>
+      {actions !== undefined && (
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-sunken px-4 py-3 sm:px-6 [&>button]:max-sm:min-h-11 [&>button]:pointer-coarse:min-h-11" data-dialog-footer="">
+          {actions}
+        </div>
+      )}
     </>
   )
 }

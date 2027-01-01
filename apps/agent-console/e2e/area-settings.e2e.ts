@@ -7,6 +7,8 @@ import { fits } from './support/fits.ts'
 const ADMIN = ['administrator']
 const REASON = 'Reason, for the record'
 const VALUE = 'The new value'
+/** What the list says while nobody has changed anything: with the overview above it, it is always about a time. */
+const NOTHING = ALL_ON ? 'Nobody changed a setting in this time.' : 'Nobody has changed a setting here yet'
 const DAYS = 'Days to confirm an entry of the business map'
 const MEASURED = 'Days that measurements of runs are kept'
 const CONTENT = 'Rules for personal data, keys and hidden orders in texts'
@@ -35,8 +37,8 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Changes' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Changes' })).toBeFocused()
   // nothing yet: the page says what to do first
-  await expect(all(page)).toContainText('Nobody has changed a setting here yet')
-  await expect(all(page).getByRole('search')).toHaveCount(0)
+  await expect(all(page)).toContainText(NOTHING)
+  await expect(all(page).getByRole('search')).toHaveCount(ALL_ON ? 1 : 0)
   await expect(setting(page, DAYS)).toContainText('Nobody has set it, so the Runtime takes this.')
   await expectAccessible(page)
   // each setting that this Runtime has stands there with a name for people, and not with the word of the settings file
@@ -372,7 +374,7 @@ test('1,000 changes: the page is there in a second, and people find one of them'
 
 test('slow, broken and signed out: the page says it, and what somebody has written stays', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'salon')
-  await expect(all(page)).toContainText('Nobody has changed a setting here yet')
+  await expect(all(page)).toContainText(NOTHING)
   await setting(page, DAYS).getByRole('button', { name: 'Change', exact: true }).click()
   await dialog(page).getByLabel(VALUE).fill('33')
   await dialog(page).getByLabel(REASON).fill('Longer holidays')

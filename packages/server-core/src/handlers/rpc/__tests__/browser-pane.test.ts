@@ -219,7 +219,7 @@ describe('registerBrowserPaneHandlers', () => {
       ['evaluate', 'b1', '6*7'],
       ['scroll', 'b1', 'down', 300],
       ['answerPageCard', 'b1', { type: 'dialog', id: 'd1', action: 'accept' }, localCaller],
-      ['signInAction', 'b1', 'dismiss'],
+      ['signInAction', 'b1', 'dismiss', localCaller],
       ['panelRecording', 'b1', 'start'],
       ['takeoverPanelAction', 'b1', 'take-over', localCaller],
     ])
@@ -365,6 +365,7 @@ describe('who calls (RUN-14 step 5)', () => {
     [ch.SCROLL, ['b1', 'down'], 'scroll'],
     // RUN-18: keeping a sign-in acts on the browser too, and so does recording it
     [ch.SIGN_IN, ['b1', 'save'], 'signInAction'],
+    [ch.SIGN_IN, ['b1', 'share'], 'signInAction'],
     [ch.RECORD, ['b1', 'start'], 'panelRecording'],
   ]
 
@@ -381,7 +382,15 @@ describe('who calls (RUN-14 step 5)', () => {
       expect(calls.map(c => c.method)).toEqual(['checkPanelCall', method])
       expect(calls[0]!.args).toEqual(['b1', channel, caller])
     }
-    expect(checked.length).toBe(23)
+    expect(checked.length).toBe(24)
+  })
+
+  it('SHW-9: whoever shares a sign-in with the organisation is named to the host, and what it offers comes back; another word is refused', async () => {
+    const answer = { ok: true, offer: { id: 'o1', until: '2027-01-01T00:00:00.000Z' } }
+    const { call, calls } = setup({}, { signInAction: answer })
+    expect(await call(ch.SIGN_IN, { clientId: 'c7', principal: member('owner') }, 'b1', 'share')).toEqual(answer)
+    expect(calls.at(-1)).toEqual({ method: 'signInAction', args: ['b1', 'share', { clientId: 'c7', sub: 'member-2', name: 'Meera', role: 'owner' }] })
+    await expect(call(ch.SIGN_IN, {}, 'b1', 'share_all')).rejects.toThrow('Unknown sign-in action')
   })
 
   it('a refusal reaches the caller and the host is not used', async () => {

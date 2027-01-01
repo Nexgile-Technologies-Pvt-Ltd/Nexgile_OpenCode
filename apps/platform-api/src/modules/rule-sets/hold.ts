@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { PreviewReach, ResourceClassName, RuleKind } from '@nexgile/platform-client'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { bothLists, type HeldRules, SHARING_ORDER, SIZE_ORDER } from '@nexgile/shared/rule-sets'
-import { ApiError } from '../../http/errors.ts'
+import { AuthzRefusal } from '../../authz/authorize.ts'
 import { type About, type HeldSet, joined, meeting, setsFor, setsOfRepositories } from './collect.ts'
 import { ruleSetsOn } from './switch.ts'
 
@@ -39,10 +39,10 @@ export async function rulesFor(tx: OrgTx, about: WorkOf): Promise<RulesOf | null
 /** For the end of a sentence: ` (set of rules: Strict)`. */
 export const saidBy = (names: readonly string[]): string => (names.length === 0 ? '' : ` (set${names.length > 1 ? 's' : ''} of rules: ${names.join(', ')})`)
 
-/** A refusal that names the sets. Its `reason` is one word for all kinds, `rule` says which. */
-export const refusedByRules = (kind: RuleKind, sentence: string, held: RulesOf, details: Record<string, unknown> = {}): ApiError => {
+/** A refusal that names the sets. Its `reason` is one word for all kinds, `rule` says which. Administrators read it as `authz.denied` with the same two. */
+export const refusedByRules = (kind: RuleKind, sentence: string, held: RulesOf, details: Record<string, unknown> = {}, target?: Record<string, string>): AuthzRefusal => {
   const sets = held.setsOf(kind).map((set) => set.name)
-  return new ApiError('forbidden', `${sentence}${saidBy(sets)}.`, { details: { reason: 'rule_set', rule: kind, sets, ...details } })
+  return new AuthzRefusal(`rule_set.${kind}`, 'rule_set', 'forbidden', { target, message: `${sentence}${saidBy(sets)}.`, details: { reason: 'rule_set', rule: kind, sets, ...details } })
 }
 
 // ── the size of a machine ────────────────────────────────────────────────────
@@ -53,7 +53,7 @@ const isLarger = (size: ResourceClassName, than: ResourceClassName) => SIZE_ORDE
 export async function mayHaveSize(tx: OrgTx, size: ResourceClassName, about: { workspaceId?: string; repositoryIds?: readonly string[]; people: ReadonlyArray<string | null> }): Promise<void> {
   const held = await rulesFor(tx, about)
   const most = held?.rules.size
-  if (held && most && isLarger(size, most)) throw refusedByRules('size', `The machine may be of the size "${most}" at most`, held, { most })
+  if (held && most && isLarger(size, most)) throw refusedByRules('size', `The machine may be of the size "${most}" at most`, held, { most }, about.workspaceId ? { workspace_id: about.workspaceId } : undefined)
 }
 
 /**

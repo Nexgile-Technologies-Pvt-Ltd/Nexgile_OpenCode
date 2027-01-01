@@ -70,17 +70,16 @@ export async function releaseOfDocument(tx: OrgTx, documentId: string): Promise<
  * a knowledge file.
  */
 export async function setDocumentRelease(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, releaseId: string | null): Promise<{ projectId: string; release: DocumentRelease | null }> {
+  // the release before the document, as for whoever deletes the release
+  const [known] = releaseId === null ? [] : await tx.named('specs.design_docs.release_known')<{ projectId: string }>`
+    select project_id as "projectId" from spec_releases where org_id = ${tx.orgId} and id = ${releaseId} and deleted_at is null for key share`
   const [doc] = await tx.named('specs.design_docs.release_lock')<{ projectId: string; kind: string; specId: string | null; releaseId: string | null }>`
     select project_id as "projectId", kind, spec_id as "specId", code_release_id as "releaseId"
-    from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for update`
+    from spec_documents where org_id = ${tx.orgId} and id = ${documentId} and deleted_at is null for no key update`
   if (!doc) throw new ApiError('not_found')
   if (doc.specId !== null || !KINDS.has(doc.kind)) throw new ApiError('conflict', 'Only a product, steering, system design or feature document can describe a release.', { details: { reason: 'not_project_document' } })
   if (doc.releaseId === releaseId) return { projectId: doc.projectId, release: await documentReleaseOf(tx, documentId) }
-  if (releaseId !== null) {
-    const known = await tx.named('specs.design_docs.release_known')`
-      select 1 from spec_releases where org_id = ${tx.orgId} and project_id = ${doc.projectId} and id = ${releaseId} and deleted_at is null for key share`
-    if (known.length === 0) throw new ApiError('not_found', 'The project has no such release.')
-  }
+  if (releaseId !== null && known?.projectId !== doc.projectId) throw new ApiError('not_found', 'The project has no such release.')
   const at = new Date(ctx.now())
   await tx.named('specs.design_docs.release_set')`update spec_documents set code_release_id = ${releaseId}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${documentId}`
   await recordSpecsEvent(tx, ctx, {

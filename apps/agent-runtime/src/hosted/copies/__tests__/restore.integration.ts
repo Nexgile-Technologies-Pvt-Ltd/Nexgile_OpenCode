@@ -232,6 +232,15 @@ test.skipIf(!HAS_POSTGRES)('copies that are not whole are refused, and nothing i
   expect(await changed(logName(CHAIN, piece), (bytes) => bytes.subarray(0, 50), () => why(first, { to: { kind: 'point' }, pointOf: second }))).toContain('it was cut off')
 }, 100_000)
 
+test.skipIf(!HAS_POSTGRES)('whoever is told to stop before it begins copies nothing and brings nothing back', async () => {
+  const stopped = { signal: AbortSignal.abort(new Error('told to stop')) }
+  const id = Bun.randomUUIDv7()
+  await expect(copy(id, stopped)).rejects.toThrow('told to stop')
+  expect(await Array.fromAsync(place.list(`base/${id}/`))).toEqual([])
+  await expect(back(first, { kind: 'end' }, stopped)).rejects.toThrow('told to stop')
+  expect(await readdir(join(own.folder, `back-${n}`))).toEqual([])
+}, 30_000)
+
 test('the files of the log follow each other', () => {
   expect(after('000000010000000000000001')).toBe('000000010000000000000002')
   expect(after('0000000100000000000000FF')).toBe('000000010000000100000000')

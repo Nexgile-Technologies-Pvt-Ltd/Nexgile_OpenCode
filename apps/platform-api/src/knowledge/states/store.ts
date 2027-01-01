@@ -69,7 +69,7 @@ export async function storeSourceWords(tx: OrgTx, fileId: string, words: readonl
   const kept = cleanWords(words)
   const says = stateOfWords(kept, kept.length > 0 ? await mapOf(tx, fileId) : {})
   const [row] = await tx.named('knowledge.states.source_words')<{ changed: boolean }>`
-    with before as (select id, document_state from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update)
+    with before as (select id, document_state from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for no key update)
     update knowledge_files f set state_words = array(select jsonb_array_elements_text((${{ w: kept }}::jsonb) -> 'w')), state_word = ${says?.word ?? null}::text, state_source = ${says?.state ?? null}::text,
       document_state = coalesce(f.state_set, ${says?.state ?? null}::text, 'unknown')
     from before b where f.id = b.id and f.org_id = ${tx.orgId}

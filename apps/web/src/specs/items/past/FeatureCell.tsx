@@ -8,29 +8,32 @@ import type { PastWorkItem } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { shortName } from '../../../shell/display'
 import { SPECS_FILTER_SELECT } from '../../components/specs-styles'
-import type { FeatureChoice } from './use-past-work'
+import type { FeatureChoice, PastFeatures } from './use-past-work'
 
 const CHIP = 'inline-flex min-h-6 max-w-full items-center truncate rounded-md border px-1.5 text-label-sm font-medium'
 const NONE = 'none'
 
 export type FeatureTo = { id: string } | { name: string } | null
 
+/** Those that are there to choose. */
+const listOf = (features: PastFeatures): readonly FeatureChoice[] => (features === null || features === 'notRead' ? [] : features)
+
 /** The names of all features, the ones inside another one moved in, and the choice of none. */
-export function FeatureOptions({ features, now }: { features: readonly FeatureChoice[] | null; now: PastWorkItem['feature'] }) {
+export function FeatureOptions({ features, now }: { features: PastFeatures; now: PastWorkItem['feature'] }) {
   const { t } = useTranslation()
-  const isListed = now?.id != null && (features ?? []).some((f) => f.id === now.id)
+  const isListed = now?.id != null && listOf(features).some((f) => f.id === now.id)
   return (
     <>
       <option value={NONE}>{t('specs.pastWork.feature.none')}</option>
       {now && !isListed && <option value="now">{now.name}</option>}
-      {features === null && <option disabled value="wait">{t('specs.pastWork.feature.loading')}</option>}
-      {(features ?? []).map((f) => <option key={f.id} value={f.id}>{'\u2003'.repeat(f.level - 1)}{f.title}</option>)}
+      {(features === null || features === 'notRead') && <option disabled value="wait">{t(features === null ? 'specs.pastWork.feature.loading' : 'specs.project.notRead.features')}</option>}
+      {listOf(features).map((f) => <option key={f.id} value={f.id}>{'\u2003'.repeat(f.level - 1)}{f.title}</option>)}
     </>
   )
 }
-export const featureValue = (now: PastWorkItem['feature'], features: readonly FeatureChoice[] | null): string => (now === null ? NONE : now.id !== null && (features ?? []).some((f) => f.id === now.id) ? now.id : 'now')
+export const featureValue = (now: PastWorkItem['feature'], features: PastFeatures): string => (now === null ? NONE : now.id !== null && listOf(features).some((f) => f.id === now.id) ? now.id : 'now')
 
-export function FeatureCell({ item, canChange, features, onAsk, onChoose }: { item: PastWorkItem; canChange: boolean; features: readonly FeatureChoice[] | null; onAsk(): void; onChoose(feature: FeatureTo): Promise<void> }) {
+export function FeatureCell({ item, canChange, features, onAsk, onChoose }: { item: PastWorkItem; canChange: boolean; features: PastFeatures; onAsk(): void; onChoose(feature: FeatureTo): Promise<void> }) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const [isBusy, setIsBusy] = useState(false)

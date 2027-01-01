@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { StoredAttachment } from '@nexgile/core/types'
+import { setCloudDenyList } from '@nexgile/shared/agent/cloud-path-guard'
 import { setMessageRules } from '@nexgile/shared/message-rules'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import * as backendFactory from '../../../shared/src/agent/backend/factory.ts'
@@ -299,6 +300,30 @@ describe('what a message brings along', () => {
     // a value in a file stays in the file: the agent gets it with a sign when it reads it
     expect(readFileSync(part!.storedPath, 'utf8')).toBe('on a BIRD')
     expect(await kept()).not.toContain('PLANET')
+    turns[0]!.end()
+  })
+
+  it('a place that the runner keeps to itself is not read for a message that names it', async () => {
+    const { managed, turns } = chat('chat', { name: 'n' })
+    const saved = process.env.NEXGILE_SANDBOX_REQUIRED
+    const closed = join(root, 'of-the-runner')
+    mkdirSync(closed)
+    const theirs = join(closed, 'known.txt')
+    writeFileSync(theirs, 'on the PLANET')
+    setCloudDenyList([{ path: closed, pathClass: 'run', kind: 'tree' }])
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    try {
+      await sm.admitMessage('chat', 'read it', undefined, [{ ...file('x.txt', ''), name: 'known.txt', storedPath: theirs }, file('mine.txt', 'on the PLANET')])
+      await until(() => turns.length)
+      const [known, mine] = managed.messages.at(-1)!.attachments!
+      // Nothing of it was looked at, so nothing of it was written anywhere
+      expect(known!.storedPath).toBe(theirs)
+      expect(readFileSync(mine!.storedPath, 'utf8')).toBe('[subject]')
+    } finally {
+      setCloudDenyList(null)
+      if (saved === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = saved
+    }
     turns[0]!.end()
   })
 

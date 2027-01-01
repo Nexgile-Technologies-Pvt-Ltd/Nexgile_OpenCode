@@ -9,7 +9,7 @@
  *    `org` and has a body or query field named `orgId` breaks the rule unless it is listed as an exemption.
  * 3. `runner` routes live under `/internal/v1/runner/` with no `:orgId` or `:workspaceId` (the credential names the
  *    workspace); `operator` routes under `/internal/v1/ops/`. Other internal-listener paths need an exemption.
- * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on `POST` or `PATCH` with a JSON
+ * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on `POST`, `PATCH` or `PUT` with a JSON
  *    response; `{ refuse }` needs a reason.
  * 5. A route of Studio (`studio.…`) takes a token with exactly one right of `STUDIO_SCOPES` or `STUDIO_AUDIT_SCOPE`, or says why only people reach it
  *    (`peopleOnly`), and never both (OPN-1).
@@ -126,7 +126,7 @@ export function structuralRouteProblems(route: AnyRouteDef): RouteRuleProblem[] 
   const idem = route.idempotency
   if (idem !== undefined) {
     if (idem === 'supported') {
-      if (route.method !== 'POST' && route.method !== 'PATCH') add('idempotency', `idempotency 'supported' is for POST and PATCH routes, not ${route.method}`)
+      if (route.method !== 'POST' && route.method !== 'PATCH' && route.method !== 'PUT') add('idempotency', `idempotency 'supported' is for POST, PATCH and PUT routes, not ${route.method}`)
       if (isNonJsonResponse(route.response)) add('idempotency', `idempotency 'supported' needs a JSON response (got ${route.response.kind})`)
     } else if (typeof idem === 'object' && idem !== null && 'byHandler' in idem) {
       if (!isReason(idem.byHandler)) add('idempotency', 'idempotency { byHandler } needs a reason')

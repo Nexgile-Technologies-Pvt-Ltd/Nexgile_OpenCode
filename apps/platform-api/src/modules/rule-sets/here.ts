@@ -7,6 +7,7 @@ import { RULE_KINDS, type OrganizationRules, type RuleOrigin, type RulesHere } f
 import { type HeldRules, joinRules, SHARING_ORDER, SIZE_ORDER, whoSaysSo } from '@nexgile/shared/rule-sets'
 import { ApiError } from '../../http/errors.ts'
 import { readAiPolicy } from '../ai-settings/service.ts'
+import { pluginRulesOn } from '../org-plugins/switch.ts'
 import { reachOf, readRules } from '../previews/store.ts'
 import { placeFor } from '../runners/access.ts'
 import { STARTING_EGRESS_HOSTS } from '../runners/env.ts'
@@ -88,7 +89,8 @@ export async function rulesHere(
     person: person ? { id: person.id, name: person.name.slice(0, 200) } : null,
     workspace: workspace ?? null,
     repositories,
-    rules: RULE_KINDS.map((kind) => {
+    // A page from before the rules for plugins does not know them, and without the switch nobody reads of them
+    rules: RULE_KINDS.filter((kind) => (kind !== 'plugins' && kind !== 'givenPlugins') || rules[kind] !== undefined || pluginRulesOn(tx.orgId)).map((kind) => {
       const from = whoSaysSo(kind, all).map((at): RuleOrigin => {
         const set = sets[at - 1]
         return set ? { from: 'set', set: { id: set.id, name: set.name }, through: through.get(set.id)!.slice(0, 100) } : { from: 'organization' }

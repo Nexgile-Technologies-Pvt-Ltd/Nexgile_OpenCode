@@ -52,6 +52,13 @@ async function command(words: string[]): Promise<number> {
 }
 
 const given = process.argv.slice(2)
+// The real one listens on `localhost` or on every address, and on no other name or number of the machine (`socket_spec_listen` and `tcp_host_is_local`):
+// https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/socket_spec.cpp
+const [, listen] = given[0] === '-L' ? given : []
+if (listen !== undefined && !/^tcp:(localhost:)?\d+$/.test(listen)) {
+  process.stderr.write('adb F main.cpp:172 could not install *smartsocket* listener: listening on specified hostname currently unsupported\n')
+  process.kill(process.pid, 'SIGABRT')
+}
 if (given.includes('server') && given.includes('nodaemon')) await serveAdb(PORT, PHONES, () => process.exit(0))
 else {
   command(given).then(code => process.exit(code), (error: Error) => {

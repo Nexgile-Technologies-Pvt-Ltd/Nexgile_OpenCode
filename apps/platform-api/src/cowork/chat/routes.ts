@@ -12,15 +12,17 @@ import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { actorOf, READS } from '../../specs/http.ts'
 import { START_OUTSIDE_FLAG } from '../threads/service.ts'
 import { claimLink, lookAtLink } from './accounts.ts'
-import { CHAT_PROGRAMS_FLAG, type ChatEnv } from './env.ts'
+import { CHAT_PROGRAMS_FLAG, type ChatEnv, WORKSTREAM_GOAL_FLAG } from './env.ts'
 import { hearProgram } from './hear.ts'
 import { connectProgram, finishInstall, prepareProgram } from './installs.ts'
 import { chatPeople, chatPrograms, chatRoom, chatRooms, checkProgram, programProblems, removeProgram, type Run, unlink, updateProgram, updateRoom } from './settings.ts'
+import { chatHomes, connectHome, removeHome, updateHome, workstreamsOf } from './workstreams/settings.ts'
 
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** The chat program is asked for these. */
 const ASKS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 const OWN_ROWS = 'cowork/chat/settings.ts writes its own audit row in the transaction of each change'
+const HOME_ROWS = 'cowork/chat/workstreams/settings.ts writes its own audit row in the transaction of each change'
 /** Events of one program within a minute: a busy company writes a few. */
 export const CHAT_EVENTS_PER_MINUTE = 1_200
 
@@ -34,6 +36,10 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
     if (env.enabled(orgId)) return
     // two switches carry it: the one that is off is named
     throw new ApiError('feature_disabled', undefined, { details: { flag: deps.flags.isEnabled(CHAT_PROGRAMS_FLAG, { orgId }) ? START_OUTSIDE_FLAG : CHAT_PROGRAMS_FLAG } })
+  }
+  const workstreamsAreOn = (orgId: string): void => {
+    on(orgId)
+    if (!env.workstreams(orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: WORKSTREAM_GOAL_FLAG } })
   }
   // a chat program is asked between two transactions: the right is looked at in each of them
   const runOf = (ctx: RequestContext, orgId: string): Run => async <T>(work: (tx: OrgTx) => Promise<T>): Promise<T> => {
@@ -159,6 +165,42 @@ export function chatProgramHandlers(deps: AppDeps, env: ChatEnv): Handlers<typeo
       handle: (ctx, { params, body }) => {
         on(params.orgId)
         return claimLink(orgScope(ctx).tx, env, actorOf(ctx).userId, body.token)
+      },
+    },
+    'chatPrograms.homes': {
+      authz: manage, rateLimit: READS, audit: null,
+      handle: (ctx, { params }) => {
+        workstreamsAreOn(params.orgId)
+        return chatHomes(orgScope(ctx).tx, env)
+      },
+    },
+    'chatPrograms.workstreams': {
+      authz: { ...manage, transaction: 'authz-only' }, rateLimit: ASKS, audit: null,
+      handle: (ctx, { params }) => {
+        workstreamsAreOn(params.orgId)
+        return workstreamsOf(env, callerOf(ctx, params.orgId), params.workspaceId, runOf(ctx, params.orgId))
+      },
+    },
+    'chatPrograms.connectHome': {
+      authz: { ...manage, transaction: 'authz-only' }, rateLimit: ASKS, audit: { none: HOME_ROWS },
+      async handle(ctx, { params, body }) {
+        workstreamsAreOn(params.orgId)
+        return { item: await connectHome(env, callerOf(ctx, params.orgId), body, runOf(ctx, params.orgId)) }
+      },
+    },
+    'chatPrograms.updateHome': {
+      authz: manage, rateLimit: CHANGES, audit: { none: HOME_ROWS },
+      async handle(ctx, { params, body }) {
+        workstreamsAreOn(params.orgId)
+        return { item: await updateHome(orgScope(ctx).tx, env, callerOf(ctx, params.orgId), params.homeId, body) }
+      },
+    },
+    'chatPrograms.removeHome': {
+      authz: manage, rateLimit: CHANGES, audit: { none: HOME_ROWS },
+      async handle(ctx, { params }) {
+        workstreamsAreOn(params.orgId)
+        await removeHome(orgScope(ctx).tx, env, callerOf(ctx, params.orgId), params.homeId)
+        return {}
       },
     },
     'chatPrograms.hear': {

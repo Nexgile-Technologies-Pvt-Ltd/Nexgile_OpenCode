@@ -35,10 +35,11 @@ import { codeOf } from '../../shell/errors'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { byName } from '../by-name'
 import { useWithoutPrice } from '../agent/without-price'
+import { isNotTheirs, NotRead, notRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
@@ -52,7 +53,7 @@ import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/WithProject'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { AutomationBar, AutomationInShort, DeleteAutomationDialog } from './AutomationBar'
 import { AutomationForm, type AutomationRepository, type FormPerson } from './AutomationForm'
 import {
@@ -123,6 +124,10 @@ export interface RunHistoryProps {
   projectKey: string
   runs: readonly AutomationRun[]
   status: AutomationRunStatus | ''
+  /** Whether `runs` are those of `status`: before, and when they could not be read, nobody knows whether there are any. */
+  isRead?: boolean
+  problem?: SpecsProblem | null
+  onRetry?: () => void
   hasMore: boolean
   busy: boolean
   now: number
@@ -148,7 +153,11 @@ export function RunHistory(p: RunHistoryProps) {
           </select>
         </div>
       </div>
-      {p.runs.length === 0 ? (
+      {p.isRead === false && p.problem ? (
+        <SpecsProblemNotice problem={p.problem} onRetry={p.onRetry} />
+      ) : p.isRead === false && p.runs.length === 0 ? (
+        <SkeletonRows rows={2} label={t('specs.automations.loading')} />
+      ) : p.runs.length === 0 ? (
         <p className="text-label-sm text-foreground/70" data-automation-runs-empty="">{t('specs.automations.runs.empty')}</p>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border" data-automation-runs-list="">
@@ -169,7 +178,7 @@ export function RunHistory(p: RunHistoryProps) {
           ))}
         </ul>
       )}
-      {p.hasMore && (
+      {p.hasMore && !(p.isRead === false && p.problem) && (
         <SecondaryButton className="self-start" disabled={p.busy} onClick={p.onMore} data-automation-runs-more="">
           {t('specs.automations.runs.more')}
         </SecondaryButton>
@@ -199,42 +208,50 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   const [skills, setSkills] = useState<AutomationSkill[] | null>(null)
   // SYNC-5: the knowledge files an agent prompt may check against (null until read, and when they cannot be)
   const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
+  // one of the lists could not be read: the form keeps what it has, and says that not everything can be chosen
+  const [unread, setUnread] = useState<SpecsProblem | null>(null)
+  const [retries, setRetries] = useState(0)
   const round = useChoicesRound(orgId, projectId, changesChoices)
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
+    setUnread(null)
+    const failed = (error: unknown) => {
+      const problem = notRead('choices', error)
+      if (live && !isNotTheirs(problem)) setUnread(problem)
+    }
     allMembers(client, params).then(
       (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName }))),
-      () => undefined,
+      failed,
     )
     allSpecs(client, params).then(
       (items) => live && setSpecs(items.map((s) => ({ id: s.id, title: s.title }))),
-      () => undefined,
+      failed,
     )
     client.call('specs.phases.list', { params }).then(
       (list) => live && setPhases([...list.items].sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name }))),
-      () => undefined,
+      failed,
     )
     allRepositories(client, params).then(
       (items) => live && setRepositories(hostedRepositories(items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
-      () => undefined,
+      failed,
     )
     if (releases) {
       client.call('specs.releaseFixes.list', { params }).then(
         (list) => live && setReleaseBranches(list.state === 'ready' ? list.branches : null),
-        () => undefined,
+        failed,
       )
     } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
       (list) => live && setSkills(byName(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })), (sk) => sk.title || sk.name)),
-      () => undefined,
+      failed,
     )
-    void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))
+    void loadKnowledgeFileOptions(client, orgId, projectId, undefined, failed).then((files) => live && setKnowledgeFiles(files))
     return () => {
       live = false
     }
-  }, [client, orgId, projectId, releases, round])
-  return { members, specs, phases, repositories, releaseBranches, skills, knowledgeFiles }
+  }, [client, orgId, projectId, releases, retries, round])
+  return { members, specs, phases, repositories, releaseBranches, skills, knowledgeFiles, unread, again: () => setRetries((n) => n + 1) }
 }
 
 /** What a save says when somebody else changed the automation since this page read it. */
@@ -361,19 +378,25 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const wantedRuns = useRef(status)
   wantedRuns.current = status
   const runsOrder = useAnswerOrder()
+  const runsOf = `${automationId} ${status}`
+  const [runsRead, setRunsRead] = useState<{ of: string; problem: SpecsProblem | null } | null>(null)
   const loadRuns = useCallback(
     async (more: string | null, again = false) => {
       if (!automationId) return
       const counts = more ? () => true : runsOrder.ask()
       const page = await client.call('specs.automations.runs', { params: { orgId: org.orgId, automationId }, query: { limit: RUNS_PAGE_SIZE, ...(status ? { status } : {}), ...(more ? { cursor: more } : {}) } })
       if (wantedRuns.current !== status || !counts()) return
+      setRunsRead((was) => (was?.of === runsOf && !was.problem ? was : { of: runsOf, problem: null }))
       setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : again ? runsReadAgain(r, page) : { items: page.items, nextCursor: page.nextCursor }))
     },
-    [automationId, client, org.orgId, runsOrder, status],
+    [automationId, client, org.orgId, runsOf, runsOrder, status],
   )
-  useEffect(() => {
-    void loadRuns(null).catch(() => undefined)
-  }, [loadRuns])
+  // what was read before stays when it can only not be read again
+  const readRuns = useCallback(
+    () => loadRuns(null).catch((error: unknown) => setRunsRead((was) => (wantedRuns.current !== status || (was?.of === runsOf && !was.problem) ? was : { of: runsOf, problem: specsProblem(error) }))),
+    [loadRuns, runsOf, status],
+  )
+  useEffect(() => void readRuns(), [readRuns])
   const going = runs.items.some(runIsGoing)
   useEffect(() => {
     if (!going) return
@@ -451,6 +474,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
 
   const save = () =>
     void act(async () => {
+      const leadOn = wayFromHere()
       if (!draft) return
       const checked = bodyOf(draft)
       if (!checked.ok) {
@@ -465,7 +489,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
           params: { orgId: org.orgId, projectId: project.id },
           body: { ...checked.body, enabled: true, ...(draft.runAsUserId && draft.runAsUserId !== me ? { runAsUserId: draft.runAsUserId } : {}) },
         }, { idempotencyKey: createIdempotencyKey() })
-        navigateShell(automationPath(org.slug, project.key, answer.automation.id), { replace: true })
+        leadOn(automationPath(org.slug, project.key, answer.automation.id), { replace: true })
         return
       }
       const from = form?.from ?? automation
@@ -508,8 +532,9 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       setSaved('specs.automations.detail.tookOver')
     })
   const remove = async (a: Automation) => {
-    await client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } })
-    navigateShell(automationsPath(org.slug, project.key), { isGone: true })
+    const leadOn = wayFromHere()
+    await unlessGone(client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } }))
+    leadOn(automationsPath(org.slug, project.key), { isGone: true })
   }
 
   const locale = i18n.language || 'en'
@@ -624,6 +649,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const notes = automation && (
     <AutomationNotesPanel
       orgId={org.orgId}
+      projectId={project.id}
       orgSlug={org.slug}
       projectKey={project.key}
       automationId={automation.id}
@@ -638,6 +664,9 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       projectKey={project.key}
       runs={runs.items}
       status={status}
+      isRead={runsRead?.of === runsOf && !runsRead.problem}
+      problem={runsRead?.of === runsOf ? runsRead.problem : null}
+      onRetry={() => void readRuns()}
       hasMore={runs.nextCursor !== null}
       busy={busy}
       now={now}
@@ -676,6 +705,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
             <PauseBanner pause={loaded.orgPause} orgSlug={org.slug} />
             {automation && <TakeOverNotice automation={automation} canTakeOver={mayTakeOver(automation, me)} busy={busy} onTakeOver={() => takeOver(automation)} />}
             {saidBy === 'page' && said}
+            {rights.canManage && <NotRead choices={{ problem: choices.unread, again: choices.again }} />}
             {isUpdateOnTop && recommended}
             {automation === null ? editor(saidBy === 'form' && said) : (
               <div className="grid min-w-0 items-start gap-4 sm:gap-5 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">

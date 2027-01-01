@@ -27,7 +27,7 @@ export {
   PART_KINDS, READER, READER_LANES, type PageBegin, type PageReaders, type PageSeen, type PartGiven, type PartWanted, type ReaderAnswer, type ReaderAsk, type ReaderCall, type ReaderOpened, type ReaderSaid,
 } from './readers.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StandsFor, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
-export { approvalSignal, isUndoKey, pagesSignal, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
+export { approvalSignal, isUndoKey, pagesSignal, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type OthersWords, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export type { FitRules, TextFits } from './fit.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'

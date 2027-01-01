@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { safeReturnTo } from '../shell/return-to'
+import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
@@ -41,7 +42,9 @@ export default function SignUpPage() {
   useEffect(() => {
     // OPS-14: the page shows the acceptance screen first when the legal documents are to be accepted
     if (state === 'signed-in' || state === 'legal') goTo(returnTo)
-  }, [state, returnTo])
+    // CTL-10: nobody signs up in an installation for one customer
+    else if (methods?.isSingleOrg) navigateShell(returnTo === '/' ? '/sign-in' : `/sign-in?returnTo=${encodeURIComponent(returnTo)}`, { replace: true })
+  }, [state, returnTo, methods])
 
   return (
     <AuthCard {...frame}>

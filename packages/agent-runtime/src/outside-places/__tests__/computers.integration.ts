@@ -3,6 +3,7 @@
  * them. With real ones: apps/agent-runtime/src/__tests__/computers.integration.ts and browsers-killed.integration.ts.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { getEventListeners } from 'node:events'
 import { SQL } from 'bun'
 import { ComputerKeeper } from '../../box/computers.ts'
 import type { BoxLimits, ComputerAsk, ComputerCall } from '../../contracts/index.ts'
@@ -213,6 +214,21 @@ describe('a browser outside that several copies want', () => {
     // with none at all, nothing begins
     one.keeper = null
     expect(await one.there.open(call())).toEqual({ kind: 'refused', code: 'no_box', message: 'No browser of this area is begun outside of this network now.' })
+  }, 15_000)
+
+  test('a copy that looks for weeks, and a question that waits long, leave nothing in the memory each time', async () => {
+    const [one, two] = [new Copy({ times: { everyMs: 1 } }).start(), new Copy({ times: { lookMs: 1 } }).start()]
+    const its = call()
+    await one.there.open(its)
+    const asks = new AbortController()
+    const waiting = two.there.act(its.id, 'a', TYPE('slow'), asks.signal).catch((error: Error) => error.message)
+    for (const last = performance.now() + 5_000; !done.includes('a') && performance.now() < last; ) await Bun.sleep(10)
+    await Bun.sleep(300)
+    expect(getEventListeners(one.outside['over'].signal, 'abort').length).toBeLessThan(3)
+    expect(getEventListeners(asks.signal, 'abort').length).toBeLessThan(5)
+    asks.abort(new Error('went away'))
+    expect(await waiting).toBe('went away')
+    await one.there.close(its.id)
   }, 15_000)
 
   test('a browser that ends by itself is noticed by its copy, and its row goes', async () => {

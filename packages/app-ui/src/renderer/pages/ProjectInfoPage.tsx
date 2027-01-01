@@ -21,7 +21,7 @@ import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Plus, Target, Trash2
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { showChatNotStarted } from '@/lib/chat-not-started'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes, stillHere } from '@/lib/navigate'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
   Info_Alert,
@@ -123,6 +123,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       setLoading(true)
     }
     setError(null)
+    const isHere = stillHere()
     try {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
       if (!result) {
@@ -135,7 +136,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       if (loaded.config.slug !== projectSlug) {
         // Opened by the project's id, as the link of a cloud run does: go on under the project's own address, which the
         // side bar, the open tab and Threads know it by.
-        navigate(routes.view.projects(loaded.config.slug), { replace: true })
+        if (isHere()) navigate(routes.view.projects(loaded.config.slug), { replace: true })
         return
       }
       setProject(loaded)
@@ -170,10 +171,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
   const handleStartSession = useCallback(async () => {
     if (!workspaceId || !project) return
+    const goFromHere = navigateFromHere()
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
       if (session?.id) {
-        navigate(routes.view.allSessions(session.id))
+        goFromHere(routes.view.allSessions(session.id))
       }
     } catch (err) {
       showChatNotStarted(t, err)
@@ -196,7 +198,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
   // Archive / Unarchive / Delete (PRJ-04). Delete is offered only while not archived.
   const projectActions = useProjectActions(workspaceId, {
-    onDeleted: () => navigate(routes.view.projects()),
+    onDeleted: (_, goFromHere) => goFromHere(routes.view.projects()),
   })
   const archived = project ? isProjectArchived(project) : false
 

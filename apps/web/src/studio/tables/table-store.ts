@@ -16,6 +16,7 @@ import { columnsOf, draftOf, hasNewNames, joinDrafts, newNames, readDraft, sides
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { DraftKeeper, KeptDraft } from '../code/kept-drafts'
 import type { StudioClient } from '../home-store'
+import { isRefused } from '../once'
 import { isSameDraft } from './edits'
 import { isNew, pathOfRule, ruleIn, withTable, type RuleFile } from './rule-file'
 
@@ -48,6 +49,15 @@ export interface TableSnapshot {
   keeps: boolean
 }
 
+/** A save as it went out: the table in it, and the version that it was made on. */
+interface SentTable {
+  key: string
+  body: StudioSave
+  base: TableVersion
+  draft: TableDraft
+  next: RuleFile
+}
+
 /** What this browser keeps of a table. */
 export type KeptTable = Pick<KeptDraft, 'id' | 'base' | 'table'>
 
@@ -78,8 +88,8 @@ export class TableStore {
   private keeping: { id: string; release(): void } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private writing: Promise<void> = Promise.resolve()
-  /** The same key for the same save, so that a second press after a lost answer makes no second version. */
-  private last = { body: '', key: '' }
+  /** A save whose answer never came, so that nobody knows whether it is a version by now. */
+  private unanswered: SentTable | null = null
   private isClosed = false
 
   constructor(private readonly deps: TableStoreDeps, base: TableVersion) {
@@ -145,7 +155,10 @@ export class TableStore {
     this.newest = newest
     const { isChanged, saving, base } = this.snapshot
     if (saving) return
-    if (!isChanged) this.stand(newest, draftOf(newest.rule))
+    if (!isChanged) {
+      this.unanswered = null
+      this.stand(newest, draftOf(newest.rule))
+    }
     else if (newest.text === base.text) this.set({ base: newest })
   }
 
@@ -158,6 +171,11 @@ export class TableStore {
     try {
       for (let tries = 1; ; tries++) {
         const { base, draft, both, isChanged } = this.snapshot
+        // What was sent before may be a version by now. This one would meet its own words there, so that one is asked for first
+        if (this.unanswered && !isSameDraft(this.unanswered.draft, draft)) {
+          if (await this.finish() && !this.snapshot.isChanged) return true
+          continue
+        }
         if (!isChanged) {
           // somebody else saved the very same before
           this.set({ saved: { version: base.version, joined: true } })
@@ -176,7 +194,10 @@ export class TableStore {
         }
         const next = withTable(base, table, sidesOf(base.rule, draft), newNames(base.rule, draft).rows)
         try {
-          await this.send(base, draft, next, await this.bodyOf(base, draft, next, message))
+          const body = await this.bodyOf(base, draft, next, message)
+          // The same key for the same save, so that a second press after a lost answer makes no second version
+          const key = this.unanswered && JSON.stringify(this.unanswered.body) === JSON.stringify(body) ? this.unanswered.key : createIdempotencyKey()
+          await this.send({ key, body, base, draft, next })
           return true
         } catch (error) {
           const reason = reasonOf(error)
@@ -211,14 +232,29 @@ export class TableStore {
     return { base: base.version, message, ...(message !== '' && { named: true }), files, deleted: [] }
   }
 
-  private async send(base: TableVersion, sent: TableDraft, { rule, text }: RuleFile, body: StudioSave): Promise<void> {
-    const written = JSON.stringify(body)
-    if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
+  /** Asks again what became of a save whose answer never came. False: it made no version. It throws while nobody knows. */
+  private async finish(): Promise<boolean> {
+    try {
+      await this.send(this.unanswered!)
+      return true
+    } catch (error) {
+      if (!isRefused(error)) throw error
+      return false
+    }
+  }
+
+  private async send(save: SentTable): Promise<void> {
+    const { key, body, base, draft: sent, next: { rule, text } } = save
     const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
-    const { version: { version }, joined } = await this.deps.client.call('studio.versions.save', { params, body }, { idempotencyKey: this.last.key })
+    const { version: { version }, joined } = await this.deps.client.call('studio.versions.save', { params, body }, { idempotencyKey: key }).catch((error: unknown) => {
+      this.unanswered = isRefused(error) ? null : save
+      if (this.keeping) this.timer ??= setTimeout(() => this.keepNow(), KEEP_AFTER_MS)
+      throw error
+    })
     // The server put it together with what somebody else saved, maybe in this very file: the version it made says how it reads now
     const made = joined === null ? { rule, text } : ruleIn(await this.read(version), rule.id)
     const now: TableVersion = { version, ...(made ?? { rule, text }) }
+    this.unanswered = null
     this.set({ saved: { version, joined: joined !== null }, brought: null, gaveWay: [] })
     if (now.version > this.newest.version) this.newest = now
     const { draft } = this.snapshot
@@ -250,8 +286,8 @@ export class TableStore {
     return this.snapshot.both.length === 0
   }
 
-  private join(newer: TableVersion): void {
-    const joined = joinDrafts({ columns: this.columns, draft: this.clean }, this.snapshot.draft, { columns: columnsOf(newer.rule), draft: draftOf(newer.rule) })
+  private join(newer: TableVersion, before = { columns: this.columns, draft: this.clean }): void {
+    const joined = joinDrafts(before, this.snapshot.draft, { columns: columnsOf(newer.rule), draft: draftOf(newer.rule) })
     this.stand(newer, joined.draft, joined.both)
     this.set({ brought: newer.version, gaveWay: joined.gaveWay })
   }
@@ -311,6 +347,8 @@ export class TableStore {
     this.stand({ version, ...before }, table.draft)
     if (this.newest.version <= version) return
     if (this.newest.text === before.text) this.set({ base: this.newest })
+    // The answer of its last save never came, and that one is a version: what was written since is a change of it
+    else if (this.newest.text === table.sent?.text) this.join(this.newest, { columns: columnsOf(this.newest.rule), draft: table.sent.draft })
     else this.join(this.newest)
   }
 
@@ -326,8 +364,9 @@ export class TableStore {
     this.timer = null
     if (!this.keeping) return
     const { isChanged, base, draft } = this.snapshot
+    const { unanswered } = this
     const { keeper, now = Date.now } = this.deps
-    const written = isChanged ? keeper.keep({ id: this.keeping.id, base: base.version, changes: [], table: { rule: base.rule.id, text: base.text, draft, ...(isNew(base) && { head: base.rule }) }, at: now() }) : keeper.forget(this.keeping.id)
+    const written = isChanged ? keeper.keep({ id: this.keeping.id, base: base.version, changes: [], table: { rule: base.rule.id, text: base.text, draft, ...(isNew(base) && { head: base.rule }), ...(unanswered && { sent: { text: unanswered.next.text, draft: unanswered.draft } }) }, at: now() }) : keeper.forget(this.keeping.id)
     this.writing = written.then(
       () => { if (!this.snapshot.keeps) this.set({ keeps: true }) },
       () => { if (this.snapshot.keeps) this.set({ keeps: false }) },

@@ -126,6 +126,8 @@ const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/
 const NUMBER = /^[+-]?\d+(?:\.\d+)?$/
 const TEXTS = new Set<FieldKind>(['string', 'textarea', 'email', 'phone', 'url', 'picklist', 'combobox', 'multipicklist'])
 const NUMBERS = new Set<FieldKind>(['int', 'double', 'currency', 'percent'])
+/** "GROUP BY" refuses a field of these kinds. */
+export const UNGROUPED: ReadonlySet<FieldKind> = new Set(['datetime', 'currency', 'double', 'percent', 'base64', 'address', 'multipicklist'])
 /** The first 15 signs name a record, the last three only check them. */
 export const shortId = (id: string): string => id.slice(0, 15)
 
@@ -310,7 +312,8 @@ export function ask(source: string, world: AskedWorld, link: (object: string, ro
         if (upper === 'COUNT_DISTINCT') return new Set(all.map((one) => (typeof one === 'string' ? one.toLowerCase() : one))).size
         if (all.length === 0) return null
         if (upper === 'MIN' || upper === 'MAX') return all.reduce((a, b) => ((upper === 'MIN' ? b < a : b > a) ? b : a))
-        const total = (all as number[]).reduce((a, b) => a + b, 0)
+        // over there an amount is added up as a decimal
+        const total = Math.round((all as number[]).reduce((a, b) => a + b, 0) * 1e6) / 1e6
         return upper === 'SUM' ? total : total / all.length
       }, true)
     }
@@ -470,7 +473,7 @@ export function ask(source: string, world: AskedWorld, link: (object: string, ro
     do groups.push(side('group'))
     while (sign(','))
     if (way) needSign(')')
-    for (const { field, text } of groups) if (field.isLong || ['datetime', 'currency', 'double', 'percent', 'base64', 'address', 'multipicklist'].includes(field.type)) throw new SoqlError('INVALID_FIELD', `field '${text}' can not be grouped in a query call`)
+    for (const { field, text } of groups) if (field.isLong || UNGROUPED.has(field.type)) throw new SoqlError('INVALID_FIELD', `field '${text}' can not be grouped in a query call`)
     const all = groups
     sets = way === 'ROLLUP' ? [...all.keys(), all.length].reverse().map((count) => all.slice(0, count)) : way === 'CUBE' ? Array.from({ length: 2 ** all.length }, (_, mask) => all.filter((_, index) => (mask >> index) & 1)).reverse() : [all]
   }

@@ -330,7 +330,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
         {children}
         {editing?.tools}
         {notes?.tool}
-        <div role="search" className="relative flex min-w-0 flex-1 basis-56 items-center gap-1 max-sm:order-last max-sm:basis-full">
+        <div role="search" className="relative flex min-w-0 flex-1 basis-44 items-center gap-1 max-sm:order-last max-sm:basis-full">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
           <label htmlFor={searchId} className="sr-only">{t('studio.canvas.search.label')}</label>
           <input

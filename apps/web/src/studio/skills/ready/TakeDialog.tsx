@@ -25,6 +25,7 @@ import { UnitField } from '../../units/Belongs'
 import type { UnitId } from '../../units/unit-words'
 import { Refused } from '../parts'
 import { BranchField } from './BranchField'
+import { LastChange, sharesTitle } from '../same-title'
 import { inProjectProblem, skillProblem } from '../skill-words'
 import { freeName, lacksWords, LANGUAGE, type ReadyLanguage } from './ready-words'
 
@@ -45,6 +46,7 @@ function Projects({ client, from, chosen, onChoose, disabled }: { client: Studio
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.projects.list', { params: { orgId } }, { signal }), [client, orgId]))
   const plain = (text: string) => lowerCase(text.normalize('NFKC'))
   const all = useMemo(() => (value?.projects ?? []).filter((project) => studioRightAllows(project, 'studio.package.edit')), [value])
+  const isShared = useMemo(() => sharesTitle(all), [all])
   const start = useRef(from)
   // a branch is not in the list: its main one is
   const isBranch = from !== null && value !== null && !value.projects.some((one) => one.id === from)
@@ -71,7 +73,10 @@ function Projects({ client, from, chosen, onChoose, disabled }: { client: Studio
         {shown.map((project) => (
           <label key={project.id} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 px-3 py-1 text-label-sm hover:bg-fill-hover">
             <input type="radio" name={`${id}-project`} checked={chosen === project.id} disabled={disabled} onChange={() => onChoose(project)} className="size-4 shrink-0" data-take-project={project.id} />
-            <span dir="auto" className="min-w-0 wrap-anywhere">{written(project.title)}</span>
+            <span className="min-w-0">
+              <span dir="auto" className="block wrap-anywhere">{written(project.title)}</span>
+              {isShared(project) && <LastChange project={project} />}
+            </span>
           </label>
         ))}
         {found.length === 0 && <p className="px-3 py-1.5 text-label-sm text-secondary">{t('studio.skills.share.noneLeft')}</p>}

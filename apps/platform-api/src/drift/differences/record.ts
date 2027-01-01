@@ -122,7 +122,7 @@ interface DocumentRow {
 }
 
 /** The project's documents among `ids`, locked against another copy of their text until the transaction ends (as `lockSourceDocument`). */
-async function lockDocuments(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Map<string, DocumentRow>> {
+export async function lockDocuments(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Map<string, DocumentRow>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.documents')<DocumentRow>`
     select t.id, t.kind, t.spec_id as "specId", t.markdown, t.created_at as "createdAt", to_json(t.authors_since_version) as authors from spec_documents t
@@ -529,6 +529,9 @@ export async function settlePullRequest(env: DifferencesEnv, orgId: string, proj
     const ids = await tx.named('drift.differences.of_pull_request')<{ id: string }>`
       select id from drift_differences where org_id = ${tx.orgId} and project_id = ${projectId} and pr_repository_id = ${pr.repositoryId} and pr_number = ${pr.number} and before_merge and (state <> 'gone' or ended_why = 'not_merged')`
     if (ids.length === 0) return none
+    // the documents before the differences, as whoever saves one takes them
+    await lockDocuments(tx, projectId, [...(await placesOf(tx, ids.map((r) => r.id))).values()].flat().flatMap((p) => p.documentId ?? []))
+    await lockRows(tx, ids.map((r) => r.id))
     // a check does not read the title and the author again after it ended
     const [title, author] = [sentence(pr.title, 300), sentence(pr.author, 200)]
     await tx.named('drift.differences.pull_request_names')`
@@ -536,7 +539,6 @@ export async function settlePullRequest(env: DifferencesEnv, orgId: string, proj
     await tx.named('drift.differences.pull_request_author')`
       update drift_difference_places set by_name = ${author} where org_id = ${tx.orgId} and difference_id = any(${uuidArray(ids.map((r) => r.id))}::uuid[]) and kind = 'code' and by_name is null and ${author}::text is not null`
     const places = await placesOf(tx, ids.map((r) => r.id))
-    await lockDocuments(tx, projectId, [...places.values()].flat().flatMap((p) => p.documentId ?? []))
     const all = await candidates(tx, projectId, [...places.values()].flat().map(keyOf))
     const own = all.filter((k) => ids.some((r) => r.id === k.row.id)).sort((a, b) => a.row.number - b.row.number)
     if (!pr.mergedAt && !pr.isOpen) {

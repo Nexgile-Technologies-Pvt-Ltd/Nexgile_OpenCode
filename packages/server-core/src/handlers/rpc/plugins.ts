@@ -11,6 +11,7 @@ import {
   checkPluginUpdates,
   getPluginPath,
   installPluginFromArchive,
+  installFromList,
   installPackageFromFolder,
   installPluginFromGit,
   invalidatePluginsCache,
@@ -21,12 +22,14 @@ import {
   listSlashInvocations,
   loadInstalledPlugin,
   loadInstalledPlugins,
+  organizationPlugins,
   resolveSlashInvocation,
   setPluginEnabled,
   uninstallPlugin,
   updatePluginCustomization,
   validatePluginDir,
   type LoadedPlugin,
+  type OrganizationPlugins,
   type PluginCustomizationPatch,
   type PluginInstallResult,
   type PluginValidationResult,
@@ -62,6 +65,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.plugins.CHECK_UPDATES,
   RPC_CHANNELS.plugins.UPDATE,
   RPC_CHANNELS.plugins.APPROVE_REVIEW,
+  RPC_CHANNELS.plugins.LIST_OF_ORGANIZATION,
+  RPC_CHANNELS.plugins.INSTALL_FROM_ORGANIZATION,
 ] as const
 
 /** Options an install call can carry: the content hash of a scan the user accepted (#66) */
@@ -278,6 +283,21 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!isValidPluginName(name)) return { success: false, error: `Invalid plugin name "${name}"`, issues: [] }
     const result = await updatePlugin(workspace.rootPath, name, acceptedScan(options))
     deps.platform.logger?.info(`PLUGINS_UPDATE: ${name} → ${describeResult(result)}`)
+    if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
+    return result
+  })
+
+  // CTL-14: the list of the organisation
+  server.handle(RPC_CHANNELS.plugins.LIST_OF_ORGANIZATION, async (_ctx, workspaceId: string): Promise<OrganizationPlugins | null> => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    return workspace ? organizationPlugins(workspace.rootPath) : null
+  })
+
+  server.handle(RPC_CHANNELS.plugins.INSTALL_FROM_ORGANIZATION, async (_ctx, workspaceId: string, name: string, options?: { overwrite?: boolean }): Promise<PluginInstallResult> => {
+    const workspace = requireWorkspace(workspaceId)
+    if (!isValidPluginName(name)) return { success: false, error: `Invalid plugin name "${name}"`, issues: [] }
+    const result = await installFromList(workspace.rootPath, name, { overwrite: options?.overwrite === true })
+    deps.platform.logger?.info(`PLUGINS_INSTALL_LISTED: ${name} → ${describeResult(result)}`)
     if (result.success) broadcastPluginChanges(server, workspace.id, workspace.rootPath)
     return result
   })

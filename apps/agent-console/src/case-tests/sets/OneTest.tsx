@@ -89,7 +89,7 @@ export function OneTest({ area, page: { set, look }, known, test, pathOf }: OneT
                 {row.says !== null && row.says !== 'open' && <Pill tone={row.says === 'wrong' || row.says === 'taken_back' ? 'bad' : 'good'}>{t(`caseSets.says.${row.says}`)}</Pill>}
                 {row.sameAs !== null && <span className="text-secondary">{t('caseSets.otherwise')} <Link to={areaPath(area, 'runs', row.sameAs.run)} className="underline underline-offset-2"><bdi>{visible(caseInWords(t, row.sameAs, false))}</bdi></Link></span>}
               </div>
-              {data.open === null ? <p className="text-label text-secondary">{hiddenText(texts, row.words) ?? t('caseTests.deleted')}</p> : (
+              {data.open === null ? <p className="text-label text-secondary">{hiddenText(texts, row) ?? t('caseTests.deleted')}</p> : (
                 <>
                   {data.open.why !== null && data.open.why !== '' && <Notice title={t('caseSets.returned.here')}><bdi className="block whitespace-pre-wrap wrap-anywhere">{visible(data.open.why)}</bdi></Notice>}
                   {data.open.asks.length > 0 && <Asks asks={data.open.asks} />}

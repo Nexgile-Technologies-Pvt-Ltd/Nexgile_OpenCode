@@ -9,7 +9,8 @@ import { HostRateLimitError, HostRequestError } from '../../../specs/repo-sync/h
 import { triggersWorld, type TriggersWorld } from '../../task-triggers/__tests__/triggers-world.ts'
 import { newsEnvOf, type NewsEnv } from '../env.ts'
 import { LOOK_JOB, lookAt, sweepLooks } from '../look.ts'
-import { NEWS_PARTS, NoRightToRead, type CheckNow, type CommentNow, type DeploymentNow, type IssueNow, type LabelledNow, type NewsHost, type NewsPerson, type PullNow, type ReleaseNow } from '../shape.ts'
+import { NEWS_PARTS, NoRightToRead, type CheckNow, type IssueNow, type NewsPerson, type PullNow } from '../shape.ts'
+import { MemoryHost } from './memory-host.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -20,37 +21,6 @@ const MIA: NewsPerson = { id: '1', login: 'mia', name: 'Mia Member', isProgram: 
 /** One of many: the guard against loops holds back what one person opens for the eleventh time within an hour. */
 const somebody = (): NewsPerson => ({ id: `p${n}`, login: `p${n}`, name: `Person ${n}`, isProgram: false })
 const EVE: NewsPerson = { id: '2', login: 'eve', name: 'Eve Reader', isProgram: false }
-
-/** A host that answers from lists, as long as nothing is made to fail. */
-class MemoryHost implements NewsHost {
-  readonly open = new Map<number, PullNow>()
-  readonly notes: CommentNow[] = []
-  readonly runs: CheckNow[] = []
-  readonly tags: ReleaseNow[] = []
-  readonly rollouts: DeploymentNow[] = []
-  readonly tickets: IssueNow[] = []
-  readonly labels: LabelledNow[] = []
-  asked = 0
-  /** Runs before each answer; may throw. */
-  before: () => void = () => {}
-  /** What happens while it answers. */
-  meanwhile: (() => Promise<void>) | null = null
-  private async say<T>(what: T): Promise<T> {
-    this.asked++
-    this.before()
-    await Bun.sleep(0)
-    await this.meanwhile?.()
-    // what a host answers is a copy: it changes, and a look does not see that
-    return structuredClone(what)
-  }
-  pulls = (since: Date) => this.say([...this.open.values()].filter((p) => p.state === 'open' || (p.mergedAt !== null && p.mergedAt >= since)))
-  // these lists begin with the newest, as those of the real hosts do
-  comments = (since: Date) => this.say(this.notes.filter((one) => one.at >= since).toReversed())
-  checks = (since: Date) => this.say(this.runs.filter((one) => one.at >= since).toReversed())
-  releases = (since: Date) => this.say(this.tags.filter((one) => one.at >= since).toReversed())
-  deployments = (since: Date) => this.say(this.rollouts.filter((one) => one.at >= since).toReversed())
-  issues = (since: Date) => this.say({ opened: this.tickets.filter((one) => one.openedAt! >= since), labelled: this.labels.filter((one) => one.at >= since) })
-}
 
 let W: TriggersWorld
 let repo: Awaited<ReturnType<TriggersWorld['repository']>>
@@ -271,6 +241,70 @@ describe('a server that dies', () => {
     }
     // nobody holds a look for ever
     for (const part of ['checks', 'pulls', 'comments']) expect((await look(part))!.leased_until).toBeNull()
+  }, 90_000)
+  /** One look at pull requests by a server that dies at this place: before the first thing that it says to the database, after it, before the second … */
+  const diesAt = async (place: number): Promise<boolean> => {
+    W.later(20 * MINUTE)
+    await sweepLooks(env)
+    await W.w.t.admin`update jobs set run_at = ${now()} where kind = ${LOOK_JOB} and status = 'queued'`
+    let [left, isDead] = [place, false]
+    dies = {
+      withOrg() {
+        if (!isDead && left-- > 0) return
+        isDead = true
+        throw new Error('the server is dead')
+      },
+    }
+    await W.jobs(LOOK_JOB).catch(() => {})
+    dies = null
+    return isDead
+  }
+  /** What the runs of this task got that are about this pull request. */
+  const about = (ws: string, taskId: string, number: number): string[] => W.runs(ws, taskId).map((run) => JSON.stringify(run)).filter((run) => run.includes(`change-${number}`))
+
+  test('at each place of a look at a pull request that is new, and new commits come before the next look: a task hears of them', async () => {
+    const ws = await W.tasks(['opened', 'updated'])
+    await waits('pr_opened', { ws, taskId: 'opened' })
+    await waits('pr_updated', { ws, taskId: 'updated' })
+    // the next place is after the end of the look
+    let [place, isDead, together] = [0, true, 0]
+    for (; isDead; place++) {
+      await tick(HOUR)
+      const number = happens.pr_opened()
+      const [first, second] = [`${number}`.padStart(40, 'a'), `${number}`.padStart(40, 'c')]
+      isDead = await diesAt(place)
+      happens.change(number, { sha: second })
+      await tick(20 * MINUTE)
+      await tick(20 * MINUTE)
+      const [opened, updated] = [about(ws, 'opened', number), about(ws, 'updated', number)]
+      expect([place, opened.length]).toEqual([place, 1])
+      // a look that had kept and started nothing leaves one event: a pull request that was opened with the newest commit
+      if (updated.length === 0) expect([place, opened[0]!.includes(second)]).toEqual([place, true]), together++
+      else expect([place, updated.length, updated[0]!.includes(second), updated[0]!.includes(first)]).toEqual([place, 1, true, false])
+    }
+    expect(place).toBeGreaterThan(8)
+    expect(together).toBeLessThan(place - 2)
+  }, 90_000)
+
+  test('at each place of a look at a draft and at the word of a reviewer, and new commits come before the next look: both start a task once', async () => {
+    const ws = await W.tasks(['draft', 'review'])
+    await waits('pr_draft', { ws, taskId: 'draft' })
+    await waits('review_given', { ws, taskId: 'review' })
+    const word = [{ id: null, by: MIA, said: 'changes_requested' as const, text: '', at: null }]
+    let [place, isDead] = [0, true]
+    for (; isDead; place++) {
+      await tick(HOUR)
+      const number = happens.pr_opened()
+      happens.change(number, { reviews: [] })
+      await tick(20 * MINUTE)
+      happens.change(number, { isDraft: true, reviews: word })
+      isDead = await diesAt(place)
+      happens.change(number, { sha: `${number}`.padStart(40, 'c') })
+      await tick(20 * MINUTE)
+      await tick(20 * MINUTE)
+      expect([place, about(ws, 'draft', number).length, about(ws, 'review', number).length]).toEqual([place, 1, 1])
+    }
+    expect(place).toBeGreaterThan(8)
   }, 90_000)
 })
 

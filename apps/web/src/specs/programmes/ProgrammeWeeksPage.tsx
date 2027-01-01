@@ -9,7 +9,7 @@ import { CalendarDays, Clock, PenLine, Send } from 'lucide-react'
 import type { ProgrammeWeeks, ProgrammeWeekSummary } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -104,8 +104,9 @@ function Weeks({ org, project, client }: ProgrammePlace & { client: SpecsClient 
   const shown = older && older.after === first.nextCursor ? older : null
   const cursor = shown ? shown.nextCursor : first.nextCursor
   const write = async () => {
+    const leadOn = wayFromHere()
     const week = await client.call('specs.programmeWeeks.write', { params })
-    navigateShell(programmeWeeksPath(org.slug, project.key, week.id))
+    leadOn(programmeWeeksPath(org.slug, project.key, week.id))
   }
   return (
     <div className="flex min-w-0 flex-col gap-4" data-programme-weeks-page={project.key}>

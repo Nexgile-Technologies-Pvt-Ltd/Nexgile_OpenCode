@@ -17,12 +17,24 @@ export interface TrayStatus {
   nextRunAt: number | null
   /** Scheduled automations are paused app-wide. */
   schedulesPaused: boolean
+  /** Folders of this computer are open to the person's chats in the cloud (CLI-7). */
+  localFolders?: TrayLocalFolders | null
+}
+
+/** Already in words, but for the time. */
+export interface TrayLocalFolders {
+  until: string
+  isReached: boolean
+  last: { what: string; ago: string } | null
+  /** A question waits for the person. */
+  isAsking: boolean
 }
 
 export interface TrayMenuActions {
   openWindow(): void
   newSession(): void
   setSchedulesPaused(paused: boolean): void
+  stopLocalFolders?(): void
   quit(): void
 }
 
@@ -36,6 +48,10 @@ export const TRAY_MENU_IDS = {
   scheduleStatus: 'tray-schedule-status',
   nextRun: 'tray-next-run',
   pauseSchedules: 'tray-pause-schedules',
+  localFolders: 'tray-local-folders',
+  localFoldersLast: 'tray-local-folders-last',
+  localFoldersQuestion: 'tray-local-folders-question',
+  stopLocalFolders: 'tray-stop-local-folders',
   quit: 'tray-quit',
 } as const
 
@@ -56,7 +72,18 @@ export function buildTrayMenuTemplate(
 
   const showNextRun = !status.schedulesPaused && status.scheduledCount > 0 && status.nextRunAt !== null
 
+  const folders = status.localFolders
+  // First, because it is the one thing here that somebody else uses
+  const open: MenuItemConstructorOptions[] = folders ? [
+    { id: TRAY_MENU_IDS.localFolders, label: folders.isReached ? t('tray.localFolders', { time: folders.until }) : t('tray.localFoldersWaits'), enabled: false },
+    ...(folders.last ? [{ id: TRAY_MENU_IDS.localFoldersLast, label: menuText(t('tray.localFoldersLast', folders.last)), enabled: false }] : []),
+    ...(folders.isAsking ? [{ id: TRAY_MENU_IDS.localFoldersQuestion, label: t('tray.localFoldersQuestion'), click: () => actions.openWindow() }] : []),
+    { id: TRAY_MENU_IDS.stopLocalFolders, label: t('tray.stopLocalFolders'), click: () => actions.stopLocalFolders?.() },
+    { type: 'separator' },
+  ] : []
+
   return [
+    ...open,
     { id: TRAY_MENU_IDS.openWindow, label: t('tray.openWindow'), click: () => actions.openWindow() },
     { id: TRAY_MENU_IDS.newSession, label: t('tray.newSession'), click: () => actions.newSession() },
     { type: 'separator' },
@@ -76,6 +103,9 @@ export function buildTrayMenuTemplate(
     { id: TRAY_MENU_IDS.quit, label: t('menu.quitCraftAgents'), click: () => actions.quit() },
   ]
 }
+
+/** One line that is no longer than a menu, in which `&` is a letter and not the sign of a key. */
+const menuText = (words: string): string => (words.length > 80 ? `${words.slice(0, 79).trimEnd()}…` : words).replaceAll('&', '&&')
 
 /** "14:05", or "Tue 09:00" when the run is not today. */
 export function formatNextRunTime(epochMs: number, locale: string, now: Date = new Date()): string {

@@ -7,7 +7,7 @@ import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
 import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
 import type { Approval } from '../../inbox/words.ts'
 import type { Texts } from '../../i18n/index.ts'
-import { sourceName } from '../../runs/sentenced.ts'
+import { sourceName } from '../../runs/source-name.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -111,11 +111,11 @@ function Behind({ id, line: { is, missing, says, by } }: { id: string; line: Sen
       {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: visible(new Intl.ListFormat(language, { type: 'conjunction' }).format(missing)) })}</p>}
       {is !== 'held' && says !== '' && <p className="break-words">{t('sentences.says', { says: visible(says) })}</p>}
       {sources.length === 0 && missing.length === 0 && says === '' && <p className="text-secondary">{t('sentences.nothingAbout')}</p>}
-      {sources.map(({ name, passages }) => (
+      {sources.map(({ name, passages }, at) => (
         <div key={name}>
-          <p className="font-medium break-words">{name}</p>
+          <p id={`${id}-${at}`} className="font-medium break-words">{name}</p>
           {passages.map(({ quote }, index) => (quote === null ? <p key={index} className="text-secondary">{t('sentences.notShown')}</p> : <blockquote key={index} dir="auto" className="mt-1 border-s-4 border-control ps-3 break-words whitespace-pre-wrap">{visible(quote)}</blockquote>))}
-          <OpensAt address={passages[0]!.document?.address ?? null} />
+          <OpensAt address={passages[0]!.document?.address ?? null} of={`${id}-${at}`} />
         </div>
       ))}
     </div>
@@ -123,10 +123,10 @@ function Behind({ id, line: { is, missing, says, by } }: { id: string; line: Sen
 }
 
 /** The whole document: in the Console for one of a knowledge base, else where it is kept. */
-function OpensAt({ address }: { address: string | null }) {
+function OpensAt({ address, of }: { address: string | null; of: string }) {
   const { t } = useTexts()
   const page = pageOfDocument(address)
   const web = page === null && address !== null ? onWeb(address) : null
-  if (page !== null) return <p className="mt-1"><Link to={page} className="underline underline-offset-2">{t('sentences.open')}</Link></p>
-  return web && <p className="mt-1"><a href={web.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{t('sentences.openAt', { host: web.host })}</a></p>
+  if (page !== null) return <p className="mt-1"><Link to={page} aria-describedby={of} className="underline underline-offset-2">{t('sentences.open')}</Link></p>
+  return web && <p className="mt-1"><a href={web.href} target="_blank" rel="noopener noreferrer" aria-describedby={of} className="underline underline-offset-2">{t('sentences.openAt', { host: web.host })}</a></p>
 }

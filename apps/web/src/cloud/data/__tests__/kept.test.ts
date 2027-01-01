@@ -76,7 +76,7 @@ describe('words', () => {
   test('why there is no number: what the database said stands beside it only where it helps', () => {
     expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t).more).toBeNull()
     expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t)).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
-    for (const why of ['away', 'limit', 'closed', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
+    for (const why of ['away', 'limit', 'closed', 'changed', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
   })
 })
 

@@ -2,6 +2,7 @@
  * What the code editor and the canvas say about saving: what an earlier visit left, why the last save made no version, and the question
  * before a key or a password is kept for good.
  */
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -29,12 +30,13 @@ export { LINE }
 /** What was not saved in an earlier visit. */
 export function KeptDrafts({ kept, onGoOn, onThrowAway }: { kept: readonly KeptDraft[]; onGoOn(draft: KeptDraft): void; onThrowAway(draft: KeptDraft): void }) {
   const { t } = useTranslation()
-  return kept.map((draft) => (
+  const id = useId()
+  return kept.map((draft, at) => (
     <div key={draft.id} className={`${LINE} bg-fill-selected`} data-kept-draft={draft.id}>
-      <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.code.kept.about', { count: draft.changes.length, time: formatDateTime(new Date(draft.at).toISOString()), version: draft.base })}</p>
+      <p id={`${id}-${at}`} className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.code.kept.about', { count: draft.changes.length, time: formatDateTime(new Date(draft.at).toISOString()), version: draft.base })}</p>
       <div className="flex flex-wrap gap-2">
-        <PrimaryButton onClick={() => onGoOn(draft)}>{t('studio.code.kept.goOn')}</PrimaryButton>
-        <SecondaryButton onClick={() => onThrowAway(draft)}>{t('studio.code.kept.throwAway')}</SecondaryButton>
+        <PrimaryButton aria-describedby={`${id}-${at}`} onClick={() => onGoOn(draft)}>{t('studio.code.kept.goOn')}</PrimaryButton>
+        <SecondaryButton aria-describedby={`${id}-${at}`} onClick={() => onThrowAway(draft)}>{t('studio.code.kept.throwAway')}</SecondaryButton>
       </div>
     </div>
   ))

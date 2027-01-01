@@ -45,7 +45,8 @@ export class ScriptedChat {
     globalThis.fetch = this.before
   }
 
-  private async answer(body: { messages: Array<{ role: string; content?: Content; tool_calls?: Array<{ function: { name: string; arguments: string } }> }>; tools?: Array<{ function: { name: string } }>; tool_choice?: string }): Promise<Response> {
+  /** The answer to one question as a service of models gives it, for a test that has one of its own on a port. */
+  async answer(body: { messages: Array<{ role: string; content?: Content; tool_calls?: Array<{ function: { name: string; arguments: string } }> }>; tools?: Array<{ function: { name: string } }>; tool_choice?: string }): Promise<Response> {
     const [first, ...talk] = body.messages
     const got: GotByModel = {
       instructions: textOf(first!.content),

@@ -52,6 +52,14 @@ export class MadeUpPhone {
   private last: { x: number; y: number } | null = null
   /** It does not answer any more. */
   isHanging = false
+  /** Android's services are gone for a moment, while `sys.boot_completed` still says 1, as on the real one when its system process starts again. */
+  isRestarting = false
+  /** What it was told as root, on a slow computer. */
+  readonly asRoot: string[] = []
+  /** Every command line that somebody gave it. */
+  readonly heard: string[] = []
+  /** How long it takes for each answer, as a phone on a slow machine. */
+  slowMs = 0
   seq = 1
   private readonly listeners = new Set<() => void>()
 
@@ -95,9 +103,14 @@ export class MadeUpPhone {
     return this.quarters % 2 === 0 ? { width: WIDTH, height: HEIGHT } : { width: HEIGHT, height: WIDTH }
   }
 
-  private get language(): string {
-    return this.settings.get('system/system_locales') ?? 'en-US'
-  }
+  /** What its apps speak: a setting alone changes nothing, Android reads it when its services start. */
+  language = 'en-US'
+  private next: string | null = null
+  restartMs = 300
+  /** Android writes that it has started; who starts only its services again has to take that back. */
+  private hasBooted = true
+  /** The moment after that in which its user is not let in yet, so that no app opens. */
+  private isLettingIn = false
 
   get hasNetwork(): boolean {
     return this.settings.get('global/airplane_mode_on') !== '1'
@@ -206,8 +219,17 @@ export class MadeUpPhone {
     else if (code === 279) this.typed(value => value + this.clipboard)
     else if (KEY[code] === 'delete') this.typed(value => value.slice(0, -1))
     else if (code === 62) this.typed(value => `${value} `)
+    else if (code === 61) this.nextField()
     else if (code >= 29 && code <= 54) this.typed(value => value + String.fromCharCode(97 + code - 29))
     else if (code >= 7 && code <= 16) this.typed(value => value + String(code - 7))
+  }
+
+  /** Tab: to the field behind the one with the focus, or to the first. */
+  private nextField(): void {
+    const state = this.open?.state
+    const fields = this.nodes().filter(one => one.kind === 'android.widget.EditText')
+    const next = fields[fields.findIndex(one => one.isFocused) + 1] ?? fields[0]
+    if (state && next) state.focus = next.id as typeof state.focus
   }
 
   setClipboard(text: string): void {
@@ -280,6 +302,7 @@ export class MadeUpPhone {
 
   /** One command line of the shell; what it cannot do ends with 127. */
   shell(line: string, input: Buffer = Buffer.alloc(0)): MadeUpAnswer {
+    this.heard.push(line)
     let answer: MadeUpAnswer = { out: '' }
     let out = ''
     let error = ''
@@ -291,18 +314,53 @@ export class MadeUpPhone {
     return { out, error, code: answer.code ?? 0 }
   }
 
+  /** What only root may do, and what a phone needs to speak another language: the word, and a start of Android's services. */
+  private root(command: string): void {
+    const [program, ...args] = wordsOf(command)
+    if (program === 'settings' && args[0] === 'put') this.settings.set(`${args[1]}/${args[2]}`, args[3] ?? '')
+    if (program === 'setprop' && args[0] === 'persist.sys.locale') this.next = args[1]!
+    if (program === 'setprop' && args[0] === 'sys.boot_completed') this.hasBooted = args[1] === '1'
+    if (program !== 'setprop' || args[0] !== 'ctl.restart' || this.next === null) return
+    const language = this.next
+    this.next = null
+    // For a moment the old ones still answer, as if nothing had been asked
+    setTimeout(() => {
+      this.language = language
+      this.isRestarting = true
+      for (const app of this.apps.values()) app.isRunning = false
+      this.front = HOME
+      this.changed()
+      setTimeout(() => {
+        this.isRestarting = false
+        this.hasBooted = true
+        this.isLettingIn = true
+        this.changed()
+        setTimeout(() => { this.isLettingIn = false }, this.restartMs)
+      }, this.restartMs)
+    }, this.restartMs)
+  }
+
   private one(command: string, input: Buffer): MadeUpAnswer {
     const [program, ...args] = wordsOf(command)
     const ok = (out = ''): MadeUpAnswer => ({ out, code: 0 })
     const not = (error: string, code = 1): MadeUpAnswer => ({ out: '', error, code })
     const named = (name: string | undefined) => this.apps.get(name ?? '')
+    if (this.isRestarting && ['cmd', 'settings', 'dumpsys', 'locksettings', 'wm', 'am', 'input'].includes(program ?? '')) return not(`cmd: Can't find service: ${program === 'cmd' ? args[0] : program}`, 20)
     switch (`${program} ${args[0] ?? ''}`.trim()) {
+      // It ends with 0 in either case, as the real one does: only who looks at its words knows
+      case 'service check': return this.isRestarting && command.includes('| grep') ? not('') : ok(`Service ${args[1]}: ${this.isRestarting ? 'not found' : 'found'}\n`)
       case 'true': case 'wm dismiss-keyguard': case 'locksettings set-disabled': return ok()
+      case 'su 0':
+        this.asRoot.push(args[3]!)
+        for (const one of partsOf(args[3]!.replaceAll(' && ', '; '), ';')) this.root(one.trim())
+        return ok('50\n')
       case 'echo here': return ok('here\n')
-      case 'getprop sys.boot_completed': return ok('1\n')
+      case 'getprop sys.boot_completed': return ok(this.hasBooted ? '1\n' : '0\n')
+      case 'cmd activity': return ok(this.isLettingIn ? 'BOOTING\n' : 'RUNNING_UNLOCKED\n')
       case 'getprop persist.sys.locale': return ok(`${this.language}\n`)
       case 'getprop ro.product.locale': return ok('en-US\n')
-      case 'setprop persist.sys.locale': return ok()
+      // It belongs to the system: whoever is not root hears this, and nothing is changed
+      case 'setprop persist.sys.locale': return not(`Failed to set property 'persist.sys.locale' to '${args[1]}'.\nSee dmesg for error reason.\n`)
       case 'settings get': return ok(`${this.settings.get(`${args[1]}/${args[2]}`) ?? 'null'}\n`)
       case 'settings put':
         this.settings.set(`${args[1]}/${args[2]}`, args[3] ?? '')
@@ -320,6 +378,7 @@ export class MadeUpPhone {
         return ok()
       case 'cmd package':
         if (args[1] === 'install') return ok(this.install(input))
+        if (args[1] === 'list') return ok([...this.apps].map(([name, { at }]) => `package:/data/app/~~${at.toString(36)}==/${name}-${at.toString(36)}==/base.apk=${name}\n`).join(''))
         if (args[1] === 'resolve-activity') return named(args.at(-1)) ? ok(`priority=0 preferredOrder=0 match=0x108000\n${args.at(-1)}/.MainActivity\n`) : ok('No activity found\n')
         break
       case 'input keyevent':
@@ -334,8 +393,9 @@ export class MadeUpPhone {
         return ok()
       case 'uiautomator dump': return ok(this.dump())
       case 'dumpsys activity': return ok(`    topResumedActivity=ActivityRecord{1a2b u0 ${this.front}/.MainActivity t7}\n`)
-      case 'dumpsys package': return ok([...this.apps].map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
+      case 'dumpsys package': return ok([...this.apps].filter(([name]) => args[1] === 'packages' || args[1] === name).map(([name, { at }]) => `  Package [${name}] (1a2b3c):\n    lastUpdateTime=${new Date(at).toISOString()}\n    flags=[ DEBUGGABLE HAS_CODE ]\n`).join(''))
       case 'am start': {
+        if (this.isLettingIn) return not("\nException occurred while executing 'start':\njava.lang.NullPointerException: Attempt to invoke virtual method 'checkStartActivity' on a null object reference\n", 255)
         const name = args[args.indexOf('-n') + 1] ?? ''
         const one = args.includes('-n') ? named(name.split('/')[0]) : undefined
         if (args.includes('-d')) {

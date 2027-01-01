@@ -27,7 +27,7 @@ const inStudio = (action: string): Place => ['studio', `[data-studio-right="${ac
 
 const SWITCHES = [
   'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.incident_agent',
-  'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections',
+  'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections', 'cloud.company_map',
 ]
 
 test('each right brings its button, and without it the button is not there', async ({ page, org, addMember, signInAs, browser, consoleGuard }) => {
@@ -52,6 +52,9 @@ test('each right brings its button, and without it the button is not there', asy
   // an alarm that no agent looked into: everybody reads it, and somebody may have it looked into
   const [incident] = await madeUpIncidents({ org, project: open, repositories: [{ id: shop! }] }, null, [{ title: 'Checkout answers 500', state: 'not_looked' }])
 
+  // a word that waits for somebody who may approve it
+  await client.call('companyMap.create', { params, body: { kind: 'word', content: { id: 'turnover', title: 'Turnover', description: 'What customers pay, without tax.', language: 'en', owner: 'role:sales-head', valid: { from: '2027-01-01', until: null }, source: { kind: 'person', ref: 'Olivia Owner' } } } })
+
   const PLACES: Record<Outside, Place> = {
     'workspaces.create': ['home', '[data-home-start]'],
     'workspaces.manage': ['settings/workspaces', '[data-workspace-name]'],
@@ -68,6 +71,8 @@ test('each right brings its button, and without it the button is not there', asy
     'knowledge.erase': ['settings/knowledge', '#removed'],
     'data.ask': ['settings/databases', '[data-settings-nav="databases"]'],
     'data.manage': ['settings/databases', '[data-connect]'],
+    'company_map.write': ['map/entries', '[data-map-new]'],
+    'company_map.approve': ['map/entries?entry=word/turnover', '[data-decide="approve"]'],
     'skills.review': ['specs/skills-library', '[data-library-settings]'],
     'studio.build': ['studio', '[data-studio-new]'],
     'studio.entries.approve': inStudio('studio.entry.approve'),

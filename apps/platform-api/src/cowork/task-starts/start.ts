@@ -101,6 +101,21 @@ interface WaitingRow {
 /** A script has to look at it first. */
 const isUnchecked = (m: WaitingRow): boolean => m.script !== null && m.checkAnswer === null && m.againOf === null
 
+/**
+ * CTL-5: with the rights of each person, the Git host is asked for those in whose name something waits here, as at every other door. Their place closes by its
+ * answer, and the look each minute may come later than a message.
+ */
+async function askTheHost(env: TaskStartsEnv, orgId: string, workspaceId: string): Promise<void> {
+  if (!(await env.rights.byPerson(orgId))) return
+  const people = await env.db.withOrg(orgId, (tx) => tx.named('cowork.task_starts_people')<{ id: string }>`
+    select m.in_name_of as id from cowork_task_messages m where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting' and m.in_name_of is not null
+    union select s.made_by from cowork_task_messages m join cowork_task_starts s on s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id
+      where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting' and s.made_by is not null
+    union select c.made_by from cowork_task_messages m join cowork_task_checks c on c.org_id = m.org_id and c.workspace_id = m.workspace_id and c.task_id = m.task_id
+      where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.state = 'waiting' and m.kind = 'event' and c.made_by is not null`, { name: 'cowork.task_starts_people' })
+  for (const { id: userId } of people) await env.rights.beforeWork({ orgId, userId }, { workspaceId })
+}
+
 type Next =
   | { kind: 'none' }
   /** `until`: when there is room again, for a limit of the task. */
@@ -113,11 +128,14 @@ type Next =
 async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me: string, { canCheck }: { canCheck: boolean }): Promise<Next> {
   const nowMs = env.now()
   const now = new Date(nowMs)
-  const late = await tx.named('cowork.task_messages_expired')<{ taskId: string }>`
+  // which ones first, and then what is done with them: dropOldSkipped of store.ts says why
+  const over = await tx.named('cowork.task_messages_over_time')<{ id: string }>`
+    select id from cowork_task_messages
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and coalesce(decided_at, received_at) < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)}
+    order by id for update`
+  const late = over.length === 0 ? [] : await tx.named('cowork.task_messages_expired')<{ taskId: string }>`
     update cowork_task_messages set state = 'expired', reason = 'waited_too_long', ended_at = ${now}
-    where org_id = ${tx.orgId} and state = 'waiting' and id in (
-      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and coalesce(decided_at, received_at) < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)}
-      order by id for update)
+    where org_id = ${tx.orgId} and state = 'waiting' and id = any(${`{${over.map((m) => m.id).join(',')}}`}::uuid[])
     returning task_id as "taskId"`
   const settle = async (rows: readonly WaitingRow[], state: 'refused' | 'skipped', reason: 'task_gone' | 'task_off' | 'rights') => {
     if (rows.length === 0) return
@@ -468,6 +486,7 @@ async function startTasks(env: TaskStartsEnv, orgId: string, workspaceId: string
   try {
     for (;;) {
       if (lost || ctx.signal.aborted) return
+      await askTheHost(env, orgId, workspaceId)
       const next = await env.db.withOrg(orgId, (tx) => nextStarts(tx, env, workspaceId, me, { canCheck }), { name: 'cowork.task_starts_next' })
       if (next.kind === 'none') return
       if (next.kind === 'again') continue

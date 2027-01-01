@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -67,6 +67,8 @@ const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
 const Moment = z.iso.datetime({ offset: true })
+/** An entry of the company map. */
+const EntryOfMap = z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64) })
 /** A number as a database wrote it. */
 const NumberSaid = z.string().max(100)
 const TaskLimitPayload = z.strictObject({ workspaceId: Id, workspaceName: Display, taskId: z.string().min(1).max(100), title: Display.nullable() })
@@ -775,6 +777,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     mandatory: true,
   },
+  // CTL-9: the organisation's own key does not open its data any more, so nobody is let in (to its owners). This is the one mail that still goes out then.
+  'customer_key.locked': {
+    category: 'security',
+    owner: 'CTL-9',
+    payload: z.strictObject({ reason: z.enum(['refused', 'no_answer']), since: z.iso.datetime({ offset: true }), lockedAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
   // PLT-16: a subscription's payment failed (to the owners, at once and 2 days before the grace ends). Mandatory: the
   // plan is downgraded when the grace ends.
   'billing.payment_failed': {
@@ -801,10 +811,11 @@ export const NOTIFICATION_TYPES = {
   },
   // PRQ-6: a person links their account at a Git server for commits in their name: because the organisation chose that, or an Owner or
   // Admin reminds them (`asked`; `several`: at `host` and other servers), or because the server takes their access no more (`ended`) or wants its own sign-in first (`sso`).
+  // `rights`: the server is asked with it what the person may read (CTL-5), and until then private repositories are closed for them.
   'git.account_needed': {
     category: 'agents',
     owner: 'PRQ-6',
-    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional() }),
+    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional(), rights: z.literal(true).optional() }),
     defaults: { inApp: true, email: true },
   },
   // QAL: a shared AI connection of the organisation stopped working and stays so until a person does something (to owners and admins).
@@ -814,12 +825,27 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ connectionId: Id, name: Display, stop: z.enum(AI_CONNECTION_STOP_REASONS) }),
     defaults: { inApp: true, email: true },
   },
+  // SHW-9: a sign-in of the browser that holds for the whole organisation needs a person: three tries with its test account went wrong, or the site did not
+  // take it any more (to owners and admins). Until then the workspaces open the environment signed out.
+  'browser.sign_in_stopped': {
+    category: 'agents',
+    owner: 'SHW-9',
+    payload: z.strictObject({ signInId: Id, name: Display, environment: Display, why: z.enum(BROWSER_SIGN_IN_STOPS) }),
+    defaults: { inApp: true, email: true },
+  },
   // SCN-1: `new`: serious findings came into the list (to owners and admins who may open the repository); `assigned`: somebody is to look after one.
   // How bad and how many, but never what: a message stays in a mailbox after a right to the repository is gone.
   'security.findings.new': {
     category: 'agents',
     owner: 'SCN-1',
     payload: z.strictObject({ repositoryId: Id, repository: Display, why: z.enum(['taken', 'accepted_over']), count: Counted, worst: z.enum(CODE_FINDING_SEVERITIES), findingId: Id.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // SCN-4: a weakness of a package became known, and repositories that they may open have it. Which one it is stands on the page alone.
+  'security.packages.hit': {
+    category: 'agents',
+    owner: 'SCN-4',
+    payload: z.strictObject({ weaknesses: Counted, repositories: Counted, worst: z.enum(CODE_FINDING_SEVERITIES) }),
     defaults: { inApp: true, email: true },
   },
   'security.finding.assigned': {
@@ -1935,6 +1961,8 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** Only the rows that this person may see were counted (ACR-5). */
+      ownRows: z.literal(true).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
@@ -1946,6 +1974,47 @@ export const NOTIFICATION_TYPES = {
     owner: 'WIS-5',
     payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
     defaults: { inApp: true, email: true },
+  },
+  // CMP-7: an entry of the company map that somebody uses gives other numbers now, or none any more (docs/cloud/company-map-versions.md). `title`: what it is called, `more`: how many others changed
+  // as well, `places`: where this person uses them, `since` and `at`: the two versions that are compared.
+  'company_map.changed': {
+    category: 'agents',
+    owner: 'CMP-7',
+    payload: z.strictObject({
+      kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: Display, became: z.enum(COMPANY_MAP_BECAME), more: Counted, places: z.array(Display).min(1).max(3), morePlaces: Counted,
+      since: Moment.nullable(), at: Moment,
+    }),
+    defaults: { inApp: true, email: false },
+  },
+  // CMP-8: a source of the company map has changed (docs/cloud/company-map-changes.md), to whoever is responsible for the entries that rest on it: they give no answer any more (`stopped`), somebody
+  // has to say whether they are still right (`asked`), or the source is as it was and one press lets them count again (`back`). `title` is the first entry, `more` how many others there are.
+  'company_map.source_changed': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'CMP-8',
+    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-8: somebody has put it right, to the same people without the one who did it
+  'company_map.source_repaired': {
+    category: 'agents',
+    owner: 'CMP-8',
+    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, title: Display, more: Counted, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: false },
+  },
+  // CMP-6: whoever wrote a note on a database or a term of Specs is asked whether it is still right, because the company map says something else. `entry`: where that stands, for those who may see it.
+  'company_map.note_asked': {
+    category: 'agents',
+    owner: 'CMP-6',
+    payload: z.strictObject({ word: Display, actorName: Display.nullable(), entry: EntryOfMap.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-6: somebody decided which of the two is right. `isYours`: the note or the term is of this person; otherwise the entry is.
+  'company_map.note_decided': {
+    category: 'agents',
+    owner: 'CMP-6',
+    payload: z.strictObject({ word: Display, actorName: Display.nullable(), right: z.enum(COMPANY_NOTE_CHOICES), isYours: z.boolean(), entry: EntryOfMap }),
+    defaults: { inApp: true, email: false },
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
@@ -2002,6 +2071,26 @@ export const NOTIFICATION_TYPES = {
     owner: 'SAG-03',
     payload: SkillVersionPayload.extend({ decision: z.enum(['approved', 'rejected']) }),
     defaults: { inApp: true, email: false },
+  },
+  // CTL-14: new versions of plugins wait for somebody to take them over, the place of one cannot be read, or a workspace cannot use one: to whoever may change the rules.
+  'plugins.version.waits': {
+    push: 'waits',
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ pluginId: z.uuid(), name: z.string().max(64), version: z.string().max(100).nullable(), more: z.number().int().min(0), marketplace: z.string().max(200).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'plugins.place.problem': {
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ name: z.string().max(200), isMarketplace: z.boolean(), problem: z.enum(['not_read', 'gone', 'refused']) }),
+    defaults: { inApp: true, email: false },
+  },
+  'plugins.trouble': {
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ pluginId: z.uuid(), name: z.string().max(64), what: z.enum(PLUGIN_TROUBLES), workspaceId: z.uuid(), workspace: z.string().max(200) }),
+    defaults: { inApp: true, email: true },
   },
   // STU-8 (#1580): somebody asked for a release of a project of Studio: to everybody who may approve exactly this one.
   'studio.release.waits': {

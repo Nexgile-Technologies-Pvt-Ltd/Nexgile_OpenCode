@@ -118,7 +118,7 @@ function Head({ agent }: { agent: Agent }) {
     ['agents.head.release', `${visible(agent.packageTitle)} ${agent.release.version}${agent.release.isActive ? '' : ` · ${t('agents.release.old')}`}`],
     ['agents.head.level', t(agent.level === 'governed' ? 'agents.level.governed.more' : 'agents.level.native.more')],
     ['agents.head.model', model.name === null ? t('agents.model.none', { role: model.role }) : `${visible(model.name)} (${visible(model.connection ?? '')})`],
-    ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, calls: step.modelCalls })],
+    ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, count: step.modelCalls })],
   ]
   return (
     <section aria-label={t('agents.head')}>
@@ -130,7 +130,7 @@ function Head({ agent }: { agent: Agent }) {
         {rows.map(([key, value]) => (
           <div key={key} className="grid gap-x-4 px-4 py-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
             <dt className="text-secondary">{t(key)}</dt>
-            <dd className="break-words">{value}</dd>
+            <dd className="min-w-0 wrap-anywhere">{value}</dd>
           </div>
         ))}
       </dl>
@@ -177,16 +177,16 @@ function Problems({ area, agent }: { area: AreaOfMe; agent: Agent }) {
       <ul className="space-y-2">
         {agent.problems.map((problem) => (
           <li key={problem}>
-            <Notice kind="bad" title={t(`agents.problem.${problem}`)}>
+            <Notice kind="bad" titleId={`problem-${problem}`} title={t(`agents.problem.${problem}`)}>
               <p>{t(`agents.problem.${problem}.more`)}</p>
               {problem === 'base_closed' && <ClosedBases area={area} bases={agent.closedBases ?? []} />}
               {problem === 'unknown_results' && (
-                <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+                <Link to={areaPath(area.id, 'inbox', 'unknown')} aria-describedby={`problem-${problem}`} className="font-medium underline underline-offset-2">
                   {t('agents.problem.unknown_results.go')}
                 </Link>
               )}
               {OF_ACCESS.includes(problem) && mayGiveAccess(area.roles) && (
-                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} className="font-medium underline underline-offset-2">
+                <Link to={accessPath(area.id, { kind: 'agent', package: agent.package, id: agent.id })} aria-describedby={`problem-${problem}`} className="font-medium underline underline-offset-2">
                   {t('agents.problem.goAccess')}
                 </Link>
               )}

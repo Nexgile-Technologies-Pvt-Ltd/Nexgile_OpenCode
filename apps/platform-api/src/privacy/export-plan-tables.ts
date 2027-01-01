@@ -763,9 +763,9 @@ export const PLAN_TABLE_FILES: Record<string, TableFile> = {
   },
   // the organisation's rules for repositories (BRN-4), those that new ones start from, and what was started from them (SCP-9)
   org_git_settings: {
-    columns: ['org_id', 'agent_reads_person_access', 'repository_name_rule', 'commit_identity', 'commit_identity_required', 'approve_own', 'approvals_open', 'approvals_open_by', 'approvals_open_at', 'code_index_scope', 'updated_by', 'updated_at'],
+    columns: ['org_id', 'agent_reads_person_access', 'repository_name_rule', 'commit_identity', 'commit_identity_required', 'approve_own', 'approvals_open', 'approvals_open_by', 'approvals_open_at', 'code_index_scope', 'repositories_by', 'updated_by', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_git_settings')<Row>`
-        select t.org_id, t.agent_reads_person_access, t.repository_name_rule, t.commit_identity, t.commit_identity_required, t.approve_own, t.approvals_open, t.approvals_open_by, t.approvals_open_at, t.code_index_scope, t.updated_by, t.updated_at
+        select t.org_id, t.agent_reads_person_access, t.repository_name_rule, t.commit_identity, t.commit_identity_required, t.approve_own, t.approvals_open, t.approvals_open_by, t.approvals_open_at, t.code_index_scope, t.repositories_by, t.updated_by, t.updated_at
         from org_git_settings t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'org_id')}::uuid is null or t.org_id > ${afterKey(after, 'org_id')}::uuid)

@@ -211,6 +211,8 @@ test(`${KILLS} times a program is killed: nothing is lost, and nothing is done t
   expect(withParts).toEqual([])
   expect((await rows()).map((r) => r.upload_id)).toEqual(Array(REPOSITORIES).fill(null))
 
+  // The others can be done with all the work before one that was started again listens for the signal to end
+  for (const p of programs.values()) await p.waitFor((e) => e.event === 'listening' && e.listener === 'internal', 60_000)
   stops = true
   for (const p of programs.values()) p.kill('SIGTERM')
   expect(await Promise.all([...programs.values()].map((p) => p.exited))).toEqual(Array(PROGRAMS).fill(0))

@@ -101,6 +101,8 @@ for (const system of Object.keys(FIELDS) as System[]) {
 }
 
 test('SQL Server without a password, and MongoDB: each way asks for what it needs, and that is what the Runtime gets', async ({ context, bench }) => {
+  // systems that are no database stand there only with their part (app-sources.e2e.ts)
+  await bench.asWritten('saltworks')
   const { page } = await open(bench, context, 'saltworks', 'connections/new-database?system=sqlserver')
   /** Chooses a way, fills in what it has, and hears what the Runtime was sent. Nothing answers at that address, so nothing can be kept. */
   const sent = async (system: string, way: string, typed: Record<string, string>, secrets: Record<string, string> = {}) => {

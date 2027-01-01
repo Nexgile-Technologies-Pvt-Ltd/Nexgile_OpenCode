@@ -124,7 +124,7 @@ test.describe('signed out, and before an organisation', () => {
       await expect(page.getByText(en('web.invite.signInToAccept'))).toBeVisible()
       await report.scan('Invitation, signed out')
       await test.step('the invited person', async () => {
-        await signInAs(page, 'member@acme.test', '/account')
+        await signInAs(page, 'member@acme.test', '/unsubscribe')
         await page.goto(acceptUrl)
         await expect(page.locator('[data-invitation] [data-first-run-name]')).toHaveText(org.name)
         await report.scan('Invitation')

@@ -203,7 +203,7 @@ func TestShapesOfAnObject(t *testing.T) {
 
 // An object of which no field says which one it is: what does not go together is said, and never what stands in it.
 func TestWaysOfAnObject(t *testing.T) {
-	secret := "figd-0123456789"
+	secret := "figd-0123456789" // gitleaks:allow: a test value, not a secret (OPS-05)
 	for is, want := range map[string]string{
 		`{"token":"` + secret + `"}`:                         "",
 		`{"token":"` + secret + `","email":"mia@acme.test"}`: "",

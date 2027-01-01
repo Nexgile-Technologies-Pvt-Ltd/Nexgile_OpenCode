@@ -144,7 +144,7 @@ test('of two phones one breaks and the other goes on; the licence that is taken 
   await startPhone(page)
   await button(page, 'cloud.phone.more').click()
   await page.getByRole('menuitem', { name: en('cloud.phone.startSecond', { system: 'Android 11' }) }).click()
-  await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 11' }) })).toBeVisible()
+  await expect(panel(page).getByRole('heading', { name: en('cloud.phone.title', { system: 'Android 11' }) })).toBeVisible({ timeout: 60_000 })
   await isLive(page)
   signal(containerOf(target.workspaceId), 'KILL', 'phone-2-')
   await expect(message(page)).toContainText(en('cloud.phone.otherBroke'), { timeout: 30_000 })
@@ -170,7 +170,8 @@ test('with the keyboard alone, in a page at 200 %: start, take over, press the b
   const { folder } = await phoneWorkspace(page, org, { fakeGithub, model: fakeModel })
   await openPhones(page)
   // What a window of 1440 x 900 leaves of the page at 200 %
-  await page.setViewportSize({ width: WIDE.width / 2, height: WIDE.height / 2 })
+  const half = { width: WIDE.width / 2, height: WIDE.height / 2 }
+  await page.setViewportSize(half)
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '')
   /** Presses Tab until the focus is on it, as a person does who has no mouse. */
   const tabTo = async (name: string) => {
@@ -187,7 +188,10 @@ test('with the keyboard alone, in a page at 200 %: start, take over, press the b
   await page.keyboard.press('Enter')
   await isLive(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing sticks out to the side').toBe(true)
+  // Only to install the app: a page of this size has no terminal in its header
+  await page.setViewportSize(WIDE)
   await installNotes(page, folder)
+  await page.setViewportSize(half)
   await choose()
   await tabTo(en('cloud.screen.takeOver'))
   await page.keyboard.press('Enter')

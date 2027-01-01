@@ -31,7 +31,7 @@ export interface AiSetRow {
 export async function readSet(tx: OrgTx, projectId: string, setId: string, opts: { forUpdate?: boolean } = {}): Promise<AiSetRow> {
   const [row] = await tx.named('tests.ai_sets.get')<AiSetRow>`
     select id, project_id as "projectId", name, version from ai_test_sets where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${setId}
-    ${opts.forUpdate ? tx.fragment`for update` : tx.fragment``}`
+    ${opts.forUpdate ? tx.fragment`for no key update` : tx.fragment``}`
   if (!row) throw new ApiError('not_found')
   return row
 }

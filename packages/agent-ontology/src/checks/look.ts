@@ -14,6 +14,8 @@ export type FindingCode =
   | 'no_partner'
   | 'several_partners'
   | 'several_from'
+  | 'keys_same'
+  | 'key_lost'
   | 'no_answer'
   | 'unused_rows'
   | 'one_answer'
@@ -49,7 +51,7 @@ export const WHY_NOT: Record<NoAnswer, string> = {
   too_slow: 'The database did not answer in time.',
   gone: 'It is not there any more.',
   failed: 'The database could not answer.',
-  too_much: 'It goes through more documents than the connection allows for one question ("most_megabytes").',
+  too_much: 'It goes through more records than the connection allows for one question.',
 }
 
 export interface FieldAt {
@@ -78,6 +80,8 @@ export const objectOfSide = (link: EntryContent, side: 'from' | 'to'): string | 
   const id = (link[side] as { object?: unknown } | undefined)?.object
   return typeof id === 'string' ? id : null
 }
+/** A link or a number that names a thing. Its rows lie in several sources. */
+export const namesThing = ({ thing, from, to }: EntryContent): boolean => [thing, (from as { thing?: unknown } | undefined)?.thing, (to as { thing?: unknown } | undefined)?.thing].some((id) => typeof id === 'string')
 
 /** What a draft can lack without being wrong about the system: who owns it, from when it holds, and where it comes from. */
 const PAPERS = { description: 'A draft.', source: { kind: 'person', ref: 'person:nobody@example.test' }, owner: 'role:nobody', valid: { from: '2000-01-01', until: null } }

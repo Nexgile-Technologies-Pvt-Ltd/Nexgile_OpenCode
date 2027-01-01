@@ -30,6 +30,7 @@
  */
 import { LoadingRows } from '../../shell/LoadingState'
 import { formatDate } from '../../format'
+import type { EditorState } from '@tiptap/pm/state'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -59,18 +60,18 @@ import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
 import { PageCasesProvider } from '../depth/use-page-cases'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
-import { followPlace } from './follow-place'
+import { followPlace, tellGonePlace } from './follow-place'
 import { usePlaceAsked } from './place-asked'
 import { TableMenu } from './tables/TableMenu'
 import { DocumentOpenFailed, EditorBoundary } from './EditorBoundary'
 import { markSyncedPaint, measureInputToPaint, specEditorPerf } from './editor-perf'
-import { specPageExtensions } from './extensions'
+import { LARGE_DOCUMENT_BLOCKS, specPageExtensions } from './extensions'
 import { MODE_LABEL_KEYS, ModePicker, shortcutText } from './ModePicker'
 import { availableModes, defaultMode, editingWithheldBecause, isSaveShortcut, modeOfShortcut, nextMode, rememberedMode, rememberMode, usableModes, type ModeFacts } from './modes'
 import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, firstHeadingOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
-import { useBeforePaint, useUnderTitle } from './under-title'
+import { useUnderTitle } from './under-title'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
@@ -105,6 +106,7 @@ import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump-in-text'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
+import { useBeforePaint } from '../components/before-paint'
 import { closeSheetOver } from '../components/sheet-address'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
@@ -206,7 +208,6 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const { t, i18n } = useTranslation()
   const frame = useDocumentFrame()
   const { hasOutline } = useFrameTabs()
-  useTellsRights()
   const hasAgent = useHasAgent()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
@@ -243,6 +244,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
   const locked = documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked'
   // nobody approves these two: a design document that is locked is the record of a switch-over (RPL-5), a feature is retired (IMP-11)
+  useTellsRights(!locked && !featureOff)
   const record = locked && (documentInfo.kind === 'system_design' || documentInfo.kind === 'feature')
   const facts: ModeFacts = {
     allowed,
@@ -463,6 +465,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       reason={collab.readOnlyReason}
       pending={collab.pending}
       keepsCopy={collab.keepsCopy}
+      onlyReads={mode === 'viewing'}
       featureOff={featureOff}
       contentError={contentError}
       staleSince={collab.staleSince}
@@ -891,12 +894,19 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   useEffect(() => {
     if (hasContent) return
     const fragment = doc.getXmlFragment(SPEC_COLLAB_FIELD)
+    let isGone = false
+    // The text of the copy on this device is drawn: the page opens it for writing in the same step (useCollabDocument.ts says why)
     const check = () => {
-      if (fragment.length > 0) setHasContent(true)
+      if (fragment.length > 0) queueMicrotask(() => {
+        if (!isGone) flushSync(() => setHasContent(true))
+      })
     }
     void provider.whenLoaded().then(check, () => undefined)
     doc.on('update', check)
-    return () => doc.off('update', check)
+    return () => {
+      isGone = true
+      doc.off('update', check)
+    }
   }, [doc, hasContent, provider])
 
   // made once per editor: TipTap reads the extensions when it creates the editor, not on later renders
@@ -970,11 +980,24 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
     }
   }, [editor, wait])
   const suggesting = mode === 'suggesting' && suggest !== null && usable.includes('suggesting')
-  const editable = !contentError && ready && ((mode === 'editing' && usable.includes('editing')) || suggesting)
+  const mayWrite = !contentError && ((mode === 'editing' && usable.includes('editing')) || suggesting)
+  const editable = ready && mayWrite
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     if (editor.isEditable !== editable) editor.setEditable(editable, false)
-  }, [editor, editable])
+  }, [editor, editable, ready, contentError])
+  // A text that comes is opened for writing just before it is drawn. After it, the browser would work out the look of every line a
+  // second time: a tenth of a second in 512 KB. The effect above has the last word, once this component heard of the text
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || ready || !mayWrite) return
+    const onText = ({ nextState }: { nextState: EditorState }) => {
+      if (!editor.isEditable && nextState.doc.childCount > LARGE_DOCUMENT_BLOCKS) editor.setEditable(true, false)
+    }
+    editor.on('beforeTransaction', onText)
+    return () => {
+      editor.off('beforeTransaction', onText)
+    }
+  }, [editor, mayWrite, ready])
 
   // Suggesting hands the editor to SPC-04's controller while it is on: writing straight into the shared document
   // while the socket lets this person write, else through the API. Only a change of these turns it off and on: a part of
@@ -1021,6 +1044,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
     // on a phone the focus would bring up the keyboard over the place
     return followPlace(editor, { kind, hash, isOpening, takesFocus: !isOpening && !window.matchMedia('(pointer: coarse)').matches })
   }, [asked, ctx.documentId, editor, hash, kind])
+  useEffect(() => {
+    if (!editor || !synced) return
+    return tellGonePlace(editor, { kind, hash, onGone: ({ number, isCriterion }) => toast.info(t(isCriterion ? 'specs.editor.placeGone.criterion' : 'specs.editor.placeGone.requirement', { number }), { id: 'document-place-gone' }) })
+  }, [asked, ctx.documentId, editor, hash, kind, synced, t])
 
   // `?block=<n>` of a search result: the document opens at that block once its text arrives, with the words marked
   // for 3 s; so does a result of this document chosen while it is open (SPC-14)

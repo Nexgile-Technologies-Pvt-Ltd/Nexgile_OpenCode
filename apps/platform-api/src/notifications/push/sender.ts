@@ -414,7 +414,7 @@ export class PushSender {
     for (const d of devices) {
       // a device shows only what its own sign-in would open: an organisation can ask for a sign-in of its own (PLT-18)
       const may = await this.o.authorizer.check(tx, ofThePlatform({ kind: 'user', userId, sessionId: d.sessionId, identityProviderId: d.identityProviderId } as const), 'org.read', { orgId: tx.orgId })
-      const refused = !may.allow && (may.reason === 'sso_required' || may.reason === 'suspended')
+      const refused = !may.allow && (may.reason === 'sso_required' || may.reason === 'suspended' || may.reason === 'own_key')
       await tx.named('push.delivery_add')`
         insert into push_deliveries (org_id, message_id, device_id, status, next_at, last_error)
         values (${tx.orgId}, ${carrier}, ${d.id}, ${refused ? 'failed' : 'pending'}, ${refused ? null : at}, ${refused ? may.reason : null}) on conflict do nothing`

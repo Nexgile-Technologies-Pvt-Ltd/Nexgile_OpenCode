@@ -46,7 +46,7 @@ function One({ candidate, choice, onChoose, outcome, isAsked, disabled, isOnly }
         {can && outcome?.is !== 'in' && <input id={`${id}-in`} type="checkbox" checked={choice.isChosen} disabled={isLocked} onChange={({ target }) => onChoose({ ...choice, isChosen: target.checked })} className="mt-1 size-4 shrink-0 accent-[var(--accent-solid)]" data-found-choose="" />}
         {outcome?.is === 'in' && <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success" />}
         <div className="min-w-0 flex-1">
-          <label htmlFor={can ? `${id}-in` : undefined} className="block text-label font-semibold wrap-anywhere"><bdi>{written(name)}</bdi></label>
+          <label id={`${id}-called`} htmlFor={can ? `${id}-in` : undefined} className="block pointer-coarse:pb-1 text-label font-semibold wrap-anywhere"><bdi>{written(name)}</bdi></label>
           <p dir="auto" className="line-clamp-3 text-label-sm wrap-anywhere">{written(description)}</p>
           {folder !== '' && <p dir="ltr" className="font-mono text-label-sm text-secondary wrap-anywhere">{written(folder)}</p>}
         </div>
@@ -59,7 +59,7 @@ function One({ candidate, choice, onChoose, outcome, isAsked, disabled, isOnly }
       )}
       {outcome?.is === 'in' && (
         <p className="text-label-sm" data-found-in={outcome.skill.shown.version}>
-          {t(outcome.isNew ? 'studio.skills.takeIn.isIn' : 'studio.skills.takeIn.wasThere', { version: formatNumber(outcome.skill.shown.version) })} <ShellLink href={studioSkillPath(slug, outcome.skill.skill.id)} className={LINK}>{t('studio.skills.takeIn.open')}</ShellLink>
+          {t(outcome.isNew ? 'studio.skills.takeIn.isIn' : 'studio.skills.takeIn.wasThere', { version: formatNumber(outcome.skill.shown.version) })} <ShellLink href={studioSkillPath(slug, outcome.skill.skill.id)} aria-describedby={`${id}-called`} className={LINK}>{t('studio.skills.takeIn.open')}</ShellLink>
         </p>
       )}
       {can && outcome?.is !== 'in' && (
@@ -77,7 +77,7 @@ function One({ candidate, choice, onChoose, outcome, isAsked, disabled, isOnly }
             </fieldset>
           )}
           {choice.isChosen && choice.as === 'own' && (isOnly || has !== null || outcome !== undefined) && (
-            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <div role="group" aria-labelledby={`${id}-called`} className="grid min-w-0 gap-3 sm:grid-cols-2">
               <TextField id={`${id}-title`} label={t('studio.texts.form.title')} value={choice.title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoComplete="off" disabled={disabled} error={fault === 'title' ? t(FAULTS.title) : null} onChange={({ target }) => onChoose({ ...choice, title: target.value })} data-found-title="" />
               <TextField id={`${id}-name`} label={t('studio.skills.takeIn.name')} value={choice.name} maxLength={64} dir="ltr" autoComplete="off" spellCheck={false} disabled={disabled} className="min-w-0 font-mono" error={fault === 'name' || fault === 'sameName' ? t(FAULTS[fault]) : null} onChange={({ target }) => onChoose({ ...choice, name: target.value })} data-found-name="" />
             </div>

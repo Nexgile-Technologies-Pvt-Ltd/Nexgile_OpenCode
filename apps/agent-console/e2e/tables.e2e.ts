@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { talking } from './support/talk.ts'
 import { fits } from './support/work.ts'
@@ -196,9 +197,11 @@ test('an answer of a thousand lines: the page is there within a second, and all 
     await page.goto('about:blank')
     const from = performance.now()
     await page.goto(address)
+    // looked at with each frame: `expect` looks again only after half a second
+    await page.waitForFunction(() => [...document.querySelectorAll('main button')].some((one) => one.textContent === 'Show all 1,000 lines' && one.checkVisibility()))
+    took.push(performance.now() - from)
     await expect(card.getByRole('row')).toHaveCount(51)
     await expect(all).toBeVisible()
-    took.push(performance.now() - from)
   }
   console.log(`an answer of a thousand lines: ${took.map(Math.round).join(', ')} ms`)
   expect(Math.max(...took)).toBeLessThan(1000)
@@ -228,7 +231,7 @@ for (const width of [390, 320]) {
       await fits(page)
       await page.keyboard.press('ArrowRight')
     }
-    for (const button of await last.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const button of await last.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
     for (const [words, what] of [['Turnover by country', '[data-bar]'], ['Who are our customers?', 'table']] as const) {
       const before = await cards(page).count()
       await write(words)

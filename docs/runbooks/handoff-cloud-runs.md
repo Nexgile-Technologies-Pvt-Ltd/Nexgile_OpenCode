@@ -21,6 +21,8 @@ it (`handoff.dispatch`): it wakes the workspace's runner when it is stopped and 
 `finished`, `failed`, `stopped`) and the item (In progress, Blocked, In review with the pull request linked). The runner
 reports Finished first and the branch's pull request a few seconds later, so a run that finished without one waits a
 minute for it before the item says "The cloud run finished without a pull request: …" (`handoff.resync` with `noPr`).
+A pull request of the run's branch that the Git host reported by then, and the runner did not, is the run's too, and the
+item says nothing.
 The item reaches Done only when a person merges the pull request (SPC-12).
 
 A run stays `running` while its AI model does not answer: its thread asks again by itself, for about a day when the
@@ -60,6 +62,7 @@ The codes a run ends with (`error_code`, shown on the run and in `handoff_cloud_
 | `thread_gone` | refused | A change was asked for, and the workspace no longer has the run's thread (its data was reset, or the thread was deleted). A new run works. |
 | `thread_failed` | failed | The thread failed; its masked summary is the run's `errorMessage`. |
 | `stopped_by_person`, `budget_reached`, `thread_stopped` | stopped | Stop was pressed, the thread reached the run's budget ("Stopped at its budget."), or it stopped for another reason. |
+| `project_archived` | stopped | Its project was archived while it worked or waited, where nobody could stop it any more. |
 
 `startCloudTask` refuses before any run exists with `run_as_no_access` (403: the person the automation runs as is not
 the owner or an editor of the workspace it named, or has no workspace that holds a repository of the project; the

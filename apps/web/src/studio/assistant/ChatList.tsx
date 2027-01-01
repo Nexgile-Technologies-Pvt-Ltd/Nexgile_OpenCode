@@ -51,12 +51,12 @@ export function ChatList({ chats, pathOf, onRemove }: { chats: readonly StudioCh
         {chats.map((chat) => {
           const { id, title, updatedAt, busy, draftFiles } = chat
           return (
-            <li key={id} className="flex min-w-0 items-center gap-2 px-3 py-2">
+            <li key={id} className="relative flex min-w-0 items-center gap-2 px-3 py-2 first:rounded-t-lg last:rounded-b-lg hover:bg-sunken">
               <div className="min-w-0 flex-1">
-                <ShellLink href={pathOf(id)} dir="auto" className="block text-label-sm font-medium underline-offset-2 wrap-anywhere hover:underline" data-assistant-chat={id}>{title}</ShellLink>
+                <ShellLink href={pathOf(id)} dir="auto" className="block text-label-sm font-medium underline-offset-2 wrap-anywhere after:absolute after:inset-0 hover:underline" data-assistant-chat={id}>{title}</ShellLink>
                 <p className="text-label-sm text-secondary">{busy ? t('studio.assistant.writing') : draftFiles > 0 ? t('studio.assistant.waits', { count: draftFiles, time: formatDateTime(updatedAt) }) : formatDateTime(updatedAt)}</p>
               </div>
-              <DeleteChat chat={chat} onRemove={onRemove} />
+              <DeleteChat chat={chat} onRemove={onRemove} className="relative z-10" />
             </li>
           )
         })}

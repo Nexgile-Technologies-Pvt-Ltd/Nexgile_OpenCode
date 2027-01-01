@@ -5,7 +5,9 @@
  *   const taken = takeIn('refund-1.4.0.zip', bytes)
  *   if (taken.ok && taken.kind === 'package') taken.files      // the same bytes as before
  */
-export { MOST_FILE_BYTES } from './entries.ts'
+export { entriesIn } from './archive.ts'
+export { MOST_FILE_BYTES, NoArchive } from './entries.ts'
+export type { ArchiveEntry, NoArchiveWhy } from './entries.ts'
 export { packAsFile, PACKAGE_FILE_KINDS } from './save-as.ts'
 export type { PackageFileKind } from './save-as.ts'
 export { takeIn } from './take-in.ts'

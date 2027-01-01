@@ -1,13 +1,14 @@
 /** Asks a database about its rows for the checks, for every system that has no file of its own for it. The same answers as `postgres.ts`. */
 import { asNumber, type SqlConnection } from '../from-sql/connection.ts'
-import { columnOf, type TableDescription } from '../from-sql/describe.ts'
+import { columnOf, type SqlEngine, type TableDescription } from '../from-sql/describe.ts'
 import { ROWS } from '../from-sql/limits.ts'
 import { equalIn, inAnyOrder, largeOf, shownAs, tableIn, UNKNOWN_SORT, valueOrNull, type ColumnSort, type PartOfTable, type PlainSql } from '../from-sql/plain.ts'
-import type { QuestionSql } from '../questions/sql.ts'
+import { QUESTION_SQL } from '../questions/sql.ts'
+import { commonKeyQuestions } from './common-keys.ts'
 import { answered, EXAMPLES, numberFrom, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
 
 /** `mayRead`: the columns of a table that the account may read, by their names. A right can be for some columns only. */
-export function plainRows(connection: SqlConnection, sql: PlainSql, questions: QuestionSql, mayRead: (table: TableDescription) => Promise<ReadonlySet<string>>): RowQuestions {
+export function plainRows(connection: SqlConnection, sql: PlainSql, engine: SqlEngine, mayRead: (table: TableDescription) => Promise<ReadonlySet<string>>): RowQuestions {
   const { whyOf } = sql
   const one = async (query: string, values: readonly (string | number)[] = []): Promise<Record<string, unknown>> => (await connection.query(query, values))[0]!
   const as = (name: string) => sql.quoted(name)
@@ -26,7 +27,8 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, questions: Q
   }
 
   return {
-    number: numberFrom(connection, questions, whyOf),
+    number: numberFrom(connection, QUESTION_SQL[engine], whyOf),
+    keys: commonKeyQuestions(connection, engine),
     async fill({ table, columns, times, today }) {
       const allowed = await answered(() => mayRead(table), whyOf)
       if (!allowed.ok) return allowed

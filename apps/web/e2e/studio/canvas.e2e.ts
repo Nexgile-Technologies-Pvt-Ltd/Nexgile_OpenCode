@@ -120,6 +120,8 @@ test('from the start page to a new project, and from the list to the refund exam
   await book.click()
   await expect(details(page, 'book')).toBeVisible()
   await expect(details(page, 'book').getByRole('heading', { level: 3, name: 'Book the refund' })).toBeFocused()
+  // who goes from heading to heading finds the workflow between the project and its step
+  await expect(page.getByRole('heading', { level: 2, name: en('studio.canvas.workflow'), exact: true })).toHaveCount(1)
   await expect(details(page, 'book')).toContainText('After 48 hours without a decision finance-head is asked too.')
   await expect(details(page, 'book').locator('[data-step-file="workflows/refund.yaml"]')).toContainText('- id: book')
   await expect(details(page, 'book').locator('[data-step-file="ontology/actions/book-refund.yaml"]')).toContainText('key_sent_as: { header: Idempotency-Key }')
@@ -146,7 +148,8 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   const search = page.getByRole('searchbox', { name: en('studio.canvas.search.label') })
   const reached: string[] = []
   await search.focus()
-  for (let press = 0; press < 12 && !(await focused(page))?.match(/^think$/); press++) {
+  // Firefox stops at the picture too, because it can be scrolled
+  for (let press = 0; press < 16 && !(await focused(page))?.match(/^think$/); press++) {
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent!.slice(0, 20)))
   }

@@ -33,6 +33,14 @@ describe('GitAccountCard', () => {
     expect(html).not.toContain(BUTTON)
     expect(shown({ person: { id: 'olivia', name: '' } }, 'eddie')).toContain('the person who asked')
   })
+  test('a push of our bot that waits says why this account is needed (CTL-5)', () => {
+    expect(shown({ isBots: true })).toContain('Agents push here only what you may push yourself. Link your GitHub account')
+    expect(shown({ isBots: true })).toContain(BUTTON)
+    expect(shown({ isBots: true }, 'eddie')).toContain('This waits for Olivia Owner to link their GitHub account. Agents push here only what the person who asked may push.')
+    expect(shown({ isBots: true, person: { id: 'olivia', name: '' } }, 'eddie')).toContain('only what they may push')
+    // an account that ended is linked again, whoever needs it
+    expect(shown({ isBots: true, needs: 'ended' })).toContain('Link your GitHub account again')
+  })
   test('a settled one has nothing to press', () => {
     const html = shown({ status: 'linked' })
     expect(html).not.toContain(BUTTON)

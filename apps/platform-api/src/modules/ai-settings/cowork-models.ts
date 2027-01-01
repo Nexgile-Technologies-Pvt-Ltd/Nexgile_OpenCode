@@ -25,6 +25,7 @@ import { enteredTokenPrices, type EnteredPrices } from '@nexgile/shared/config/m
 import { getPiCatalogModels, getPiModelsForAuthProvider } from '@nexgile/shared/config/models-pi'
 import { orgConnectionPresetProblem } from '@nexgile/shared/config/org-ai-connections'
 import { regionalProviderBaseUrl } from '@nexgile/shared/config/pi-provider-ids'
+import { fetchOut } from '../installation/gate.ts'
 
 const APIS: Readonly<Record<string, ProviderStreams>> = {
   'anthropic-messages': anthropicMessagesApi(),
@@ -174,6 +175,8 @@ export interface ChatReply {
   usage: AssistantMessage['usage']
   /** The model offers to do it in a workspace. */
   scope: 'personal' | 'repository' | null
+  /** It is a question about the organisation's own data. */
+  data: boolean
   /** The answer ends before its end, at the most that an answer may have. */
   cut: boolean
 }
@@ -184,6 +187,18 @@ export const OFFER: Tool = {
   description: 'Offer the user a choice to run the current task in an isolated environment. This does not run it.',
   parameters: { type: 'object', properties: { scope: { type: 'string', enum: ['personal', 'repository'] } }, required: ['scope'] },
 }
+
+/** What the databases of the organisation hold (USE-10, docs/cloud/company-map-ask.md). It has no arguments: the question is asked in the person's own words. */
+export const COMPANY_DATA: Tool = {
+  name: 'ask_company_data',
+  description: 'Hand the last message of the user over to the company map, which asks the databases of their organisation, counts, and shows them the answer. You do not see that answer.',
+  parameters: { type: 'object', properties: {} },
+}
+export const ABOUT_COMPANY_DATA = [
+  'The organisation has connected databases that this user may ask. You cannot see them.',
+  'When the last message asks for a number, a total, a ranking or a comparison out of the data of their own organisation, such as customers, orders, turnover or returns, also when it only goes on from such a question before it, call ask_company_data and write nothing beside it. Never guess such a number.',
+  'Do not call it for general knowledge, for numbers that stand in this conversation, or for a task.',
+].join(' ')
 
 export const NOTHING_USED: AssistantMessage['usage'] = {
   input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
@@ -208,7 +223,7 @@ export const talkOf = (instructions: string, messages: readonly Message[], tools
   normalizeContext({ systemPrompt: instructions, messages: [...messages], ...(tools.length > 0 && { tools: [...tools] }) })
 
 /** Sends to the model's own address and to no other, so that a key can never leave with a redirect. */
-export function onlyTo(model: ChatModel, send: FetchFunction = fetch): FetchFunction {
+export function onlyTo(model: ChatModel, send: FetchFunction = fetchOut('model')): FetchFunction {
   const { host } = new URL(model.baseUrl)
   const only = (...[input, init]: Parameters<FetchFunction>): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : input)
@@ -322,10 +337,15 @@ export function offerIn(said: AssistantMessage): 'personal' | 'repository' | nul
   return scope === 'personal' || scope === 'repository' ? scope : null
 }
 
-/** A question of the chat and its answer. `isPlain`: only words are wanted, so the model has no tool, not even the offer of a workspace. */
-export async function askModel(model: ChatModel, question: ChatQuestion, opts: AskOptions & { instructions: string; isPlain?: boolean }): Promise<ChatReply> {
-  const { said, usage, size, cut, refused } = await askOnce(model, contextOf(model, opts.instructions, question, opts.isPlain ? [] : undefined), charsOf(question), opts)
-  const scope = cut || said.stopReason !== 'toolUse' ? null : offerIn(said)
-  if (!scope && size === 0) throw refused('provider')
-  return { usage, scope, cut }
+export const wantsData = (said: AssistantMessage): boolean => said.content.some(part => part.type === 'toolCall' && part.name === COMPANY_DATA.name)
+
+/** A question of the chat and its answer. `isPlain`: only words are wanted, so the model has no tool, not even the offer of a workspace. `offersData`: the person may ask the databases of the organisation. */
+export async function askModel(model: ChatModel, question: ChatQuestion, opts: AskOptions & { instructions: string; isPlain?: boolean; offersData?: boolean }): Promise<ChatReply> {
+  const tools = opts.isPlain ? [] : opts.offersData ? [OFFER, COMPANY_DATA] : undefined
+  const { said, usage, size, cut, refused } = await askOnce(model, contextOf(model, opts.instructions, question, tools), charsOf(question), opts)
+  const isToolUse = !cut && said.stopReason === 'toolUse'
+  const scope = isToolUse ? offerIn(said) : null
+  const data = isToolUse && !scope && opts.offersData === true && wantsData(said)
+  if (!scope && !data && size === 0) throw refused('provider')
+  return { usage, scope, data, cut }
 }

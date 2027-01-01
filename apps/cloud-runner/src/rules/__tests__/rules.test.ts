@@ -12,6 +12,7 @@ import { approvalByRules, refusedByRules, skillAllowedByRules, sourceAllowedByRu
 import { isModelAllowed, isPermissionModeAllowed } from '@nexgile/shared/managed-settings/match'
 import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runtime'
 import { forChat, hostAllowedByRules, rulesOfSession, rulesOfWork, saidBySets, setRulesOfSessions, sharingRefusal } from '@nexgile/shared/rule-sets/in-force'
+import { judgePlugins, setPluginRuleSource } from '@nexgile/shared/plugins/rules'
 import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
 import { atomicWriteJson } from '../../atomic-json.ts'
 import type { LocalKeySet } from '../../jwks.ts'
@@ -384,6 +385,16 @@ describe('an answer that is not genuine', () => {
   })
 })
 
+/** The plugins of the chat, with whether each is used: one that lies there, and one of the organisation's that only some get (CTL-14). */
+const pluginsOfChat = (): Record<string, boolean> => {
+  setPluginRuleSource({ rules: () => ({ which: 'all', organization: 'Acme', plugins: [{ id: 'p', name: 'depot', standing: 'allowed', description: '', version: null, number: 1, contentHash: 'x' }], forbidden: [], forbiddenMarketplaces: [] }), copyOf: () => null })
+  try {
+    return Object.fromEntries(forChat('s1', () => judgePlugins('/w', [{ name: 'own', path: '/w/plugins/own' }], {})).map(({ name, enabled }) => [name, enabled]))
+  } finally {
+    setPluginRuleSource(null)
+  }
+}
+
 /** For each kind: a set that says it, and something that the engine does without it and refuses with it. What the platform holds is in `hold.integration.ts`. */
 const HELD: Record<RuleKind, { says: HeldRules; lets: () => boolean } | 'platform'> = {
   models: { says: { models: ['quick-*'] }, lets: () => isModelAllowed(getRuntimeManagedSettings('s1'), 'large-1') },
@@ -398,6 +409,8 @@ const HELD: Record<RuleKind, { says: HeldRules; lets: () => boolean } | 'platfor
   mergeWhenReady: { says: { mergeWhenReady: false }, lets: () => mayNotMergeItself(of.s1!) === undefined },
   sharing: { says: { sharing: 'workspace' }, lets: () => sharingRefusal(of.s1!, 'org') === undefined },
   size: 'platform',
+  plugins: { says: { plugins: ['review-*'] }, lets: () => pluginsOfChat().own === true },
+  givenPlugins: { says: { givenPlugins: ['depot'] }, lets: () => !('depot' in pluginsOfChat()) },
 }
 
 describe('no kind is shown that nobody holds', () => {
@@ -471,6 +484,38 @@ describe('the rules for messages', () => {
     await rules.onHeartbeat('v3')
     expect(platform.told.map((one) => (one as [string, unknown])[1])).toEqual([{ version: 'v1' }, { version: 'v1', messages: true }, { version: 'v2', messages: true }, { version: 'v3' }])
     expect(names(rules.messagesOf(null))).toEqual(['Keys', 'Ours', 'Theirs'])
+  })
+})
+
+describe('what the organisation says about plugins', () => {
+  const PLUGINS = { stamp: 7, allowed: 'list' as const, organization: 'Acme', plugins: [], forbidden: [], forbiddenMarketplaces: [] }
+
+  test('is held and told with its stamp, is not known before the first answer, and is nothing without the switch', async () => {
+    const rules = await runner()
+    expect(rules.plugins()).toBeNull()
+    platform.down = true
+    await rules.begin('v1')
+    expect([rules.plugins(), rules.givenPlugins()]).toEqual(['unknown', []])
+    platform.down = false
+    platform.content = CONTENT({ plugins: PLUGINS, sets: SETS.map((set, n) => (n === 1 ? { ...set, rules: { givenPlugins: ['depot'] } } : set)) })
+    await rules.onHeartbeat('v1')
+    expect([rules.plugins(), rules.givenPlugins()]).toEqual([PLUGINS, ['depot']])
+    expect(platform.told).toEqual([['rules/held', { version: 'v1', plugins: 7 }]])
+    now += 48 * HOUR
+    expect(rules.plugins()).toEqual(PLUGINS)
+    platform.content = CONTENT({ version: 'v2' })
+    await rules.onHeartbeat('v2')
+    expect([rules.plugins(), rules.givenPlugins()]).toEqual([null, []])
+    await rules.onHeartbeat(undefined)
+    expect(rules.plugins()).toBeNull()
+  })
+
+  test('said in a way that this version does not know, no plugin is used, the other rules hold, and the platform hears it', async () => {
+    platform.content = CONTENT({ plugins: { ...PLUGINS, allowed: 'after-lunch' } } as never)
+    const rules = await runner()
+    await rules.begin('v1')
+    expect([rules.plugins(), rulesOfSession(null).mode]).toEqual(['unknown', 'ask'])
+    expect(platform.told).toEqual([['rules/held', { version: 'v1', unknown: ['plugins'] }]])
   })
 })
 

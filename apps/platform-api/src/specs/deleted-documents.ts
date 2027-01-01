@@ -63,7 +63,7 @@ export async function restoreDocument(tx: OrgTx, ctx: SpecsContext, actor: Specs
   await lockProject(tx, projectId)
   const [found] = await tx.named('specs.project_docs.lock_deleted')<ProjectDocRow & { deletedAt: Date | null; isRetired: boolean }>`
     select ${PROJECT_DOC_COLUMNS(tx)}, deleted_at as "deletedAt", retired_at is not null as "isRetired" from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${documentId} and (kind = 'contract' or (spec_id is null and kind = any(${KINDS}::text[]))) for update`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${documentId} and (kind = 'contract' or (spec_id is null and kind = any(${KINDS}::text[]))) for no key update`
   if (!found) throw new ApiError('not_found')
   if (!found.deletedAt) throw new ApiError('conflict', 'The document is not deleted.', { details: { reason: 'not_deleted' } })
   const now = ctx.now()

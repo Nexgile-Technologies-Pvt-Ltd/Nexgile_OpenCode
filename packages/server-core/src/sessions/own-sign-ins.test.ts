@@ -1,6 +1,6 @@
 /** CTL-7 in a chat: whose account counts, the card for whoever has to sign in, and that the chat goes on by itself, for the right person. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SourceSignInCard } from '@nexgile/core/types'
@@ -408,6 +408,49 @@ describe('sources that each person signs in to themselves', () => {
     expect(await askForOwnSignIn('chat', source('tickets'))).toContain('it still does not offer its tools')
     managed.isProcessing = false
     endTurnSignIns.call(sm, managed)
+    await tick()
+    expect(said).toHaveLength(1)
+  })
+
+  it('asks the platform once more before everybody is asked for one sign-in', async () => {
+    signIns.set('s1', { state: 'needed', person: 'olivia' })
+    const { ruleOf } = host
+    let asked = 0
+    let isChosen = false
+    Object.assign(host, { ruleOf: (of: never) => (isChosen ? ruleOf(of) : null), hearNow: async () => { asked++; isChosen = asked === 2 } })
+    try {
+      expect(await askForOwnSignIn('chat', source('tickets'))).toBeNull()
+      // an administrator chose it a moment ago, and no heartbeat said so yet
+      expect(await askForOwnSignIn('chat', source('tickets'))).toContain('They see a card in this chat')
+      expect(cards()).toHaveLength(1)
+      // and not once it is known
+      await askForOwnSignIn('chat', source('tickets'))
+      expect(asked).toBe(2)
+    } finally {
+      Object.assign(host, { ruleOf, hearNow: undefined })
+    }
+  })
+
+  it('a card for the sign-in that everybody uses is taken back when each person has their own, and the chat goes on by itself', async () => {
+    for (const slug of ['tickets', 'wiki', 'other']) {
+      mkdirSync(join(root, 'sources', slug), { recursive: true })
+      writeFileSync(join(root, 'sources', slug, 'config.json'), JSON.stringify({ id: slug, slug, name: slug, enabled: true, provider: slug, type: 'mcp', mcp: { transport: 'http', url: `https://${slug}.test/mcp`, authType: 'oauth' } }))
+    }
+    const waits = (id: string, slug: string) => {
+      const made = chat(id, { turnPersons: new Set(['olivia']), pendingAuthRequestId: `r-${id}`, pendingAuthRequest: { type: 'oauth', requestId: `r-${id}`, sessionId: id, sourceSlug: slug, sourceName: slug } as never })
+      made.messages.push({ id: `a-${id}`, role: 'auth-request', content: 'Sign in', timestamp: 3, authRequestId: `r-${id}`, authSourceSlug: slug, authStatus: 'pending' })
+      return () => [made.messages.at(-1)!.authStatus, made.pendingAuthRequestId]
+    }
+    const [tickets, wiki, other] = [waits('asks', 'tickets'), waits('reads', 'wiki'), waits('beside', 'other')]
+    changed(new Set(['tickets', 'wiki', 'other']))
+    await tick()
+    expect(tickets()).toEqual(['cancelled', undefined])
+    // who has none of their own reads there with the one for everybody, and the third is a source as ever
+    expect([wiki(), other()]).toEqual([['pending', 'r-reads'], ['pending', 'r-beside']])
+    expect(said.map(([id, , options]) => [id, options])).toEqual([['asks', { hidden: true }]])
+    expect(said[0]![1]).toStartWith('An administrator chose that everybody signs in to Tickets with their own account')
+    // heard twice, it goes on once
+    changed(new Set(['tickets']))
     await tick()
     expect(said).toHaveLength(1)
   })

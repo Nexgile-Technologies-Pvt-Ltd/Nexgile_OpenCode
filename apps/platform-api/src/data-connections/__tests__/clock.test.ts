@@ -44,6 +44,9 @@ describe('what a chat reads', () => {
     const said = plain(answerInChat('Active customers last week', card(), 'Europe/Berlin'))
     expect(said).toBe('**Active customers last week**\n\n**2,847** customers, 11% less than 2026-W52\n\n2026-W53 · asked 4 Jan 2027, 08:00 (Europe/Berlin)\n\nCounted in two ways, and both say the same.')
     expect(said).not.toContain('select')
+    // ACR-5
+    expect(plain(answerInChat('t', card({ ownRows: true }), 'UTC'))).toContain('\n\nOnly the rows that you may see.\n\nCounted in two ways')
+    expect([card(), card({ ownRows: true })].map((one) => payloadOf(one).ownRows)).toEqual([undefined, true])
     expect(plain(answerInChat('t', card({ value: '12.5', unit: 'EUR', change: null, period: null, check: { state: 'differs', statement: null, value: '13', how: null, because: null } }), 'UTC'))).toContain('**€12.50**\n\nasked 4 Jan 2027, 07:00 (UTC)\n\nCounted in two ways that differ: the second one gives €13.')
     expect(plain(answerInChat('t', card({ check: { state: 'none', statement: null, value: null, how: null, because: null } }), 'UTC'))).toContain('Counted in one way only.')
   })

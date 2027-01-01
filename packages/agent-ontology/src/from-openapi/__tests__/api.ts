@@ -3,7 +3,7 @@
  * what is open. The tests use no `expect.any…` inside of `toMatchObject` on shared drafts: Bun 1.4 writes such a matcher into what it looks at.
  */
 import { checkHttpCall, checkPlace, placesOfAction, placesOfRead } from '@nexgile/agent-spec/places'
-import { ActionSchema, LinkSchema, ObjectSchema, ReadSchema, type Action, type Link, type Read, type Source } from '@nexgile/agent-spec/schema'
+import { ActionSchema, LinkSchema, ObjectSchema, ReadSchema, type Action, type ObjectLink, type Read, type Source } from '@nexgile/agent-spec/schema'
 import type { Find } from '../../entry/index.ts'
 import { draftFromOpenApi, type EntryPoint, type FromOpenApi, type OpenApiDrafts } from '../index.ts'
 
@@ -56,7 +56,7 @@ export function problemsOf(finds: readonly Find[]): string[] {
     const result = { action: ActionSchema, read: ReadSchema, object: ObjectSchema, link: LinkSchema }[kind as 'action'].safeParse(filled)
     if (!result.success) return result.error.issues.map(({ path, message }) => say(path, message))
     if (kind === 'link') {
-      const { from, to } = content as unknown as Link
+      const { from, to } = content as unknown as ObjectLink
       return [from, to].flatMap(({ object: id, fields }) => {
         const end = finds.find((one) => one.kind === 'object' && one.content['id'] === id)
         return end ? fields.filter((name) => !Object.hasOwn(end.content['fields'] as object, name)).map((name) => say(['fields'], `"${id}" has no field "${name}"`)) : [say(['object'], `no object "${id}"`)]

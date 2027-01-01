@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import type { Page } from '@playwright/test'
-import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads } from '../load.ts'
+import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NETWORK_CHANGED, NOT_STARTED, rescueCutLoads, rescueOwnWindow, SAYS_OFFLINE } from '../load.ts'
 
 const failed = (url: string, errorText: string, type = 'script') => ({ url: () => url, failure: () => ({ errorText }), resourceType: () => type })
 
@@ -338,8 +338,10 @@ describe('loadUntilShown', () => {
 describe('rescueCutLoads', () => {
   const MAIN = { name: 'main' }
   const IFRAME = { name: 'preview' }
-  const request = (url: string, options: { errorText?: string; type?: string; frame?: object | 'none' } = {}) => ({
+  const request = (url: string, options: { errorText?: string; type?: string; frame?: object | 'none'; method?: string } = {}) => ({
     url: () => url,
+    method: () => options.method ?? 'GET',
+    isNavigationRequest: () => options.type === 'document',
     failure: () => ({ errorText: options.errorText ?? NETWORK_CHANGED }),
     resourceType: () => options.type ?? 'script',
     frame: () => {
@@ -350,13 +352,14 @@ describe('rescueCutLoads', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve, 80))
   const fast = { settleMs: 20, log }
 
-  function page(state: { started: boolean } = { started: false }) {
+  function page(state: { started: boolean; offline?: boolean } = { started: false }) {
     const emitter = new EventEmitter()
     const seen = { reloads: 0, looks: 0, url: 'http://localhost:5180/o/acme/specs' }
     const p = Object.assign(emitter, {
       url: () => seen.url,
       mainFrame: () => MAIN,
       async evaluate(script: string) {
+        if (script === SAYS_OFFLINE) return state.offline === true
         expect(script).toBe(NOT_STARTED)
         seen.looks++
         return !state.started
@@ -372,6 +375,78 @@ describe('rescueCutLoads', () => {
     const allowed: RegExp[] = []
     return { allowed, allow: (pattern: RegExp) => { allowed.push(pattern) } }
   }
+
+  it('watches each page once: a window of the test is left to whoever watches it already, and the last one with a guard counts', async () => {
+    const { page: p, emitter, seen } = page()
+    const cut = async () => {
+      emitter.emit('requestfailed', request('http://localhost:5180/shell/org-switch.ts'))
+      await settle()
+    }
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(1)
+    const own = guard()
+    const stop = rescueCutLoads(p, { ...fast, guard: own })
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(2)
+    expect(own.allowed).toEqual([CUT_IMPORT])
+    expect(emitter.listenerCount('requestfailed')).toBe(1)
+    stop()
+    await cut()
+    expect(seen.reloads).toBe(2)
+    rescueOwnWindow(p, fast)
+    await cut()
+    expect(seen.reloads).toBe(3)
+  })
+
+  it('loads a page again that says it cannot reach the server, when a read that nothing answered yet was cut each of the three times', async () => {
+    const { page: p, emitter, seen, state } = page({ started: true, offline: true })
+    const stop = rescueCutLoads(p, fast)
+    const api = 'http://localhost:5180/api/v1/orgs/acme/wikis?limit=50'
+    const cut = async (times: number, options: Parameters<typeof request>[1] = {}, url = api) => {
+      for (let n = 0; n < times; n++) emitter.emit('requestfailed', request(url, { type: 'fetch', ...options }))
+      await settle()
+    }
+    lines.length = 0
+    await cut(2)
+    expect(seen.reloads).toBe(0)
+    await cut(1)
+    expect(seen.reloads).toBe(1)
+    expect(lines).toEqual([`[web-e2e] ${seen.url}: the app got no answer, ${api} failed 3 times with ${NETWORK_CHANGED}, so it loads again`])
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    emitter.emit('framenavigated', MAIN)
+    // a new document counts from the start; what the page does not say, what changes something, another address and another failure are not for this
+    state.offline = false
+    await cut(3)
+    state.offline = true
+    await cut(3, { method: 'POST' }, `${api}&post`)
+    await cut(3, {}, 'http://localhost:5180/assets/words.json')
+    await cut(3, { errorText: 'net::ERR_FAILED' }, `${api}&failed`)
+    expect(seen.reloads).toBe(1)
+    // answered once, also before the page went to another address of its own: somebody may be writing in it
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    emitter.emit('response', { url: () => api, request: () => request(api, { type: 'fetch' }) })
+    emitter.emit('framenavigated', MAIN)
+    await cut(3)
+    expect(seen.reloads).toBe(1)
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    await cut(3)
+    expect(seen.reloads).toBe(2)
+    // a file of the app without which it cannot even ask: as often, and only while the page says so
+    const part = 'http://localhost:5180/assets/all-routes-a.js'
+    emitter.emit('request', request(seen.url, { type: 'document' }))
+    await cut(2, { type: 'script' }, part)
+    expect(seen.reloads).toBe(2)
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
+    expect(lines.at(-1)).toBe(`[web-e2e] ${seen.url}: the app got no answer, ${part} failed 3 times with ${NETWORK_CHANGED}, so it loads again`)
+    state.offline = false
+    await cut(3, { type: 'script' }, part)
+    expect(seen.reloads).toBe(3)
+    stop()
+    expect(['request', 'response', 'requestfailed'].map((name) => emitter.listenerCount(name))).toEqual([0, 0, 0])
+  })
 
   it('does a press and its check again when the page was loaded anew meanwhile, and only then', async () => {
     const { page: p, emitter } = page()

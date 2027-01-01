@@ -14,7 +14,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -42,6 +42,7 @@ export function NoPlans({ enabled, mayCreate, onStart }: { enabled: boolean; may
 }
 
 function Parity({ org, project, client, exportClient }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const search = useShellSearch()
   const query = useMemo(() => readParityQuery(search), [search])
@@ -78,7 +79,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
   const plans = data?.items ?? []
   const named = query.plan ? plans.find((p) => p.id === query.plan) : undefined
   const plan = named ?? plans[0]
-  const open = (id: string | null, isGone = false) => navigateShell(`${window.location.pathname}${paritySearch({ plan: id, view: query.view }, window.location.search)}`, { isGone })
+  const open = (id: string | null, isGone = false) => leadOn(`${window.location.pathname}${paritySearch({ plan: id, view: query.view }, window.location.search)}`, { isGone })
   const view = query.item ? null : query.view
   const put = (saved: ParityPlan) => {
     // a read that started before this answer is older than it

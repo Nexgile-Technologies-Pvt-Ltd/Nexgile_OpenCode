@@ -40,9 +40,9 @@ export interface AskedWorld {
   drop(): Promise<void>
 }
 
-export async function askedWorld(change: (text: string) => string = (text) => text, files = ASKED, features: Parameters<typeof withFeatures> = ['a2a', 'files'], tls?: { cert: string; key: string }): Promise<AskedWorld> {
+export async function askedWorld(change: (text: string) => string = (text) => text, files = ASKED, features: Parameters<typeof withFeatures> = ['a2a', 'files'], tls?: { cert: string; key: string }, off?: Off): Promise<AskedWorld> {
   const port = await freePort()
-  const t = await createInstallation((sound) => change(withFeatures(...features)(sound).replace(/^address: .*\n/m, `address: http://127.0.0.1:${port}/agents\n`).replace(/^listen: .*\n/m, `listen: 127.0.0.1:${port}\n`)))
+  const t = await createInstallation((sound) => change(withFeatures(...features)(sound).replace(/^address: .*\n/m, `address: http://127.0.0.1:${port}/agents\n`).replace(/^listen: .*\n/m, `listen: 127.0.0.1:${port}\n`)), undefined, { off })
   const program = await t.start({ fetch: undefined })
   await activate(program, files)
   // calls back go to a certificate alone: with one, the platform is at https://localhost

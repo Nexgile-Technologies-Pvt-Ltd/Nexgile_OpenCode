@@ -46,12 +46,13 @@ export function projectLanding(config: Parameters<typeof threadLanding>[0]): { l
  * A thread's landing: the project's, but **Open a pull request** where the cloud run it was started for has "Open a pull
  * request when done" on (`opensPullRequest`): what the person chose for this run comes before what the project does
  * without a word. **My own landing prompt** stays beside it, since it also says how (one commit, draft, labels). DOR-9: one whose commits
- * go onto the branch of an open pull request (`landsOn`) opens a request into that branch only where the host refuses them.
+ * go onto the branch of an open pull request (`landsOn`) opens a request into that branch only where the host refuses them. PRQ-10: a part of a
+ * stack always becomes a pull request.
  */
-export function landingOfThread(config: Parameters<typeof threadLanding>[0], thread: Pick<ThreadRecord, 'opensPullRequest' | 'landsOn'>): Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'opensPullRequest' | 'onto'> {
+export function landingOfThread(config: Parameters<typeof threadLanding>[0], thread: Pick<ThreadRecord, 'opensPullRequest' | 'landsOn' | 'stack'>): Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'opensPullRequest' | 'onto'> {
   const own = projectLanding(config)
   if (thread.landsOn) return { ...(own.landing === 'custom' ? own : { landing: 'pr' as const }), opensPullRequest: true, onto: thread.landsOn.branch }
-  if (!thread.opensPullRequest) return own
+  if (!thread.opensPullRequest && !thread.stack) return own
   return { ...(own.landing === 'custom' ? own : { landing: 'pr' as const }), opensPullRequest: true }
 }
 

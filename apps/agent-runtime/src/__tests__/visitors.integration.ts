@@ -234,7 +234,7 @@ describe('the walls', () => {
   test('what is not open is as if it were not there', async () => {
     const all = await Promise.all([
       come({ name: 'nothing' }).ask('GET'), come({ place: 'nowhere' }).ask('GET'), come({ place: 'sales' }).ask('GET'), come({ site: 'https://evil.example' }).ask('GET'), come({ site: 'http://shop.example' }).ask('GET'),
-      come({ name: 'nothing' }).ask('POST', '/messages', { text: 'Hello', key: 'key-12345678' }), come({ place: 'sales' }).ask('DELETE', '/visitor'), come().ask('GET', '/talks/nothing'), come().ask('GET', '/talks/nothing/events'), come().ask('DELETE', '/visitor'),
+      come({ name: 'nothing' }).ask('POST', '/messages', { text: 'Hello', key: 'key-12345678' }), come({ place: 'sales' }).ask('DELETE', '/visitor'), come().ask('GET', '/talks/nothing'), come().ask('GET', '/talks/nothing/events'), come().ask('DELETE', '/visitor'), // gitleaks:allow: a test value, not a secret (OPS-05)
     ])
     for (const { status, body } of all) expect({ status, body }).toEqual({ status: 404, body: { error: NOTHING } })
     const { agents } = (await area('GET', '/public-agents')).body
@@ -250,7 +250,7 @@ describe('the walls', () => {
   test('a page of another host cannot write in the name of a visitor', async () => {
     const nora = come()
     const { talk } = await nora.talk('Hello')
-    for (const [method, path, body] of [['POST', '/messages', { text: 'Hello', key: 'key-12345678' }], ['POST', `/talks/${talk}/stop`], ['DELETE', '/visitor'], ['POST', '/person', { contact: 'a@b.test', message: 'Hi', key: 'key-12345678' }]] as const) {
+    for (const [method, path, body] of [['POST', '/messages', { text: 'Hello', key: 'key-12345678' }], ['POST', `/talks/${talk}/stop`], ['DELETE', '/visitor'], ['POST', '/person', { contact: 'a@b.test', message: 'Hi', key: 'key-12345678' }]] as const) { // gitleaks:allow: a test value, not a secret (OPS-05)
       expect({ path, status: (await nora.ask(method, path, body, { origin: 'https://evil.example' })).status }).toEqual({ path, status: 404 })
     }
     expect((await nora.ask('GET')).body.talk).toBe(talk)

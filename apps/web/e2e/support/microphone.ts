@@ -12,6 +12,8 @@ interface MadeUpMicrophone {
   /** Plays a file with sound, of any kind that the browser knows. */
   play(base64: string): Promise<void>
   unplug(): void
+  /** What a loudspeaker plays, a moment later and softer. */
+  hears(stream: MediaStream): void
 }
 type WithMicrophone = typeof window & { madeUpMicrophone: MadeUpMicrophone }
 
@@ -20,6 +22,13 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
     if (!navigator.mediaDevices) return // a frame that is no secure context
     let context: AudioContext | null = null
     let out: MediaStreamAudioDestinationNode | null = null
+    const nearby: MediaStream[] = []
+    const hear = (stream: MediaStream) => {
+      const [softer, later] = [context!.createGain(), context!.createDelay()]
+      softer.gain.value = 0.5
+      later.delayTime.value = 0.08
+      context!.createMediaStreamSource(stream).connect(softer).connect(later).connect(out!)
+    }
     const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (sign) => sign.charCodeAt(0))
     const heard = async (buffer: AudioBuffer) => {
       const source = context!.createBufferSource()
@@ -42,6 +51,10 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
       async play(base64) {
         await heard(await context!.decodeAudioData(bytesOf(base64).buffer))
       },
+      hears(stream) {
+        nearby.push(stream)
+        if (out) hear(stream)
+      },
       unplug() {
         for (const track of out!.stream.getTracks()) {
           track.stop()
@@ -56,6 +69,7 @@ export async function madeUpMicrophone(page: Page): Promise<void> {
       await context?.close()
       context = new AudioContext()
       out = context.createMediaStreamDestination()
+      for (const stream of nearby) hear(stream)
       return out.stream
     }
   })
@@ -79,3 +93,18 @@ export const refuse = (page: Page, refusal: string): Promise<void> => page.evalu
 export const unplug = (page: Page): Promise<void> => page.evaluate(() => (window as WithMicrophone).madeUpMicrophone.unplug())
 
 export const timesAsked = (page: Page): Promise<number> => page.evaluate(() => (window as WithMicrophone).madeUpMicrophone.asked)
+
+/** A loudspeaker beside the microphone, in a browser that does not take it out: what the page plays is heard. To be called after `madeUpMicrophone`. */
+export async function besideALoudspeaker(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode
+    AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode, ...rest: []) {
+      if (to instanceof AudioDestinationNode) {
+        const room = (this.context as AudioContext).createMediaStreamDestination()
+        connect.call(this, room)
+        ;(window as WithMicrophone).madeUpMicrophone.hears(room.stream)
+      }
+      return connect.call(this, to, ...rest)
+    } as typeof AudioNode.prototype.connect
+  })
+}

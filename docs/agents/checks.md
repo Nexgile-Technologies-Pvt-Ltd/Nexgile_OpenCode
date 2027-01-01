@@ -662,7 +662,7 @@ A file names something that the package does not have: an agent, a read, an acti
 
 ### UNKNOWN_OBJECT_FIELD
 
-A link, an action or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
+A link, an action, a thing or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
 
 `ontology/links/letter-invoice.yaml`, where `-` is wrong and `+` is right:
 
@@ -1837,7 +1837,7 @@ A number is worked out over an object that agents are not asked about, or a read
 
 ### SAME_WORD
 
-**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
+**A warning.** One word means two tables, two columns of a table, two numbers, two things, or a number and something else. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
 
 `ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
 
@@ -1936,6 +1936,173 @@ A test makes up rows that do not fit the business object that they are for, or i
 
 - **The check says:** "fifty" cannot stand in the field "amount", which is a number, such as 1200.50.
 - **Repair:** Write a number, such as 1200.50, in line 11 of tests/target-of-each-country.yaml. Leave the field out when nothing stands there.
+
+<!-- end -->
+
+## Things in several sources
+
+A customer lies in the CRM, in the ERP and in the support, and each of them has its own number for it. A thing of the business
+map says how these numbers become one key, and which source counts when two of them differ ([Things](package-format.md#things)).
+These checks look at the files only. Whether the keys of the real rows meet is asked by
+the [checks of the map](map-checks.md).
+
+<!-- codes: things -->
+
+### PART_ELSEWHERE
+
+A part of a thing lies in one source, and the table of its object in another one. The question would go to a source that does not have the table, or to the wrong one of two that look alike.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # 0000004711 becomes 4711
+-erp: { source: support, object: kna1, key: kunnr, zeros: none }
++erp: { object: kna1, key: kunnr, zeros: none }
+ # c4711 becomes 4711
+```
+
+- **The check says:** The part "erp" lies in the connection "support", and the table of its object "kna1" lies in "erp".
+- **Repair:** Write "erp" in line 8 of ontology/things/customer.yaml, or name the object that it is in "support".
+
+### NO_KEY
+
+A part of a thing has a field in its key that can be none, such as a point in time or yes or no. Each system writes such a value in its own way, so no row would find its partner.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # C-004711 becomes 4711
+-crm: { object: account, key: key_account, fields: { name: account_name } }
++crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
+ # 0000004711 becomes 4711
+```
+
+- **The check says:** "key_account" of "account" is true or false, and that is no part of a key.
+- **Repair:** Name a field in line 6 of ontology/things/customer.yaml that holds a number, a code or a day by which the other sources know it too.
+
+### KEYS_NOT_ALIKE
+
+The key rules of two parts of a thing, or of a link and its thing, make two different keys of one number. The customers of the one source would not be found in the other one, and every number over both would be wrong.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # 0000004711 becomes 4711
+-erp: { object: kna1, key: kunnr, zeros: 10 }
++erp: { object: kna1, key: kunnr, zeros: none }
+ # c4711 becomes 4711
+```
+
+- **The check says:** The keys of "crm" and "erp" are not alike: the number 47 becomes "47" in "crm", and it becomes "0000000047" in "erp".
+- **Repair:** Write the same "zeros" in line 8 of ontology/things/customer.yaml as in the part "crm", or change it there.
+
+### KEY_NOT_JOINED
+
+**A warning.** A field of the key of a thing may not be used to join. A question that goes across the sources is refused, although the map shows how they belong together.
+
+`ontology/objects/account.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ fields:
+-  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show] }
++  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show, join] }
+   account_name: { type: string, title: Name, agents_may: [show, group] }
+```
+
+- **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
+- **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
+
+### FIELD_TWO_KINDS
+
+**A warning.** Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day. They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.
+
+`ontology/objects/client.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ ref: { type: string, title: Number of the client, description: 'Typed by hand, such as c4711 or C 4711.', agents_may: [show, join] }
+-name: { type: integer, title: Name, agents_may: [show, group] }
++name: { type: string, title: Name, agents_may: [show, group] }
+ country: { type: string, title: Country, agents_may: [show, group] }
+```
+
+- **The check says:** "name" is a text in "crm" and a whole number in "support", so the two hardly say the same.
+- **Repair:** Say under "fields" of the part "support" which of its fields means the same in line 10 of ontology/things/customer.yaml, or give this field another name in ontology/objects/client.yaml.
+
+### FIELD_UNDECIDED
+
+**A warning.** Several parts of a thing have the same field, and nobody has said which one counts. Where the sources differ, people get two values and have to decide each time.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ leading: crm
+-leads: { country: erp, account_manager: crm }
++leads: { name: crm, country: erp, account_manager: crm }
+ state: approved
+```
+
+- **The check says:** "name" is in several parts, and nobody has said which one counts. Where they differ, an answer shows each value.
+- **Repair:** Write under "leads" in line 12 of ontology/things/customer.yaml which part counts, such as name: crm.
+
+### LEADING_PART_NOT_ASKED
+
+A read lets an agent ask about a thing of several sources, and does not ask the source that leads. The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ description: Answers one question out of the CRM, the ERP and the support. The freight company is not asked.
+-connection: erp
+-call:
+-  question: [invoice]
+-  things: [customer]
+-  across: [support]
++connection: crm
++call:
++  question: [invoice]
++  things: [customer]
++  across: [erp, support]
+   limit: 200
+```
+
+- **The check says:** Questions of the read "ask-company" can be about "customer", and its leading part lies in "crm", which this read does not ask.
+- **Repair:** Add "crm" to "across" in line 7 of ontology/reads/ask-company.yaml, or take "customer" out.
+
+### SOURCE_NOT_NEEDED
+
+**A warning.** A read may ask a source in which nothing lies that its questions can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ things: [customer]
+-across: [erp, support, freight]
++across: [erp, support]
+ limit: 200
+```
+
+- **The check says:** The read "ask-company" may ask "freight", and nothing that its questions can be about lies there.
+- **Repair:** Take "freight" out of "across" in line 8 of ontology/reads/ask-company.yaml, or add an object that lies there to "question".
+
+### SOURCE_NOT_LINKED
+
+**A warning.** A read may ask two sources in one question, and neither a thing nor a link says how they belong together. Every question that needs both would be refused.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ call:
+-  question: [invoice, depot]
+-  things: [customer]
+-  across: [erp, support, freight]
++  question: [invoice]
++  things: [customer]
++  across: [erp, support]
+   limit: 200
+```
+
+- **The check says:** The read "ask-company" may ask "crm" and "freight" in one question, and nothing in the map says how what lies in the one belongs to what lies in the other.
+- **Repair:** Add the thing that lies in both to "things" in line 8 of ontology/reads/ask-company.yaml, such as the customer, or a link between them to the map. Or write a read of its own for "freight".
 
 <!-- end -->
 

@@ -17,6 +17,7 @@ import { type Kept, useKept } from '../kept.ts'
 import { useBaseDesk } from '../use-base-desk.ts'
 import { type OneBase, standsOutside, stateOf } from '../words.ts'
 import { BackToBases } from './BackToBases.tsx'
+import { BackToRelease } from './BackToRelease.tsx'
 import { Decision } from './Decision.tsx'
 import { StandsOutside } from './IndexPlace.tsx'
 import { ReadBefore } from './ReadBefore.tsx'
@@ -83,7 +84,7 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   const state = base && stateOf(texts, base, adding)
   const of = base && { area, me, base, known, kept, part }
   return (
-    <Page title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Actions area={area.id} base={base} tab={tab} part={part} state={state} />}>
+    <Page part={`${tab}/${part}`} title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Actions area={area.id} base={base} tab={tab} part={part} state={state} />}>
       {of && (
         <>
           <p className="-mt-3 mb-1 text-label text-secondary sm:-mt-5">
@@ -94,6 +95,7 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
               <bdi>{visible(base.about)}</bdi>
             </p>
           )}
+          <BackToRelease area={area.id} base={base} />
           {base.latest > base.inUse && base.state === 'waits' && <Decision area={area} base={base} known={known} />}
           {base.worse && tab !== 'test' && (
             <div className="mt-3 mb-4">

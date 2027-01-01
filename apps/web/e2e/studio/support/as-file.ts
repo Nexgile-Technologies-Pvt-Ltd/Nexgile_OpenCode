@@ -1,6 +1,7 @@
 /** Files that people take in and save (FLW-8): the parts of the dialogs, and archives and drawings as other programs write them. */
 import type { Download, Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { savedAt } from '../../support/downloads.ts'
 import { packAsFile } from '../../../../../packages/agent-spec/src/as-file/index.ts'
 import { rawZip, type RawZipEntry } from '../../../../../packages/agent-spec/src/as-file/__tests__/raw-zip.ts'
 import { en } from '../../support/session-checks.ts'
@@ -39,7 +40,7 @@ export const fromWindows = (folder: string, files: readonly TextFile[]): Uint8Ar
   { name: `${folder}\\desktop.ini`, content: '[.ShellClassInfo]' },
 ])
 
-export const bytesIn = async (download: Download): Promise<Uint8Array> => new Uint8Array(await readFile(await download.path()))
+export const bytesIn = async (download: Download): Promise<Uint8Array> => new Uint8Array(await readFile(await savedAt(download)))
 
 /** A procedure as a drawing program saves it: a question, a program, a choice between two ways, and a remark beside it. */
 export const DRAWING = `<?xml version="1.0" encoding="UTF-8"?>

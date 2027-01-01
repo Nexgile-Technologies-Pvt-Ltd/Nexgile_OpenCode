@@ -31,12 +31,13 @@ type Role = 'owner' | 'editor' | 'viewer'
 type Seen = RunnerThreadMachines['items'][number]
 
 const works = (command: string, args: string[]) => spawnSync(command, args).status === 0
-/** Why these suites cannot run here, or null. */
-export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)'
-  : isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
+/** Why a runner with these made-up services cannot run here, on any system; null: it can. */
+export const oneRunnerSkip = isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
   : !works('gh', ['--version']) ? 'gh is not installed'
   : !works('openssl', ['version']) ? 'openssl is not installed'
   : null
+/** Why the suites with machines for threads cannot run here, or null. */
+export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)' : oneRunnerSkip
 
 interface Side {
   platform: FakePlatform
@@ -280,7 +281,9 @@ export class ThreadMachinesWorld {
     machine.problem = null
     machine.starting = (async () => {
       if (isRunning(machine.runner)) await machine.runner!.exited
-      const runner = await this.run(machine)
+      let runner = await this.run(machine)
+      // With many of them at once another program may have taken the free port that was found for it
+      for (let tries = 0; tries < 3 && !(await runner.waitReady(90_000).then(() => true, () => !/cannot listen/.test(runner.output()))); tries++) runner = await this.run(machine)
       // The platform calls a machine as soon as its connection stands
       await runner.waitReady(90_000).catch((error: unknown) => {
         if (machine.runner === runner && machine.state === 'starting') Object.assign(machine, { state: 'failed', problem: 'start_timeout' })
@@ -354,6 +357,13 @@ export class ThreadMachinesWorld {
     await machine.runner!.stop('SIGKILL')
     machine.state = 'stopped'
     if (startsAgain) this.wake(machine)
+  }
+
+  /** Its thread is over for so long that the platform deleted the machine, with its disk. Nobody tells the workspace. */
+  async delete(threadId: string): Promise<void> {
+    const machine = this.machines.get(threadId)!
+    await machine.starting
+    await this.remove(machine)
   }
 
   /** It starts for somebody else than the workspace, as for a visitor of its app. */
@@ -430,7 +440,7 @@ export class ThreadMachinesWorld {
     return this.olivia.invoke('threads:sendToThread', this.workspace, this.project.id, threadId, text)
   }
 
-  async messages(sessionId: string, page = this.olivia): Promise<Array<{ id: string; role: string; content: string; toolName?: string; toolResult?: string; isQueued?: boolean; author?: { id: string; name: string } }>> {
+  async messages(sessionId: string, page = this.olivia): Promise<Array<{ id: string; role: string; content: string; toolName?: string; toolInput?: unknown; toolResult?: string; isQueued?: boolean; author?: { id: string; name: string } }>> {
     return (await page.invoke<{ messages?: [] } | null>('sessions:getMessages', sessionId))?.messages ?? []
   }
 
@@ -439,9 +449,14 @@ export class ThreadMachinesWorld {
     return [...new Set(this.llm.requests.flatMap(r => toolResultTexts(r.body)))]
   }
 
-  /** A command of Git in the repository at GitHub. */
+  /** The repository at GitHub. */
+  get bare(): string {
+    return bareRepoPath(this.gh.gitRoot, REPO)
+  }
+
+  /** A command of Git in it. */
   atGitHub(...args: string[]): string {
-    return spawnSync('git', ['--git-dir', bareRepoPath(this.gh.gitRoot, REPO), ...args], { encoding: 'utf8' }).stdout.trim()
+    return spawnSync('git', ['--git-dir', this.bare, ...args], { encoding: 'utf8' }).stdout.trim()
   }
 
   /** Somebody else's commit on the main branch at GitHub. */

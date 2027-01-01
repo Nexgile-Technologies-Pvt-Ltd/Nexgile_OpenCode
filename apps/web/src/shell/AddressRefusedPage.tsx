@@ -13,7 +13,7 @@ import { dateTimeFormat } from '../format'
 import { addressRefusals, type Refusal } from './address-refusals'
 import { codeOf, reasonOf, retryAfterOf } from './errors'
 import { wordsOfGone } from './kept-typing'
-import { WordsToCopy } from './WordsToCopy'
+import { TypedOnIt } from './WordsToCopy'
 import { usePageHeadingFocus } from './page-heading'
 import { platform } from './platform'
 import { RefusedWords } from './RefusedWords'
@@ -91,13 +91,7 @@ export default function AddressRefusedPage({ slug, refusal }: { slug: string; re
           </SecondaryButton>
         </section>
       )}
-      {typed.length > 0 && (
-        <section aria-labelledby="typed-on-it" className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-border bg-background px-4 py-3 text-start" data-typed-on-it="">
-          <h2 id="typed-on-it" className="text-label font-semibold">{t('web.keptTyping.title')}</h2>
-          <p className="text-label-sm text-foreground/80">{t('web.addressRefused.typed')}</p>
-          <ul className="flex flex-col gap-3">{typed.map((field, at) => <WordsToCopy key={`${at}-${field.dialog}-${field.label}`} field={field} />)}</ul>
-        </section>
-      )}
+      <TypedOnIt typed={typed} why={t('web.addressRefused.typed')} />
       {others.length > 0 && (
         <div className="flex max-w-md flex-col items-center gap-1">
           <p className="text-label-sm text-foreground/70">{t('web.suspended.otherOrgs')}</p>

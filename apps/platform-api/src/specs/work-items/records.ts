@@ -184,14 +184,23 @@ const ITEM_FROM = (tx: OrgTx) => tx.fragment`
   left join work_items wp on wp.id = w.parent_id and wp.org_id = w.org_id
   left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id`
 
-/** One item by id (any state), or null; `forUpdate` locks its row first. */
+/** One item by id (any state), or null; `forUpdate` locks its row first, as a change of it does (`getSpecRow` says why not more). */
 export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<WorkItemRow | null> {
   if (opts.forUpdate) {
-    const locked = await tx.named('specs.work_items.lock')<{ id: string }>`select id from work_items where id = ${id} and org_id = ${tx.orgId} for update`
+    const locked = await tx.named('specs.work_items.lock')<{ id: string }>`select id from work_items where id = ${id} and org_id = ${tx.orgId} for no key update`
     if (!locked[0]) return null
   }
   const rows = await tx.named('specs.work_items.read')<WorkItemRow>`select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)} where w.id = ${id} and w.org_id = ${tx.orgId}`
   return rows[0] ? normalise(rows[0]) : null
+}
+
+/**
+ * Lock these items, by id, as every change of several items locks them: two changes that name the same items in another order would else wait for
+ * each other. Before their links and all else that hangs on them, which a deletion of the item takes after the item.
+ */
+export async function lockItems(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return
+  await tx.named('specs.work_items.lock_many')`select 1 from work_items where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[]) order by id for no key update`
 }
 
 /** Items by id (any state; one query), in no particular order: a page of SPC-11's query reads its rows here. */

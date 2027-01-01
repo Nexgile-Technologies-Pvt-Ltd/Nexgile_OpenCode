@@ -334,7 +334,7 @@ async function changeTurnWrites(deps: McpToolDeps, ctx: McpToolContext, turn: Ag
     turn.orgId,
     async (tx) => {
       const rows = await tx.named('mcp.agent_turn.writes')<{ turnWrites: unknown; status: string }>`
-        select turn_writes as "turnWrites", status from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${turn.messageId} for update`
+        select turn_writes as "turnWrites", status from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${turn.messageId} for no key update`
       const row = rows[0]
       if (!row) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
       const next = change(turnWritesOf(row.turnWrites), row.status === 'streaming')

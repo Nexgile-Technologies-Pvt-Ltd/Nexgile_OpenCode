@@ -36,7 +36,7 @@ describe('the default route table', () => {
 describe('a client that starts with a part of the routes', () => {
   const partial = (moreRoutes: () => Promise<typeof TEST_ROUTES>) => {
     const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
-    return { calls, client: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch, routes: { 'things.get': TEST_ROUTES['things.get'] }, moreRoutes }) }
+    return { calls, client: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch, retryDelaysMs: [1, 1], routes: { 'things.get': TEST_ROUTES['things.get'] }, moreRoutes }) }
   }
   const params = { orgId: ORG, thingId: 'one' }
 
@@ -66,13 +66,25 @@ describe('a client that starts with a part of the routes', () => {
     expect(unknown?.code).toBe('not_found')
   })
 
+  test('a table whose file is lost on the way is asked for again, as often as a request, and all who wait get it', async () => {
+    let lost = 2
+    let loads = 0
+    const { client: c, calls } = partial(async () => {
+      loads++
+      if (lost-- > 0) throw new TypeError('Failed to fetch dynamically imported module')
+      return TEST_ROUTES
+    })
+    await Promise.all([c.call('things.delete', { params }), c.call('things.delete', { params })])
+    expect([loads, calls.length]).toEqual([3, 2])
+  })
+
   /** What begins with `things.` loads alone. Each load answers when `open` says so. */
   const inParts = (part: Partial<typeof TEST_ROUTES>) => {
     const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
     const loads: string[] = []
     const wait: Record<'part' | 'all', Promise<void>> = { part: Promise.resolve(), all: Promise.resolve() }
     const c = createClient<typeof TEST_ROUTES>({
-      baseUrl: BASE, auth: { type: 'cookie' }, fetch, routes: {},
+      baseUrl: BASE, auth: { type: 'cookie' }, fetch, retryDelaysMs: [1, 1], routes: {},
       moreRoutes: async () => {
         loads.push('all')
         await wait.all
@@ -132,7 +144,8 @@ describe('a client that starts with a part of the routes', () => {
     expect(calls).toHaveLength(0)
     wait.part = Promise.resolve()
     expect(await c.call('things.get', { params })).toEqual(THING)
-    expect(loads).toEqual(['part', 'part'])
+    // three times for the first call, as a request
+    expect(loads).toEqual(['part', 'part', 'part', 'part'])
   })
 })
 

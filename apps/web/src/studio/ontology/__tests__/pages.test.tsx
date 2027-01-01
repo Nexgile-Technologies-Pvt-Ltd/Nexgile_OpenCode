@@ -16,6 +16,8 @@ import { Decisions } from '../Decisions'
 import { daysProblem, missingIn } from '../DraftsStanding'
 import { CHECK_WORDS } from '../entry-words'
 import { EntryView, type EntryViewProps } from '../EntryView'
+import { InFile, Uses } from '../InPackage'
+import { projectMap } from '../map-calls'
 import { Checked } from '../FilePage'
 import { readMapFile, RESULTS_FORMAT } from '../map-file'
 import { MapList, mayGoTogether, type MapListProps } from '../MapList'
@@ -37,9 +39,9 @@ const REFUND = (() => {
   }))).package.model
 })()
 
-const NO_CLIENT = { call: () => new Promise<never>(() => {}) }
-const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView client={NO_CLIENT} params={{ orgId: 'o', projectId: 'p' }} entry={one} was={null} refused={null} busy={false} mayDecide model={REFUND} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
-const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} client={platform} orgId={IDS.acme} projectId={IDS.created} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
+const NO_CALLS = projectMap({ call: () => new Promise<never>(() => {}) }, { orgId: 'o', projectId: 'p' })
+const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView calls={NO_CALLS} entry={one} was={null} refused={null} busy={false} mayDecide uses={<Uses model={REFUND} entry={one} />} keptIn={<InFile entry={one} />} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
+const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
 const buttonsOf = (markup: string) => [...markup.matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
 
 describe('what was decided about an entry', () => {
@@ -108,7 +110,8 @@ describe('an entry', () => {
     const names = [...table.matchAll(/^\|[^|]*\| `([a-z ]+)` \|/gm)].map(([, name]) => name!)
     expect(names.length).toBeGreaterThan(14)
     // one check can have a row for each thing that it asks
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source'].toSorted())
+    // and those of the company map (apps/platform-api/src/company-map/checks.ts)
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {

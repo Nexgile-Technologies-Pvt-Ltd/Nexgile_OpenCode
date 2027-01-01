@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { PHONE_LIMITS, PHONE_MESSAGES, type PhonesState } from '@nexgile/shared/protocol'
 import { LayerError } from '../../layers/layer.ts'
@@ -111,6 +111,15 @@ describe('a start', () => {
     expect(w.phones.state().phones).toEqual([])
   })
 
+  test('in a workspace that never had one the free disk is read all the same', async () => {
+    await begin({ freeDiskBytes: undefined })
+    rmSync(join(w.folder, 'data'), { recursive: true, force: true })
+    // On a machine with little room it says that, in words
+    const refused = await w.phones.start('android-15', mia).then(() => '', (error: Error) => error.message)
+    expect(refused).toMatch(/^$|of free disk for its start/)
+    expect(existsSync(join(w.folder, 'data'))).toBe(true)
+  })
+
   test('the memory of one that still starts is counted for the next', async () => {
     await begin({ freeMemoryMb: () => PHONE_LIMITS.freeMb * 2 - 1, bootMs: 60_000 })
     await w.phones.start('android-15', mia)
@@ -122,6 +131,19 @@ describe('a start', () => {
     const all = await Promise.allSettled([w.phones.start('android-15', mia), w.phones.start('android-15', tom), w.phones.start('android-15', tom)])
     expect(all.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled', 'rejected'])
     await until(() => isUp('phone-1') && isUp('phone-2'))
+  })
+
+  test('of two one breaks: the other goes on, and the state says that one did; one that was ended by hand is not worth a word', async () => {
+    await begin()
+    for (const system of ['android-15', 'android-11'] as const) await w.phones.start(system, mia)
+    await until(() => isUp('phone-1') && isUp('phone-2'))
+    w.die(1, 'Segmentation fault\n')
+    expect(w.phones.state()).toMatchObject({ phones: [{ id: 'phone-1' }], ended: { how: 'failed' } })
+    await w.phones.start('android-11', mia)
+    expect(w.phones.state().ended).toBeUndefined()
+    await until(() => isUp('phone-2'))
+    expect(await w.phones.stop('phone-2', mia)).toMatchObject({ phones: [{ id: 'phone-1' }] })
+    expect(w.phones.state().ended).toBeUndefined()
   })
 
   test('one that never comes up is ended and says so', async () => {
@@ -160,6 +182,26 @@ describe('what is on it', () => {
     w.running.get(0)!.shell('pm uninstall com.example.notes')
     await until(() => line() === undefined)
   })
+
+  test('who watches sees which apps are there: an app is described once for each installation, and a slow phone is asked seldom', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    await w.phones.watch('phone-1', {}, mia)
+    const phone = w.running.get(0)!
+    const asked = (start: string) => phone.heard.filter(line => line.startsWith(start)).length
+    phone.shell('cmd package install -r -t -S 1', Buffer.from(readFileSync(w.apk('a.apk'))))
+    await until(() => w.phones.state().phones[0]?.installed !== undefined)
+    const looks = asked('cmd package list')
+    await until(() => asked('cmd package list') >= looks + 2)
+    expect(asked('dumpsys package')).toBe(1)
+
+    phone.slowMs = 100
+    await Bun.sleep(400)
+    const before = asked('cmd package list')
+    await Bun.sleep(1_500)
+    expect(asked('cmd package list') - before).toBeLessThanOrEqual(2)
+  })
 })
 
 describe('its end', () => {
@@ -181,6 +223,32 @@ describe('its end', () => {
     expect(w.running.get(0)!.shell('dumpsys package packages').out).toContain('Package [com.example.notes]')
   })
 
+  test('Android says that it started while its services are gone: the phone waits for them', async () => {
+    await begin({ isRestarting: true })
+    await w.phones.start('android-15', mia)
+    await until(() => w.running.has(0))
+    await Bun.sleep(300)
+    expect(w.phones.state().phones[0]).toMatchObject({ status: 'starting' })
+    w.running.get(0)!.isRestarting = false
+    await until(() => isUp())
+  })
+
+  test('without the help of the processor Android is told once to be patient with itself, and with it never', async () => {
+    await begin({ place: { reason: null, devices: [], isSlow: true }, isRestarting: true })
+    await w.phones.start('android-15', mia)
+    await until(() => w.running.has(0))
+    await Bun.sleep(200)
+    w.running.get(0)!.isRestarting = false
+    await until(() => isUp())
+    expect(w.running.get(0)!.asRoot).toEqual([expect.stringContaining('setprop ro.hw_timeout_multiplier 50 && ')])
+    await w.end()
+
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(w.running.get(0)!.asRoot).toEqual([])
+  })
+
   test('the emulator ends by itself: its last words, and another can start', async () => {
     await begin()
     await w.phones.start('android-15', mia)
@@ -190,6 +258,14 @@ describe('its end', () => {
     await w.phones.start('android-15', mia)
     await until(() => isUp())
     expect(w.phones.state().ended).toBeUndefined()
+  })
+
+  test('the machine ends the emulator because its memory ran out: that is the reason, whatever it wrote before', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    w.die(0, 'ERROR   | HTTP proxy handshake failed\n', 'SIGKILL')
+    expect(w.phones.state().ended).toMatchObject({ how: 'failed', reason: expect.stringMatching(/^The machine ended the emulator, most likely because its memory ran out\./) })
   })
 
   test('one that does not answer any more is ended after a minute', async () => {
@@ -231,6 +307,13 @@ describe('a person', () => {
     expect(now().hasNetwork).toBe(true)
     await w.phones.act('phone-1', { do: 'language', language: 'de-DE' }, mia)
     expect(now().language).toBe('de-DE')
+    // Android speaks it after its services started again, and only then is the phone free again
+    const device = w.running.get(0)!
+    expect([device.language, device.isRestarting]).toEqual(['de-DE', false])
+    // the one it has already costs no start
+    const began = device.asRoot.length
+    await w.phones.act('phone-1', { do: 'language', language: 'de-DE' }, mia)
+    expect(device.asRoot.length).toBe(began)
     await w.phones.act('phone-1', { do: 'place', latitude: -33.86, longitude: 151.2 }, mia)
     expect(w.running.get(0)!.placeNow).toEqual({ latitude: -33.86, longitude: 151.2 })
     const frames: { width: number; height: number }[] = []

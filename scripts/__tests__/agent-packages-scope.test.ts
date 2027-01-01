@@ -24,6 +24,8 @@ const SOUND: Record<string, string> = {
   'packages/agent-spec/src/index.ts': "import { z } from 'zod'\nexport const schema = z.string()\n",
   'packages/agent-ontology/package.json': manifest('@nexgile/agent-ontology', { dependencies: uses('@nexgile/agent-spec') }),
   'packages/agent-ontology/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
+  'packages/data-across/package.json': manifest('@nexgile/data-across', { dependencies: uses('@nexgile/agent-spec') }),
+  'packages/data-across/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
   'packages/agent-connectors/package.json': manifest('@nexgile/agent-connectors', { dependencies: uses('@nexgile/agent-spec') }),
   'packages/agent-connectors/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
   'packages/agent-picture/package.json': manifest('@nexgile/agent-picture', { dependencies: uses('@nexgile/agent-spec') }),
@@ -66,7 +68,7 @@ function problemsWith(files: Record<string, string>, options?: ScopeOptions): st
   return scopeProblems(root, { inner: [], selfContained: [], ...options })
 }
 
-const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/protect, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors'
+const RUNTIME_MAY = 'packages/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/data-across, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/protect, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors'
 const SPEC_MAY = 'packages/agent-spec may import nothing of this repository'
 
 describe('the repository', () => {
@@ -75,8 +77,8 @@ describe('the repository', () => {
     expect(scopeProblems(ROOT)).toEqual([])
   }, 60_000)
 
-  test('the seven folders have their row, and the paths of the inner borders are spelled like the folders of the plan', () => {
-    expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-connectors', 'packages/agent-ontology', 'packages/agent-picture', 'packages/agent-runtime', 'packages/agent-spec'])
+  test('the folders have their row, and the paths of the inner borders are spelled like the folders of the plan', () => {
+    expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-connectors', 'packages/agent-ontology', 'packages/agent-picture', 'packages/agent-runtime', 'packages/agent-spec', 'packages/data-across'])
     for (const { what, by } of INNER_RULES) for (const path of [what, ...by].filter(one => /^(?:packages|apps)\//.test(one))) expect(existsSync(join(ROOT, path.split('/').slice(0, 3).join('/')))).toBe(true)
     for (const { path } of SELF_CONTAINED) expect(existsSync(join(ROOT, path))).toBe(true)
   })
@@ -106,7 +108,7 @@ describe('made-up repositories', () => {
 
   test('the same import two packages away is found, with the way to it', () => {
     expect(problemsWith({ 'packages/redaction/src/index.ts': "import { session } from '@nexgile/shared/deep'\nexport const hide = () => session\n" })).toEqual([
-      'apps/agent-runtime/src/main.ts:2 > packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but apps/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/agent-runtime, @nexgile/adk, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/protect, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors',
+      'apps/agent-runtime/src/main.ts:2 > packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but apps/agent-runtime may import only @nexgile/agent-spec, @nexgile/agent-ontology, @nexgile/agent-connectors, @nexgile/agent-runtime, @nexgile/adk, @nexgile/data-across, @nexgile/db, @nexgile/diagram-source, @nexgile/document-systems, @nexgile/file-readers, @nexgile/protect, @nexgile/redaction, @nexgile/sheet-cells, @nexgile/text-recognition, @nexgile/text-vectors',
       `packages/agent-runtime/src/index.ts:2 > packages/db/src/index.ts:1 > packages/redaction/src/index.ts:1: imports "@nexgile/shared/deep", but ${RUNTIME_MAY}`,
     ])
   })

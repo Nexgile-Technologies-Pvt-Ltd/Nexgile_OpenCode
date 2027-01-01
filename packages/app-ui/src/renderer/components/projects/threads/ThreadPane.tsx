@@ -27,9 +27,9 @@ import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { ThreadArtifacts } from '@/components/projects/ProjectArtifacts'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, UserPlus, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, AudioLines, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, Footprints, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, UserPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
@@ -41,7 +41,8 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
-import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffered, useRightsAllow } from '@/host'
+import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffered, useFeatureOn, useRoleAllows, useTalkOfHost, useLooksOnly } from '@/host'
+import { useShowStep } from '@/hooks/useLookBackPane'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -67,7 +68,6 @@ import { ThreadChanges } from './ThreadChanges'
 import { threadPrAction } from './thread-pr-action'
 import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadMemoryNotes, ThreadRunsApp, ThreadWorksOn } from './ThreadOwnMachine'
-import { useLooksOnly } from './use-looks-only'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { ThreadSetupLine, threadAction } from './ThreadSetup'
 import { setProjectPaused } from './ThreadLimitLines'
@@ -97,8 +97,10 @@ const STATE_COLORS: Record<ReturnType<typeof threadState>, BadgeColor> = {
 }
 const STOPPABLE = new Set(['working', 'queued', 'needs_you'])
 
+const LookBackPanel = lazy(async () => ({ default: (await import('@/components/look-back/LookBackPanel')).LookBackPanel }))
+
 /** What the pane's body shows: the thread's chat, or a view More actions opens in its place. */
-type PaneView = 'chat' | 'review' | 'steps' | 'insights' | 'share'
+type PaneView = 'chat' | 'review' | 'steps' | 'insights' | 'look-back' | 'share'
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -162,10 +164,13 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const state = threadState(thread)
   const stoppable = STOPPABLE.has(state)
   const started = !!thread.sessionId
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   // Sharing its chat (SHW-4): a cloud workspace only
   const canShare = useChatShareOffered(thread.sessionId)
+  const talk = useTalkOfHost()
   const SharePanel = chatSharesOfHost()?.Panel
+  const canLookBack = useFeatureOn('cloud.look_back') && !!thread.sessionId && started
+  const showStep = useShowStep()
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
   const first: PaneView = runInsights ? 'insights' : changes ? 'review' : 'chat'
@@ -175,9 +180,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
   const [busy, setBusy] = useState(false)
-  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId) => {
-    onClose()
-    navigate(routes.view.allSessions(sessionId))
+  const folderActions = useThreadFolderActions(workspaceId, projectSlug, thread, (sessionId, goFromHere) => {
+    if (goFromHere(routes.view.allSessions(sessionId))) onClose()
   })
   const moveBack = moveBackState(thread)
   const held = !!pausedAt || !!runningElsewhere
@@ -251,8 +255,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   )
   const waits = (
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
-      {/* MCH-2: what it asks stands above its machine and its app, which would push Send and Approve out of sight. */}
-      {thread.machine && asksYou}
+      {/* What it asks stands above all else, which would push Send and Approve out of sight: a message on a phone leads here. */}
+      {asksYou}
       {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
       {Machine && <Machine.Card threadId={thread.id} />}
       {/* MCH-2: where it will work, until it starts; the app that runs on its machine; what it wants to remember. */}
@@ -274,7 +278,6 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
       {!!thread.budget?.spentUsd && OwnUsePart && <OwnUsePart of={{ threadId: thread.id, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) }} cost={thread.budget.spentUsd} className="px-1" />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
-      {!thread.machine && asksYou}
       {/* THR-13: its other repositories and folders, and its folder request (Allow reading / Allow changes / Deny). */}
       {(thread.folderRequest || thread.repos?.length || thread.readFolders?.length || thread.folderGrants?.length) ? (
         <div className="flex flex-col gap-1.5">
@@ -314,10 +317,22 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
             <span className="flex-1">{t('threads.pane.steps')}</span>
           </StyledDropdownMenuItem>
         )}
+        {talk && (
+          <StyledDropdownMenuItem onClick={() => talk.open({ kind: 'thread', id: thread.id })} data-testid="thread-pane-talk">
+            <AudioLines className="size-3.5" />
+            <span>{t('talk.button')}</span>
+          </StyledDropdownMenuItem>
+        )}
         {canShare && (
           <StyledDropdownMenuItem onClick={() => toggle('share')} data-testid="thread-pane-share">
             <UserPlus className="h-3.5 w-3.5" />
             <span className="flex-1">{t('chat.share.title')}</span>
+          </StyledDropdownMenuItem>
+        )}
+        {canLookBack && (
+          <StyledDropdownMenuItem onClick={() => toggle('look-back')} data-testid="thread-pane-look-back">
+            <Footprints className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('lookBack.title')}</span>
           </StyledDropdownMenuItem>
         )}
         {looksBack && (
@@ -484,6 +499,10 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
               <ThreadChanges key={thread.id} workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} onClose={() => setView('chat')} onSum={setChanged} />
             ) : view === 'insights' ? (
               <ThreadInsightsPanel workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} runNow={runInsights} />
+            ) : view === 'look-back' && canLookBack && thread.sessionId ? (
+              <Suspense fallback={null}>
+                <LookBackPanel key={thread.sessionId} workspaceId={workspaceId} sessionId={thread.sessionId} isWorking={!!thread.running} title={t('lookBack.title')} onStep={place => { setView('chat'); showStep(thread.sessionId!, place) }} />
+              </Suspense>
             ) : view === 'share' && canShare && SharePanel && thread.sessionId ? (
               <section className="flex flex-col gap-3" aria-label={t('chat.share.title')} data-testid="thread-share">
                 <h3 className="text-label font-medium">{t('chat.share.title')}</h3>
@@ -505,7 +524,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           {view === 'review' && !runningElsewhere && (
             <ReviewDecision
               thread={thread}
-              onMerge={() => threadPrAction('merge_it', workspaceId, projectSlug, thread.id, t)}
+              onAction={action => threadPrAction(action, workspaceId, projectSlug, thread.id, t)}
               onAskForChange={() => {
                 setView('chat')
                 dispatchFocusInputEvent({ sessionId: thread.sessionId })
@@ -539,7 +558,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   // Its own ref and no list search: the session view's are not this chat's.
   const chatRef = useRef<ChatDisplayHandle>(null)
   const threadId = thread.id
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   const value = useMemo<AppShellContextType>(() => ({
     ...parent,
     chatDisplayRef: chatRef as React.RefObject<ChatDisplayHandle>,
@@ -628,8 +647,8 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)
   const ref = useRef<HTMLTextAreaElement>(null)
-  const mayWrite = useRightsAllow('threads:sendToThread')
-  const looksOnly = useLooksOnly(thread)
+  const mayWrite = useRoleAllows('threads:sendToThread')
+  const looksOnly = useLooksOnly()
   // A resolved thread takes words too: they reopen it (its placeholder says so)
   const resolved = !!thread.resolvedAt
   const locked = !!readOnly

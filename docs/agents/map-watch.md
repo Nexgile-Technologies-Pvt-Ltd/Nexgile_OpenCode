@@ -39,7 +39,7 @@ When agents have [accounts of their own](identities.md#an-account-of-its-own) fo
 | **Something else** about it has changed: a description, a list of values, a limit, the words around a sentence | The owner is asked. The entry stays in use for `confirmWithinDays` of the area (14 without this [setting](runtime.md#settings)), and is `outdated` after that |
 | The last day of the entry **is near** | From 14 days before it, the owner and the operators know. The entry stays in use to the end of its last day |
 | The last day of the entry is over | The entry is `outdated` until a new version names a later day |
-| The source **cannot be read**, or what was found cannot be written down | Nothing changes. It is tried again after an hour. After three days, the owners of its entries and the operators are told once |
+| The source **cannot be read**, or what was found cannot be written down | Nothing changes. It is tried again after an hour. After three days, the owners of its entries and the operators are told once. When **nobody has said where to look** (the area names no folder for documents, or the connection does not say where its service describes itself), the pages say that it is not set up, and not that something failed |
 
 While an entry is stopped, its source is looked at every 30 minutes. When it is as it was, the entry is used again without a word from anybody.
 

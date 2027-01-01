@@ -2,47 +2,51 @@
  * One entry of the review (ONT-6). It is always the newest one that is shown, because an approval holds for exactly what the person saw.
  * When it says something else than a moment ago, `was` is what stood there, so that the page can say what changed.
  */
-import type { StudioMapDecide, StudioMapDecided, StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
-import type { StudioClient } from '../home-store'
+import type { CompanyMapRefusal, StudioMapRefusal } from '@nexgile/platform-client'
 import { reasonOf } from '../../shell/errors'
 import { makeOnce } from '../once'
 import { keepUnsent } from '../unsent'
+import type { MapCalls } from './map-calls'
+import type { MapDecide, MapDecided, MapEntry, MapKey } from './map-entry'
 import { keyText, sameKey, unsentAbout } from './place'
 
-export interface EntrySnapshot {
-  key: StudioMapKey | null
-  entry: StudioMapEntry | null
+export interface EntrySnapshot<Entry extends MapEntry = MapEntry> {
+  key: MapKey | null
+  entry: Entry | null
   /** The entry as the person saw it before somebody else changed it or decided about it. */
-  was: StudioMapEntry | null
+  was: Entry | null
   /** The entry could not be read. */
   error: unknown
   reading: boolean
   /** The decision that is on its way. */
-  sending: StudioMapDecide['decision'] | null
+  sending: MapDecide['decision'] | null
   /** Why the last decision was refused, or did not arrive. */
   refused: unknown
 }
 
-const NOTHING: EntrySnapshot = { key: null, entry: null, was: null, error: null, reading: false, sending: null, refused: null }
+/** These say that the entry is not what was shown. In the company map somebody else can also have stopped it, taken it out or brought it back. */
+const STANDS_OTHERWISE: ReadonlySet<string> = new Set(['changed', 'decided', 'nothing_to_approve', 'nothing_to_reject', 'nothing_to_stop', 'taken_out', 'not_taken_out', 'no_such_proposal'] satisfies (CompanyMapRefusal | StudioMapRefusal)[])
 
-export class EntryStore {
-  private snapshot: EntrySnapshot = NOTHING
+const NOTHING: EntrySnapshot<never> = { key: null, entry: null, was: null, error: null, reading: false, sending: null, refused: null }
+
+export class EntryStore<Entry extends MapEntry = MapEntry> {
+  private snapshot: EntrySnapshot<Entry> = NOTHING
   private readonly listeners = new Set<() => void>()
   private turn = 0
   private readonly once = makeOnce()
   /** The decisions that are on their way, by their entry: the person may look at another one meanwhile, and decide about that too. */
-  private readonly sending = new Map<string, StudioMapDecide['decision']>()
+  private readonly sending = new Map<string, MapDecide['decision']>()
 
-  constructor(private readonly client: StudioClient, private readonly orgId: string, private readonly projectId: string) {}
+  constructor(private readonly calls: Pick<MapCalls<never, Entry>, 'name' | 'get' | 'decide'>) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
 
-  readonly getSnapshot = (): EntrySnapshot => this.snapshot
+  readonly getSnapshot = (): EntrySnapshot<Entry> => this.snapshot
 
-  open(key: StudioMapKey | null): Promise<void> {
+  open(key: MapKey | null): Promise<void> {
     if (sameKey(key, this.snapshot.key)) return Promise.resolve()
     this.turn++
     this.set({ ...NOTHING, key, sending: (key && this.sending.get(keyText(key))) ?? null })
@@ -56,11 +60,11 @@ export class EntryStore {
     const turn = ++this.turn
     this.set({ ...this.snapshot, reading: true })
     try {
-      const entry = await this.client.call('studio.map.get', { params: this.params(key) })
+      const entry = await this.calls.get(key)
       if (turn !== this.turn) return
       const { entry: shown, was } = this.snapshot
       // a check that ran meanwhile decided nothing, and changed no word of it
-      const said = ({ title, content, owner }: StudioMapEntry) => JSON.stringify([title, owner, content])
+      const said = ({ title, content, owner }: MapEntry) => JSON.stringify([title, owner, content])
       const onlyChecked = shown !== null && said(shown) === said(entry) && [shown.state, entry.state].every((state) => state === 'draft' || state === 'tested')
       const isOther = shown !== null && shown.revision !== entry.revision && !onlyChecked
       this.set({ ...this.snapshot, entry, was: isOther ? (was ?? shown) : was, error: null, reading: false })
@@ -73,17 +77,17 @@ export class EntryStore {
    * Decides about an entry as it was shown. Null: it was refused, and `refused` says why. When another entry is shown by then, or none,
    * `onMissed` has the reason: nobody would read it here.
    */
-  async decide(key: StudioMapKey, body: StudioMapDecide, onMissed: (error: unknown) => void): Promise<StudioMapDecided | null> {
+  async decide(key: MapKey, body: MapDecide, onMissed: (error: unknown) => void): Promise<MapDecided<Entry> | null> {
     const name = keyText(key)
     if (this.sending.has(name)) return null
     const isShown = () => sameKey(key, this.snapshot.key)
     this.sending.set(name, body.decision)
     if (isShown()) this.set({ ...this.snapshot, sending: body.decision, refused: null })
     try {
-      const decided = await this.once([key, body], (idempotencyKey) => this.client.call('studio.map.decide', { params: this.params(key), body }, { idempotencyKey }))
+      const decided = await this.once([key, body], (idempotencyKey) => this.calls.decide(key, body, idempotencyKey))
       this.sending.delete(name)
       // before the page shows the new entry, because its form begins with what is kept
-      keepUnsent(unsentAbout(this.projectId, key), null)
+      keepUnsent(unsentAbout(this.calls.name, key), null)
       if (isShown()) {
         // a read of this entry that is still on its way may have what stood there before
         this.turn++
@@ -97,8 +101,7 @@ export class EntryStore {
         return null
       }
       this.set({ ...this.snapshot, sending: null, refused: error })
-      const reason = reasonOf(error)
-      if (reason === 'changed' || reason === 'decided' || reason === 'nothing_to_approve') await this.read()
+      if (STANDS_OTHERWISE.has(reasonOf(error) ?? '')) await this.read()
       return null
     }
   }
@@ -108,11 +111,7 @@ export class EntryStore {
     this.set({ ...this.snapshot, was: null, refused: null })
   }
 
-  private params({ kind, id }: StudioMapKey) {
-    return { orgId: this.orgId, projectId: this.projectId, kind, entryId: id }
-  }
-
-  private set(next: EntrySnapshot): void {
+  private set(next: EntrySnapshot<Entry>): void {
     this.snapshot = next
     for (const listener of [...this.listeners]) listener()
   }

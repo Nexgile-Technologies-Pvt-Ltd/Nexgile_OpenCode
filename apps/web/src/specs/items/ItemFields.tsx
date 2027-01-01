@@ -16,7 +16,7 @@ import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { apart, nameProps } from '../../shell/display'
 import { askedField, useAskedField } from '../components/asked-field'
-import { useSheetPress } from '../components/PageBar'
+import { useIsPhone, useSheetPress } from '../components/PageBar'
 import { TextSave } from '../components/TextSave'
 import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
 import { ModelWordButton } from '../model-words/ModelWordPicker'
@@ -37,6 +37,12 @@ import type { Person } from './item-props'
  */
 const intoItsList = (event: PointerEvent<HTMLElement>) => {
   if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-item-add-list]')) event.preventDefault()
+}
+
+/** In a narrow window its list comes over the other entries: only a press opens it, not the mouse on its way to one of them. */
+const opensWithAPress = (event: PointerEvent<HTMLElement>) => {
+  event.preventDefault()
+  event.currentTarget.focus({ preventScroll: true })
 }
 
 export interface ItemFieldsProps {
@@ -235,6 +241,7 @@ export function ItemFields(props: ItemFieldsProps) {
   const list = useRef<HTMLDivElement>(null)
   /** What was chosen from the menu, until the menu is gone. */
   const next = useRef<(() => void) | null>(null)
+  const isPhone = useIsPhone()
   const press = useSheetPress()
   const isOwned = taskOwned(item)
   const shown = shownFields(item, { mayChooseModel: mayChooseModel(modelWords) })
@@ -407,7 +414,7 @@ export function ItemFields(props: ItemFieldsProps) {
                 <Menu.Group aria-label={t('specs.workItems.page.fields')}>
                   {entries.map(field => isChoice(field) ? (
                     <Menu.Sub key={field}>
-                      <Menu.SubTrigger className="page-bar-entry" onPointerLeave={intoItsList} data-item-add={field}><span>{name(field)}</span><ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Menu.SubTrigger>
+                      <Menu.SubTrigger className="page-bar-entry" onPointerLeave={intoItsList} onPointerMove={isPhone ? opensWithAPress : undefined} data-item-add={field}><span>{name(field)}</span><ChevronRight aria-hidden="true" className="rtl:rotate-180" /></Menu.SubTrigger>
                       <Menu.Portal>
                         <Menu.SubContent className="page-bar-menu" collisionPadding={12} loop aria-label={name(field)} data-item-add-list="">
                           {choices[field].options.map(option => (

@@ -26,10 +26,11 @@
  *   unless the test allows it. `consoleGuard`'s page also loads again by itself when a runner's network
  *   change cut its app short (`rescueCutLoads`, `load.ts`), as each `specsTeam` member's page does.
  *
- * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
+ * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
-import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
+import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -40,10 +41,12 @@ import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '..
 import { DEEPSEEK_BASE_URL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
-import { enterTest, leaveTest } from './alone.ts'
+import { enterTest, leaveTest, takeTurn } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
+import { noteGoneOrg, orgsGoneElsewhere } from './gone-orgs.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
+import { pressAgain, withPressAgain } from './press-again.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
@@ -93,13 +96,15 @@ export interface FakeGithubHelpers {
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
-  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment' | 'synchronize', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
   renameRepository(repo: string, fullName: string): Promise<void>
   /** The same address: another branch is the default one from now on, and its webhook is sent. */
   setDefaultBranch(repo: string, branch: string): Promise<void>
+  /** The same route: how it may be merged, and whether the branch of a merged pull request is deleted (PRQ-10). */
+  setMerging(repo: string, how: { merge_methods?: Array<'merge' | 'squash' | 'rebase'>; delete_branch_on_merge?: boolean }): Promise<void>
   /** The id that GitHub gave the repository. */
   repositoryNumber(repo: string): Promise<number>
   /** GitHub's `POST /orgs/{org}/repos` with the App's token: a repository without a commit, in the installation of `beside`. Answers its full name. */
@@ -122,6 +127,8 @@ export interface FakeGithubHelpers {
    * (RPO-14), the commit is on that branch, which must be there.
    */
   pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string>; branch?: string }): Promise<string>
+  /** Runs `work` in a fresh clone of `repo`, which may push. What `work` puts into `env` is set for each git after it, such as the day of a commit. */
+  inClone<T>(repo: string, work: (git: (...args: string[]) => string, dir: string, env: Record<string, string>) => T): Promise<T>
   /** RPO-10: makes a branch or a tag (`refs/heads/release/5`, `refs/tags/v5`) name a commit of `owner/repo`, or deletes it (null). */
   pointRef(repo: string, ref: string, commit: string | null): Promise<void>
   /**
@@ -133,6 +140,7 @@ export interface FakeGithubHelpers {
   installApp(org: TestOrg, options?: { account?: string; repositories?: string[] }): Promise<InstalledApp>
   /** WEB-04 step 10: Git smart HTTP for `owner/repo` answers `status` until `clearFaults`. */
   setFault(repository: string, status: number): Promise<void>
+  /** Those that this test set: another test beside it keeps its own. */
   clearFaults(): Promise<void>
 }
 
@@ -203,6 +211,8 @@ export interface RealModel {
 }
 
 interface Fixtures {
+  /** Something that only one test can have at a time (`test.use({ hasForItself: GITHUB_ACCOUNTS })`): the tests of the other workers that name it wait. */
+  hasForItself: string | null
   /** This test's share of the machine: it waits while another worker times something alone (support/alone.ts). */
   machineShare: void
   consoleGuard: ConsoleGuard
@@ -275,7 +285,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
   const blobText = async (repo: string, sha: string) =>
     Buffer.from((await get<{ content: string; encoding: string }>(repo, `/git/blobs/${sha}`)).content.replaceAll('\n', ''), 'base64').toString('utf8')
   /** Runs `work` in a fresh clone of `repo`, which may push. */
-  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string) => T): Promise<T> => {
+  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string, env: Record<string, string>) => T): Promise<T> => {
     const token = await tokenFor(repo)
     const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
     const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
@@ -284,21 +294,24 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     // A machine with Git LFS would turn files that `.gitattributes` names into its pointers and send their content
     const NO_LFS = ['clean', 'smudge', 'process'].flatMap(name => ['-c', `filter.lfs.${name}=`]).concat('-c', 'filter.lfs.required=false', '-c', 'core.hooksPath=/dev/null')
     // git tidies up in the background after a commit of many files, and would still write while the folder is deleted
+    const env: Record<string, string> = {}
     const git = (...args: string[]): string => {
-      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
       // The token is in the remote's address: never in an error
       if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
       return run.stdout.trim()
     }
     try {
       git('clone', '--quiet', remote.toString(), '.')
-      return work(git, dir)
+      return work(git, dir, env)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   }
+  const faults = new Set<string>()
   const helpers: FakeGithubHelpers = {
     url: stack.fakeGithub,
+    inClone,
     async sendWebhook(event, payload, options = {}) {
       const r = await fetch(`${stack.fakeGithub}/_dev/webhooks/${encodeURIComponent(event)}`, {
         method: 'POST',
@@ -355,6 +368,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async setDefaultBranch(repo, branch) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default_branch: branch }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async setMerging(repo, how) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(how) })
       await json(r, `POST /_dev/repos/${repo}/change`)
     },
     repositoryNumber: async (repo) => (await get<{ id: number }>(repo, '')).id,
@@ -443,10 +460,12 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       }
     },
     async setFault(repository, status) {
+      faults.add(repository)
       await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'git', repository, status }) }), 'POST /_dev/faults')
     },
     async clearFaults() {
-      await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'DELETE' }), 'DELETE /_dev/faults')
+      for (const repository of faults) await json(await fetch(`${stack.fakeGithub}/_dev/faults?repository=${encodeURIComponent(repository)}`, { method: 'DELETE' }), 'DELETE /_dev/faults')
+      faults.clear()
     },
   }
   return { helpers, dispose: async () => { for (const c of contexts.splice(0)) await c.dispose().catch(() => {}) } }
@@ -501,25 +520,34 @@ export async function pageEnds(page: Page): Promise<void> {
 }
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
-  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
-  browser: [async ({ browser }, use) => use(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateDrawing(browser, lateDrawing()))))))), { scope: 'worker' }],
+  // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts)
+  browser: [async ({ browser }, use) => use(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers())))))), pressAgain())), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
-  machineShare: [async ({}, use) => {
+  machineShare: [async ({ hasForItself }, use) => {
+    const giveBack = hasForItself ? await takeTurn(hasForItself) : null
     await enterTest()
     await use()
     leaveTest()
+    giveBack?.()
   }, { auto: true, timeout: 0 }],
+  hasForItself: [null, { option: true }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard().attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens
     const onTab = (tab: Page) => { stops.push(rescueCutLoads(tab)) }
     page.context().on('page', onTab)
+    // the page of an organisation has a button that deletes it
+    const onRequest = (request: Request) => noteGoneOrg(request.method(), request.url())
+    page.context().on('request', onRequest)
+    // the second press of something that is done already may be refused; the log of press-again.ts has it
+    if (pressAgain() !== null) guard.allow(/status of 4(04|09|12|22)\b/)
     await use(guard)
     page.context().off('page', onTab)
+    page.context().off('request', onRequest)
     for (const stop of stops) stop()
     guard.check()
   }, { auto: true }],

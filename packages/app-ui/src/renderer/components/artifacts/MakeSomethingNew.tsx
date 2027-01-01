@@ -34,6 +34,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
 import { StyleSwatches, styleParam, type StyleChoice } from './StyleSwatches'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 /** The types the Style row shows for (the ones a design style draws). */
 const STYLED: ReadonlySet<MakeNewType> = new Set(['slides', 'design', 'data'])
@@ -155,18 +157,21 @@ function MakeNewDialog({ type, workspaceId, projectId, onOpenArtifact, onClose }
     navigate(routes.action.newSession({ input, send: true, artifactType: type, ...(chosen ? { artifactStyle: chosen } : {}), ...(projectId ? { project: projectId } : {}) }))
   }
 
+  const sameOpening = useSameOpening()
   const blank = async () => {
     setCreating(true)
+    const isThisOne = sameOpening()
     try {
       const artifact = await window.electronAPI.createArtifact(
         workspaceId,
         blankArtifactRequest(type, { name: t(`artifacts.makeNew.blankName.${type}`), description: t(`artifacts.makeNew.blankDescription.${type}`) }),
       )
       if (BLANK_EDITS_ON_OPEN.has(type)) setEditOnOpen(artifact.id)
+      if (!isThisOne()) return
       onClose()
       onOpenArtifact(artifact)
     } catch (err) {
-      setCreating(false)
+      if (isThisOne()) setCreating(false)
       toast.error(t('artifacts.makeNew.blankFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
   }
@@ -188,6 +193,7 @@ function MakeNewDialog({ type, workspaceId, projectId, onOpenArtifact, onClose }
             start()
           }}
         >
+          <SavingFields saving={creating} className="contents">
           <label className="flex flex-col gap-1.5">
             <span className="text-label font-medium">{t('artifacts.makeNew.aboutLabel')}</span>
             <Textarea
@@ -226,6 +232,7 @@ function MakeNewDialog({ type, workspaceId, projectId, onOpenArtifact, onClose }
             </div>
           </div>
           {STYLED.has(type) && <StyleSwatches value={style} onChange={setStyle} />}
+          </SavingFields>
           <DialogFooter className="mt-1 sm:justify-between">
             <Button type="button" variant="secondary" disabled={creating} onClick={() => void blank()} data-testid="artifacts-make-new-blank">
               {t('artifacts.makeNew.blank')}

@@ -9,6 +9,8 @@ export interface Output {
   /** Words for a person beside it */
   note(text: string): void
   lines(lines: Line[]): void
+  /** The same as text, with its colours where the output is a terminal */
+  text(lines: Line[]): string
   /** The width that lines may have; a pipe has none */
   readonly cells: number
   readonly isTerminal: boolean
@@ -20,10 +22,12 @@ export function openOutput(env: Record<string, string>): Output {
   // A reader that has enough (`| head -1`) closes its end; there is nobody left to write to
   process.stdout.on('error', () => {})
   process.stderr.on('error', () => {})
+  const text = (lines: Line[]): string => lines.map((line) => (isTerminal ? line.map((piece) => paint(piece.text, piece.style)).join('') : plain(line))).join('\n')
   return {
+    text,
     out: (text) => { process.stdout.write(`${text}\n`) },
     note: (text) => { process.stderr.write(`${text}\n`) },
-    lines: (lines) => { process.stdout.write(lines.map((line) => `${isTerminal ? line.map((piece) => paint(piece.text, piece.style)).join('') : plain(line)}\n`).join('')) },
+    lines: (lines) => { if (lines.length) process.stdout.write(`${text(lines)}\n`) },
     get cells() { return isTerminal ? Math.min(process.stdout.columns || 80, 100) : 100 },
     isTerminal,
   }

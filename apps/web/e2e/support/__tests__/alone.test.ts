@@ -1,6 +1,7 @@
 /**
  * support/alone.ts: a timing waits for the other worker's test to end, a test waits while a timing runs, a file left by
- * a worker that is gone holds nobody up, and the timing then waits for idle CPUs at most as long as it is told. The
+ * a worker that is gone holds nobody up, and the timing then waits for idle CPUs at most as long as it is told. What one
+ * test has for itself is given on in turn. The
  * other worker is a child process using the same functions. The first three skip the CPU wait (`quietMs: 0`).
  */
 import { afterAll, describe, expect, it } from 'bun:test'
@@ -13,7 +14,7 @@ import { join } from 'node:path'
 const RUN = `unit-${randomUUID()}`
 process.env.NEXGILE_E2E_RUN_ID = RUN
 const DIR = join(tmpdir(), `nexgile-web-e2e-${RUN}`)
-const { alone, enterTest, leaveTest, otherTests } = await import('../alone.ts')
+const { alone, enterTest, leaveTest, otherTests, takeTurn } = await import('../alone.ts')
 const ALONE_TS = join(import.meta.dir, '..', 'alone.ts')
 
 /**
@@ -128,4 +129,59 @@ describe('alone', () => {
     expect(idle.waitedMs).toBeGreaterThanOrEqual(950)
     expect(idle.waitedMs).toBeLessThan(2_500)
   })
+})
+
+describe('takeTurn', () => {
+  const taken = (name: string) => existsSync(join(DIR, `turn-${name}`))
+
+  /** Another worker that has `name` for `holdMs`; says when it got it and when it gave it back. */
+  function holder(name: string, holdMs: number, end: 'gives it back' | 'dies' = 'gives it back') {
+    const script = `const { takeTurn } = await import(${JSON.stringify(ALONE_TS)}); const giveBack = await takeTurn(${JSON.stringify(name)}); console.log('has ' + Date.now()); await new Promise((r) => setTimeout(r, ${holdMs})); console.log('ends ' + Date.now()); ${end === 'dies' ? 'process.kill(process.pid, "SIGKILL")' : 'giveBack()'}`
+    const child = spawn(process.execPath, ['-e', script], { env: { ...process.env, NEXGILE_E2E_RUN_ID: RUN }, stdio: ['ignore', 'pipe', 'inherit'] })
+    let out = ''
+    child.stdout.on('data', (chunk) => (out += String(chunk)))
+    const done = new Promise<void>((resolve) => child.on('close', () => resolve()))
+    const at = (word: 'has' | 'ends') => Number(new RegExp(`${word} (\\d+)`).exec(out)?.[1] ?? NaN)
+    return { done, at }
+  }
+
+  it('one after the other has it, also three at once; another name does not wait', async () => {
+    const first = holder('account', 1_200)
+    expect(await until(() => taken('account'))).toBe(true)
+    const t0 = Date.now()
+    const other = await takeTurn('another account')
+    expect(Date.now() - t0).toBeLessThan(200)
+    other()
+    expect(taken('anotheraccount')).toBe(false)
+    const more = [holder('account', 300), holder('account', 300)]
+    const giveBack = await takeTurn('account')
+    const mine = [Date.now(), 0]
+    await first.done
+    await new Promise((r) => setTimeout(r, 300))
+    mine[1] = Date.now()
+    giveBack()
+    await Promise.all(more.map((m) => m.done))
+    const times = [first, ...more].map((h) => [h.at('has'), h.at('ends')]).concat([mine]).sort((a, b) => a[0]! - b[0]!)
+    for (let i = 1; i < times.length; i++) expect(times[i]![0]!).toBeGreaterThanOrEqual(times[i - 1]![1]!)
+    expect(taken('account')).toBe(false)
+  }, 30_000)
+
+  it('a worker that died with it holds nobody up', async () => {
+    const gone = holder('account', 0, 'dies')
+    await gone.done
+    expect(taken('account')).toBe(true)
+    const t0 = Date.now()
+    const giveBack = await takeTurn('account')
+    expect(Date.now() - t0).toBeLessThan(2_000)
+    giveBack()
+  }, 30_000)
+
+  it('who waits for a turn holds up no timing', async () => {
+    const giveBack = await takeTurn('account')
+    const waits = holder('account', 0)
+    await new Promise((r) => setTimeout(r, 600))
+    expect((await alone(async () => otherTests().length, { quietMs: 0 })).othersRunning).toBe(0)
+    giveBack()
+    await waits.done
+  }, 30_000)
 })

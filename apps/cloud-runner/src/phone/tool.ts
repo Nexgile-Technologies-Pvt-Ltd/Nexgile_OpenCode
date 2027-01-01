@@ -7,7 +7,7 @@ import { PASSWORD_FILL_MARKER, PASSWORD_TEXT_MARKER, splitBatchCommands, tokeniz
 import { setPhoneToolOffered, type PhoneToolAnswer, type PhoneToolCall, type PhoneToolChat, type PhoneToolHost } from '@nexgile/shared/agent/phone-tool'
 import type { FilmDeed } from '@nexgile/shared/computer-use/types'
 import type { SessionManager } from '@nexgile/server-core/sessions'
-import { isPhoneSystem, phoneAction, PHONE_SYSTEMS, type PhoneSystem } from '@nexgile/shared/protocol'
+import { ANDROID_SYSTEMS, isAndroid, isPhoneSystem, phoneAction, PHONE_SYSTEMS, type PhoneSystem } from '@nexgile/shared/protocol'
 import type { LogLevel, PhoneDevice } from './device.ts'
 import type { Phone } from './phone.ts'
 import type { WorkspacePhones } from './phones.ts'
@@ -25,17 +25,18 @@ const LOG = { usual: 50, most: 500 } as const
 /** Of a scroll, as a part of the screen. */
 const SCROLL_PART = 0.5
 const LEVELS: readonly LogLevel[] = ['debug', 'info', 'warn', 'error']
-const PACKAGE = /^[a-z]\w*(\.\w+)+$/i
+/** An iPhone's app may have a hyphen in its name. */
+const PACKAGE = /^[a-z][\w-]*(\.[\w-]+)+$/i
 
-export const PHONE_TOOL_HELP = `phone_tool commands. The words are those of browser_tool where they mean the same. Several in one call are parted by ";" and run in their order until one fails.
+const help = (isIphone: boolean) => `phone_tool commands. The words are those of browser_tool where they mean the same. Several in one call are parted by ";" and run in their order until one fails.
 
 Start and end
-  start [android-15|android-11]        start this chat's phone, or go on waiting for it (30 to 60 seconds; the first time in a workspace some minutes)
+  start ${isIphone ? '                              ' : '[android-15|android-11]       '} start this chat's phone, or go on waiting for it (30 to 60 seconds; the first time in a workspace some minutes)
   stop                                 end it; its apps and what they keep are there again at the next start
   reset                                end it and empty it: the next start is that of a new phone
 
 Apps
-  install <file.apk>                   install an app that you built, or its new version
+  install <${isIphone ? 'folder.app>                 ' : 'file.apk>                   '} install an app that you built, or its new version${isIphone ? ' (built for the simulator)' : ''}
   open <package|address>               open an app by its package's name, or an address in the app that takes it
   close <package>                      end an app
   clear <package>                      empty what an app keeps, as after a fresh install
@@ -56,18 +57,20 @@ Do
   key <Enter|Backspace|Tab|...>
   scroll <up|down|left|right> [ref]    see more in that direction
   drag <x1> <y1> <x2> <y2>
-  back | home | recents
+  ${isIphone ? 'home | recents' : 'back | home | recents'}
 
 The phone
   turn                                 onto its side, or upright again
-  network-state <online|offline>       no network, as in flight mode
-  emulate-media --color-scheme <light|dark>
+${isIphone ? '' : '  network-state <online|offline>       no network, as in flight mode\n'}  emulate-media --color-scheme <light|dark>
   language <de-DE|...>
   place <latitude> <longitude>         where it is on the map
 
 Film
   start-film                           film what it shows from now on
   stop-film                            keep the film; it stands under your answer`
+export const PHONE_TOOL_HELP = help(false)
+/** On a Mac (MCH-11): an app is named by its bundle identifier there, which looks as a package's name does. */
+export const IPHONE_TOOL_HELP = help(true)
 
 /** The sessions' `phone_tool` is these phones; it is offered while one can start here, or could once the licence is accepted. */
 export function offerPhoneTool(phones: WorkspacePhones, sessions: Pick<SessionManager, 'setPhoneToolHost'>, scale = 1): void {
@@ -119,6 +122,10 @@ export class PhoneTool implements PhoneToolHost {
 
   constructor(private readonly phones: WorkspacePhones, private readonly scale = 1) {}
 
+  private get help(): string {
+    return this.phones.facts()?.isIphone ? IPHONE_TOOL_HELP : PHONE_TOOL_HELP
+  }
+
   release(sessionId: string): void {
     this.phones.agentLeft(sessionId)
   }
@@ -136,7 +143,7 @@ export class PhoneTool implements PhoneToolHost {
     } catch (error) {
       return { text: error instanceof Error ? error.message : String(error), isError: true }
     }
-    if (commands.length === 0 || commands.every(words => words.length === 0)) return { text: PHONE_TOOL_HELP }
+    if (commands.length === 0 || commands.every(words => words.length === 0)) return { text: this.help }
     for (const [i, words] of commands.entries()) {
       if (!chat.goOn()) {
         said.push('The turn was stopped, so the rest was not done.')
@@ -165,7 +172,7 @@ export class PhoneTool implements PhoneToolHost {
   private async one(sessionId: string, words: string[], id: string | undefined, chat: PhoneToolChat): Promise<Said> {
     const [verb = '', ...rest] = words
     const name = verb.toLowerCase()
-    if (name === 'help' || name === '--help' || name === '-h') return PHONE_TOOL_HELP
+    if (name === 'help' || name === '--help' || name === '-h') return this.help
     if (name === 'start') return this.start(sessionId, rest[0], chat)
     if (name === 'stop') {
       this.phones.stopFor(sessionId, id)
@@ -176,7 +183,7 @@ export class PhoneTool implements PhoneToolHost {
       return `The phone is ended and emptied: the next start is that of a new ${PHONE_SYSTEMS[system].name}.`
     }
     const run = this.commands[name]
-    if (!run) throw new Error(`There is no such command. ${PHONE_TOOL_HELP}`)
+    if (!run) throw new Error(`There is no such command. ${this.help}`)
     const phone = this.phones.phoneFor(sessionId, id)
     if (!phone.running && !await this.phones.ready(phone.id, START_WAIT_MS * this.scale, chat.goOn)) return this.waiting(phone)
     const { handedBack } = await phone.surface.forAgent(sessionId, chat.goOn, async () => undefined)
@@ -214,12 +221,12 @@ export class PhoneTool implements PhoneToolHost {
   // -- Start -------------------------------------------------------------------------------
 
   private async start(sessionId: string, wanted: string | undefined, chat: PhoneToolChat): Promise<string> {
-    if (wanted !== undefined && !isPhoneSystem(wanted)) throw new Error(`There is no phone "${wanted}". There are ${Object.keys(PHONE_SYSTEMS).join(' and ')}.`)
+    if (wanted !== undefined && !isPhoneSystem(wanted)) throw new Error(`There is no phone "${wanted}". There are ${Object.keys(this.phones.facts()?.isIphone ? { iphone: true } : ANDROID_SYSTEMS).join(' and ')}.`)
     const { id, isNew } = this.phones.startFor(sessionId, wanted as PhoneSystem | undefined)
     const phone = await this.phones.ready(id, START_WAIT_MS * this.scale, chat.goOn)
     if (!phone) return this.waiting(this.phones.phoneFor(sessionId, id))
     const { width, height } = phone.running!.size
-    return `${PHONE_SYSTEMS[phone.system].name} ${isNew ? 'has started' : 'runs'} as ${id}, ${width} x ${height} pixels. The person sees it in the Phone panel. Commands of this workspace reach it with adb (serial ${serialOf(id)}); it reaches the workspace's servers at 10.0.2.2 and their port.`
+    return `${PHONE_SYSTEMS[phone.system].name} ${isNew ? 'has started' : 'runs'} as ${id}, ${width} x ${height} pixels. The person sees it in the Phone panel. ${isAndroid(phone.system) ? `Commands of this workspace reach it with adb (serial ${serialOf(id)}); it reaches the workspace's servers at 10.0.2.2 and their port.` : 'It reaches the workspace\'s servers at localhost and their port, and nothing beyond this Mac.'}`
   }
 
   private waiting(phone: Phone): string {
@@ -394,17 +401,17 @@ export class PhoneTool implements PhoneToolHost {
     const scheme = words[words.indexOf('--color-scheme') + 1]
     return this.act(turn, { do: 'dark', on: scheme === 'dark' ? true : scheme === 'light' ? false : null }, `The phone shows ${scheme} colours.`, 'emulate-media --color-scheme dark')
   }
-  private readonly language = (turn: Turn, [tag = '']: string[]): Promise<string> => this.act(turn, { do: 'language', language: tag }, `The phone speaks ${tag} now. Apps that were open start again.`, 'language de-DE')
+  private readonly language = (turn: Turn, [tag = '']: string[]): Promise<string> => this.act(turn, { do: 'language', language: tag }, `The phone speaks ${tag} now. Android started again for it, and the app that was in front is open again from its beginning.`, 'language de-DE')
   private readonly placeOnMap = (turn: Turn, [latitude, longitude]: string[]): Promise<string> =>
     this.act(turn, { do: 'place', latitude: needNumber(latitude, 'The latitude'), longitude: needNumber(longitude, 'The longitude') }, `The phone is at ${latitude}, ${longitude} now.`, 'place 52.52 13.405')
 
   // -- Apps --------------------------------------------------------------------------------------
 
   private readonly install = async (turn: Turn, words: string[]): Promise<string> => {
-    const path = needWord(words.join(' '), 'install app/build/outputs/apk/debug/app-debug.apk')
+    const path = needWord(words.join(' '), isAndroid(turn.phone.system) ? 'install app/build/outputs/apk/debug/app-debug.apk' : 'install build/Debug-iphonesimulator/Notes.app')
     const file = turn.chat.fileOf(path)
     if (!file) throw new Error(`There is no file ${path} in this chat's folders that you may read.`)
-    if (!/\.apk$/i.test(file)) throw new Error('Only an .apk file is an app for this phone. Build one with ./gradlew assembleDebug, for example.')
+    if (!turn.device.installs.ending.test(file)) throw new Error(turn.device.installs.hint)
     const started = Date.now()
     const { app } = await turn.device.install(file)
     const seconds = Math.max(1, Math.round((Date.now() - started) / 1000))

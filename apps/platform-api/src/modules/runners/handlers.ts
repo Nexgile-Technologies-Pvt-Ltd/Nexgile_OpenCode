@@ -30,8 +30,9 @@
  * hour per workspace (counted after authorization); reads 300 a minute per person.
  */
 import type { OrgTx } from '@nexgile/db'
-import { canWorkInWorkspaces, COWORK_RIGHTS, isAgentWorkspace, type MachineKind, type OrgRole, ownsIt, type ROUTES, WORKSPACE_ACCESS_MAX, WORKSPACE_LINE_LIMITS, type WorkspaceAccessLevel, worksThere } from '@nexgile/platform-client'
-import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
+import type { z } from 'zod'
+import { canWorkInWorkspaces, COWORK_RIGHTS, isAgentWorkspace, type MachineKind, type OrgRole, ownsIt, type ROUTES, WORKSPACE_ACCESS_MAX, WORKSPACE_LINE_LIMITS, type WorkspaceAccessEntry, type WorkspaceAccessLevel, worksThere } from '@nexgile/platform-client'
+import { AuthzRefusal, isServiceToken, orgScope } from '../../authz/authorize.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -42,9 +43,11 @@ import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
-import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry, isOwnersRole } from './access.ts'
+import { ownAnswerIn } from '../../data-connections/rows-of-person.ts'
+import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsThere, putAccess, setOwner, storedRole, type AccessEntry, isOwnersRole } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { AWAY_MS } from '../own-machines/store.ts'
+import { changeClosedPlace, closedPlace, dropClosedPlace, workspaceClosed } from '../repository-rights/places.ts'
 import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
 import { noCardInCloud } from './errors.ts'
 import type { WorkspacePlace } from './line/line.ts'
@@ -116,6 +119,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
     ...(v.kind === 'specs_agent' ? { project: v.project } : {}),
     ...(line ? { line } : {}),
     ...(runsOn ? { runsOn } : {}),
+    ...(v.system === 'linux' ? {} : { system: v.system }),
   }
 }
 
@@ -182,6 +186,19 @@ const orgViewerRefused = () =>
 function accessJson(e: AccessEntry) {
   return { userId: e.userId, displayName: e.displayName, role: e.role, addedBy: e.addedBy, createdAt: iso(e.createdAt) }
 }
+type AccessJson = z.input<typeof WorkspaceAccessEntry>
+
+/** The list, and on it whoever's place is closed because of a repository (CTL-5), with its name when the reader may read it too. `userId`: one of them. */
+async function accessEntries({ rights }: Pick<AppDeps, 'rights'>, tx: OrgTx, workspaceId: string, readerId: string | null, userId: string | null = null): Promise<AccessJson[]> {
+  const open = (await listAccess(tx, workspaceId, userId)).map(accessJson)
+  const { closed, allowed } = await rights.placesOf(tx, workspaceId, readerId, userId)
+  if (closed.length + allowed.size === 0) return open
+  const held = closed.map((c): AccessJson => ({ ...accessJson(c), closed: c.closed, repositories: c.repositories }))
+  const [owner, others] = [[...open, ...held].filter((e) => isOwnersRole(e.role)), [...open, ...held].filter((e) => !isOwnersRole(e.role))]
+  // as `listAccess` has them: whoever works there before whoever looks on, which the alphabet says too
+  others.sort((a, b) => a.role.localeCompare(b.role) || a.createdAt.localeCompare(b.createdAt) || a.userId.localeCompare(b.userId))
+  return [...owner, ...others].map((e) => (allowed.has(e.userId) ? { ...e, allowed: allowed.get(e.userId)! } : e))
+}
 
 export function workspaceHandlers(deps: AppDeps): {
   'workspaces.create': HandlerDef<Routes['workspaces.create']>
@@ -217,17 +234,23 @@ export function workspaceHandlers(deps: AppDeps): {
     return new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
   }
 
+  /** CTL-5: whose repositories the caller sees; null: a service token, which is the organisation's own. */
+  const readerOf = (ctx: RequestContext): string | null => (isServiceToken(ctx.principal) ? null : actorOf(ctx).userId)
+  /** CTL-5: the repositories in it are those that the caller may read. */
+  const viewFor = (tx: OrgTx, ctx: RequestContext, workspaceId: string) =>
+    deps.rights.shown(tx, readerOf(ctx), () => workspaceView(tx, workspaceId, actorOf(ctx).userId, standingOfCaller(ctx)))
+
   /** The workspace locked for a change, and the caller's view of it (404 when the organisation has none). */
   const locked = async (tx: OrgTx, ctx: RequestContext, workspaceId: string) => {
     await lockWorkspace(tx, workspaceId)
     const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
-    const view = ws ? await workspaceView(tx, workspaceId, actorOf(ctx).userId, standingOfCaller(ctx)) : null
+    const view = ws ? await viewFor(tx, ctx, workspaceId) : null
     if (!ws || !view) throw new ApiError('not_found')
     return { ws, view }
   }
 
   const reread = async (tx: OrgTx, ctx: RequestContext, workspaceId: string, access: WorkspaceAccessLevel) => {
-    const view = await workspaceView(tx, workspaceId, actorOf(ctx).userId, standingOfCaller(ctx))
+    const view = await viewFor(tx, ctx, workspaceId)
     if (!view) throw new ApiError('not_found')
     return workspaceJson(view, view.myAccess ?? access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(workspaceId))
   }
@@ -263,6 +286,9 @@ export function workspaceHandlers(deps: AppDeps): {
           params.orgId,
           async (tx) => {
             const { id, isNew } = await createWorkspace(deps, tx, askerOf(ctx), { ...body, runsOn: body.runsOn, personal })
+            // CTL-5: the workspace of their own chats, which holds a repository that they may not read any more
+            const closed = isNew ? null : await closedPlace(tx, id, actorOf(ctx).userId)
+            if (closed) throw workspaceClosed(closed, id)
             return { id, isNew, workspace: await reread(tx, ctx, id, 'owner') }
           },
           { userId: actorOf(ctx).userId, name: 'workspaces.create' },
@@ -487,7 +513,7 @@ export function workspaceHandlers(deps: AppDeps): {
         allowed(view, 'any')
         if (view.kind !== 'interactive') throw agentConflict(view.kind)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: (await listAccess(tx, view.id)).map(accessJson) }
+        return { items: await accessEntries(deps, tx, view.id, readerOf(ctx)) }
       },
     },
 
@@ -498,6 +524,8 @@ export function workspaceHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         const userId = params.userId.toLowerCase()
+        // CTL-5: what the person may read there is asked before: with a repository that they may not read, their place is closed until an owner allows it by name
+        await deps.rights.beforeWork({ orgId: params.orgId, userId }, { workspaceId: params.workspaceId })
         const access = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
@@ -512,22 +540,28 @@ export function workspaceHandlers(deps: AppDeps): {
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be changed.", { details: { reason: 'owner' } })
             if (!member) throw notMember()
             if (worksThere(body) && !canWorkInWorkspaces(member)) throw orgViewerRefused()
-            const previous = await storedRole(tx, ws.id, userId)
+            const held = await closedPlace(tx, ws.id, userId)
+            const previous = held?.role ?? (await storedRole(tx, ws.id, userId))
             if (previous && isOwnersRole(previous)) throw new ApiError('conflict', "The owner's access cannot be changed.", { details: { reason: 'owner' } })
             if (previous !== body.role) {
               if (!previous && (await countAccess(tx, ws.id)) >= WORKSPACE_ACCESS_MAX) {
                 throw new ApiError('conflict', `A workspace can have at most ${WORKSPACE_ACCESS_MAX} people on its access list.`, { details: { reason: 'access_list_full', max: WORKSPACE_ACCESS_MAX } })
               }
-              await putAccess(tx, { workspaceId: ws.id, userId, role: body.role, addedBy: actor.userId, at: new Date(deps.now()) })
+              // ACR-5: whoever comes in reads every chat that is there
+              const table = previous ? null : await ownAnswerIn(tx, { workspaceId: ws.id, chatId: null })
+              if (table !== null) throw new ApiError('conflict', `In this workspace are answers about rows of "${table}" that only the person who asked may see, so nobody else is let in. Make a new workspace to work in together.`, { details: { reason: 'own_rows', table } })
+              const place = { workspaceId: ws.id, userId, role: body.role, addedBy: actor.userId }
+              if (!held || !(await changeClosedPlace(tx, place))) await putAccess(tx, { ...place, at: new Date(deps.now()) })
               await deps.auditSink.record(
                 { ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.access_granted', details: { user_id: userId, role: body.role, ...(previous ? { previous_role: previous } : {}) } },
                 tx,
               )
-              await notifyAccess(tx, ws.id, userId, body.role)
+              if (!held) await notifyAccess(tx, ws.id, userId, body.role)
             }
-            const entry = (await listAccess(tx, ws.id, userId))[0]
+            await deps.rights.settleIn(tx, { userId, workspaceId: ws.id })
+            const [entry] = await accessEntries(deps, tx, ws.id, readerOf(ctx), userId)
             if (!entry) throw new Error(`workspace ${ws.id}: the access row of ${userId} is missing after the change`)
-            return accessJson(entry)
+            return entry
           },
           { userId: actor.userId, name: 'workspaces.access.set' },
         )
@@ -551,10 +585,11 @@ export function workspaceHandlers(deps: AppDeps): {
             if (ws.kind !== 'interactive') throw agentConflict(ws.kind)
             ownerOnly(view)
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
-            const previous = await storedRole(tx, ws.id, userId)
+            const previous = (await storedRole(tx, ws.id, userId)) ?? (await closedPlace(tx, ws.id, userId))?.role
             if (!previous) throw new ApiError('not_found', 'This person is not on the access list.')
             if (isOwnersRole(previous)) throw new ApiError('conflict', "The owner's access cannot be removed.", { details: { reason: 'owner' } })
             await deleteAccess(tx, ws.id, userId)
+            await dropClosedPlace(tx, ws.id, userId)
             await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.access_revoked', details: { user_id: userId, role: previous, reason: 'removed_by_owner' } }, tx)
             await notifyAccess(tx, ws.id, userId, null)
           },
@@ -571,6 +606,7 @@ export function workspaceHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         const toUserId = body.toUserId.toLowerCase()
+        await deps.rights.beforeWork({ orgId: params.orgId, userId: toUserId }, { workspaceId: params.workspaceId })
         const workspace = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
@@ -583,7 +619,7 @@ export function workspaceHandlers(deps: AppDeps): {
             if (ws.kind === 'search_agent') throw new ApiError('conflict', 'A workspace in which a repository is searched belongs to an owner of the organisation, and changes with them.', { details: { reason: 'search_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
-            if (await ownerIsMember(tx, ws)) {
+            if (await ownerIsThere(tx, ws)) {
               throw new ApiError('conflict', 'The owner of this workspace is still a member of the organisation; only a workspace whose owner left is transferred.', { details: { reason: 'owner_is_member' } })
             }
             if (!member) throw notMember()
@@ -593,6 +629,7 @@ export function workspaceHandlers(deps: AppDeps): {
             await notifyWorkspaceTransferred(deps.notifier, tx, ws, { toUserId, byUserId: actor.userId, at })
             await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.transferred', details: { from_user_id: ws.ownerUserId, to_user_id: toUserId } }, tx)
             await notifyAccess(tx, ws.id, toUserId, 'owner')
+            await deps.rights.settleIn(tx, { userId: toUserId, workspaceId: ws.id })
             return reread(tx, ctx, ws.id, access)
           },
           { userId: actor.userId, name: 'workspaces.transfer' },

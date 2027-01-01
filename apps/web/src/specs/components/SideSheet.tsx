@@ -26,7 +26,9 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Maximize2, X, type LucideIcon } from 'lucide-react'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import './side-sheet.css'
+import { dialogAround, queryOf, typedNow } from '../../shell/kept-typing'
 import { guardLeaving, useShellSearch } from '../../shell/router'
+import { TypedOnIt } from '../../shell/WordsToCopy'
 import { DRAWER_WITH_SHEET_MIN_PX, DRAWER_WITH_TEXT_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
 import type { SpecsProblem } from '../specs-errors'
 import { LeaveDialog } from './LeaveDialog'
@@ -369,7 +371,7 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, openFul
         ) : (
           <div className="p-4">
             {is === 'loading' && <SkeletonRows rows={5} />}
-            {is === 'missing' && <p className="text-label text-muted-foreground" data-sheet-missing="">{t('specs.sheet.missing')}</p>}
+            {is === 'missing' && <Missing key={name} panelId={id} sheet={name} />}
             {typeof is === 'object' && <SpecsProblemNotice problem={is.problem} onRetry={is.onRetry} retrying={is.isRetrying ?? false} />}
           </div>
         )}
@@ -385,6 +387,21 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, openFul
         />
       )}
     </section>
+  )
+}
+
+/** What it showed is gone, perhaps while this person wrote in it: their words are there to copy. */
+function Missing({ panelId, sheet }: { panelId: string; sheet: string }) {
+  const { t } = useTranslation()
+  // What was there is still drawn while this renders for the first time. A dialog that was opened in it stands at the end of the page
+  const [typed] = useState(() =>
+    typedNow(true, (field) => (document.getElementById(panelId)?.contains(field) || dialogAround(field) !== null) && new URLSearchParams(queryOf(field)).get(SHEET_PARAM) === sheet),
+  )
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-label text-muted-foreground" data-sheet-missing="">{t('specs.sheet.missing')}</p>
+      <TypedOnIt typed={typed} why={t('specs.sheet.missingTyped')} />
+    </div>
   )
 }
 

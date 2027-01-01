@@ -1,5 +1,5 @@
 /** Which organisations of the person let chats move (CLI-5, CLI-6), and where in them a chat can go. */
-import { PlatformApiError } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
 import type { MoveOrganisation, MoveTargets } from '@nexgile/shared/chat-moves/to-cloud'
 import { CloudNotSignedInError } from '../cloud/cloud-account'
 import { CloudLine, type MovesAccount } from './cloud-line'

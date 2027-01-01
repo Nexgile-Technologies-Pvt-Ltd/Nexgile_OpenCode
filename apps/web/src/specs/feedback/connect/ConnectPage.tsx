@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Plus } from 'lucide-react'
 import { FEEDBACK_SENDER_LIMITS, type FeedbackSender, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { guidePath } from '../../../guides/guides'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
@@ -25,7 +26,7 @@ import { useAddHelpEntry } from '../../../shell/help-entry'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../../shell/router'
 import { useNow } from '../../../shell/use-now'
 import { PageBar } from '../../components/PageBar'
 import { SkeletonRows } from '../../components/parts'
@@ -45,6 +46,7 @@ import { CoworkCard, type CoworkCardProps } from './CoworkCard'
 import { LiveExample } from './LiveExample'
 import { HEARD_REFRESH_MS, linesFor, PLAIN_LOOK, placeOfSearch, promptFor, searchOfPlace, senderProblem, testProblem, withAddress, type ConnectPlace, type Words } from './model'
 import { OtherWays } from './OtherWays'
+import { tellUnsaved } from '../../components/unsaved-elsewhere'
 import { SendersStore } from './saver'
 import { SenderSettings, type Asked } from './SenderSettings'
 import { TwoLines, type TwoLinesProps } from './TwoLines'
@@ -54,19 +56,24 @@ const REPOSITORIES_REFRESH_MS = 60_000
 const openGuide = () => void window.open(guidePath('feedback-button'), '_blank', 'noopener,noreferrer')
 
 function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
   const [search, agent] = useSearchAndAgent(org, project)
   const mayChange = mayTriage(project) && !project.switchedOff
   const isOn = useFlag('specs.feedback_button', org.orgId)
   const usesAi = useFlag('cloud.ai', org.orgId)
-  const [store] = useState(() => new SendersStore(client, { orgId: org.orgId, projectId: project.id }))
+  const [store] = useState((): SendersStore => {
+    const path = feedbackConnectPath(org.slug, project.key)
+    const own = new SendersStore(client, { orgId: org.orgId, projectId: project.id }, ({ name }, problem) => tellUnsaved({ orgId: org.orgId, name, problem, path, again: problem.retryable ? () => void own.save() : null }))
+    return own
+  })
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const [now, setNow] = useNow()
 
   const address = useShellSearch()
   const place = useMemo(() => placeOfSearch(address), [address])
-  const go = useCallback((next: Partial<ConnectPlace>) => navigateShell(feedbackConnectPath(org.slug, project.key, searchOfPlace({ ...placeOfSearch(window.location.search), ...next })), { replace: true }), [org.slug, project.key])
+  const go = useCallback((next: Partial<ConnectPlace>) => leadOn(feedbackConnectPath(org.slug, project.key, searchOfPlace({ ...placeOfSearch(window.location.search), ...next })), { replace: true }), [org.slug, project.key, leadOn])
 
   const refresh = useCallback(() => void store.refresh().then(() => setNow(serverNow())), [store, setNow])
   useEffect(refresh, [refresh])
@@ -473,7 +480,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
           describe={senderProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.feedbackSenders.delete', { params: { orgId: org.orgId, senderId: sender.id } })
+            await unlessGone(client.call('specs.feedbackSenders.delete', { params: { orgId: org.orgId, senderId: sender.id } }))
             store.drop(sender.id)
             setDialog(null)
             go({ sender: null, open: null })

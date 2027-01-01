@@ -5,6 +5,7 @@ import { RenameDialog } from '@/components/ui/rename-dialog'
 import { SettingsRow } from '@/components/settings'
 import { peekAppHost, type HostWorkspaceMenu } from '@/host'
 import { firstLetter } from '@/lib/first-letter'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 interface NameRowProps {
   name: string
@@ -52,7 +53,7 @@ function NameRow({ name, onRename }: NameRowProps) {
         return
       }
     }
-    setDraft(null)
+    setDraft(unlessTypedOn(draft, null))
   }
 
   return (

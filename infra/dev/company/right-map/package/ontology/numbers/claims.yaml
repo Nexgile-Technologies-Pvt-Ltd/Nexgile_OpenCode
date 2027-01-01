@@ -1,0 +1,12 @@
+id: claims
+title: Claims
+description: "How many claims clients sent, by the day of the first letter. Several letters are one claim."
+thing: claim
+formula: count_different(claim_no)
+unit: claims
+day: written_at
+known: { from: 2026-01-01, to: 2026-12-31, where: reason == "broken", is: "6354" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: We count the claim and not the letters. }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

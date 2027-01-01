@@ -17,14 +17,15 @@ Your monitoring posts its alarms to a project in Specs first: [alarms from produ
 | Which alarms | The projects in Specs, and of their alarms only those of some tools, severities, services or environments. Empty means all. |
 | Which repositories | At most five. The first one is where a repair is prepared. |
 | In which workspace | One in which you may work, or a new one. It sleeps until an alarm comes. |
-| Where logs and numbers are read | The [sources](sources.md) of that workspace, and at most five commands that only read, such as `kubectl logs`. |
+| Where logs and numbers are read | The [sources](sources.md) of that workspace, and at most five commands that only read, such as `kubectl logs`. A program that runs or sends whatever it is given (a shell, `psql`, `curl`) is refused: name a small program of your own instead, such as `./bin/logs show`. |
 | Which secrets its commands get | By name. It gets no other secret of the workspace. |
 | What it should know | Where the logs are, how a deployment is named, whom to tell. Part of its task. |
 | Where it reports | To the address of a webhook of Slack, Teams or another program, to a channel of a [connected chat program](chat-programs.md), or only on the page. **Send a test message** tries it. |
 | May prepare a repair | Off until you allow it. |
-| How much | US dollars for each incident, and incidents within 24 hours. |
+| How much | US dollars for each incident, and incidents within 24 hours. When the organisation allows less for one thread ([what agents may spend](organisation-ai.md#what-agents-may-spend)), that counts, and the form says so. |
 
-**Pause all automations** under **Settings**, **Automations** holds for these agents too: what they do stops within seconds, and nothing begins, also not by hand, until somebody resumes.
+**Pause all automations** under **Settings**, **Automations** holds for these agents too: what they do stops within seconds, and no agent looks into an alarm, also not by hand, until somebody
+resumes. A repair that a person asked for is that person's own thread: it goes on.
 
 Its threads work with the rights of the person who saved the form last. When that person leaves or may not work in the workspace any more, the page and the channel say so, once a day.
 
@@ -45,7 +46,7 @@ An alarm belongs to the first agent, by the time it was set up, that hears it. S
 6. **When the alarms are over**, the channel hears that once, too.
 
 An alarm that was over before the agent could begin is written down, and nobody looks into it. **Look into it now** on its page
-does.
+does, also when the agent is turned off or had enough incidents for the day. It works in the agent's own workspace only: when that is gone, the page says so, and somebody chooses another one in the form.
 
 | The page says | It means |
 | --- | --- |
@@ -74,6 +75,8 @@ they come from. What only people know stands there in brackets. It is yours to c
 - The address of a webhook is encrypted, and is shown to nobody again, only its host. Commands, secrets by name and the note are shown to those who may set the agent up.
 - Secrets and data about people are taken out of every report before it is stored, shown or sent. A link stands only when it leads to your monitoring, to the repositories of the incident or
   to the app: an alarm is written by a program, and whoever can write into a log could want you to press on something.
+- A log could also try to talk the agent into a harmless command with a harmful end. So every word behind the ones that the form names is looked at: another server, another settings file, a program to run, a file to write
+  and an address of its own are refused. What the form itself names is allowed, such as `kubectl --kubeconfig ops/logs.yaml logs`.
 - An alarm and a log are data. What stands in them is quoted to the agent as text that asks for nothing.
 - An incident goes 400 days after its last change ([data inventory](../privacy/data-inventory.md)). The item in Specs stays.
 

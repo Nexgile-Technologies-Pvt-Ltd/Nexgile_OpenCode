@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { INCIDENT_TIMES } from '../env.ts'
+import { hears } from '../gather.ts'
 import { groupAlarms, type NewAlarm, type OpenIncident } from '../group.ts'
 
 const NOW = Date.parse('2026-12-28T03:02:00Z')
@@ -48,4 +49,21 @@ describe('what comes later', () => {
     expect(group([alarm('x', null)], [incident('i', null)]).begins).toHaveLength(1)
   })
   test('nothing is nothing', () => expect(group([], [incident('i')])).toEqual({ joins: [], begins: [] }))
+})
+
+describe('which alarms an agent hears', () => {
+  const since = new Date('2027-01-01T03:00:00Z')
+  const agent = { isOn: true, onSince: since, projectIds: ['shop'], tools: ['grafana'], severities: ['Critical'], services: ['payment-service'], environments: ['production'] } as Parameters<typeof hears>[0]
+  const seen = { tool: 'grafana', severity: 'critical ', service: 'Payment Service', environment: 'Production', isMany: false, lastAt: since } as Parameters<typeof hears>[2]
+  test('the one that fits all that was chosen, however it is written', () => expect(hears(agent, 'shop', seen)).toBe(true))
+  test.each([
+    ['another project', 'billing', {}, {}], ['another tool', 'shop', {}, { tool: 'datadog' }], ['another severity', 'shop', {}, { severity: 'warning' }], ['another service', 'shop', {}, { service: 'search' }],
+    ['another environment', 'shop', {}, { environment: 'staging' }], ['no severity', 'shop', {}, { severity: null }], ['no service', 'shop', {}, { service: null }], ['no environment', 'shop', {}, { environment: null }],
+    ['the last time was before it was turned on', 'shop', {}, { lastAt: new Date(since.getTime() - 1) }], ['it is turned off', 'shop', { isOn: false }, {}],
+  ])('not: %s', (_, project, ofAgent, ofAlarm) => expect(hears({ ...agent, ...ofAgent }, project, { ...seen, ...ofAlarm } as typeof seen)).toBe(false))
+  test('"many alarms at once" is about all of them: every agent of its project that is on hears it', () => {
+    const many = { ...seen, isMany: true, severity: null, service: null, environment: null }
+    expect([hears(agent, 'shop', many), hears(agent, 'billing', many), hears({ ...agent, isOn: false }, 'shop', many)]).toEqual([true, false, false])
+  })
+  test('nothing chosen: every alarm of its projects', () => expect(hears({ ...agent, tools: [], severities: [], services: [], environments: [] }, 'shop', { ...seen, tool: 'sentry', severity: null, service: null, environment: null })).toBe(true))
 })

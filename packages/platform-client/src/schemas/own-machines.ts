@@ -33,7 +33,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Timestamp } from './common.ts'
-import { RESOURCE_CLASS_NAMES, WORKSPACE_REPOSITORIES_MAX } from './workspaces.ts'
+import { MACHINE_SYSTEMS, RESOURCE_CLASS_NAMES, WORKSPACE_REPOSITORIES_MAX } from './workspaces.ts'
 
 /** The version of the program in this repository. */
 export const MACHINE_VERSION = '1.0.0'
@@ -51,6 +51,7 @@ export const MACHINE_LIMITS = {
   /** People who are trusted with one machine. */
   people: 500,
   graphicsCards: 16,
+  tools: 20,
   /** Kinds of them that a place names. */
   cardKinds: 20,
   pools: 100,
@@ -60,11 +61,12 @@ export const MACHINE_LIMITS = {
   affectedNamed: 100,
 } as const
 
+export const MACHINE_CONSENTS = ['screen', 'control'] as const
+export type MachineConsent = (typeof MACHINE_CONSENTS)[number]
+
 /** `NXM-` and 80 bits in four groups that a person can read out. */
 export const MACHINE_KEY = /^NXM(?:-[0-9A-HJKMNP-TV-Z]{4}){4}$/
 
-export const MACHINE_SYSTEMS = ['linux', 'windows', 'macos'] as const
-export type MachineSystem = (typeof MACHINE_SYSTEMS)[number]
 /** What keeps the workspaces of a machine apart: a container with our profile, a small virtual machine for each, or nothing. */
 export const MACHINE_ISOLATIONS = ['container', 'microvm', 'none'] as const
 export type MachineIsolation = (typeof MACHINE_ISOLATIONS)[number]
@@ -89,6 +91,10 @@ export const MachineFacts = z.strictObject({
   /** The disk on which the workspaces lie. */
   diskGiB: z.number().int().min(0).max(1_073_741_824),
   graphicsCards: z.array(MachineGraphicsCard).max(MACHINE_LIMITS.graphicsCards),
+  /** MCH-11, a machine with Windows or macOS: what it has to build with, such as "Xcode 26.1". */
+  tools: z.array(line(60).pipe(z.string().min(1))).max(MACHINE_LIMITS.tools).optional(),
+  /** MCH-11, macOS: what its user has not allowed the program yet, without which there is no screen: to see it, and to click and type there. */
+  missingConsents: z.array(z.enum(MACHINE_CONSENTS)).max(2).optional(),
 })
 export type MachineFacts = z.infer<typeof MachineFacts>
 
@@ -295,11 +301,14 @@ export const AffectedWorkspaces = z.object({
 })
 export type AffectedWorkspaces = z.infer<typeof AffectedWorkspaces>
 
-/** Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine there has one that is ready. */
-export const PLACE_PROBLEMS = ['none', 'away', 'paused', 'full', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
+/**
+ * Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine
+ * there has one that is ready. `other_system`: the workspace is for another system than every machine there has (MCH-11).
+ */
+export const PLACE_PROBLEMS = ['none', 'other_system', 'away', 'paused', 'full', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
 export type PlaceProblem = (typeof PLACE_PROBLEMS)[number]
 /** What a pool that lets workspaces wait waits for. A workspace that no machine of it can ever take is refused at once. */
-export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'no_card' && problem !== 'not_trusted'
+export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'no_card' && problem !== 'not_trusted' && problem !== 'other_system'
 export const WORKSPACE_PLACES = ['cloud', 'own_machines', 'pool'] as const
 export type WorkspacePlaceKind = (typeof WORKSPACE_PLACES)[number]
 /** Whose rule says where the workspace has to run. */
@@ -325,6 +334,8 @@ export const WorkspacePlaces = z.strictObject({
   rule: z.enum(PLACE_RULES).nullable(),
   /** The rules of two pools want the workspace each for itself, so there is no place for it: which pools. */
   conflict: z.array(z.string().max(MACHINE_LIMITS.nameChars)).max(MACHINE_LIMITS.pools).nullable(),
+  /** MCH-11: the systems that somebody can choose here: Linux, and those of the organisation's machines. Absent: Linux alone. */
+  systems: z.array(z.enum(MACHINE_SYSTEMS)).max(MACHINE_SYSTEMS.length).optional(),
 })
 export type WorkspacePlaces = z.infer<typeof WorkspacePlaces>
 /** Of the workspace that somebody is about to make, or with `workspaceId` of one that is there: then only the place where it runs. */
@@ -338,6 +349,8 @@ export const WorkspacePlacesQuery = z.strictObject({
     .pipe(z.array(Id).max(WORKSPACE_REPOSITORIES_MAX))
     .optional(),
   size: z.enum(RESOURCE_CLASS_NAMES).default('small'),
+  /** MCH-11: only the places for a workspace with this system. Our cloud has Linux alone. */
+  system: z.enum(MACHINE_SYSTEMS).default('linux'),
 })
 
 // ---- the program ----

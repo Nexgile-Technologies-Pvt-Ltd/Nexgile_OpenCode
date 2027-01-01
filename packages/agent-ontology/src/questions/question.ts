@@ -6,13 +6,13 @@
  * It has two parts, one in the other. The inner one takes the rows that the person may see and that the question asks for, and works out what each of
  * them has. The outer one makes the lines of the answer. So no text has two places, and every database groups by a column with a name.
  */
-import type { CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
 import { bare, functionOf, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
 import type { QuestionSql } from './sql.ts'
-import { NotWritten, RowsWriter, type AskedRows, type Asking } from './write.ts'
+import { NotWritten, type Portion, RowsWriter, type AskedRows, type Asking } from './write.ts'
 
 export interface QuestionTable extends AskedRows {
   /** Which rows the person sees, with the names of the table alone. Null: every row. */
@@ -27,6 +27,8 @@ export interface WrittenQuestion {
   names: string[]
   /** A line of the answer, one value for each column of the question. Null: there is none. */
   read(cells: ReadonlyArray<string | null>): Array<string | null>
+  /** Where a line stands among the others of a part, for the portion that comes behind it. It holds values of the source. */
+  mark(cells: ReadonlyArray<string | null>): Array<string | null>
 }
 
 const MARK = '\u0001'
@@ -35,11 +37,14 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   // where a value stands is only known when the whole query is there
   const marked: QuestionSql = { ...sql, place: (at) => `${MARK}${at - 1}${MARK}` }
   const values: string[] = []
-  const rows = new RowsWriter(marked, tables, { ...asking, daysOf: (path) => daysLeft(question.where, path) }, values)
+  const chosen = question.chosen ?? []
+  const whereOf = (path: string): Expr | null => chosen.find((one) => one.tables.some(({ as }) => path.startsWith(`${as}.`)))?.where ?? question.where
+  const rows = new RowsWriter(marked, tables, { ...asking, daysOf: (path) => daysLeft(whereOf(path), path) }, values)
   const names = new Names()
 
   const keys = question.keys.map((key) => names.add(nameOf(key)))
-  const inner = question.keys.map((key, at) => `${keyOf(rows, key)} as ${sql.quoted(keys[at]!)}`)
+  const keyAt = (at: number): string => keyOf(rows, question.keys[at]!, question.isPart === true)
+  const inner = question.keys.map((_, at) => `${keyAt(at)} as ${sql.quoted(keys[at]!)}`)
   const functions = new Functions(marked, rows, names, inner)
 
   const seen = (as: string): string[] => {
@@ -48,15 +53,20 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   }
   const asks = question.columns.map((column) => ('key' in column.from ? null : functions.formula(column.from.formula)))
   const having = question.having === null ? null : functions.condition(question.having, true)
-  const order = question.order.map(({ by: what, isDescending }) => ({ ...('key' in what ? { sql: `r.${sql.quoted(keys[what.key]!)}`, mayBeEmpty: true } : functions.written(what.formula)), isDescending }))
+  const ofKey = (at: number, isDescending: boolean): Array<Outer & { isDescending: boolean }> => {
+    const [key, own] = [question.keys[at]!, { sql: `r.${sql.quoted(keys[at]!)}`, mayBeEmpty: true, isDescending }]
+    return sql.inOrder && key.kind === 'field' && rows.isText(key.field) ? [{ ...own, sql: sql.inOrder(own.sql) }, own] : [own]
+  }
+  const order = question.order.flatMap(({ by: what, isDescending }) => ('key' in what ? ofKey(what.key, isDescending) : [{ ...functions.written(what.formula), isDescending }]))
   if (inner.length === 0) inner.push(`1 as ${sql.quoted(names.add('line'))}`)
 
-  const from = question.tables.map(({ as, isOptional, on }) => {
-    if (on === null) return `from ${rows.from(as)}`
-    const conditions = [...on.pairs.map(([own, other]) => rows.joined(own, other)), ...(on.only ? [rows.condition(on.only)] : []), ...seen(as)]
-    return `${isOptional ? 'left join' : 'join'} ${rows.from(as)} on ${conditions.join(' and ')}`
-  })
-  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : [])]
+  const onOf = ({ as, on }: CheckedTable): string[] => [...on!.pairs.map(([own, other]) => rows.joined(own, other)), ...(on!.only ? [rows.condition(on!.only)] : []), ...seen(as)]
+  const joined = (table: CheckedTable): string => `${table.isOptional ? 'left join' : 'join'} ${rows.from(table.as)} on ${onOf(table).join(' and ')}`
+  const from = question.tables.map((table) => (table.on === null ? `from ${rows.from(table.as)}` : joined(table)))
+  // rows of other tables only say which rows count, so they never make two of one
+  const choices = (): string[] => chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...others.map(joined)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
+  // each part is written when it stands there, because some systems count the places of the values from the left
+  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices(), ...(asking.among ? [rows.among(asking.among)] : []), ...(asking.portion?.behind ? [behind(asking.portion.behind, keyAt, (at, value) => rows.valueOf(question.keys[at]!, value))] : [])]
 
   // each column of the answer, and those of a formula that is worked out here
   const outer: string[] = []
@@ -70,10 +80,10 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       const value = `r.${sql.quoted(keys[source.key]!)}`
       const own = placed.get(source.key) ?? place(isNumber(key, column) ? sql.written(value) : value, keys[source.key]!)
       placed.set(source.key, own)
-      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null)
+      return (cells: ReadonlyArray<string | null>) => keyRead(key, column, cells[own] ?? null, question.isPart)
     }
     const { uses, read } = asks[at]!
-    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided)
+    return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart)
   })
   const functionPlaces = new Map<number, number>()
   for (const { uses } of asks.filter((one) => one !== null)) for (const at of uses.functions) if (!functionPlaces.has(at)) functionPlaces.set(at, place(sql.written(functions.all[at]!.sql), functions.all[at]!.name))
@@ -90,14 +100,29 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   ]
   // one line has no order
   const isMany = !question.isGrouped || keys.length > 0
-  const ordered = [...order, ...(isMany && question.isGrouped ? keys.map((name) => ({ sql: `r.${sql.quoted(name)}`, mayBeEmpty: true, isDescending: false })) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
+  const isPortion = asking.portion !== undefined
+  const ordered = isPortion ? keys.map((name) => ({ sql: `r.${sql.quoted(name)}`, mayBeEmpty: true, isDescending: false })) : [...order, ...(isMany && question.isGrouped && !question.isPart ? keys.flatMap((_, at) => ofKey(at, false)) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
   if (isMany) {
     if (ordered.length > 0) lines.push(`order by ${ordered.map((one) => `${one.mayBeEmpty ? `case when ${one.sql} is null then 1 else 0 end, ` : ''}${one.sql}${one.isDescending ? ' desc' : ''}`).join(', ')}`)
     // one more, so that somebody notices that there are others
-    lines.push(sql.limited(ordered.length > 0 ? '' : sql.anyOrder, question.limit + 1).trim())
+    lines.push(sql.limited(ordered.length > 0 ? '' : sql.anyOrder, (asking.portion?.lines ?? question.limit) + 1).trim())
   }
   const parts = lines.join('\n').split(MARK).map((part, at) => (at % 2 === 0 ? part : Number(part)))
-  return { parts, values, names: back, read: (cells) => readers.map((read) => read(cells)) }
+  return {
+    parts, values, names: back, read: (cells) => readers.map((read) => read(cells)),
+    mark: (cells) => keys.map((_, at) => { const own = placed.get(at); if (own === undefined) throw new Error('This key does not come back.'); return cells[own] ?? null }),
+  }
+}
+
+/** What comes after a line in the order of its keys, in which nothing stands at the end. `key` is written each time anew, because it can have values beside the query. */
+function behind(mark: NonNullable<Portion['behind']>, key: (at: number) => string, value: (at: number, cell: string) => string): string {
+  const from = (at: number): string => {
+    const [cell, isLast] = [mark[at]!, at === mark.length - 1]
+    if (cell === null) return isLast ? '1 = 0' : `(${key(at)} is null and ${from(at + 1)})`
+    const later = `${key(at)} > ${value(at, cell)} or ${key(at)} is null`
+    return isLast ? `(${later})` : `(${later} or ${key(at)} = ${value(at, cell)} and ${from(at + 1)})`
+  }
+  return from(0)
 }
 
 /** Names that every database takes, each of them once. */
@@ -112,9 +137,9 @@ class Names {
     return name
   }
 }
-function keyOf(rows: RowsWriter, key: CheckedKey): string {
+function keyOf(rows: RowsWriter, key: CheckedKey, isPart: boolean): string {
   switch (key.kind) {
-    case 'field': return rows.isTime(key.field) ? rows.minutes(key.field) : rows.shown(key.field)
+    case 'field': return isPart && rows.isText(key.field) ? rows.asItIs(key.field) : rows.isTime(key.field) ? rows.minutes(key.field) : rows.shown(key.field)
     case 'part': return rows.part(key.field, key.part)
     case 'number': return rows.number(key.expr)
     // only the number of the group: its name is a text that the model wrote

@@ -138,11 +138,11 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
       {names.length === 0 && draft === null && <p className="text-label-sm text-secondary" data-no-results="">{t('studio.reshape.none')}</p>}
       {names.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-3">
-          {names.map((name) => {
+          {names.map((name, nth) => {
             const now = seen.get(name)
             return (
               <li key={name} className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-3" data-result={name}>
-                <p className="flex min-w-0 flex-wrap items-baseline gap-x-2"><strong dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{name}</strong>{now?.type && now.type.kind !== 'unknown' && <span className="text-label-sm text-secondary">{typeWord(t, now.type)}</span>}</p>
+                <p className="flex min-w-0 flex-wrap items-baseline gap-x-2"><strong id={`${id}-result-${nth}`} dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{name}</strong>{now?.type && now.type.kind !== 'unknown' && <span className="text-label-sm text-secondary">{typeWord(t, now.type)}</span>}</p>
                 <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{results[name] === '' ? t('studio.reshape.empty') : resultWords(results[name] as Json | undefined, saying)}</p>
                 {now && results[name] !== '' && now.errors.map(({ path: where, message }) => <p key={`${where.join('.')} ${message}`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-result-error="">{message}</p>)}
                 {draft?.was === name ? form : now && <Outcome name={name} now={now} />}
@@ -154,7 +154,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
                 {draft?.was !== name && (
                   <div className="flex flex-wrap gap-2">
                     {byHand === name
-                      ? <button type="button" onClick={() => { setByHand(null); focusOn(`[data-result="${CSS.escape(name)}"] [data-change-result]`) }} className={PANEL_BUTTON} data-close-by-hand="">{t('studio.reshape.close')}</button>
+                      ? <button type="button" aria-describedby={`${id}-result-${nth}`} onClick={() => { setByHand(null); focusOn(`[data-result="${CSS.escape(name)}"] [data-change-result]`) }} className={PANEL_BUTTON} data-close-by-hand="">{t('studio.reshape.close')}</button>
                       : <button type="button" disabled={isLocked} onClick={() => open(name)} aria-label={t('studio.reshape.changeOf', { name })} className={PANEL_BUTTON} data-change-result=""><Pencil aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.reshape.change')}</button>}
                     <button type="button" disabled={isLocked} onClick={() => take(name)} aria-label={t('studio.reshape.takeOf', { name })} className={`${PANEL_BUTTON} text-destructive`} data-take-result=""><Trash2 aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.reshape.take')}</button>
                   </div>

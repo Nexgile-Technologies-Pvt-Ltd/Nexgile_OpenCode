@@ -476,7 +476,7 @@ test('two people, a viewer and somebody of another organisation', async ({ page,
   }
 })
 
-test('the conversations so far: the newest first, found by their first message, and 1,000 of them', async ({ page, org }) => {
+test('@speed the conversations so far: the newest first, found by their first message, and 1,000 of them', async ({ page, org }) => {
   test.slow()
   const project = await helpdesk(page, org)
   const runtime = await connect(page, org)

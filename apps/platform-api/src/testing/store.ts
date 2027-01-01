@@ -109,7 +109,7 @@ const CASE_COLUMNS = (tx: OrgTx) => tx.fragment`
 /** A case of the organisation (a deleted one only with `deleted`), locked for the transaction with `forUpdate`. */
 export async function readCase(tx: OrgTx, id: string, opts: { forUpdate?: boolean; deleted?: boolean } = {}): Promise<CaseRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update of c` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update of c` : tx.fragment``
   const rows = await tx.named('tests.case_read')<CaseRow>`
     select ${CASE_COLUMNS(tx)}
     from test_cases c
@@ -118,6 +118,11 @@ export async function readCase(tx: OrgTx, id: string, opts: { forUpdate?: boolea
     where c.org_id = ${tx.orgId} and c.id = ${id} and (${opts.deleted ?? false}::boolean or c.deleted_at is null)
     ${lock}`
   return rows[0] ?? null
+}
+
+/** Holds several cases, in one order for everybody: two changes of the same ones come one after the other. */
+export async function lockCases(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await tx.named('tests.cases_lock')`select id from test_cases where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
 }
 
 /** The labels of each case, by name. */

@@ -14,6 +14,7 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { HeldRules } from '@nexgile/shared/rule-sets/join'
 import { getManagedSettings, isModelAllowed } from '@nexgile/shared/managed-settings'
 import { forWorkFrom, type RulesInForce, setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { newThreadsId, readThreadsIndex, type ThreadRecord, updateThreads } from '@nexgile/shared/threads'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { stateToTell, threadState } from '@nexgile/shared/threads/state'
@@ -378,7 +379,11 @@ describe('threads', () => {
     sets = { 'person:erin': { name: 'Outside help', rules: { threadsADay: 1 } } }
     expect([service.dailyCapRefusal(['person:erin']), service.dailyCapRefusal()]).toEqual([null, null])
     add(blog, 'One', { createdAt: new Date().toISOString() })
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     expect(service.dailyCapRefusal(['person:mia'])).toBeNull()
     expect(service.dailyCapRefusal(['person:erin', 'person:mia'])).toBe('This workspace started 1 thread today, and may not start more until tomorrow (set of rules: Outside help).')
+    onRefusedWork(null)
+    expect(told).toEqual([{ by: 'rules', what: 'threadsADay', from: ['person:erin', 'person:mia'] }])
   })
 })

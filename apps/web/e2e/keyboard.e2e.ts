@@ -121,6 +121,9 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(page.getByRole('menu')).toBeVisible()
+    // The menu hears Escape from the moment that it takes the focus, sooner than a person can press it. On a busy machine that is more than a picture or two after
+    // it shows
+    await page.waitForFunction(() => document.querySelector('[role="menu"]')?.contains(document.activeElement))
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
 

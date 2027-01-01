@@ -114,6 +114,88 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 reads, and compare, up to as many digits as the answer has. When somebody changes the formula, or the system changes what it books, this shows
 on the page of the next [release](studio-releases.md#what-a-release-needs) and not in an answer. A number without a known answer is a [warning](checks.md#number_without_answer).
 
+## A number over several sources
+
+Turnover by the region of the CRM, claims for each 1,000 orders, freight cost out of the turnover: such a number names a
+[thing](package-format.md#things) in place of an object, and its parts may lie in several sources. The switch of the
+[company map](../cloud/company-map.md) says whether it is offered.
+
+```yaml
+id: claims-per-thousand
+title: Claims for each 1,000 orders
+thing: customer
+formula: 1000 * claims / orders   # two other numbers of the map
+```
+
+```yaml
+id: turnover
+title: Turnover
+thing: order
+formula: sum(net_amount)
+where: state != "cancelled" and customer.is_test != true   # the order stands in the ERP, and only the CRM knows the tests
+unit: EUR
+day: ordered_on
+rates: { object: rate }                                     # an amount in dollars becomes euros with the rate of its day
+```
+
+- **Other numbers stand in the formula by their names**, with `_` in place of `-`, outside of the functions. A number of a number of a number is
+  possible, up to 8 deep. A circle is refused.
+- **A name inside a function is a field of the thing**, whichever source has it. Where the sources of a thing disagree, the one that the thing names under
+  `leads` counts. A field of another thing or table has the name of this table in front, with `_` in place of `-`: `customer.country`, `order_line.pieces`.
+- **Each sum is worked out at its own table, and only the results are put together.** `sum(net_amount) - sum(order_line.pieces * order_line.cost)` goes through the
+  orders for the first sum and through their lines for the second. Nothing is joined before it is added up where one side has several, so an order with three
+  lines never counts three times.
+- **`count()` counts things.** A claim with three letters is one claim.
+- **`where` holds for every number in the formula.** What it names has to be something that each of them leads to.
+- **Each number has its own day.** "Claims for each 1,000 orders by month" takes the claims that were written and the orders that were placed in the same month.
+  A month begins by a clock, so sources that hold times need the same `time_zone`. When one of them says another one, or none, there are no months, and the answer says which
+  file to change.
+- **Before a source begins there is no number, and not 0.** When the warehouse has parcels since January 2026, the share of the shipping cost in 2025 has none. Without a time the
+  answer says since when each source counts.
+
+### What it can be split by
+
+The map says it, so no agent guesses: every field to which each row leads, over links that have one partner on the other side. An order leads to its customer
+and to the region of this customer. It does not lead to a product, because it can have several lines, and would count once for each of them. Turnover by
+product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
+A number that is made of several can be split by what all of them lead to.
+
+### In a question
+
+It is written like every other number of the company, alone or beside others:
+
+```sql
+SELECT region, claims_per_thousand, turnover FROM customer WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+SELECT date_trunc('month'), claims_per_thousand WHERE during('this year') GROUP BY 1
+SELECT region, turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth
+FROM customer GROUP BY region
+```
+
+- **`FROM` and `JOIN` only name the tables by whose columns it is split or chosen.** Each number brings its own rows, so nothing counts twice, whatever is named there. Without a split the query needs no table at all.
+- **Days are written without a column**, because each sum has a day of its own: `date_trunc('month')` and `during('last quarter')`. `ordered_on` in their place is refused when one of the sums counts by another day.
+- **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
+- **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `EXISTS`, `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
+- **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
+
+### Amounts in several currencies
+
+They are never added up as they are. A table of rates of one of the sources changes them first. Its object says what it holds:
+
+```yaml
+id: rate
+table: dbo.TCURR
+fields:
+  month: { type: string, format: date, agents_may: [show] }
+  currency: { type: string, agents_may: [show] }
+  euros: { type: string, format: decimal, agents_may: [show] }
+rates: { currency: currency, since: month, rate: euros, into: EUR }
+```
+
+A rate holds from its day until the next one of the same currency. A table that has one for each month needs one for every month that is asked about, and a table with one for each day
+may leave out ten days: otherwise a rate that somebody forgot to write would give a number that is nearly right. `rates: { object: rate, day: sent_on }` in the number takes another day than the one by which
+it counts. An amount for whose day there is no rate gives no number, and the answer says which rate is missing. The check also finds an amount without a currency in the map,
+when a field beside it holds EUR in one row and USD in the next.
+
 ## A condition over rows
 
 The conditions of `rows`, `where` and `known` are written in the [language of the expressions](expressions.md), with two differences: the name of a
@@ -212,7 +294,9 @@ What is refused, each time with a sentence that says what to write instead:
 - everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
 - a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
-  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out;
+  beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out, and so do the days between the two,
+  `avg(days_between(order.day, parcel.arrived))`. A table with a row for each language, whose key is the number and the language, brings one row
+  once the query takes one of them: `name.language = 'E'`;
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row.
 

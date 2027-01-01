@@ -4,7 +4,7 @@
  * What holds everywhere here: an approval is bound to one request and is used once, no answer is never a yes, and nobody approves what they
  * started unless the package says so with a reason.
  */
-export { MOST_ASKED_BACK, PostgresApprovals } from './approvals.ts'
+export { MOST_ASKED_BACK, PostgresApprovals, whyNotGiven } from './approvals.ts'
 export { MOST_PICTURES, MOST_PICTURES_OF_LARGE, type PicturesOfCases, type ShownToModels, StoredCaseFiles } from './case-files.ts'
 export { type CasePicturesOptions, StoredCasePictures } from './case-pictures.ts'
 export { FileLinks, type FileLinksOptions, type LinkedCall, MOST_OPENINGS } from './file-links.ts'

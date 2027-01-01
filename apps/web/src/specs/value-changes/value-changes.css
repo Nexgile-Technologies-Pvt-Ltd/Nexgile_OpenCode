@@ -125,7 +125,14 @@
   &:empty { display: none; }
 }
 
-.value-change-tick-all { align-self: start; min-height: 1.75rem; padding: .125rem .625rem; font-size: inherit; }
+.value-change-tick-all {
+  align-self: start;
+  min-height: 1.75rem;
+  padding: .125rem .625rem;
+  font-size: inherit;
+
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
 
 .value-change-note { color: var(--text-secondary); overflow-wrap: anywhere; }
 

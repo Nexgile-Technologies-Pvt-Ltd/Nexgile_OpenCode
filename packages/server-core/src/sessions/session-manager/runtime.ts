@@ -81,10 +81,26 @@ export interface SessionRuntimeHooks {
   outsideThreadChanged?: (changed: import('../../threads/outside-events').OutsideThreadChanged) => void
   /** DOR-1: whether the platform switched work from outside the app off. */
   outsideThreadsOff?: () => boolean
+  /** AUT-8: news of a workstream that lives in a channel of a chat program (the cloud runner sends it to the platform). */
+  workstreamTold?: (told: import('../../threads/channel-workstreams').WorkstreamTold) => void
   /** AUT-7: whether workstreams have goals that are a number, who may work for them, and what a person did with one, for the audit log. Only the cloud runner sets it, before anything uses threads. */
   workstreamGoals?: Pick<NonNullable<import('../../threads/service').ThreadsServiceHost['goals']>, 'isOn' | 'may' | 'acted'>
   /** WIS-7: whether the notes of a memory are looked through here, and for whom that may still be done. The cloud runner sets it; without it they are, as in the desktop app. */
   memoryTidy?: { isOn(): boolean; may(personId: string): boolean }
+  /** PRQ-10: whether a large change can be a stack of pull requests here. The cloud runner sets it; without it there is, as in the desktop app. */
+  stackedPullRequests?: { isOn(): boolean }
+  /** WIS-6: whether there is a look back at chats here, for whom one may still be paid, and what a person did with a proposal, for the audit log. The cloud runner sets it; without it there is one, as in the desktop app. */
+  lookBack?: {
+    isOn(): boolean
+    may(personId: string): boolean
+    acted?(what: import('../../look-back/look-back').LookBackAct): void
+    /** US dollars per million tokens of a model; null: nobody knows. */
+    pricesOf?(connection: string, model: string): { input: number; output: number } | null
+    /** Whether the folder of a workstream can say what its workspace needs (MCH-3). */
+    hasEnvironments?(): boolean
+    /** The databases beside the workspace; undefined: there are none. */
+    services?(): import('@nexgile/shared/look-back/node').ServicesHere | undefined
+  }
   /** DOR-3: the public address of the platform this runner belongs to, whose own MCP server hears which thread calls. Only the cloud runner sets it. */
   platformAddress?: () => string | null
   /**

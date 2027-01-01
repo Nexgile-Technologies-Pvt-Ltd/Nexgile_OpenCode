@@ -2,7 +2,7 @@ name: First week of agents
 
 # END-1 (#2211): a new organisation makes two agents in Studio, connects them in the Console, a customer without an account asks one of them on a website,
 # and an employee works on with the other one. Studio with the workspace of its assistant, the Runtime and the Console, with every part on
-# (docs/agents/acceptance.md, "Company G"). It also runs with every push to main (web-e2e.yml, @company); here it runs each night, by itself.
+# (docs/agents/acceptance.md, "Company G"). It also runs with every push to main (web-e2e.yml, which Cloud CI calls, @company); here it runs each night, by itself.
 
 on:
   pull_request:
@@ -28,7 +28,7 @@ permissions:
 concurrency:
   # the one of the night waits and works by itself: no push ends it
   group: agent-first-week-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The assistant of Studio works in a runner container, so the stack runs as in the job "phase4" of web-e2e.yml
@@ -98,8 +98,10 @@ jobs:
       - name: Load the AppArmor profile
         run: sudo infra/runner/security/load-apparmor.sh --require
 
+      # The app as people get it, built: a development server sends it as a thousand files, and each network that Docker makes for a runner cuts short what
+      # Chrome loads at that moment (apps/web/e2e/support/load.ts)
       - name: Start the local stack (runner containers)
-        run: bun run cloud:dev --detach
+        run: bun run cloud:dev --detach --web=dist
 
       - name: Build the Console
         run: bun run --cwd apps/agent-console build

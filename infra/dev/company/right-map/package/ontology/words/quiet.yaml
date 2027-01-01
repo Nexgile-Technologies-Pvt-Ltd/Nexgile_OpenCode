@@ -1,0 +1,8 @@
+id: quiet
+title: Quiet customer
+description: A customer whom nobody of us has called in the last 90 days.
+language: en
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: We call a customer quiet when nobody of us has called in the last 90 days. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

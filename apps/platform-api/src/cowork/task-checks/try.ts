@@ -56,7 +56,7 @@ export async function whatToTry(tx: OrgTx, key: TaskKey, userId: string): Promis
 
 /** With no transaction open: models and workspaces take their time. */
 export async function tryCheck(env: TaskStartsEnv, orgId: string, key: TaskKey, userId: string, check: TaskCheckSettings, { from, of }: { from: TaskCheckTried['from']; of: readonly Tried[] }, signal: AbortSignal): Promise<TaskCheckTried> {
-  const said = check.kind === 'sentence' ? { left: [], ...(await askModel(env, orgId, key, userId, check, of, AbortSignal.any([signal, AbortSignal.timeout(MODELS_MS)]))) } : { model: null, ...(await askScript(env, orgId, key, userId, check, of, signal)) }
+  const said = check.kind === 'sentence' ? { left: [], ...(await askSentence(env, orgId, key, userId, check, of, AbortSignal.any([signal, AbortSignal.timeout(MODELS_MS)]))) } : { model: null, ...(await askScript(env, orgId, key, userId, check, of, signal)) }
   const left = new Set<string>(said.left)
   const usd = of.reduce((sum, m) => sum + (said.verdicts.get(m.id)?.usd ?? 0), 0)
   return {
@@ -71,7 +71,7 @@ export async function tryCheck(env: TaskStartsEnv, orgId: string, key: TaskKey, 
   }
 }
 
-async function askModel(env: TaskStartsEnv, orgId: string, key: TaskKey, userId: string, check: Extract<TaskCheckSettings, { kind: 'sentence' }>, of: readonly Tried[], signal: AbortSignal): Promise<{ model: string | null; verdicts: Map<string, Verdict> }> {
+async function askSentence(env: TaskStartsEnv, orgId: string, key: TaskKey, userId: string, check: Extract<TaskCheckSettings, { kind: 'sentence' }>, of: readonly Tried[], signal: AbortSignal): Promise<{ model: string | null; verdicts: Map<string, Verdict> }> {
   const verdicts = new Map<string, Verdict>()
   const checker = await env.checkers.of(orgId, check, userId)
   if (!checker) throw new ApiError('conflict', 'No model can be asked here, so a sentence cannot be answered. Ask an admin to add one, or use a script.', { details: { reason: 'no_model' } })

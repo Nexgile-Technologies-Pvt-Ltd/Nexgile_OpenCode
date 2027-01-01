@@ -2,7 +2,7 @@
  * What somebody has changed of ours in the Neo4j of the company (KNW-4, docs/agents/knowledge-facts.md, "What is changed over there"): a person puts it back as it stands here, or
  * takes it over. Nodes of the company are never among them.
  */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Client } from '../../api/client.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -49,6 +49,13 @@ interface NewestProps {
   onDecided(): Promise<void>
 }
 
+/** Whether there has been one since the page is open: `NewestDifference` stays then, and tells what became of it. */
+export function useHasChanged(count: number): boolean {
+  const has = useRef(false)
+  has.current ||= count > 0
+  return has.current
+}
+
 /** One of them is decided where it is told. For several there is a page. */
 export function NewestDifference({ area, base, view, count, onDecided }: NewestProps) {
   const texts = useTexts()
@@ -58,6 +65,9 @@ export function NewestDifference({ area, base, view, count, onDecided }: NewestP
   const act = useAct(known)
   const decide = useDecide(client, { area, base }, act, () => void onDecided())
   const [one] = known.data?.differences ?? []
+  // the page can know that none is left before this part knows what became of its button. It says that first, also to whoever does not see the page
+  const isOpen = act.isBusy || (act.trouble !== null && act.refused === null)
+  if (count === 0 && !isOpen) return <p>{t('bases.graph.changed.none')}</p>
   if (count > 1 || !one) {
     return (
       <>

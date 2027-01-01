@@ -272,6 +272,8 @@ test('in German with the keyboard alone, at twice the size: a deletion that two 
   await fits(page)
   const other = await context.newPage()
   await other.goto(page.url())
+  // a press in the first moment of the form counts as the second one of a double click
+  await expect(main(other).getByRole('region', { name: /^Ausprobieren: / })).toBeVisible()
   await settled(other)
   await other.getByLabel('Number of the contact').first().fill(id)
   await main(other).getByRole('button', { name: 'Ausprobieren', exact: true }).click()

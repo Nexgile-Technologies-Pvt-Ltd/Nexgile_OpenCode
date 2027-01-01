@@ -137,8 +137,9 @@ describe('appStringsOptions', () => {
     const studio = counted(STUDIO)
     const security = counted(SECURITY)
     const settings = counted(SETTINGS)
+    const map = counted({ 'companyMap.title': 'Company map' })
     let instance: I18n | undefined
-    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source, specs.source, studio.source, security.source, settings.source))
+    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source, specs.source, studio.source, security.source, settings.source, map.source))
     instance = i18n
     let added = 0
     i18n.store.on('added', () => added++)
@@ -147,8 +148,8 @@ describe('appStringsOptions', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(reports).toEqual(['[i18n] "chat.send" is not in the shell\'s strings: loading the others (build/locale-split.ts)'])
-    expect([calls(), specs.calls(), studio.calls(), security.calls(), settings.calls()]).toEqual([1, 1, 1, 1, 1])
-    expect(added).toBe(5)
+    expect([calls(), specs.calls(), studio.calls(), security.calls(), settings.calls(), map.calls()]).toEqual([1, 1, 1, 1, 1, 1])
+    expect(added).toBe(6)
     expect([i18n.t('chat.send'), i18n.t('specs.home.title'), i18n.t('studio.home.title')]).toEqual(['Send', 'Specs', 'Studio'])
   })
 

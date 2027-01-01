@@ -8,6 +8,7 @@ import type { ActivityItem } from '../TurnCard'
 import { formatDuration, stepWasStopped } from '../turn-utils'
 import { ResultGlyph, ToolIcon } from './ActivityIcons'
 import { ComputerUseScreenshot } from './ComputerUseScreenshot'
+import { useStepPlace } from './shown-step'
 import { SkillCommandsRanRow } from './SkillCommandsRanRow'
 import { extractComputerUseScreenshotPath, isComputerUseToolName, isPhoneToolName } from '@nexgile/shared/computer-use/types'
 import {
@@ -47,20 +48,23 @@ export interface ActivityRowProps {
  * Nested depth (Task children) indents with 16px steps outside the hover fill.
  */
 function RowShell({
+  id,
   depth,
   onClick,
   wrapperClassName,
   wrapperStyle,
   children,
 }: {
+  id: string
   depth: number
   onClick?: () => void
   wrapperClassName?: string
   wrapperStyle?: React.CSSProperties
   children: React.ReactNode
 }) {
+  const { place, ring } = useStepPlace(id)
   return (
-    <div className={cn(WORK_LOG_ROW_WRAPPER, wrapperClassName)} style={wrapperStyle}>
+    <div {...place} className={cn(WORK_LOG_ROW_WRAPPER, wrapperClassName, ring)} style={wrapperStyle}>
       {Array.from({ length: depth }).map((_, i) => (
         <span key={i} aria-hidden className="w-4 shrink-0" />
       ))}
@@ -99,6 +103,7 @@ export function ActivityRow({
     const displayContent = isThinking ? t('chat.processing.thinking') : stripMarkdown(activity.content || '')
     return (
       <RowShell
+        id={activity.id}
         depth={depth}
         onClick={onOpenDetails && isComplete ? onOpenDetails : undefined}
         wrapperClassName={className}
@@ -126,7 +131,7 @@ export function ActivityRow({
   if (activity.type === 'status') {
     const isRunning = activity.status === 'running'
     return (
-      <RowShell depth={depth} wrapperClassName={className} wrapperStyle={style}>
+      <RowShell id={activity.id} depth={depth} wrapperClassName={className} wrapperStyle={style}>
         <span className={ROW_ICON_SLOT}>
           {isRunning ? (
             <Spinner className={cn(SIZE_CONFIG.spinnerSizeSmall, 'text-accent')} />
@@ -198,6 +203,7 @@ export function ActivityRow({
 
   const row = (
     <RowShell
+      id={activity.id}
       depth={depth}
       onClick={opensDetails ? onOpenDetails : undefined}
       wrapperClassName={className}

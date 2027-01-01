@@ -5,11 +5,11 @@ import { serverNow } from '../../server-clock'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatDate } from '../../settings/format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { setHomeNotice } from '../home-notice'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { specsHomePath } from '../paths'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, unlessGone } from '../specs-errors'
 
 /** SPJ-2: an archived project is deleted for good this many days after it was archived (SPC-01's `SPECS_RETENTION_DAYS`). */
 export const ARCHIVE_RETENTION_DAYS = 30
@@ -44,11 +44,13 @@ export function ArchiveProjectDialog({ org, project, client, reload, onClose }: 
       }}
       onClose={onClose}
       onConfirm={async () => {
-        const archived = await client.call('specs.projects.delete', { params: { orgId: org.orgId, projectId: project.id } })
+        const leadOn = wayFromHere()
+        // somebody else archived it a moment before: the same day, as it is the same minute
+        const archived = await unlessGone(client.call('specs.projects.delete', { params: { orgId: org.orgId, projectId: project.id } }))
         projectsStore(org.orgId, client).update(items => items.filter(item => item.id !== project.id))
         void archivedProjectsStore(org.orgId, client).refresh()
-        setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter }))
-        navigateShell(specsHomePath(org.slug), { isGone: true })
+        setHomeNotice(org.orgId, t('specs.project.archive.done', { name: project.name, date: archived ? formatDate(archived.purgeAfter, locale) ?? archived.purgeAfter : purgeDate }))
+        leadOn(specsHomePath(org.slug), { isGone: true })
       }}
     />
   )

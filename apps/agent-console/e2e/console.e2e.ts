@@ -1,7 +1,7 @@
 /** What everybody meets in the Console: the start, the areas, the languages, and a new version. */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
-import { fits as hasRoom } from './support/fits.ts'
+import { fits as hasRoom, THUMB } from './support/fits.ts'
 import { phone } from './support/phone.ts'
 
 const ALL_AREAS = ['finance', 'sales', 'purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
@@ -176,7 +176,7 @@ test('on a phone, everything to press is large enough for a finger', async ({ be
   await expect(page.getByRole('heading', { level: 2, name: 'People' })).toBeVisible()
   await page.getByRole('button', { name: 'All pages' }).click()
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Overview' })).toBeVisible()
-  for (const target of await page.locator('nav a, nav button, header select, header button').all()) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  for (const target of await page.locator('nav a, nav button, header select, header button').all()) expect((await target.boundingBox())!.height).toBeGreaterThan(THUMB)
   await context.close()
 })
 
@@ -196,6 +196,34 @@ test('the pages stand in groups, and somebody with one kind of pages sees no hea
   await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
   await expect(page.getByRole('navigation', { name: 'Seiten' }).getByRole('list')).toHaveCount(3)
   await expect(page.getByRole('navigation', { name: 'Seiten' }).getByRole('list', { name: 'Wissen und Dateien' })).toBeVisible()
+})
+
+test('beside a wide page the list of pages stays in sight, and shows the one that is open', async ({ page, context, bench }) => {
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await bench.signInAs(context, 'Ada', { finance: ['administrator', 'operator', 'builder'] })
+  await page.goto(`${bench.address}/areas/finance`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+  const [first, last] = [pages.getByRole('link').first(), pages.getByRole('link').last()]
+  await expect(first).toBeInViewport()
+  await expect(last).not.toBeInViewport()
+
+  // opened by its address, the page begins at its top, and its entry far below stands in sight all the same (#2211)
+  await page.goto(new URL((await last.getAttribute('href'))!, bench.address).href)
+  await expect(last).toHaveAttribute('aria-current', 'page')
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await expectAccessible(page)
+
+  // at the end of a long page somebody goes on without scrolling back
+  await page.goto(`${bench.address}/areas/finance/access`)
+  const open = pages.getByRole('link', { name: 'People and keys' })
+  await expect(page.getByRole('heading', { level: 2 }).last()).toBeVisible()
+  await page.mouse.move(900, 300)
+  await page.mouse.wheel(0, 20_000)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200)
+  await expect(open).toBeInViewport({ ratio: 1 })
 })
 
 test('in a narrow window the pages stand behind one button, so that a page begins at its top', async ({ page, context, bench }) => {

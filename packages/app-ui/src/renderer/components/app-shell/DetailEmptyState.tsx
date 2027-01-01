@@ -12,7 +12,7 @@ import { standsOnNoSession } from '@/contexts/navigation-history'
 import { routes } from '@/lib/navigate'
 import { useActionLabel } from '@/actions'
 import { HotkeyKeycaps } from '@/components/ui/hotkey-keycaps'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 
 /** Grace period before starting a session, so route restoration (which may select one) goes first */
 const NEW_SESSION_START_DELAY_MS = 300
@@ -26,7 +26,7 @@ export function StartNewSession() {
   const store = useStore()
   const route = useAtomValue(focusedPanelRouteAtom)
   const { t } = useTranslation()
-  const mayStart = useRightsAllow('sessions:create')
+  const mayStart = useRoleAllows('sessions:create')
   React.useEffect(() => {
     if (!isReady || !mayStart) return
     const timer = setTimeout(() => {

@@ -26,6 +26,7 @@ import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { driftSuggestionsPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AfterMerges } from './AfterMerges'
 import { NewCodeNotices } from './NewCodeNotices'
@@ -355,7 +356,13 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
       })}
       onRetry={driftCheckId => void run(async () => {
         setRetried(null)
-        const { check } = await client.call('specs.drift.retry', { params: { orgId: org.orgId, driftCheckId } })
+        const answer = await client.call('specs.drift.retry', { params: { orgId: org.orgId, driftCheckId } }).catch((error: unknown) => {
+          // somebody else pressed it a moment before, and it is done by now
+          if (reasonOf(error) !== 'not_stale') throw error
+          return null
+        })
+        if (answer === null) return load()
+        const { check } = answer
         setRetried(check.id)
         setState(s => (s.status === 'ready' ? { ...s, checks: s.checks.map(c => (c.id === check.id ? check : c)) } : s))
       })}

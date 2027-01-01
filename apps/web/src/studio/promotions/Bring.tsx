@@ -122,7 +122,7 @@ export function Bring({ client, params, orgSlug, list, here, into, query, around
       now.failed(caught)
       // what stands on the page is not what is there any more
       const reason = refusalOf(caught)?.reason
-      if (reason === 'waits_already') return void navigateShell(bringPath(orgSlug, projectId, { bring: refusalOf(caught)!.promotion! }), { replace: true })
+      if (reason === 'waits_already') return now.go(bringPath(orgSlug, projectId, { bring: refusalOf(caught)!.promotion! }), { replace: true })
       if (reason !== undefined) again()
     }
   }

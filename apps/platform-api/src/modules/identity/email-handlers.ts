@@ -41,6 +41,7 @@ import { LANGUAGES_FLAG } from '../../languages/index.ts'
 import { EmailPermanentError, errorText } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { isExpected } from '../company/store.ts'
+import { isClosed } from '../installation/gate.ts'
 import { invitationTokenHash } from '../orgs/invitation-token.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { signInCodeMessage } from './email-code-message.ts'
@@ -99,9 +100,11 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
   const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, signupGateFor(deps.flags, config.singleOrg))
   const allowedOrigins = new Set(config.allowedOrigins)
 
-  /** 404 while PLATFORM_EMAIL_SIGNIN is off, as for a route that does not exist. */
+  /** Off with PLATFORM_EMAIL_SIGNIN, and while an installation lets no email out: nobody would get the code. */
+  const isEnabled = () => config.identity.emailSignIn && !isClosed('mail')
+  /** 404 while it is off, as for a route that does not exist. */
   const requireEnabled = () => {
-    if (!config.identity.emailSignIn) throw new ApiError('not_found')
+    if (!isEnabled()) throw new ApiError('not_found')
   }
 
   /**
@@ -137,7 +140,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { email: config.identity.emailSignIn, account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }) }
+        return { email: isEnabled(), account: deps.identityProvider !== null, ...(deps.flags.isEnabled(LANGUAGES_FLAG, {}) && { languages: true as const }), ...(config.singleOrg && { isSingleOrg: true as const }) }
       },
     },
 

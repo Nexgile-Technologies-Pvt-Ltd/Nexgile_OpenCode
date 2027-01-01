@@ -37,14 +37,14 @@ test('the link opens what goes wrong most in the project that has the package, a
   await makeProject(page.request, org, 'Post room', example('helpdesk').map((file) => (file.path === 'agent-package.yaml' ? { ...file, content: file.content.replace(/^name: .+$/m, 'name: post-room') } : file)))
   const project = await makeProject(page.request, org, 'Answers from your help texts', answers())
   const runtime = await ImproveRuntime.connect(page.request, org)
-  await page.goto('/account')
+  await page.goto('/unsubscribe')
   await page.goto(link(runtime.id, nameOf(answers())))
   await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(improvePath(org, project))
   await isShown(page)
   // nothing begins by itself
   await expect(page.locator('[data-first-look]')).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL(/\/account$/)
+  await expect(page).toHaveURL(/\/unsubscribe$/)
 })
 
 test('somebody of another organisation, a link that is not whole, and the switch off: one sentence that says nothing of it', async ({ page, org, browser, consoleGuard }) => {

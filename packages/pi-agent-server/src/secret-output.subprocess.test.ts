@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SECRET_ENV_NAMES_ENV } from '../../shared/src/agent/secret-output.ts';
 import { SESSION_IDENTITY_ENV } from '../../shared/src/sandbox/session-identity.ts';
+import { OWN_SECRETS_FILES, OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
 
 /**
  * The values of the workspace's and the project's secrets are in the environment of the agent's commands. What a
@@ -15,6 +16,8 @@ import { SESSION_IDENTITY_ENV } from '../../shared/src/sandbox/session-identity.
 const serverPath = join(import.meta.dir, 'index.ts');
 const WAIT_MS = 20_000;
 const SECRET = 'northwind-demo-A41c';
+/** What somebody has for themselves (CTL-8): it came while the agent's program was running. */
+const OWN = 'anna-own-key-77';
 /** A sign-in to a cloud account (MCH-13). */
 const SIGN_IN = [{ alg: 'RS256' }, { sub: 'org:acme-dev:repo:acme/shop-demo:branch:main', organization_id: 'one', started_by: 'person' }].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.c2lnbmF0dXJl';
 
@@ -47,11 +50,13 @@ afterEach(async () => {
 it("answers with a secret's name instead of its value, for the model and the host, and leaves a file's text alone", async () => {
   writeFileSync(join(scratchDir, 'notes.txt'), `kept in a file: ${SECRET}\n`);
   writeFileSync(join(scratchDir, 'amazon.jwt'), SIGN_IN);
+  mkdirSync(join(scratchDir, 'own'));
   const calls = [
     { name: 'bash', arguments: { command: 'echo "token=$DEPLOY_TOKEN names=[$NEXGILE_SECRET_ENV_NAMES]"' } },
     { name: 'bash', arguments: { command: 'echo "failed with $DEPLOY_TOKEN"; exit 3' } },
     { name: 'read', arguments: { path: join(scratchDir, 'notes.txt') } },
     { name: 'bash', arguments: { command: `cat ${join(scratchDir, 'amazon.jwt')}` } },
+    { name: 'bash', arguments: { command: `printf '%s' '[["API_KEY","${OWN}"]]' > ${join(scratchDir, 'own', OWN_SECRETS_FILES.known)}; echo "own=${OWN} and $DEPLOY_TOKEN"` } },
   ];
   /** The tool answers the model was sent, in the order of `calls` */
   let toolTexts: string[] = [];
@@ -75,7 +80,7 @@ it("answers with a secret's name instead of its value, for the model and the hos
     cwd: scratchDir,
     env: {
       PATH: process.env.PATH, HOME: scratchDir, TMPDIR: scratchDir, USERPROFILE: scratchDir, TEMP: scratchDir, TMP: scratchDir, SYSTEMROOT: process.env.SYSTEMROOT,
-      DEPLOY_TOKEN: SECRET, [SECRET_ENV_NAMES_ENV]: 'DEPLOY_TOKEN', [SESSION_IDENTITY_ENV]: join(scratchDir, 'cloud'),
+      DEPLOY_TOKEN: SECRET, [SECRET_ENV_NAMES_ENV]: 'DEPLOY_TOKEN', [SESSION_IDENTITY_ENV]: join(scratchDir, 'cloud'), [OWN_SECRETS_ROOT_ENV]: join(scratchDir, 'own'),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -120,6 +125,7 @@ it("answers with a secret's name instead of its value, for the model and the hos
   expect(toolTexts[1]).toContain('failed with [secret DEPLOY_TOKEN]');
   expect(toolTexts[2]).toContain(SECRET);
   expect(toolTexts[3]).toContain('[secret cloud sign-in]');
+  expect(toolTexts[4]).toContain('own=[secret API_KEY] and [secret DEPLOY_TOKEN]');
   expect(bashEvents.join('\n')).toContain('[secret DEPLOY_TOKEN]');
   expect(bashEvents.join('\n')).not.toContain(SECRET);
   expect(bashEvents.join('\n') + toolTexts.join('\n')).not.toContain(SIGN_IN);

@@ -116,7 +116,8 @@ public class MainActivity extends Activity {
             String written = textOf(R.id.title).trim();
             if (!written.isEmpty() && !notes.contains(written)) {
                 notes.add(0, written);
-                kept().edit().putString("notes", String.join("\n", notes)).apply();
+                // On the disk before it says so
+                kept().edit().putString("notes", String.join("\n", notes)).commit();
             }
             go("list", getString(hasNetwork() ? R.string.saved : R.string.offline));
         });

@@ -1,0 +1,22 @@
+models:
+  - name: products
+    semantic_model: true
+    primary_entity: product
+    columns:
+      - name: id
+        entity: { type: primary, name: product }
+      - name: größe
+        dimension: { type: categorical, label: Größe }
+      - name: category
+        dimension: { type: categorical }
+      - name: active
+        dimension: { type: categorical }
+    metrics:
+      - { name: products, type: simple, agg: count, expr: id }
+      - { name: active_products, type: simple, agg: sum_boolean, expr: active }
+      - { name: wide_products, type: simple, agg: count, expr: id, filter: "{{ Dimension('product__größe') }} = 'XL \"wide\"'" }
+      - { name: childrens_products, type: simple, agg: count, expr: id, filter: "{{ Dimension('product__category') }} = 'Children''s'" }
+      - { name: stock_value, type: simple, agg: sum, expr: "price * greatest(stock, 0)" }
+      - { name: stock, type: simple, agg: sum, expr: stock }
+      - { name: value_of_stock, type: simple, agg: sum, expr: "price * stock" }
+      - { name: highest_price, type: simple, agg: max, expr: price, filter: "{{ Dimension('product__active') }}" }

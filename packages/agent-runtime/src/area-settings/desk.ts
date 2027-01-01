@@ -191,6 +191,8 @@ export class SettingsDesk {
     }
     const answers = await this.options.store.inArea(areaId, async (tx) => {
       const done: Array<{ name: string; answer: SettingAnswer }> = []
+      // all of them before the first change holds the area: who installs a release holds the releases first, and then the area
+      for (const { users } of ready) await users?.hold(tx)
       for (const { change, checked, users, also } of ready) {
         const answer = await this.makeIn(tx, areaId, change, checked, users, { also })
         // what holds already is what somebody wants, and is no reason to leave out the others

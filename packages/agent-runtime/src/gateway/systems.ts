@@ -41,7 +41,11 @@ export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE
 const GRACE_MS = 5_000
 
 /** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
-export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse; leaves?: LeavesRecord } | Exclude<ToolOutcome, { kind: 'done' }>
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse; leaves?: LeavesRecord } | NotDone
+/** `said`: the system has said it, and no rule of ours: `message` begins with these words, which can hold anything. */
+type NotDone = Exclude<ToolOutcome, { kind: 'done' }> & { said?: string }
+/** `isOurs`: a rule here said no before anything left, and the system was not asked. */
+type Called = ToolOutcome & { isOurs?: true }
 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
@@ -150,7 +154,7 @@ export class Systems {
   /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
   async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null, onlyPages?: readonly ApprovedVersion[]): Promise<Seen> {
     const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS), ...(onlyPages && { onlyPages }) })
-    if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
+    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
     // one that does not tell its documents has not heard that only some of them may be used
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
     if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
@@ -209,7 +213,7 @@ export class Systems {
     if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
-    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), outcome)) }
+    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => (await this.wordsOf(unhurried(asking), outcome)).message) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said, ...(outcome.clearInMs !== undefined && { clearInMs: outcome.clearInMs }) } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
@@ -234,9 +238,9 @@ export class Systems {
     })
     if (found && 'exchange' in found) await this.exchanged(asking, tool, found.exchange)
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
-    if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
+    if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message, ...(found.mayBeAPart && { mayBeAPart: true }) }
     // that is the answer to the call itself, so no look can say anything else
-    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), found)), details: BY_SYSTEM, ofAttempt: true }
+    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => (await this.wordsOf(unhurried(asking), found)).message), details: BY_SYSTEM, ofAttempt: true }
     // a check of the package can take a part of it for the whole
     if (found?.kind === 'not_found' && found.goesOn) return { saw: 'not_happened', code: 'not_whole', message: 'A part of this is done, and the rest is not there yet.', goesOn: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
@@ -321,17 +325,23 @@ export class Systems {
     }
   }
 
-  /** The words of an outcome. When the system asks something back, its question is kept first, so that a person gets it. */
-  private async wordsOf(asking: Asking, outcome: { message: string; asks?: AskedBack }): Promise<string> {
+  private async saidNo(asking: Asking, outcome: Exclude<Called, { kind: 'done' }>): Promise<NotDone> {
+    const { isOurs, ...told } = outcome
+    const { message, said } = await this.wordsOf(asking, told)
+    return { ...told, message, ...(!isOurs && said !== undefined && { said }) }
+  }
+
+  /** The words of an outcome. When the system asks something back, its question is kept first, so that a person gets it. `said`: those of the system, with which `message` begins. */
+  private async wordsOf(asking: Asking, outcome: { message: string; asks?: AskedBack }): Promise<{ message: string; said?: string }> {
     const { asks } = outcome
     if (asks && asking.back) {
       // `state` is for the system alone and nobody reads it, so it stays as it came
       const requests = await this.shown(asking, asks.requests)
       const why = requests ? await asking.back.keep({ ...asks, requests: requests.value as AskedBack['requests'] }) : 'A check of the content refuses what the system asks back, so nobody can answer it.'
-      if (why !== null) return why
+      if (why !== null) return { message: why }
     }
     const words = await this.words(asking, outcome.message)
-    return asks && asking.back?.wordsFor ? `${words} ${asking.back.wordsFor(asks)}` : words
+    return { message: asks && asking.back?.wordsFor ? `${words} ${asking.back.wordsFor(asks)}` : words, said: words }
   }
 
   /** What a system wrote goes to a model and into the record, so it is checked as everything from outside. */
@@ -347,12 +357,12 @@ export class Systems {
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }
 
-  private async call(way: 'read' | 'write', asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<ToolOutcome> {
+  private async call(way: 'read' | 'write', asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>): Promise<Called> {
     const to = await this.wayTo(asking, tool, given)
-    if ('code' in to) return to
+    if ('code' in to) return { ...to, isOurs: true }
     const { aroundCalls } = this.parts
     const inside = await this.told(asking, to.connector, to.call)
-    if ('code' in inside) return inside
+    if ('code' in inside) return { ...inside, isOurs: true }
     const links = await this.linksOf(asking, tool, to, way)
     if (links === null) return { kind: 'not_sent', code: 'no_links', message: NO_LINKS }
     if (to.leaves.length > 0) await asking.sends(tool.connection.name, to.call.attemptId, to.leaves.map((file) => ({ ...file, ...links.get(file.id) })))
@@ -371,7 +381,7 @@ export class Systems {
     if (outcome.kind !== 'done' || !outcome.files) return outcome
     const kept = await this.withFiles(asking, tool, outcome, to.call)
     // a change has happened, with the file or without it
-    if (kept.output === undefined && way === 'read') return { kind: 'refused', code: 'file_not_kept', message: `The answer is a file, and it cannot be taken here. ${kept.notes.at(-1) ?? ''}`.trim() }
+    if (kept.output === undefined && way === 'read') return { kind: 'refused', code: 'file_not_kept', message: `The answer is a file, and it cannot be taken here. ${kept.notes.at(-1) ?? ''}`.trim(), isOurs: true }
     return { ...outcome, notes: kept.notes, output: kept.output ?? null }
   }
 
@@ -526,7 +536,7 @@ export class Systems {
    * What would come of an action, for the person who says yes to it. `output`: with the true values, for the call that does exactly this. `shown`: with signs in
    * place of what the area hides; null when a check refuses to show it. Null: its system has nothing to show beside the input.
    */
-  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotSent | Refusal | Extract<ToolOutcome, { kind: 'not_known' }> | null> {
+  async shows(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null): Promise<ShownNow | NotDone | (Refusal & { said?: undefined }) | null> {
     // as in `asksFirst`, and a server of Git repositories: it says where a push goes, and a push that it refuses is no question for a person
     if (tool.connection.kind !== 'app' && tool.connection.kind !== 'git') return null
     const to = await this.wayTo(asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
@@ -539,7 +549,7 @@ export class Systems {
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, () => asked) : asked)))
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
-    if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
+    if (outcome.kind !== 'done') return this.saidNo(asking, outcome)
     return { kind: 'done', output: outcome.output as unknown as ShownBefore, shown: ((await this.shown(asking, outcome.output))?.value as unknown as ShownBefore | undefined) ?? null }
   }
 

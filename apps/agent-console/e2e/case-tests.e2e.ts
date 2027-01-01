@@ -388,6 +388,8 @@ test('light and dark, in both languages, on every width, with a name as people w
       await page.goto(`${bench.address}/areas/fugue/${path}`)
       await expect(main(page)).toContainText(long)
       if (path !== paths[2]) await settled(page)
+      // its parts are below the title of the page where it stands alone, and below its own beside a list
+      if (path === paths[1]) await expect(main(page).getByRole('heading', { level: 3 })).toHaveCount(0)
       for (const colorScheme of ['dark', 'light'] as const) {
         await page.emulateMedia({ colorScheme })
         // 640: as a window of 1280 at a zoom of 200 %

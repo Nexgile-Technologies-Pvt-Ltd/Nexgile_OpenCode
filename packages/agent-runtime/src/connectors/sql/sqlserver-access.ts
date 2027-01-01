@@ -64,10 +64,11 @@ export async function proofOf(settings: Settings, secret: DatabaseSecret, signal
 const serviceOf = ({ service_name: name, host, port }: Settings): string => name ?? `MSSQLSvc/${host}:${port ?? 1433}`
 
 const KEPT = 'entra'
-function accessOf(settings: Settings, secret: DatabaseSecret, { fetch, now, kept }: Around): Access {
+const accessOf = (settings: Settings, secret: DatabaseSecret, around: Around): Access => entraAccess(settings, cloudOf(settings), secret, around)
+/** What Microsoft Entra gives an account for `audience`. The sessions of one connection share it. */
+export function entraAccess(settings: Pick<Settings, 'client_id' | 'tenant' | 'sign_in'>, { signIn, audience }: { signIn: string; audience: string }, secret: DatabaseSecret, { fetch, now, kept }: Pick<Around, 'fetch' | 'now' | 'kept'>): Access {
   const known = kept.get(KEPT) as Access | undefined
   if (known) return known
-  const { signIn, audience } = cloudOf(settings)
   const values: Record<string, string | undefined> = { secret: secret.password, certificate: secret.certificate?.pem, password: secret.certificate?.password }
   const own: SecretSource = { read: (place) => Promise.resolve(values[(place as { env: string }).env]!) }
   const made = azureLogin({ access: whoOf(settings, secret), signInAddress: signIn, audience, setting: 'sign_in', orOnPage: 'the page of the connection', identityIn: '"client_id"' }, { fetch, own, now })
@@ -75,13 +76,13 @@ function accessOf(settings: Settings, secret: DatabaseSecret, { fetch, now, kept
   return made
 }
 
-function whoOf({ client_id: clientId, tenant, sign_in: way }: Settings, { certificate }: DatabaseSecret): AzureAccess {
+function whoOf({ client_id: clientId, tenant, sign_in: way }: Pick<Settings, 'client_id' | 'tenant' | 'sign_in'>, { certificate }: DatabaseSecret): AzureAccess {
   if (way === 'machine') return clientId === undefined ? 'machine' : { identity: clientId }
   if (way === 'oauth') return { tenant: tenant!, clientId: clientId!, secret: { env: 'secret' } }
   return { tenant: tenant!, clientId: clientId!, certificate: { env: 'certificate' }, ...(certificate?.password !== undefined && { password: { env: 'password' } }) }
 }
 
-const ofAzure = (error: unknown): unknown => {
+export const ofAzure = (error: unknown): unknown => {
   if (!(error instanceof SecretUnreadable)) return error
   return error.code === 'away' ? new NoProof('not_sent', 'sign_in_not_possible', error.message, true) : new NoProof('refused', 'no_login', error.message)
 }

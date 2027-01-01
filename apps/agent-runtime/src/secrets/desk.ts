@@ -391,7 +391,14 @@ export class SecretDesk {
     await areaSettings.look()
     const found = this.valueAt(areaId, place, name)
     if ('kind' in found) return found
-    if (isInFile(areaId, name) || desk.one(areaId, settingOf(name)).value !== null) return no('exists', `The area has a secret "${name}" already.`, 'name')
+    const made = desk.one(areaId, settingOf(name))
+    if (made.value !== null && !isInFile(areaId, name)) {
+      // it was done, and the answer to the first request may have been lost
+      const [first, last] = [made.change?.row, desk.one(areaId, found.setting)]
+      const isAgain = first?.by === by && last.change?.row.by === by && first.reason === reason && last.change.row.reason === reason && Bun.deepEquals(made.value, writeSecret(setting)) && Bun.deepEquals(last.value, found.value)
+      if (isAgain) return { kind: 'made', name, proposal: null }
+    }
+    if (isInFile(areaId, name) || made.value !== null) return no('exists', `The area has a secret "${name}" already.`, 'name')
     let own: { value: string; by: string; at: Date } | null
     try {
       own = await this.ownAt(areaId, found.setting, found.use.part)

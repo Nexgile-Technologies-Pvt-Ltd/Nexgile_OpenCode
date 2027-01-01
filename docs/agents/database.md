@@ -447,6 +447,16 @@ Two transactions that hold a row each, and then want the row of the other one, w
 4. The counters of limits (`limit_counters`), by their ids. Everybody who uses the limit waits for this row, so nothing comes after it but the end of the transaction.
 5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row. So does who changes what [starts runs](starts.md) (`triggers`): a release that becomes active, a setting of a schedule or of an address for events, a pause, a new secret.
 
+Before the area comes only the lock that everybody takes who installs, activates or deletes releases (`lockReleases`, and `hold` of a kind of setting whose change looks at them). Somebody who agrees to several changes together takes the locks of all of them before the first one.
+
+After the area come the connections, the secrets (`secrets`), the accounts that somebody has connected (`area_access`, `person_access`) and the chat channels with their secrets (`channels`, `channel_secrets`). Whoever gives a new secret, ends an old one, connects an account or takes it back holds the area first (`holdArea`), as the change of the settings does that takes the connection or the channel away. Whoever finds afterwards that the connection is gone writes nothing and says so.
+
+A person (`people`) comes before their sign-ins. Each transaction that writes a sign-in asks PostgreSQL for its person, so `touchSignIn` holds the person first when it is about to write what the sign-in service has said.
+
+Who deletes the data of a case takes the conversation first, then the open approvals and questions of its runs, their actions, and then the runs, the case and the rest. While a run of the case is not over, it holds nothing and says that.
+
+PostgreSQL asks for the rows that a row names when a transaction writes it a second time, also when the names stay. So a transaction that changes a row twice and is not meant to hold what it names does both in one statement (`returnCaseSet`).
+
 Who gives out a [set of tests](case-tests.md#many-at-once) writes into the record first, so the run and the area come before the set (`case_sets`), its tests (`case_tests`) and what became of its runs (`case_set_runs`). Who makes one holds the runs, and then the same three in this order.
 
 Who puts what went wrong into groups holds the groups first, by their names in small letters, and then the cases by their ids (`putInGroups`). Such a transaction takes none of the rows above either.
@@ -461,7 +471,7 @@ A program that has read a document, cut it, measured it or taken facts from it w
 
 A step of a workflow that [keeps a document](knowledge-bases.md#a-step-that-keeps-a-document) looks at its run and its case first and then holds the base. Who deletes the data of a case holds the case, then its runs, and then the bases into which the case has put something, in the order of their ids.
 
-On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other.
+On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other. On 1 January 2027 we did it again with the plans of all statements, so that also the rows are seen that triggers and keys take, and compared every two kinds of transactions with each other.
 
 ## For developers
 

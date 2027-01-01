@@ -223,6 +223,17 @@ describe('what counts', () => {
     expect((await x.report()).agents).toMatchObject({ opened: 1, merged: 1 })
   })
 
+  test('whose work it was, where the platform began the thread: also when its use says nothing', async () => {
+    const r = await x.repository({ name: 'northwind/outside' })
+    const ws = await x.workspace(x.P.editor)
+    const number = x.pull(r, { thread: 'b0000001', opened: '2026-12-03T09:00:00Z', merged: '2026-12-03T10:00:00Z' })
+    await x.w.t.admin`
+      insert into cowork_threads (id, org_id, workspace_id, repository_id, acts_for, door, door_key, title, workspace_choice, budget_usd, state, ended_at, runner_thread_id, pr_number, pr_url, created_at)
+      values (${Bun.randomUUIDv7()}, ${x.A}, ${ws}, ${r.id}, ${x.P.editor.userId}, 'api', ${crypto.randomUUID()}, 'Do it', 'named', 5, 'finished', '2026-12-03T10:00:00Z', 'thr_b0000001aaaa', ${number}, 'https://github.test/northwind/outside/pull/1', '2026-12-03T08:00:00Z')`
+    await x.count()
+    expect((await x.rows('benefit_requests')).map((q) => [q.number, q.made_by, q.work, q.user_id])).toEqual([[number, 'agent', 'api', x.P.editor.userId]])
+  })
+
   test('threads that finished: from outside, and in the app, each once, also when it had no pull request', async () => {
     const r = await x.repository({ name: 'northwind/threads' })
     const ws = await x.workspace(x.P.editor)

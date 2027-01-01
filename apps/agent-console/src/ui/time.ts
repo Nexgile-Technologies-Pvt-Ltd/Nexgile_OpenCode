@@ -3,44 +3,65 @@ import type { Language } from '../i18n/index.ts'
 
 const tagOf = (language: Language): string => (language === 'en' ? 'en-GB' : 'de-DE')
 
+const made = new Map<string, Intl.DateTimeFormat>()
+
+/**
+ * Each form once: to make one costs a browser a hundred times what using it costs, and a list asks for some on each of its lines. Without a time zone it is the
+ * one of the browser, which changes when somebody travels with the page open.
+ */
+export function formatOf(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const form = `${locale} ${options.timeZone ?? new Date().getTimezoneOffset()} ${JSON.stringify(options)}`
+  let format = made.get(form)
+  if (!format) made.set(form, (format = new Intl.DateTimeFormat(locale, options)))
+  return format
+}
+
 /** `10:42` */
-export const clockIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }).format(at)
+export const clockIn = (language: Language, at: number, timeZone?: string): string => clearly(formatOf(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }), at)
 
 /** `4 December 2026 at 10:42`, and `25 October 2026 at 02:30 (GMT+1)` in the hour that comes twice when summer time ends. */
 export function momentIn(language: Language, at: number, timeZone?: string): string {
-  const moment = new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone })
-  const shown = moment.format(at)
-  if (!CLOCKS_GO_BACK.some((ms) => moment.format(at - ms) === shown || moment.format(at + ms) === shown)) return shown
-  const offset = new Intl.DateTimeFormat(tagOf(language), { timeZone, timeZoneName: 'shortOffset' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')
+  return clearly(formatOf(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone }), at)
+}
+
+/** What a format with hours and minutes shows, and how far it is from UTC where the clocks show the same once more an hour before or after: `02:30 (GMT+1)`. */
+export function clearly(format: Intl.DateTimeFormat, at: number): string {
+  const shown = format.format(at)
+  if (!CLOCKS_GO_BACK.some((ms) => format.format(at - ms) === shown || format.format(at + ms) === shown)) return shown
+  const { locale, timeZone } = format.resolvedOptions()
+  const offset = formatOf(locale, { timeZone, timeZoneName: 'shortOffset' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')
   return offset ? `${shown} (${offset.value})` : shown
 }
 /** By an hour, and by half of one on Lord Howe Island. */
 const CLOCKS_GO_BACK = [3_600_000, 1_800_000]
 
 /** `4 December 2026`, for such a moment in a sentence. */
-export const longDateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeZone }).format(at)
+export const longDateIn = (language: Language, at: number, timeZone?: string): string => formatOf(tagOf(language), { dateStyle: 'long', timeZone }).format(at)
 
 /** `4 Dec 2026`, for a moment of which only the day matters. */
-export const dateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone }).format(at)
+export const dateIn = (language: Language, at: number, timeZone?: string): string => formatOf(tagOf(language), { dateStyle: 'medium', timeZone }).format(at)
 
 /** `4 Dec 2026`, for a day that has no time and so no time zone: `2026-12-04`. */
-export const dayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(day))
+export const dayIn = (language: Language, day: string): string => formatOf(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(day))
 
 /** `4 Dec 2026`, when a system says that something was changed there: many keep only the day and give it as midnight in UTC, and others give the moment. */
 export const changedDayIn = (language: Language, moment: string, timeZone?: string): string => (isOnlyDay(moment) ? dayIn(language, moment.slice(0, 10)) : dateIn(language, Date.parse(moment), timeZone))
 export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.0+)?Z)?$/.test(moment)
 
 /** `4 Dec`, for such a day too. */
-export const shortDayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
+export const shortDayIn = (language: Language, day: string): string => formatOf(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
+
+/** `4 Dec`, and of another year than now `4 Dec 2025`: in a sentence or a list, where nothing else says the year. */
+export const nearDayIn = (language: Language, day: string, today = new Date().toISOString()): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
 
 /** `Monday` */
-export const weekdayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
+export const weekdayIn = (language: Language, day: string): string => formatOf(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
 
 /** `Today, 08:12`, `Yesterday`, `19 Dec` and, of another year, `19 Dec 2025`: when something was changed the last time, in a list. The days are those of the area. */
 export function sinceIn(language: Language, at: number, now: number, timeZone?: string): string {
-  const day = (moment: number): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(moment)
+  const day = (moment: number): string => formatOf('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(moment)
   const ago = Math.round((Date.parse(day(now)) - Date.parse(day(at))) / 86_400_000)
-  if (ago !== 0 && ago !== 1) return day(at).slice(0, 4) === day(now).slice(0, 4) ? shortDayIn(language, day(at)) : dayIn(language, day(at))
+  if (ago !== 0 && ago !== 1) return nearDayIn(language, day(at), day(now))
   const word = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'auto' }).format(-ago, 'day')
   return `${word.charAt(0).toLocaleUpperCase(tagOf(language))}${word.slice(1)}${ago === 0 ? `, ${clockIn(language, at, timeZone)}` : ''}`
 }
@@ -52,7 +73,8 @@ export const agoIn = (language: Language, ms: number): string => relativeIn(lang
 export const aheadIn = (language: Language, ms: number): string => relativeIn(language, ms, 1)
 
 function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
-  const seconds = Math.max(Math.round(ms / 1000), 0)
+  // never "0 seconds ago": what happened this moment was a second ago
+  const seconds = Math.max(Math.round(ms / 1000), 1)
   const format = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'always' })
   if (seconds < 60) return format.format(sign * seconds, 'second')
   if (seconds < 3600) return format.format(sign * Math.floor(seconds / 60), 'minute')
@@ -60,14 +82,14 @@ function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
 }
 
 /** `2026-12-28`, the day of this moment in the time zone: what a field for a day takes. */
-export const dayOf = (at: number, timeZone?: string): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
+export const dayOf = (at: number, timeZone?: string): string => formatOf('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
 
 /** The last minute of a day, as the clocks of this time zone show it. Null: that is no day. */
 export const endOfDay = (day: string, timeZone?: string): number | null => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? momentOfWall(`${day}T23:59`, timeZone) : null)
 
 /** `2026-12-28T18:00`, what the clocks of this time zone show at a moment: what a field for a day with its time takes. */
 export function wallOf(at: number, timeZone?: string): string {
-  const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(at).map(({ type, value }) => [type, value]))
+  const part = Object.fromEntries(formatOf('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(at).map(({ type, value }) => [type, value]))
   return `${part.year!.padStart(4, '0')}-${part.month}-${part.day}T${part.hour}:${part.minute}`
 }
 

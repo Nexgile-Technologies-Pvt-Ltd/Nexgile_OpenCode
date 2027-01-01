@@ -20,7 +20,8 @@ before it answers. It does not change files, and it asks back when a word can me
 - **the statement**, folded, with the database, the tables, how much was read and what that cost.
 
 The numbers of a card come from the database and not from the agent: the agent says which question and which column it means, and Nexgile puts the value there. When
-there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer.
+there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer. Where
+each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
 
 ## Kept pages
 

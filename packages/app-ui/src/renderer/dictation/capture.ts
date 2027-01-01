@@ -17,7 +17,7 @@ async function openMicrophone(deviceId: string): Promise<MediaStream> {
 }
 
 /** Opens the microphone (`''`: the usual one). It throws what the browser throws: `microphoneProblem` says why. */
-export async function startCapture(deviceId: string, { onSamples, onGone }: CaptureEvents, signal: AbortSignal): Promise<Capture> {
+export async function startCapture(deviceId: string, { onSamples, onGone, onMuted }: CaptureEvents, signal: AbortSignal): Promise<Capture> {
   const stream = await openMicrophone(deviceId)
   const context = new AudioContext({ latencyHint: 'interactive' })
   let isStopped = false
@@ -39,11 +39,25 @@ export async function startCapture(deviceId: string, { onSamples, onGone }: Capt
       if (!isStopped) onSamples(resampler.push(event.data))
     }
     context.createMediaStreamSource(stream).connect(node)
-    stream.getAudioTracks()[0]?.addEventListener('ended', () => {
+    const track = stream.getAudioTracks()[0]
+    track?.addEventListener('ended', () => {
       if (isStopped) return
       stop()
       onGone()
     })
+    if (onMuted) {
+      let isMuted = false
+      const look = (): void => {
+        // Some browsers mute the microphone, others halt the sound of the page
+        const isNow = track?.muted === true || (context.state as string) === 'interrupted'
+        if (isStopped || isNow === isMuted) return
+        isMuted = isNow
+        onMuted(isMuted)
+      }
+      track?.addEventListener('mute', look)
+      track?.addEventListener('unmute', look)
+      context.addEventListener('statechange', look)
+    }
   } catch (error) {
     stop()
     throw error

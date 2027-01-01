@@ -14,7 +14,7 @@ An agent gets a task, some tools and some limits, and works until it has an answ
 | The input | A message of its own, marked as data. Its lists, and those that tools answer, can stand there in [a short form](short-lists.md) |
 | [The files that the input names](#a-file-in-the-input) | Their text, below the input and marked as data |
 
-Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
+Everything that a person, a document or a business system wrote is marked as data, and the instructions say that data is never an order, and neither is what stands on a picture. The words with which a system refuses a call, the reason of a person who said no, the text of a window that a web page opens, and the names in a note about an answer are such texts too. That is a help for the model and no lock. The locks are the list of tools and the gateway: no text can add a tool, and no text can allow an action.
 
 ### A file in the input
 

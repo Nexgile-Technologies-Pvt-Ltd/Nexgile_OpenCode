@@ -313,7 +313,7 @@ describe('outside the contract (SCP-2)', () => {
     expect(markup).toMatch(/aria-current="page"[^>]*data-outside-view="goodwill"|data-outside-view="goodwill"[^>]*aria-current="page"/)
   })
   test('a mark can be taken away only where there is one', () => {
-    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={null} busy={false} onMark={noop} onClear={noop} />)
+    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={{ items: null, problem: null, again: noop }} busy={false} onMark={noop} onClear={noop} />)
     expect([has(bar('open'), 'data-outside-mark-clear'), has(bar('internal'), 'data-outside-mark-clear')]).toEqual([false, true])
     expect(bar('open')).not.toContain('data-outside-request-choice')
   })

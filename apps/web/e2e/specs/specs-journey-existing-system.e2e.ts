@@ -13,6 +13,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { autoModeVerdict, offeredToolName, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -332,7 +333,7 @@ test.describe('with runner containers', () => {
       await test.step('everything connected to the rule is one file, and the rules of the system are published', async () => {
         await openShown(editor, team, connections(), editor.locator('[data-evidence-download]'))
         const [download] = await Promise.all([editor.waitForEvent('download', { timeout: 60_000 }), editor.locator('[data-evidence-download]').click()])
-        const pdf = await pdfFile(new Uint8Array(await readFile((await download.path())!)))
+        const pdf = await pdfFile(new Uint8Array(await readFile(await savedAt(download))))
         const said = tight(pdf.pages.map((one) => one.tree.map((el) => el.text).join('\n')).join('\n'))
         for (const words of [wanted(21), DECIDED, 'letters-10-march.vtt', `${KEY}-1 First reminder after 21 days`, 'Day 21 has no letter, day 22 has one']) expect(said, words).toContain(tight(words))
 
@@ -341,7 +342,7 @@ test.describe('with runner containers', () => {
         const made = editor.locator('[data-publication="1"][data-state="ready"]')
         await expect(made).toBeVisible({ timeout: 90_000 })
         const [file] = await Promise.all([editor.waitForEvent('download'), made.locator('[data-publish-file="json"]').click()])
-        const { rules } = JSON.parse(await readFile((await file.path())!, 'utf8')) as { rules: Array<{ text: string; code: Array<{ path: string }> }> }
+        const { rules } = JSON.parse(await readFile(await savedAt(file), 'utf8')) as { rules: Array<{ text: string; code: Array<{ path: string }> }> }
         expect(rules.map((r) => [r.text, r.code[0]!.path])).toEqual(REMINDERS.map((r) => [r.text, r.code.path]))
       })
     } finally {

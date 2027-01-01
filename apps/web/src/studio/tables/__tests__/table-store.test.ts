@@ -153,8 +153,8 @@ describe('saving', () => {
     expect([other.now().isChanged, other.cells()[1]]).toEqual([true, 'large: DE, AT | >= 1000.00 | finance | 3'])
   })
 
-  test('a lost answer: the second press sends the same save, and another one after a change', async () => {
-    const { store, saves, now, type } = setUp({ save: (_, count) => (count < 3 ? errorAnswer(500, 'internal') : saved(2)) })
+  test('a lost answer: the second press sends the same save, and after a change first that one and then another', async () => {
+    const { store, saves, now, type, cells } = setUp({ save: (_, count) => (count < 3 ? errorAnswer(500, 'internal') : saved(count - 1)) })
     type(1, 3, '5')
     expect(await store.save('')).toBe(false)
     expect(now().refused).toHaveProperty('error')
@@ -162,8 +162,35 @@ describe('saving', () => {
     type(1, 3, '6')
     expect(await store.save('')).toBe(true)
     expect(now().refused).toBeNull()
-    expect(saves[0]!.key).toBe(saves[1]!.key!)
-    expect(saves[2]!.key).not.toBe(saves[1]!.key!)
+    expect(saves.map(({ key }) => key === saves[0]!.key)).toEqual([true, true, true, false])
+    expect(saves.map(({ body: { base } }) => base)).toEqual([1, 1, 1, 2])
+    expect([now().base.version, now().isChanged, now().both, now().brought, cells()[1]!.endsWith('| 6')]).toEqual([3, false, [], null, true])
+  })
+
+  test('a lost answer, and everything taken back before the next press: that is a version too', async () => {
+    const { store, saves, now, type, cells } = setUp({ save: (_, count) => (count < 2 ? errorAnswer(500, 'internal') : saved(count)) })
+    const before = cells()[1]
+    type(1, 3, '5')
+    await store.save('')
+    type(1, 3, before!.split(' | ').at(-1)!)
+    expect(now().isChanged).toBe(false)
+    type(1, 3, '9')
+    expect(await store.save('')).toBe(true)
+    expect([saves.length, now().both, cells()[1]!.endsWith('| 9')]).toEqual([3, [], true])
+  })
+
+  test('the page is opened again after a lost answer: what was written further is a change of the version that the save has made', async () => {
+    const keeper = new Keeper()
+    const { store, saves, type } = setUp({ save: () => errorAnswer(500, 'internal'), keeper })
+    type(1, 3, '5')
+    await store.save('')
+    type(1, 3, '6')
+    store.close()
+    await Bun.sleep(5)
+    const [kept] = [...keeper.drafts.values()]
+    const later = setUp({ keeper, base: madeUp(2, saves[0]!.body.files[0]!.content) })
+    later.store.goOnWith(kept!)
+    expect([later.now().both, later.now().isChanged, later.cells()[1]!.endsWith('| 6')]).toEqual([[], true, true])
   })
 })
 

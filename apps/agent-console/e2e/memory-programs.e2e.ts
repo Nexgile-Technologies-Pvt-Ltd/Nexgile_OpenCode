@@ -5,6 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
@@ -178,7 +179,7 @@ test('a thousand entries: the page is there within a second, twenty at a time, a
   for (let nth = 0; nth < 20; nth += 1) {
     const began = performance.now()
     await page.reload()
-    await expect(table(page).getByRole('row')).toHaveCount(21)
+    await seen(table(page).getByRole('row').nth(20))
     took.push(performance.now() - began)
   }
   const p95 = took.sort((a, b) => a - b)[18]!

@@ -144,12 +144,27 @@ describe('each rule fires and names the route', () => {
       route({ id: 'tokens.rotate', method: 'POST', path: '/api/v1/me/tokens/rotate', status: 201, idempotency: 'refuse' as never }),
     ]
     expect(problems(table(...bad))).toEqual(['things.list [idempotency]', 'files.upload [idempotency]', 'tokens.create [idempotency]', 'tokens.rotate [idempotency]'])
-    // PATCH may support it.
-    expect(problems(table(route({ id: 'things.update', method: 'PATCH', path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
+    // PATCH and PUT may support it.
+    for (const method of ['PATCH', 'PUT'] as const) expect(problems(table(route({ id: 'things.update', method, path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
     // PLT-06: a webhook route may leave the header to its handler; no other route may, and it needs a reason
     expect(problems(table(route({ id: 'webhooks.thing', method: 'POST', path: '/api/v1/webhooks/thing', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: 'deduplicated by the delivery id' } })))).toEqual([])
     expect(problems(table(route({ id: 'things.create', method: 'POST', path: '/api/v1/me/things', status: 201, idempotency: { byHandler: 'x y' } })))).toEqual(['things.create [idempotency]'])
     expect(problems(table(route({ id: 'webhooks.other', method: 'POST', path: '/api/v1/webhooks/other', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: ' ' } })))).toEqual(['webhooks.other [idempotency]'])
+  })
+
+  test('no answer that is kept for a second press holds a secret', () => {
+    /** The texts of an answer whose name says that they are one. */
+    const secretsIn = (one: unknown): string[] => {
+      if (typeof one !== 'object' || one === null) return []
+      const { properties = {} } = one as { properties?: Record<string, { type?: string | string[]; anyOf?: { type?: string }[] }> }
+      const isText = ({ type, anyOf = [] }: { type?: string | string[]; anyOf?: { type?: string }[] }) => [type, ...anyOf.map((way) => way.type)].flat().includes('string')
+      return [...Object.entries(properties).filter(([name, value]) => /secret$|password$|^apiKey$|^privateKey$/i.test(name) && isText(value)).map(([name]) => name), ...Object.values(one).flatMap(secretsIn)]
+    }
+    const answerOf = (response: z.ZodType) => secretsIn(z.toJSONSchema(response, { unrepresentable: 'any', io: 'output' }))
+    expect(answerOf(z.strictObject({ made: z.array(z.strictObject({ secret: z.string().nullable(), hasSecret: z.boolean() })) }))).toEqual(['secret'])
+    const kept = Object.values<AnyRouteDef>(ROUTES).filter(({ idempotency, response }) => idempotency === 'supported' && !('kind' in response))
+    expect(kept.length).toBeGreaterThan(400)
+    expect(kept.flatMap(({ id, response }) => answerOf(response as z.ZodType).map((name) => `${id}: ${name}`))).toEqual([])
   })
 
   test('a route of Studio without a right for programs, without a reason why only people reach it, or with both', () => {

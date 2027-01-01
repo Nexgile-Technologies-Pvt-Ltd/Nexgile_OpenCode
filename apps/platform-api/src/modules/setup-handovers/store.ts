@@ -169,7 +169,7 @@ export class HandoverStore {
       'invitations.lookup',
       (tx) => tx.named('setup.handover_by_token')<{ id: string; orgId: string; step: SetupHandoverStepName; email: string; expiresAt: Date; orgName: string; askedBy: string | null }>`
         select h.id, h.org_id as "orgId", h.step, h.email::text as email, h.expires_at as "expiresAt", o.name as "orgName", nullif(btrim(u.display_name), '') as "askedBy"
-        from setup_handovers h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null
+        from setup_handovers h join organizations o on o.id = h.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
         left join users u on u.id = h.handed_by and u.deleted_at is null
         where h.token_hash = ${Buffer.from(hash)} and h.revoked_at is null and h.expires_at > ${new Date(this.now())}`,
       { name: 'setup.handover_by_token' },

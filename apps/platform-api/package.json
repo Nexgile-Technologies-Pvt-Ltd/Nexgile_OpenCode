@@ -38,6 +38,7 @@
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/code-graph": "workspace:*",
+    "@nexgile/data-across": "workspace:*",
     "@nexgile/db": "workspace:*",
     "@nexgile/document-systems": "workspace:*",
     "@nexgile/feedback-button": "workspace:*",

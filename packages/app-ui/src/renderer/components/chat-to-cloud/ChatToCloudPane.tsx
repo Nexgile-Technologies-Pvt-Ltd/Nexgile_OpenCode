@@ -12,6 +12,7 @@ import type { KeyDecision, MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveOrganisation, MoveProblem, MoveStep, MoveTargets, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
 import { chatsToCloudAtom, moveOfChat } from '@/atoms/chats-to-cloud'
 import { ChatSidePane } from '@/components/app-shell/ChatSidePane'
+import { LocalFoldersCard } from '@/components/local-folders/LocalFoldersCard'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
@@ -42,6 +43,7 @@ export function ChatToCloudPane({ sessionId, workspaceId, isProcessing, onClose 
       {move && move.id !== passed
         ? <Progress move={move} onAgain={() => setPassed(move.id)} />
         : <Choose sessionId={sessionId} workspaceId={workspaceId} isProcessing={isProcessing} />}
+      <LocalFoldersCard isQuiet />
     </ChatSidePane>
   )
 }

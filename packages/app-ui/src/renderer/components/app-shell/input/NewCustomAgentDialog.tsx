@@ -19,6 +19,8 @@ import { usePlatform } from '@nexgile/ui'
 import { isWindowsDeviceName, reservedCommandName } from '@nexgile/shared/slash-commands/command-names'
 import { plainLetters } from '@nexgile/shared/utils/slug'
 import { openSettingsFile } from '@/lib/settings-file'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 /** Valid agent id (the `/id` command); mirrors the server's check. */
 export function isValidCustomAgentId(id: string): boolean {
@@ -68,6 +70,7 @@ export function NewCustomAgentDialog({
     setIdEdited(false)
     setDescription('')
     setPrompt('')
+    setSaving(false)
   }, [open])
 
   const effectiveId = idEdited ? id.trim() : customAgentIdFromName(name)
@@ -87,9 +90,11 @@ export function NewCustomAgentDialog({
           : undefined
   const canCreate = !!effectiveId && !idProblem && !saving
 
+  const sameOpening = useSameOpening(open)
   const handleCreate = async () => {
     if (!canCreate) return
     setSaving(true)
+    const isThisOne = sameOpening()
     try {
       const filePath = await window.electronAPI.createCustomAgent(workspaceId, workingDirectory, {
         scope,
@@ -98,7 +103,7 @@ export function NewCustomAgentDialog({
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
       })
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       toast.success(t('agents.new.created', { id: effectiveId }), {
         description: filePath,
         action: { label: t('agents.new.openFile'), onClick: () => openSettingsFile(filePath, openAgentFile) },
@@ -107,7 +112,7 @@ export function NewCustomAgentDialog({
     } catch (err) {
       toast.error(t('agents.new.failed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setSaving(false)
+      if (isThisOne()) setSaving(false)
     }
   }
 
@@ -117,7 +122,7 @@ export function NewCustomAgentDialog({
         <DialogHeader>
           <DialogTitle>{t('agents.new.title')}</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <SavingFields saving={saving} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('agents.new.scope')}
             <Select value={scope} onValueChange={(v) => setScope(v as 'workspace' | 'user')}>
@@ -174,7 +179,7 @@ export function NewCustomAgentDialog({
             />
             <span className="text-tertiary">{t('agents.new.moreFields')}</span>
           </label>
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={handleCreate} disabled={!canCreate}>{t('agents.new.create')}</Button>

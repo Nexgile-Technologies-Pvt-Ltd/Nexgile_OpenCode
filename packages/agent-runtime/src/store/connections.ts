@@ -198,12 +198,12 @@ export async function listSecrets(tx: AreaTx): Promise<SecretSummary[]> {
 }
 
 /** Another end of a stored secret, and of the one before when there is one. Null: nobody knows an end, or the one before goes now. False: nothing is another one than before. */
-export async function setSecretEnds(tx: AreaTx, name: string, { endsAt, oldUntil }: { endsAt: Date | null; oldUntil: Date | null }): Promise<boolean> {
+export async function setSecretEnds(tx: AreaTx, name: string, { endsAt, oldUntil }: { endsAt: Date | null; oldUntil: Date | null }, was?: Date | null): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update secrets set ends_at = ${endsAt}::timestamptz, old_until = case when old_until is not null then ${oldUntil}::timestamptz end,
       old_ciphertext = case when ${oldUntil}::timestamptz is not null then old_ciphertext end, old_key_id = case when ${oldUntil}::timestamptz is not null then old_key_id end,
       old_by = case when ${oldUntil}::timestamptz is not null then old_by end
-    where area_id = ${tx.area} and name = ${name} and source = 'stored'
+    where area_id = ${tx.area} and name = ${name} and source = 'stored' and (${was === undefined}::boolean or ends_at is not distinct from ${was ?? null}::timestamptz)
       and (ends_at is distinct from ${endsAt}::timestamptz or (old_until is not null and old_until is distinct from ${oldUntil}::timestamptz)) returning name`
   return rows.length > 0
 }

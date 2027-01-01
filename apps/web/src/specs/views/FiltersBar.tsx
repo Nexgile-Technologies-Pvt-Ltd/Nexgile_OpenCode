@@ -66,11 +66,11 @@ interface Choice {
 }
 
 /** A list of values to tick, opened from its button; it closes on a click outside or Escape. */
-function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string; label: string; choices: readonly Choice[]; selected: readonly string[]; onChange(next: string[]): void }) {
+function ChoiceMenu({ name, label, choices, isUnread = false, selected, onChange }: { name: string; label: string; choices: readonly Choice[]; /** The choices are not there yet, or could not be read: nobody knows who of the chosen is gone. */ isUnread?: boolean; selected: readonly string[]; onChange(next: string[]): void }) {
   const { t } = useTranslation()
   const ref = useFilterMenu()
   // a saved view or a link may name a phase, a person or a status that is gone since: it still filters, so it can be unticked
-  const all = [...choices, ...selected.filter((v) => !choices.some((c) => c.value === v)).map((value) => ({ value, label: t('specs.views.filters.gone') }))]
+  const all = [...choices, ...selected.filter((v) => !choices.some((c) => c.value === v)).map((value) => ({ value, label: t(isUnread ? 'specs.views.filters.unread' : 'specs.views.filters.gone') }))]
   const shown = selected.length === 0 ? t('specs.views.filters.any') : selected.length === 1 ? all.find((c) => c.value === selected[0])!.label : t('specs.views.filters.many', { count: selected.length })
   return (
     <details ref={ref} className="relative" data-filter={name}>
@@ -333,6 +333,8 @@ export interface FiltersBarProps {
   myWork: boolean
   people: ReadonlyArray<{ userId: string; displayName: string | null }>
   phases: ReadonlyArray<{ id: string; name: string }>
+  /** They are not there yet, or could not be read. */
+  phasesUnread?: boolean
   columns: readonly ColumnChoice[]
   /** The columns the person may show. */
   choices: readonly TableColumnId[]
@@ -347,7 +349,7 @@ export interface FiltersBarProps {
   quiet?: { look: { isList: boolean; onChange(): void } | null }
 }
 
-export function FiltersBar({ state, onChange, viewControls, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table', contextTargets, statuses, quiet }: FiltersBarProps) {
+export function FiltersBar({ state, onChange, viewControls, myWork, people, phases, phasesUnread = false, columns, choices, onToggleColumn, kind = 'table', contextTargets, statuses, quiet }: FiltersBarProps) {
   const { t } = useTranslation()
   const panelId = useId()
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -475,6 +477,8 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
             name="assignee"
             label={t('specs.workItems.field.assignee')}
             choices={[{ value: 'me', label: t('specs.views.filters.me') }, { value: 'none', label: t('specs.workItems.unassigned') }, ...people.map((p) => ({ value: p.userId, label: p.displayName ?? t('specs.members.unnamed') }))]}
+            // somebody is always there: the person who looks
+            isUnread={people.length === 0}
             selected={f.assignee ?? []}
             onChange={(v) => set('assignee', v as ViewFilters['assignee'])}
           />
@@ -484,6 +488,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
             name="phase"
             label={t('specs.workItems.field.phase')}
             choices={[...WORK_ITEM_RELATIVE_PHASES.map((r) => ({ value: r, label: t(RELATIVE_PHASE_KEYS[r]) })), { value: 'none', label: t('specs.views.groups.noPhase') }, ...phases.map((p) => ({ value: p.id, label: p.name }))]}
+            isUnread={phasesUnread}
             selected={f.phase ?? []}
             onChange={(v) => set('phase', v as ViewFilters['phase'])}
           />

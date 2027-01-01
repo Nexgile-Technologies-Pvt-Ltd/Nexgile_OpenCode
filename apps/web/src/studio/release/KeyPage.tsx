@@ -96,7 +96,7 @@ function SetKey({ client, params, now, onSet, onChanged }: OfOrg & { now: Studio
           <p id={`${id}-public-hint`} className="text-label-sm text-secondary">{t('studio.releases.key.publicKeyHint')}</p>
           <textarea
             id={`${id}-public`} rows={4} dir="ltr" spellCheck={false} autoComplete="off" value={publicKey} maxLength={1_000} disabled={busy !== null} aria-invalid={noKey || isPrivate || undefined} aria-describedby={`${id}-public-hint${noKey ? ` ${id}-public-missing` : ''}`}
-            onChange={(event) => write({ publicKey: event.target.value })} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key=""
+            onChange={(event) => write({ publicKey: event.target.value })} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key="" data-is-secret={mayStay(publicKey) ? undefined : ''}
           />
           {noKey && <p id={`${id}-public-missing`} className="text-label-sm text-destructive">{t('studio.releases.key.publicKeyMissing')}</p>}
           {isPrivate && <Notice>{t('studio.releases.refused.privateKeyHere')}</Notice>}

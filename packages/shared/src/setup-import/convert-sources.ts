@@ -5,7 +5,7 @@
 import { isSensitiveKeyName, redactSecretsInText } from '@nexgile/redaction';
 import { DEFAULT_MCP_APPROVED_ENV_VARS, isEnvVarApproved } from '../config/mcp-env-expansion.ts';
 import { MCP_TIMEOUT_MAX_SECONDS, MCP_TIMEOUT_MIN_SECONDS, normalizeServerEntry } from '../mcp-config/entry.ts';
-import { listField } from './front-matter.ts';
+import { listField } from './fields.ts';
 import type { SetupNote, SetupSecret, SetupTool } from './types.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

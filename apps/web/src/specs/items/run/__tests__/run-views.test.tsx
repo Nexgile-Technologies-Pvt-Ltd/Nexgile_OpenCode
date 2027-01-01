@@ -181,6 +181,14 @@ describe('the box in the item', () => {
     const bare = box(finishedRun({ steps: [step('build', 'done'), step('check', 'not_possible'), step('pull_request', 'done')] }))
     expect(text(/<p[^>]*data-run-unchecked="check"[^>]*>.*?<\/p>/.exec(bare)?.[0] ?? '')).toBe('Second agent checks: not possible')
   })
+  test('a run that just finished looks for its pull request, and not for one that nobody asked for', () => {
+    const justNow = (reason?: 'not_wanted') => finishedRun({ prUrl: null, finishedAt: before(0), steps: [step('build', 'done'), reason ? step('pull_request', 'not_possible', { reason }) : step('pull_request', 'done')] })
+    for (const view of [box, page]) {
+      expect(text(view(justNow()))).toContain('The pull request is being looked up.')
+      expect(text(view(justNow('not_wanted')))).not.toContain('The pull request is being looked up.')
+    }
+    expect(text(page(justNow('not_wanted')))).toContain('Nobody asked for a pull request. The work is on its branch.')
+  })
   test('the runs before it are links to their pages, also those without steps', () => {
     const old = cloudRun({ id: '00000000-0000-4000-8000-00000000cc02', steps: [], status: 'failed', errorCode: 'thread_failed' })
     const html = box([cloudRun(), old])

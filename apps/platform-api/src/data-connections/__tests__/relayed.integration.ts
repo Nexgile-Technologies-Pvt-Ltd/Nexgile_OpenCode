@@ -191,7 +191,7 @@ describe('a PostgreSQL that the relay signs in to', () => {
     const admin = new pg.Client({ connectionString: network.database!.admin })
     await admin.connect()
     try {
-      const running = async () => Number((await admin.query(`select count(*) as n from pg_stat_activity where state = 'active' and query ilike '%cross join%' and usename = '${LOGIN}'`)).rows[0].n)
+      const running = async () => Number((await admin.query(`select count(*) as n from pg_stat_activity where state = 'active' and (query ilike '%cross join%' or query ilike 'fetch % from nexgile_read') and usename = '${LOGIN}'`)).rows[0].n)
       const id = Bun.randomUUIDv7()
       const stop = new AbortController()
       const asked = import('../ask.ts').then(({ ask: run }) => run(env(), { orgId: A, connectionId: made.id, questionId: id, userId: P.editor.userId!, manages: false, workspaceId: null, sessionId: null, title: 'Long', statement: 'select count(*) as n from people a cross join people b cross join people c' }, stop.signal))

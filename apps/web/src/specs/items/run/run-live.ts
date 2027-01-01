@@ -7,6 +7,7 @@ import type { CloudRun, LabelStart } from '@nexgile/platform-client'
 import { serverNow } from '../../../server-clock'
 import { ReadSoon } from '../../home/use-agents-at-work'
 import { useAnswerOrder } from '../../hooks/answer-order'
+import { useLastWords } from '../../hooks/last-words'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../../specs-errors'
 import { CLOUD_RUN_POLL_MS } from '../cloud-run-model'
@@ -105,6 +106,7 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
   const [isStopping, setIsStopping] = useState(false)
   const order = useAnswerOrder()
   const isThere = useRef(true)
+  const { failed } = useLastWords()
   useEffect(() => {
     isThere.current = true
     return () => { isThere.current = false }
@@ -132,18 +134,20 @@ export function useCloudRun(client: SpecsClient, orgId: string, runId: string): 
   const stop = useCallback(async () => {
     setIsStopping(true)
     setProblem(null)
+    failed(null)
     try {
       const answer = await client.call('specs.cloudRuns.stop', { params: { orgId, runId } })
       // Asked for now: no read that began before counts any more
       if (isThere.current && order.ask()()) setRun(answer.run)
     } catch (error) {
-      if (!isThere.current) return
       const found = specsProblem(error)
-      if (!found.silent) setProblem(found)
+      // it goes on and costs money: also said to somebody who went on to another page
+      failed(found, error)
+      if (isThere.current && !found.silent) setProblem(found)
     } finally {
       if (isThere.current) setIsStopping(false)
     }
-  }, [client, order, orgId, runId])
+  }, [client, failed, order, orgId, runId])
 
   const askForChange = useCallback(async (text: string, idempotencyKey: string) => {
     const answer = await client.call('specs.cloudRuns.askForChange', { params: { orgId, runId }, body: { text } }, { idempotencyKey })

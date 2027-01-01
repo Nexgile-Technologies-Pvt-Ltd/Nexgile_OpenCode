@@ -11,6 +11,7 @@ import { generateKeyPairSync, sign } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
 import { type OrganizationRules, verifyRules } from '@nexgile/agent-spec/content-rules'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -75,6 +76,7 @@ const client = (page: Page) => platformClient(page.request)
 
 test('from an empty page to a version that works in a Runtime, and back again in one press', async ({ page, org, addMember, browser }) => {
   test.slow()
+  await setGaps(page.request, org, 'mdl', false) // without it nothing asks for makers and places of models; the next test turns it on
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`/o/${org.slug}/studio`)
   await page.getByRole('link', { name: en('studio.contentRules.pageTitle') }).click()
@@ -598,11 +600,11 @@ test('a key that stays with the customer, and the file for a Runtime without a c
   await page.locator('[data-signature]').fill(sign(null, Buffer.from('other bytes'), keys.privateKey).toString('base64'))
   await page.locator('[data-rules-sign-now]').click()
   await expect(page.locator('[data-rules-refused]')).toContainText('This signature doesn’t fit')
-  await page.locator('[data-signature]').fill(` ${sign(null, await readFile(await bytes.path()), keys.privateKey).toString('base64')} `)
+  await page.locator('[data-signature]').fill(` ${sign(null, await readFile(await savedAt(bytes)), keys.privateKey).toString('base64')} `)
   await page.locator('[data-rules-sign-now]').click()
   await expect(said(page)).toContainText('Version 1 is signed')
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-rules-file="1"]').click()])
-  const read = await verifyRules(new Uint8Array(await readFile(await file.path())), { keys: [{ name: 'Acme', public_key: publicKey, state: 'active' }], now: new Date(), has: null })
+  const read = await verifyRules(new Uint8Array(await readFile(await savedAt(file))), { keys: [{ name: 'Acme', public_key: publicKey, state: 'active' }], now: new Date(), has: null })
   expect(read).toMatchObject({ ok: true, version: { number: 1 } })
 })
 

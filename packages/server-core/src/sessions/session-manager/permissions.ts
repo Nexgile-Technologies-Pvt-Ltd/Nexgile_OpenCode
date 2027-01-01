@@ -22,6 +22,7 @@ import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
 import type { SessionManager } from '../SessionManager'
 import { closeTextAsks } from './message-rules'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
+import { noteRefusal } from '../../look-back/recorder'
 
 export function getAdminRememberKey(this: SessionManager, sessionId: string, commandHash: string): string {
   return `${sessionId}:${commandHash}`
@@ -109,7 +110,10 @@ export function respondToPermission(
       return false
     }
     this.pendingPermissionRequests.delete(requestId)
-    if (!allowed) managed.refusedAfterMessageId = lastPersonMessageId(managed.messages)
+    if (!allowed) {
+      managed.refusedAfterMessageId = lastPersonMessageId(managed.messages)
+      noteRefusal(managed, requestId)
+    }
 
     if (requestMeta.type === 'admin_approval') {
       const brokerResult = this.privilegedExecutionBroker.resolveApproval(requestId, allowed, {

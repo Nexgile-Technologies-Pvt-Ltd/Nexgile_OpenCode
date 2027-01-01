@@ -1,5 +1,6 @@
 /** The connections of the area to MCP servers. The address of the page has the search in it. */
 import { type ReactNode, useMemo } from 'react'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -31,7 +32,7 @@ export function ServerList({ area, known, above }: { area: AreaOfMe; known: Show
     <Page title={t('connections.servers')} above={above} known={known} actions={mayAdd && <LinkButton look="main" to={newServerPath(area.id)}>{t('mcp.add')}</LinkButton>}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('mcp.what')}</p>
       <div className="max-w-6xl space-y-4">
-        {known.data?.canSave === false && maySee({ needs: 'mcp_servers.save' }, area.roles) && <Notice>{t('mcp.onlyFile')}</Notice>}
+        {known.data?.canSave === false && maySee({ needs: 'mcp_servers.save' }, area.roles) && <Notice><SettingsOff area={area} says="mcp.onlyFile" /></Notice>}
         {area.features?.includes('settings') && maySee({ needs: 'settings.list' }, area.roles) && <Waiting area={area.id} />}
         {isLong && (
           <ListForm values={{ search }} from="" found={known.data ? { count: found.length, hasMore: false, nothing } : null} send={t('runs.list.find')} onSend={({ search: next = '' }) => address.go(serversPath(area.id, next))} className="max-w-3xl">

@@ -86,6 +86,28 @@ describe('which sources each person signs in to', () => {
     expect(w.reports).toEqual([['desk https://desk.test/mcp', 'tickets https://tickets.test/mcp']])
   })
 
+  test('who asks now hears of a choice before the next heartbeat, and nobody is asked while it is switched off', async () => {
+    const w = workspace()
+    w.rules = answer('1')
+    const sources = w.start()
+    await sources.hearNow() // nothing was heard yet: the heartbeat says whether it is on
+    expect(w.reports).toHaveLength(0)
+    await sources.begin()
+    expect(modeOf(sources, w.sources[0]!)).toBeNull()
+    w.rules = answer('2', chosen('tickets', TICKETS))
+    await sources.hearNow()
+    expect([modeOf(sources, w.sources[0]!), sources.changed]).toEqual(['own', [['tickets']]])
+    w.isAway = true
+    await sources.hearNow() // what held goes on
+    expect(modeOf(sources, w.sources[0]!)).toBe('own')
+    w.isAway = false
+    w.rules = 'off'
+    await sources.hearNow()
+    const asked = w.reports.length
+    await sources.hearNow()
+    expect([modeOf(sources, w.sources[0]!), w.reports.length]).toEqual([null, asked])
+  })
+
   test('a source that points elsewhere is another one, and one with another name at the same address is the same', async () => {
     const w = workspace()
     const sources = w.start()

@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { expect, type APIRequestContext, type Page, type Route } from '@playwright/test'
-import type { ChatAccount, ChatPerson, ChatProblem, ChatProgram, ChatProgramList, ChatRoom, ChatRoomDetails, UpdateChatRoomBody } from '@nexgile/platform-client'
+import type { ChatAccount, ChatHome, ChatPerson, ChatProblem, ChatProgram, ChatProgramList, ChatRoom, ChatRoomDetails, ChatWorkstreams, ConnectChatHomeBody, UpdateChatRoomBody } from '@nexgile/platform-client'
 import { setFlag } from './admin.ts'
 import type { TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
@@ -54,10 +54,18 @@ export const roomOf = (program: ChatProgram, name: string | null, over: Partial<
 export const accountOf = (program: ChatProgram, name: string, over: Partial<ChatAccount> = {}): ChatAccount => ({
   id: randomUUID(), programId: program.id, outsideId: `U${randomUUID().slice(0, 8).toUpperCase()}`, name, state: 'linked', refused: 0, lastMessageAt: ago(4), ...over,
 })
+/** AUT-8: a workstream that lives in a channel. */
+export const homeOf = (room: ChatRoom, name: string, over: Partial<ChatHome> = {}): ChatHome => ({
+  id: randomUUID(), programId: room.programId, title: 'Slack', room: { id: room.id, name: room.name, isPrivate: room.isPrivate }, workspace: { id: randomUUID(), name: 'Checkout' }, workstream: { projectId: name.toLowerCase().replaceAll(' ', '-'), name, isPaused: false },
+  every: 'week', day: 1, at: '09:00', timeZone: 'UTC', nextAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), held: null, owner: dana, lastAt: null, version: 1, ...over,
+})
 
 export interface ChatWorld {
   list: ChatProgramList
   rooms: ChatRoom[]
+  homes: ChatHome[]
+  /** The workspaces in which the person may work, and the workstreams of each. */
+  workspaces: Array<{ id: string; name: string; workstreams: ChatWorkstreams['items'] }>
   repositories: ChatRoomDetails['repositories']
   people: ChatPerson[]
   problems: ChatProblem[]
@@ -116,7 +124,7 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, 
   let held: Promise<void> | null = null
   const nextId = randomUUID()
   const world: ChatWorld = {
-    list: { items: [], kinds: [], mine: [], mayChange: true }, rooms: [], repositories: [], people: [], problems: [], ...start,
+    list: { items: [], kinds: [], mine: [], mayChange: true }, rooms: [], homes: [], workspaces: [], repositories: [], people: [], problems: [], ...start,
     sent: [],
     refuse: (ends, status, code, details) => void refusals.push({ ends, status, code, ...(details && { details }) }),
     hold: () => {
@@ -134,6 +142,31 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, 
     const from = Number(url.searchParams.get('cursor') ?? 0)
     const to = from + Number(url.searchParams.get('limit') ?? 50)
     return { json: { items: found.slice(from, to), nextCursor: to < found.length ? String(to) : null, total: found.length } }
+  }
+  const ofHomes = (method: string, id: string | undefined, rest: string | undefined, body: Record<string, unknown>): Parameters<Route['fulfill']>[0] => {
+    if (!id && method === 'GET') return { json: { items: world.homes } }
+    if (id === 'of') {
+      const workspace = world.workspaces.find((one) => one.id === rest)
+      return workspace ? { json: { items: workspace.workstreams } } : gone
+    }
+    if (!id) {
+      const { roomId, workspaceId, projectId, ...when } = body as ConnectChatHomeBody
+      const workspace = world.workspaces.find((one) => one.id === workspaceId)!
+      const home = homeOf(world.rooms.find((one) => one.id === roomId)!, workspace.workstreams.find((one) => one.projectId === projectId)!.name, { ...when, workspace: { id: workspaceId, name: workspace.name } })
+      world.homes = [...world.homes, home]
+      return { json: { item: home } }
+    }
+    const home = world.homes.find((one) => one.id === id)
+    if (!home) return gone
+    if (method === 'DELETE') {
+      world.homes = world.homes.filter((one) => one.id !== id)
+      return { json: {} }
+    }
+    const { version, takeOver, ...when } = body
+    if (version !== home.version) return stale
+    const next: ChatHome = { ...home, ...when, ...(takeOver === true && { held: null, owner: vera }), version: home.version + 1 }
+    world.homes = world.homes.map((one) => (one.id === id ? next : one))
+    return { json: { item: next } }
   }
   const answer = (method: string, path: string, url: URL, body: Record<string, unknown>): Parameters<Route['fulfill']>[0] => {
     const [area, id, rest] = path.split('/')
@@ -158,6 +191,7 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, 
       world.people = world.people.map((p) => ({ ...p, accounts: p.accounts.filter((a) => a.id !== id) }))
       return { json: {} }
     }
+    if (area === 'chat-workstreams') return ofHomes(method, id, rest, body)
     if (area !== 'chat-programs') return gone
     if (!id && method === 'GET') return { json: list }
     if (id === 'prepare' && method === 'POST') {
@@ -204,6 +238,13 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, 
     const settings = `${new URL(page.url()).origin}/o/${org.slug}/settings/chat-programs`
     return route.fulfill({ contentType: 'text/html', body: `<title>Made-up Slack</title><h1>Nexgile asks to come in</h1><a href="${settings}?connected=ok">Allow</a> <a href="${settings}?connected=denied">Cancel</a>` })
   })
+  // the workspaces that a workstream can come from; an administrator may look into others, and start nothing there
+  const workspaceOf = ({ id, name }: { id: string; name: string }, myAccess: 'editor' | 'viewer') => ({
+    id, name, kind: 'interactive', state: 'stopped', stateReason: 'idle', desiredState: 'stopped', stateChangedAt: ago(60), resourceClass: 'small', idleStopMinutes: 30, timeZone: 'UTC',
+    owner: { ...dana, left: false }, repositories: [], lastActiveAt: ago(60), createdAt: ago(9_000), myAccess,
+  })
+  await page.route((url) => url.pathname === `/api/v1/orgs/${org.id}/workspaces` && url.searchParams.get('kind') === 'interactive', (route) =>
+    world.workspaces.length === 0 ? route.fallback() : route.fulfill({ json: { items: [...world.workspaces.map((one) => workspaceOf(one, 'editor')), workspaceOf({ id: randomUUID(), name: 'Only to look at' }, 'viewer')], nextCursor: null } }))
   await page.route((url) => url.pathname.startsWith(`/api/v1/orgs/${org.id}/chat-`), async (route) => {
     const request = route.request()
     const url = new URL(request.url())

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PlugZap } from 'lucide-react'
-import { useProviderHost, useWorkspaceAccessOrOwner, useRightsAllow } from '@/host'
+import { useProviderHost, useWorkspaceAccessOrOwner, useRoleAllows } from '@/host'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { navigate, routes } from '@/lib/navigate'
 import { useCloudProviderPolicy } from '../../apisetup/cloud-setup'
@@ -18,7 +18,7 @@ export function NoConnectionNotice({ className }: { className?: string }) {
   const { t } = useTranslation()
   const providerHost = useProviderHost()
   const access = useWorkspaceAccessOrOwner()
-  const mayAdd = useRightsAllow('settings:setupLlmConnection')
+  const mayAdd = useRoleAllows('settings:setupLlmConnection')
   const connections = useOptionalAppShellContext()?.llmConnections
   const none = providerHost === 'cloud' && !!connections && connections.length === 0
   // Every message box holds this notice: the runner is asked only for one that has something to say

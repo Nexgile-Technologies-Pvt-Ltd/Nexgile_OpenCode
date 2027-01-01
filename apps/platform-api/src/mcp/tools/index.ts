@@ -99,6 +99,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { COWORK_MCP_TOOL_NAMES, isCoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { isClosed } from '../../modules/installation/gate.ts'
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesArgument, turnHidesTool } from '../agent-turn.ts'
@@ -390,7 +391,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
   const testTurnTool = (name: string) => (ownTools ? (ownTools as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
-  const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && (isClosed('web_search') || !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId }))
   // RPO-5.1: opening a repository only for a turn (its answer is what the opening is for), and while its kill switch is on
   const openWithoutTurn = (name: string) => OPENED_FOR_A_TURN.has(name) && !ctx.agentTurn
   const openOff = (name: string) => name === 'open_repository' && ctx.agentTurn != null && !opensOnDemand((key, scope) => deps.app.flags.isEnabled(key, scope), ctx.agentTurn.orgId)

@@ -120,7 +120,8 @@ export async function startHttp({ port = 0, answer, faultBody }: { port?: number
     })
   })
   server.on('clientError', (_, socket) => socket.destroy())
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
+  // a port that is taken is an error that somebody reads, and not a start that never ends
+  await new Promise<void>((resolve, reject) => void server.once('error', reject).listen(port, '127.0.0.1', () => { server.off('error', reject); resolve() }))
   const { port: found } = server.address() as AddressInfo
   return {
     url: `http://127.0.0.1:${found}`,

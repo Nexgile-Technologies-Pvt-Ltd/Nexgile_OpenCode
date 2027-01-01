@@ -102,6 +102,9 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await editor.locator('[data-new-skill]').click()
   const dialog = editor.locator('[data-settings-dialog="new-skill"]')
   await expect(dialog).toBeVisible()
+  // pressed with nothing in it: the field that is missing is where one goes on
+  await dialog.locator('[data-create-skill]').click()
+  await expect(dialog.locator('[data-new-skill-title]')).toBeFocused()
   await dialog.locator('[data-new-skill-title]').fill('Write API errors')
   await expect(dialog.locator('[data-new-skill-name]')).toHaveValue('write-api-errors')
   await dialog.locator('[data-skill-category]').selectOption('design')

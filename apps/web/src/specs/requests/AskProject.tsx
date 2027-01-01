@@ -14,7 +14,7 @@ import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { namesApart, withNames } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged } from '../components/SavedMeanwhile'
@@ -194,6 +194,7 @@ export function AskProjectDialog({ org, project, client, subject, onClose, onSen
 
 /** The button with its dialog, for people who may change work items, while `specs.project_requests` is on. */
 export function AskProjectButton({ org, project, client, subject, className = '', onSent }: { org: CurrentOrg; project: Pick<SpecProjectDetail, 'id' | 'key' | 'allowed'>; client: SpecsClient; subject: RequestSubject | null; className?: string; onSent?(request: ProjectRequest): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const on = useFlag('specs.project_requests', org.orgId)
   const [open, setOpen] = useState(false)
@@ -220,7 +221,7 @@ export function AskProjectButton({ org, project, client, subject, className = ''
           onSent={request => {
             setOpen(false)
             if (onSent) onSent(request)
-            else navigateShell(projectRequestPath(org.slug, project.key, request.id))
+            else leadOn(projectRequestPath(org.slug, project.key, request.id))
           }}
         />
       )}

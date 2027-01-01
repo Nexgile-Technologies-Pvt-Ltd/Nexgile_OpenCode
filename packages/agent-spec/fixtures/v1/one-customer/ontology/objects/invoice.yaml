@@ -1,0 +1,23 @@
+id: invoice
+title: Invoices
+description: One row for each invoice that went out.
+table: dbo.INVOICES
+key: [invoice_no]
+fields:
+  invoice_no: { type: integer, title: Invoice number, column: INVNO, agents_may: [show] }
+  customer_no: { type: integer, title: Customer number, description: 'A whole number here, such as 4711.', column: CUSTNO, agents_may: [show, join] }
+  order_ref: { type: string, title: Order, description: 'With the year behind it, such as so-0045000123/26.', column: XBLNR, agents_may: [show, join] }
+  line_ref: { type: string, title: Line of the order, description: 'Such as "10.0", or "all" for the first line of a short order.', column: POSREF, agents_may: [show, join] }
+  country: { type: string, title: Country, column: LAND1, agents_may: [show, group] }
+  net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, column: NETWR, agents_may: [show, add_up] }
+  state: { type: string, enum: [open, paid, cancelled], title: State, column: STATE, agents_may: [show, group] }
+  day: { type: string, format: date, title: Day of the invoice, column: FKDAT, agents_may: [show, group] }
+questions:
+  connection: erp
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: erp, place: dbo.INVOICES }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

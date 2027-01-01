@@ -272,7 +272,7 @@ export async function membersAmong(tx: OrgTx, userIds: readonly string[]): Promi
 export async function publicationByAddress(tx: Tx, hash: Uint8Array): Promise<{ orgId: string; id: string } | null> {
   const [row] = await tx.named('publications.by_address')<{ orgId: string; id: string }>`
     select p.org_id as "orgId", p.id from publications p join organizations o on o.id = p.org_id
-    where p.address_hash = ${hash} and p.ended_at is null and o.deleted_at is null and o.suspended_at is null`
+    where p.address_hash = ${hash} and p.ended_at is null and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`
   return row ?? null
 }
 

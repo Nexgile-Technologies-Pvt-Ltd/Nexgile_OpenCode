@@ -54,7 +54,7 @@ Each caller is an access key of the area or a person who works there, and has th
 
 ## What the Console shows
 
-Where the settings turn the interface on, the page **For programs** has the card **gRPC**. Administrators, operators and auditors see the port, until when its certificate holds, the services with an example in four languages, and which certificates and programs of the sign-in service are joined to an access key of this area. A name whose key has ended, or was never made, is marked: this program has no access. So is a certificate that ends in less than 30 days. The page changes nothing. `GET /api/v1/areas/<area>/grpc` has the same for programs.
+The page **For programs** has the card **gRPC**. While the interface is off, it says so, and who turns it on. Where the settings turn it on, administrators, operators and auditors see the port, until when its certificate holds, the services with an example in four languages, and which certificates and programs of the sign-in service are joined to an access key of this area. A name whose key has ended, or was never made, is marked: this program has no access. So is a certificate that ends in less than 30 days. The page changes nothing. `GET /api/v1/areas/<area>/grpc` has the same for programs.
 
 ## Make a client
 

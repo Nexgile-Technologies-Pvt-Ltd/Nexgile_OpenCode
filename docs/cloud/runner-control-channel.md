@@ -95,6 +95,8 @@ installation tokens).
 | `POST /internal/v1/runner/refresh` | session | 10 per hour | `runner.token_refreshed` |
 | `POST /internal/v1/runner/heartbeat` | session | 6 per minute | none (state, not a setting) |
 | `POST /internal/v1/runner/git-credentials` | session | 60 per hour | `git.token.issued` (purpose `runner`, the instance), by PLT-05's token service |
+| `GET /internal/v1/runner/people` | session | 120 per minute | none (reads only): who may do what in the workspace now, asked right before a merge ([roles.md](roles.md#what-the-agent-may-do-for-somebody)) |
+| `POST /internal/v1/runner/tunnels` | session | 60 per minute | none (reads only): whether those who came with SSH may still be there, asked every 30 seconds while only what they left running is ([ssh.md](ssh.md#who-gets-in)) |
 | `GET /internal/v1/runner/protector-key` | session | 30 per hour | `runner.protector_key_delivered` (key ids only) |
 | `GET /internal/v1/runner/secrets` | session | 30 per hour | `secret.delivered` (names only), once per instance and version |
 | `POST /internal/v1/runner/events` | session | 120 per minute | the security event types through PLT-10's sink (`repository.trusted`, `repository.untrusted`) |
@@ -114,9 +116,15 @@ installation tokens).
 | `POST /internal/v1/runner/specs-access` | session | 600 per hour | none: the spec projects of the workspace's repositories that a person there can open, and with `call: true` an access of 15 minutes for the calls of their sessions (CWK-1, [cowork-specs-access.md](../security/cowork-specs-access.md)); each call made with it is `mcp.tool_called` |
 | `POST /internal/v1/runner/person-git` | session | 600 per hour | none: whose name stands on commits for one person in the workspace ([PRQ-6](../security/person-git-tokens.md)): the organisation's choice, and for each Git server the name and the address to commit with, or what is missing |
 | `POST /internal/v1/runner/person-git/push` | session | 600 per hour | none: an access of ten minutes for pushing to one repository through `/api/v1/git-person/<repository>.git`. 404 `not_here`, 409 `account_needed` (`needs`: `not_linked`, `ended`, `sso`) |
+| `POST /internal/v1/runner/person-git/bot` | session | 600 per hour | none: an access of ten minutes for a push in our bot's name, where people do only what they may at the Git host ([CTL-5](repository-rights.md)). The host is asked about everybody whose work it is. 404 `not_here`, 409 `account_needed` or `host_refused`, 503 `host_away` |
 | `POST /internal/v1/runner/person-git/pull` | session | 120 per hour | `git.person_pull_request`: opens one pull request in the person's name. Also 409 `host_refused` with the Git server's reason, and 503 `host_away` |
 | `POST /internal/v1/runner/commit-signing` | session | 600 per hour | none: whose keys sign the commits of this workspace ([PRQ-7](signed-commits.md)): the account of the organisation's key, the person's own one, the addresses of the repositories, and the public halves that are known as good |
 | `POST /internal/v1/runner/commit-signing/sign` | session | 6,000 per hour | `git.commit_signature_refused`, for a no: the signature of one commit. 404 `not_here`, 400 `not_a_commit`, 409 `committer` or `no_key` |
+| `POST /internal/v1/runner/browser-sign-ins/offer` | session | 60 per hour | none: a sign-in of the browser that an Owner or Admin wants to share with the organisation (SHW-9, [browser-sign-ins.md](browser-sign-ins.md)): the cookies and storage of one environment, and its test accounts, encrypted for 15 minutes until that person says in the web app for how long it holds. A runner cannot share one by itself: 403 when the person named may not, 409 `not_for_all` for production. 404 while the switch is off, as for the next four |
+| `POST /internal/v1/runner/browser-sign-ins/open` | session | 300 per minute | none: a browser opens an environment of the approved project file. The answer is the sign-in (`there`), nothing (`none`), the turn to sign in again with the test account (`turn`, 90 seconds, `browser_sign_in.ended` when it ends without one), `wait`, or why there is none any more (`over`). The heartbeat's `browserSignInsVersion` says when something changed; without it nobody asks |
+| `POST /internal/v1/runner/browser-sign-ins/renewed` | session | 300 per minute | `browser_sign_in.renewed`: how signing in again went. A turn that is over changes nothing |
+| `POST /internal/v1/runner/browser-sign-ins/held` | session | 300 per minute | none: which of the sign-ins that its browsers have ended, 200 in one question. They are taken out of the browsers |
+| `POST /internal/v1/runner/browser-sign-ins/account` | session | 300 per minute | none: the shared test account of an environment, to type by its name at the sites of the sign-in |
 | `POST /internal/v1/runner/person-sources` | session | 900 per hour | none: the workspace's sources as they are now (name, address, how one signs in; never a secret), and the answer says for which of them each person signs in with their own account (CTL-7, [person-source-sign-ins.md](../security/person-source-sign-ins.md)). The heartbeat's `personSourcesVersion` says when to ask again; without it, nobody does. 404 while the switch is off |
 | `POST /internal/v1/runner/person-sources/states` | session | 600 per minute | none: whether one person, or the owner of work that nobody waits for, is signed in at these sources |
 | `POST /internal/v1/runner/person-sources/call` | session | 1,200 per minute, 600 for one person | none: one call to a source with the sign-in of one person, which the platform makes. The answer is the source's own, with `x-nexgile-answer`; what the platform refuses has `x-nexgile-no` |
@@ -354,8 +362,11 @@ and such a field is `invalid_data`). Each event is judged on its own:
   threadId, title, data }` as `payload`, kept 30 days) and handed to the sinks of their type, each event in its own
   transaction with them. A sink that throws rolls that event back and rejects it (`invalid_data`, log
   `runner_event_rejected` with `sink_failed: true` and the error message with secrets redacted, cut to 300
-  characters); the others are kept. A database error
-  outside the sinks fails the call (5xx), and the runner sends the batch again.
+  characters); the others are kept. The runner never sends a rejected event again, so what is no fault of the event does
+  not reject it: an event whose sink gave way to another transaction (a deadlock, for example) is taken again at once, up
+  to 4 times (`runner_event_again`). When that does not help, when a sink finds the database away, and on a database error
+  outside the sinks, the call fails (5xx) and the runner sends the batch again; what was stored before counts once. An
+  event that fails so in a sink an hour after it happened is rejected after all, for those behind it wait for it.
 - `userId` is kept only when that person may connect to the workspace (`workspace.connect`: its owner, editors and
   viewers); otherwise it is stored as null and `runner_event_user_dropped` is logged (never the value sent).
 - At most 20 rejections are logged per call (`runner_event_rejected`), then one `runner_event_rejected_more` with
@@ -377,9 +388,11 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `task_limits.reached` | a limit of a scheduled task skipped starts, or the task switched itself off ([task-limits.md](task-limits.md), AUT-5): the task, `kind` (`skipped`, `off`), why, which limit, how many, until when. The event's `title` is the task's name | `cowork/task-starts/limit-notices.ts`: a message to the owner of the workspace, and an audit row for `off` |
 | `task_limits.changed` | the owner changed the limits of a task, raised them for the day or ended that: the task and the numbers, with the person | the same file: an audit row in their name |
 | `workstream_goal.changed` | a person set, changed, paused, resumed or ended the goal of a workstream ([workstream-goals.md](workstream-goals.md), AUT-7): ids, how it is measured, the target and the money of a week, with the person | `cowork/workstream-goals.ts`: an audit row in their name |
+| `look_back.changed` | a person took a proposal of the look back at a chat over, said no to it or took it back, or turned the look back at every chat on or off ([look-back.md](look-back.md), WIS-6): where it goes to and the chat, with the person | `cowork/look-back.ts`: an audit row in their name |
 | `containers.used` | what Docker and the system packages of the workspace used since the last one ([docker-in-a-workspace.md](docker-in-a-workspace.md), MCH-5): whether this machine can have Docker and why not, seconds, the most memory, the disk, the number and size of the packages. At a start with news, every 10 minutes while Docker runs, and when it ends | `containers/index.ts`: `workspace_containers` and `workspace_container_days`, for the settings and the usage page |
 | `side_service.changed` | a person turned a database beside the workspace on or off, changed or emptied it (MCH-6) | [databases-in-a-workspace.md](databases-in-a-workspace.md): an audit row in the person's name. No password and no data |
 | `containers.changed` | a person turned Docker off or on in the workspace, deleted what it keeps, or added or removed system packages | the same file: an audit row in their name |
+| `work.refused` | an agent, a terminal or a schedule was kept from something, by a right that the person does not have or by a set of rules ([rule-sets.md](rule-sets.md#who-tried-it), LST-3): `by`, `what`, for a rule for the network the `host`, `typed` at a terminal; the event's person is whoever it worked for | `cowork/refused-work.ts`: the audit row `workspace.work_refused` |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
 | `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 
@@ -531,7 +544,7 @@ a result, a sentence and the second of the recording for each "Done when" line;
 [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
 
 DOR-1's `cowork-doors` service (`sub: platform:cowork-doors`) calls `workspaces:get`, `threads:startOutsideThread`,
-`threads:sendToOutsideThread`, `threads:readOutsideThread` (DOR-2: its chat in pages, or the files that it changed; such a call never wakes
+`threads:sendToOutsideThread`, `threads:readOutsideThread` (DOR-2: its chat in pages, or the files that it changed; CLI-2: its patch, its steps and what it asks; such a call never wakes
 a workspace), `threads:stopThread` and `threads:getProject`, acting for the person who started the thread from outside the app, or who
 reads it. It receives no pushes: such a thread reports back through the runner event `outside_thread.changed`, with its state,
 its question or its last report (secrets masked, 8 KiB at most), its pull request (or `changedNothing`: none will follow) and what it cost
@@ -658,7 +671,7 @@ refused 401`) and keeps answering health, and never prints a token. `GET /stub` 
   `closed` or why it ended), `runner_subscription_dropped`, `runner_watch_dropped`, `runner_github_wake`,
   `runner_github_wake_limited`, `runner_github_wake_refused`, `runner_registered`, `runner_auth_refused`,
   `runner_disk_full`, `runner_protector_key_missing`, `disabled_features_source_failed`,
-  `runner_git_credentials_refused`, `runner_event_rejected`, `runner_event_rejected_more`,
+  `runner_git_credentials_refused`, `runner_event_again`, `runner_event_rejected`, `runner_event_rejected_more`,
   `runner_event_user_dropped`, `runner_control_cleanup`. A token is never logged.
 - Audit: `runner.registered`, `runner.register_refused`, `runner.token_refreshed`, `runner.protector_key_delivered`,
   `secret.delivered`, `git.token.issued` with `runner_instance_id`, and `workspace.started` with reason

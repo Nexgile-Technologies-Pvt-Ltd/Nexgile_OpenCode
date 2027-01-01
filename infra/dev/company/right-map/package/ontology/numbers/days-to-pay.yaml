@@ -1,0 +1,13 @@
+id: days-to-pay
+title: Days to pay
+description: "How many days customers take to pay, by the day on which the invoice was written. Open invoices are left out. Orders of our test accounts do not count."
+thing: order
+formula: average(days_between(invoice.written_on, invoice.paid_on))
+where: is_missing(invoice.cancelled) and not is_missing(invoice.paid_on) and not customer.is_test
+unit: days
+day: invoice.written_on
+known: { from: 2026-07-01, to: 2026-09-30, is: "23.74" }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: The days from the date of an invoice until it was paid. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

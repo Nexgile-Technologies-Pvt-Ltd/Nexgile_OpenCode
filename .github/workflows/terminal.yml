@@ -29,8 +29,9 @@ permissions:
   contents: read
 
 # A run on main goes to its end: this is the only place that starts the program on macOS and Windows
+# A run by the clock has a place of its own, so that no push cancels it
 concurrency:
-  group: terminal-${{ github.ref }}
+  group: terminal-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

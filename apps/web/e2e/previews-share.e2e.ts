@@ -23,6 +23,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
+import { barSays, commentAt, openTerminal, pressInBar, run } from './support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -47,51 +48,6 @@ const SHOP = {
 
 async function previewsOn(org: Pick<TestOrg, 'slug'>): Promise<void> {
   await setFlag('cloud.previews', '--allow-org', org.slug)
-}
-
-/** Presses a button of the visitor's bar. It lies in a closed shadow tree, where the app cannot reach it, so it is found by its name as a screen reader finds it. */
-async function pressInBar(page: Page, name: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    await expect(async () => {
-      const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-      const button = nodes.find(node => node.role?.value === 'button' && node.name?.value === name)
-      expect(button?.backendDOMNodeId, `the bar has the button "${name}"`).toBeDefined()
-      const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: button!.backendDOMNodeId! })
-      const [x1, y1, , , x3, y3] = model.border as [number, number, number, number, number, number]
-      await page.mouse.click((x1 + x3) / 2, (y1 + y3) / 2)
-    }).toPass({ timeout: 20_000 })
-  } finally {
-    await cdp.detach()
-  }
-}
-
-/** Whether the bar, or what covers a page that is over, says this. */
-async function barSays(page: Page, text: string): Promise<boolean> {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    const { nodes } = await cdp.send('Accessibility.getFullAXTree')
-    return nodes.some(node => typeof node.name?.value === 'string' && node.name.value.includes(text))
-  } finally {
-    await cdp.detach()
-  }
-}
-
-async function openTerminal(page: Page): Promise<void> {
-  await page.getByTestId('project-threads-button').click()
-  await page.getByTestId('threads-panel-new-chat').click()
-  await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
-  await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
-  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
-  await expect.poll(() => screen(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toMatch(/\$\s*$/)
-}
-const screen = async (page: Page): Promise<string> =>
-  (await page.locator('[data-terminal-view] .xterm-rows > div').evaluateAll(lines => lines.map(line => (line.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))).join('\n').trimEnd()
-async function run(page: Page, command: string, until: string | RegExp): Promise<void> {
-  await page.locator('[data-terminal-view]').first().click()
-  await page.keyboard.type(command)
-  await page.keyboard.press('Enter')
-  await expect.poll(() => screen(page), { timeout: 60_000, message: `the terminal after ${command}` }).toMatch(until)
 }
 
 /** The shop runs on port 5173 of a chat, and the Browser panel shows it. */
@@ -223,14 +179,7 @@ test.describe('in a workspace', () => {
     await victor.getByRole('button', { name: en('web.preview.first.open') }).click()
     const pay = victor.getByRole('button', { name: 'Pay now' })
     await expect(pay).toBeVisible({ timeout: 30_000 })
-    await pressInBar(victor, 'Leave a comment here')
-    const place = (await pay.boundingBox())!
-    await victor.mouse.click(place.x + place.width / 2, place.y + place.height / 2)
-    // The card lies in a frame of an address of its own, below the same closed shadow tree
-    const written = async () => { for (const frame of victor.frames()) if (await frame.locator('#text').count() > 0) return frame; return null }
-    await expect.poll(async () => (await written()) !== null, { timeout: 15_000, message: 'the card for the comment' }).toBe(true)
-    const frame = (await written())!
-    await frame.locator('#text').fill('Say <b>Order and pay</b> here, please')
+    const frame = await commentAt(victor, pay, 'Say <b>Order and pay</b> here, please')
     await expect(frame.locator('#shot')).toBeVisible()
     await shot(victor, 'comment')
     await frame.getByRole('button', { name: 'Send to the chat' }).click()
@@ -348,7 +297,7 @@ const fits = async (page: Page) => expect(await sideways(page)).toEqual([])
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: p('title') })
 
 test.describe('Settings, Previews', () => {
-  test('nothing there; 1,000 in pages, searched, in under a second; one, all of one person and all are ended; names of every kind', async ({ page, org }) => {
+  test('@speed nothing there; 1,000 in pages, searched, in under a second; one, all of one person and all are ended; names of every kind', async ({ page, org }) => {
     test.setTimeout(180_000)
     await previewsOn(org)
     await expect(async () => {

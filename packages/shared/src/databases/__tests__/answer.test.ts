@@ -1,6 +1,6 @@
 /** The card of an answer to a question about data (WIS-5): every number comes from the rows, and two ways of counting are held against each other. */
 import { describe, expect, test } from 'bun:test'
-import { ANSWER_LIMITS, type AnswerCard, type AnswerLook, type AnswerSource, cardOf, isSameNumber, type MadeAnswer, makeAnswer, nothingSaid } from '../answer.ts'
+import { ANSWER_LIMITS, type AnswerCard, type AnswerLook, type AnswerSource, cardOf, isSameNumber, type MadeAnswer, makeAnswer, nothingSaid, OWN_ROWS } from '../answer.ts'
 
 const LOOK: AnswerLook = { question: 'How many active customers were there last week?', unit: 'customers', period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
 const source = (names: string[], rows: Array<Array<string | null>>, more: Partial<AnswerSource> & { isCut?: boolean } = {}): AnswerSource => {
@@ -36,6 +36,21 @@ describe('the card', () => {
     const made = card(make({}, source(['total'], [['12345678901234567890.12']]), second(['total'], [['12345678901234567890.120']])))
     expect([made.value, made.points, made.change, made.check.state]).toEqual(['12345678901234567890.12', null, null, 'same'])
     expect(problem(make({}, source(['total'], [['12345678901234567890.12']]), second(['total'], [['12345678901234567891.12']])))).toContain('differ')
+  })
+  test('one row that no label names is the number, also when a model says that all rows are the answer', () => {
+    const made = card(make({ row: 'all', unit: 'orders' }, source(['n'], [['548']]), second(['n'], [['548']])))
+    expect([made.kind, made.value, made.unit, made.points, made.check.state]).toEqual(['number', '548', 'orders', null, 'same'])
+    expect(problem(make({ row: 'all' }, source(['n'], [['548']]), second(['n'], [['549']])))).toContain('548 and 549')
+    expect(problem(make({ row: 'all' }, source(['n'], [['548'], ['7']]), second(['n'], [['555']])))).toContain('label_column')
+    expect(problem(make({ row: 'all' }, source(['n'], [[null]]), second(['n'], [['1']])))).not.toBe('')
+  })
+  test('says when its rows are only those of whoever asked, in the first way or in the second', () => {
+    const own = (one: AnswerSource): AnswerSource => ({ ...one, rows: { ...one.rows, notes: [`${OWN_ROWS}: orders. There can be others, and nothing here counts them.`] } })
+    const [asked, checked] = [source(['n'], [['5']]), second(['n'], [['5']])]
+    expect([make({}, asked, checked), make({}, own(asked), checked), make({}, asked, own(checked))].map((one) => card(one).ownRows)).toEqual([undefined, true, true])
+    expect([asked, own(asked)].map((one) => nothingSaid({ question: 'q', connection: 'sales', why: 'w', asked: one, notes: [] }).ownRows)).toEqual([undefined, true])
+    const told = card(make({}, own(asked), checked))
+    expect([cardOf(JSON.parse(JSON.stringify(told))), cardOf({ ...told, ownRows: 'yes' })]).toEqual([told, null])
   })
   test('a change from zero has no percent, and one from NULL is none', () => {
     const only = { labelColumn: 'w', because: 'It is a try' }
@@ -137,7 +152,7 @@ describe('a card from a file', () => {
     for (const other of [
       null, 'x', [], {}, { ...good(), version: 2 }, { ...good(), kind: 'html' }, { ...good(), question: 5 }, { ...good(), value: '<b>5</b>' }, { ...good(), value: null }, { ...good(), change: 'up' }, { ...good(), change: { percent: '5', value: '1', label: 'x' } },
       { ...good(), points: { labels: ['a'], series: [{ name: '', values: ['1', '2'] }], isCut: false } }, { ...good(), points: { labels: ['a'], series: [{ name: '', values: ['x'] }], isCut: false } }, { ...good(), points: { labels: 'abc', series: [], isCut: false } },
-      { ...good(), check: null }, { ...good(), check: { state: 'sure', statement: null, value: null, how: null, because: null } }, { ...good(), tables: [5] }, { ...good(), notes: [{ about: 'x' }] }, { ...good(), look: { question: 'x' } }, { ...good(), bytes: 'many' }, { ...good(), usd: null, statement: {} },
+      { ...good(), check: null }, { ...good(), check: { state: 'sure', statement: null, value: null, how: null, because: null } }, { ...good(), tables: [5] }, { ...good(), notes: [{ about: 'x' }] }, { ...good(), notes: [{ about: 'x', note: 'y', by: null, entry: 5 }] }, { ...good(), look: { question: 'x' } }, { ...good(), bytes: 'many' }, { ...good(), usd: null, statement: {} },
     ]) expect(cardOf(other)).toBeNull()
   })
 })

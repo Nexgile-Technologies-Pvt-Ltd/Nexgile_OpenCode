@@ -95,6 +95,12 @@ export function createDatabases({ api, token, now = Date.now, fetch: doFetch = (
       })
       body = response.body
       if (!response.ok || !body) {
+        // a platform from before ACR-5 does not know these two, and has no rule about rows that they are for
+        if (response.status === 400 && (question.chatId !== undefined || question.from !== undefined)) {
+          const { chatId: _chat, from: _from, ...rest } = question
+          await body?.cancel().catch(() => undefined)
+          return await once(rest, signal)
+        }
         return response.status >= 500 || response.status === 429 ? 'again' : response.status === 404 ? 'no_connection' : 'failed'
       }
       const decoder = new TextDecoder()

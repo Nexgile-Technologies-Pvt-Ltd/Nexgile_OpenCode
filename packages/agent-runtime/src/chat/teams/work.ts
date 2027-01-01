@@ -99,6 +99,11 @@ function placeIn(place: string): At {
     throw new ChannelProblem('gone', 'no_chat')
   }
 }
+/** The thread that a message of a channel begins. Null: this place has no threads, as a group chat or a message below another one. */
+export function placeUnder(place: string, message: string): string | null {
+  const at = placeIn(place)
+  return at.team === null || at.root !== null ? null : placeOf({ ...at, root: message })
+}
 const roomOf = (team: string, channel: string): string => `${team}/${channel}`
 /** The place of a channel or of a group chat itself (`Room.id`): what is said there begins a thread. */
 export function placeOfRoom(id: string): string {

@@ -9,6 +9,7 @@
  * The world's clock does not move by itself: tests move it where a change must get a new `updatedAt`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -349,6 +350,11 @@ describe('run-as and Take over', () => {
     tick()
     const took = await post(P.editor2, auto.id, 'run-as/accept')
     expect([took.status, took.body.automation.runAs.userId, took.body.automation.pendingRunAs]).toEqual([200, P.editor2.userId, null])
+    // once more, when the answer was lost: it is theirs, and nothing changes or is noted a second time
+    tick()
+    const again = await post(P.editor2, auto.id, 'run-as/accept')
+    expect([again.status, again.body.automation.updatedAt]).toEqual([200, took.body.automation.updatedAt])
+    expect(errorOf(await post(P.editor, auto.id, 'run-as/accept'))).toEqual([403, 'forbidden'])
     const after = await runNow(P.editor, auto.id)
     expect(after.body.run.effectivePermissions.runAsUserId).toBe(P.editor2.userId)
     expect((await auditRows(w.t.admin, A, 'automations.run_as_accepted')).filter((r) => r.target_id === auto.id).map((r) => [r.actor_id, r.details])).toEqual([
@@ -500,6 +506,18 @@ describe('Run now and the skip reasons', () => {
       ['automation_run', 'queued'],
       ['automation_run', 'queued'],
     ])
+  })
+
+  test('Run now and a change do not wait for a job that only names the automation, as the job of its last run does while it starts', async () => {
+    const p = await project()
+    const a = await made(P.editor, p.id)
+    await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from automations where id = ${a.id} for key share`
+      for (const answer of [runNow(P.editor, a.id), patchA(P.editor, a.id, { name: 'Morning refine, again' })]) {
+        expect(await answeredOrWaiting(w, answer)).toBe('answered')
+        expect((await answer).status).toBeLessThan(300)
+      }
+    })
   })
 
   test('Run now works on an automation that is off, not on a paused one; the daily limit counts this UTC day', async () => {

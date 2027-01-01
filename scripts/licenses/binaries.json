@@ -54,5 +54,13 @@
     "textFile": "scripts/licenses/texts/sqlparser-libraries.txt",
     "sourceUrl": "https://github.com/apache/datafusion-sqlparser-rs/tree/v0.64.0",
     "note": "Apache DataFusion sqlparser-rs with serde, wasm-bindgen and small helpers, in the WebAssembly file with which platform-api reads a statement for a warehouse before it is asked (WIS-4). The package carries no licence file."
+  },
+  {
+    "name": "libraries compiled into DuckDB",
+    "inside": "@duckdb/node-bindings",
+    "licence": "MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Zlib AND Unicode-3.0 AND Unicode-DFS-2016",
+    "textFile": "scripts/licenses/texts/duckdb-libraries.txt",
+    "sourceUrl": "https://github.com/duckdb/duckdb/tree/v2.0.1/third_party",
+    "note": "RE2, Zstandard, LZ4, Snappy, Brotli, jemalloc, yyjson, Mbed TLS and small helpers, and the data of Unicode for the order of texts and the time zones, in the native package @duckdb/node-bindings-<system>-<processor> that puts the parts of a question over several sources together (ACR-2). The package's own licence file covers DuckDB."
   }
 ]

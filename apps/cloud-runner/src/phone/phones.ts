@@ -8,7 +8,7 @@
  * - The tools and the system of a phone come into the workspace when the first phone is started, once (`../layers/layer.ts`).
  * - A phone starts only when there is memory and disk for it.
  */
-import { statfsSync } from 'node:fs'
+import { mkdirSync, statfsSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { Duplex } from 'node:stream'
@@ -16,8 +16,8 @@ import type { BrowserHostLog } from '@nexgile/browser-host'
 import type { BrowserPanelCaller, IPhonesHost } from '@nexgile/server-core/handlers'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import {
-  PHONE_LIMITS, PHONE_MESSAGES, PHONE_SYSTEMS, USUAL_PHONE,
-  type BrowserPanelFrame, type BrowserPanelInputResult, type BrowserPanelWatchOptions, type BrowserPanelWatchResult, type PhoneAction, type PhonesState, type PhonesStatus, type PhoneSystem,
+  ANDROID_SYSTEMS, isAndroid, PHONE_LIMITS, PHONE_MESSAGES, PHONE_SYSTEMS, USUAL_PHONE,
+  type AndroidSystem, type BrowserPanelFrame, type BrowserPanelInputResult, type BrowserPanelWatchOptions, type BrowserPanelWatchResult, type PhoneAction, type PhonesState, type PhonesStatus, type PhoneSystem,
   type PhoneTakeoverAction,
 } from '@nexgile/shared/protocol'
 import type { LayerDescription, Layers } from '../layers/layer.ts'
@@ -26,7 +26,7 @@ import { logEvent } from '../log.ts'
 import type { ScreenFilmsOptions } from '../screen/film.ts'
 import { assertMayDrive } from '../screen/takeover.ts'
 import { Adb, ADB_PORT } from './adb.ts'
-import { AndroidPhone } from './android.ts'
+import { AndroidPhone, hasStarted, makePatient } from './android.ts'
 import type { PhoneDevice } from './device.ts'
 import { linkTools, offerTools, preparePhoneFolder, withdrawTools, type PhoneFiles } from './folder.ts'
 import { EmulatorService } from './grpc.ts'
@@ -37,6 +37,8 @@ import { FIRST_START_BYTES, PHONE_SCREEN, PhonePrograms, phonePorts, serialOf, t
 import { ANDROID_TOOLS, type AndroidTools } from './version.ts'
 
 const SWEEP_MS = 5_000
+/** How many times longer the phone may take for an answer without the help of the processor. */
+const SLOW = 10
 /** How often the ports of the workspace's dev servers are looked at while a phone runs: an app finds its server at them. */
 const PORTS_MS = 2_000
 /** What a phone needs of the disk when it was there before. */
@@ -46,6 +48,14 @@ const shownGb = (bytes: number): string => (bytes / GB).toFixed(1)
 
 /** The programs of the phones, as this module uses them. */
 export type PhoneMaker = Pick<PhonePrograms, 'start' | 'stop' | 'kill' | 'open' | 'memoryBytes' | 'isKnown' | 'forget'>
+
+/** Xcode's simulator on a Mac of the organisation (`ios/simulators.ts`): it needs none of Android's tools and nobody's yes to their licence. */
+export interface PhoneSimulator extends PhoneMaker {
+  /** Why there can be no phone now; null: there can. */
+  readonly reason: string | null
+  refuseWithoutRoom(): void
+  device(index: number, onTurned: () => void): Promise<PhoneDevice | null>
+}
 
 export interface PhonesOptions {
   launch: CommandLauncher
@@ -73,6 +83,8 @@ export interface PhonesOptions {
   now?: () => number
   log?: BrowserHostLog
   film?: Pick<ScreenFilmsOptions, 'dir' | 'openPage'>
+  /** MCH-11: on a Mac. */
+  simulator?: (options: Pick<PhoneProgramsOptions, 'onEnded'> & { onReason: () => void }) => PhoneSimulator
   /** For the tests: other programs, and another phone. */
   programs?: (options: PhoneProgramsOptions) => PhoneMaker
   device?: (index: number, onTurned: () => void) => Promise<PhoneDevice | null>
@@ -83,13 +95,17 @@ interface Slot {
   index: number
   /** Percent of what is fetched for it; null: nothing is. */
   fetching: number | null
+  /** On a slow machine: Android was told to be patient with itself. */
+  isPatient?: boolean
 }
 
 export class WorkspacePhones implements IPhonesHost {
   private readonly now: () => number
   private readonly scale: number
   private readonly programs: PhoneMaker
-  private readonly ports: PhonePorts
+  private readonly simulator: PhoneSimulator | null
+  /** The ports of Android's tools; an iPhone has the network of its Mac. */
+  private readonly ports: PhonePorts | null
   private readonly slots = new Map<string, Slot>()
   /** The phone of each chat: two threads that try out their apps do not take each other's. */
   private readonly phoneOf = new Map<string, string>()
@@ -105,12 +121,13 @@ export class WorkspacePhones implements IPhonesHost {
   constructor(private readonly o: PhonesOptions) {
     this.now = o.now ?? Date.now
     this.scale = o.timeScale ?? 1
-    preparePhoneFolder(o.files)
-    this.programs = (o.programs ?? (options => new PhonePrograms(options)))({
-      launch: o.launch, dataFolder: o.dataFolder, tools: this.tools, layers: o.layersFolder, ownPorts: o.files.ownPorts, devices: o.place.devices, isSlow: o.place.isSlow, runtime: o.runtime, cores: o.cores,
-      onEnded: (id, how, said) => this.programEnded(id, how, said),
+    const onEnded = (id: string, how: string, said: string) => this.programEnded(id, how, said)
+    this.simulator = o.simulator?.({ onEnded, onReason: () => this.changed() }) ?? null
+    if (!this.simulator) preparePhoneFolder(o.files)
+    this.programs = this.simulator ?? (o.programs ?? (options => new PhonePrograms(options)))({
+      launch: o.launch, dataFolder: o.dataFolder, tools: this.tools, layers: o.layersFolder, ownPorts: o.files.ownPorts, devices: o.place.devices, isSlow: o.place.isSlow, runtime: o.runtime, cores: o.cores, onEnded,
     })
-    this.ports = new PhonePorts({
+    this.ports = this.simulator ? null : new PhonePorts({
       files: o.files,
       toPhones: port => this.programs.open(port),
       toWorkspace: o.toWorkspace,
@@ -130,9 +147,14 @@ export class WorkspacePhones implements IPhonesHost {
 
   // -- Whether there can be one ----------------------------------------------------------
 
+  private get reason(): string | null {
+    return this.simulator ? this.simulator.reason : this.o.place.reason
+  }
+
   private get status(): PhonesStatus {
     if (!this.on) return 'off'
-    if (this.o.place.reason) return 'not-here'
+    if (this.reason) return 'not-here'
+    if (this.simulator) return 'ready'
     if (this.o.memoryMb !== null && this.o.memoryMb < PHONE_LIMITS.memoryMb) return 'too-small'
     return this.isAccepted ? 'ready' : 'licence'
   }
@@ -142,7 +164,9 @@ export class WorkspacePhones implements IPhonesHost {
     if (this.on === on && this.isAccepted === isAccepted) return
     this.on = on
     this.isAccepted = isAccepted
-    if (this.status === 'ready') offerTools(this.o.homeDir, this.o.layers.placeOf(this.android.platformTools))
+    if (this.simulator) {
+      if (!on) for (const slot of [...this.slots.values()]) this.end(slot)
+    } else if (this.status === 'ready') offerTools(this.o.homeDir, this.o.layers.placeOf(this.android.platformTools))
     else {
       if (!isAccepted) withdrawTools(this.o.homeDir)
       for (const slot of [...this.slots.values()]) this.end(slot)
@@ -153,12 +177,12 @@ export class WorkspacePhones implements IPhonesHost {
   /** Why none can start now, in words; null: one can. */
   unavailable(): string | null {
     const { status } = this
-    return status === 'off' ? PHONE_MESSAGES.off : status === 'not-here' ? this.o.place.reason : status === 'too-small' ? PHONE_MESSAGES.tooSmall : status === 'licence' ? PHONE_MESSAGES.licence : null
+    return status === 'off' ? PHONE_MESSAGES.off : status === 'not-here' ? this.reason : status === 'too-small' ? PHONE_MESSAGES.tooSmall : status === 'licence' ? PHONE_MESSAGES.licence : null
   }
 
   /** For the agents' instructions; null: this workspace has none, and nobody needs to hear of it. */
-  facts(): { reason: string | null } | null {
-    return this.status === 'off' ? null : { reason: this.unavailable() }
+  facts(): { reason: string | null; isIphone?: true } | null {
+    return this.status === 'off' ? null : { reason: this.unavailable(), ...(this.simulator ? { isIphone: true as const } : {}) }
   }
 
   private refuseUnlessUsable(): void {
@@ -171,11 +195,14 @@ export class WorkspacePhones implements IPhonesHost {
   state(): PhonesState {
     const { status } = this
     const phones = [...this.slots.values()].sort((a, b) => a.index - b.index).map(({ phone, fetching }) => phone.state(fetching))
+    // Beside a phone that runs, only that the other one broke is worth a word
+    const tellsEnd = phones.length === 0 || this.ended?.how === 'failed' || this.ended?.how === 'hung'
     return {
       status,
-      ...(status === 'not-here' ? { reason: this.o.place.reason! } : {}),
+      ...(this.simulator ? { systems: ['iphone' as const] } : {}),
+      ...(status === 'not-here' ? { reason: this.reason! } : {}),
       phones,
-      ...(this.ended && phones.length === 0 && status === 'ready' ? { ended: { ...this.ended } } : {}),
+      ...(this.ended && tellsEnd && status === 'ready' ? { ended: { ...this.ended } } : {}),
     }
   }
 
@@ -194,21 +221,24 @@ export class WorkspacePhones implements IPhonesHost {
   // -- Start and end -------------------------------------------------------------------------
 
   private bridge(index: number): Adb {
-    return new Adb(() => this.programs.open(ADB_PORT), serialOf(index))
+    return new Adb(() => this.programs.open(ADB_PORT), serialOf(index), this.o.place.isSlow ? SLOW : 1)
   }
 
   private freeDisk(): number {
     if (this.o.freeDiskBytes) return this.o.freeDiskBytes()
+    // The first start is the first that writes there
+    mkdirSync(this.o.dataFolder, { recursive: true })
     const { bavail, bsize } = statfsSync(this.o.dataFolder)
     return bavail * bsize
   }
 
   private layersOf(system: PhoneSystem): LayerDescription[] {
-    return [this.android.emulator, this.android.platformTools, this.android.systems[system]]
+    return !isAndroid(system) ? [] : [this.android.emulator, this.android.platformTools, this.android.systems[system]]
   }
 
   /** Whether there is room for one more, said before anything of it is fetched. */
   private refuseWithoutRoom(id: string, system: PhoneSystem): void {
+    if (this.simulator) return this.simulator.refuseWithoutRoom()
     // One that starts has not taken its memory yet
     const promised = [...this.slots.values()].filter(({ phone }) => !phone.running).length * PHONE_LIMITS.freeMb
     const free = Math.floor(this.o.freeMemoryMb() - promised)
@@ -224,6 +254,7 @@ export class WorkspacePhones implements IPhonesHost {
   /** Puts a phone into the next free place and starts it; resolves with it at once, `phone.start()` with the phone that can be used. */
   private begin(system: PhoneSystem): Slot {
     this.refuseUnlessUsable()
+    if (isAndroid(system) === (this.simulator !== null)) throw new Error(this.simulator ? OTHER_PHONE.onMac : OTHER_PHONE.onLinux)
     const index = Array.from({ length: PHONE_LIMITS.phones }, (_, i) => i).find(i => !this.slots.has(`phone-${i + 1}`))
     if (index === undefined) throw new Error(PHONE_MESSAGES.tooMany)
     const id = `phone-${index + 1}`
@@ -235,7 +266,7 @@ export class WorkspacePhones implements IPhonesHost {
         ...(this.o.log ? { log: this.o.log } : {}),
         ...(this.o.film ? { film: { ...this.o.film, dir: join(this.o.film.dir, id) } } : {}),
         begin: () => this.launch(slot, system),
-        device: onTurned => (this.o.device ? this.o.device(index, onTurned) : this.connect(index, onTurned)),
+        device: onTurned => (this.simulator ?? this.o).device?.(index, onTurned) ?? this.connect(slot, onTurned),
         end: () => this.programs.stop(id),
         changed: this.changed,
       }),
@@ -269,12 +300,14 @@ export class WorkspacePhones implements IPhonesHost {
     // It was ended while its tools were on their way
     if (!this.slots.has(slot.phone.id)) throw new Error('The phone was ended before it started.')
     const [emulator, platformTools, image] = layers.map(layer => this.o.layers.placeOf(layer)!)
-    const images = Object.fromEntries((Object.keys(PHONE_SYSTEMS) as PhoneSystem[]).flatMap((one) => {
+    const images = Object.fromEntries((Object.keys(ANDROID_SYSTEMS) as AndroidSystem[]).flatMap((one) => {
       const place = one === system ? image! : this.o.layers.placeOf(this.android.systems[one])
       return place ? [[join('system-images', one), place]] : []
     }))
-    linkTools(this.tools, { emulator: emulator!, platformTools: platformTools!, images })
-    offerTools(this.o.homeDir, platformTools!)
+    if (!this.simulator) {
+      linkTools(this.tools, { emulator: emulator!, platformTools: platformTools!, images })
+      offerTools(this.o.homeDir, platformTools!)
+    }
     this.changed()
     await this.programs.start(slot.phone.id, slot.index, system).catch((error: unknown) => {
       logEvent('phone.ended', { result: 'not_started', reason: error instanceof Error ? error.message.slice(0, 300) : String(error) }, 'error')
@@ -285,6 +318,7 @@ export class WorkspacePhones implements IPhonesHost {
 
   /** The ports of the phones that run are open to the commands. */
   private openPorts(): void {
+    if (!this.ports) return
     const running = [...this.slots.values()].filter(({ fetching }) => fetching === null)
     if (running.length === 0) {
       this.ports.close()
@@ -298,16 +332,23 @@ export class WorkspacePhones implements IPhonesHost {
   private async lookAtPorts(): Promise<void> {
     this.lookedAtPorts = this.now()
     const open = await this.o.workspacePorts().catch(() => [])
-    if (this.slots.size > 0) this.ports.setOwn(open)
+    if (this.slots.size > 0) this.ports?.setOwn(open)
   }
 
-  /** The phone once Android has started; null while it has not. */
-  private async connect(index: number, onTurned: () => void): Promise<PhoneDevice | null> {
+  /**
+   * The phone once Android has started; null, or an error, while it has not. "Started" alone is not enough: Android's services can go and come again just after
+   * it, as on a busy machine, and the property says 1 all the time.
+   */
+  private async connect(slot: Slot, onTurned: () => void): Promise<PhoneDevice | null> {
+    const { index } = slot
     const adb = this.bridge(index)
-    if (await adb.state() !== 'device' || (await adb.shell('getprop sys.boot_completed', { limitMs: 10_000 })).out.trim() !== '1') return null
+    if (await adb.state() !== 'device') return null
+    if (this.o.place.isSlow && !slot.isPatient) slot.isPatient = await makePatient(adb)
+    if (!(await hasStarted(adb))) return null
     const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
     const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
     await phone.prepare()
+    await phone.settings()
     return phone
   }
 
@@ -315,7 +356,7 @@ export class WorkspacePhones implements IPhonesHost {
     const slot = this.slots.get(id)
     // Its last words are for whoever runs the machine: nothing of what somebody typed is among them
     logEvent('phone.program_ended', { phone: id, how, said: said.trim().slice(-600) }, 'warn')
-    if (slot) this.over(slot, wordsOfEmulator(said) ?? `The emulator ended by itself (${how}).`)
+    if (slot) this.over(slot, this.simulator ? `Apple's simulator was closed or ended by itself (${how}).` : how === 'SIGKILL' ? KILLED : wordsOfEmulator(said) ?? `The emulator ended by itself (${how}).`)
   }
 
   private over(slot: Slot, reason: string): void {
@@ -335,7 +376,7 @@ export class WorkspacePhones implements IPhonesHost {
       slot.phone.sweep(this.programs.memoryBytes(slot.phone.id))
       if (slot.phone.isOver) this.over(slot, '')
     }
-    if (this.slots.size > 0 && this.now() - this.lookedAtPorts >= PORTS_MS * this.scale) void this.lookAtPorts()
+    if (this.ports && this.slots.size > 0 && this.now() - this.lookedAtPorts >= PORTS_MS * this.scale) void this.lookAtPorts()
   }
 
   // -- A person --------------------------------------------------------------------------------
@@ -427,7 +468,7 @@ export class WorkspacePhones implements IPhonesHost {
     const taken = new Set([...this.phoneOf].filter(([other]) => other !== sessionId).map(([, id]) => id))
     const mine = this.slots.get(this.phoneOf.get(sessionId) ?? '')
     const found = mine && suits(mine) ? mine : [...this.slots.values()].find(slot => suits(slot) && !taken.has(slot.phone.id))
-    const slot = found ?? this.begin(system ?? USUAL_PHONE)
+    const slot = found ?? this.begin(system ?? (this.simulator ? 'iphone' : USUAL_PHONE))
     this.phoneOf.set(sessionId, slot.phone.id)
     return { id: slot.phone.id, isNew: !found }
   }
@@ -489,12 +530,17 @@ export class WorkspacePhones implements IPhonesHost {
   async shutdown(): Promise<void> {
     clearInterval(this.sweeper)
     for (const slot of [...this.slots.values()]) this.end(slot)
-    this.ports.close()
+    this.ports?.close()
     const until = Date.now() + 5_000
     while (this.programs.memoryBytes() > 0 && Date.now() < until) await pause(100)
     this.programs.kill()
   }
 }
+
+const OTHER_PHONE = {
+  onMac: 'On a Mac of the organisation the phones are iPhones. An Android phone runs in a workspace on Linux.',
+  onLinux: 'An iPhone runs in a workspace on a Mac of the organisation only: Apple allows its simulator on no other computer.',
+} as const
 
 function whyNotFetched(error: unknown): string {
   if (!(error instanceof LayerError)) return PHONE_MESSAGES.failed
@@ -505,6 +551,9 @@ function whyNotFetched(error: unknown): string {
     default: return `The Android tools could not be put into this workspace: ${error.message}.`
   }
 }
+
+/** Nobody here ends it that way without knowing why: the machine does, when its memory runs out. */
+const KILLED = 'The machine ended the emulator, most likely because its memory ran out. Close what else runs in the workspace, or choose a larger size, and start the phone again.'
 
 /** What the emulator said last, when it is worth a person's time. */
 function wordsOfEmulator(said: string): string | null {

@@ -5,6 +5,9 @@
 import type { Log } from './log.ts'
 import { NEW_VERSION, TRIAL_MS, type Programs } from './programs.ts'
 
+/** A program with this variable stops when its input ends (../windows/host.cs has the same name). */
+export const ENDS_WITH_INPUT = 'NEXGILE_MACHINE_ENDS_WITH_INPUT'
+
 /** Nothing gets better by trying again: the settings are wrong, or the machine was not paired. */
 export const HOPELESS = 78
 /** A new version may be started this often before it counts as one that does not start. */
@@ -23,8 +26,13 @@ export interface SupervisorOptions {
 }
 
 const start: NonNullable<SupervisorOptions['spawn']> = (command) => {
-  const child = Bun.spawn(command, { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' })
-  return { exited: child.exited, kill: (signal) => child.kill(signal) }
+  if (process.platform !== 'win32') {
+    const child = Bun.spawn(command, { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' })
+    return { exited: child.exited, kill: (signal) => child.kill(signal) }
+  }
+  // Windows has no signal that asks a program to end
+  const child = Bun.spawn(command, { stdin: 'pipe', stdout: 'inherit', stderr: 'inherit', env: { ...process.env, [ENDS_WITH_INPUT]: '1' }, windowsHide: true })
+  return { exited: child.exited, kill: (signal) => void (signal === 'SIGTERM' ? child.stdin.end() : child.kill(signal)) }
 }
 
 /** Resolves with the exit code of this program. */

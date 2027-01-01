@@ -60,7 +60,8 @@ function useListedTypes(orgIds: readonly string[], personal: boolean): readonly 
   const studioQua = useStudioIn(orgIds, 'studio.gaps.qua')
   const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
   const benefit = useOpenIn(orgIds, 'cloud.adoption_numbers')
-  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
+  const companyMap = useOpenIn(orgIds, 'cloud.company_map')
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
 }
 
 const FAILED_KEYS = {
@@ -203,6 +204,8 @@ export default function NotificationPreferencesTab() {
           <SecondaryButton onClick={() => void store.load()}>{t('web.notifications.retry')}</SecondaryButton>
         </div>
       )}
+
+      {snap.emailIsOff && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-preferences-no-email="">{t('web.notifications.preferences.noEmail')}</p>}
 
       <p id={mandatoryNote} className="sr-only">{t('web.notifications.mandatory')}</p>
 

@@ -39,7 +39,9 @@ export function fittingExamples(askable: Askable, question: Question): FittingEx
     const checked = checkQuestion(one.query, askable, { today: ANY_DAY, limit: 1 })
     if (!checked.ok) continue
     left -= size
-    found.push({ ...one, tables: checked.question.tables.map(({ id }) => id) })
+    // a number over several sources brings its tables itself, and the one that tells of it is that of its thing
+    const ofNumbers = (askable.overThings?.numbers ?? []).flatMap(({ id, table }) => (table !== null && checked.question.used.numbers.includes(id) ? [table] : []))
+    found.push({ ...one, tables: [...new Set([...checked.question.tables.map(({ id }) => id), ...ofNumbers])] })
   }
   return found
 }
@@ -51,10 +53,10 @@ export const examplesText = (examples: readonly FittingExample[]): string =>
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** Other words for the things of the map, by their names in a query: a question in German finds an example that somebody wrote in English. */
-function namesOf({ tables, numbers }: Askable): Map<string, string[]> {
+function namesOf({ tables, numbers, overThings }: Askable): Map<string, string[]> {
   const names = new Map<string, string[]>()
   const add = (name: string, words: ReadonlyArray<string | null | undefined>): void => void names.set(name, [...(names.get(name) ?? []), ...words.flatMap((word) => word ?? [])])
-  for (const { name, title, also } of numbers) add(name, [title, ...also])
+  for (const { name, title, also } of [...numbers, ...(overThings?.numbers ?? [])]) add(name, [title, ...also])
   for (const { name, title, also, fields } of tables) {
     add(name, [title, ...also])
     for (const [column, field] of Object.entries(fields)) add(column.toLowerCase(), [field.title, ...(field.also ?? [])])
@@ -75,7 +77,7 @@ export function exampleOf(askable: Askable, question: CheckedQuestion, options: 
   if (askable.examples.length === 0) return null
   const shape = shapeOf(question)
   // most of them are about something else, and need not be read as a query
-  const names = [...question.tables.map(({ id }) => askable.tables.find((one) => one.id === id)?.name), ...question.used.numbers.map((id) => askable.numbers.find((one) => one.id === id)?.name)].flatMap((name) => name?.toLowerCase() ?? [])
+  const names = [...question.tables.map(({ id }) => askable.tables.find((one) => one.id === id)?.name), ...question.used.numbers.map((id) => [...askable.numbers, ...(askable.overThings?.numbers ?? [])].find((one) => one.id === id)?.name)].flatMap((name) => name?.toLowerCase() ?? [])
   for (const { id, query } of askable.examples) {
     const written = namedIn(query)
     if (!names.every((name) => written.has(name) || written.has(name.replaceAll('_', '-')))) continue
@@ -86,7 +88,7 @@ export function exampleOf(askable: Askable, question: CheckedQuestion, options: 
 }
 
 /** What is left of a question without its values. */
-export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order }: CheckedQuestion): string =>
+export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order, across }: CheckedQuestion): string =>
   JSON.stringify([
     tables.map(({ id, isOptional, on }) => [id, isOptional, on && [on.pairs, on.only && ofExpr(on.only)]]),
     where && ofExpr(where),
@@ -95,6 +97,8 @@ export const shapeOf = ({ tables, where, keys, isGrouped, columns, having, order
     columns.map(({ from }) => ('key' in from ? from.key : ofExpr(from.formula))),
     having && ofExpr(having),
     order.map(({ by, isDescending }) => ['key' in by ? by.key : ofExpr(by.formula), isDescending]),
+    // in a formula a number over several sources stands by its place alone
+    ...(across ? [across.asked.map(({ number: { id }, wanted }) => [id, wanted.days !== null, wanted.where && ofExpr(wanted.where.expr)])] : []),
   ])
 function ofKey(key: CheckedKey): unknown {
   switch (key.kind) {

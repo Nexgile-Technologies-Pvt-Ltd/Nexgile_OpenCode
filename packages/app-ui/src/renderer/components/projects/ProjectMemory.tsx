@@ -23,17 +23,21 @@ import { Button, IconButton } from '@/components/ui/button'
 import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { WorkstreamLookBack } from '@/components/look-back/WorkstreamLookBack'
 import { MemoryTidy } from '@/components/memory/MemoryTidy'
 import { rowKeys, useNoteList } from '@/components/memory/note-list'
 import { useUsed } from '@/components/memory/note-words'
 import { useTidyMemory } from '@/components/memory/use-tidy'
 import { confirmDeleteMemory } from '@/lib/confirm-delete'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface ProjectMemorySectionProps {
   workspaceId: string
   projectId: string
   projectSlug: string
   projectName: string
+  /** A chat is opened: what lies over it closes. */
+  onLeave?: () => void
 }
 
 function formatDate(ms: number | undefined): string | undefined {
@@ -48,7 +52,7 @@ function formatDate(ms: number | undefined): string | undefined {
 const NO_ENTRIES: MemoryEntry[] = []
 const textOf = (entry: MemoryEntry): string => `${entry.title}\n${entry.content}\n${entry.source ?? ''}`
 
-export function ProjectMemorySection({ workspaceId, projectId, projectSlug, projectName }: ProjectMemorySectionProps) {
+export function ProjectMemorySection({ workspaceId, projectId, projectSlug, projectName, onLeave }: ProjectMemorySectionProps) {
   const { t } = useTranslation()
   const [view, setView] = React.useState<ProjectMemoryView | null>(null)
   const [loading, setLoading] = React.useState(true)
@@ -110,16 +114,18 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
     setDraft(entry.content || entry.title)
   }, [])
 
+  const draftSince = useUnchangedSince(draft)
   const saveEdit = React.useCallback(async (entry: MemoryEntry) => {
     if (!draft.trim()) return
     setSavingEdit(true)
+    const isDraftOfThen = draftSince()
     try {
       const updated = await window.electronAPI.updateMemoryEntry(workspaceId, { projectId, id: entry.id, content: draft })
       if (!updated) {
         toast.error(t('projectMemory.saveFailed'))
       } else {
         toast.success(t('projectMemory.saved'))
-        setEditingId(null)
+        if (isDraftOfThen()) setEditingId(now => (now === entry.id ? null : now))
       }
     } catch (error) {
       console.error('[ProjectMemory] Failed to edit memory:', error)
@@ -128,7 +134,7 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       setSavingEdit(false)
     }
     await load()
-  }, [draft, workspaceId, projectId, load, t])
+  }, [draft, draftSince, workspaceId, projectId, load, t])
 
   const deleteEntry = React.useCallback(async (entry: MemoryEntry) => {
     if (!await confirmDeleteMemory(entry)) return
@@ -139,9 +145,9 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
       console.error('[ProjectMemory] Failed to delete memory:', error)
       toast.error(t('settings.memory.deleteFailed'), { description: error instanceof Error ? error.message : undefined })
     }
-    if (editingId === entry.id) setEditingId(null)
+    setEditingId(now => (now === entry.id ? null : now))
     await load()
-  }, [workspaceId, projectId, editingId, load, t])
+  }, [workspaceId, projectId, load, t])
 
   const clearAll = React.useCallback(async () => {
     if (!await confirmDialog({ title: t('projectMemory.clearConfirm', { name: projectName }), confirmLabel: t('projectMemory.clear'), destructive: true })) return
@@ -193,6 +199,8 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
           />
         </label>
       </Info_Section>
+
+      <WorkstreamLookBack workspaceId={workspaceId} projectId={projectId} onLeave={onLeave} />
 
       <MemoryTidy workspaceId={workspaceId} memory={projectId} state={tidy} onChanged={load} />
 

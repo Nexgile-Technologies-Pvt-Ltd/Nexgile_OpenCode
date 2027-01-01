@@ -552,13 +552,16 @@ describe('when something goes wrong', () => {
     const p = await x.project()
     await x.connect(p, 'duo')
     let dead = true
+    // said to the end: the key of an answer ends with the lease, and one that still speaks then would hear so
+    let spoken = 0
     agent.pages = async (t) => {
       if (!dead) return writePage(t)
       works(await propose(t))
+      spoken += 1
       return null
     }
     const id = await started(p)
-    await work(p, id, { until: async () => pageTurns().length === 2 && (await proposed(p)).size >= 2 })
+    await work(p, id, { until: async () => spoken === 2 && (await proposed(p)).size >= 2 })
     // nobody renews the lease of a service that is gone
     dead = false
     await x.w.t.admin`update recovery_jobs set lease_until = ${new Date(x.w.clock.now - 1)} where state = 'running'`

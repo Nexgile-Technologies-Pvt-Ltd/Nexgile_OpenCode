@@ -69,9 +69,10 @@ export async function setState(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, se
   if (!before && !hasPoint(law, point)) throw new ApiError('not_found', 'The standard has no such control.')
   const now = async () => (before ? stateJson(env, tx, law, before) : null)
   const changed = 'Somebody else has just changed the state of this control. Look at it, and say it once more.'
-  if ((before?.revision ?? null) !== seen) throw refuse(changed, { state: await now() })
   const edition = findLawSet(law).points!.edition
+  // also the same once more, after an answer that got lost
   if (before && before.state === state && before.evidence === evidence && before.edition === edition && (await now())!.reason === reason) return (await now())!
+  if ((before?.revision ?? null) !== seen) throw refuse(changed, { state: await now() })
   const sealed = reason === '' ? null : await seal(env, tx, REASON_LABEL, reasonId(law, point), new TextEncoder().encode(reason))
   if (!(await db.writeState(tx, { law, point, state, evidence, sealed, edition, by: actor.userId, at: new Date(env.now()) }, seen))) throw refuse(changed, { state: await stateJson(env, tx, law, (await db.findState(tx, law, point))!) })
   await record(env, tx, actor, 'studio.rules.state_given', { set: law, point, state, evidence, before: before?.state ?? null })
@@ -115,6 +116,8 @@ export async function findPaper(tx: OrgTx, set: RulePapersSet, id: string): Prom
 
 export async function setPoints(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { set, id, points, seen }: { set: RulePapersSet; id: string; points: string[]; seen: number }): Promise<StudioRulePaper> {
   const before = await findPaper(tx, set, id)
+  // also the same once more, after an answer that got lost
+  if (points.length === before.points.length && new Set(points).size === points.length && points.every((point) => before.points.includes(point))) return before
   assertPoints(set, points, 'points', before.points)
   if (!(await db.writePoints(tx, { id, law: set, points }, seen))) throw refuse('Somebody else has just changed what this file is for. Look at it, and choose once more.', { file: await findPaper(tx, set, id) })
   await record(env, tx, actor, 'studio.rules.paper_changed', { set, file: id, points: points.length, before: before.points.length })

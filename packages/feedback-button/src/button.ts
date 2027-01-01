@@ -108,7 +108,8 @@ function start(): void {
     static observedAttributes = ['label', 'language', 'color', 'position']
     words: Partial<Words> | undefined
     private shown: FeedbackWindow | undefined
-    private isBroken = false
+    /** What the button says in place of its label: a place in `LABELS`. */
+    private says: 0 | 1 | 2 = 0
     /** Pressed again while the window is loaded, closed or taken out of the page meanwhile: only the last one counts. */
     private asked = 0
 
@@ -136,22 +137,22 @@ function start(): void {
       return languageOf(this.setting('language'), around && around.getAttribute('lang'), navigator.language)
     }
 
-    /** The button. After the window did not load it says so and tries again, or is a link to the form. */
-    private draw(broken = false): void {
+    /** The button. After the window did not load (1) it says so and tries again, or is a link to the form. 2: there is a message that did not arrive. */
+    private draw(says: 0 | 1 | 2 = 0): void {
       const root = this.shadowRoot || this.attachShadow({ mode: 'open' })
       const accent = hexOf(this.setting('color'))
-      const link = broken && webAddress(this.setting('link'))
+      const link = says === 1 && webAddress(this.setting('link'))
       const words = LABELS[this.speaks()]
       const hadFocus = root.activeElement
       const place = { part: 'button', class: this.setting('position') }
-      const inside = [icon(ICON), h('span', { text: broken && !link ? words[1] : this.setting('label') || words[0] })] as const
+      const inside = [icon(ICON), h('span', { text: says && !link ? words[says] : this.setting('label') || words[0] })] as const
       const button = link ? h('a', { ...place, href: link, target: '_blank', rel: 'noopener noreferrer' }, ...inside) : h('button', { ...place, type: 'button', 'aria-haspopup': 'dialog', onclick: () => this.open() }, ...inside)
       root.textContent = ''
       addStyles(root, `:host{--a:${accent};--o:${textOn(accent)}}${STYLES}`, nonce)
       // (around the button: an alert inside it would take its name away)
-      root.append(h('span', { role: broken && 'alert' }, button))
+      root.append(h('span', { role: says ? 'alert' : null }, button))
       if (hadFocus) button.focus()
-      this.isBroken = broken
+      this.says = says
     }
 
     open(): void {
@@ -163,7 +164,7 @@ function start(): void {
         () => {
           if (button) button.removeAttribute('aria-busy')
           if (mine !== this.asked || !this.isConnected) return
-          if (this.isBroken) this.draw()
+          if (this.says) this.draw()
           if (!this.shown) {
             this.shown = api.window!({
               setting: (name) => this.setting(name),
@@ -179,12 +180,15 @@ function start(): void {
               hide: (hidden) => {
                 this.style.opacity = hidden ? '0' : ''
               },
+              unsent: () => {
+                if (this.isConnected) this.draw(2)
+              },
             })
           }
           this.shown.show()
         },
         () => {
-          if (this.isConnected) this.draw(true)
+          if (this.isConnected) this.draw(1)
         },
       )
     }

@@ -25,6 +25,13 @@ export const CLIENT_OPEN_FILE_DIALOG = 'client:openFileDialog'
 /** Capability: drive a local `BrowserPaneManager` instance for a remote agent. */
 export const CLIENT_BROWSER_INVOKE = 'client:browser:invoke'
 
+/**
+ * Capabilities of a client that stands between a chat and an editor (`nexgile acp`, CLI-3). Arguments: the chat's id, the file's whole path, and for
+ * `write` its new text. `read` answers the text as it stands there, saved or not, or null.
+ */
+export const CLIENT_EDITOR_READ = 'client:editor:read'
+export const CLIENT_EDITOR_WRITE = 'client:editor:write'
+
 /** All capabilities a local Electron client advertises on handshake. */
 export const LOCAL_CLIENT_CAPABILITIES: readonly string[] = [
   CLIENT_OPEN_EXTERNAL,

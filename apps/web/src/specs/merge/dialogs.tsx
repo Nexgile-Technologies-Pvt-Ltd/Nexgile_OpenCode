@@ -23,9 +23,11 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion, useEditVersions } from '../edit-version'
 import { everyPage, pageAt } from '../every-page'
+import { sendUnlessSo } from '../hooks/already-so'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { OwnerOptions, type Members } from '../open-points/parts'
-import { Text, useKey, useSave } from '../parity/closing/dialogs'
+import { Text, useSave } from '../parity/closing/dialogs'
 import { FolderSelect, useOnce } from '../parity/dialogs'
 import { describedBy, Field } from '../parity/parts'
 import { andMore, NAMED_IN_SENTENCE } from '../some-of'
@@ -107,7 +109,7 @@ export function StartDialog({ orgId, project, client, onClose, onStarted }: { or
   const words = useWords()
   const id = useId()
   const { busy, problem, run } = useSave(() => undefined, mergeProblem)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const [touched, setTouched] = useState(false)
   const [name, setName] = useState('')
   const [sides, setSides] = useState<readonly SideForm[]>([{ key: 0, project: '', folder: '' }, { key: 1, project: '', folder: '' }])
@@ -308,7 +310,13 @@ export function RowDialog({ client, params, merge, row, onClose, onStale, onChan
         const body = rowChange(opened, form, row)
         if (body === null) return onClose()
         const version = versionOf(opened, row, changeFields(body))
-        void run(async () => onChanged(await client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body: { ...body, version } })))
+        const send = () => client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body: { ...body, version } })
+        // by the title of a feature, which stays: the name of the row may be what changed
+        const read = async (): Promise<ProductMergeChanged> => {
+          const [merge, found] = await Promise.all([client.call('specs.productMerges.get', { params }), client.call('specs.productMerges.rows', { params, query: { q: row.features[0]!.title.slice(0, 200), limit: 100 } })])
+          return { merge, rows: found.items.filter((r) => r.id === row.id), gone: [] }
+        }
+        void run(async () => onChanged(await sendUnlessSo(changeFields(body), send, read, ({ rows }) => rows[0] && rowFields(rows[0]))))
       }}
       actions={<Buttons busy={busy} save={t('specs.parity.form.save')} onClose={onClose} />}
     >

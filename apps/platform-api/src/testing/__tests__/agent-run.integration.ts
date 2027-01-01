@@ -988,6 +988,38 @@ describe("a turn's token", () => {
     expect(await w.t.admin`select id from test_bugs where org_id = ${A} and execution_id = ${execution}`).toHaveLength(0)
   })
 
+  test('a result that a person records while the agent is on the case stays, without the files of the agent; its own result the agent may replace', async () => {
+    const { run, executions } = await aRun(3)
+    const person = async (id: string, result: string, comment?: string) => {
+      const { version } = await getExec(id)
+      expect((await call(P.editor, 'PATCH', `${org()}/test-executions/${id}`, { version, result, ...(comment ? { comment } : {}) })).status).toBe(200)
+    }
+    plan = (req, n) => ({
+      before: async (client) => {
+        if (n === 1) await person(req.executionId, 'pass')
+        // first a result of its own, which it takes back; on the third case a person corrects it in between
+        if (n >= 2) await callTool(client, 'record_test_result', { execution: req.executionId, result: 'blocked', comment: 'The page did not load.' }, `first-${n}`)
+        if (n === 3) await person(req.executionId, 'skipped', 'The page is switched off today.')
+      },
+      record: { result: 'fail', comment: 'Step 2 showed an error.' },
+      files: [screenshot()],
+    })
+    const agent = await started(P.editor, run.id)
+    await drive()
+    const last = (id: string) => answers.filter((a) => a.executionId === id).at(-1)!.answer
+    const [one, two, three] = executions.map((e) => e.id) as [string, string, string]
+    for (const [id, said] of [[one, 'pass'], [three, 'skipped']] as const) {
+      expect([last(id).isError, codeOf(last(id))]).toEqual([true, 'forbidden'])
+      expect(textOf(last(id))).toContain(`recorded ${said} for this execution while you were on it, and that stays. Stop here.`)
+    }
+    expect(await getExec(one)).toMatchObject({ result: 'pass', comment: '', recordedSource: 'person' })
+    expect(await getExec(two)).toMatchObject({ result: 'fail', comment: 'Step 2 showed an error.', recordedSource: 'agent' })
+    expect(await getExec(three)).toMatchObject({ result: 'skipped', comment: 'The page is switched off today.', recordedSource: 'person' })
+    // what the agent saw stands at the two results that it left, also at the one that was corrected since
+    expect(await Promise.all([one, two, three].map(async (id) => (await evidenceOf(id)).length))).toEqual([0, 1, 1])
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished' })
+  })
+
   test('a call once the agent run was stopped is refused', async () => {
     configureTestAgent({ ...env, waitPollMs: 1_000 })
     const { run, executions } = await aRun(2)

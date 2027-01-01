@@ -15,8 +15,10 @@ import { NotAll } from '../improve/parts'
 import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
+import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { agentName, amounts, nextLookWords, PROPOSE_FROM, PROPOSES, rhythmKey, rhythms, rhythmWords, WATCH_PROBLEMS } from './words'
 
 interface Set extends Pick<StudioWatch, 'every' | 'afterLow' | 'monthUsd' | 'proposeFrom'> {
@@ -34,7 +36,7 @@ interface WatchCardProps {
   watch: StudioWatch
   mayEdit: boolean
   /** The level of its heading. */
-  level?: 2 | 4
+  level?: 2 | 3
   /** Reads it again. */
   onChanged(): void
 }
@@ -42,22 +44,27 @@ interface WatchCardProps {
 export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged }: WatchCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [typed, setTyped] = useState<Set | null>(null)
+  /** What the person has chosen otherwise, and nothing else: what somebody else sets meanwhile shows in the rest. */
+  const [typed, setTyped] = useState<Partial<Set> | null>(null)
+  const [seen, orTold] = useSeen(watch, (one) => JSON.stringify([one.isOn, setOf(one)]), typed !== null)
   const [said, setSaid] = useState<'on' | 'off' | 'saved' | null>(null)
+  const once = useOnce()
   const { busy, error, run } = useStep(onChanged, findingsProblem)
-  const now = typed ?? setOf(watch)
+  const now = { ...setOf(watch), ...typed }
   const isChanged = !isSame(now, setOf(watch))
   const change = (over: Partial<Set>) => {
     setSaid(null)
-    setTyped({ ...now, ...over })
+    setTyped({ ...typed, ...over })
   }
   const save = (isOn: boolean) => void run(isOn === watch.isOn ? 'save' : 'switch', async () => {
     setSaid(null)
-    const { runtime, area, agent, version } = watch
+    const { runtime, area, agent } = watch
+    const { version } = seen
     const { isShared, ...set } = now
     // whoever sets it first says by whose clock its days begin. Somebody elsewhere who changes the money does not move them
     const timeZone = version === 0 ? (browserTimeZone() ?? watch.timeZone) : watch.timeZone
-    await client.call('studio.watches.set', { params, body: { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) } })
+    const body = { runtimeId: runtime.id, area, agent, isOn, ...set, timeZone, version, ...(isShared && { staysShared: true as const }) }
+    await orTold(once({ isOn, now }, (idempotencyKey, sent) => client.call('studio.watches.set', { params, body: sent }, { idempotencyKey }), body))
     setTyped(null)
     setSaid(isOn === watch.isOn ? 'saved' : isOn ? 'on' : 'off')
     onChanged()

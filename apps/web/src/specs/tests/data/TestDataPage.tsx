@@ -9,13 +9,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, type SpecProjectDetail, TEST_DATA_WAYS, type TestDataSet, type TestDataSetList } from '@nexgile/platform-client'
 import { Pencil, Trash2 } from 'lucide-react'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
 import type { RowAction, RowWords } from '../../components/ListRow'
 import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
@@ -89,6 +90,7 @@ export function TestDataView({ list, at, me, onEdit, onDelete }: TestDataViewPro
 }
 
 function TestData({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const wanted = new URLSearchParams(useShellSearch()).get('new')
   const way = TEST_DATA_WAYS.find((w) => w === wanted) ?? null
@@ -128,7 +130,7 @@ function TestData({ org, project, client }: { org: CurrentOrg; project: SpecProj
         />
       )}
       {mayMake && (way === 'harmless' || (way === 'real' && list.real === 'allowed')) && (
-        <UploadDialog key={way} way={way} params={params} client={client} onClose={back} onMade={(set) => navigateShell(testDataSetPath(org.slug, project.key, set.id), { replace: true })} />
+        <UploadDialog key={way} way={way} params={params} client={client} onClose={back} onMade={(set) => leadOn(testDataSetPath(org.slug, project.key, set.id), { replace: true })} />
       )}
       {editing && (
         <EditSetDialog
@@ -162,7 +164,7 @@ export function DeleteSetDialog({ set, orgId, client, onClose, onDeleted }: { se
       describe={dataProblem}
       onClose={onClose}
       onConfirm={async () => {
-        await client.call('specs.testData.delete', { params: { orgId, setId: set.id } })
+        await unlessGone(client.call('specs.testData.delete', { params: { orgId, setId: set.id } }))
         onDeleted()
       }}
     />

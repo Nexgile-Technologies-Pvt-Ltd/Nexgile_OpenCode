@@ -64,7 +64,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'webhooks.linear': SIGNED, 'chatPrograms.hear': SIGNED,
   'webhooks.gitlab_issues': SIGNED, 'webhooks.mail': SIGNED, 'webhooks.slack': SIGNED, 'webhooks.teams': SIGNED,
   // each tool asks for its organisation
-  'mcp.post': ASKS,
+  'mcp.post': ASKS, 'threads.places': ASKS,
   // machines
   'machines.pair': MACHINE, 'relay.pair': MACHINE, 'studioLink.pair': MACHINE,
 }
@@ -81,6 +81,8 @@ export const SOCKETS: Record<string, string> = {
   'relayTunnelRoute(deps)': MACHINE,
   'runnerTunnelRoute(deps)': MACHINE,
   'deps.ownMachines.doors.route': MACHINE,
+  'deps.computers.lines.route': `${ASKS} when a computer comes and every ten seconds (computers.integration.ts)`,
+  'deps.tunnels.lines.route': `${ASKS} when a line is opened and every three seconds (tunnels.integration.ts)`,
 }
 
 /** Who asks `decide()` or its sisters without the authorizer of the service, which knows the lists. */
@@ -88,6 +90,7 @@ export const DECISIONS: Record<string, string> = {
   'src/authz/authorize.ts': 'the authorizer itself',
   'src/mcp/tools/lookup.ts': 'gives the lists to it',
   'src/mcp/cowork/access.ts': 'gives the lists to it',
+  'src/cowork/threads/api/places.ts': 'gives the lists to it, for each organisation of the caller',
   'src/specs/authz.ts': 'for a person whom the platform asks about, or after the gate of the organisation let the caller in',
   'src/drift/differences/routes.ts': 'what the caller, whom the route let in, may do besides',
   'src/feedback/routes.ts': 'whether the caller, whom the route let in, may do one thing more',

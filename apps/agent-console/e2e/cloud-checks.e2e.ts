@@ -177,6 +177,27 @@ test('a comparison says why there is none', async ({ page, context, bench }) => 
   await expect(rules.getByRole('table')).toBeVisible()
 })
 
+test('what somebody opens before the settings are there stays open when they come', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada', { levee: ['administrator'] })
+  let goOn = (): void => {}
+  const isTime = new Promise<void>((then) => (goOn = then))
+  await page.route('**/areas/levee/settings', async (route) => {
+    await isTime
+    await route.fallback()
+  })
+  const rules = await open(page, bench, 'levee')
+  await rules.getByText(MORE).click()
+  const test = rules.getByRole('button', { name: 'Test “Azure AI Content Safety”' })
+  await expect(test).toBeVisible()
+  await expect(rules.getByRole('switch')).toHaveCount(0)
+  goOn()
+  await expect(one(rules, AZURE)).toBeVisible()
+  await expect(test).toBeVisible()
+  // and what somebody closes stays closed
+  await rules.getByText(MORE).click()
+  await expect(test).toBeHidden()
+})
+
 test('both cards change one setting: what is chosen in one stays while the other one is saved', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada', { weir: ['administrator'] })
   const rules = await open(page, bench, 'weir')

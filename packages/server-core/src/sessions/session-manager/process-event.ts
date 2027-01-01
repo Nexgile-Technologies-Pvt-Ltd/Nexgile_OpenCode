@@ -20,7 +20,8 @@ import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionNa
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
-import { countOpenTurn, countTurnUsage } from './turn-usage-count'
+import { countOpenTurn, countTurnUsage, openTurnUsd } from './turn-usage-count'
+import { noteStep } from '../../look-back/recorder'
 import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
 import { stepEnded } from './moves'
@@ -38,7 +39,7 @@ import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice 
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
-import { answersWithFileText, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
+import { sessionSecretMask, showsSecrets } from '@nexgile/shared/agent/secret-output'
 import { keptUnderRules, messageRulesOf } from '@nexgile/shared/message-rules'
 import { artifactRefFromDelete, artifactRefFromToolResult, referenceArtifactCardVersion } from '../../artifacts/tool-callbacks'
 
@@ -360,7 +361,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
       // Format absolute paths to relative paths for better readability
       // The values of secrets by their names: also in a failed command's output, which the Claude engine cannot replace
-      const mask = event.result && !answersWithFileText(toolName) ? sessionSecretMask(managed.envOverrides) : null
+      const toolInput = managed.messages.find(m => m.toolUseId === event.toolUseId)?.toolInput
+      const mask = event.result && !showsSecrets(toolName, toolInput, managed.workingDirectory ?? '/') ? sessionSecretMask(managed.envOverrides) : null
       const result = mask ? mask(event.result) : event.result
       const rawFormattedResult = result ? formatPathsToRelative(result, managed.workingDirectory) : ''
 
@@ -372,7 +374,6 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         : rawFormattedResult
 
       // Some backends omit explicit isError but still prefix with [ERROR].
-      const toolInput = managed.messages.find(m => m.toolUseId === event.toolUseId)?.toolInput
       const emptySearch = isEmptySearchResult(toolName, toolInput, formattedResult)
         || isEmptyConflictMarkerResult(toolName, toolInput, formattedResult)
       const inferredError = !emptySearch && (event.isError === true || /^\s*(\[ERROR\]|Error:|error:)/.test(formattedResult))
@@ -419,6 +420,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         existingToolMsg.toolResult = formattedResult
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
         existingToolMsg.isError = inferredError
+        if (!wasAlreadyComplete) noteStep(managed, existingToolMsg, openTurnUsd(managed))
         if (toolDiffStats) existingToolMsg.toolDiffStats = toolDiffStats
         if (underRules) existingToolMsg.underRules = underRules
         if (redactedToolInput) existingToolMsg.toolInput = redactedToolInput

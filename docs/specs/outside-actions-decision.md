@@ -1,6 +1,9 @@
 # Switching on "What to do in other systems": for and against
 
-For the owner. The feature is built and tested ([outside-actions.md](outside-actions.md), NXT-1, issue #2281). It is off for everybody (`specs.outside_actions`), and no
+**Decided by the owner on 1 January 2027: first for our own organisation, for two weeks. Everybody else gets it after that, or not.** [How it is opened](#how-it-is-opened)
+says what to type. What follows was written for that decision.
+
+The feature is built and tested ([outside-actions.md](outside-actions.md), NXT-1, issue #2281). It is off by default (`specs.outside_actions`), and no
 other part of the product needs it.
 
 **In one sentence:** after a meeting, a run or a decision an agent writes one list of what has to be done in Jira, Azure DevOps, GitHub, GitLab, Confluence and Feedback, and a person does it with one yes.
@@ -24,12 +27,19 @@ other part of the product needs it.
 - **Comments and new tickets cannot be taken back** from here.
 - **It is a product beside Specs.** It has to be kept working against six systems that change.
 
-## How to start, if you do
+## How it is opened
 
-1. Open it for one organisation that you know: `specs.outside_actions` with `allowOrgs`.
-2. Let its Owner allow **Write a comment at a ticket** and **Answer a message in Feedback** first.
-3. After two weeks look at the audit log: how many entries were found, approved, changed before the yes, left out, and not done, and why. When fewer than half of the
+1. Whoever runs the servers opens it for the one organisation, after the release that has the feature is there. Nobody else gets it:
+
+   ```bash
+   bun run admin flags set specs.outside_actions --enabled true --allow-org <slug of our organisation> \
+     --reason "Two weeks in our own organisation (#2281)" --operator <your email>
+   ```
+
+2. Its Owner allows two kinds of action, under **Settings, Connections, Actions in other systems**: **Write a comment at a ticket** and **Answer a message in Feedback**. None is allowed before that.
+3. Whoever wants to say yes to an entry adds their own token for the system once. Without one the entry can be read, not done.
+4. After two weeks look at the audit log: how many entries were found, approved, changed before the yes, left out, and not done, and why. When fewer than half of the
    entries are approved, the list is not good enough yet.
-4. Then the other kinds, then other organisations.
+5. Then the other kinds, then other organisations.
 
-**My recommendation:** open it for our own organisation first, with those two kinds. Do not open it for everybody before two weeks without an entry of "nobody knows".
+**What was recommended, and decided:** our own organisation first, with those two kinds. It is not opened for everybody before two weeks without an entry of "nobody knows".

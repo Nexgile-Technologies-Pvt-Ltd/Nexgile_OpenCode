@@ -196,6 +196,9 @@ describe('who answers for a table, and its end', () => {
     expect((await change(null)).table.owner).toBeNull()
     await t.refused(A.editor, 'PATCH', `/decision-tables/${table.id}`, { owner: { personId: t.m.c.members.B.owner.userId } }, 400, { reason: 'no_member', field: 'owner' })
     await t.refused(A.viewer, 'PATCH', `/decision-tables/${table.id}`, { owner: null }, 403)
+    // somebody else named another owner meanwhile: that is said, and nothing is written
+    await t.refused(A.editor, 'PATCH', `/decision-tables/${table.id}`, { owner: { personId: A.editor.userId }, was: { owner: { role: 'dispatch-lead' } } }, 409, { reason: 'changed_meanwhile', now: { owner: null } })
+    expect((await t.get(table.id)).table.owner).toBeNull()
     expect((await t.audits(table.id)).filter(({ action }) => action.endsWith('changed')).map(({ details }) => details)).toEqual([{ owner: 'role' }, { owner: 'nobody' }])
     // whoever goes leaves the table behind
     const leaves = await t.m.w.signIn(`leaves-${Date.now()}@acme.test`)

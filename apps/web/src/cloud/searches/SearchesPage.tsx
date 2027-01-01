@@ -19,7 +19,7 @@ import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, FIELD, LABEL, LINK } from '../looks'
@@ -28,6 +28,8 @@ import { PublicCodeCard } from '../public-code/PublicCodeCard'
 import { PublicCodePage } from '../public-code/PublicCodePage'
 import type { PublicCodeClient } from '../public-code/use-public-code'
 import { repositoriesOf } from '../repositories'
+import { useNoneWords } from '../repository-rights/my-rights'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { securityPath } from '../security/asked'
 import { isGone, useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
@@ -49,9 +51,11 @@ const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-
 type Dialog = { kind: 'start' | 'settings'; search: OneKind['search'] } | { kind: 'continue'; search: CodeSearch }
 
 function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient & PublicCodeClient; rest: string; hasPublicCode: boolean }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const { orgId, slug } = useCurrentOrg()
+  const forThem = useNoneWords(orgId)
   const place = placeOf(rest, useShellSearch())
   const heading = usePageHeadingFocus()
   const repositories = useAnswer(orgId, (signal) => repositoriesOf(client, orgId, signal))
@@ -103,7 +107,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
     setDialog(null)
     // beside another one that is at work, the new one has a page of its own
     const isFirst = !of || firstOf(withSearch(of, search).searches)?.id === search.id
-    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) navigateShell(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
+    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) leadOn(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
   }
   const stop = (search: CodeSearch) => step.run(async () => {
     try {
@@ -158,6 +162,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
       <p role="status" className="sr-only" data-said="">{said}</p>
       <KeptInCode page="security" kinds={['security-searches']} />
       {place.isWrong && <Notice>{t('web.searches.refused.gone')}</Notice>}
+      <RightsNote orgId={orgId} onlyProblems onLooked={repositories.again} />
       {repositories.error !== null && <NotRead error={repositories.error} reading={repositories.reading} onRetry={repositories.again} />}
       {openError !== null && (isGone(openError)
         ? <div className={`${CARD} flex flex-col items-start gap-2 p-5`} data-search-gone=""><h2 className="text-label-lg font-semibold">{t('web.searches.gone.title')}</h2><p className="text-label text-secondary">{t('web.searches.gone.about')}</p><ShellLink href={searchesPath(slug)} className={LINK}>{t('web.searches.gone.all')}</ShellLink></div>
@@ -172,9 +177,9 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
       {isLoading && !shown && <div className={`${CARD} p-5`}><LoadingRows label={t('web.searches.reading')} /></div>}
       {isNone && (
         <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-8`} data-no-repository="">
-          <h2 className="text-label-lg font-semibold">{t('web.searches.noRepository.title')}</h2>
-          <p className="max-w-3xl text-label text-secondary">{t('web.searches.noRepository.about')}</p>
-          <ShellLink href={settingsPage('git')} className={LINK}>{t('web.searches.noRepository.connect')}</ShellLink>
+          <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.searches.noRepository.title')}</h2>
+          <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.searches.noRepository.about')}</p>
+          {!forThem && <ShellLink href={settingsPage('git')} className={LINK}>{t('web.searches.noRepository.connect')}</ShellLink>}
         </div>
       )}
       {!isLoading && !isNone && repositoryId === null && !place.searchId && last.error === null && <p className={`${CARD} px-5 py-6 text-label text-secondary`} data-choose-first="">{t('web.searches.chooseFirst')}</p>}

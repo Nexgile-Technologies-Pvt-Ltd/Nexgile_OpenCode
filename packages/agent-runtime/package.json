@@ -22,11 +22,13 @@
     "@earendil-works/pi-agent-core": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-schema": "1.12.0",
+    "@guanmingchiu/sqlparser-ts": "0.64.0",
     "@hyzyla/pdfium": "3.0.1",
     "@modelcontextprotocol/server": "2.6.0",
     "@nexgile/agent-connectors": "workspace:*",
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
+    "@nexgile/data-across": "workspace:*",
     "@nexgile/db": "workspace:*",
     "@nexgile/diagram-source": "workspace:*",
     "@nexgile/document-systems": "workspace:*",
@@ -52,6 +54,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.2",
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@types/oracledb": "26.1.0",

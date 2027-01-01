@@ -19,6 +19,8 @@ interface Page {
 /** `stops`: so many presses of Tab are looked at, from the page on; the bars around it are the same everywhere. None for what a press of Tab closes. */
 export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promise<string[]> {
   await page.evaluate(() => {
+    /** How much of it covers, at most. */
+    const TINT = 0.15
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
     const known = new Map<string, number[]>()
     /** Red, green, blue and how much covers, 0 to 1. */
@@ -42,12 +44,14 @@ export async function lostInHighContrast(page: Page, { stops = 25 } = {}): Promi
     /** The colour of the area of an element, with what is under it. */
     const area = (one: Element | null): number[] => {
       const chain: number[][] = []
+      const isThemed = matchMedia('(forced-colors: active)').matches
       for (let at = one; at; at = at.parentElement) {
         const color = parts(getComputedStyle(at).backgroundColor)
-        if (color[3]! > 0) chain.push(color)
+        // a tint that lets the page through gets the colour of the page there. Firefox leaves it as it was, which takes no line or bar away
+        if (color[3]! > (isThemed ? TINT : 0)) chain.push(color)
         if (color[3]! >= 1) break
       }
-      return chain.reduceRight((under, top) => over(top, under), parts(matchMedia('(forced-colors: active)').matches ? 'Canvas' : getComputedStyle(document.documentElement).backgroundColor).slice(0, 3).concat(1))
+      return chain.reduceRight((under, top) => over(top, under), parts(isThemed ? 'Canvas' : getComputedStyle(document.documentElement).backgroundColor).slice(0, 3).concat(1))
     }
     const isSeen = (one: Element) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })
     const name = (one: Element) => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') ?? one.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}" (.${(one.getAttribute('class') ?? '').split(' ').slice(0, 4).join('.')}) in ${[...function* () { for (let at = one.parentElement; at; at = at.parentElement) for (const key of Object.keys(at.dataset)) yield key }()].slice(0, 3).join(' < ')}`

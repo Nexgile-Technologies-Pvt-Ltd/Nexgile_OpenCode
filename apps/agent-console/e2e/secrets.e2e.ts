@@ -66,7 +66,7 @@ async function looksRight(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     // 640: as a window of 1280 at a zoom of 200 %
-    for (const width of [1440, 640, 390, 320]) {
+    for (const width of [1440, 1024, 700, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
       await fits(page)
       if (width === 1440 || width === 320) await expectAccessible(page)
@@ -99,6 +99,8 @@ test('an administrator makes a secret with the keyboard alone, changes what stan
   await box.getByLabel(REASON).fill('The supplier has given it')
   await box.getByRole('button', { name: 'Make the secret' }).press('Enter')
   await expect(box).toContainText('The name has no letter from a to z and no digit, so write a short name.')
+  // the keyboard is brought to it a moment after the words stand there: what is typed in between would go into it
+  await expect(box.getByLabel('Short name')).toBeFocused()
   await box.getByLabel('Name', { exact: true }).fill('Schlüssel des Lieferanten <b>🔑</b>')
   await expect(box.getByLabel('Short name')).toHaveValue('schlussel-des-lieferanten-b-b')
   await box.getByLabel('Short name').fill('supplier-key')
@@ -359,8 +361,21 @@ test('the filters find what is old, what nobody uses and what has to be renewed 
   await page.goBack()
   await expect(names).toHaveCount(5)
   await filters.getByRole('link', { name: 'All 6' }).click()
-  await main(page).getByRole('searchbox', { name: 'Find a secret' }).fill('mails of')
+  // whoever pauses between two words keeps the space, although the address knows none at its end
+  const find = main(page).getByRole('searchbox', { name: 'Find a secret' })
+  await find.pressSequentially('mails ')
+  await expect(page).toHaveURL(/find=mails/)
+  await find.pressSequentially('of')
+  await expect(find).toHaveValue('mails of')
   await expect(names).toHaveText(['Old one'])
+  // whoever presses a filter right after the last letter takes the words along
+  await find.fill('fresh')
+  await filters.getByRole('link', { name: /^Nobody uses it/ }).click()
+  await expect(names).toHaveText(['Fresh 2', 'Fresh 3', 'Fresh 4'])
+  await expect(find).toHaveValue('fresh')
+  await find.fill('')
+  await filters.getByRole('link', { name: /^All/ }).click()
+  await expect(names).toHaveCount(6)
   await main(page).getByRole('searchbox').fill('nothing of this name')
   await expect(main(page)).toContainText('No secret fits this.')
   await expectAccessible(page)

@@ -73,7 +73,7 @@ export type Deps = Parameters<typeof createReadyWorkspace>[2]
 export async function phoneWorkspace(page: Page, org: TestOrg, deps: Deps, { resourceClass = 'large', files = FILES }: { resourceClass?: 'small' | 'medium' | 'large'; files?: Record<string, string> } = {}) {
   await page.setViewportSize(WIDE)
   const log = await recordPhone(page)
-  const { workspace } = await createReadyWorkspace(page, org, deps, { files, resourceClass })
+  const { workspace, route: home } = await createReadyWorkspace(page, org, deps, { files, resourceClass })
   const target: Target = { orgId: org.id, workspaceId: workspace.id }
   const sessionId = await newChat(page)
   const folder = await page.evaluate(async (id) => {
@@ -82,7 +82,7 @@ export async function phoneWorkspace(page: Page, org: TestOrg, deps: Deps, { res
   }, sessionId)
   expect(folder, 'the chat works in the repository').not.toBe('')
   const route = new URL(page.url()).searchParams.get('route')!
-  return { log, target, sessionId, folder, route }
+  return { log, target, sessionId, folder, route, home }
 }
 
 export const readFile = (page: Page, path: string) => page.evaluate(at => (window as unknown as { electronAPI: { readFile(path: string): Promise<string> } }).electronAPI.readFile(at).catch(() => ''), path)

@@ -44,6 +44,8 @@ export async function makeItem(tx: OrgTx, c: WorkItemsContext, tracker: TrackerR
   const url = ticketAddress(tracker.address, ticket.key)
   if ((await ticketsAt(tx, tracker.projectId, [url])).get(url)?.workItem) return false
   const { change, known, problems } = await saidBy(tx, tracker, ticket, into.startIn, NOTHING_YET, ALL_FROM_JIRA, sync)
+  // the project before its labels, as by everybody who makes an item with labels
+  if (change.labels) await tx.named('trackers.arrival_project')`select id from spec_projects where org_id = ${tx.orgId} and id = ${tracker.projectId} for no key update`
   if (change.labels && !(await fits(tx, c, tracker.projectId, change.labels))) {
     delete change.labels
     delete known.labels

@@ -50,7 +50,7 @@ export async function beginDueSearches(env: SearchEnv, signal?: AbortSignal): Pr
     (tx: Tx) => tx.named('code_search.due')<Due>`
       select s.org_id as "orgId", s.repository_id as "repositoryId", s.search from code_search_settings s
         join organizations o on o.id = s.org_id join repositories r on r.org_id = s.org_id and r.id = s.repository_id
-      where least(s.next_at, s.version_due_at) <= ${at} and o.suspended_at is null and o.deleted_at is null and r.removed_at is null
+      where least(s.next_at, s.version_due_at) <= ${at} and o.suspended_at is null and o.key_locked_at is null and o.deleted_at is null and r.removed_at is null
       order by least(s.next_at, s.version_due_at) limit ${IN_A_LOOK}`,
     { name: 'code_search.due' },
   )

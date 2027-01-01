@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { DICTATION_MODEL_PART_BYTES, type DictationModelState } from '@nexgile/platform-client'
 import { dictationModelAddress, dictationModelFiles, type DictationDevice, type DictationModelFile, type DictationModelId } from '@nexgile/shared/dictation'
 import type { Logger } from '../../observability/logger.ts'
+import { fetchOut } from '../installation/gate.ts'
 import type { ObjectStore } from '../storage/object-store.ts'
 
 const keyOf = (file: DictationModelFile): string => `models/dictation/${file.sha256}`
@@ -73,7 +74,7 @@ export class ModelFiles {
     const silent = new AbortController()
     let timer = setTimeout(() => silent.abort(), SILENCE_MS)
     try {
-      const res = await (this.o.fetch ?? fetch)(dictationModelAddress(model, file), { signal: silent.signal })
+      const res = await (this.o.fetch ?? fetchOut('speech'))(dictationModelAddress(model, file), { signal: silent.signal })
       if (!res.ok || !res.body) throw new Error(`the publisher answered ${res.status}`)
       const counted = res.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, out) {

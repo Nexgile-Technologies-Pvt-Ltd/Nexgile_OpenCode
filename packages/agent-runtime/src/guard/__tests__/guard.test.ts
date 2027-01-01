@@ -39,6 +39,12 @@ describe('a prompt', () => {
     expect(found(answer)).toEqual([['value', 'iban', 'hide', 'high', 1, '/messages/0/text'], ['value', 'name', 'hide', 'medium', 1, '/messages/0/text']])
     expect(JSON.stringify(answer)).not.toMatch(/Kim|DE89/)
   })
+  test('letters without sense do not go on, also when they look like the name of a user and names are hidden', async () => {
+    const hides = rulesForText({ organization: { content: { sense: { then: 'refuse' }, places: { input: { name: 'hide', user_name: 'hide' } } } } })
+    const answer = await ask({ kind: 'prompt', text: 'azertyuiop' }, { policy: hides })
+    expect([answer.result, found(answer).map(([what]) => what).toSorted()]).toEqual(['blocked', ['no_sense', 'value']])
+    expect((await ask({ kind: 'prompt', text: 'Kim Example' }, { policy: hides })).result).toBe('changed')
+  })
   test('nothing found: it goes on as it is', async () => {
     expect(await ask({ kind: 'prompt', text: 'Where is my parcel?' })).toEqual({ result: 'go_on', given: { text: 'Where is my parcel?' }, found: [], gaps: [], says: null, asks: null, only: null, notPutBack: [], holdsOrder: false, settled: null })
     expect((await ask({ kind: 'prompt', text: '' })).result).toBe('go_on')

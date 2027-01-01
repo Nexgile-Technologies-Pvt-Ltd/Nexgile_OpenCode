@@ -168,6 +168,8 @@ export interface RunnerThreadGitHostOptions {
   run: CommandRunner
   /** PRQ-6: opens a pull request in the name of who asked, at the repository of a clone address; null: as without this. */
   openAsPerson?: (by: PullRequestBy, cloneUrl: string, pull: { title: string; body: string; head: string; base: string; draft: boolean }) => Promise<{ number: number; url: string } | null>
+  /** CTL-5: before our bot writes to the repository of a clone address for these people (none: nobody known asked); it throws in words when one of them may not. */
+  mayWrite?: (people: readonly string[], cloneUrl: string) => Promise<void>
   /** SCN-7: compares the new lines of a change with public code. */
   codeCheck?: ThreadGitHost['codeCheck']
 }
@@ -192,6 +194,8 @@ export class RunnerThreadGitHost implements ThreadGitHost {
 
   private async kindAt(cwd: string): Promise<Kind> {
     const r = await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })
+    // no answer in time says nothing about the host: whoever asked asks again
+    if (r.code === null) throw new HostRequestError(`Git did not say where origin is. ${r.stderr.trim()}`.trim())
     return r.code === 0 ? this.kindOf(r.stdout.trim()) : 'other'
   }
 
@@ -239,6 +243,20 @@ export class RunnerThreadGitHost implements ThreadGitHost {
   async prEditBody(cwd: string, pr: PrAddress, body: string) {
     return this.of(pr).prEditBody(cwd, pr, body)
   }
+  async prSetBase(cwd: string, pr: PrAddress, base: string) {
+    const host = this.of(pr)
+    if (!host.prSetBase) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prSetBase(cwd, pr, base)
+  }
+  async prReopen(cwd: string, pr: PrAddress) {
+    const host = this.of(pr)
+    if (!host.prReopen) throw new HostRequestError(NOT_AVAILABLE_MESSAGE)
+    return host.prReopen(cwd, pr)
+  }
+  /** PRQ-10: whether our bot may write there for these people (CTL-5). */
+  async mayWrite(cwd: string, people: readonly string[]) {
+    await this.o.mayWrite?.(people, (await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })).stdout.trim())
+  }
   async prView(cwd: string, pr: PrAddress) {
     return this.of(pr).prView(cwd, pr)
   }
@@ -252,6 +270,8 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     return this.of(pr).mergeMethod(cwd, pr)
   }
   async prMerge(cwd: string, pr: PrAddress, options: Parameters<ThreadGitHost['prMerge']>[2]) {
+    // CTL-5: our bot merges it, for people who may do no more than they may at the Git host
+    await this.mayWrite(cwd, options.for ?? [])
     return this.of(pr).prMerge(cwd, pr, options)
   }
   async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {

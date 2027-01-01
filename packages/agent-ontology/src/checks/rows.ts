@@ -10,6 +10,7 @@ import type { Exact } from '../questions/exact.ts'
 import type { NumberPipeline } from '../questions/number-pipeline.ts'
 import type { NumberQuery } from '../questions/number.ts'
 import type { QuestionSql } from '../questions/sql.ts'
+import type { CommonKeyQuestions } from './common-keys.ts'
 
 /** Why there is no answer. That is no answer about the entry. `too_much`: the connection does not allow a question that goes through so many documents. */
 export type NoAnswer = NotRead['why'] | 'too_much'
@@ -94,10 +95,14 @@ export interface RowQuestions {
   twice(question: TwiceQuestion): Promise<Answer<Twice>>
   partners(question: PartnersQuestion): Promise<Answer<Partners>>
   number(question: ValuesQuestion): Promise<Answer<Exact | null>>
+  /** For the parts of a thing. Missing where the rows are not asked in SQL. */
+  keys?: CommonKeyQuestions
+  /** No key and no value of a row may stand in a sentence. */
+  showsNothing?: true
 }
 
 /** The same for each database: how it is written lies in its `QuestionSql`. */
-export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: WhyOf) => ({ write }: ValuesQuestion): Promise<Answer<Exact | null>> => {
+export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: (error: SqlFailed) => NoAnswer | null) => ({ write }: ValuesQuestion): Promise<Answer<Exact | null>> => {
   const { text, values, columns, read } = write(sql)
   return answered(async () => {
     const [row] = await connection.query(text, values)
@@ -144,5 +149,7 @@ export function withoutExamples(rows: RowQuestions): RowQuestions {
     twice: async (question) => without(await rows.twice({ ...question, show: [] }), { examples: [] }),
     partners: async (question) => without(await rows.partners({ ...question, show: [] }), { without: [], withSeveral: [] }),
     number: (question) => rows.number(question),
+    ...(rows.keys && { keys: rows.keys }),
+    showsNothing: true,
   }
 }

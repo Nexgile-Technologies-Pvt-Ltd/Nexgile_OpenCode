@@ -20,7 +20,7 @@
  */
 import { browserTimeZone, currentZoneName } from '../../format'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
-import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName, type Workspace } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type MachineSystem, type Repository, type ResourceClassName, type Workspace } from '@nexgile/platform-client'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
 import { hostNameKey } from '../../shell/git-host-name'
@@ -222,6 +222,8 @@ export interface CreateValues {
   size: ResourceClassName
   /** MCH-9: only where there is a choice; without it the platform decides. */
   place?: { runsOn: 'cloud' | 'own_machines' } | { poolId: string }
+  /** MCH-11: what it is for; without it Linux. */
+  system?: MachineSystem
 }
 
 export interface NewWorkspaceFormDeps {
@@ -273,6 +275,7 @@ export class NewWorkspaceForm {
         timeZone: isTimeZone(values.timeZone) ? values.timeZone : 'UTC',
         resourceClass: values.size,
         ...values.place,
+        ...(values.system ? { system: values.system } : {}),
       }
       const { workspace } = await this.deps.client.call('workspaces.create', { params: { orgId: this.deps.orgId }, body }, { idempotencyKey: this.key })
       this.key = this.newKey()

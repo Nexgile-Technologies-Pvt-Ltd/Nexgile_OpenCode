@@ -1,12 +1,13 @@
 /**
  * What a new item can be about in the product as it is today (QAL-2): the features beside the specs in the choice Feature, and one of the rules
- * of the feature that was chosen. Both are read while the form is open. Without an answer the form stays as it is without them, and only a rule
- * that somebody waits for says that it could not be read.
+ * of the feature that was chosen. Both are read while the form is open, and the
+ * form says so when one of them could not be read.
  */
 import { useCallback, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RequirementId, type FeatureRuleView, type FeatureTreeNode } from '@nexgile/platform-client'
 import { LoadingStatus } from '../../shell/LoadingState'
+import { notRead, type Choices } from '../components/choices'
 import { ruleLabel } from '../feature-rules/model'
 import { RulesError } from '../feature-rules/RulesError'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
@@ -21,13 +22,11 @@ export type NumberedRule = Pick<FeatureRuleView, 'text'> & { ref: string }
 export const numberedRules = (rules: ReadonlyArray<Pick<FeatureRuleView, 'ref' | 'text' | 'inText'>>): NumberedRule[] =>
   rules.flatMap(({ ref, text, inText }) => (inText && ref !== null && RequirementId.safeParse(ref).success ? [{ ref, text }] : []))
 
-const NONE: readonly never[] = []
-
 /** The features of the project's product. None for who works on a part of it: their items belong to a spec. */
-export function useProductFeatures(client: SpecsClient, orgId: string, projectId: string, part: boolean): readonly ProductFeature[] {
-  const read = useCallback(async () => (part ? NONE : (await client.call('specs.features.tree', { params: { orgId, projectId } })).items), [client, orgId, projectId, part])
-  const { state } = useQuietRead<readonly ProductFeature[]>(read, orgId, projectId)
-  return state.status === 'ready' ? state.value : NONE
+export function useProductFeatures(client: SpecsClient, orgId: string, projectId: string, part: boolean): Pick<Choices<ProductFeature>, 'items' | 'problem' | 'again'> {
+  const read = useCallback(async () => (part ? [] : (await client.call('specs.features.tree', { params: { orgId, projectId } })).items), [client, orgId, projectId, part])
+  const { state, reload } = useQuietRead<readonly ProductFeature[]>(read, orgId, projectId)
+  return { items: state.status === 'ready' ? state.value : null, problem: state.status === 'error' ? notRead('features', state.error) : null, again: () => void reload(false) }
 }
 
 /** The choices of Feature that are no specs. */

@@ -42,11 +42,26 @@ export function turnWasCutOff(managed: Pick<ManagedSession, 'turnInFlight' | 'is
 }
 
 /**
- * Called once a session's messages are read from disk: adds the note to a chat whose turn was cut off. True when the
- * session changed and must be written again.
+ * Whether the chat's last message is in the file and its turn is not: the stop came between the two. Without messages (they are not
+ * loaded) by what the file's head says.
+ */
+export function turnNeverBegan(
+  { unheard, turnInFlight, isProcessing, messages, lastMessageRole }: Pick<ManagedSession, 'unheard' | 'turnInFlight' | 'isProcessing' | 'messages' | 'lastMessageRole'>,
+  probe?: ProcessProbe,
+): boolean {
+  const { pid, born } = thisProcess()
+  const isGivenNow = born !== undefined && unheard?.pid === pid && unheard.born === born
+  if (!unheard || turnInFlight || isProcessing || isGivenNow || !processIsGone(unheard, probe)) return false
+  const last = messages.findLast(m => !m.isQueued)
+  return last ? last.role === 'user' && unheard.ids.includes(last.id) : lastMessageRole === 'user'
+}
+
+/**
+ * Called once a session's messages are read from disk: adds the note to a chat whose turn was cut off, or did not begin any more. True
+ * when the session changed and must be written again.
  */
 export function noteUnfinishedTurn(managed: ManagedSession, now: () => number): boolean {
-  if (!turnWasCutOff(managed)) return false
+  if (!turnWasCutOff(managed) && !turnNeverBegan(managed)) return false
   managed.turnInFlight = undefined
   managed.cutOffByStop = true
   sessionLog.info(`Session ${managed.id}: its last turn was cut off when the process that ran it stopped`)

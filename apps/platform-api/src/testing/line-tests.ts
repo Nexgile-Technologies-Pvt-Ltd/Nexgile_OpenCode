@@ -185,7 +185,8 @@ export async function activeCasesOf(tx: OrgTx, lines: readonly AcceptanceSource[
  * already is said to fit the line as it is worded now. All or nothing; a case that is no live case of the project is 404.
  */
 export async function changeLineTests(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, itemId: string, readItem: () => Promise<LinesOf | null>, line: WorkItemLine, change: { add: readonly string[]; remove: readonly string[] }): Promise<void> {
-  // the cases first, in one order for everybody, then the item: whoever words the line anew has the item alone
+  // the item first: whoever words the line anew, or takes back a decision, has the item alone and comes to its cases next
+  await lockWording(tx, itemId)
   const wanted = await casesNamed(tx, projectId, [...change.add, ...change.remove])
   const idsOf = (refs: readonly string[]) => new Set(refs.map((ref) => wanted.get(ref.toLowerCase())!))
   const [add, remove] = [idsOf(change.add), idsOf(change.remove)]
@@ -196,7 +197,6 @@ export async function changeLineTests(tx: OrgTx, env: TestsEnv, actor: TestsActo
     if (add.has(id) && row.status === 'deprecated') throw new ApiError('invalid_test_case', `${testCaseKey(row.number)} is deprecated: it checks nothing any more.`, { details: { field: 'body.add', rule: 'deprecated' } })
     rows.push(row)
   }
-  await tx.named('tests.lines.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${itemId} for share`
   const item = await readItem()
   if (!item) throw new ApiError('not_found')
   const place = line.criterion === null ? null : await criterionPlace(tx, item, line.criterion)
@@ -236,6 +236,11 @@ export async function changeLineTests(tx: OrgTx, env: TestsEnv, actor: TestsActo
         on conflict (org_id, case_id, spec_id, criterion_id) do update set criterion_key = excluded.criterion_key where l.criterion_key is distinct from excluded.criterion_key returning l.xmax = 0 as "isNew"`
     if (set) await recordLinks(tx, env, actor, row, { old: set.isNew ? [] : [name], new: [name] })
   }
+}
+
+/** Holds the lines of a work item as they are worded, before any case that tests them. */
+export async function lockWording(tx: OrgTx, itemId: string): Promise<void> {
+  await tx.named('tests.lines.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${itemId} for share`
 }
 
 /** Which of these rules a case is linked to. */

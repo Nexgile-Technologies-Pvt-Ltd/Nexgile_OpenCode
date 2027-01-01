@@ -31,6 +31,9 @@ const PIECE_CHARS = 20_000
 /** Files that are kept for the places of the answer. */
 const FILES_KEPT = 200
 
+/** The break at the end of a file ends its last line, it begins no other one. */
+const linesOf = (file: string): string[] => file.replace(/(?:\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/)
+
 const text = (description: string) => ({ type: 'string', description })
 const REPOSITORY = text('The repository, by its name as listed. Leave it out to look in all of them.')
 
@@ -231,7 +234,7 @@ export class CodeTools {
       this.notSearched.set(repository.id, { id: repository.id, fullName: repository.fullName, why: got.why })
       throw new Wrong(`${this.nameOf(repository.id)} cannot be read now: ${WHY[got.why]}.`)
     }
-    return got.file && { repository, commit: got.commit, lines: got.file.text === null ? null : got.file.text.split(/\r\n|\n|\r/) }
+    return got.file && { repository, commit: got.commit, lines: got.file.text === null ? null : linesOf(got.file.text) }
   }
 
   // ---------------------------------------------------------------------------------------------------------------------

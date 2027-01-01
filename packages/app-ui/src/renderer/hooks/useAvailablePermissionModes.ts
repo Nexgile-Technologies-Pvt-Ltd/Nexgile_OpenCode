@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { availablePermissionModes, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { isPermissionModeAllowed, permittedPermissionMode } from '@nexgile/shared/managed-settings/match'
 import { permissionModeNeeds } from '@nexgile/shared/protocol/cloud-rights'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { useManagedSettings } from './useManagedSettings'
 
 /**
@@ -14,7 +14,7 @@ import { useManagedSettings } from './useManagedSettings'
  */
 export function useAvailablePermissionModes(_current?: PermissionMode): PermissionMode[] {
   const { allowBypassPermissions, highestPermissionMode } = useManagedSettings().settings
-  const mayApprove = useRightsAllow('sessions:command', [undefined, { type: 'setPermissionMode', mode: 'allow-all' }])
+  const mayApprove = useRoleAllows('sessions:command', [undefined, { type: 'setPermissionMode', mode: 'allow-all' }])
   return useMemo(
     () => availablePermissionModes().filter(mode => isPermissionModeAllowed({ allowBypassPermissions, highestPermissionMode }, mode) && (mayApprove || permissionModeNeeds(mode).length === 0)),
     [allowBypassPermissions, highestPermissionMode, mayApprove],

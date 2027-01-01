@@ -70,17 +70,20 @@ import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
 import * as ownSignIns from './session-manager/own-sign-ins'
 import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
+import { lookForComputers, type ComputersHost } from './session-manager/computers'
 import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
-import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import type { CloudSignInHost, OwnSecretsHost } from '@nexgile/shared/sandbox'
 import * as cloudSignIn from './session-manager/cloud-sign-in'
+import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
+import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
@@ -122,6 +125,7 @@ import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
+import { chatsOfWorkspace, chatToLookAt, type ChatInWorkspace, type ChatToLookAt } from './session-manager/look-back'
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
@@ -307,6 +311,7 @@ export class SessionManager implements ISessionManager {
   private stopPersonGit: (() => void) | null = null
   /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
   cloudSignInHost: CloudSignInHost | null = null
+  ownSecretsHost: OwnSecretsHost | null = null
   /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
@@ -315,6 +320,8 @@ export class SessionManager implements ISessionManager {
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
   databasesHost: DatabasesHost | null = null
+  /** Folders of people's own computers, for their own chats (CLI-7): the cloud runner sets it. */
+  computersHost: ComputersHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -543,6 +550,16 @@ export class SessionManager implements ISessionManager {
     this.cloudSignInHost = host
   }
 
+  setOwnSecretsHost(host: OwnSecretsHost | null): void {
+    this.ownSecretsHost = host
+  }
+
+  /** The one person whose own secrets a session's commands may have now, for `OwnSecretsHost`; null: nobody's. */
+  ownSecretsPerson(sessionId: string): string | null {
+    const managed = this.sessions.get(sessionId)
+    return managed ? ownSecrets.ownSecretsPersonOf(managed) : null
+  }
+
   /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
   signInWork(sessionId: string): { chat: string; folder: string | undefined; from: string[] } | null {
     return cloudSignIn.signInWorkOf.call(this, sessionId)
@@ -631,6 +648,11 @@ export class SessionManager implements ISessionManager {
     await turnLifecycle.stopTurnsNotAllowed.call(this)
   }
 
+  /** CTL-14: what an organisation lets this workspace use of plugins is another now, or a copy of one arrived: the lists, and the sources of the chats that run. */
+  async pluginsChanged(workspaceRoots?: readonly string[]): Promise<void> {
+    await configWatcher.pluginsChanged.call(this, workspaceRoots)
+  }
+
   modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
     return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
   }
@@ -666,6 +688,15 @@ export class SessionManager implements ISessionManager {
   /** The databases that the people of this Cowork workspace may ask (WIS-4). */
   setDatabasesHost(host: DatabasesHost | null): void {
     this.databasesHost = host
+  }
+
+  /** The computers of whose folders the people of this Cowork workspace let their own chats use some (CLI-7). */
+  setComputersHost(host: ComputersHost | null): void {
+    this.computersHost = host
+  }
+
+  lookForComputers(managed: ManagedSession): Promise<void> {
+    return lookForComputers(this.computersHost, managed, id => this.sessions.get(id))
   }
 
   lookForDatabases(managed: ManagedSession): Promise<void> {
@@ -1570,6 +1601,14 @@ export class SessionManager implements ISessionManager {
     return costWithSubtasks.call(this, sessionId)
   }
 
+  chatToLookAt(sessionId: string): Promise<ChatToLookAt | null> {
+    return chatToLookAt.call(this, sessionId)
+  }
+
+  chatsOfWorkspace(workspaceId: string): ChatInWorkspace[] {
+    return chatsOfWorkspace.call(this, workspaceId)
+  }
+
   modelsUsedBy(sessionId: string): SessionModelUsed[] {
     return modelsUsedBy.call(this, sessionId)
   }
@@ -1730,6 +1769,14 @@ export class SessionManager implements ISessionManager {
 
   setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
     return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setSessionEditor(sessionId: string, given: editor.ChatEditor): boolean {
+    return editor.setSessionEditor.call(this, sessionId, given)
+  }
+
+  takeSessionEditor(sessionId: string, given: editor.ChatEditor): void {
+    editor.takeSessionEditor.call(this, sessionId, given)
   }
 
   setStepLimit(sessionId: string, steps: number | null): boolean {

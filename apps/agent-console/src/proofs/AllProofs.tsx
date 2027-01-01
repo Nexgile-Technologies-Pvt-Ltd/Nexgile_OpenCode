@@ -2,6 +2,7 @@
 import { useId, useState } from 'react'
 import type { AreaOfMe } from '../pages/index.ts'
 import { useAnswer, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link } from '../ui/Link.tsx'
@@ -27,6 +28,7 @@ export function AllProofsPage({ area }: { area: AreaOfMe }) {
           <KindsTried area={area.id} known={known.data} />
         </div>
       )}
+      <AreaClock timeZone={known.data?.timeZone} />
     </Page>
   )
 }

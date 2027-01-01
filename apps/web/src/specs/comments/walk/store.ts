@@ -89,6 +89,7 @@ function whyFailed(busy: WalkBusy, error: unknown): string {
   return busy !== 'answer' && key === 'specs.suggestions.errors.notApplied' ? 'specs.comments.walk.failed' : key
 }
 
+const pathNow = (): string | null => (typeof window === 'undefined' ? null : window.location.pathname)
 function writeAddress(isOpen: boolean): void {
   if (typeof window === 'undefined' || isWalkAddress(window.location.search) === isOpen) return
   const { pathname, search, hash } = window.location
@@ -208,9 +209,11 @@ export function createWalkStore({ client, comments, desk, me, drafts }: WalkStor
   }
 
   const start: WalkStore['start'] = async ({ again = false, write = 'missing' } = {}) => {
+    const from = pathNow()
     const walk = await press('start', () => client.call('specs.reviewWalk.start', { params, body: { again, write } }))
     if (!walk) return
-    writeAddress(true)
+    // whoever has gone on to another page by then keeps the address of that one
+    if (pathNow() === from) writeAddress(true)
     const stays = state.isOpen && walk.steps.some((step) => step.threadId === state.at && waitsFor(step, me().id))
     goTo(stays ? state.at : first(walk), { walk, isOpen: true, hasFailed: false, isWithout: false })
   }

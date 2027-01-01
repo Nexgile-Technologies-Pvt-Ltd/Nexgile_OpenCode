@@ -35,6 +35,7 @@ import { applyServerChange, ServerChangeStoredError, type ServerChangeMutate, ty
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { textWrittenAt } from '../version-text-at.ts'
 import { compareMarkdown } from './compare.ts'
 import { checkVersionRate, readVersion, type VersionsEnv } from './store.ts'
 
@@ -65,7 +66,7 @@ async function readDocument(tx: OrgTx, documentId: string, lock = false): Promis
     select d.id, d.project_id as "projectId", d.spec_id as "specId", d.kind, d.name, d.revision::text as revision, d.lock, d.markdown, d.markdown_sha256 as sha
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and s.deleted_at is null
-    ${lock ? tx.fragment`for update of d` : tx.fragment``}`
+    ${lock ? tx.fragment`for no key update of d` : tx.fragment``}`
   const row = rows[0]
   return row ? { ...row, revision: Number(row.revision) } : null
 }
@@ -349,7 +350,7 @@ interface PlanItem {
 async function plan(tx: OrgTx, specId: string, at: Date, viewer: string | null = null): Promise<PlanItem[]> {
   const rows = await tx.named('specs.versions.restore_to.plan')<{ documentId: string; versionId: string | null }>`
     select d.id as "documentId", (
-      select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and least(v.text_at, v.created_at) <= ${at}
+      select v.id from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and ${textWrittenAt(tx, tx.fragment`v`)} <= ${at}
       order by v.created_at desc, v.id desc limit 1
     ) as "versionId"
     from spec_documents d join specs s on s.id = d.spec_id and s.org_id = d.org_id

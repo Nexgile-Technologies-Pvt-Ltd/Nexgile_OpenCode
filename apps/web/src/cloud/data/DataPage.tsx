@@ -5,7 +5,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Database, NotebookPen, Plus } from 'lucide-react'
-import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
+import { DATA_SYSTEMS, isDataApp, type DataConnection, type DataConnectionPatch, type DataSystem } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmByTyping } from '../../settings/components/ConfirmByTyping'
@@ -13,34 +13,45 @@ import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
-import { settingsPath } from '../../settings/registry'
 import { nameProps, shortName } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { KnowledgeGuide } from '../KnowledgeGuide'
 import { LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { AppsCard } from './AppsCard'
 import { CheckCard } from './CheckCard'
+import { CallsCard } from './CallsCard'
 import { ConnectDialog } from './ConnectDialog'
 import { keptPagesPath } from './kept'
+import { KnownCard } from './KnownCard'
 import { LimitsCard } from './LimitsCard'
 import { NotesCard } from './NotesCard'
+import { OwnAccountCard } from './OwnAccountCard'
 import { Facts, NotRead, Pill, Refused } from './parts'
+import { CONNECT_PART, dataSettingsPath } from './paths'
 import { PeopleCard } from './PeopleCard'
 import { RecordCard } from './RecordCard'
+import { RowsCard } from './RowsCard'
 import { SeenCard } from './SeenCard'
+import { TryCard } from './TryCard'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
 const REREAD_MS = 30_000
 const SEARCH_FROM = 8
-
-export const dataSettingsPath = (orgSlug: string, connectionId: string | null = null): string => `${settingsPath(orgSlug, 'databases')}${connectionId === null ? '' : `?${DATABASE_PART}=${encodeURIComponent(connectionId)}`}`
+/**
+ * Who sees which rows is chosen with the company map. A rule that is there holds without it, and whoever looks after it can go on with it (ACR-5). Systems that are no database are connected with
+ * it, and nobody sees or asks one without it (ACR-8).
+ */
+const MAP_FLAG = 'cloud.company_map'
+const hasRule = ({ rows }: Pick<DataConnection, 'rows'>): boolean => rows.by !== 'everyone'
 
 export default function DataPage() {
   const { orgId, slug } = useCurrentOrg()
@@ -61,9 +72,16 @@ interface PartProps {
 
 function Connections({ slug, onOff }: PartProps) {
   const { t } = useTranslation()
-  const { orgId } = useCurrentOrg()
+  const { orgId, personal } = useCurrentOrg()
   const [text, setText] = useState('')
-  const [isConnecting, setConnecting] = useState(false)
+  // the company map leads here with the system that somebody wants to connect
+  const asked = new URLSearchParams(useShellSearch()).get(CONNECT_PART)
+  /** The system that the form begins with. Null: nobody connects one now. */
+  const [connecting, setConnecting] = useState<DataSystem | 'usual' | null>(asked === null ? null : (DATA_SYSTEMS.find((one) => one === asked) ?? 'usual'))
+  const closeForm = () => {
+    setConnecting(null)
+    if (asked !== null) navigateShell(dataSettingsPath(slug), { replace: true })
+  }
   const read = useAnswer(orgId, (signal) => platform.call('data.list', { params: { orgId } }, { signal }).catch((error: unknown) => { if (dataProblem(error).isOff) onOff(); throw error }))
   const { value } = read
   const items = value?.items ?? []
@@ -71,11 +89,12 @@ function Connections({ slug, onOff }: PartProps) {
   const words = text.trim().toLowerCase()
   const found = words === '' ? items : items.filter((one) => `${one.name} ${one.about} ${systemTitle(one)}`.toLowerCase().includes(words))
   const manages = value?.may.manage ?? false
+  const isMapOn = useSetFlag(MAP_FLAG, orgId)
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.databases.title')}>{t(manages ? 'web.data.list.about' : 'web.data.list.aboutAsker')}</SettingsPageHeading>
-        {manages && <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" aria-haspopup="dialog" onClick={() => setConnecting(true)} data-connect=""><Plus aria-hidden="true" className="size-4" />{t('web.data.form.title')}</PrimaryButton>}
+        {manages && <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" aria-haspopup="dialog" onClick={() => setConnecting('usual')} data-connect=""><Plus aria-hidden="true" className="size-4" />{t('web.data.form.title')}</PrimaryButton>}
       </div>
       <SaidUnderHeading />
       {read.error !== null && <NotRead error={read.error} reading={read.reading} onRetry={read.again} />}
@@ -87,17 +106,21 @@ function Connections({ slug, onOff }: PartProps) {
             : <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-connections="">{found.map((connection) => <Row key={connection.id} connection={connection} href={dataSettingsPath(slug, connection.id)} />)}</ul>}
         </SettingsCard>
       )}
+      {manages && isMapOn && <AppsCard onConnect={setConnecting} />}
+      {manages && items.length > 0 && ((isMapOn && !personal) || items.some(hasRule)) && <KnownCard key={orgId} />}
       {items.length > 0 && <ShellLink href={keptPagesPath(slug)} className={`${LINK} self-start text-label`} data-to-kept="">{t('web.data.panel.kept')}</ShellLink>}
-      {isConnecting && value && (
+      {connecting !== null && value && manages && (
         <ConnectDialog
-          before={null} mayBePlain={value.mayBePlain} onClose={() => setConnecting(false)} onChange={async () => {}}
+          before={null} system={connecting === 'usual' || (isDataApp(connecting) && !isMapOn) ? null : connecting} hasApps={isMapOn} mayBePlain={value.mayBePlain} onClose={closeForm} onChange={async () => {}}
           onConnect={async (body) => {
+            const leadOn = wayFromHere()
             const { connection } = await platform.call('data.create', { params: { orgId }, body })
-            setConnecting(false)
-            navigateShell(dataSettingsPath(slug, connection.id))
+            setConnecting(null)
+            leadOn(dataSettingsPath(slug, connection.id))
           }}
         />
       )}
+      <KnowledgeGuide part="databases" />
     </>
   )
 }
@@ -135,6 +158,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
   const { busy, error, run } = useStep()
   usePeriodicRefresh(() => { if (!read.reading) read.again() }, connection?.isChecking ? CHECKING_MS : REREAD_MS)
   const manages = connection?.may.manage ?? false
+  const isMapOn = useSetFlag(MAP_FLAG, orgId)
   // only whoever looks after them can change where one is, so only they ask whether it may go without encryption
   const list = useAnswer(manages ? orgId : null, (signal) => platform.call('data.list', { params: { orgId } }, { signal }))
   const save = async (body: DataConnectionPatch) => {
@@ -188,17 +212,24 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       {!isPaused && relay && (relay.isGone || relay.isChanged) && <div data-relay-now={relay.isGone ? 'gone' : 'changed'}><Notice>{t(relay.isGone ? 'web.data.relay.isGone' : 'web.data.relay.isChanged')}</Notice></div>}
       {manages && state === 'choose' && catalogue && <Notice tone="info">{t('web.data.one.chooseNow')}</Notice>}
       <SettingsCard id="data-facts" title={t('web.data.one.title')} icon={Database}><Facts connection={connection} /></SettingsCard>
-      {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} />}
+      {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} onConfirm={() => change({ confirmsReading: true })} />}
       <SeenCard connection={connection} onSave={change} onOld={read.again} />
-      <LimitsCard connection={connection} onSave={change} />
+      {connection.rows.by === 'own_account' && <OwnAccountCard connection={connection} onChanged={read.put} />}
+      {manages && ((isMapOn && !personal) || hasRule(connection)) && (
+        <>
+          <RowsCard connection={connection} onSave={change} onOld={read.again} />
+          {list.value && <TryCard connection={connection} connections={list.value.items} />}
+        </>
+      )}
+      {connection.calls ? <CallsCard connection={connection} calls={connection.calls} onSave={change} /> : <LimitsCard connection={connection} onSave={change} />}
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
       <NotesCard place={{ client: platform, orgId }} connection={connection} Frame={NotesFrame} />
       <RecordCard connection={connection} />
-      {dialog === 'place' && list.value && <ConnectDialog before={connection} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
+      {dialog === 'place' && list.value && <ConnectDialog before={connection} hasApps={isDataApp(connection.system)} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
       {dialog === 'delete' && (
         <ConfirmByTyping
           name="data-delete" title={t('web.data.remove.title', { name: shortName(name) })} description={t('web.data.remove.about')} expected={name} typeLabel={t('web.data.remove.type')} confirmLabel={t('web.data.remove.button')} busyLabel={t('web.data.remove.busy')}
-          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { await platform.call('data.delete', { params }); navigateShell(dataSettingsPath(slug), { isGone: true }) }}
+          onClose={() => setDialog(null)} describe={dataProblem} onConfirm={async () => { const leadOn = wayFromHere(); await platform.call('data.delete', { params }); leadOn(dataSettingsPath(slug), { isGone: true }) }}
         />
       )}
     </>

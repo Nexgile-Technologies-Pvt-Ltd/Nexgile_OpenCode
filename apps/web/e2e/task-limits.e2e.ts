@@ -364,7 +364,7 @@ test('it switches itself off after so many skipped messages in a row, says so, a
   await expect.poll(async () => (await send(url, `Night 10 ${tag}`)).status, { timeout: 30_000 }).toBe(202)
 })
 
-test('a thousand messages: six runs, one message to its owner, and its page is there in less than a second', async ({ page, limitsWorkspace: ws }) => {
+test('@speed a thousand messages: six runs, one message to its owner, and its page is there in less than a second', async ({ page, limitsWorkspace: ws }) => {
   test.setTimeout(420_000)
   await roomInTheHour(6)
   const tag = hex()

@@ -5,8 +5,8 @@ variable "env" {
   description = "Environment: staging, production or ops."
   type        = string
   validation {
-    condition     = contains(["staging", "production", "ops"], var.env)
-    error_message = "env must be staging, production or ops."
+    condition     = contains(["staging", "production", "ops"], var.env) || can(regex("^cust[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging, production or ops, or cust and up to 6 lowercase letters and digits (an installation for one customer, CTL-10)."
   }
 }
 
@@ -25,6 +25,16 @@ variable "zone_name" {
   validation {
     condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.zone_name))
     error_message = "zone_name must be a lower-case DNS name without a trailing dot, for example staging.example.com."
+  }
+}
+
+variable "cdn_shared_with" {
+  description = "Azure only: a certificate id of the environment's other zone (its certificate_ids), whose Front Door profile this zone's names join, since an environment has one profile. In a list, because the id is known only after the first apply. The other clouds ignore it."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.cdn_shared_with) <= 1
+    error_message = "cdn_shared_with holds one certificate id at most."
   }
 }
 

@@ -1,14 +1,18 @@
 /** WIS-4 (#2366): what is asked of every kind of database, over the routes of the platform: the made-up warehouses here (systems.integration.ts), a real SQL Server in sqlserver.container.ts. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SystemShop } from '../../../../../packages/agent-runtime/src/connectors/sql/__tests__/systems-world.ts'
-import { DATA_FORMS, type DataConnection, type DataConnectionBody, type DataSystem, type DataWay } from '@nexgile/platform-client'
+import { DATA_FORMS, type DataConnection, type DataConnectionBody, type DataSystem, type DataWay, ownAccountFields } from '@nexgile/platform-client'
+import { MAP_FLAG } from '../env.ts'
+import { rowWays } from '../statement/__tests__/row-ways.ts'
 import { WAYS, WHOLE_ROWS } from '../statement/__tests__/ways.ts'
 import { type DataWorld, dataWorld } from './data-world.ts'
 
-export type AnyShop = Pick<SystemShop, 't' | 'q' | 'types' | 'run' | 'connections' | 'close'> & { grant(table: string): Promise<unknown>; makeSchema(name: string): Promise<unknown> }
+export type AnyShop = Pick<SystemShop, 't' | 'q' | 'types' | 'run' | 'connections' | 'close'> & { grant(table: string, right?: string, who?: string): Promise<unknown>; makeSchema(name: string): Promise<unknown> }
+/** Its accounts too: another one, which has no right for a table yet. */
+export type ShopOfPeople = AnyShop & { login(name: string): Promise<{ connect: { settings: object; password: string }; who: string }> }
 export interface SystemWorld {
   x: DataWorld
-  shop: AnyShop
+  shop: ShopOfPeople
   sales: DataConnection
   body(over?: Partial<DataConnectionBody>): DataConnectionBody
 }
@@ -41,20 +45,59 @@ export async function goesTheWay({ x }: Pick<SystemWorld, 'x'>, body: DataConnec
   return open
 }
 
-export function systemTests(title: DataSystem, open: () => Promise<{ shop: AnyShop; close(): Promise<void> }>, more?: (world: () => SystemWorld) => void): void {
+type Make = (name: string, columns: Array<[string, string]>, rows: string[]) => Promise<void>
+/**
+ * ACR-5 (#2460): who sees which rows, said for a connection whose `orders` are open to everybody and whose visits have an owner. Then every way around it, by the editor, whose visits
+ * are 2, 5 and 8. `name`: how a name without quotes stands in the catalogue.
+ */
+export async function rowsAreTheirs({ x, sales }: Pick<SystemWorld, 'x' | 'sales'>, shop: Pick<AnyShop, 't' | 'q' | 'types' | 'run' | 'grant'>, make: Make, name: (of: string) => string): Promise<void> {
+  const { t, q, types } = shop
+  const me = x.P.editor.email
+  const isMine = (n: number) => n % 3 === 2
+  const owner = (n: number) => (isMine(n) ? `'${n === 5 ? me.toUpperCase() : me}'` : n === 9 ? 'null' : n === 10 ? "''" : "'someone@acme.test'")
+  await make('visits', [['id', types.int], ['owner', types.text], ['note', types.text], ['amount', types.int]], Array.from({ length: 10 }, (_, i) => i + 1).map((n) => `${n}, ${owner(n)}, '${isMine(n) ? 'mine' : 'other'}-${n}', ${isMine(n) ? n : 0}`))
+  await shop.run(`create view ${t(name('sales.visit_list'))} as select * from ${t(name('sales.visits'))}`)
+  await shop.grant(name('sales.visit_list'))
+  await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${MAP_FLAG}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+  await x.w.deps.flags.refresh()
+  await x.call(x.P.admin, 'POST', `${x.at(sales.id)}/check`, undefined, 202)
+  await x.work()
+  const everybody = (table: string) => ({ schema: name('sales'), name: name(table), sees: 'all' as const, column: null, is: null, field: null })
+  await x.change(sales.id, { rows: { by: 'column', tables: [everybody('orders'), everybody('customers'), { ...everybody('visits'), sees: 'own', column: name('owner'), is: 'address' }] } })
+
+  const wrong: unknown[] = []
+  let answered = 0
+  const ways = Object.entries(rowWays(sales.system, me, q, name))
+  for (const [way, { sql, gives }] of ways) {
+    const { state, reason, message, answer } = await x.ask(sales.id, sql)
+    const found = answer?.rows.map(([first]) => (typeof first === 'string' && first.trim() !== '' && Number.isFinite(Number(first)) ? Number(first) : first)) ?? null
+    if (/other-\d|someone@/.test(JSON.stringify([answer, message]))) wrong.push({ way, sql, answer, message })
+    else if (gives === null ? state !== 'refused' : JSON.stringify(found) !== JSON.stringify(typeof gives === 'number' ? [gives] : gives)) wrong.push({ way, sql, gives, found, state, reason, message })
+    if (state === 'ok') answered++
+  }
+  expect(wrong).toEqual([])
+  expect(ways.length).toBeGreaterThanOrEqual(40)
+  expect(answered).toBeGreaterThanOrEqual(40)
+  // the rule holds for whoever made it too, and what was asked before it says nothing of the rows now
+  expect((await x.ask(sales.id, 'select count(*) as n from visits', x.P.owner)).answer?.rows.map(([n]) => Number(n))).toEqual([0])
+  expect((await x.ask(sales.id, 'select id from visits order by id', x.P.admin)).answer?.rows).toEqual([])
+}
+
+export function systemTests(title: DataSystem, open: () => Promise<{ shop: ShopOfPeople; close(): Promise<void> }>, more?: (world: () => SystemWorld) => void): void {
   describe(title, () => {
     let world: SystemWorld
     let end: () => Promise<void>
     /** Names without quotes are written so in the catalogue. */
     const up = (name: string) => (title === 'snowflake' ? name.toUpperCase() : name)
     let count = 0
+    let make: Make
 
     beforeAll(async () => {
       const [x, { shop, close }] = await Promise.all([dataWorld(), open()])
       end = async () => { await x.close(); await shop.close(); await close() }
       const { t, q, types } = shop
       await shop.makeSchema(up('sales'))
-      const make = async (name: string, columns: Array<[string, string]>, rows: string[]) => {
+      make = async (name, columns, rows) => {
         await shop.run(`create table ${t(up(`sales.${name}`))} (${columns.map(([column, type]) => `${q(up(column))} ${type}`).join(', ')})`)
         await shop.run(`insert into ${t(up(`sales.${name}`))} (${columns.map(([column]) => q(up(column))).join(', ')}) values ${rows.map((row) => `(${row})`).join(', ')}`)
         await shop.grant(up(`sales.${name}`))
@@ -134,6 +177,46 @@ export function systemTests(title: DataSystem, open: () => Promise<{ shop: AnySh
       expect(JSON.stringify(proof)).not.toContain('not-the-one')
     }, 30_000)
 
+    test('gives each person only their rows, whatever way they ask', async () => {
+      const { x, shop, body } = world
+      const sales = await x.connected(body(), { seen: { schemas: [up('sales')], tables: [] } })
+      await rowsAreTheirs({ x, sales }, shop, make, up)
+    }, 120_000)
+
+    test('asks with the account of each person, where the system has one for a person', async () => {
+      const { x, shop, body } = world
+      const own = await x.connected(body(), { seen: { schemas: [up('sales')], tables: [] } })
+      const rows = { by: 'own_account' as const, tables: [{ schema: up('sales'), name: up('orders'), sees: 'own' as const, column: null, is: null, field: null }] }
+      if (!ownAccountFields(title, own.settings!.sign_in as DataWay)) {
+        const { error } = await x.call(x.P.admin, 'PATCH', x.at(own.id), { expectedVersion: own.version, rows }, 400)
+        expect(JSON.stringify(error)).toContain('has one account for a program and none for a person')
+        return
+      }
+      await x.change(own.id, { rows })
+      expect(await x.ask(own.id, 'select id from orders')).toMatchObject({ state: 'refused', reason: 'rows_own_account', answer: null })
+      const { connect, who } = await shop.login('eddie')
+      const { settings, secret } = bodyOf(connect, 'x')
+      const { user } = settings as { user: string }
+      const enter = () => x.api.call(x.P.editor, 'PUT', `${x.at(own.id)}/my-account`, { secret: { user, ...secret } })
+      if (title === 'snowflake') {
+        // it signs in with the role of the connection, and nobody gave it to this user yet
+        const { status, body: said } = await enter()
+        expect([status, said.error.details.reason]).toEqual([409, 'not_accepted'])
+        await shop.run(`grant role ${(own.settings as { role: string }).role} to user ${user}`)
+      }
+      const entered = await enter()
+      expect([entered.status, entered.body.connection?.myAccount?.account], entered.text.slice(0, 500)).toEqual([200, user])
+      for (const value of Object.values(secret)) expect(entered.text).not.toContain(value.trim().split('\n').at(-2) ?? value)
+      if (title !== 'snowflake') {
+        // it has no right for the table yet, and that of the connection does not help
+        expect(await x.ask(own.id, 'select id from orders')).toMatchObject({ state: 'failed', answer: null })
+        await shop.grant(up('sales.orders'), 'select', who)
+      }
+      expect(await x.ask(own.id, 'select id from orders')).toMatchObject({ state: 'ok', rows: 6 })
+      expect(await x.ask(own.id, 'select id from orders', x.P.admin)).toMatchObject({ state: 'refused', reason: 'rows_own_account', answer: null })
+    }, 60_000)
+
+    // last, because some of them give the account another key
     more?.(() => world)
   })
 }

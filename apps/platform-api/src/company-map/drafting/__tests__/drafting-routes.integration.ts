@@ -1,0 +1,143 @@
+/**
+ * DRF-1 (#2446): who sees a draft of the company map, and what each of them may do with it. Its texts name the tables of every source of the run, so for somebody who may not ask one of them it is
+ * not there, and nothing says that it is.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { CompanyMapDraftRun, MAP_DRAFT_LIMITS, MAP_DRAFT_ROUTES } from '@nexgile/platform-client'
+import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
+import { withOnly } from '../../../../test/helpers/own-role.ts'
+import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { type DraftWorld, draftWorld, MODEL } from './draft-world.ts'
+
+let w: DraftWorld
+beforeAll(async () => { w = await draftWorld() }, 120_000)
+afterAll(async () => { await w?.close() }, 60_000)
+afterEach(async () => { await w.empty(); w.w.clock.now += 120_000 })
+
+const order = (over: object = {}) => ({ id: Bun.randomUUIDv7(), sources: ['crm', 'erp'], model: null, ...over })
+const audits = async () => (await w.w.t.admin`select action, actor_id as by, target_id as run, details from audit_events where action in ('company_map.draft_started', 'company_map.draft_stopped', 'company_map.draft_answered') order by occurred_at, id`) as Array<{ action: string; by: string; run: string; details: Record<string, unknown> }>
+/** Each address of a run that is there, and what it answers to this person. */
+async function answersFor(who: Person, run: string, question: string): Promise<Record<string, number>> {
+  const calls = { list: ['GET', ''], start: ['POST', '', order({ sources: ['crm'] })], get: ['GET', `/${run}`], answer: ['POST', `/${run}/answers`, { question, answer: '1' }], stop: ['POST', `/${run}/stop`, {}] } as const
+  const all: Record<string, number> = {}
+  for (const [name, [method, rest, body]] of Object.entries(calls)) all[name] = (await w.call(who, method, rest, body)).status
+  return all
+}
+
+describe('who may do what with a draft', () => {
+  test('a person of each role, and one of another company', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    const question = (await w.get(run.id)).questions[0]!.id
+    // whoever only reads the map hears nothing of drafts: an empty list, and no run
+    expect(await answersFor(w.P.viewer, run.id, question)).toEqual({ list: 200, start: 403, get: 404, answer: 403, stop: 403 })
+    expect(await w.list(w.P.viewer)).toEqual({ runs: [], next: null, start: null })
+    expect(await answersFor(w.x.outsider, run.id, question)).toEqual({ list: 404, start: 404, get: 404, answer: 404, stop: 404 })
+    // their own company knows nothing of it either
+    for (const [method, rest, body] of [['GET', `/${run.id}`], ['POST', `/${run.id}/stop`, {}], ['POST', `/${run.id}/answers`, { question, answer: '1' }]] as const) expect([rest, (await w.call(w.x.outsider, method, rest, body, w.x.c.orgB.id)).status]).toEqual([rest, 404])
+    // another editor and an admin go on with it: here both sources are taken, so a second one does not start
+    expect(await answersFor(w.P.admin, run.id, question)).toEqual({ list: 200, start: 409, get: 200, answer: 200, stop: 200 })
+    expect((await audits()).map(({ action, by }) => [action, by])).toEqual([['company_map.draft_started', w.P.editor.userId], ['company_map.draft_answered', w.P.admin.userId], ['company_map.draft_stopped', w.P.admin.userId]])
+    expect(JSON.stringify(await audits())).not.toContain('KNA1')
+  }, 60_000)
+
+  test('an own role with one right each', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    const question = (await w.get(run.id)).questions[0]!.id
+    const only = (rights: string[]) => withOnly(w.w, w.A, w.P.viewer.userId, rights, () => answersFor(w.P.viewer, run.id, question))
+    expect(await only(['company_map.read'])).toEqual({ list: 200, start: 403, get: 404, answer: 403, stop: 403 })
+    // without the right to ask a source there is no run over one
+    expect(await only(['company_map.read', 'company_map.write'])).toEqual({ list: 200, start: 403, get: 404, answer: 404, stop: 404 })
+    expect(await only(['company_map.read', 'data.ask'])).toEqual({ list: 200, start: 403, get: 404, answer: 403, stop: 403 })
+    // who approves sees what there is to decide, and starts nothing
+    expect(await only(['company_map.read', 'company_map.approve', 'data.ask'])).toEqual({ list: 200, start: 403, get: 200, answer: 403, stop: 403 })
+    expect(await only(['company_map.read', 'company_map.write', 'data.ask'])).toEqual({ list: 200, start: 409, get: 200, answer: 200, stop: 200 })
+  }, 60_000)
+
+  test('somebody for whom one of its sources is closed: no list, no run, no question and no count says that there is one', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    await w.x.change(w.erp.id, { audience: { of: 'people', people: [w.P.admin.userId] } } as never)
+    try {
+      const list = await w.list(w.P.editor)
+      expect(list.runs).toEqual([])
+      expect(list.start!.sources.map(({ key }) => key)).toEqual(['crm'])
+      expect(await answersFor(w.P.editor, run.id, Bun.randomUUIDv7())).toMatchObject({ get: 404, answer: 404, stop: 404 })
+      const refused = await w.call(w.P.editor, 'POST', '', order())
+      expect([refused.status, refused.body.error.details]).toEqual([400, [{ path: 'body.sources.1', message: 'There is no such source, or you may not ask it.' }]])
+      const unknown = await w.call(w.P.editor, 'POST', '', order({ sources: ['crm', 'nothing'] }))
+      expect(unknown.body.error.details).toEqual(refused.body.error.details)
+      // what they may see is in the map: nothing that names the closed source
+      expect((await w.list(w.P.admin)).runs.map(({ id }) => id)).toEqual([run.id])
+      // and the run itself does not go on in the name of somebody who may not ask
+      await w.answer(run.id, (await w.get(run.id, w.P.admin)).questions[0]!.id, '1', w.P.admin)
+      expect(await w.work(run.id)).toBe('failed')
+      expect(await w.get(run.id, w.P.admin)).toMatchObject({ state: 'failed', why: 'no_right' })
+    } finally { await w.x.change(w.erp.id, { audience: { of: 'everyone', people: [] } } as never) }
+  }, 60_000)
+
+  test('a draft is for people who are signed in: no address takes a token, whatever it may do, or nobody', async () => {
+    const run = await w.start()
+    const scopes = ['company_map:read', 'company_map:write', 'data:read']
+    const tokens = [await mintToken(w.w, w.A, w.P.editor, scopes), await mintToken(w.w, w.A, w.P.editor, scopes, { service: 'admin' }), await mintToken(w.w, w.A, w.P.editor, ['org:read'])]
+    for (const [method, rest, body] of [['GET', ''], ['POST', '', order({ sources: ['crm'] })], ['GET', `/${run.id}`], ['POST', `/${run.id}/stop`, {}], ['POST', `/${run.id}/answers`, { question: Bun.randomUUIDv7(), answer: '1' }]] as const) {
+      for (const token of tokens) { const { status, body: said } = await callWith(w.app, token, method, w.at(rest), body); expect([method, rest, status, said.error.details]).toEqual([method, rest, 401, { reason: 'session_only' }]) }
+      expect([method, rest, (await w.app.request(w.at(rest), { method, headers: { 'content-type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) })).status]).toEqual([method, rest, 401])
+    }
+    expect((await w.get(run.id)).state).toBe('waiting')
+  }, 60_000)
+})
+
+describe('what somebody sends', () => {
+  test('that no run can begin with is refused with its place, and nothing starts', async () => {
+    const wrong: Array<[object, string]> = [
+      [{ sources: [] }, 'sources'], [{ sources: ['crm', 'crm'] }, 'sources'], [{ sources: Array.from({ length: MAP_DRAFT_LIMITS.sources + 1 }, (_, at) => `s${at}`) }, 'sources'], [{ id: 'mine' }, 'id'], [{ mostUsd: -1 }, 'mostUsd'], [{ mostUsd: MAP_DRAFT_LIMITS.mostUsd + 1 }, 'mostUsd'],
+      [{ areas: ['Sales', 'sales'] }, 'areas'], [{ areas: [''] }, 'areas.0'], [{ model: 'nobody-has-this' }, 'model'], [{ approve: true }, ''],
+    ]
+    for (const [over, path] of wrong) {
+      const { status, body } = await w.call(w.P.editor, 'POST', '', order(over))
+      expect([over, status, body.error.code]).toEqual([over, 400, 'validation_failed'])
+      expect([over, (body.error.details as Array<{ path: string }>)[0]!.path.startsWith(path === '' ? 'body' : `body.${path}`)]).toEqual([over, true])
+    }
+    expect((await w.list()).runs).toEqual([])
+  }, 60_000)
+
+  test('twice: one run, one answer, one end', async () => {
+    const before = (await audits()).length
+    const body = order()
+    const both = await Promise.all([w.call(w.P.editor, 'POST', '', body), w.call(w.P.editor, 'POST', '', body)])
+    expect(both.map(({ status }) => status)).toEqual([200, 200])
+    expect((await w.list()).runs.length).toBe(1)
+    await w.work(body.id)
+    const question = (await w.get(body.id)).questions[0]!.id
+    const answers = await Promise.all([w.answer(body.id, question, '1'), w.answer(body.id, question, '1')])
+    expect(answers.map(({ status }) => status)).toEqual([200, 200])
+    // another person with another answer a moment later
+    const other = await w.answer(body.id, question, '2', w.P.admin)
+    expect([other.status, other.body.error.details.reason]).toEqual([409, 'answered'])
+    expect((await w.answer(body.id, Bun.randomUUIDv7(), '1')).status).toBe(404)
+    for (const answer of ['3', 'KNA1', '']) expect([answer, (await w.answer(body.id, question, answer)).status]).toEqual([answer, 400])
+    const ends = await Promise.all([w.stop(body.id), w.stop(body.id)])
+    expect(ends.map(({ status, body: run }) => [status, CompanyMapDraftRun.parse(run).state])).toEqual([[200, 'stopped'], [200, 'stopped']])
+    expect((await w.answer(body.id, question, '2', w.P.admin)).status).toBe(409)
+    expect((await audits()).slice(before).map(({ action }) => action)).toEqual(['company_map.draft_started', 'company_map.draft_answered', 'company_map.draft_stopped'])
+  }, 60_000)
+
+  test('with two people who start at the same moment over the same source, one of them begins', async () => {
+    const both = await Promise.all([w.call(w.P.editor, 'POST', '', order()), w.call(w.P.admin, 'POST', '', order({ sources: ['erp'] }))])
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 409])
+  }, 30_000)
+})
+
+test('the list comes in pages, newest first, and its choice names what a run can begin with', async () => {
+  const ids: string[] = []
+  for (let at = 0; at < MAP_DRAFT_LIMITS.page + 3; at++) { const { id } = await w.start({ sources: ['crm'] }); await w.stop(id); ids.unshift(id); w.w.clock.now += 20_000 }
+  const first = await w.list()
+  expect(first.runs.map(({ id }) => id)).toEqual(ids.slice(0, MAP_DRAFT_LIMITS.page))
+  expect(first.start).toMatchObject({ sources: [{ key: 'crm', name: 'CRM', tables: 6, inMap: 0, isReady: true, isTaken: false }, { key: 'erp', name: 'ERP', tables: 5 }], areas: [], models: [{ id: MODEL, isPriced: true }] })
+  const second = await w.ok<{ runs: Array<{ id: string }>; next: string | null; start: unknown }>(w.call(w.P.editor, 'GET', `?before=${first.next}`))
+  expect([second.runs.map(({ id }) => id), second.next, second.start]).toEqual([ids.slice(MAP_DRAFT_LIMITS.page), null, null])
+}, 90_000)
+
+test('every address of a draft is in this file', () => expect(Object.keys(MAP_DRAFT_ROUTES).sort()).toEqual(['companyMap.draftRuns.answer', 'companyMap.draftRuns.get', 'companyMap.draftRuns.list', 'companyMap.draftRuns.start', 'companyMap.draftRuns.stop']))

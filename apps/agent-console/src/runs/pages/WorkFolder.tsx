@@ -8,6 +8,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { lengthIn } from '../lengths.ts'
 import type { Times } from '../times.ts'
@@ -59,7 +60,7 @@ function Folder({ area, run, step, isOver, times }: { area: string; run: string;
   // it changes with each command, and whoever reads a list wants it to stand still
   const known = useAnswer('runs.workbench_folder', { params: { area, run }, query: { step } }, { every: 60 * 60_000 })
   const tree = useMemo(() => treeOf(known.data?.entries ?? []), [known.data])
-  if (known.error && !known.data) return <div className="mt-3"><ErrorNotice error={known.error} /></div>
+  if (known.error && !known.data) return <div className="mt-3"><Failed error={known.error} /></div>
   if (!known.data) return <p className="mt-3 text-secondary">{t('workbenches.loads')}</p>
   return (
     <div className="mt-3" data-folder>

@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { hostOffersMethod, useRoleAllows } from '@/host'
 import { confirmDelete } from '@/lib/confirm-delete'
 import { machineBytes, newSignIn, REGISTRY_SECRET, registrySecret, showsMachine, signInProblem, typedPackages, type RegistrySignIn, type SignInProblem } from './workspace-docker'
+import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
 
 const FIELDS = { registry: 'cloud.docker.registry.address', user: 'cloud.docker.registry.user', token: 'cloud.docker.registry.token' } as const
 const PROBLEMS: Record<SignInProblem, string> = {
@@ -188,7 +189,7 @@ function Packages({ packages, mayEdit, busy, onAdd, onRemove, onResetPackages }:
   const problem = typed.wrong !== undefined ? t('cloud.docker.packages.wrong', { name: typed.wrong.slice(0, 60) }) : typed.tooMany ? t('cloud.docker.packages.tooMany') : null
   const add = async () => {
     if (busy || isWorking || problem || typed.names.length === 0) return
-    if (await onAdd(typed.names)) setText('')
+    if (await onAdd(typed.names)) setText(unlessTypedOn(text, ''))
   }
   return (
     <div className={ROW} data-testid="system-packages" data-status={packages.status}>
@@ -249,14 +250,16 @@ function RegistrySignIns({ workspaceId, project }: { workspaceId: string; projec
   const close = () => { setLines(null); setTried(false) }
   const change = (key: string, patch: Partial<RegistrySignIn>) => setLines((all) => all && all.map((line) => (line.key === key ? { ...line, ...patch } : line)))
 
+  const linesSince = useUnchangedSince(lines)
   const save = async () => {
     setTried(true)
     if (busy || !lines || lines.some((line) => signInProblem(line, lines))) return
     setBusy(true)
+    const areLinesOfThen = linesSince()
     try {
       await window.electronAPI.setProjectSecret(workspaceId, slug, REGISTRY_SECRET, registrySecret(lines))
       toast.success(t('cloud.docker.registry.saved'))
-      close()
+      if (areLinesOfThen()) close()
     } catch (error) {
       toast.error(t('cloud.docker.failed'), { description: words(error) })
     } finally {

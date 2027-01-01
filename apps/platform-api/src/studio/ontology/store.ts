@@ -4,7 +4,7 @@
  *
  * `content` and `about` go in and out as text: their columns are `json`, so the fields of an entry stay in the order of its file.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { aloneBecause, canonicalText, entryDigest, reviewRank, riskOf, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import { STUDIO_MAP_LIMITS as L, STUDIO_MAP_STATES, type StudioMapAlone, type StudioMapDecision, type StudioMapDecisionKind, type StudioMapItem, type StudioMapKey, type StudioMapReviewers, type StudioMapRisk, type StudioMapState } from '@nexgile/platform-client'
@@ -195,6 +195,19 @@ export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly
   const rows = await tx.named('studio.map.links_among')<EntryRow>`
     select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'link' and e.state <> 'removed'
       and e.content->'from'->>'object' = any(${textList(tx, objects)}) and e.content->'to'->>'object' = any(${textList(tx, objects)})`
+  return rows.map(fromRow)
+}
+
+/** The links and the things that name one of these, each as `object/order`. */
+export async function entriesBeside(tx: OrgTx, projectId: string, names: readonly string[]): Promise<MapRow[]> {
+  if (names.length === 0) return []
+  const idsOf = (kind: string) => textList(tx, names.flatMap((name) => (name.startsWith(`${kind}/`) ? [name.slice(kind.length + 1)] : [])))
+  const [objects, things] = [idsOf('object'), idsOf('thing')]
+  const isEnd = (side: SqlFragment) => tx.fragment`e.content->${side}->>'object' = any(${objects}) or e.content->${side}->>'thing' = any(${things})`
+  const rows = await tx.named('studio.map.beside')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state <> 'removed' and (
+      (e.kind = 'link' and (${isEnd(tx.fragment`'from'`)} or ${isEnd(tx.fragment`'to'`)}))
+      or (e.kind = 'thing' and exists (select 1 from json_each(case when json_typeof(e.content->'in') = 'object' then e.content->'in' end) part where part.value->>'object' = any(${objects}))))`
   return rows.map(fromRow)
 }
 

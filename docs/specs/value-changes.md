@@ -61,7 +61,11 @@ cent.
   name or a reason that nobody said has no new words: a person writes them.
 - **Change them** makes a [suggestion](suggestions.md) in each page, with the rule as its reason. Somebody reads and accepts it there. The name of a page, a test case and a work
   item have no suggestions: they are changed when you press.
+- What the meeting itself decided is no place of another of its rules, and neither are the new words that were taken for one of them: no decision takes back
+  another one. Only a sentence in which it changed something else, and which still has a word of the old rule from before, is asked about.
 - It works the same for a rule that the meeting took back, and for what it said is not part of the product, or not yet: a page that still promises it is named.
+  Of "Credit notes, not in the first version" the agent answers for every sentence that names credit notes, also for a tab in a list of four.
+- A diagram that is written down in a page is read line by line: "one nightly file" on an arrow gets a flag with the words that it should have.
 - A rule that only got another value or name, or one thing more, asks no agent: the value and the name are found as above.
 - Only what a meeting decided is looked for in this way, not what somebody words otherwise by hand. Without an AI connection, or without an answer, only the places that have the old
   sentence itself are in the list, and when there are none, there is no list.

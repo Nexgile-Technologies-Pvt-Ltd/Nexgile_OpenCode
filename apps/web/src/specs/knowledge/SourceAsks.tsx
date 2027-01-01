@@ -3,6 +3,7 @@
  * from the organisation's documents, in their words. Sharing a source with the project answers it; what can't be answered
  * is put aside. Nothing is shown while nobody asks, except to somebody whom the notification brought here.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -156,7 +157,7 @@ export function SourceAskRow({ ask, orgId, sources, client, locale, onShared, on
     if (!source) return select.current?.focus()
     void run(async () => void (await client.call('specs.knowledgeShared.projects.change', { params: { orgId, sourceId: source.id }, body: { add: [project.id] } })), () => onShared(source.name))
   }
-  const putAside = () => void run(async () => void (await client.call('specs.knowledgeShared.dropAsk', { params: { orgId, projectId: project.id } })), onPutAside)
+  const putAside = () => void run(async () => void (await unlessGone(client.call('specs.knowledgeShared.dropAsk', { params: { orgId, projectId: project.id } }))), onPutAside)
 
   return (
     <li className="flex min-w-0 flex-col gap-2 p-3 text-label-sm sm:p-4" data-knowledge-asked-by={project.key}>

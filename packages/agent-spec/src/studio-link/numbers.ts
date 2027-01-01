@@ -100,6 +100,8 @@ export const StudioLinkAreaNow = z.object({
   judges: z.array(StudioLinkJudge).max(STUDIO_LINK_JUDGES_MOST.judges).optional(),
   /** What the area lets Studio know of the use of its agents (`use.ts`). What is less than before, Studio forgets at once. Left out: the program is older than this. */
   use: z.enum(TELLS_USE).optional(),
+  /** Whether the area lets Studio know its databases (CMP-3, `sources.ts`). Left out: it does not, or the Runtime is older. */
+  sources: z.boolean().optional(),
   /** Left out: the area lacks the part `programs`, Studio does not learn where this Runtime is (`studio.tellsConsole`), or its program is older than this. */
   programs: StudioLinkPrograms.optional(),
 })

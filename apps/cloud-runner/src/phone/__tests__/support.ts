@@ -46,7 +46,7 @@ export interface World {
   clock: Clock | null
   apk: (name: string, app?: Partial<MadeUpApp>) => string
   /** The emulator of a phone ends by itself. */
-  die: (index: number, said?: string) => void
+  die: (index: number, said?: string, how?: string) => void
   end: () => Promise<void>
 }
 
@@ -58,9 +58,11 @@ export interface WorldOptions extends Partial<PhonesOptions> {
   fetch?: (layer: LayerDescription, tell: (percent: number) => void) => Promise<void>
   /** From a phone's start until it can be used. */
   bootMs?: number
+  /** Each phone starts without Android's services. */
+  isRestarting?: boolean
 }
 
-export async function world({ hasClock = false, isFetched = true, fetch, bootMs = 0, ...options }: WorldOptions = {}): Promise<World> {
+export async function world({ hasClock = false, isFetched = true, fetch, bootMs = 0, isRestarting = false, ...options }: WorldOptions = {}): Promise<World> {
   const folder = mkdtempSync(join(tmpdir(), 'phones-'))
   const clock = hasClock ? new Clock() : null
   const running = new Map<number, MadeUpPhone>()
@@ -85,6 +87,7 @@ export async function world({ hasClock = false, isFetched = true, fetch, bootMs 
       const before = kept.get(`${id}-${system}`)
       if (before) phone.restore(before)
       else kept.set(`${id}-${system}`, '[]')
+      phone.isRestarting = isRestarting
       running.set(index, phone)
       const from = Date.now()
       const one = await serveEmulator(phone, { service: 0, bridge: 0 }, { isBooted: () => Date.now() - from >= bootMs })
@@ -137,7 +140,7 @@ export async function world({ hasClock = false, isFetched = true, fetch, bootMs 
       writeFileSync(path, JSON.stringify({ ...NOTES, ...app }))
       return path
     },
-    die: (index, said = '') => { if (close(`phone-${index + 1}`)) ended(`phone-${index + 1}`, 'exit 1', said) },
+    die: (index, said = '', how = 'exit 1') => { if (close(`phone-${index + 1}`)) ended(`phone-${index + 1}`, how, said) },
     end: async () => {
       await phones.shutdown()
       adb.close()

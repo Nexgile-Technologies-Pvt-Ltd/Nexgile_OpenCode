@@ -76,7 +76,18 @@ A test runs with its part and without all others, because that is what a company
 | The Console in a browser | `cd apps/agent-console && NEXGILE_TEST_PARTS=all bun run test:e2e --project=chromium` |
 | Studio in a browser | `NEXGILE_TEST_PARTS=all bun run test:e2e:web -- studio/ --project=chromium` |
 
-In CI the workflow **Every part on** (`every-part-on.yml`, [added by the owner](../ci.md)) does it for each push to `main`, one run after the other.
+What they said the last time:
+
+<!-- tests -->
+| Tests, on 2027-01-01 | As each test has them | Every part on |
+| --- | --- | --- |
+| Runtime, integration | 7,064 green | 7,064 green |
+| Console, in a browser | 3,373 green | 3,373 green |
+| Studio, in a browser | 1,022 green | 1,022 green |
+| Packages | 10,708 green | 10,708 green |
+<!-- end -->
+
+In CI the workflow **Every part on** ([`every-part-on.yml`](../ci.md)) does it each night, and by hand at any time: Actions → Every part on → Run workflow.
 
 **A test that is about how something is without a part** has to say which one it means. Then it means the same in both runs: `createInstallation(change, sound, { off: ['alerts'] })` or `start({}, change, { finance: ['settings'] })` for the Runtime, `setGaps(page.request, org, 'lib', false)` for Studio. `off: 'as-written'` leaves everything as the test writes it, for one that turns parts on and off itself.
 
@@ -93,7 +104,7 @@ One Runtime with an area of 1,000 employees and 100 agents, where nobody works, 
 | Processor in a quiet hour | 66 s | 91 s |
 | Statements in a quiet hour | 132,000, together 2.8 s in the database | 264,000, together 4.1 s in the database |
 
-A start is the middle one of five. A quiet hour is counted from ten minutes. What people, orders and agents do comes on top: [sizing.md](sizing.md) has the numbers of a full day.
+A start is the middle one of five. A quiet hour is counted from ten minutes. What people, orders and agents do comes on top: [sizing.md](sizing.md) has the numbers of a full day, and [another measurement of all parts](sizing.md#with-every-new-part-on) with the time that the pages take.
 
 After a new part with work in the background, measure again. It needs a PostgreSQL that loads `pg_stat_statements` (`shared_preload_libraries`), and nothing else that works on the machine:
 

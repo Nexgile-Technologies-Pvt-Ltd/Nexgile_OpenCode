@@ -168,7 +168,7 @@ describe('what the runners tell', () => {
           },
         }),
         token: () => token, workspace: () => ({ id: 'w', name: 'w', root: '/w' }),
-        work: () => ({ entries: async () => [...truth.values()], answer: async () => 'over' }),
+        work: () => ({ entries: async () => [...truth.values()], answer: async () => 'over', tell: async () => 'gone' }),
       })
       return { ws, truth, make, teller: make() }
     }))

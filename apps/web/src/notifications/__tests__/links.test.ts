@@ -44,10 +44,36 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'git.account_needed', payload: { why: 'asked', host: 'github.com' } }), ORG)).toBe('/account/git-accounts')
     expect(linkFor(item(1, { type: 'ai.connection_failing', payload: {} }), ORG)).toBe('/o/acme-dev/settings/ai')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
+    expect(linkFor(item(1, { type: 'plugins.version.waits', payload: {} }), ORG)).toBe('/o/acme-dev/settings/plugins')
+    expect(linkFor(item(1, { type: 'browser.sign_in_stopped', payload: {} }), ORG)).toBe('/o/acme-dev/settings/browser-sign-ins')
     expect(linkFor(item(1, { type: 'knowledge.relay_away', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
     expect(linkFor(item(1, { type: 'org.suspended', payload: {} }), ORG)).toBe('/o/acme-dev/agents')
     expect(linkFor(item(1, { type: 'quota.warning', payload: {} }), ORG)).toBe('/o/acme-dev/settings/usage')
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
+  })
+
+  test('a note beside the company map opens its entry, or the list for whoever may not see that (CMP-6)', () => {
+    for (const type of ['company_map.note_asked', 'company_map.note_decided']) {
+      expect(linkFor(item(1, { type, payload: { word: 'x', entry: { kind: 'word', id: 'active&customer' } } }), ORG)).toBe('/o/acme-dev/map/entries?entry=word%2Factive%26customer')
+      for (const entry of [null, undefined, { kind: 'word' }, 'word/x']) expect(linkFor(item(1, { type, payload: { word: 'x', entry } }), ORG)).toBe('/o/acme-dev/map/notes')
+    }
+  })
+
+  test('a change of the company map opens both versions beside each other (CMP-7)', () => {
+    const [since, at] = ['2026-12-22T09:00:00.000Z', '2026-12-23T14:05:00.123Z']
+    const link = linkFor(item(1, { type: 'company_map.changed', payload: { kind: 'number', id: 'turnover', since, at } }), ORG)!
+    const url = new URL(link, 'https://app.example.test')
+    expect([url.pathname, [...url.searchParams]]).toEqual(['/o/acme-dev/map/versions', [['from', since], ['to', at]]])
+    // before the first version there was no map to compare with
+    expect(new URL(linkFor(item(1, { type: 'company_map.changed', payload: { since: null, at } }), ORG)!, 'https://app.example.test').search).toBe(`?to=${encodeURIComponent(at)}`)
+    expect([...new URL(linkFor(item(1, { type: 'company_map.changed', payload: { since: '1&to=2', at } }), ORG)!, 'https://app.example.test').searchParams]).toEqual([['from', '1&to=2'], ['to', at]])
+    expect(linkFor(item(1, { type: 'company_map.changed', payload: { since } }), ORG)).toBeNull()
+    // CMP-8: a source that changed, or was put right, opens the source
+    for (const type of ['company_map.source_changed', 'company_map.source_repaired']) {
+      expect(linkFor(item(1, { type, payload: { source: 'erp' } }), ORG)).toBe(`/o/${ORG.slug}/map/sources/erp`)
+      expect(linkFor(item(1, { type, payload: { source: '../settings?x=1' } }), ORG)).toBe(`/o/${ORG.slug}/map/sources/..%2Fsettings%3Fx%3D1`)
+      expect(linkFor(item(1, { type, payload: {} }), ORG)).toBe(`/o/${ORG.slug}/map/sources`)
+    }
   })
 
   test('a task that is full, that switched itself off, that asks or whose check fails opens its own page (AUT-5, AUT-4)', () => {

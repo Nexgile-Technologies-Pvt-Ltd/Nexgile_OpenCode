@@ -6,7 +6,7 @@ import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessWho, type StudioGroupDetail, type StudioGroupPerson } from '@nexgile/platform-client'
+import { memberAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessWho, type StudioGroup, type StudioGroupDetail, type StudioGroupPerson } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -17,7 +17,6 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { MoreButton, Problem, SaidHere } from '../changes/parts'
@@ -27,13 +26,36 @@ import { usePress } from '../meanwhile'
 import { studioAccessPath } from '../paths'
 import { useStep } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
+import { useOpened } from '../opened'
 import { ACCESS_FLAG, accessProblem, nameOfWho, ROLE } from './access-words'
 import { Find, forgetGroupWords, GroupDialog, useParts } from './AccessPage'
 import { afterSent, Avatar, because, NextWhy, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
+import { useWordsInAddress } from '../find-in-address'
 
 const REFRESH_MS = 15_000
 const peopleOf = ({ people }: StudioGroupDetail): StudioGroupPerson[] => people
+
+/** `onSend` gets what to send. It says whether there was anything. */
+function ChangeGroup({ group, client, params, busy, error, onSend, onClose }: {
+  group: StudioGroup; client: StudioClient; params: { orgId: string; groupId: string }; busy: boolean; error: unknown; onSend(send: () => Promise<boolean>): void; onClose(): void
+}) {
+  // the page reads the group again after a refusal, so what the person saw is kept here
+  const { opened, heard } = useOpened({ name: group.name, description: group.description })
+  const change = async (about: { name: string; description: string }): Promise<boolean> => {
+    // only what the person changed: somebody else may have written the other one meanwhile
+    const body = { ...(about.name !== opened.name && { name: about.name }), ...(about.description !== opened.description && { description: about.description }) }
+    if (Object.keys(body).length === 0) return false
+    try {
+      await client.call('studio.groups.update', { params, body: { ...body, was: opened } })
+      return true
+    } catch (caught) {
+      heard(caught)
+      throw caught
+    }
+  }
+  return <GroupDialog group={opened} of={params.groupId} busy={busy} error={error} onClose={onClose} onSend={(about) => onSend(() => change(about))} />
+}
 
 function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient }) {
   const { t } = useTranslation()
@@ -42,7 +64,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
   const heading = usePageHeadingFocus()
   useShellTitle('studio.access.groups.title')
   const params = { orgId: org.orgId, groupId }
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.get', { params: { orgId: org.orgId, groupId }, query }), [client, org.orgId, groupId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
   const [dialog, setDialog] = useState<'change' | 'delete' | null>(null)
@@ -154,15 +176,10 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
         </section>
       )}
       {dialog === 'change' && group && (
-        <GroupDialog
-          group={group} of={groupId} busy={busy !== null} error={refused} onClose={() => setDialog(null)}
-          onSend={({ name, description }) => void run('change', async () => {
-            // only what the person changed: somebody else may have written the other one meanwhile
-            const body = { ...(name !== group.name && { name }), ...(description !== group.description && { description }) }
-            if (Object.keys(body).length > 0) {
-              await client.call('studio.groups.update', { params, body })
-              await again()
-            }
+        <ChangeGroup
+          group={group} client={client} params={params} busy={busy !== null} error={refused} onClose={() => setDialog(null)}
+          onSend={(send) => void run('change', async () => {
+            if (await send()) await again()
             forgetGroupWords(groupId)
             setDialog(null)
           })}
@@ -172,11 +189,14 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
         <ConfirmDialog
           name="studio-delete-group" danger title={t('studio.access.group.deleteTitle', { name: written(group.name) })} confirmLabel={t('studio.access.group.delete')} busyLabel={t('studio.project.delete.busy')}
           description={t('studio.access.group.deleteText', { count: group.projects, number: formatNumber(group.projects) })} describe={(caught) => accessProblem(t, caught)} onClose={() => setDialog(null)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.groups.delete', { params, body: because(why) }))
-            setDialog(null)
-            navigateShell(studioAccessPath(org.slug))
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.groups.delete', { params, body: because(why) }))
+              setDialog(null)
+              now.go(studioAccessPath(org.slug))
+            })())
+          }}
         />
       )}
     </div>

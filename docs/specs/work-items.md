@@ -292,13 +292,14 @@ a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agen
 
 **Delete item** (Admins and Owners) asks first, then removes the item for good with its description, comments, files and
 history; its sub-tasks stay, without a parent, and its number is never used again. An item with linked pull requests,
-threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). While a task line in
+threads or web addresses is not deleted: **Unlink** them first (restore a canceled item for that). Neither is one
+that an agent builds at this moment: stop its run first, because without the item nobody could. While a task line in
 `tasks.md` is the item's, or its status is set in a tracker, the page does not offer it: cancel the item first, which
 takes the line out. To keep a record, cancel the item and leave it.
 
 **Link a web address** (WI-7) links the item to something outside Nexgile: a Jira ticket being migrated, a support
-case, a design file. The address must start with `https://` and may not hold a user name or password (`http:` and
-`javascript:` addresses are refused); the title is optional. The link shows its title (or the address) and its host
+case, a design file. An address without a beginning, such as `example.com/plan`, gets `https://`. It may not hold a user name or
+password, and `http:` and `javascript:` addresses are refused; the title is optional. The link shows its title (or the address) and its host
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 
@@ -401,7 +402,8 @@ a heading's link opens the document at that heading. A heading that was renamed 
 
 ## Comments
 
-Everybody with at least the role Commenter writes comments on the item page. **An agent that builds the item reads them**: a
+Everybody with at least the role Commenter writes comments on the item page; Ctrl+Enter (Cmd+Enter on macOS) sends one. When somebody
+deletes the item while you write, your words stand there to copy. **An agent that builds the item reads them**: a
 [cloud run](#run-in-cloud), a hand-off to a coding agent and the MCP tool `get_work_item` get a **Comments** section in the
 item's brief. It has the newest 20 comments of people and agents in the order they were written, each with its writer and its
 first 2,000 characters, inside `<untrusted_comments>` tags, as data. So write there what a review found or what was decided
@@ -453,7 +455,7 @@ refused), and only the people on the finding's list see the item's link "Made fr
 A project whose code is older than its specs has a past: what was merged long before anybody wrote a work item. Nexgile
 can read it from the history of the connected repositories (PAS-1) and proposes **phases** and **finished items**: what was done, for which
 feature, from when to when, and in which pull requests, commits and tickets it can be seen. It is a proposal beside the work items until somebody
-[takes it over](#correct-it-and-take-it-over). The feature comes with **Specs in full depth** (`specs.full_depth`). The API has it as `specs.pastWork.*`.
+[takes it over](#correct-it-and-take-it-over). The API has it as `specs.pastWork.*`.
 
 - **Who.** Everyone who reads the project's documents reads the proposal. Who edits them starts it, stops it and deletes it. Who may change work items
   corrects it, takes it over and takes that back.

@@ -7,9 +7,11 @@ export interface FolderInGit {
   /** `owner/name`; null for a repository without a Git host. */
   repository: string | null
   branch: string | null
+  /** Where the repository is fetched from: all its remotes, `origin` first. */
+  addresses: readonly string[]
 }
 
-const NONE: FolderInGit = { repository: null, branch: null }
+const NONE: FolderInGit = { repository: null, branch: null, addresses: [] }
 /** So long a folder is what it was. A new branch shows this much later at most. */
 const KEPT_MS = 15_000
 const KEPT_FOLDERS = 5_000
@@ -45,7 +47,7 @@ export function repositoryName(address: string): string | null {
   return at < 0 ? path : address.slice(at, at + path.length)
 }
 
-function originOf(config: string): string | null {
+function addressesIn(config: string): string[] {
   let remote: string | null = null
   const urls = new Map<string, string>()
   for (const raw of config.split(/\r?\n/)) {
@@ -54,7 +56,8 @@ function originOf(config: string): string | null {
     const url = remote && /^\s*url\s*=\s*"?([^"]+?)"?\s*$/.exec(raw)?.[1]
     if (remote && url && !urls.has(remote)) urls.set(remote, url)
   }
-  return urls.get('origin') ?? [...urls.values()][0] ?? null
+  const origin = urls.get('origin')
+  return [...new Set([...(origin === undefined ? [] : [origin]), ...urls.values()])]
 }
 
 function look(folder: string): FolderInGit {
@@ -62,8 +65,8 @@ function look(folder: string): FolderInGit {
   if (!git) return NONE
   const common = read(join(git, 'commondir'))?.trim()
   const shared = common ? (isAbsolute(common) ? common : resolve(git, common)) : git
-  const address = originOf(read(join(shared, 'config')) ?? '')
-  return { repository: address && repositoryName(address), branch: /^ref: refs\/heads\/(.+)$/m.exec(read(join(git, 'HEAD')) ?? '')?.[1]?.trim() ?? null }
+  const addresses = addressesIn(read(join(shared, 'config')) ?? '')
+  return { repository: addresses[0] === undefined ? null : repositoryName(addresses[0]), addresses, branch: /^ref: refs\/heads\/(.+)$/m.exec(read(join(git, 'HEAD')) ?? '')?.[1]?.trim() ?? null }
 }
 
 export class FoldersInGit {

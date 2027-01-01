@@ -15,6 +15,7 @@ import { FOCUS, SaidHere } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
+import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { ColumnsForm } from './ColumnsForm'
 import { FileCases } from './FileCases'
@@ -73,6 +74,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
   const answer = useRef<HTMLHeadingElement>(null)
   const columns = useRef<HTMLFormElement>(null)
   const press = usePress(testsProblem)
+  const once = useOnce()
   /** Of the press that the last answer is for, until the page shows it. */
   const answered = useRef<TakeFocus | null>(null)
   /** What does not fit is where the person goes on. */
@@ -168,7 +170,8 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
     setBusy('keep')
     setError(null)
     try {
-      const done = await client.call('studio.tests.keepPast', { params: at, body: { ...file.look, reading, seen: looked.read.seen, leaveOut: [...leaveOut] } })
+      const body = { ...file.look, reading, seen: looked.read.seen, leaveOut: [...leaveOut] }
+      const done = await once(body, (idempotencyKey) => client.call('studio.tests.keepPast', { params: at, body }, { idempotencyKey }))
       answered.current = now.focus
       setKept(done)
       setFile(null)

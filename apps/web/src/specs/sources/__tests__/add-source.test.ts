@@ -100,8 +100,17 @@ describe('what can be chosen', () => {
     calls.length = 0
     expect((await fileChoices(client, { ...at, isGuest: true }, '', t)).items.map((f) => f.id)).toEqual(['a'])
     expect(calls.map((c) => c.id)).toEqual(['specs.knowledge.project.list'])
-    answers['specs.knowledge.project.list'] = new Error('down')
+    const down = new Error('down')
+    answers['specs.knowledge.project.list'] = down
     expect((await fileChoices(client, at, '', t)).items.map((f) => f.id)).toEqual(['c'])
+    // the files that are missing are said; those of a part that is switched off, or that the person may not see, are none
+    expect((await fileChoices(client, at, '', t)).unread).toBe(down)
+    answers['specs.knowledge.project.list'] = Object.assign(new Error('forbidden'), { status: 403, code: 'forbidden' })
+    expect('unread' in (await fileChoices(client, at, '', t))).toBe(false)
+    // with nothing in the other list nobody is told that there are none
+    answers['specs.knowledge.project.list'] = down
+    answers['specs.knowledge.org.list'] = { items: [], nextCursor: null }
+    await expect(fileChoices(client, at, '', t)).rejects.toThrow('down')
     answers['specs.knowledge.org.list'] = new Error('down')
     await expect(fileChoices(client, at, '', t)).rejects.toThrow('down')
   })

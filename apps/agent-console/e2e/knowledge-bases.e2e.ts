@@ -8,6 +8,7 @@ import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { opensTwentyTimes } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
 
@@ -237,6 +238,74 @@ test('the list of five hundred finds one by its name, its owner and its state, a
   await expect(dialog(page)).toContainText('This area has as many knowledge bases as it can have.')
 })
 
+test('the roles come late: letters typed until then choose nothing, and without an answer a role can be written', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  let come = (): void => {}
+  await page.route(/\/knowledge-base-choices$/, async (route) => {
+    await new Promise<void>((done) => (come = done))
+    await route.continue()
+  })
+  const owner = dialog(page).getByLabel('Owner', { exact: true })
+  const open = async (): Promise<void> => {
+    await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+    await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+    await expect(owner.locator('option')).toHaveText(['Loading…'])
+  }
+  await open()
+  await owner.focus()
+  // "a" is the first letter of "Another role …" too
+  await page.keyboard.type('adm')
+  come()
+  await expect(owner.locator('option')).toContainText(['Choose a role', 'administrator', 'Another role …'])
+  await expect(owner).toHaveValue('')
+  await expect(owner).toBeFocused()
+  // for a second the browser takes more letters for the end of the same word
+  await page.waitForTimeout(1_200)
+  await page.keyboard.type('adm')
+  await expect(owner).toHaveValue('administrator')
+
+  await page.unroute(/\/knowledge-base-choices$/)
+  await page.route(/\/knowledge-base-choices$/, (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"internal","message":"x","requestId":"r-1"}}' }))
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+  await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+  await owner.selectOption('Another role …')
+  await dialog(page).getByLabel('Name of the role').fill('clerk')
+  await expect(dialog(page).getByLabel('Name of the role')).toHaveValue('clerk')
+})
+
+test('an area with sixty packages: somebody finds the one whose agents search in the base by a part of its name, and Enter sends nothing (#2215)', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  await page.route(/\/knowledge-base-choices$/, async (route) => {
+    const response = await route.fetch()
+    const packages = Array.from({ length: 60 }, (_, at) => ({ name: `desk-${at + 1}`, title: `Desk ${at + 1}${at === 41 ? ' for Größen' : ''}` }))
+    return route.fulfill({ response, json: { ...(await response.json()), packages } })
+  })
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+  await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+  await dialog(page).getByLabel('Name', { exact: true }).fill('House rules')
+  await dialog(page).getByText('More: technical name, who else, which agents').click()
+  await dialog(page).getByRole('radio', { name: 'Only those of these packages' }).check()
+  const boxes = dialog(page).getByRole('list', { name: 'Only those of these packages' }).getByRole('checkbox')
+  await expect(boxes).toHaveCount(60)
+  await boxes.nth(2).check()
+  // the workflows that bring documents have a list and a search of their own below it
+  const find = dialog(page).getByRole('group', { name: 'Which agents search in it' }).getByRole('searchbox', { name: 'Find something in this list' })
+  await find.fill('GRÖSS')
+  await expect(boxes).toHaveCount(0)
+  await expect(dialog(page)).toContainText('0 entries of this list fit.')
+  await find.fill('größ')
+  await expect(boxes).toHaveCount(1)
+  await boxes.check()
+  await find.press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  await expect(dialog(page).getByText('This field is needed')).toHaveCount(0)
+  await expectAccessible(page)
+  // what was ticked before is ticked still, and nothing else
+  await find.fill('')
+  await expect(boxes).toHaveCount(60)
+  await expect(dialog(page).getByRole('checkbox', { name: /^Desk/, checked: true })).toHaveCount(2)
+})
+
 test('the page of a release leads to the form with everything filled in: for a base that is missing, and for people who may not search yet (#2087)', async ({ page, context, bench }) => {
   const id = `asked-${Math.random().toString(36).slice(2, 8)}`.replace(/-(\d)/, '-r$1')
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator', 'support'] })
@@ -246,6 +315,12 @@ test('the page of a release leads to the form with everything filled in: for a b
   await expect(dialog(page)).toContainText(`A release needs a knowledge base with the technical name “${id}”. These people will ask its agents, so they may search in it: support and visitor.`)
   await settled(page)
   await expectAccessible(page)
+  // nobody has pressed the button, and whoever closes the form stands at it
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'New knowledge base' })).toBeFocused()
+  await page.reload()
+  await settled(page)
   // another name for people changes nothing of the one that the release needs
   await dialog(page).getByLabel('Name', { exact: true }).fill('How things work here')
   await dialog(page).getByRole('button', { name: 'Make it' }).click()
@@ -314,16 +389,10 @@ for (const count of [1_000, 100_000]) {
     await bench.tell('largeBase', { area: AREA, id, count })
     await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
     const rows = main(page).locator('[data-document]')
-    const times: number[] = []
-    for (let i = 0; i < 20; i++) {
-      const from = Date.now()
-      await page.goto(ofBase(bench, id))
-      await expect(rows).toHaveCount(50)
-      await expect(main(page)).toContainText(`${all} documents`)
-      times.push(Date.now() - from)
-    }
-    const p95 = times.toSorted((a, b) => a - b)[18]!
-    console.log(`a base with ${all} documents: p50 ${times.toSorted((a, b) => a - b)[9]} ms, p95 ${p95} ms`)
+    const { p50, p95 } = await opensTwentyTimes(page, ofBase(bench, id), '[data-document]:nth-child(50)')
+    await expect(rows).toHaveCount(50)
+    await expect(main(page)).toContainText(`${all} documents`)
+    console.log(`a base with ${all} documents: p50 ${p50} ms, p95 ${p95} ms`)
     expect(p95).toBeLessThan(1000)
 
     const lookFor = async (search: string, kind: string, found: number): Promise<void> => {
@@ -406,6 +475,16 @@ test('a document that only one role may read is not there for the others, also n
   await dialog(page).getByRole('button', { name: 'Save' }).click()
   await expect(dialog(page)).toContainText('Choose at least one role or person, or everybody.')
   await dialog(page).getByRole('checkbox', { name: /^hr/ }).check()
+  // another administrator was faster: what they chose stays until this one has seen it (#2215)
+  const readers = (data: object) => page.request.put(`${bench.address}/api/v1/areas/${AREA}/knowledge-bases/${id}/document/readers?name=pay`, { headers: { origin: new URL(bench.address).origin }, data })
+  expect((await readers({ readers: ['role:librarian'] })).status()).toBe(204)
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toContainText('Somebody else was faster. Look at what holds now, and then do it again.')
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await main(page).getByRole('button', { name: 'Who may read it' }).click()
+  await expect(dialog(page).getByRole('checkbox', { name: /^librarian/ })).toBeChecked()
+  await dialog(page).getByRole('checkbox', { name: /^librarian/ }).uncheck()
+  await dialog(page).getByRole('checkbox', { name: /^hr/ }).check()
   await dialog(page).getByRole('button', { name: 'Save' }).click()
   await expect(dialog(page)).toHaveCount(0)
   for (const [role, count] of [['support', 1], ['hr', 2]] as const) {
@@ -458,7 +537,9 @@ test('a person makes a base, chooses documents and takes them out with the keybo
   await page.keyboard.type(title)
   await page.keyboard.press('Enter')
   // an owner is missing, and the keyboard is there
-  await expect(dialog(page).getByLabel('Owner', { exact: true })).toBeFocused()
+  const owner = dialog(page).getByLabel('Owner', { exact: true })
+  await expect(owner).toBeFocused()
+  await expect(owner.locator('option')).toContainText(['Choose', 'administrator', 'Another role'])
   await page.keyboard.type('adm')
   await onto(dialog(page).getByRole('button', { name: 'Make it' }))
   await page.keyboard.press('Enter')
@@ -515,7 +596,7 @@ for (const [name, { path, open }] of Object.entries(LOOKS)) {
         await expectAccessible(page)
       }
       // two hundred percent of 1280 are 640
-      for (const width of [1440, 640, 390, 320]) {
+      for (const width of [1440, 1024, 700, 640, 390, 320]) {
         await page.setViewportSize({ width, height: 700 })
         await fits(page)
       }

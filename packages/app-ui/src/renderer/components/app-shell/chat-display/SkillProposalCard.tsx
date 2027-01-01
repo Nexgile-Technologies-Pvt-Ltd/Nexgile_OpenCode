@@ -31,7 +31,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { cn } from '@/lib/utils'
 import type { Message } from '../../../../shared/types'
 import type { SkillProposalAction, SkillProposalReview, SkillProposalScope } from '@nexgile/shared/skills/proposals/types'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 
 export interface SkillProposalCardProps {
   message: Message
@@ -70,8 +70,8 @@ export function SkillProposalCard({ message, sessionId }: SkillProposalCardProps
   const { t } = useTranslation()
   const [busy, setBusy] = useState<string | null>(null)
   const [review, setReview] = useState<SkillProposalReview | null>(null)
-  const maySave = useRightsAllow('sessions:command', [sessionId, { type: 'skillProposalAction', action: 'save' }])
-  const mayAct = useRightsAllow('sessions:command', [sessionId, { type: 'skillProposalAction', action: 'dismiss' }])
+  const maySave = useRoleAllows('sessions:command', [sessionId, { type: 'skillProposalAction', action: 'save' }])
+  const mayAct = useRoleAllows('sessions:command', [sessionId, { type: 'skillProposalAction', action: 'dismiss' }])
   const card = message.skillProposal
   if (!card) return null
 

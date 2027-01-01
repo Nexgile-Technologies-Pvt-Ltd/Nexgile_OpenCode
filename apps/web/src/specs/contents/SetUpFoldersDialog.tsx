@@ -3,7 +3,7 @@
  * and those of one that exists, with a preview of the folders and of what goes into each. Nothing changes before **Create**; the team
  * renames, moves and deletes afterwards as it likes. Somebody who would rather say it in words asks the agent for a proposal.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, FilePlus2, FileText, Folder, FolderPlus } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, type SpecFolder } from '@nexgile/platform-client'
@@ -36,6 +36,8 @@ export interface SetUpFoldersDialogProps {
   /** Null while they are read, or could not be: their structures are not offered then. */
   features: StructureInput['features'] | null
   repositories: StructureInput['repositories'] | null
+  /** Says which of the two could not be read, with Retry. */
+  unread?: ReactNode
   mayCreate: boolean
   actions: Pick<ContentsActions, 'arrange'>
   /** Opens the chat with the request for a proposal; absent where the agent is not offered. */
@@ -46,7 +48,7 @@ export interface SetUpFoldersDialogProps {
   Frame?: ComponentType<SettingsDialogProps>
 }
 
-export function SetUpFoldersDialog({ folders, items, features, repositories, mayCreate, actions, onAskAgent, onClose, onDone, Frame = SettingsDialog }: SetUpFoldersDialogProps) {
+export function SetUpFoldersDialog({ folders, items, features, repositories, unread, mayCreate, actions, onAskAgent, onClose, onDone, Frame = SettingsDialog }: SetUpFoldersDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const specs = items.filter((i) => i.spec).length
@@ -157,6 +159,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
               })}
             </fieldset>
           ))}
+          {unread}
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           {names && (

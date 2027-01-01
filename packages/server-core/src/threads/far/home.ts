@@ -47,6 +47,8 @@ const OFFER_KNOWN_MS = 30_000
 const OFFER_SHOWN_MS = 1_500
 /** How long changes of the thread's fields in the workspace are gathered before the machine hears of them. */
 const NOW_AFTER_MS = 300
+/** So long a machine that was let go may still say something: it tells what is left, and ends. */
+const LAST_WORDS_MS = 60_000
 const DAY_MS = 24 * 60 * 60_000
 
 export interface FarThreadsHost {
@@ -99,6 +101,8 @@ interface Live {
   notes: NotesForMachine
   /** The run of the machine that is heard. */
   run?: string
+  /** The run that was let go last, and when: what it still says are its last words, and no sign that it is awake. */
+  rested?: { run: string; at: number }
   /** One step after another. */
   queue: Promise<unknown>
   sending?: Promise<void>
@@ -452,10 +456,11 @@ export class FarThreads {
   private async toldBy(live: Live, message: Extract<HomeMessage, { kind: 'told' }>): Promise<ToldAnswer | NotKnown> {
     // A run of the machine that is over: its last words came late
     if (live.run && live.run !== message.run) return { kind: 'not_known' }
-    const isBack = !live.run
+    const isLastWord = !live.run && live.rested?.run === message.run && this.now() - live.rested.at < LAST_WORDS_MS
+    const isBack = !live.run && !isLastWord
     // It started for somebody, as for a visitor of its app: it does not go to sleep at once
     if (isBack) live.usedAt = this.now()
-    live.run = message.run
+    if (!isLastWord) live.run = message.run
     live.failures = 0
     live.notes.done(message.done)
     live.heard = message.heard
@@ -483,7 +488,7 @@ export class FarThreads {
       changed = true
     }
     const machine = this.at(live)?.thread.machine
-    if (machine && (machine.asleep || !machine.heardAt || this.now() - Date.parse(machine.heardAt) > 60_000)) {
+    if (machine && !isLastWord && (machine.asleep || !machine.heardAt || this.now() - Date.parse(machine.heardAt) > 60_000)) {
       this.patchMachine(live, th => {
         th.asleep = th.wakes = th.line = undefined
         th.settled = undefined
@@ -502,6 +507,7 @@ export class FarThreads {
     for (const event of message.events ?? []) this.host.push(workspaceId, event, threadId)
     const at = this.at(live)
     if (ofPullRequest && at) this.host.pullRequest(workspaceId, at.project, threadId)
+    if (isLastWord) return { kind: 'ok', home: this.run }
     this.restWhenOver(live)
     return { kind: 'ok', home: this.run, ...(again.length ? { again } : {}), ...(live.wantsRecord ? { wantsRecord: true as const } : {}), ...(await this.forMachine(live)) }
   }
@@ -894,12 +900,13 @@ export class FarThreads {
 
   private async endNow(live: Live, how: 'stop' | 'over' | 'now'): Promise<void> {
     const since = live.usedAt
+    const { run } = live
     const id = this.at(live)?.thread.machine?.id
     if (!id) return
     let settled = false
     if (this.isHere(live)) {
       try {
-        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle' }, { userId: null, timeoutMs: 120_000 })
+        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle', usedWithinMs: this.overMs() }, { userId: null, timeoutMs: 120_000 })
         await Promise.all(this.chatsOf(live.threadId, live.workspaceId).map(id => this.host.chats.flushSession(id)))
         // Somebody wants something of it after all. Whoever resolves it is done with it, also where a page of it or a terminal is still open.
         const thread = this.at(live)?.thread
@@ -923,6 +930,7 @@ export class FarThreads {
         machine.asleep = true
         if (settled) machine.settled = true
       })
+      if (run) live.rested = { run, at: this.now() }
       this.fellAsleep(live)
       this.host.log?.info(`[threads] the machine of thread ${live.threadId} ${how === 'stop' ? 'sleeps' : 'is not needed any more'}`)
       this.host.changed(live.workspaceId, live.projectId)

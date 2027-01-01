@@ -22,7 +22,7 @@ import { dockerCall, type DockerExec } from '../../platform-api/src/modules/runn
 import type { Confinement } from './confinement.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Settings } from './settings.ts'
-import { Refusal } from './work.ts'
+import { Refusal } from './refusal.ts'
 
 /** On the container of a workspace: which card it has. */
 export const CARD_LABEL = 'nexgile.graphics'

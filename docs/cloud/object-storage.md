@@ -65,7 +65,7 @@ where files live.
 
 **Adding a class** (SAG-02 `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, WEB-14
 `workspace_upload` and `workspace_download`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, OLD-7 `old_system_file`, DBR-1.2 `code_import_upload`,
-RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`, GRD-3 `studio_rule_paper`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
+RPO-17 `code_upload` and `code_import_pack`, CLI-5 `chat_move`, DSI-5 `figma_picture`, DRD-14 `knowledge_recording`, FIL-1 `studio_try_file`, GRD-3 `studio_rule_paper`, CTL-14 `plugin_bundle`): add its name to `OBJECT_CLASS_NAMES` and its entry to `OBJECT_CLASSES`
 in the consumer's own change, with the values its issue gives:
 
 ```ts
@@ -157,6 +157,18 @@ The link is pinned to the version `storage.verify` checked, so a signed PUT used
 until its expiry) changes nothing that is served. In a bucket without versioning, a browser-uploaded object's ETag is
 compared first, and a changed object answers 409 with `object_changed`. A download link of an export is audited
 (`object.download_url_issued`); other downloads are not, so ordinary reads do not flood the log.
+
+## Files of an organisation with its own key
+
+Where the data of an organisation lies under its own key ([customer-keys.md](customer-keys.md), CTL-9), each of its files is encrypted before it gets to the
+storage, with a key of its own that lies in `object_seals`. What changes for whoever uses this module: nothing. `read`, `putFromServer`, uploads in parts and links work as
+described here, sizes and checksums are those of the file, and a range is a range of the file. What is different underneath:
+
+- A link leads to the platform, `/api/v1/sealed-files/<token>`, because the storage could only give out what it cannot read. The token is signed, for one file, one
+  method and as long as a link of the storage would be. The route takes ranges, sends the same headers, and answers 404 for a link that is over.
+- In the bucket a file is a little longer: 28 bytes for each 64 KiB. Its type there is `application/octet-stream`.
+- `personal_export` is never encrypted this way: it belongs to a person, not to an organisation.
+- A consumer that reads the bucket itself, past `objects`, gets bytes that nobody can read. None does.
 
 ## Limits and quota
 
@@ -574,15 +586,19 @@ The variables are in the configuration table of [platform-api.md](platform-api.m
 
 At startup platform-api reads the key `.nexgile-marker` in both buckets. A missing key is fine: it proves the bucket
 answers. A missing bucket, a refused key or no answer stops the process before it listens, with one `fatal` line naming
-each bucket that failed, and exit code 1:
+each bucket that failed, and exit code 1. That is for a setting that is wrong. A store that answers 5xx or 429 has trouble of
+its own and comes back by itself: the process then starts, logs `object_storage_away`, does its jobs, and is ready once the store answers
+(LST-4). The fatal line:
 
 ```json
 {"level":"fatal","event":"object_storage_unusable","msg":"Object storage is not usable: the objects bucket \"nexgile-dev-objects\" does not exist. Check the OBJECT_STORAGE_* settings (docs/cloud/object-storage.md).","problems":["the objects bucket \"nexgile-dev-objects\" does not exist"]}
 ```
 
 `GET /readyz` repeats the same read as the `object_storage` check: `ok` when both buckets answer, `failed` when one
-does not, `timeout` when the check runs past the readiness limit (2 seconds). A store that cannot be reached therefore
-takes the instance out of rotation without restarting it.
+does not, `timeout` when the check runs past the readiness limit (2 seconds). An instance that never reached the store gets no traffic. One
+that did stays in rotation while the store is away, and `/readyz` says `failed` with status 200: every instance has the same store, so
+the load balancer would have nobody left, and most of the platform works without it (LST-4). What needs a file answers 503
+`storage_unavailable`, and the alert `ObjectStorageErrors` pages.
 
 The `fs` and `memory` drivers always pass both checks.
 

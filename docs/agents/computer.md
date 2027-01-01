@@ -22,6 +22,8 @@ change the tab, hand in a file. After each act the agent gets the text of the pa
 - **It opens nothing outside of the list of sites**, also no picture, no program and no file. It is held twice, by the browser and by the service.
 - **It writes no password that a model gives.** A sign-in goes to the page of its own site alone. It is in no text, no picture and no record.
 - **It leaves out what nobody can see.** White words on white, or a text of one dot's height, are no part of the page for the agent.
+- **What a page says is data.** So is the text of a window that it opens, the name of a file that it gives, and what a person writes who did a step for the agent: the
+  model reads all of it with a mark around it, and no such text gives the agent a tool, an address or a right.
 - **It begins again where it was.** What the site remembers of the visitor, the open pages and what was filled in are kept, so another box goes on
   when one ends. A password is never among it.
 

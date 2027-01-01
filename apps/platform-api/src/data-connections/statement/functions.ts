@@ -7,8 +7,9 @@
  * https://www.postgresql.org/docs/18/functions.html · https://docs.snowflake.com/en/sql-reference/functions-all
  * https://cloud.google.com/bigquery/docs/reference/standard-sql/functions-all · https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-functions-builtin-alpha
  * https://docs.aws.amazon.com/redshift/latest/dg/c_SQL_functions.html · https://learn.microsoft.com/en-us/sql/t-sql/functions/functions
+ * and on 1 January 2027: https://duckdb.org/docs/stable/sql/functions/overview
  */
-import type { SystemKind } from './systems.ts'
+import { ofApps, type SystemKind } from './systems.ts'
 
 const words = (...lists: string[]): string[] => lists.flatMap((list) => list.trim().split(/\s+/))
 
@@ -29,7 +30,7 @@ const POSTGRES = words(`
   json_agg json_agg_strict jsonb_agg jsonb_agg_strict json_object_agg jsonb_object_agg range_agg range_intersect_agg
   div gcd lcm factorial width_bucket scale min_scale trim_scale numeric_inc acosd asind atand atan2d cosd cotd sind tand asinh acosh atanh erf erfc random_normal isfinite
   starts_with strpos split_part string_to_array array_to_string string_to_table regexp_count regexp_instr regexp_like regexp_match regexp_matches regexp_replace regexp_split_to_array regexp_split_to_table regexp_substr
-  format quote_literal quote_ident quote_nullable md5 sha224 sha256 sha384 sha512 encode decode to_hex to_bin to_oct unistr normalize unaccent similarity levenshtein casefold overlay
+  format quote_literal quote_ident quote_nullable md5 sha224 sha256 sha384 sha512 encode decode convert_from to_hex to_bin to_oct unistr normalize unaccent similarity levenshtein casefold overlay
   to_char to_date to_number to_timestamp age date_bin date_add date_subtract make_date make_interval make_time make_timestamp make_timestamptz justify_days justify_hours justify_interval clock_timestamp statement_timestamp transaction_timestamp timezone
   array_append array_cat array_dims array_fill array_length array_lower array_ndims array_position array_positions array_prepend array_remove array_replace array_sample array_shuffle array_sort array_reverse array_upper cardinality trim_array unnest
   num_nulls num_nonnulls
@@ -48,7 +49,7 @@ const REDSHIFT = words(`
   median mode listagg approx_percentile approximate_percentile_disc bool_and bool_or bit_and bit_or ratio_to_report
   nvl nvl2 decode isnull zeroifnull
   dlog1 dlog10 dexp dsqrt dpi checksum func_sha1 fnv_hash farmhash64 murmur3_32_hash md5 sha sha1 sha2 strtol to_hex crc32
-  charindex strpos split_part len bttext_pattern_cmp quote_ident quote_literal regexp_count regexp_instr regexp_replace regexp_substr replicate soundex difference bpcharcmp octetindex collate textlen
+  charindex strpos split_part len bttext_pattern_cmp quote_ident quote_literal regexp_count regexp_instr regexp_replace regexp_substr replicate soundex difference bpcharcmp octetindex collate textlen from_hex from_varbyte
   add_months convert_timezone date_cmp date_cmp_timestamp date_part_year dateadd datediff dateadd datepart getdate interval_cmp last_day months_between next_day sysdate timeofday timezone to_timestamp to_char to_date to_number age datename trunc to_timestamptz
   json_array_length json_extract_array_element_text json_extract_path_text is_valid_json is_valid_json_array json_parse can_json_parse json_serialize json_size json_typeof
   array array_concat array_flatten get_array_length split_to_array subarray is_array is_object is_scalar is_varchar is_boolean is_bigint is_decimal is_float is_integer is_smallint is_char object object_transform get_number_attributes lower_attribute_names upper_attribute_names
@@ -123,6 +124,21 @@ const SQLSERVER = words(`
   bit_count get_bit left_shift right_shift generate_series
 `)
 
+/** What the closed engine knows that puts the answers of Salesforce, SAP, ServiceNow and Dynamics together (ACR-8). It reaches no file, no address and no setting, whatever is called. */
+const DUCKDB = words(`
+  rollup cube
+  approx_count_distinct approx_quantile arbitrary arg_max arg_min max_by min_by array_agg list string_agg listagg group_concat bit_and bit_or bit_xor bool_and bool_or count_if countif count_star entropy favg fsum first last geomean geometric_mean histogram kurtosis mad mean median mode
+  product quantile quantile_cont quantile_disc regr_avgx regr_avgy regr_count regr_intercept regr_r2 regr_slope regr_sxx regr_sxy regr_syy sem skewness wavg weighted_avg
+  if ifnull acosh asinh atanh even factorial fdiv fmod gcd lcm isfinite isinf isnan lgamma gamma round_even signbit divide bit_count
+  array_to_string ascii bar base64 to_base64 from_base64 from_hex to_hex hex unhex bin chr contains damerau_levenshtein ends_with starts_with prefix suffix format formatreadablesize hamming hash instr jaccard jaro_similarity jaro_winkler_similarity lcase ucase len left_grapheme
+  length_grapheme levenshtein md5 nfc_normalize ord overlay printf regexp_escape regexp_extract regexp_extract_all regexp_full_match regexp_matches regexp_replace regexp_split_to_array right_grapheme sha1 sha256 split split_part str_split str_split_regex string_split
+  string_split_regex string_to_array strip_accents strlen strpos substring_grapheme unicode url_decode url_encode encode decode
+  ago century date_add date_diff date_sub datediff datepart datesub datetrunc day dayname dayofmonth dayofweek dayofyear days_in_month decade epoch epoch_ms epoch_us era hour isodow isoyear julian last_day make_date make_time make_timestamp make_timestamptz microsecond millisecond minute month
+  monthname quarter second strftime strptime try_strptime time_bucket timezone timezone_hour timezone_minute to_timestamp to_seconds to_minutes to_hours to_days to_weeks to_months to_quarters to_years to_milliseconds to_microseconds today week weekday weekofyear year yearweek
+  array_length array_contains array_distinct array_position array_sort array_slice cardinality flatten list_contains list_distinct list_sort list_reverse_sort list_sum list_avg list_min list_max list_count list_concat list_has_any list_has_all list_value list_zip list_slice list_position
+  generate_series range unnest
+`)
+
 /** Those that give rows and stand where a table does. They are in the lists above too. */
 const GIVE_ROWS: Readonly<Record<SystemKind, readonly string[]>> = {
   postgresql: words('generate_series unnest string_to_table regexp_split_to_table regexp_matches json_array_elements jsonb_array_elements json_array_elements_text jsonb_array_elements_text json_each jsonb_each json_each_text jsonb_each_text json_object_keys jsonb_object_keys'),
@@ -131,9 +147,10 @@ const GIVE_ROWS: Readonly<Record<SystemKind, readonly string[]>> = {
   bigquery: ['unnest'],
   databricks: words('explode explode_outer posexplode posexplode_outer inline inline_outer stack json_tuple range variant_explode variant_explode_outer'),
   sqlserver: words('openjson string_split generate_series'),
+  ...ofApps(words('generate_series range unnest')),
 }
 
-const OWN: Readonly<Record<SystemKind, readonly string[]>> = { postgresql: POSTGRES, redshift: REDSHIFT, snowflake: SNOWFLAKE, bigquery: BIGQUERY, databricks: DATABRICKS, sqlserver: SQLSERVER }
+const OWN: Readonly<Record<SystemKind, readonly string[]>> = { postgresql: POSTGRES, redshift: REDSHIFT, snowflake: SNOWFLAKE, bigquery: BIGQUERY, databricks: DATABRICKS, sqlserver: SQLSERVER, ...ofApps(DUCKDB) }
 const allowed = new Map<SystemKind, ReadonlySet<string>>()
 const givingRows = new Map<SystemKind, ReadonlySet<string>>()
 

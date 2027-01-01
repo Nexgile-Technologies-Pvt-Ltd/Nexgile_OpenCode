@@ -1,0 +1,9 @@
+id: customer-plant
+title: gets its goods from
+from: { thing: customer, fields: [delivering_plant], key_rule: { zeros: 4 } }
+to: { thing: plant }
+many: from
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

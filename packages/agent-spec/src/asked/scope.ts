@@ -5,8 +5,9 @@ import { isNever, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
-import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
-import type { AskedJoin, AskedTableName } from './parse.ts'
+import { type CommonKey, namesOfKey } from './things.ts'
+import { openColumns, queryName, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
 
 export interface UsedTable {
@@ -32,6 +33,8 @@ export interface JoinedBy {
   other: UsedTable
   isManyOwn: boolean
   isManyOther: boolean
+  /** Of a thing: what the two sides have in common. */
+  keys?: { own: CommonKey; other: CommonKey }
 }
 
 const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
@@ -39,7 +42,7 @@ const listOf = (names: readonly string[], most = 40): string => (names.length > 
 const fail = (code: ConstructorParameters<typeof QueryError>[0], message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 
 /** What a name can be, the exact one first, and the other words that people use after it. */
-function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
+export function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
   const wanted = wordOf(name)
   for (const way of ways) {
     const hits = all.filter((one) => way(one).some((word) => wordOf(word) === wanted))
@@ -52,9 +55,12 @@ export class Scope {
   readonly used: UsedTable[] = []
   readonly joins = new Map<UsedTable, JoinedBy>()
   readonly askable: Askable
+  /** So many tables of the query have a name already. */
+  private readonly before: number
 
-  constructor(askable: Askable) {
+  constructor(askable: Askable, before = 0) {
     this.askable = askable
+    this.before = before
   }
 
   tableNamed({ name, from, to }: Pick<AskedTableName, 'name'> & Spot): AskableTable {
@@ -71,27 +77,31 @@ export class Scope {
     const called = asked.as ?? asked.name
     if (this.used.some((one) => wordOf(one.called) === wordOf(called))) fail('two_meanings', `Two tables are called "${called}" here. Give each of them a name of its own: FROM ${table.name} AS a.`, asked)
     if (table.seen === null) fail('no_rows', `The person who asks may see no row of "${table.name}". Say so, and do not look for another way.`, asked)
-    const used = { as: `t${this.used.length}`, called, table, isOptional }
+    const used = { as: `t${this.before + this.used.length}`, called, table, isOptional }
     this.used.push(used)
     return used
   }
 
   /** The link along which the new table belongs to one before it. `pairs`: what stands in ON, as columns that are equal. */
-  link(own: UsedTable, pairs: Array<readonly [UsedColumn, UsedColumn]> | null, spot: AskedJoin): JoinedBy {
+  link(own: UsedTable, pairs: ReadonlyArray<readonly [UsedColumn, UsedColumn]> | null, spot: Spot): JoinedBy {
     const others = this.used.filter((one) => one !== own)
     const ways = others.flatMap((other) => this.askable.links.flatMap((link): JoinedBy[] => {
       const sides = [[link.from, link.to, true], [link.to, link.from, false]] as const
       return sides.flatMap(([mine, theirs, isFrom]): JoinedBy[] => {
         if (mine.table !== own.table.id || theirs.table !== other.table.id) return []
         const [isManyFrom, isManyTo] = [link.many === 'from' || link.many === 'both', link.many === 'to' || link.many === 'both']
-        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom }]
+        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom, ...(link.keys && { keys: isFrom ? { own: link.keys.from, other: link.keys.to } : { own: link.keys.to, other: link.keys.from } }) }]
       })
     }))
     const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')
-    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length && way.pairs.every(([mine, theirs]) => pairs.some((pair) => {
-      const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
-      return a.used === own && a.name === mine && b.used === way.other && b.name === theirs
-    })))
+    // of a thing that several sources have, the number in any of them names it
+    const named = (used: UsedTable, names: readonly string[], isKey: boolean): Array<readonly string[]> =>
+      (isKey && used.table.thing && names.length === used.table.key.length && names.every((name, at) => name === used.table.key[at]) ? [names, ...namesOfKey(used.table).filter((other) => other.length === names.length)] : [names])
+    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length
+      && named(own, way.pairs.map(([mine]) => mine), way.keys !== undefined).some((mine) => named(way.other, way.pairs.map(([, theirs]) => theirs), way.keys !== undefined).some((theirs) => mine.every((name, at) => pairs.some((pair) => {
+        const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
+        return a.used === own && a.name === name && b.used === way.other && b.name === theirs[at]
+      })))))
     if (fitting.length === 1 || (fitting.length > 1 && pairs !== null)) {
       const way = fitting[0]!
       for (const [used, name] of way.pairs.flatMap(([mine, theirs]) => [[own, mine], [way.other, theirs]] as const)) {
@@ -107,10 +117,16 @@ export class Scope {
     return [...new Set(this.askable.links.flatMap(({ from, to }) => (from.table === table.id ? [to.table] : to.table === table.id ? [from.table] : [])))].map(queryName)
   }
 
-  usedNamed(name: string, spot: Spot): UsedTable {
+  private usedIfAny(name: string): UsedTable | undefined {
     const wanted = wordOf(name)
-    const hit = this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
-    return hit ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
+    return this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
+  }
+  /** Whether this name, with its table in front or not, is one of this query. */
+  has(table: string | null, name: string): boolean {
+    return table === null ? this.columnsNamed(name, this.used).length > 0 : this.usedIfAny(table) !== undefined
+  }
+  usedNamed(name: string, spot: Spot): UsedTable {
+    return this.usedIfAny(name) ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
   }
   private only<T>(all: readonly T[]): T | undefined {
     return all.length === 1 ? all[0] : undefined
@@ -136,8 +152,8 @@ export class Scope {
   column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }): UsedColumn {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
-    const number = table === null ? this.numberNamed(name) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name} FROM ${queryName(number.table)}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
+    const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
     const tables = table === null ? this.used : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
@@ -151,6 +167,12 @@ export class Scope {
 
   numberNamed(name: string): AskableNumber | null {
     const hits = found(name, this.askable.numbers, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
+    return hits.length === 1 ? hits[0]! : null
+  }
+
+  /** One that is made of several sources. */
+  acrossNamed(name: string): AskableAcross | null {
+    const hits = found(name, this.askable.overThings?.numbers ?? [], [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
     return hits.length === 1 ? hits[0]! : null
   }
 

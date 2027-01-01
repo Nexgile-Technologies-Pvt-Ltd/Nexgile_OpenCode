@@ -158,10 +158,17 @@ export async function lockKey(tx: OrgTx, door: string, key: string): Promise<voi
   await tx.named('cowork.threads.key_lock')`select pg_advisory_xact_lock(hashtextextended(${`cowork-thread:${tx.orgId}:${door}:${key}`}, 0))`
 }
 
+/** What its person had not pushed (CLI-2): a patch, as `git diff --binary` writes it, on a commit that the host has. */
+export interface SentChanges {
+  baseCommit: string
+  patch: Uint8Array
+}
+
 export interface NewThread extends Pick<ThreadRow, 'id' | 'workspaceId' | 'repositoryId' | 'door' | 'doorKey' | 'isService' | 'tokenId' | 'fromName' | 'fromUrl' | 'title' | 'workspaceChoice' | 'permissionMode' | 'openPullRequest' | 'baseBranch' | 'ontoBase' | 'budgetUsd' | 'waitsFor'> {
   actsFor: string
   task: string
   context: ReadonlyArray<{ title: string; text: string }>
+  changes: SentChanges | null
   /** A Postgres array literal. */
   sources: string | null
   level: number
@@ -175,9 +182,9 @@ export interface NewThread extends Pick<ThreadRow, 'id' | 'workspaceId' | 'repos
 export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<ThreadRow> {
   await tx.named('cowork.threads.insert')`
     insert into cowork_threads (id, org_id, workspace_id, repository_id, acts_for, door, door_key, is_service, token_id, from_name, from_url, title, task, context,
-                                workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, sources, budget_usd, level, started_in, alarm_rules, measured, state, state_at, waits_for, created_at, updated_at)
+                                workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, sources, budget_usd, level, started_in, alarm_rules, measured, changes_base, changes_patch, state, state_at, waits_for, created_at, updated_at)
     values (${t.id}, ${tx.orgId}, ${t.workspaceId}, ${t.repositoryId}, ${t.actsFor}, ${t.door}, ${t.doorKey}, ${t.isService}, ${t.tokenId}, ${t.fromName}, ${t.fromUrl}, ${t.title}, ${t.task},
-            ${t.context.length > 0 ? t.context : null}::jsonb, ${t.workspaceChoice}, ${t.permissionMode}, ${t.openPullRequest}, ${t.baseBranch}, ${t.ontoBase}, ${t.sources}::text[], ${t.budgetUsd}, ${t.level}, ${t.startedIn}, ${t.alarmRules}::jsonb, ${t.measured}::jsonb, 'queued', ${at}, ${t.waitsFor}, ${at}, ${at})`
+            ${t.context.length > 0 ? t.context : null}::jsonb, ${t.workspaceChoice}, ${t.permissionMode}, ${t.openPullRequest}, ${t.baseBranch}, ${t.ontoBase}, ${t.sources}::text[], ${t.budgetUsd}, ${t.level}, ${t.startedIn}, ${t.alarmRules}::jsonb, ${t.measured}::jsonb, ${t.changes?.baseCommit ?? null}, ${t.changes ? Buffer.from(t.changes.patch) : null}, 'queued', ${at}, ${t.waitsFor}, ${at}, ${at})`
   await tx.named('cowork.threads.first_state')`insert into cowork_thread_changes (org_id, thread_id, n, state, at) values (${tx.orgId}, ${t.id}, 1, 'queued', ${at})`
   const row = await readThreadRow(tx, t.id)
   if (!row) throw new Error('cowork_threads: the insert returned no row')
@@ -250,16 +257,16 @@ export async function statesOf(tx: OrgTx, threadId: string): Promise<ThreadState
 
 // ── what came from outside, until the runner has it ─────────────────────────
 
-/** The task and the text that came along; null once the runner has them. */
-export async function readTask(tx: OrgTx, threadId: string): Promise<{ task: string; context: Array<{ title: string; text: string }> } | null> {
-  const rows = await tx.named('cowork.threads.task')<{ task: string | null; context: Array<{ title: string; text: string }> | null }>`
-    select task, context from cowork_threads where org_id = ${tx.orgId} and id = ${threadId}`
-  return rows[0]?.task ? { task: rows[0].task, context: rows[0].context ?? [] } : null
+/** The task, the text and the changes that came along; null once the runner has them. */
+export async function readTask(tx: OrgTx, threadId: string): Promise<Pick<NewThread, 'task' | 'context' | 'changes'> | null> {
+  const [row] = await tx.named('cowork.threads.task')<{ task: string | null; context: Array<{ title: string; text: string }> | null; base: string | null; patch: Uint8Array | null }>`
+    select task, context, changes_base as base, changes_patch as patch from cowork_threads where org_id = ${tx.orgId} and id = ${threadId}`
+  return row?.task ? { task: row.task, context: row.context ?? [], changes: row.base && row.patch ? { baseCommit: row.base, patch: row.patch } : null } : null
 }
 
 /** The runner has it, or nobody will want it: the words and the files that came with the start are forgotten here. */
 export async function forgetTask(tx: OrgTx, threadId: string): Promise<void> {
-  await tx.named('cowork.threads.forget_task')`update cowork_threads set task = null, context = null where org_id = ${tx.orgId} and id = ${threadId} and task is not null`
+  await tx.named('cowork.threads.forget_task')`update cowork_threads set task = null, context = null, changes_base = null, changes_patch = null where org_id = ${tx.orgId} and id = ${threadId} and task is not null`
   await tx.named('cowork.threads.forget_files')`delete from cowork_thread_files where org_id = ${tx.orgId} and thread_id = ${threadId} and message_id is null`
 }
 
@@ -351,6 +358,8 @@ export interface ThreadFilter {
   runnerThreadId?: string
   /** Its title has every one of them, in small letters. */
   titleWords?: readonly string[]
+  /** The first and the last id that are meant. */
+  ids?: readonly [string, string]
   createdAfter?: Date
   createdBefore?: Date
   /** Those that changed at this time or later. */
@@ -377,6 +386,7 @@ export async function listThreadRows(tx: OrgTx, userId: string, f: ThreadFilter,
       and (${f.tokenId ?? null}::uuid is null or t.token_id = ${f.tokenId ?? null}::uuid)
       and (${f.runnerThreadId ?? null}::text is null or t.runner_thread_id = ${f.runnerThreadId ?? null})
       and (${f.titleWords ? textArray(f.titleWords) : null}::text[] is null or not exists (select 1 from unnest(${f.titleWords ? textArray(f.titleWords) : null}::text[]) word where position(word in lower(t.title)) = 0))
+      and (${f.ids?.[0] ?? null}::uuid is null or t.id between ${f.ids?.[0] ?? null}::uuid and ${f.ids?.[1] ?? null}::uuid)
       and (${f.createdAfter ?? null}::timestamptz is null or t.created_at > ${f.createdAfter ?? null}::timestamptz)
       and (${f.createdBefore ?? null}::timestamptz is null or t.created_at < ${f.createdBefore ?? null}::timestamptz)
       and (${f.changedSince ?? null}::timestamptz is null or t.updated_at >= ${f.changedSince ?? null}::timestamptz)

@@ -25,7 +25,7 @@ import { ShellLink } from '../shell/ShellLink'
 import { STUDIO_PAGE } from './layout'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../pages/page-headings'
 import { useGap } from './gaps'
-import { Problem } from './changes/parts'
+import { FieldMissing, Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
@@ -34,7 +34,7 @@ import { TablesWaiting } from './table-library/TablesWaiting'
 import { studioAccessPath, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioFindingsPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioSkillsPath, studioStartPath, studioStorePath, studioTableLibraryPath, studioTextsPath, studioUnitsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
-import { useUnits } from './units/Belongs'
+import { useUnitsAnswer } from './units/Belongs'
 import { inUnit, UnitFilter } from './units/UnitFilter'
 import type { UnitId } from './units/unit-words'
 
@@ -75,6 +75,8 @@ export interface StudioHomeViewProps {
   onSearch(words: string): void
   /** The units that the person sees, when there are some (ORG-3), and the one of which the list shows the projects. */
   units?: readonly StudioUnit[] | undefined
+  /** In the place of the choice of a unit: why there is none. */
+  unitsMissing?: ReactNode
   unitId?: UnitId
   onUnit?(unitId: UnitId): void
   /** The library of skills stands where the shared texts were. */
@@ -138,7 +140,7 @@ function WayTo({ href, icon: Icon, name, children }: { href: string; icon: Lucid
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasContentRules = false, hasPrograms = false, hasAllRuntimes = false, hasFindings = false, hasSkills = false, hasTables = false, canTakeIn = false, waiting, onRetry, onNew, search, onSearch, units, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasContentRules = false, hasPrograms = false, hasAllRuntimes = false, hasFindings = false, hasSkills = false, hasTables = false, canTakeIn = false, waiting, onRetry, onNew, search, onSearch, units, unitsMissing, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -182,7 +184,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
           {projects.length > 0 ? (
             <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5">
               <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
-              <ProjectList projects={shown} orgSlug={orgSlug} search={search} onSearch={onSearch} units={units && onUnit && <UnitFilter units={units} chosen={chosen} onChoose={onUnit} />} />
+              <ProjectList projects={shown} orgSlug={orgSlug} search={search} onSearch={onSearch} units={units && onUnit ? <UnitFilter units={units} chosen={chosen} onChoose={onUnit} /> : unitsMissing} />
             </section>
           ) : (
             <section aria-labelledby="studio-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-studio-empty="">
@@ -213,6 +215,7 @@ const LOOK_MS = 8_000
 export default function StudioHomePage({ client = platform }: { client?: StudioClient }) {
   const org = useCurrentOrg()
   const store = useMemo(() => new StudioHomeStore(client, org.orgId), [client, org.orgId])
+  const { t } = useTranslation()
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])
   const switchedOff = snapshot.error !== null && studioProblem(snapshot.error).switchedOff === true
@@ -233,13 +236,13 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   const query = new URLSearchParams(useShellSearch())
   const search = query.get('search')?.slice(0, 200) ?? ''
   const unitId = query.get('unit')
-  const units = useUnits(client)?.units
+  const units = useUnitsAnswer(client)
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && memberAllows(org, 'member.invite')} mayShare={hasAccess && memberAllows(org, 'studio.people.manage')} hasAllRuntimes={hasAllRuntimes} hasFindings={hasFindings} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} hasTables={canTakeIn} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
-        units={units} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && memberAllows(org, 'member.invite')} mayShare={hasAccess && memberAllows(org, 'studio.people.manage')} hasAllRuntimes={hasAllRuntimes} hasFindings={hasFindings} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} hasTables={canTakeIn} canTakeIn={canTakeIn} onRetry={() => { void store.read(); if (units.error !== null) units.again() }} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
+        units={units.value?.units} unitsMissing={units.error !== null && <FieldMissing answer={units} label={t('studio.unit.filter.label')} />} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
         waiting={
           <>
             {hasSkills && (memberAllows(org, 'studio.skill.approve') || memberAllows(org, 'studio.package.edit')) && <SkillsWaiting client={client} orgId={org.orgId} orgSlug={org.slug} mayApprove={memberAllows(org, 'studio.skill.approve')} mayWrite={memberAllows(org, 'studio.package.edit')} />}

@@ -130,6 +130,23 @@ and each says so. The chat in the workspace stays too.
 
 Without the desktop app, the web app shows the branch with the commands that fetch it, and saves the chat as a file.
 
+## A folder of your own computer
+
+A chat of yours in a cloud workspace can read and change files in folders of your own computer, when you allow it there. It is there
+once it is turned on for your organisation, and an administrator allowed it under **Settings → Own computers**.
+
+1. On your computer, in the desktop app, open **Settings → Account → Nexgile Cloud** and choose **Let the cloud use a folder**.
+2. Pick the folders, whether chats may also write, whether they may ask for commands, and for how long.
+3. Leave the app open. In a chat in the cloud, also on your phone, write for example: "read budget.xlsx on my computer".
+
+- Only your own chats get there: those that you began with a message of yours. Nobody else in the workspace, and no automation.
+- Before a file is changed, the chat asks as it always does. Before a command runs, your computer asks, each time.
+- Nothing outside of the picked folders can be reached, and folders with keys such as `~/.ssh` stay closed.
+- **Stop** ends it at once: in the bar of your system, in the settings, or in the web app under **Own computers**.
+- When the computer sleeps or the app is closed, the chat says so and goes on without it.
+- What a chat read stays in the chat, and a copy of each file that it read whole lies in the folder of the chat, until you delete the chat.
+- In the web app the computer stands in the list of a chat's sources, with whether it can be reached now.
+
 ## Limits
 
 These are the limits of the default plan. Your organisation's plan may differ; its **Settings > Usage and plan** page shows the

@@ -197,7 +197,7 @@ function Line({ area, conversation: { id, title, state, isAtWork, excerpt }, isO
   return (
     <li>
       <Link to={workPath(area, 'chat', id)} aria-current={isOpen ? 'page' : undefined} className={`block break-words ${LINE} aria-[current=page]:font-semibold`}>
-        <bdi>{title === null ? t('work.talks.untitled') : visible(title)}</bdi>
+        <bdi>{title ? visible(title) : t('work.talks.untitled')}</bdi>
         {excerpt != null && <bdi className="line-clamp-2 text-label font-normal text-secondary">{visible(excerpt)}</bdi>}
         {stands && (
           <span className="flex items-center gap-1.5 text-label font-normal text-secondary">

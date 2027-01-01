@@ -59,7 +59,7 @@ export function lastToolCallName(body: unknown): string | undefined {
 }
 
 /** The project set to start threads without asking (a new project proposes them first), as golden-journey.e2e.ts does. */
-export async function startThreadsWithoutAsking(page: Page, route: string, more: { prPollMinutes?: number; threadsAtOnce?: number } = {}): Promise<void> {
+export async function startThreadsWithoutAsking(page: Page, route: string, more: { prPollMinutes?: number; threadsAtOnce?: number; worksOn?: { own: boolean; size?: string } } = {}): Promise<void> {
   await page.evaluate(async ({ projectSlug, patch }) => {
     const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { updateProjectSettings(workspaceId: string, slug: string, patch: object): Promise<unknown> } } }).electronAPI
     const [workspace] = await api.getWorkspaces()

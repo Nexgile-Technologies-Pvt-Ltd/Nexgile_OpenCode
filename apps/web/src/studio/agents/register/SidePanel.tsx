@@ -144,6 +144,8 @@ export interface SidePanelProps {
   said: StudioRegistryList
   filters: Filters
   views: readonly StudioRegistryView[]
+  /** In their place: why they are missing. */
+  viewsMissing: ReactNode
   mayEdit: boolean
   mayDecide: boolean
   /** Something was changed: read again. */
@@ -152,7 +154,7 @@ export interface SidePanelProps {
   onFilters(next: Filters): void
 }
 
-export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeeded }, filters, views, mayEdit, mayDecide, onRead, onViews, onFilters }: SidePanelProps) {
+export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeeded }, filters, views, viewsMissing, mayEdit, mayDecide, onRead, onViews, onFilters }: SidePanelProps) {
   const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
@@ -215,6 +217,7 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
             {choices.tags.length > MOST && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={`${SMALL} self-start`}>{showsAll ? t('studio.registry.tagsFewer') : t('studio.registry.tagsAll', { number: formatNumber(choices.tags.length) })}</button>}
           </Part>
         )}
+        {viewsMissing}
         {views.length > 0 && (
           <Part title={t('studio.registry.views.title')}>
             <ul role="list" className="flex max-h-72 min-w-0 flex-col gap-0.5 overflow-y-auto p-0.5" data-registry-views={views.length}>

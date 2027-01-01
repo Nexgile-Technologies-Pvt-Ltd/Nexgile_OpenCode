@@ -2,7 +2,7 @@
  * The notes on the picture (FLW-8). A press opens one at the side. With a mouse a note is pulled to a step or to a free place, and with the
  * keyboard Alt and an arrow move it: whoever cannot do either chooses the place at the side.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, MessageSquare, TriangleAlert } from 'lucide-react'
 import type { NoteColour, PackageNote } from '@nexgile/agent-spec/schema'
@@ -11,13 +11,13 @@ import { formatDay, formatNumber } from '../../format'
 import { scrollSpeed } from '../canvas/pull'
 import { CARD_OF_NOTE as CARD, colourOf, droppedAt, type PictureWithNotes, type PlacedNote, type PlaceOnPicture } from './model'
 
-/** A tint of each colour on the surface of a card, so that the words on it are as easy to read in the dark. */
-export const PAPER: Readonly<Record<NoteColour, string>> = {
-  yellow: 'border-[color:color-mix(in_srgb,var(--info-raw)_55%,var(--surface-raised))] bg-[color-mix(in_srgb,var(--info-raw)_20%,var(--surface-raised))]',
-  green: 'border-[color:color-mix(in_srgb,var(--success-raw)_50%,var(--surface-raised))] bg-[color-mix(in_srgb,var(--success-raw)_16%,var(--surface-raised))]',
-  blue: 'border-[color:color-mix(in_srgb,var(--kind-unclear)_50%,var(--surface-raised))] bg-[color-mix(in_srgb,var(--kind-unclear)_14%,var(--surface-raised))]',
-  red: 'border-[color:color-mix(in_srgb,var(--destructive-raw)_50%,var(--surface-raised))] bg-[color-mix(in_srgb,var(--destructive-raw)_13%,var(--surface-raised))]',
-  grey: 'border-[color:var(--border-control)] bg-[color-mix(in_srgb,var(--fg-base)_9%,var(--surface-raised))]',
+/** A tint of each colour on the surface of a card, so that the words on it are as easy to read in the dark. `paperOf` says which, as variables: each class of its own would be in the styles of every page. */
+export const PAPER = 'border-(color:--note-line) bg-(--note)'
+const TINTS: Readonly<Record<NoteColour, readonly [of: string, line: number, paper: number]>> = { yellow: ['--info-raw', 55, 20], green: ['--success-raw', 50, 16], blue: ['--kind-unclear', 50, 14], red: ['--destructive-raw', 50, 13], grey: ['--fg-base', 0, 9] }
+export function paperOf(colour: NoteColour): CSSProperties {
+  const [of, line, paper] = TINTS[colour]
+  const tint = (share: number) => `color-mix(in srgb, var(${of}) ${share}%, var(--surface-raised))`
+  return { '--note': tint(paper), '--note-line': line === 0 ? 'var(--border-control)' : tint(line) } as CSSProperties
 }
 
 export interface NotesOnPicture {
@@ -147,8 +147,8 @@ const NoteCard = memo(function NoteCard({ placed, arrangement, zoom, room, isOpe
         if (isPulled.current) isPulled.current = false
         else onOpen(note.id)
       }}
-      className={`absolute flex scroll-m-6 flex-col items-stretch rounded-md border text-start text-foreground shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent data-in-hand:z-20 data-in-hand:cursor-grabbing ${PAPER[colourOf(note)]} ${isOpen ? 'ring-2 ring-accent' : ''} ${isNew ? 'border-dashed border-accent!' : ''}`}
-      style={{ ...place(placed), padding: `${rem(CARD.padY)} ${rem(CARD.padX)}`, gap: rem(CARD.gap) }}
+      className={`absolute flex scroll-m-6 flex-col items-stretch rounded-md border text-start text-foreground shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent data-in-hand:z-20 data-in-hand:cursor-grabbing ${PAPER} ${isOpen ? 'ring-2 ring-accent' : ''} ${isNew ? 'border-dashed border-accent!' : ''}`}
+      style={{ ...paperOf(colourOf(note)), ...place(placed), padding: `${rem(CARD.padY)} ${rem(CARD.padX)}`, gap: rem(CARD.gap) }}
       data-note-card={note.id} data-note-colour={colourOf(note)} data-note-gone={isGone || undefined} data-note-new={isNew || undefined}
     >
       <span className="flex min-w-0 items-center gap-1 text-[0.75rem]" style={{ height: rem(CARD.head), lineHeight: rem(CARD.head) }}>

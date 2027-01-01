@@ -31,6 +31,15 @@ export function firstWay(company: Company): Way {
   return company.domain && mayCreate(company) ? { kind: 'create' } : { kind: 'personal' }
 }
 
+/**
+ * The way after the company became known to a page that could not ask at first. What somebody has begun meanwhile stays, where the company allows it: the press
+ * below their hand must not become another one.
+ */
+export function wayOnceKnown(company: Company, way: Way, hasBegun: boolean): Way {
+  const isOpen = way.kind === 'personal' ? company.mayStart : way.kind === 'create' && mayCreate(company)
+  return hasBegun && isOpen ? way : firstWay(company)
+}
+
 /** The other ways, as the links under the button. */
 export function otherWays(company: Company, way: Way): Way[] {
   // one without a free seat is no way in while its administrators can be asked, or were

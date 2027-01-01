@@ -90,6 +90,10 @@ export class PersonSources implements OwnSignInsHost {
     return version === this.rules?.version && this.words() === this.told ? Promise.resolve() : this.ask()
   }
 
+  hearNow(): Promise<void> {
+    return this.rules && !this.isStopped ? this.ask() : Promise.resolve()
+  }
+
   sourcesChanged(): void {
     // Off: the heartbeat says when it is not any more
     if (!this.rules || this.isStopped) return

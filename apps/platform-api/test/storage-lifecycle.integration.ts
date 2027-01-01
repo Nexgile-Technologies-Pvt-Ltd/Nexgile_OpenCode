@@ -25,6 +25,7 @@ import { createFsStore, createMemoryStore } from '../src/modules/storage/local-s
 import { createStorageMetrics } from '../src/modules/storage/metrics.ts'
 import { ObjectStoreUnavailableError, type ObjectStore } from '../src/modules/storage/object-store.ts'
 import { createObjectsService, type ObjectScanner, type ObjectsService } from '../src/modules/storage/objects-service.ts'
+import { answeredOrWaiting } from './helpers/at-once.ts'
 import { createOrg, orgsWorld, uniqueEmail, type OrgRef, type OrgsWorld, type Person } from './helpers/two-orgs.ts'
 
 const MiB = 1024 * 1024
@@ -119,6 +120,27 @@ describe('storage.sweep', () => {
     expect(await s.store.head('objects', o.key)).toBeNull()
     const audit = await w.t.admin`select details, actor_id from audit_events where target_id = ${o.id} and action = 'object.rejected'`
     expect(audit).toEqual([{ details: { class: 'test_counted', reason: 'verify_timeout' }, actor_id: SWEEP_JOB }])
+  })
+
+  test('whoever deletes what an upload belongs to, at the moment when the upload is given up, goes first (#2487)', async () => {
+    const owned = 71_062_487
+    // what belongs to it is noted once the object is held, as by the files of feedback and of test data
+    const onRejected: ObjectClassSpec['onRejected'] = async (tx) => void (await tx.sql`select pg_advisory_xact_lock(${owned})`)
+    for (const isComplete of [false, true]) {
+      const s = await setup()
+      const o = await upload(s, { complete: isComplete })
+      const lifecycle = { ...s.lifecycle, classes: { ...CLASSES, test_counted: { ...counted, onRejected } } }
+      let swept: ReturnType<typeof sweepStorage>
+      await w.t.admin.begin(async (tx) => {
+        await tx`set local lock_timeout = '900ms'`
+        await tx`select pg_advisory_xact_lock(${owned})`
+        swept = sweepStorage(lifecycle, { now: at(2 * HOUR + 60_000) })
+        expect(await answeredOrWaiting(w, swept)).toBe('waiting')
+        await tx`select 1 from objects where id = ${o.id} for update`
+      })
+      expect(await swept!).toMatchObject(isComplete ? { verifyTimedOut: 1, deleted: 1 } : { expired: 1, deleted: 1 })
+      expect(await rowOf(o.id)).toBeUndefined()
+    }
   })
 
   test('a row left deleting by a crash is finished; the replica loses its copy too; ready objects without expiry stay', async () => {

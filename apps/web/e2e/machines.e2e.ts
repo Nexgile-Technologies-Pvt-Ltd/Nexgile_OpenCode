@@ -14,11 +14,10 @@ import type { Machine } from '@nexgile/platform-client'
 import { GPU, id, key, machine as machineOf, withCards } from '../src/settings/__tests__/machines-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
-import { Company } from './support/company.ts'
+import { companyWithMachine, connect, MODELS } from './support/company-machine.ts'
 import { expect, test } from './support/fixtures.ts'
 import { DEV_GH_HOST, connectModel, goldenModel, GREET_PATH, pushedBranch, THREAD_TITLE } from './support/golden.ts'
 import { loadUntilShown } from './support/load.ts'
-import { OwnMachine } from './support/machine.ts'
 import { ago, answerWith, FLAG, m, machinesPage, picture, refuse, row, type Answers } from './support/machines-page.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -29,22 +28,9 @@ import { stack } from './support/stack.ts'
 import { openTerminal } from './support/terminal.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, trustRepositories } from './support/workspace.ts'
 
-const MODELS = 'models.company.test'
 /** The runners of a workspace on this computer, as Docker has them. */
 const runnersHere = (workspaceId: string) =>
   execFileSync('docker', ['ps', '--filter', `label=nexgile.workspace=${workspaceId}`, '--filter', 'name=nexgile-runner', '--format', '{{.Names}}'], { encoding: 'utf8' }).split('\n').filter(Boolean)
-
-/** A company behind its proxy, and a machine that stands in it. The names lead to the servers of the stack: the machine finds none of them without the proxy. */
-async function companyWithMachine(): Promise<{ company: Company; machine: OwnMachine }> {
-  const [web, github] = [new URL(stack.web), new URL(stack.fakeGithub)]
-  const company = await new Company({
-    [web.host]: { port: Number(web.port) },
-    [DEV_GH_HOST]: { to: `https://localhost:${DEV_GH_HOST.split(':')[1]}` },
-    [`host.docker.internal:${github.port}`]: { port: Number(github.port) },
-    [`${MODELS}:443`]: { to: stack.fakeLlm },
-  }).open()
-  return { company, machine: new OwnMachine({ server: stack.web, name: 'build-01', proxy: company.proxy, certificates: company.certificates }) }
-}
 
 test.describe('with a real machine', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -184,14 +170,9 @@ test.describe('with a real machine', () => {
   test('a key in its terminal shows as fast as on a runner of ours, and an app that runs there has a preview address', async ({ page, org, fakeGithub, fakeModel, consoleGuard, requestGuard }) => {
     const [flags, target] = [[FLAG, 'cloud.previews'], { orgId: org.id }]
     for (const flag of flags) await setFlag(flag, '--allow-org', org.slug)
-    await asOwner(org, client => client.call('orgs.egress.set', { params: target, body: { allowedHosts: [MODELS] } }))
     const { company, machine } = await companyWithMachine()
     try {
-      const { key } = await asOwner(org, client => client.call('machines.keys.create', { params: target, body: {} }))
-      await machine.type('pair', key, '--no-service')
-      machine.start()
-      await expect.poll(async () => (await asOwner(org, client => client.call('machines.list', { params: target }))).items[0]?.isReady, { timeout: 60_000 }).toBe(true)
-
+      await connect(org, machine)
       const model = { baseUrl: `https://${MODELS}/v1`, model: fakeModel.model }
       const files = { 'diary.py': readFileSync(join(import.meta.dirname, 'support', 'preview-apps', 'diary.py'), 'utf8') }
       await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel, guard: consoleGuard }, { name: 'ours' })
@@ -280,7 +261,7 @@ test.describe('with the answers put in', () => {
   test('a key is made, copied, ends and is withdrawn; the commands of the container; the platform refuses a second-too-many', async ({ page, org, consoleGuard }) => {
     consoleGuard.allow(/status of (403|409|429)/)
     const answers: Answers = { items: [], keys: [key({ id: id(51), expiresAt: ago(-30) })] }
-    const KEY = 'NXM-7K2M-94QD-BX3T-0WHP'
+    const KEY = 'NXM-7K2M-94QD-BX3T-0WHP' // gitleaks:allow: a test value, not a secret (OPS-05)
     let answer: (route: Route) => Promise<void> = route => refuse(route, 409, 'limit_reached', { limit: 20, what: 'keys' })
     const asked = await answerWith(page, org, answers, route => answer(route))
     await page.goto(machinesPage(org))
@@ -295,6 +276,10 @@ test.describe('with the answers put in', () => {
     await expect(commands).toContainText(`sudo ./nexgile-machine pair ${KEY}`)
     await expect(commands).toContainText('/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)')
     await page.getByRole('tab', { name: m('pair.linux') }).press('ArrowRight')
+    for (const next of ['system.windows', 'system.macos']) {
+      await expect(page.getByRole('tab', { name: m(next) })).toBeFocused()
+      await page.keyboard.press('ArrowRight')
+    }
     await expect(page.getByRole('tab', { name: m('pair.container') })).toBeFocused()
     await expect(commands).toContainText(`docker exec nexgile-machine nexgile-machine pair ${KEY}`)
     await expectNoSeriousViolations(page)

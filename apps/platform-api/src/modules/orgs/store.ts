@@ -37,6 +37,7 @@ import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
 import { chosenFileLimit } from '../file-transfers/limit.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
+import { useUpFirstOwnerLink, type FirstOwnerLink } from '../installation/first-owner.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
 import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
@@ -178,7 +179,7 @@ export function encodeCursor(us: string, id: string): string {
 export function decodeCursor(cursor: string | undefined): Cursor | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  const m = /^(\d{1,18})\.([0-9a-f-]{36})$/i.exec(text)
   if (!m || !UUID.test(m[2] as string)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   }
@@ -306,8 +307,8 @@ export class OrgStore {
     })
   }
 
-  /** A new organisation with the caller as its owner (`org.created`). */
-  async createOrg(actor: Actor, input: { name: string; slug: string }): Promise<OrgRow> {
+  /** A new organisation with the caller as its owner (`org.created`). `around` runs in the transaction that makes it, before the first row and after the last: what it throws leaves no organisation. */
+  async createOrg(actor: Actor, input: { name: string; slug: string }, around?: { first: (tx: OrgTx) => Promise<void>; last: (tx: OrgTx) => Promise<void> }): Promise<OrgRow> {
     await this.reclaimSlug(input.slug)
     const id = Bun.randomUUIDv7()
     const taken = slugTaken()
@@ -315,6 +316,7 @@ export class OrgStore {
       return await this.db.withOrg(
         id,
         async (tx) => {
+          await around?.first(tx)
           // One person's creations one at a time, so the quota holds under parallel requests.
           await lock(tx, `orgs.create:${actor.userId}`)
           const counted = await tx.named('orgs.count_created')<{ n: number }>`
@@ -332,6 +334,7 @@ export class OrgStore {
           await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
           const createdAt = rows[0]?.created_at as Date
           await runOrgCreatedHooks(tx, { orgId: id, createdBy: actor.userId, personal: false, at: createdAt })
+          await around?.last(tx)
           return { id, slug: input.slug, name: input.name, createdAt, personal: false }
         },
         { userId: actor.userId, name: 'orgs.create' },
@@ -1313,6 +1316,38 @@ export class OrgStore {
   }
 
   /**
+   * CTL-10: the first owner of an installation for one customer makes its organisation with the link they got (`org.created`,
+   * `installation.first_owner_joined`). The link goes in the same transaction, so a second press finds none (404). Only for the address it was
+   * made for, which their sign-in has to have confirmed, as with an invitation.
+   */
+  async acceptFirstOwner(actor: Actor & { sessionId: string }, link: FirstOwnerLink): Promise<{ orgId: string; role: 'owner' }> {
+    const me = await this.ownEmail(actor.userId)
+    if (!me.verified || !me.email) {
+      throw new AuthzRefusal('invitation.accept', 'email_unverified', 'forbidden', {
+        message: 'Verify your email address to accept this invitation.',
+        details: { reason: 'email_unverified' },
+        target: { invitation_id: link.id },
+      })
+    }
+    if (me.email.toLowerCase() !== link.email.toLowerCase()) {
+      throw new AuthzRefusal('invitation.accept', 'email_mismatch', 'forbidden', {
+        message: 'This link is for another email address.',
+        details: { reason: 'email_mismatch', invitedEmail: maskEmail(link.email) },
+        target: { invitation_id: link.id },
+      })
+    }
+    const org = await this.createOrg(actor, { name: link.orgName, slug: link.orgSlug }, {
+      // first, so that a second press waits here and finds no link, and is not told that the name is taken
+      first: (tx) => useUpFirstOwnerLink(tx, link.id, this.clock()),
+      last: async (tx) => {
+        await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
+        await this.record(tx, actor, 'installation.first_owner_joined', { type: 'organization', id: tx.orgId }, { link_id: link.id })
+      },
+    })
+    return { orgId: org.id, role: 'owner' }
+  }
+
+  /**
    * Join by the domain of one's own confirmed address (`member.domain_joined`). Everything that allowed it is read again
    * under the lock of the organisation's seats: the domain is still confirmed, its people may still join, and nobody
    * removed the person since they last joined. Whatever of it fails answers 404, as for an organisation that is not
@@ -1334,7 +1369,7 @@ export class OrgStore {
         const role = await this.domainJoinRole(tx)
         const confirmed = await tx.named('orgs.join_domain')`
           select 1 from org_domains d join organizations o on o.id = d.org_id
-          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and not o.personal`
+          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and o.key_locked_at is null and not o.personal`
         if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId)) || (await isSwitchedOff(tx, { userId: actor.userId, email }))) throw new ApiError('not_found')
         await this.checkSeats(tx, {})
         await tx.named('orgs.join_insert')`insert into memberships (org_id, user_id, role) values (${tx.orgId}, ${actor.userId}, ${role})`

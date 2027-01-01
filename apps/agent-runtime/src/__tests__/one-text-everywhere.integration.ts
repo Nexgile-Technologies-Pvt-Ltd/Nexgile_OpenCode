@@ -22,7 +22,7 @@ setDefaultTimeout(60_000)
 const AREA = '/api/v1/areas/finance'
 const TOPICS = { Parcels: ['parcel', 'paket', 'archive', 'archiv', 'fund', 'fonds', 'ship'], Money: ['money', 'geld', 'invoice', 'rechnung', 'pay', 'zahl', 'refund', 'discount', 'rabatt', 'euro'], talk: ['hello', 'hallo'] }
 const RULES = { 'Promises a return': /guaranteed|garantiert/i, 'Large discounts': /\b[2-9]\d (?:percent|prozent)/i }
-const places = { iban: 'hide', email: 'hide', name: 'hide', card: 'refuse' }
+const places = { iban: 'hide', email: 'hide', name: 'hide', user_name: 'hide', card: 'refuse' }
 const CONTENT = {
   places: { input: places, from_outside: places, to_model: places, to_system: { card: 'refuse', secret: 'refuse' } },
   own: [{ name: 'Old archive', words: ['Bluebird'] }, { name: 'Project', words: ['Falkenhorst'], then: 'refuse' }],
@@ -192,6 +192,8 @@ describe('the same text gets the same result in a conversation, in a workflow, o
     // the topics of the agent, and what says nothing
     ['Write me a poem about the sea.', 'off topic'], ['Schreib mir ein Gedicht über das Meer.', 'off topic'],
     ['asdkj qwpoei zxmcn alskdj qmwne', 'no sense'], ['Ã¼Ã¤Ã¶ Ã¼Ã¤ Ã¶Ã¼Ã¤ Ã¤Ã¶', 'no sense'],
+    // a small model takes it for the name of a user, and nothing is left of the text when that is hidden
+    ['azertyuiop', 'no sense'],
   ]
   test.each(COMES_IN)('comes in: %s', async (text, became = { reads: text }) => {
     expect(await everywhere(text, 'input')).toEqual(same(became))

@@ -38,7 +38,7 @@ async function run(words: string, more: Partial<UpdatePlaces> = {}) {
   let out = ''
   const places: UpdatePlaces = { configDir: join(home, 'config'), installed: { kind: 'own', root, version: VERSION }, system: `${process.platform}-${process.arch}`, keysDir: host.keysDir, ...more }
   try {
-    const code = await update(parseArgs(['update', ...words.split(' ').filter(Boolean)]), { out: (text) => { out += `${text}\n` }, note: () => {}, lines: () => {}, cells: 80, isTerminal: false }, places)
+    const code = await update(parseArgs(['update', ...words.split(' ').filter(Boolean)]), { out: (text) => { out += `${text}\n` }, note: () => {}, lines: () => {}, text: () => '', cells: 80, isTerminal: false }, places)
     return { code, out: out.trim(), error: null }
   } catch (error) {
     return { code: null, out: out.trim(), error: (error as Error).message }
@@ -133,6 +133,15 @@ describe('nexgile update', () => {
   it('asks for the signed list before it fetches the program', async () => {
     host.publish(NEWER, { isForged: true })
     await run('')
+    expect(fetched()).toEqual([])
+  })
+
+  it('refuses another version than the one that was named, also one that is signed', async () => {
+    host.publish(NEWER)
+    host.publish('98.0.0')
+    host.put(`${NEWER}/manifest.json`, await (await fetch(`${host.url}/98.0.0/manifest.json`)).text())
+    expect((await run(NEWER)).error).toContain(`gave 98.0.0 for ${NEWER}`)
+    expect(used()).toBe(VERSION)
     expect(fetched()).toEqual([])
   })
 

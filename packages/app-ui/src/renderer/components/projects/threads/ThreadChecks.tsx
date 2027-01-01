@@ -16,6 +16,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, CircleCheck, CircleDashed, CircleX, ListChecks, LoaderCircle, ShieldCheck, ShieldAlert, ShieldQuestion, MessageSquareWarning } from 'lucide-react'
 import { toast } from 'sonner'
+import { useLooksOnly } from '@/host'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
@@ -23,7 +24,8 @@ import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN } from '@nexgile/shared/threads/types'
 import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, threadLineMet, verificationLine } from '@nexgile/shared/threads/verify'
 import { TextWithCode } from './TextWithCode'
-import { useLooksOnly } from './use-looks-only'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
+import { checkedHow } from './app-words'
 
 /**
  * Whether the thread's last report says the line at `index` is met (undefined: it has not said). A
@@ -72,7 +74,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
   framed?: boolean
 }) {
   const { t } = useTranslation()
-  const looksOnly = useLooksOnly(thread)
+  const looksOnly = useLooksOnly()
   const [open, setOpen] = useState(!folded)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
@@ -87,12 +89,14 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
     setText(lines.join('\n'))
     setEditing(true)
   }
+  const textSince = useUnchangedSince(text)
   const save = async () => {
     if (over || saving) return
     setSaving(true)
+    const isTextOfThen = textSince()
     try {
       await window.electronAPI.threads.setDoneWhen(workspaceId, projectSlug, thread.id, text)
-      setEditing(false)
+      if (isTextOfThen()) setEditing(false)
     } catch (err) {
       toast.error(t('threads.doneWhen.saveFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -221,7 +225,7 @@ export function ReportDoneWhen({ doneWhen }: { doneWhen: ThreadReport['doneWhen'
               : <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />}
             <span className="break-words">
               <TextWithCode text={item.line} />
-              <span className="text-secondary">{' · '}{item.met ? t('threads.report.met', { how: item.how }) : t('threads.report.notMet', { how: item.how })}</span>
+              <span className="text-secondary">{' · '}{item.met ? t('threads.report.met', { how: checkedHow(t, item.how) }) : t('threads.report.notMet', { how: checkedHow(t, item.how) })}</span>
             </span>
           </li>
         ))}

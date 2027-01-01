@@ -43,7 +43,7 @@ export const canBeAsked = (card: AnswerCard): boolean => askedOf(card) !== null
 
 /** Why there is no number: the first line for everybody, and what the database or the platform said about it. */
 export function noAnswerWords({ why, message }: DataNoAnswer, t: TFunction): { said: string; more: string | null } {
-  return { said: t(`web.data.no.${why}`), more: why === 'limit' || why === 'closed' || why === 'other' ? message : null }
+  return { said: t(`web.data.no.${why}`), more: why === 'limit' || why === 'closed' || why === 'changed' || why === 'other' ? message : null }
 }
 
 // ── by the clock ────────────────────────────────────────────────────────────

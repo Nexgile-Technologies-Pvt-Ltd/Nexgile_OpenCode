@@ -2,6 +2,7 @@
 import { type ReactNode, useId } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
@@ -86,6 +87,7 @@ export function GuardCalls({ area }: { area: AreaOfMe }) {
             back={asked.before ? { text: t('agents.releases.newest'), go: () => go({ ...asked, before: '' }) } : null}
             on={data?.next ? { text: t('agents.releases.older'), go: () => go({ ...asked, before: data.next! }) } : null}
           />
+          {data && data.calls.length > 0 && <AreaClock timeZone={use?.timeZone} />}
         </section>
       </div>
     </Page>
@@ -179,7 +181,7 @@ function Calls({ calls, timeZone }: { calls: readonly Call[]; timeZone: string |
         <Row key={one.id} data-call={one.id}>
           <RowName>{momentIn(language, Date.parse(one.at), timeZone)}</RowName>
           <Cell of="program">{programName(texts, one.by)}</Cell>
-          <Cell of="kind">
+          <Cell of="kind" className="wrap-normal">
             {t(`guard.kind.${one.kind}`)}
             <span className="block text-secondary">{t('guard.calls.chars', { count: one.chars })}</span>
           </Cell>
@@ -189,7 +191,7 @@ function Calls({ calls, timeZone }: { calls: readonly Call[]; timeZone: string |
           </Cell>
           <Cell of="what">
             {one.found.length > 0 && (
-              <ul className="space-y-0.5">
+              <ul className="min-w-32 space-y-0.5">
                 {one.found.map((find, index) => (
                   <li key={index}>{t('guard.calls.find', { what: findWords(texts, find), times: countIn(language, find.count) })}</li>
                 ))}

@@ -85,8 +85,9 @@ export function UnfinishedCopy({ client, org, project, className, reload, onCopi
     try {
       setEnd(endOf(await client.call('specs.projects.copyRest', { params }), wanted))
     } catch (error) {
-      // somebody else was faster: the notice says that it is copied
-      if (reasonOf(error) !== 'copy_running') setProblem(copyProblem(error))
+      // somebody else was faster: the notice says that it is copied, and that everything is there when they are through before the next look
+      if (reasonOf(error) === 'copy_running') before.current = 'running'
+      else setProblem(copyProblem(error))
     }
     await reload()
     setIsCopying(false)

@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const LETTER = { number: 'L-1', to: 'Magdalena Hollerbach', address: 'Lindenstraße 5, 10117 Berlin', text: 'Dear Magdalena Hollerbach,\n\nwe have changed your address.\n\nYour clinic' }
 
@@ -201,8 +202,7 @@ test('the whole way with the keyboard, with the same letter in two tabs: one yes
   await page.bringToFront()
   await settled(page)
   const yes = page.getByRole('main').getByRole('button', { name: /^(Yes|Approve|Send)/ }).first()
-  for (let i = 0; i < 60 && !(await yes.evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press('Tab')
-  await expect(yes).toBeFocused()
+  await walkTo(page, yes)
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('main')).toContainText(/Nothing waits for you\.|This is the next one\./)

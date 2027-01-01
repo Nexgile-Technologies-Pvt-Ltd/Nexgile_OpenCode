@@ -67,6 +67,9 @@ const isWebhook = (address: string): boolean => {
 }
 const isDaily = (typed: string): boolean => /^\d{1,3}$/.test(typed.trim()) && Number(typed) >= L.perDay.min && Number(typed) <= L.perDay.max
 
+/** What the organisation allows for one thread, when that is less than what stands in the form: then it counts, and the form says so. */
+export const lessThanTyped = (typed: string, mostUsd: number): number | null => ((dollarsIn(typed, L.budgetUsd) ?? 0) > mostUsd ? mostUsd : null)
+
 /** The fields that somebody has to look at again. `was`: the agent that is changed; its webhook stays when no new address is typed. */
 export function wrongIn(form: Form, address: string, was: IncidentAgent | null): IncidentField[] {
   const commands = commandsIn(form.commands)

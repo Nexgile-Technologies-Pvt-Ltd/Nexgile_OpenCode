@@ -10,15 +10,18 @@
  *   looked at it. When it changes afterwards, somebody looks at it again;
  * - when a hidden column is not there any more it may have another name now, so nobody asks its table until somebody has said which.
  *
+ * Where each person sees only their own rows (ACR-5, rows-of-person.ts), a table of which nobody has said whose rows they are is closed: also a view and a part of a table that has a rule.
+ *
  * A copy that a program of the company makes is a table of its own: a rule for every table holds there too, and one for a single table does not.
  */
 import { createHash } from 'node:crypto'
-import { type DataHidden, type DataShown, type DataTableName, dataShownBy, isDataRuleFor } from '@nexgile/platform-client'
+import { type DataHidden, type DataRowRules, type DataShown, type DataTableName, dataShownBy, isDataRuleFor } from '@nexgile/platform-client'
+import { accessTo, NOTHING_KNOWN } from './rows-of-person.ts'
 import type { Uses } from './statement/uses.ts'
 
 export interface KnownTable extends DataTableName {
   kind: 'table' | 'view'
-  columns: ReadonlyArray<{ name: string; madeOf: string | null }>
+  columns: ReadonlyArray<{ name: string; type: string; madeOf: string | null }>
   /** The names of columns that the account may not read. */
   others: readonly string[]
   definition: string | null
@@ -31,8 +34,12 @@ export interface Rules {
   hidden: readonly DataHidden[]
   /** `mark`: what the view was when somebody looked at it. */
   trustedViews: ReadonlyArray<DataTableName & { mark: string }>
+  /** ACR-5: whose rows a question gets. */
+  rowRules: DataRowRules
 }
-export type TableState = 'seen' | 'not_chosen' | 'look_at_view' | 'lost_rule'
+export type TableState = 'seen' | 'not_chosen' | 'look_at_view' | 'lost_rule' | 'own_rows' | 'rows_not_set'
+/** A chat can ask it, and gets all of its rows or those of its person. */
+export const isAskedState = (state: TableState): boolean => state === 'seen' || state === 'own_rows'
 export interface Standing {
   state: TableState
   hidden: Record<string, DataShown>
@@ -49,7 +56,13 @@ export const markOf = ({ definition, columns }: Pick<KnownTable, 'definition' | 
 /** The name stands in it as a word of its own, in quotes or not. */
 const names = (text: string, column: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}_$])${column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_$])`, 'iu').test(text)
 
-export function whatIsSeen(tables: readonly KnownTable[], { seen, hidden: rules, trustedViews }: Rules): Map<string, Standing> {
+/** With a rule about rows a table can be asked only when somebody has said whose they are. Who asks is not known here (ask.ts looks again, for them). */
+function rowsOf(table: KnownTable, rules: DataRowRules): TableState {
+  const access = accessTo(rules, table, { facts: NOTHING_KNOWN, manages: false })
+  return access.sees === 'all' ? 'seen' : access.sees === 'none' && access.why === 'rows_not_set' ? 'rows_not_set' : 'own_rows'
+}
+
+export function whatIsSeen(tables: readonly KnownTable[], { seen, hidden: rules, trustedViews, rowRules }: Rules): Map<string, Standing> {
   const byKey = new Map(tables.map((table) => [keyOf(table), table]))
   const byName = Map.groupBy(tables, ({ name }) => low(name))
   const schemas = new Set(seen.schemas)
@@ -108,7 +121,7 @@ export function whatIsSeen(tables: readonly KnownTable[], { seen, hidden: rules,
     if (lost.length > 0) return [key, { state: 'lost_rule', hidden, lost }]
     // where nothing is hidden, no view can show it
     const isHiding = rules.some(({ shown }) => shown !== 'all')
-    return [key, { state: isHiding && table.kind === 'view' && isOpenView(table) ? 'look_at_view' : 'seen', hidden, lost }]
+    return [key, { state: isHiding && table.kind === 'view' && isOpenView(table) ? 'look_at_view' : rowsOf(table, rowRules), hidden, lost }]
   }))
 }
 

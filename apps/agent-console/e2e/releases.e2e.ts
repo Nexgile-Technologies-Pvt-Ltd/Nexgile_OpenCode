@@ -292,6 +292,7 @@ test('a file: none chosen, one that is no release, a real one, and the way from 
   await expect(install.getByRole('alert')).toHaveText('Choose a file first.')
   const file = install.getByLabel('A signed release, such as')
   await file.setInputFiles({ name: 'letter.gz', mimeType: 'application/gzip', buffer: Buffer.from('Dear customer') })
+  await expect(install.getByRole('alert')).toHaveCount(0)
   await button.click()
   await expect(install).toContainText('This file is no signed release.')
   // nginx in front, as it is before somebody raises its limit; then one that is too large for the Runtime itself
@@ -412,7 +413,19 @@ test('Studio signed a release again that is here: the page says that only the re
   await reads.goto(`${bench.address}/areas/meadow/releases`)
   await expect(region(reads, 'New in Studio')).toContainText('It is here, and is not trusted any more.')
   await expect(region(reads, 'New in Studio').getByRole('button')).toHaveCount(0)
+  await expect(region(reads, 'New in Studio')).toContainText('An operator of this area installs them.')
+  await expect(region(reads, 'New in Studio').getByRole('link')).toHaveCount(0)
   await other.close()
+
+  // whoever gives the roles of this area, and has not this one, finds the way to it (#2211)
+  const third = await browser.newContext()
+  await bench.signInAs(third, 'Olivia', { meadow: ['administrator'] })
+  const gives = await third.newPage()
+  await listed(gives)
+  await gives.goto(`${bench.address}/areas/meadow/releases`)
+  await region(gives, 'New in Studio').getByRole('link', { name: 'See who has this role, or give it to somebody' }).click()
+  await expect(gives.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await third.close()
 })
 
 test('in German on a small screen with the keyboard alone; releases of Studio can be installed from the same page', async ({ browser, bench }) => {

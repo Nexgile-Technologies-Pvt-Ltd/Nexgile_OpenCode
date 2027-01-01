@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'lists' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'things' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'lists' | 'written' | 'scores' | 'plans' | 'always' | 'computers' | 'workbenches' | 'protect'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -33,6 +33,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
+  things: { title: 'Things in several sources', about: 'A customer lies in the CRM, in the ERP and in the support. A thing of the business map says how their keys become one, and which source counts ([Things](package-format.md#things)).' },
   filetables: { title: 'Tables from files', about: 'A table that came as CSV, Excel or JSON is a part of the package, and every row of it is read before a release ([Tables from files](questions.md#tables-from-files)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   protect: { title: 'What is encrypted and opened', about: 'What a step `protect` has opened is hidden from people, from agents and in the record, so not every step can take it ([Encrypt, decrypt and sign](protect.md)).' },
@@ -185,7 +186,7 @@ export const CODES = codes({
   },
   UNKNOWN_OBJECT_FIELD: {
     group: 'names', severity: 'error',
-    says: 'A link, an action or the currency of an amount names a field that the object does not have.',
+    says: 'A link, an action, a thing or the currency of an amount names a field that the object does not have.',
     why: 'The program could not compare it, and nobody would know in which currency an amount is.',
   },
   WRONG_CONNECTION: {
@@ -534,7 +535,7 @@ export const CODES = codes({
   },
   SAME_WORD: {
     group: 'questions', severity: 'warning',
-    says: 'One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns.',
+    says: 'One word means two tables, two columns of a table, two numbers, two things, or a number and something else.',
     why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
   },
   NUMBER_WITHOUT_ANSWER: {
@@ -551,6 +552,51 @@ export const CODES = codes({
     group: 'questions', severity: 'warning',
     says: 'Two examples have the same question.',
     why: 'An agent gets the queries of both. When they differ, it is a matter of luck which answer a person gets.',
+  },
+  PART_ELSEWHERE: {
+    group: 'things', severity: 'error',
+    says: 'A part of a thing lies in one source, and the table of its object in another one.',
+    why: 'The question would go to a source that does not have the table, or to the wrong one of two that look alike.',
+  },
+  NO_KEY: {
+    group: 'things', severity: 'error',
+    says: 'A part of a thing has a field in its key that can be none, such as a point in time or yes or no.',
+    why: 'Each system writes such a value in its own way, so no row would find its partner.',
+  },
+  KEYS_NOT_ALIKE: {
+    group: 'things', severity: 'error',
+    says: 'The key rules of two parts of a thing, or of a link and its thing, make two different keys of one number.',
+    why: 'The customers of the one source would not be found in the other one, and every number over both would be wrong.',
+  },
+  KEY_NOT_JOINED: {
+    group: 'things', severity: 'warning',
+    says: 'A field of the key of a thing may not be used to join.',
+    why: 'A question that goes across the sources is refused, although the map shows how they belong together.',
+  },
+  FIELD_TWO_KINDS: {
+    group: 'things', severity: 'warning',
+    says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day.',
+    why: 'They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.',
+  },
+  FIELD_UNDECIDED: {
+    group: 'things', severity: 'warning',
+    says: 'Several parts of a thing have the same field, and nobody has said which one counts.',
+    why: 'Where the sources differ, people get two values and have to decide each time.',
+  },
+  LEADING_PART_NOT_ASKED: {
+    group: 'things', severity: 'error',
+    says: 'A read lets an agent ask about a thing of several sources, and does not ask the source that leads.',
+    why: 'The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.',
+  },
+  SOURCE_NOT_NEEDED: {
+    group: 'things', severity: 'warning',
+    says: 'A read may ask a source in which nothing lies that its questions can be about.',
+    why: 'The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.',
+  },
+  SOURCE_NOT_LINKED: {
+    group: 'things', severity: 'warning',
+    says: 'A read may ask two sources in one question, and neither a thing nor a link says how they belong together.',
+    why: 'Every question that needs both would be refused.',
   },
   LINK_NOT_JOINED: {
     group: 'questions', severity: 'warning',

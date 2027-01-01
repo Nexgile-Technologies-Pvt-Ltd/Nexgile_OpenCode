@@ -4,7 +4,9 @@
  * same Jobs through the cluster's admission policy on a real API server.
  */
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { buildTaskJob, jobOutcome, type Kubectl, MAX_TIMEOUT_SECONDS, runTask, taskCommand, taskName, TaskError, TTL_SECONDS } from '../task.ts'
 import { IMAGE, NAMESPACE, serviceDeployment } from './service-deployment.ts'
@@ -204,6 +206,26 @@ describe('runTask', () => {
     expect(calls).toHaveLength(1)
   })
 
+  test('says once what the cluster complains about while the pod does not start, and nothing of other pods', async () => {
+    const { kubectl, calls } = fakeKubectl({ job: [...Array<object>(35).fill(running), done] })
+    const o = io()
+    const event = (pod: string, reason: string, message: string, lastTimestamp: string) => ({ reason, message, lastTimestamp, involvedObject: { name: pod } })
+    const run = kubectl.run
+    kubectl.run = (args, input) => {
+      if (args[1] !== 'events') return run(args, input)
+      calls.push({ args, input })
+      const job = (JSON.parse(calls[1]!.input!) as JobShape).metadata.name
+      const first = [event(`${job}-x1`, 'FailedScheduling', '0/3 nodes are available:\n 3 had untolerated taint.', '2026-12-10T01:02:10Z'), event('platform-api-77b45-zz', 'BackOff', 'Back-off restarting', '2026-12-10T01:02:11Z')]
+      const later = [event(`${job}-x1`, 'Failed', 'Error: ImagePullBackOff', '2026-12-10T01:02:40Z'), event(`${job}-x1`, 'Failed', 'Failed to pull image "x": not found', '2026-12-10T01:02:39Z')]
+      const asked = calls.filter(c => c.args[1] === 'events').length
+      if (asked === 3) return { status: 1, stdout: '', stderr: 'Error from server (Forbidden): events is forbidden' }
+      return { status: 0, stdout: JSON.stringify({ items: asked === 1 ? first : [...later, ...first] }), stderr: '' }
+    }
+    expect(await runTask(['--', 'launch-status'], o.io, kubectl, at)).toBe(0)
+    expect(o.err.filter(line => line.includes('the cluster says'))).toEqual(['  the cluster says: FailedScheduling: 0/3 nodes are available: 3 had untolerated taint.', '  the cluster says: Failed: Failed to pull image "x": not found'])
+    expect(calls.filter(c => c.args[1] === 'events')).toHaveLength(3)
+  })
+
   test('a task that never ends is reported once the timeout and two minutes have passed', async () => {
     let t = Date.parse('2026-12-10T01:02:03Z')
     const clock = () => new Date((t += 61_000))
@@ -214,13 +236,26 @@ describe('runTask', () => {
   })
 
   test('wrong usage exits 2 with the usage line, before calling the cluster', async () => {
-    for (const argv of [[], ['--', 'sh'], ['--service'], ['--service', 'Platform_API', '--', 'launch-status'], ['--timeout', '7200', '--', 'launch-status'], ['--other', 'x', '--', 'launch-status']]) {
+    for (const argv of [[], ['sh'], ['--', 'sh'], ['--service'], ['--service', 'Platform_API', '--', 'launch-status'], ['--timeout', '7200', '--', 'launch-status'], ['--other', 'x', '--', 'launch-status']]) {
       const { kubectl, calls } = fakeKubectl({})
       const o = io()
       expect({ argv, code: await runTask(argv, o.io, kubectl, at) }).toEqual({ argv, code: 2 })
       expect(o.err.at(-1)).toStartWith('usage: bun infra/deploy/task.ts')
       if (!argv.includes('7200')) expect(calls).toHaveLength(0)
     }
+  })
+
+  // Bun keeps a `--` that stands first for itself, so the command of the documents arrives without it
+  test.each([
+    ['--', 'admin', 'flags', 'list'],
+    ['--service', 'platform-api', '--', 'admin', 'flags', 'list'],
+    ['admin', 'flags', 'list', '--', 'more'],
+  ])('typed as the documents say it, it is understood: %s %s %s %s', (...typed) => {
+    const folder = mkdtempSync(join(tmpdir(), 'nexgile-task-'))
+    writeFileSync(join(folder, 'kubectl'), '#!/bin/sh\necho "asked: $*" >&2; exit 1\n', { mode: 0o755 })
+    const ran = spawnSync(process.execPath, [resolve(import.meta.dir, '..', 'task.ts'), ...typed], { encoding: 'utf8', env: { ...process.env, PATH: `${folder}:${process.env.PATH}` } })
+    rmSync(folder, { recursive: true })
+    expect([ran.status, ran.stderr.trim()]).toEqual([1, 'error: cannot read the platform-api Deployment in nexgile-platform-api: asked: get deployment platform-api --namespace nexgile-platform-api --output json'])
   })
 
   test('--service picks another api-service and its namespace', async () => {

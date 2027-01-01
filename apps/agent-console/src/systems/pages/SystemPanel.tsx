@@ -3,7 +3,8 @@ import { type AppSummary, loadApp } from '@nexgile/agent-connectors/late'
 import { type ReactNode, type RefObject, useMemo } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { mayConnect } from '../../http-services/address.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -71,12 +72,12 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
             </div>
           )}
           {!mayAdd && (
-            <p className="text-label text-secondary">
-              {t('connections.none.ask')}{' '}
-              <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
+            <div className="text-label text-secondary">
+              {maySee({ needs: 'connections.save' }, area.roles) ? <SettingsOff area={area} says="connect.closed.off" /> : <p>{t('connections.none.ask')}</p>}
+              <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">
                 {t('connections.setUp.title')}
               </Link>
-            </p>
+            </div>
           )}
         </div>
       ) : (

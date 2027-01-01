@@ -83,6 +83,8 @@ import { smallerAtStart } from '../rule-sets/hold.ts'
 
 /** What a runner ends with when it found the platform away: nothing is wrong with its machine (EX_TEMPFAIL). */
 const TRY_LATER_EXIT = 75
+/** Above it an exit code says which signal ended the runner: somebody or the system killed it. */
+const KILLED_FROM = 128
 
 export const RECONCILE_JOB = 'runner.reconcile'
 export const RECONCILE_ALL_JOB = 'runner.reconcile_all'
@@ -292,7 +294,8 @@ export class Reconciler {
    * Scheduled wakes (step 6): every stopped workspace whose `next_wake_at` has come is asked to run with reason
    * `scheduled` (`workspace.started`); the pass then starts it. `next_wake_at` is cleared when the runner is running
    * and set again by the runner's heartbeat (PLT-15). A wake refused for the running limit is tried again 5 minutes
-   * later; workspaces whose owner left are not woken (an admin transfers them first).
+   * later; workspaces whose owner left are not woken (an admin transfers them first), nor are those that are closed for
+   * their owner by the rights at the Git host (CTL-5): their schedules start nothing.
    */
   async wakeScheduled(): Promise<number> {
     const requestRunning = this.o.requestRunning
@@ -331,9 +334,9 @@ export class Reconciler {
       } catch (err) {
         const code = err instanceof Error && 'code' in err ? String((err as { code: unknown }).code) : 'error'
         // The organisation's running limit, the environment's (OPS-13), OPS-16's `cloud.runner.wake` switched off, or
-        // the workspace or its organisation suspended (OPS-13): tried again 5 minutes later.
+        // the workspace or its organisation suspended (OPS-13) or without its key (CTL-9): tried again 5 minutes later.
         // MCH-9: or its machine is away, or has no room (409).
-        const deferred = code === 'quota_exceeded' || (code === 'conflict' && isMachineProblem(err)) || code === 'capacity_full' || code === 'feature_disabled' || code === 'workspace_suspended' || code === 'org_suspended'
+        const deferred = code === 'quota_exceeded' || (code === 'conflict' && isMachineProblem(err)) || code === 'capacity_full' || code === 'feature_disabled' || code === 'workspace_suspended' || code === 'org_suspended' || code === 'own_key_refused'
         if (deferred) this.wakeDeferred.set(w.id, at.getTime() + WAKE_DEFER_MS)
         this.o.logger.warn('A scheduled wake was not done', {
           event: 'workspace_scheduled_wake_refused',
@@ -825,9 +828,11 @@ export class Reconciler {
     // The machine of a build that ended before it was ready: the build takes a fresh one at once, instead of after the limit. One that
     // ended with 75 only found the platform away for a moment, which the limit is for.
     if (ws.kind === 'environment_build' && status.phase === 'failed' && status.exitCode !== TRY_LATER_EXIT) return this.fail(tx, ws, 'crash_loop', at)
-    // One that found the platform away has ended, and with it the token that it registers with once: only a new one goes on, and nobody has to press Start for
-    // that. Nobody stands by the machine of a thread at all, so there every one that was killed on its way starts again as a running one does
-    if (status.phase === 'failed' && (ws.threadOf || (status.exitCode === TRY_LATER_EXIT && ws.kind !== 'environment_build'))) return this.crashed(tx, ws, inst, status, at)
+    // One that was killed on its way or found the platform away has ended, and with it the token that it registers with once: only a new one goes on. It
+    // starts at once, as for a running one: whoever wrote from outside waits for it, and nobody stands by to press Start. What ended by itself for
+    // another reason (wrong settings) would do so again, except at the machine of a thread, which nobody can start
+    const isWorthAnother = status.exitCode === TRY_LATER_EXIT || (status.exitCode ?? 0) > KILLED_FROM
+    if (status.phase === 'failed' && (ws.threadOf || (isWorthAnother && ws.kind !== 'environment_build'))) return this.crashed(tx, ws, inst, status, at)
     // A provider that had no room for a thread's machine took none of its time.
     const since = ws.threadOf && inst.startedAt ? inst.startedAt : ws.stateChangedAt
     if (at.getTime() - since.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)

@@ -10,15 +10,17 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { OrgTx } from '@nexgile/db'
 import { DEFAULT_APPROVAL_POLICY, DOCX_CONTENT_TYPE } from '@nexgile/platform-client'
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
 import { importExport } from '../../../test/helpers/code-imports.ts'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
-import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { archiveProject, connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, getProject, getSpecRow, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
 import { createApprovalTemplate } from '../approval-templates.ts'
 import { FLAGS } from '../../flags/registry.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -40,6 +42,7 @@ import { commentsEnv, createThread, setThreadStatus } from '../comments.ts'
 import { approvalsEnv, approvePhaseOf, updatePolicyOf } from '../approvals.ts'
 import { addDependency, addLink, cancelWorkItem, createWorkItem } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
+import { readItem } from '../work-items/records.ts'
 import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
@@ -2037,6 +2040,93 @@ describe('the permission matrix over HTTP', () => {
     // Nearly all of the time makes projects: a route that changes something has a new one for each caller (some 1,500 in all),
     // and a new project gets a copy of each built-in skill. 300 s were no longer enough on a machine with 4 cores.
   }, 900_000)
+
+  // 503 says that something is not there: no Git host is connected in this world
+  const isOurError = ({ status }: Answer) => status >= 500 && status !== 503
+  const changing = Object.entries(MATRIX).filter(([, route]) => route.fresh)
+
+  test('each route that changes something, pressed three times in the same moment by two people: nobody gets an error of ours', async () => {
+    const problems: string[] = []
+    for (const [id, route] of changing) {
+      // the limits of a minute are unused
+      w.clock.now += 61_000
+      const s = await scene(route.fresh!, P.owner)
+      for (const answer of await Promise.all([P.owner, P.admin, P.owner].map((who) => route.call(s, who)))) if (isOurError(answer)) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)})`)
+    }
+    expect(problems).toEqual([])
+  }, 900_000)
+
+  // Different changes of one project at once, chosen by chance: CHANCE_MS=60000 bun test ./<this file> -t 'chosen by chance'. An error names
+  // the routes that ran beside each other; ROUTES='specs.a specs.b' runs just these, again and again. The log of PostgreSQL says "deadlock detected".
+  test.skipIf(!process.env.CHANCE_MS)('fourteen changes of one project in the same moment, chosen by chance: nobody gets an error of ours', async () => {
+    const named = (process.env.ROUTES ?? '').split(' ').filter(Boolean).map((id) => [id, MATRIX[id]!] as const)
+    const some = changing.filter(([id]) => !/^specs\.projects\.(delete|restore|copy)$/.test(id))
+    const problems: string[] = []
+    let rounds = 0
+    for (const until = Date.now() + Number(process.env.CHANCE_MS); Date.now() < until; rounds++) {
+      const picked = named.length > 0 ? named : Array.from({ length: 14 }, () => some[Math.floor(Math.random() * some.length)]!)
+      const fresh: Record<string, unknown> = {}
+      for (const [, route] of picked) for (const [key, value] of Object.entries(route.fresh ?? {})) if (value === true || !(key in fresh)) fresh[key] = value
+      w.clock.now += 61_000
+      // a few of the scenes do not go together
+      const s = await scene(fresh as RouteCase['fresh'] & object, P.owner).catch(() => null)
+      if (!s) continue
+      const answers = await Promise.all(picked.map(async ([id, route], n) => ({ id, answer: await route.call(s, n % 2 === 0 ? P.owner : P.admin).catch(() => null) })))
+      for (const { id, answer } of answers) if (answer && isOurError(answer)) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}) beside ${picked.map(([other]) => other).join(' ')}`)
+    }
+    console.log(`${rounds} rounds`)
+    expect(problems).toEqual([])
+  }, 3_600_000)
+
+  /** Somebody has the project's row, as whoever makes something in it; `begin` waits for it; then `next` asks for a row that `begin` may not have yet. */
+  async function besideACreation<T>(projectId: string, begin: () => Promise<Answer>, next: (tx: OrgTx) => Promise<T>): Promise<Answer> {
+    let begun: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await getProject(tx, projectId, { forUpdate: true })
+        begun = begin()
+        expect(await answeredOrWaiting(w, begun)).toBe('waiting')
+        await next(tx)
+      },
+      { userId: P.owner.userId },
+    )
+    return begun!
+  }
+
+  test('a rule is held while somebody makes a contract of the same spec: both go through', async () => {
+    const s = await scene({ impact: true, ruleChange: true }, P.owner)
+    const held = await besideACreation(s.projectId, () => MATRIX['specs.impact.hold']!.call(s, P.admin), (tx) => createContract(tx, sctx, { userId: P.owner.userId, source: 'person' }, s.specId, { name: 'orders.yaml', from: 'starter' }))
+    expect(held.status).toBe(201)
+  })
+
+  test('a repository is disconnected while somebody makes a design for it: the design stays, without the repository', async () => {
+    const s = await scene({ repository: true }, P.owner)
+    let made = ''
+    const gone = await besideACreation(s.projectId, () => MATRIX['specs.repositories.disconnect']!.call(s, P.admin), async (tx) => {
+      const design = await createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, s.projectId, { kind: 'system_design', name: 'design-parts', title: 'Parts', scope: 'overview' })
+      expect(design.repositoryId).toBe(s.connectionId)
+      made = design.id
+    })
+    expect(gone.status).toBe(204)
+    expect((await w.t.admin`select repository_id from spec_documents where id = ${made}`)[0]).toEqual({ repository_id: null })
+  })
+
+  test('what only names a spec or a work item does not wait for whoever changes it', async () => {
+    const s = await scene({ workItems: true }, P.owner)
+    const [item] = (await w.t.admin`select id from work_items where project_id = ${s.projectId} limit 1`) as [{ id: string }]
+    await w.t.db.withOrg(A, async (tx) => {
+      await getSpecRow(tx, s.specId, { forUpdate: true })
+      await readItem(tx, item.id, { forUpdate: true })
+      // as each foreign key asks for the row that it names
+      const named = w.t.db.withOrg(A, async (other) => {
+        await other.named('test.name_spec')`select 1 from specs where id = ${s.specId} for key share`
+        await other.named('test.name_item')`select 1 from work_items where id = ${item.id} for key share`
+        return 'named'
+      })
+      expect(await Promise.race([named, Bun.sleep(4_000).then(() => 'waits')])).toBe('named')
+    })
+  })
 
   test('RPL-9: in the project of a system that was switched off its Owner only reads, with every route; they keep its members, and may archive it', async () => {
     w.clock.now += 3_601_000

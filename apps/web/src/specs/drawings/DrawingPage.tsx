@@ -11,10 +11,11 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ArrowRight, CircleHelp, Download, FileDown, FileUp, History, Maximize2, MessageSquarePlus, Minimize2, Monitor, MousePointerClick, Pencil, Presentation, ScrollText, Smartphone, Sparkles, Tablet, Trash2, type LucideIcon } from 'lucide-react'
 import { DRAWINGS_LIMITS, type DrawingDetail, type DrawingPlace } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere, wayFromHere } from '../../shell/router'
 import { AlertCard } from '../components/AlertCard'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar, type PageBarAction, type PageBarGroup } from '../components/PageBar'
@@ -88,6 +89,7 @@ type Window = 'rename' | 'delete' | 'version'
 
 function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quiet: boolean): Promise<void> }) {
   const { t, i18n } = useTranslation()
+  const leadOn = useWayFromHere()
   const locale = i18n.language || 'en'
   const { client, orgId, orgSlug, project, drawing, view, onView, reload } = p
   const params = { orgId, drawingId: drawing.id }
@@ -192,16 +194,18 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
   const { onChanged } = p
   const keep = () =>
     send(async () => {
-      await client.call('specs.drawings.keep', { params: { ...params, number: version.number } })
+      const kept = await unlessGone(client.call('specs.drawings.keep', { params: { ...params, number: version.number } }))
       await reload(true)
-      say(t('specs.drawings.draft.kept'))
+      // somebody else kept it or dropped it a moment before: the page shows which
+      if (kept) say(t('specs.drawings.draft.kept'))
       onChanged?.()
     })
   const drop = () =>
     send(async () => {
-      const { drawing: left } = await client.call('specs.drawings.drop', { params: { ...params, number: version.number } })
+      const leadOn = wayFromHere()
+      const answer = await unlessGone(client.call('specs.drawings.drop', { params: { ...params, number: version.number } }))
       onChanged?.()
-      if (left === null) return navigateShell(p.back.href, { replace: true })
+      if (answer?.drawing === null) return leadOn(p.back.href, { replace: true })
       if (view.version !== null) onView({ ...view, version: null })
       await reload(true)
       say(t('specs.drawings.draft.dropped'))
@@ -379,7 +383,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
       {isPrinting && html !== null && <PrintDrawing title={t('specs.drawings.frame', { title: drawing.title })} kind={drawing.kind} html={html} onDone={() => setPrinting(false)} />}
       {open === 'rename' && <RenameDrawingDialog client={client} params={params} title={drawing.title} onClose={() => setOpen(null)} onDone={async () => { await reload(true); onChanged?.() }} />}
       {open === 'version' && <NewVersionDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={async () => { if (view.version !== null) onView({ ...view, version: null }); await reload(true); onChanged?.() }} />}
-      {open === 'delete' && <DeleteDrawingDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={() => { onChanged?.(); navigateShell(p.back.href, { isGone: true }) }} />}
+      {open === 'delete' && <DeleteDrawingDialog client={client} params={params} drawing={drawing} onClose={() => setOpen(null)} onDone={() => { onChanged?.(); leadOn(p.back.href, { isGone: true }) }} />}
     </>
   )
 }

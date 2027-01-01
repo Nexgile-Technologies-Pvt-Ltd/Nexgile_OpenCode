@@ -5,6 +5,7 @@ import { entryFields, entryHead } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
 import { FieldNameSchema, text } from './text.ts'
+import { CurrencySchema, ExpressionSchema } from './values.ts'
 
 export const ObjectFieldSchema = dataSchemaWith({
   column: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of this field in its source, such as "KUNNR".').optional(),
@@ -14,12 +15,25 @@ export const ObjectFieldSchema = dataSchemaWith({
 }, { string: TEXT_MEANING, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
 
+/** One currency is worth so much of another one, from a day on. */
+export const RatesSchema = z
+  .strictObject({
+    currency: FieldNameSchema.describe('The field with the currency that is changed, such as USD.'),
+    since: FieldNameSchema.describe('The field with the first day on which the rate holds. It holds until the day of the next one.'),
+    rate: FieldNameSchema.describe('The field with the rate: how much one of this currency is worth in the currency of "into".'),
+    into: CurrencySchema.describe('The currency into which amounts are changed, such as EUR.'),
+    where: ExpressionSchema.describe('Which rows are the ones that count, when the table has others too: kind == "M".').optional(),
+  })
+  .meta({ id: 'Rates' })
+export type Rates = z.infer<typeof RatesSchema>
+
 export const ObjectSchema = z
   .strictObject({
     ...entryHead,
     table: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where it lies in its source, exactly as it is written there: "finance.invoices".').optional(),
     key: z.array(FieldNameSchema).max(PACKAGE_LIMITS.keyParts).describe('The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key.'),
     fields: z.record(FieldNameSchema, ObjectFieldSchema).describe('The fields by name.'),
+    rates: RatesSchema.describe('This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day.').optional(),
     questions: QuestionsSchema.describe('Agents may answer questions out of this table. Without this field they may not.').optional(),
     ...entryFields,
   })
@@ -30,6 +44,14 @@ export const ObjectSchema = z
     if (value.key.length === 0 && value.questions === undefined) ctx.addIssue({ code: 'custom', message: 'This list is empty. Write at least one.', path: ['key'] })
     if (value.questions !== undefined && value.table === undefined) ctx.addIssue({ code: 'custom', message: 'Agents are asked about this object, and nobody knows where it lies. Write the name of its table: "sales.orders".', path: ['table'] })
     for (const [name, field] of Object.entries(value.fields)) meaningProblems(name, field, ctx)
+    for (const part of ['currency', 'since', 'rate'] as const) {
+      const name = value.rates?.[part]
+      if (name === undefined) continue
+      const field = Object.hasOwn(value.fields, name) ? value.fields[name] : undefined
+      const fits = field === undefined || (part === 'rate' ? field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') : field.type === 'string' && (part === 'currency' ? field.format === undefined : field.format === 'date' || field.format === 'date-time'))
+      if (field === undefined) ctx.addIssue({ code: 'custom', message: `There is no field "${name}" in "fields". Name one that holds ${part === 'rate' ? 'a number' : part === 'since' ? 'a day' : 'the currency'}.`, path: ['rates', part] })
+      else if (!fits) ctx.addIssue({ code: 'custom', message: `"${name}" ${part === 'rate' ? 'is no number. Name a field with "type: string" and "format: decimal"' : part === 'since' ? 'holds no day. Name a field with "format: date"' : 'is no text. Name a field that holds the currency, such as USD'}.`, path: ['rates', part] })
+    }
     value.key.forEach((name, index) => {
       if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".`, path: ['key', index] })
       if (value.key.indexOf(name) !== index) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['key', index] })

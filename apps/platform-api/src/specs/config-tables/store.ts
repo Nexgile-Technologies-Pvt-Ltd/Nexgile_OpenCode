@@ -326,14 +326,19 @@ export async function cellsOfSources(tx: OrgTx, sourceIds: readonly string[], sh
   )
 }
 
+/** The table of a source, before the source itself: an import has the table and then asks for the sources that name a cell of it. Whether it has one. */
+export async function lockTableOf(tx: OrgTx, sourceId: string): Promise<boolean> {
+  const [of] = await tx.named('specs.config_tables.source_table')<{ tableId: string }>`select table_id as "tableId" from requirement_source_config_rows where org_id = ${tx.orgId} and source_id = ${sourceId}`
+  if (of) await tx.named('specs.config_tables.confirm_lock')`select 1 from config_tables where org_id = ${tx.orgId} and id = ${of.tableId} for no key update`
+  return of !== undefined
+}
+
 /**
  * "Still right": the value of the last import takes the place of the one the source rested on. `again`: there was another
  * import since the person looked; `as_it_was`: there is nothing to say, or somebody said it already; `gone`: no such cell.
  */
 export async function takeValueOfNow(tx: OrgTx, sourceId: string, changedAt: Date): Promise<'taken' | 'again' | 'as_it_was' | 'gone'> {
-  const [of] = await tx.named('specs.config_tables.source_table')<{ tableId: string }>`select table_id as "tableId" from requirement_source_config_rows where org_id = ${tx.orgId} and source_id = ${sourceId}`
-  if (!of) return 'as_it_was'
-  await tx.named('specs.config_tables.confirm_lock')`select 1 from config_tables where org_id = ${tx.orgId} and id = ${of.tableId} for update`
+  if (!(await lockTableOf(tx, sourceId))) return 'as_it_was'
   const [row] = await tx.named('specs.config_tables.confirm')<{ state: SourceState['state']; key: NamedCell['key']; column: string; now: string | null; changedAt: Date | null }>`
     select state, key, column_name as "column", now_value as now, changed_at as "changedAt" from requirement_source_config_rows where org_id = ${tx.orgId} and source_id = ${sourceId} for update`
   if (!row || row.state === 'same') return 'as_it_was'

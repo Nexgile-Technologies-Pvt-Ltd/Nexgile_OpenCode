@@ -567,6 +567,8 @@ test('how much of the code is read: the same words in four places at the same ti
   await settings.locator('[data-first-steps-close]').click()
   await expect(codeLine(settings)).toBeVisible({ timeout: LATER })
   expect((await codeLine(settings).boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await codeLine(settings).click()
-  expect((await codeRead(chat(settings), shop!.fullName).getByText(/What was left out/).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // the list is open by itself, because one of them could not be read: a press would close it
+  const leftOut = codeRead(chat(settings), shop!.fullName).getByText(/What was left out/)
+  await expect(leftOut).toBeVisible()
+  expect((await leftOut.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 })

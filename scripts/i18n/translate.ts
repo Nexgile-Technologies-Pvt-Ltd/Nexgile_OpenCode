@@ -10,6 +10,7 @@
  *
  * A text goes to the model with its key, the file it stands in and the terms of `terms.json`. What comes back is held to its English text by `translation-check.ts`; what is
  * wrong goes back with the reason, three times, and is then left out: the page shows English there. A text that somebody corrected by hand stays until its English changes.
+ * At the end the names that a screen reader says are held to the words on their buttons (`heard-names.ts`), and those that leave them out are asked for again.
  */
 import { parseArgs } from 'node:util'
 import terms from '../../packages/shared/src/i18n/terms.json'
@@ -18,6 +19,7 @@ import { problemsOf } from '../../packages/shared/src/i18n/translation-check'
 import { formsOf, hashOf, itemsOf, keyOf, type Item, type MadeFrom, type Messages } from '../../packages/shared/src/i18n/translation-items'
 import { collectBuiltInWords } from './built-in-words'
 import { readLocale, readMadeFrom, writeLocale, writeMadeFrom } from './files'
+import { nameProblem, namesOfPages } from './heard-names'
 import { askJson, MODELS, Usage, type Model } from './model'
 import { scopeOf } from './scope'
 
@@ -152,7 +154,7 @@ async function together<T>(all: readonly T[], each: (one: T, at: number) => Prom
 let PLACES = new Map<string, string>()
 
 /** Where the texts are kept and who translates them; a test gives its own. */
-export interface Around { readLocale: typeof readLocale; writeLocale: typeof writeLocale; writeMadeFrom: typeof writeMadeFrom; askJson: typeof askJson; say: (line: string) => void }
+export interface Around { readLocale: typeof readLocale; writeLocale: typeof writeLocale; writeMadeFrom: typeof writeMadeFrom; askJson: typeof askJson; say: (line: string) => void; names?: ReadonlyMap<string, ReadonlySet<string>> }
 const AROUND: Around = { readLocale, writeLocale, writeMadeFrom, askJson, say: console.log }
 
 export interface Options { model: Model; lookWith: Model; limit: number; keys: RegExp; again: boolean; dryRun: boolean; secondLook: boolean }
@@ -232,6 +234,28 @@ export async function translate(language: TranslatedLanguage, items: readonly It
   })
   save()
   say(`  second look: ${done.length} read, ${repaired} repaired, ${refused} repairs refused (${usage})`)
+  // the words on a button may have changed just now, so this comes last
+  const names = around.names ?? new Map<string, ReadonlySet<string>>()
+  const unheard = () => works.filter(({ item }) => options.keys.test(item.key)).flatMap((work): Work[] => {
+    const now = nowOf(work.item, work.forms)
+    const reasons = Object.entries(now).flatMap(([form, text]) => nameProblem(names, keyOf(work.item, form), text, messages) ?? [])
+    return reasons.length > 0 ? [{ ...work, now, reasons: [...new Set(reasons)] }] : []
+  })
+  for (let round = 1, wrong = unheard(); wrong.length > 0; round++, wrong = unheard()) {
+    say(`  names without the words on their buttons: ${wrong.length}`)
+    if (round > 3) {
+      for (const { item, reasons } of wrong.slice(0, 40)) say(`  write by hand: ${item.key}: ${reasons.join(' ')}`)
+      break
+    }
+    await together(batchesOf(wrong), async (batch) => {
+      const answer = await ask(options.model, TRANSLATE, batch, new Map(), 'before')
+      batch.forEach((work, at) => {
+        const { forms, reasons } = read(answerOf(answer, at + 1), work, language)
+        if (reasons.length === 0) for (const form of work.forms) messages[keyOf(work.item, form)] = forms[form]!
+      })
+    })
+    save()
+  }
   return given.length
 }
 
@@ -250,9 +274,10 @@ if (import.meta.main) {
   PLACES = placeOf
   const items = itemsOf(english, keys)
   for (const item of items) if (!PLACES.has(item.key)) { const place = PLACES.get(`${item.key}_other`); if (place) PLACES.set(item.key, place) }
+  const names = namesOfPages(english)
   const madeFrom = readMadeFrom()
   madeFrom.keep(new Set(items.map((item) => item.key)))
   let left = 0
-  for (const language of languages) left += await translate(language, items, madeFrom, { model, lookWith, limit: Number(values.limit), keys: new RegExp(values.keys), again: values.again, dryRun: values['dry-run'], secondLook: values['second-look'] })
+  for (const language of languages) left += await translate(language, items, madeFrom, { model, lookWith, limit: Number(values.limit), keys: new RegExp(values.keys), again: values.again, dryRun: values['dry-run'], secondLook: values['second-look'] }, { ...AROUND, names })
   if (left > 0 && values['dry-run'] === false) console.log(`${left} texts stay in English. Run the command again, or write them by hand.`)
 }

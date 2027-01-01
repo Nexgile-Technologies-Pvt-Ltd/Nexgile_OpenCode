@@ -373,12 +373,15 @@ export async function askForCaseSet(tx: AreaTx, { id, revision }: SeenCaseTest, 
   return true
 }
 /** Somebody looked and does not agree yet, or whoever asked takes it back. */
-export async function returnCaseSet(tx: AreaTx, { id, revision }: SeenCaseTest, { by, at, whyIn }: { by: string; at: Date; whyIn: string | null }): Promise<boolean> {
+export async function returnCaseSet(tx: AreaTx, { id, revision }: SeenCaseTest, { by, at, whyIn, body }: { by: string; at: Date; whyIn: string | null; body: Uint8Array | null }): Promise<boolean> {
   const sql = sqlOf(tx)
   const rows = await sql`
     update case_sets set state = 'draft', asked_by = null, asked_at = null, returned_by = ${by}, returned_at = ${at}, why_in = ${whyIn}::text::uuid, revision = revision + 1, changed_at = ${at} where ${isSet(tx, id)} and state = 'asked' and revision = ${revision} returning 1`
   if (rows.length === 0) return false
-  await sql`update case_tests set state = 'draft', asked_by = null, asked_at = null, returned_by = ${by}, returned_at = ${at}, revision = revision + 1, changed_at = ${at} where area_id = ${tx.area} and set_id = ${id}::text::uuid and state = 'asked'`
+  // each test once: PostgreSQL asks for the run of a row that a transaction changes a second time, and whoever deletes the run has that one first
+  await sql`
+    update case_tests set state = 'draft', asked_by = null, asked_at = null, returned_by = ${by}, returned_at = ${at}, revision = revision + 1, changed_at = ${at}, body = case when id = ${whyIn}::text::uuid then coalesce(${body}::bytea, body) else body end
+    where area_id = ${tx.area} and set_id = ${id}::text::uuid and state = 'asked'`
   return true
 }
 /** The second yes. Nobody gives it to their own. The tests follow one by one, as soon as each was looked at once more: `agreeInSet`. */

@@ -13,7 +13,7 @@
 import { parseFeatureRules, plainRuleText, ruleKey, splitRuleRef, type FeatureRule } from './feature-rules.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { rulesWithValues } from './rule-values.ts';
-import { findTermUses, hasWords, termKey, type Term, type TermLanguage } from './terms.ts';
+import { englishPlural, findTermUses, hasWords, termKey, type Term, type TermLanguage } from './terms.ts';
 
 export interface WordPair {
   from: string;
@@ -138,7 +138,7 @@ export function wordExchange(pairs: readonly WordPair[], known: readonly Term[] 
   const isFrom = (place: Pick<WordPlace, 'pair' | 'found'>) => termKey(pairs[place.pair]!.from) === termKey(place.found);
 
   // most rules use none of the words: how a word begins tells it, whatever its ending ("Vertrag", "Verträge")
-  const beginnings = pairs.map((p) => bareLetters(p.from).match(/[\p{L}\p{N}]+/u)?.[0].slice(0, 3) ?? '');
+  const beginnings = pairs.flatMap((p) => [p.from, ...(p.language === 'en' ? [englishPlural(p.from.trim())] : [])].map((word) => bareLetters(word).match(/[\p{L}\p{N}]+/u)?.[0].slice(0, 3) ?? ''));
   return (text) => {
     const bare = bareLetters(text);
     if (!beginnings.some((b) => bare.includes(b))) return { text, places: [], isBoth: false, left: 0 };

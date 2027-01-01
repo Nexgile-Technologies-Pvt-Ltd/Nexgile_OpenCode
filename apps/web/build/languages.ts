@@ -15,7 +15,7 @@ import { englishOf, goodTranslations, pluralOf, shownTexts, withoutPlural } from
 export const LANGUAGES_IMPORT = 'virtual:nexgile-locales'
 const LANGUAGES_ID = '\0nexgile-locales'
 const PART_ID = '\0nexgile-locale-lang:'
-export const LANGUAGE_PARTS = ['shell', 'app', 'cowork', 'settings'] as const
+export const LANGUAGE_PARTS = ['shell', 'app', 'cowork', 'map', 'settings'] as const
 export type LanguagePart = (typeof LANGUAGE_PARTS)[number]
 type Messages = Record<string, string>
 

@@ -36,8 +36,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { useRegisterModal } from '@/context/ModalContext'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope } from '../../../shared/types'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
 
@@ -220,6 +222,7 @@ function NewSteeringFileDialog({
     setPattern('')
     setDescription('')
     setBody('')
+    setSaving(false)
   }, [open])
 
   const trimmedName = name.trim()
@@ -230,9 +233,12 @@ function NewSteeringFileDialog({
   const nameDevice = isWindowsDeviceName(trimmedName)
   const canCreate = !!trimmedName && !nameInvalid && !nameDevice && !missingPattern && !missingDescription && !saving
 
+  const sameOpening = useSameOpening(open)
   const handleCreate = async () => {
     if (!canCreate) return
     setSaving(true)
+    const isThisOne = sameOpening()
+    const goFromHere = navigateFromHere()
     try {
       const created = await window.electronAPI.createSteering(workspaceId, workingDirectory ?? null, scope, {
         name: trimmedName,
@@ -241,13 +247,13 @@ function NewSteeringFileDialog({
         ...(description.trim() ? { description: description.trim() } : {}),
         body,
       })
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       toast.success(t('steering.created', { name: created.name }))
-      navigate(routes.view.steering({ scope: created.scope, name: created.name }))
+      goFromHere(routes.view.steering({ scope: created.scope, name: created.name }))
     } catch (err) {
       toast.error(t('steering.createFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setSaving(false)
+      if (isThisOne()) setSaving(false)
     }
   }
 
@@ -257,7 +263,7 @@ function NewSteeringFileDialog({
         <DialogHeader>
           <DialogTitle>{t('steering.newFile')}</DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <SavingFields saving={saving} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('steering.field.scope')}
             <Select value={scope} onValueChange={(v) => setScope(v as Exclude<SteeringScope, 'team'>)}>
@@ -325,7 +331,7 @@ function NewSteeringFileDialog({
               aria-label={t('steering.field.content')}
             />
           </label>
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button variant="primary" onClick={handleCreate} disabled={!canCreate}>{t('steering.create')}</Button>
@@ -399,11 +405,14 @@ function GenerateSteeringDocsDialog({
     .filter(f => f.scope === 'workspace' && (FOUNDATION_STEERING_NAMES as readonly string[]).includes(f.name.toLowerCase()))
     .map(f => `${f.name}.md`)
 
+  const sameOpening = useSameOpening(open)
   const handleGenerate = async () => {
     setBusy(true)
+    const isThisOne = sameOpening()
+    const goFromHere = navigateFromHere()
     try {
       const generated = await window.electronAPI.generateSteeringDocs(workspaceId, workingDirectory ?? undefined, { overwrite })
-      onOpenChange(false)
+      if (isThisOne()) onOpenChange(false)
       const files = generated.written.map(p => p.split(/[\\/]/).pop()).join(', ')
       if (generated.written.length > 0) {
         toast.success(t('steering.generate.written', { count: generated.written.length, files }))
@@ -419,10 +428,10 @@ function GenerateSteeringDocsDialog({
           await window.electronAPI.sessionCommand(session.id, { type: 'setPermissionMode', mode: 'ask' })
         }
         await window.electronAPI.sessionCommand(session.id, { type: 'rename', name: t('steering.generate.sessionName') })
-        navigate(routes.view.allSessions(session.id))
+        goFromHere(routes.view.allSessions(session.id))
         onSendMessage(session.id, generated.refinePrompt)
       } else {
-        navigate(routes.view.steering({ scope: 'workspace', name: 'product' }))
+        goFromHere(routes.view.steering({ scope: 'workspace', name: 'product' }))
       }
     } catch (err) {
       toast.error(t('steering.generate.failed'), { description: err instanceof Error ? err.message : undefined })

@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TicketFields, WorkItemTicketTargets } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { jiraText } from '../../../../test/fakes/fake-jira.ts'
 import { A, add, answers, app, capture, clear, closeWorld, cloud, drain, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { clearItems, history, item, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
@@ -221,6 +222,27 @@ describe('new tickets become work items', () => {
     await minutes(id, 6)
     expect(await itemsNow()).toHaveLength(4)
   })
+})
+
+test('a ticket with labels becomes an item while somebody makes an item with labels in the project: neither waits for the other (#2487)', async () => {
+  writerIn(cloud)
+  const { id, p } = await shop([{ title: 'Before' }], HERE)
+  await set(id, { newTickets: { on: true, types: [], labels: [] } })
+  await started(id)
+  await settle()
+  w.clock.now += 60_000
+  p.addTicket({ title: 'Voucher is empty', type: 'Bug', labels: ['shop', 'urgent'] })
+  let made: ReturnType<typeof minutes>
+  await w.t.admin.begin(async (tx) => {
+    await tx`set local lock_timeout = '500ms'`
+    // as by whoever makes an item: its number, and then the labels of the project
+    await tx`select 1 from spec_projects where id = ${project} for no key update`
+    made = minutes(id, 6)
+    expect(await answeredOrWaiting(w, made)).toBe('waiting')
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`work_item_labels:${project}`}, 0))`
+  })
+  await made!
+  expect((await itemsNow()).map((i) => i.title)).toEqual(['Before', 'Voucher is empty'])
 })
 
 describe('a person makes the ticket of a work item', () => {

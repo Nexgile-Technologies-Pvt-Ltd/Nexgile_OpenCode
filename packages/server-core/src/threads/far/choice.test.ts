@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createProject, getProjectMemoryPath } from '@nexgile/shared/projects'
+import { createProject, getProjectMemoryPath, readProjectUsageRecords } from '@nexgile/shared/projects'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
-import { newThreadsId, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
+import { newThreadsId, readProjectChat, readThreadsIndex, threadMachineState, updateThreads, type ThreadMachinesOffer, type ThreadRecord } from '@nexgile/shared/threads'
 import { ThreadsService, type ThreadsServiceHost } from '../service'
 import type { FarTiming } from './home'
 import type { HomeThreadRunner } from './home-runner'
@@ -25,15 +25,15 @@ let ended: string[]
 let services: ThreadsService[]
 let restFails = 0
 /** What the machine answers when it is asked whether everything is told; none: it cannot be reached. */
-let settle: (() => object) | undefined
+let settle: ((usedWithinMs?: number) => object) | undefined
 
 const make = (far = true, timing?: Partial<FarTiming>): ThreadsService => {
   const line: WorkspaceLine = {
     machines: async () => { asked++; if (offer instanceof Error) throw offer; return offer },
     start: async () => { throw new LineError('away', 'not now') },
     rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); if (restFails-- > 0) throw new LineError('away', 'not now'); return undefined as never },
-    call: async (_id: string, message: { kind: string }) => {
-      if (message.kind === 'settle' && settle) return settle()
+    call: async (_id: string, message: { kind: string; usedWithinMs?: number }) => {
+      if (message.kind === 'settle' && settle) return settle(message.usedWithinMs)
       throw new LineError('away', 'not now')
     },
   } as never
@@ -220,12 +220,54 @@ describe('the machine of a finished thread', () => {
     await settles(() => ended, ['m1 over', 'm2 over'])
   })
 
+  it('says its last words after it was let go: they are heard, and it sleeps, with all that it had told; another run of it is awake', async () => {
+    const service = make(true, { overMs: 60_000 })
+    const far = farOf(service)
+    Object.assign((far as unknown as { host: { chats: object } }).host.chats, { waitForSessionsLoaded: async () => {} })
+    settle = () => ({ ok: true, works: false, busy: false })
+    const id = finished({}, { resolvedAt: new Date().toISOString(), resolvedBy: 'person' })
+    const told = (run: string, branch: string) => far.take('m1', id, { kind: 'told', run, done: 0, record: { ...thread(id), branch } })
+    await told('first', 'nexgile/a')
+    await settles(() => ended, ['m1 over'])
+    await settles(() => thread(id).machine!.settled, true)
+    await told('first', 'nexgile/last')
+    expect([thread(id).branch, thread(id).machine!.asleep, thread(id).machine!.settled]).toEqual(['nexgile/last', true, true])
+    await told('second', 'nexgile/awake')
+    expect([thread(id).branch, thread(id).machine!.asleep, thread(id).machine!.settled]).toEqual(['nexgile/awake', undefined, undefined])
+  })
+
+  it('goes, for twenty threads that finish at the same moment, and each is told once: its branch, its report and what it cost', async () => {
+    const service = make(true, { overMs: 60_000 })
+    const far = farOf(service)
+    Object.assign((far as unknown as { host: { chats: object } }).host.chats, { waitForSessionsLoaded: async () => {} })
+    settle = () => ({ ok: true, works: false, busy: false })
+    const at = new Date().toISOString()
+    const numbers = Array.from({ length: 20 }, (_, n) => n + 1)
+    const ids = numbers.map(n => finished({ id: `m${n}` }, { sessionId: `s${n}`, resolvedAt: at, resolvedBy: 'person' }))
+    const tell = (n: number) => far.take(`m${n}`, ids[n - 1]!, {
+      kind: 'told', run: `run ${n}`, done: 0, record: { ...thread(ids[n - 1]!), branch: `nexgile/${n}` },
+      entries: [{ id: `ent_${n}`, at, kind: 'thread_report', threadId: ids[n - 1]!, report: thread(ids[n - 1]!).lastReport!.report }],
+      usage: [{ ts: n, sessionId: `s${n}`, costUsd: n, inputTokens: 1, outputTokens: 1 }],
+    } as never)
+    // An answer that got lost is told again, also while the others tell
+    await Promise.all([...numbers, ...numbers].map(tell))
+    await settles(() => [...ended].sort(), numbers.map(n => `m${n} over`).sort())
+    expect(ids.map(id => thread(id).branch)).toEqual(numbers.map(n => `nexgile/${n}`))
+    const project = service.project('ws', slug)
+    expect(readProjectChat(root, slug).map(entry => entry.id).sort()).toEqual(numbers.map(n => `ent_${n}`).sort())
+    expect(readProjectUsageRecords(project.folderPath).map(row => row.costUsd).sort((a, b) => a - b)).toEqual(numbers)
+  })
+
   it('goes soon when another thread waits for a place, unless somebody uses it', async () => {
     const service = make(true, { overMs: 60_000, roomMs: OVER_MS })
     const far = farOf(service)
     const project = service.project('ws', slug)
     let isUsed = true
-    settle = () => ({ ok: true, works: false, busy: isUsed })
+    const within: Array<number | undefined> = []
+    settle = (usedWithinMs) => {
+      within.push(usedWithinMs)
+      return { ok: true, works: false, busy: isUsed }
+    }
     const done = finished()
     far.mayRest('ws', project, done)
     await Bun.sleep(OVER_MS * 3)
@@ -238,6 +280,8 @@ describe('the machine of a finished thread', () => {
     expect(thread(waits).machine!.line).toEqual({ place: 1, running: 3, max: 3 })
     await Bun.sleep(OVER_MS * 3)
     expect(ended).toEqual([])
+    // whoever used it before that does not hold it any more: it was ten minutes, whoever waited
+    expect(new Set(within)).toEqual(new Set([OVER_MS]))
     isUsed = false
     await settles(() => ended, ['m1 over'])
   })

@@ -1,6 +1,7 @@
 /** "Check everything" of a database, an index, a model and a service that looks at texts (RDY-4), over its routes, with the real program against a real PostgreSQL and the made-up others. */
 import { MANY_PARTS } from '@nexgile/agent-runtime/proof'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { ALL_ON } from './all-parts.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { openOnes, ProofsWorld } from './proofs-world.ts'
 import { until } from './test-runs.ts'
@@ -29,7 +30,10 @@ test('the page lists what this area has, and how each kind was tried, when and w
     // a model that makes vectors answers no question, so it is not here
     { kind: 'model', name: 'main', system: 'anthropic', title: 'good-model', checkedAt: null }, { kind: 'cloud-check', name: 'safety', system: 'azure-content-safety', title: 'Azure AI Content Safety', checkedAt: null },
   ])
-  expect(tried).toHaveLength(38)
+  // the business systems that are asked like a database have a part of their own, and an area without it hears nothing of them
+  const apps = tried.filter((one: any) => ['salesforce', 'sap', 'servicenow', 'dynamics'].includes(one.system)).map((one: any) => one.system)
+  expect(apps.toSorted()).toEqual(ALL_ON ? ['dynamics', 'salesforce', 'sap', 'servicenow'] : [])
+  expect(tried).toHaveLength(38 + apps.length)
   expect(tried.find((one: any) => one.system === 'postgresql')).toMatchObject({ kind: 'database', title: 'PostgreSQL', with: 'program', version: expect.stringMatching(/^1[6-9]/), on: expect.stringMatching(/^20\d\d-/) })
   expect(timeZone).toBe('Europe/Berlin')
 })

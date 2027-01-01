@@ -133,7 +133,7 @@ export function runnerEvents(output: string, event: string): Array<Record<string
 }
 
 export interface RunnerProcess {
-  proc: Subprocess<'ignore', 'pipe', 'pipe'>
+  proc: Subprocess<'ignore' | 'pipe', 'pipe', 'pipe'>
   dirs: RunnerDirs
   rpcPort: number
   healthPort: number
@@ -195,7 +195,9 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
   }
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
   // RUN-21: as the image's ENV PATH, the Git shim's folder first from the start (the runner checks it and stops otherwise)
-  if (env.NEXGILE_SANDBOX_REQUIRED === '1') env.PATH = [join(gitSandboxDir(dirs.home), 'bin'), env.PATH].filter(Boolean).join(':')
+  // MCH-11: one on a company's Windows or Mac puts it there itself, and stops when its input ends, which the keeper of the machine holds
+  const isOwn = env.NEXGILE_OWN_SYSTEM !== undefined
+  if (env.NEXGILE_SANDBOX_REQUIRED === '1' && !isOwn) env.PATH = [join(gitSandboxDir(dirs.home), 'bin'), env.PATH].filter(Boolean).join(':')
 
   const entry = opts.imageEntry ? join(RUNNER_DIR, 'src', 'index.ts') : 'src/index.ts'
   let cmd = [process.execPath, 'run', entry]
@@ -206,7 +208,7 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     giveToChild(dirs.root)
   }
   const startedAt = performance.now()
-  const proc = Bun.spawn(cmd, { cwd: RUNNER_DIR, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawn(cmd, { cwd: RUNNER_DIR, env, stdin: isOwn ? 'pipe' : 'ignore', stdout: 'pipe', stderr: 'pipe' })
   let buffer = ''
   const pump = async (stream: ReadableStream<Uint8Array>) => {
     const decoder = new TextDecoder()

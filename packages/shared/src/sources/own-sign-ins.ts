@@ -84,6 +84,8 @@ export interface OwnSignInsHost {
   lookNow(): void;
   /** `over`: nobody signs in to this source themselves any more. */
   onThere(listener: (wait: OwnSignInWait, how: 'signed_in' | 'over') => void): () => void;
+  /** Asks the platform now: it says by itself only every half minute what an administrator chose. Never throws. */
+  hearNow?(): Promise<void>;
   /** One came, went, or has another address. */
   sourcesChanged(): void;
   /** Another choice for these sources, by their slugs: what is connected has to be made anew. */
@@ -109,7 +111,7 @@ export interface SourceTurn {
 }
 
 /** What a source is asked with here: all of `OwnSignInsHost` but what is about chats. */
-export type OwnSignInCalls = Pick<OwnSignInsHost, 'ruleOf' | 'signInsOf' | 'call'>;
+export type OwnSignInCalls = Pick<OwnSignInsHost, 'ruleOf' | 'signInsOf' | 'call' | 'hearNow'>;
 
 let host: OwnSignInCalls | null = null;
 let askInSession: ((sessionId: string, rule: OwnSignInRule) => Promise<string>) | null = null;
@@ -135,7 +137,12 @@ export const personsTurn = (person: string | undefined): SourceTurn => ({ who: (
 
 /** What the agent hears that asked for a sign-in at this source; null: it is a source as ever. */
 export async function askForOwnSignIn(sessionId: string, source: Pick<LoadedSource, 'config'>): Promise<string | null> {
-  const rule = ownSignInRuleOf(source);
+  let rule = ownSignInRuleOf(source);
+  if (!rule) {
+    // Before people are asked for a sign-in that everybody uses: an administrator may have chosen just now that each has their own
+    await host?.hearNow?.();
+    rule = ownSignInRuleOf(source);
+  }
   if (!rule) return null;
   return askInSession ? askInSession(sessionId, rule) : ownSignInWords.page(rule);
 }
@@ -164,6 +171,7 @@ export const ownSignInWords = {
   away: (rule: OwnSignInRule): string => `Nexgile did not answer, and nothing was sent to ${rule.name}. Try again in a minute.`,
   /** With these the work goes on by itself. */
   there: (name: string): string => `The person signed in to ${name} with their own account. It works now, with their rights. Go on with what waited for it, if something still does.`,
+  takenBack: (name: string): string => `An administrator chose that everybody signs in to ${name} with their own account, so the sign-in for everybody is not asked for any more. Go on with what waited for it: when the tools of ${name} are missing, call source_oauth_trigger again, and the person who asked gets a card for their own sign-in.`,
   over: (name: string): string => `Nobody signs in to ${name} with their own account any more. Go on with what waited for it with what is there now, if something still does.`,
   goOnWithout: (name: string): string => `The person wants to go on without ${name}. Do what can be done without it, say what is missing, and do not ask for it again.`,
 } as const;

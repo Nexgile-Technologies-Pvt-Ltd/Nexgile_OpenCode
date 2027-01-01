@@ -5,6 +5,7 @@
  * are written, and say what an administrator has to be told: what is kept and how to stop it.
  */
 import { describe, expect, test } from 'bun:test'
+import { KNOWLEDGE_PARTS } from '../../cloud/KnowledgeGuide'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { API_CALLER_LIMITS, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
@@ -169,8 +170,13 @@ describe('the texts', () => {
     expect(source('api-logs')).toContain(`${API_CALLER_LIMITS.rows.toLocaleString('en')} rows and ${API_CALLER_LIMITS.fileBytes / 1024 / 1024} MB`)
   })
 
+  test('the one about wiki, code, data, look back and memory has each part that a page leads to (#2301)', () => {
+    const ids = guide('knowledge').blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))
+    for (const [part, id] of Object.entries(KNOWLEDGE_PARTS)) expect({ part, there: ids.includes(id) }).toEqual({ part, there: true })
+  })
+
   test("have only addresses of the systems' makers and PnP, of the open standard a request is signed by, our releases, names that stand for the reader's own, and those Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|gitlab\.com|figma\.com|app\.notion\.com|api\.slack\.com|marketplace\.zoom\.us|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|iam\.googleapis\.com|linear\.app|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|the-address-of-your-nexgile|shop\.example|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co|www\.standardwebhooks\.com|developer\.hashicorp\.com|opentofu\.org|go\.dev)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|gitlab\.com|figma\.com|app\.notion\.com|api\.slack\.com|marketplace\.zoom\.us|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|iam\.googleapis\.com|linear\.app|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|the-address-of-your-nexgile|shop\.example|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co|www\.standardwebhooks\.com|developer\.hashicorp\.com|opentofu\.org|go\.dev|code\.nexgile\.com|app\.example\.com)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 
@@ -204,6 +210,15 @@ describe("the file with the test agent's accounts (#1740)", () => {
   })
 })
 
+describe('the links of settings pages', () => {
+  test('lead to a guide, and to a section that it has', () => {
+    const folder = join(REPO, 'apps/web/src/settings/pages')
+    const links = [...new Bun.Glob('**/*.tsx').scanSync(folder)].flatMap((file) =>
+      [...readFileSync(join(folder, file), 'utf8').matchAll(/<SettingsGuide guide="([\w-]+)"(?: section="([\w-]+)")? \/>/g)].map(([, id, section]) => ({ file, id: id as GuideId, section })))
+    expect(links.map(({ file }) => file).sort()).toEqual(['BrowserSignInsPage.tsx', 'PreviewsPage.tsx', 'PublishedPagesPage.tsx', 'SharedChatsPage.tsx'])
+    for (const { id, section } of links) expect(guide(id).blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))).toContain(section!)
+  })
+})
 describe('reading a guide', () => {
   test('its first line is the title; without one it is no guide', () => {
     expect(readGuide('# A title\r\n\r\nText.\r\n')).toEqual({ title: 'A title', blocks: parseMarkdown('Text.') })
@@ -214,7 +229,7 @@ describe('reading a guide', () => {
   })
 
   test("problems have the line of the file, and what is in a code block is nobody's problem", () => {
-    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image'])
+    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image (one of assets/ as .webp, alone on its line, with words that say what is to be seen)'])
     expect(guideProblems('# T\n\n```\n<b># x</b>\n> y\n```\n')).toEqual([])
     expect(guideProblems('# T\n\n```\nnever ends\n')).toEqual(['a code block that does not end'])
   })

@@ -1,0 +1,18 @@
+id: order-line
+title: Lines of orders
+description: One row for each product of an order.
+table: dbo.VBAP
+key: [order_no, line_no]
+fields:
+  order_no: { type: string, title: Order number, column: VBELN, agents_may: [show, join] }
+  line_no: { type: integer, title: Line, column: POSNR, agents_may: [show] }
+  product_no: { type: string, title: Product number, column: MATNR, agents_may: [show, join] }
+  pieces: { type: integer, title: Pieces, column: KWMENG, agents_may: [show, add_up] }
+  net_amount: { type: string, format: decimal, title: Net amount, column: NETWR, description: "In the currency of the order.", agents_may: [show, add_up] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBAP }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

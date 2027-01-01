@@ -1,15 +1,18 @@
 import { createContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye } from 'lucide-react'
+import { useLooksOnly } from '@/host'
 import { ComposerNotice } from './app-shell/input/ComposerNotice'
 
-/** In the place of a message box, for a person whose own roles let them read here, but not start or steer an agent's work (CTL-3). */
+/** In the place of a message box, for a person who reads here, but may not start or steer an agent's work: their own roles do not let them (CTL-3), or they only look at the workspace. */
 export function NoStartRight({ className }: { className?: string }) {
   const { t } = useTranslation()
+  const looksOnly = useLooksOnly()
+  if (looksOnly) return <LooksOnly className={className} />
   return <ComposerNotice icon={<Eye />} actionLabel="" className={className} data-testid="no-start-right">{t('cloud.workspace.noStartRight')}</ComposerNotice>
 }
 
-/** MCH-2: true around the chat of a thread whose machine a viewer of the workspace may not use: there is no message box. */
+/** True around the chat of a thread for somebody who only looks at the workspace: there is no message box. */
 export const LooksOnlyContext = createContext(false)
 
 /** In the place of that message box. */

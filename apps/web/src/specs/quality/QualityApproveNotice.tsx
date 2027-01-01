@@ -3,9 +3,10 @@
  * nothing proves yet, and what the document calls not relevant, each with its reason: whoever approves agrees to that
  * too. Nothing for requirements without a word about quality targets, and it never keeps anyone from approving.
  */
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { qualityTargetsOf, type QualityNotRelevant, type QualityTarget } from '@nexgile/spec-model/quality-targets'
+import { NotRead, useReading } from '../components/choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { qualityTargetsOn } from './open-state'
 import { testedCriteria } from './tested'
@@ -58,18 +59,7 @@ export function QualityApproveView({ value }: { value: QualityApproval }) {
 }
 
 export function QualityApproveNotice({ client, orgId, documentId, on = qualityTargetsOn }: { client: Pick<SpecsClient, 'call'>; orgId: string; documentId: string; on?: (orgId: string) => boolean }) {
-  const [value, setValue] = useState<QualityApproval | null>(null)
   const shown = on(orgId)
-  useEffect(() => {
-    if (!shown) return
-    let live = true
-    readQualityApproval(client, orgId, documentId).then(
-      (read) => live && setValue(read),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [client, documentId, orgId, shown])
-  return shown && value ? <QualityApproveView value={value} /> : null
+  const quality = useReading('quality', useMemo(() => (shown ? () => readQualityApproval(client, orgId, documentId) : null), [client, documentId, orgId, shown]))
+  return quality.value ? <QualityApproveView value={quality.value} /> : <NotRead choices={quality} />
 }

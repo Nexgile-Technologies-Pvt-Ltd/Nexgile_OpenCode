@@ -28,7 +28,7 @@ import { asPatientAsAsked } from './outage.ts'
 import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
-import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
+import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader, currentRepositoryReader, type RepositoryReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryPlans, type QueryWatch } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
@@ -311,13 +311,15 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     privateAreas?: PrivateAreas
     guest?: { orgId: string; userId: string }
     isServiceToken?: boolean
+    /** CTL-5: whose repositories it sees (`app.repository_reader`); null: every one. */
+    repositories?: RepositoryReader | null
     silentMs?: number
   }
 
-  async function runOnce<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
+  async function runOnce<T>(pool: ReplaceablePool, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], privateAreas = 'nobody', guest, isServiceToken, repositories, silentMs }: RunAs, fn: (raw: SQL, watch: SilenceWatch) => Promise<T>): Promise<T> {
     if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
-    const release = await gate.acquire(name)
+    const release = await gate.acquire(name, orgId)
     let committing = false
     try {
       const box = await orSilent(pool, silenceMs, name, async (sql, watch) => {
@@ -336,6 +338,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
             try {
               if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)
               if (isServiceToken) await watch.ask(raw`select set_config('app.service_token', 'on', true)`)
+              if (repositories) await watch.ask(raw`select set_config('app.repository_reader', ${repositories.userId}, true), set_config('app.repository_since', ${repositories.since.toISOString()}, true)`)
               if (silentMs) await watch.ask(staySilent(raw, silentMs))
               value = await inTransaction(name, () => fn(raw, watch))
             } finally {
@@ -406,7 +409,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         appPool,
         appGate,
         name,
-        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, privateAreas, isServiceToken: opts.isServiceToken, silentMs: opts.silentMs },
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, privateAreas, isServiceToken: opts.isServiceToken, repositories: currentRepositoryReader(), silentMs: opts.silentMs },
         (raw, watch) => fn(orgTx(raw, name, watch, orgId, { reader: files, areasOf: areas ? person : undefined, model, leftOut, privateAreas, privateRule })),
       )
     },

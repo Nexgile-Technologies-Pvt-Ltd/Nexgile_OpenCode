@@ -26,6 +26,7 @@ import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { usePlatform } from '@nexgile/ui'
 import { hostShowsSavedFiles } from '@/host'
 import type { AgentIgnoreSettingsView } from '../../../shared/types'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function AgentIgnoreSettings() {
   const { t } = useTranslation()
@@ -74,7 +75,7 @@ export function AgentIgnoreSettings() {
         toast.error(t('settings.agentIgnore.invalidName'))
         return
       }
-      setNewName('')
+      setNewName(unlessTypedOn(newName, ''))
     } catch (error) {
       toast.error(t('settings.agentIgnore.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
     }

@@ -14,7 +14,7 @@ import { nameProps, shortName } from '../../shell/display'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
@@ -91,6 +91,7 @@ export function OnePublished({ client, of }: { client: VisitClient; of: OneOf })
 }
 
 function Manage({ client, known, onKnown }: { client: VisitClient; known: Known; onKnown(known: Known): void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -141,7 +142,7 @@ function Manage({ client, known, onKnown }: { client: VisitClient; known: Known;
       <div className="flex min-w-0 flex-col gap-4">
         <PublishCard
           client={client} org={org} userId={session?.user.id} workspaceId={workspaceId} creationId={creationId} detail={detail} may={may} creation={creation} onDetail={onDetail} readAgain={readAgain}
-          onEnded={() => navigateShell(publishedPagesPath(org.slug), { replace: true })}
+          onEnded={() => leadOn(publishedPagesPath(org.slug), { replace: true })}
         />
         {detail && <VersionsCard client={client} orgId={org.orgId} detail={detail} onDetail={onDetail} />}
       </div>

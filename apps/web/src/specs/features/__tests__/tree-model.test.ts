@@ -183,7 +183,7 @@ describe('drops and the tree after a move', () => {
     const deep = [node(1, 'A', null, 1), node(2, 'B', 1, 2), node(3, 'C', 2, 3), node(4, 'D', 3, 4), node(6, 'F', null, 1), node(7, 'G', 6, 2)]
     expect(dropMove(deep, ID(6), ID(4), 'inside')).toMatchObject({ ok: false, reason: 'tooDeep' })
     expect(dropMove(deep, ID(6), ID(4), 'after')).toMatchObject({ ok: true })
-    expect(dropMove(deep, ID(9), ID(4), 'after')).toMatchObject({ ok: false, reason: 'notInTree' })
+    expect(dropMove(deep, ID(9), ID(4), 'after')).toMatchObject({ ok: false, reason: 'gone' })
     expect(heightOf(deep, ID(1))).toBe(4)
   })
 

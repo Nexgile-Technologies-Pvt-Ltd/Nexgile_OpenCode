@@ -9,7 +9,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { judgesPath, makeJudge } from './support/judges.ts'
-import { leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { leaveStudio, openStudio, othersAreDeleted, setGaps } from './support/studio.ts'
 import { approvers, ROWS, tablesPath } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org, browserName }) => {
@@ -180,7 +180,8 @@ test('with a contrast theme a menu marks one entry, and the picture draws its li
   expect((await page.getByRole('menu').evaluate((element) => (window as InPage).look(element))).border).toBeGreaterThanOrEqual(least.mark)
 })
 
-test('with a contrast theme a switch shows its thumb on both sides, and a choice with a hidden field is filled', async ({ page, org }) => {
+test('with a contrast theme a switch shows its thumb on both sides, and a choice with a hidden field is filled', async ({ page, org, consoleGuard }) => {
+  othersAreDeleted(consoleGuard, org)
   await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' })
   const least = await openWithTheme(page, '/account/notifications', '[role="switch"]')
   const thumbs = await page.getByRole('switch').evaluateAll((all) => all.map((one) => {
@@ -201,6 +202,22 @@ test('with a contrast theme a switch shows its thumb on both sides, and a choice
   expect(before!.area).toBe(1)
   await page.locator('[data-usage-period="previous"]').check()
   await expect.poll(async () => (await areas()).map(({ area }) => area >= least.mark)).toEqual([false, true])
+})
+
+test('with a contrast theme the dots of a page that still comes are seen', async ({ page, org }) => {
+  let come!: () => void
+  const isAsked = new Promise<void>((done) => { come = done })
+  await page.route('**/api/v1/me', async (route) => {
+    await isAsked
+    await route.continue()
+  })
+  await page.goto(`/o/${org.slug}/studio/skills`, { waitUntil: 'commit' })
+  const dots = page.locator('.spinner-cube')
+  await expect(dots).toHaveCount(9)
+  expect(await lostInHighContrast(page, { stops: 0 })).toEqual([])
+  come()
+  await expect(page.locator('main h1').first()).toBeVisible()
+  await expect(dots).toHaveCount(0)
 })
 
 /** The new parts of Studio, each with pages of its own. */
@@ -228,6 +245,8 @@ test('with a contrast theme no page of Studio loses a mark, what is chosen, a wo
     }
     expect(lost).toEqual([])
   } finally {
+    // the page would ask on, and hear that a part is off
+    await page.goto('about:blank')
     for (const part of PARTS) await setGaps(page.request, org, part, false)
   }
 })

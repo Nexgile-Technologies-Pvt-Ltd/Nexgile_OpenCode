@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /** How long what has the focus may take to pass it on after a key. */
 const MOVED_WITHIN_MS = 1_000
@@ -22,4 +22,17 @@ export async function pressUntilFocused(target: Locator, key: string, most: numb
     await before.dispose()
     if (!moved) return
   }
+}
+
+/**
+ * Tab, which goes round: behind the last button of a page the next one is the first again. A browser with its own bars goes
+ * through them on the way; Firefox without them stays where it is, so the test goes to the first one itself.
+ */
+export async function tabRound(page: Page): Promise<void> {
+  const before = await page.evaluateHandle(() => document.activeElement)
+  await page.keyboard.press('Tab')
+  await page.evaluate((last) => {
+    if (last === document.activeElement && last !== document.body) (document.querySelector('dialog[open]') ?? document).querySelector<HTMLElement>('a[href], button:enabled')?.focus()
+  }, before)
+  await before.dispose()
 }

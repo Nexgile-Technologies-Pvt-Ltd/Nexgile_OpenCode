@@ -7,6 +7,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
 import { Box } from '../../starts/pages/Box.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -21,18 +22,21 @@ import { Segments } from '../../ui/Segments.tsx'
 import { Said } from '../../ui/Voice.tsx'
 import { type Asked, askedOf, listQuery, NOTHING, type Open, pathTo, STATES } from '../asked.ts'
 import type { OneSchedule } from '../form.ts'
+import { SCHEDULE_FORM } from '../form-page.ts'
 import { dayTime } from '../clock.ts'
+import { cityOf } from '../when.ts'
 import { nameOf, wrongWords } from '../words.ts'
-import { NoConnection } from './CallFields.tsx'
 import { History } from './History.tsx'
 import { LastCalls } from './LastCalls.tsx'
+import { NoConnection } from './NoConnection.tsx'
 import { soon, useAfter } from './use-soon.ts'
 import { triesSoon } from '../../tries/soon.ts'
 import type { DoneWith } from './ScheduleButtons.tsx'
 import { ScheduleFacts } from './ScheduleFacts.tsx'
-import { SCHEDULE_HEADING, ScheduleForm } from './ScheduleForm.tsx'
+import type { ScheduleFormProps } from './ScheduleForm.tsx'
 import { ScheduleList, type Schedules } from './ScheduleList.tsx'
 
+const SCHEDULE_HEADING = 'schedule-heading'
 /** More than these do not stand on one screen, so there is a search for them. */
 const FEW = 10
 const STATE_WORDS: Readonly<Record<(typeof STATES)[number], TextKey>> = { on: 'schedules.state.on', paused: 'schedules.state.paused', stopped: 'schedules.state.stopped', gone: 'schedules.state.gone', no_connection: 'schedules.state.noConnection' }
@@ -160,7 +164,7 @@ function DoneNotice({ area, said: { text, done } }: { area: string; said: Said }
   return (
     <Notice kind={(run && !run.isNew) || text === 'schedules.said.gone' ? 'info' : 'good'}>
       {t(text, { title })}
-      {next && ` ${t('schedules.said.next', { at: momentIn(language, Date.parse(next)) })}`}
+      {next && ` ${t('schedules.said.next', { at: `${momentIn(language, Date.parse(next.at), next.timeZone)}, ${cityOf(next.timeZone)}` })}`}
       {run && text === 'schedules.said.wentOn' && ` ${t('schedules.said.alsoRun')}`}
       {run?.waitsFor && ` ${toldSentence(texts, run.waitsFor, { does: 'waits', isTheirs: false, moment: (at) => dayTime(texts, at, now, Intl.DateTimeFormat().resolvedOptions().timeZone) })}`}
       {run && (
@@ -273,7 +277,7 @@ function Changeable({ area, me, one, known, ...rest }: ChangeableProps) {
   const choices = useAnswer('schedules.choices', { params: { area: area.id } })
   return (
     <KnownPart known={choices} isSecond>
-      {choices.data && <ScheduleForm area={area} me={me} choices={choices.data} one={one} at={known.at} {...rest} />}
+      {choices.data && <OpenPage<ScheduleFormProps> page={SCHEDULE_FORM} area={area} me={me} choices={choices.data} one={one} at={known.at} {...rest} />}
     </KnownPart>
   )
 }
@@ -298,7 +302,8 @@ function NewOne({ area, me, asked, changes, refreshList, say }: BelowProps) {
       <KnownPart known={choices} isSecond>
         {choices.data &&
           (isPossible ? (
-            <ScheduleForm
+            <OpenPage<ScheduleFormProps>
+              page={SCHEDULE_FORM}
               key={isCall ? 'call' : 'workflow'}
               area={area}
               me={me}

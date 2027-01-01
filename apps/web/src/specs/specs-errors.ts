@@ -79,6 +79,20 @@ function knownWords(code: string | undefined): string | null {
   return i18nKey.startsWith('specs.') ? i18nKey : null
 }
 
+/**
+ * For something that is taken away: somebody else took it away a moment before, and that is what was wanted. So the page goes on as after
+ * one's own press; whether the rest is there, and whether the person may still see it, says what it reads next. Null in place of an
+ * answer that the page shows: then it reads how it is now.
+ */
+export async function unlessGone<A>(taken: Promise<A>): Promise<A | null> {
+  try {
+    return await taken
+  } catch (error) {
+    if (codeOf(error) !== 'not_found') throw error
+    return null
+  }
+}
+
 export function specsProblem(error: unknown): SpecsProblem {
   if (isHandledBySession(error)) return { key: 'specs.project.errors.unexpected', silent: true }
   // to try again alone does not help: another choice of the file does

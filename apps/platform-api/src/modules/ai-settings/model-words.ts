@@ -90,7 +90,8 @@ export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<P
   return { models, default: first, connections }
 }
 
-function namesOf(row: OfferRow): string[] {
+/** The names of a connection's models. Most connections are made with a key alone and name none: theirs are the ones that the catalogue has for the provider. */
+export function namesOf(row: Pick<OfferRow, 'provider_type' | 'preset_id' | 'base_url' | 'models' | 'default_model'>): string[] {
   const listed = Array.isArray(row.models) ? row.models.filter((m): m is string => typeof m === 'string' && m.length > 0) : []
   if (listed.length) return [...new Set([...listed, ...(row.default_model ? [row.default_model] : [])])]
   const address = { presetId: row.preset_id, providerType: row.provider_type, baseUrl: row.base_url }

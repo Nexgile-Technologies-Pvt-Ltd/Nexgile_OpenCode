@@ -128,7 +128,7 @@ interface OpenPlan {
 
 async function openPlan(tx: OrgTx, fileId: string, lock: boolean): Promise<OpenPlan | null> {
   if (lock) {
-    const locked = await tx.named('knowledge.documents.lock_file')`select id from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for update`
+    const locked = await tx.named('knowledge.documents.lock_file')`select id from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for no key update`
     if (locked.length === 0) return null
   }
   const rows = await tx.named('knowledge.documents.plan')<OpenPlan>`
@@ -294,7 +294,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           from knowledge_files f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null
           join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
           where f.id = ${fileId} and f.org_id = ${orgId} and f.status <> 'deleted'
-          for update of f`
+          for no key update of f`
         const row = rows[0]
         if (!row) return { status: 'skipped', chunks: 0 }
         const markdown = row.markdown.replace(/\u0000/g, '')

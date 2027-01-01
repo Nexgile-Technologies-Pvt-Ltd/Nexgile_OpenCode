@@ -6,9 +6,13 @@ out
 dist
 # The web app's frames site (WEB-13, apps/web/frames/build.ts)
 dist-frames
+# The web app as the browser tests have it (bun run web:build:tests)
+dist-tests
 *.tgz
 # The packed CodeGraph engine (scripts/vendor-code-graph.ts)
 !packages/code-graph/vendor/*.tgz
+# SheetJS from its maker, who gives new versions on his own site only (packages/server-core/vendor/README.md)
+!packages/server-core/vendor/*.tgz
 .build
 apps/electron/release
 # Legacy build output of the removed session-mcp-server; never commit a stale local copy
@@ -69,6 +73,8 @@ pnpm-lock.yaml
 
 # SSH keys and secrets
 *.pem
+# CTL-10: certificates of authorities that everybody may read, which platform-api's image brings along
+!infra/db/aws-database-authorities.pem
 *.key
 sshkey
 id_rsa*

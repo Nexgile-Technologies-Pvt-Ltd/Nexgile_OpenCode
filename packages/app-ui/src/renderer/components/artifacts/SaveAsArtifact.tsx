@@ -21,6 +21,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { answerDraft, blockDraft, isValidArtifactName, type SaveDraft } from './save-as-artifact-model'
 import { ArtifactPanelContext, openArtifact } from './artifact-open'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export function SaveAsArtifactProvider({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation()
@@ -61,8 +63,10 @@ function SaveAsArtifactDialog({ workspaceId, draft, onClose }: { workspaceId: st
   const nameId = React.useId()
   const hintId = React.useId()
 
+  const sameOpening = useSameOpening()
   const save = async () => {
     if (!valid || saving) return
+    const isThisOne = sameOpening()
     setSaving(true)
     setError(null)
     try {
@@ -72,7 +76,7 @@ function SaveAsArtifactDialog({ workspaceId, draft, onClose }: { workspaceId: st
         ...(draft.savedFrom.block ? { block: draft.savedFrom.block, type: draft.type, content: draft.content } : {}),
         name: name.trim(),
       })
-      onClose()
+      if (isThisOne()) onClose()
       const target = { id: result.config.id, version: result.version }
       toast.success(
         result.created
@@ -105,6 +109,7 @@ function SaveAsArtifactDialog({ workspaceId, draft, onClose }: { workspaceId: st
           className="flex flex-col gap-1.5"
         >
           <label htmlFor={nameId} className="text-label font-medium text-foreground">{t('artifacts.save.nameLabel')}</label>
+          <SavingFields saving={saving}>
           <Input
             id={nameId}
             autoFocus
@@ -115,6 +120,7 @@ function SaveAsArtifactDialog({ workspaceId, draft, onClose }: { workspaceId: st
             data-testid="save-artifact-name"
             onChange={event => setName(event.target.value)}
           />
+          </SavingFields>
           <p id={hintId} className={valid ? 'text-label-sm text-tertiary' : 'text-label-sm text-destructive'}>
             {t('artifacts.save.nameHint')}
           </p>

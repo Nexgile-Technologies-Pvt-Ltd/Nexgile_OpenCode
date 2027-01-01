@@ -6,6 +6,7 @@
  * POST /internal/v1/runner/refresh     runner.refresh     session token     10 per hour per instance
  * POST /internal/v1/runner/heartbeat   runner.heartbeat   session token     6 per minute per instance
  * POST /internal/v1/runner/git-credentials  runner.gitCredentials  session token  60 per hour per instance
+ * GET  /internal/v1/runner/people           runner.people          session token  120 per minute per instance
  * GET  /internal/v1/runner/protector-key    runner.protectorKey    session token  30 per hour per instance
  * GET  /internal/v1/runner/secrets          runner.secrets         session token  30 per hour per instance
  * POST /internal/v1/runner/events           runner.events          session token  120 per minute per instance
@@ -20,6 +21,7 @@
  * POST /internal/v1/runner/data              runner.data            session token  1200 per hour per instance (WIS-4, data-connections/runner-routes.ts)
  * POST /internal/v1/runner/data/ask          runner.dataAsk         session token   600 per hour per instance (the same)
  * POST /internal/v1/runner/data/note         runner.dataNote        session token   120 per hour per instance (WIS-5, the same)
+ * POST /internal/v1/runner/tunnels           runner.tunnels         session token   60 per minute per instance (CLI-4, tunnels/handlers.ts)
  *
  * The binder authenticates with `deps.runnerControl.authenticator` (bind-routes.ts) and counts the limits per runner
  * instance (`key: 'runner'`). A route another issue adds under `/internal/v1/runner/` (WEB-14, WEB-16, WEB-17, SAG-03) uses
@@ -59,6 +61,7 @@ export function runnerControlHandlers(deps: AppDeps): {
   'runner.refresh': HandlerDef<Routes['runner.refresh']>
   'runner.heartbeat': HandlerDef<Routes['runner.heartbeat']>
   'runner.gitCredentials': HandlerDef<Routes['runner.gitCredentials']>
+  'runner.people': HandlerDef<Routes['runner.people']>
   'runner.protectorKey': HandlerDef<Routes['runner.protectorKey']>
   'runner.secrets': HandlerDef<Routes['runner.secrets']>
   'runner.events': HandlerDef<Routes['runner.events']>
@@ -108,6 +111,15 @@ export function runnerControlHandlers(deps: AppDeps): {
       async handle(ctx, input) {
         noStore(ctx)
         return control().gitCredentials(runnerPrincipal(ctx), input.body, runnerMeta(ctx))
+      },
+    },
+    'runner.people': {
+      authz: runnerRoute,
+      rateLimit: { key: 'runner', limit: 120, windowSeconds: 60 },
+      audit: null,
+      async handle(ctx) {
+        noStore(ctx)
+        return control().people(runnerPrincipal(ctx))
       },
     },
     'runner.protectorKey': {

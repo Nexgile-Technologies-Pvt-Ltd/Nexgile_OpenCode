@@ -157,7 +157,7 @@ export function selectionAnchor(kind: SpecDocumentKind, state: EditorState, from
   try {
     const a = yjsAdapter.anchorAt(doc, kind, from, to)
     if (a.quote.exact === '') return null
-    return { anchor: { type: 'range', start: a.start, end: a.end, quote: a.quote } as NewThreadDraft['anchor'], quote: a.quote.exact }
+    return { anchor: { type: 'range', start: a.start, end: a.end, quote: a.quote, ...(a.alike && { alike: a.alike }) } as NewThreadDraft['anchor'], quote: a.quote.exact }
   } catch (error) {
     // more text than a quote holds
     if (error instanceof RangeError) return 'tooLong'

@@ -9,10 +9,16 @@ begin a chat in the terminal, go on in the app, and come back. You do not need t
 - [Install it](#install-it) · [The first start](#the-first-start) · [The chat](#the-chat) · [Without a screen: `nexgile -p`](#without-a-screen-nexgile--p)
 - [The other commands](#the-other-commands) · [Keys and the sign-in](#keys-and-the-sign-in) · [What the agent may do](#what-the-agent-may-do)
 - [Update, the way back, and removing it](#update-the-way-back-and-removing-it) · [In a container](#in-a-container) · [When something is wrong](#when-something-is-wrong)
+- [Threads in the cloud: `nexgile cloud`](cloud.md), also from a build server
+- [The agent in other editors: `nexgile acp`](acp.md), through the open Agent Client Protocol (Zed, JetBrains, Neovim …)
 - For people who work on it: [How it works](#how-it-works) · [The files of a release](#the-files-of-a-release) · [How it is tested](#how-it-is-tested)
 
 > **Until the first release that has it, the addresses below answer nothing.** Whoever has this repository builds the program with
 > `bun apps/terminal/scripts/build.ts`, or runs it from its source with `bun apps/terminal/src/main.ts`.
+>
+> **Where it was tried so far:** on Linux with a real model, by hand. On macOS by GitHub's machine with a scripted model, without a person and without a saved key: the Keychain was
+> tried with a made-up one only. On Windows the tests of its parts ran on Linux, and the program itself was not started yet. The sign-in to the cloud was tried with a cloud on the same
+> computer. The steps for the real ones are in #2294.
 
 ## Install it
 
@@ -128,6 +134,7 @@ Nobody can be asked here, so what would need a yes is refused and the agent is t
 | `start` | `chat`, `folder`, `model`, `mode` |
 | `tool` | `id`, `tool`, `title`, `input` |
 | `tool_end` | `id`, `ok`, `output` (its first 20,000 signs) |
+| `waiting` | `message`: the model did not answer and is asked again |
 | `text` | `text`: one answer of the model. In `tool` and `text`, `in` names the step of a helper that it belongs to |
 | `refused` | `what`, `why` |
 | `error` | `message` |
@@ -145,8 +152,11 @@ you know what is in the folder. What is new or changed later waits for your yes 
 | `nexgile sessions [--all]` | the chats of this folder, or of every folder |
 | `nexgile config [name] [value]` | look at `model`, `mode`, `effort`, `trust` and `sandbox`, or set one |
 | `nexgile mcp list`, `add`, `remove`, `test`, `login` | the sources, such as `nexgile mcp add tickets https://example.test/mcp` or `nexgile mcp add files -- npx some-server` |
+| `nexgile cloud ssh`, `forward`, `ssh-config` | a shell in a workspace of Nexgile Cloud, and its ports on this computer: [the guide](../cloud/ssh.md) |
 | `nexgile login`, `logout` | the key of a provider, or [Nexgile Cloud](#keys-and-the-sign-in) |
 | `nexgile setup [what…]` | takes over instructions, commands, agents, skills, hooks, sources, keys and rules of other tools, from this folder and your home folder: a look first, then what you tick ([the guide](../../packages/agent-resources/resources/docs/bring-your-setup.md)). `--out <file>` writes them for a cloud workspace, without your keys; `setup keys` asks for the keys of a source |
+| `nexgile cloud` | [threads in Nexgile Cloud](cloud.md): start one with the work of this folder, watch it, answer it, and bring its change here |
+| `nexgile acp` | the agent [inside another editor](acp.md) (Zed, JetBrains, Neovim …), through the open Agent Client Protocol over standard input and output |
 | `nexgile doctor` | looks at the files, the engine, the keys, the model, the cloud, Git, the folder, the sandbox and the terminal, and says what to do about each fault |
 | `nexgile update [version]` | the newest version, or [the way back](#update-the-way-back-and-removing-it) |
 
@@ -239,6 +249,7 @@ read the file). `nexgile` is a client of it.
 | `src/talk/`, `src/chat/` | the conversation, without any screen |
 | `src/screen/`, `src/plain/`, `src/print/` | its three faces: the full screen, plain lines, `-p` |
 | `src/commands/` | the other commands |
+| `src/cloud/` | [`nexgile cloud`](cloud.md#how-it-works) |
 | `src/update/`, `src/npm/` | versions on this computer |
 | `scripts/` | the build, the signing, the files for package managers |
 

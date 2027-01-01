@@ -3,7 +3,7 @@
  *
  * - `/oauth/authorize`, `/oauth/token` and `/oauth/revoke`, with GitLab's scopes and errors. An access lives 2 hours; renewing one
  *   ends it and its renewal. A token is taken as `Bearer` by the API and as the password of `oauth2` by Git.
- * - A person has a role in each project that they are in. A Reporter reads; a Developer pushes and opens merge requests; only a
+ * - A person has a role in each project that they are in. A Guest sees no code of a private one; a Reporter reads; a Developer pushes and opens merge requests; only a
  *   Maintainer reads the rules for protected branches and tags.
  *
  * From https://docs.gitlab.com/api/oauth2/, https://docs.gitlab.com/api/protected_branches/, https://docs.gitlab.com/api/users/ and
@@ -13,7 +13,7 @@ import { readCommit, withoutSignature } from '@nexgile/shared/git/commit-text'
 import { verifySshSignature } from '@nexgile/shared/git/ssh-signature'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 
-export type FakeGitLabRole = 'reporter' | 'developer' | 'maintainer'
+export type FakeGitLabRole = 'guest' | 'reporter' | 'developer' | 'maintainer'
 
 export interface FakeGitLabPerson {
   id: number

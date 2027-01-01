@@ -3,6 +3,7 @@
  *
  * - The plan block (`plan.get`, every member): the plan's name, each limit with its value ("No limit" for none) and
  *   when the monthly limits reset.
+ * - While `cloud.adoption_numbers` is on and the page Benefit lists single people: a sentence that says so to every member (CTL-11).
  * - While `cloud.person_budgets` is on: the budgets in money for owners and admins (`BudgetsCard.tsx`, CTL-1), and for everybody the way to their own use.
  * - For owners and admins (`usage.read`):
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
@@ -27,6 +28,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
+import { BENEFIT_FLAG } from '../../benefit/model'
 import { BudgetsCard } from '../../budgets/BudgetsCard'
 import { BUDGETS_FLAG } from '../../budgets/model'
 import { sizeWords } from '../../specs/knowledge/model'
@@ -77,12 +79,27 @@ export default function UsagePage() {
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink></>}</SettingsPageHeading>
+      <SinglePeopleShown />
       {meters && <BudgetsCard />}
       <PlanBlock />
       {meters && <MetersSection />}
       {meters && <DailySection />}
     </SettingsColumn>
   )
+}
+
+/** CTL-11: while the page Benefit has a list of single people, this page says so to every member. */
+function SinglePeopleShown() {
+  const org = useCurrentOrg()
+  return useSetFlag(BENEFIT_FLAG, org.orgId) && !org.personal ? <SinglePeopleSaid orgId={org.orgId} /> : null
+}
+
+function SinglePeopleSaid({ orgId }: { orgId: string }) {
+  const { t, i18n } = useTranslation()
+  const { state } = useLoaded(`benefit-people:${orgId}`, () => platform.call('benefit.peopleShown', { params: { orgId } }))
+  // a failed read says nothing: the page is about something else, and everybody got the notification
+  if (state.status !== 'ready' || !state.data.isShown || !state.data.since) return null
+  return <Notice tone="info"><span data-benefit-people-told="">{t('web.benefit.people.told', { date: formatShortDateTime(state.data.since, i18n.language || 'en') ?? '' })}</span></Notice>
 }
 
 function PlanBlock() {

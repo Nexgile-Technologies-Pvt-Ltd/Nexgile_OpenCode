@@ -48,7 +48,6 @@ export const COUNTS_WITHOUT_IT: Readonly<Record<string, string>> = {
   'specs.page_takes.in_use': 'It looks whether anything hangs on a page before the page is taken back, and an item of the past does so too.',
   'specs.feature_rules.code_wrong': 'It looks whether places of a difference are gone; an item only lends its key.',
   'specs.urgent_fixes.read': 'It counts urgent fixes; an item only lends its key.',
-  'specs.work_items.rules_named': 'It gathers the criteria of the rules that given items name.',
   'specs.work_items.count': 'It counts what a list shows, and the list has a filter for them (`fromPast`).',
   'specs.work_items.plan_items': 'It reads single items, each with those it waits for, and counts none.',
   'specs.work_items.plan_view': 'It reads single items of specs, each with those it waits for, and counts none.',

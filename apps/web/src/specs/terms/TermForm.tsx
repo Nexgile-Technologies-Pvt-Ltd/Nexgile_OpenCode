@@ -7,6 +7,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_TERM_LANGUAGES, SPEC_TERM_LIMITS, type SpecTermLanguage } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { NotRead, type Choices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { checkTerm, TERM_LANGUAGE_KEYS, type TermField, type TermProblem, type TermValues } from './terms-model'
 
@@ -23,7 +24,7 @@ export interface TermFormProps {
   /** `add`, or the word being changed: for tests and the form's own ids. */
   name: string
   initial: TermValues
-  people: readonly TermPerson[]
+  people: Choices<TermPerson>
   busy: boolean
   problem: TermProblem | null
   submitLabel: string
@@ -70,7 +71,7 @@ export function TermForm({ name, initial, people, busy, problem, submitLabel, on
     field(key, label, hint, (props) => <textarea {...props} rows={3} dir="auto" value={values[key]} onChange={(event) => change({ [key]: event.target.value })} className={TEXTAREA} />)
 
   // whoever is named already stays a choice, also when they are not among the people the form lists
-  const listed = initial.ownerUserId === null || people.some((person) => person.id === initial.ownerUserId)
+  const listed = initial.ownerUserId === null || people.items?.some((person) => person.id === initial.ownerUserId) === true
   return (
     <form ref={form} className="flex min-w-0 flex-col gap-4" onSubmit={submit} noValidate data-term-form={name}>
       <div className="grid min-w-0 gap-4 @2xl:grid-cols-2">
@@ -98,9 +99,10 @@ export function TermForm({ name, initial, people, busy, problem, submitLabel, on
             <select {...props} value={values.ownerUserId ?? ''} onChange={(event) => change({ ownerUserId: event.target.value || null })} className={INPUT}>
               <option value="">{t('specs.terms.form.nobody')}</option>
               {!listed && <option value={initial.ownerUserId!}>{t('specs.terms.form.sameOwner')}</option>}
-              {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+              {people.items?.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
             </select>
           ))}
+          <NotRead choices={people} />
         </div>
       </div>
       <label className="flex min-h-9 w-fit items-center gap-2 text-label-sm">

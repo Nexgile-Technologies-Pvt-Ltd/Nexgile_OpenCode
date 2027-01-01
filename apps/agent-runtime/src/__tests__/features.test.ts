@@ -84,6 +84,16 @@ test('a database that is new needs the switch, and the two that were there befor
   }
 })
 
+test('a system that is no database needs its own switch beside the one for connections', () => {
+  const own = { salesforce: 'host: acme.my.salesforce.com, client_id: agents', sap: 'host: sap.acme.test, services: /sap/opu/odata/sap/API_SALES_ORDER_SRV, user: reader', servicenow: 'host: acme.service-now.com, user: reader', dynamics: 'host: acme.crm4.dynamics.com, tenant: acme.test, client_id: agents' }
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.desk.settings.system`
+  for (const [system, settings] of Object.entries(own)) {
+    const connection = (more = '') => `connections: { desk: { kind: sql, settings: { system: ${system}, ${settings} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+    for (const features of ['', '\n    features: [connections]', '\n    features: [app_sources]']) expect([system, problemOf(connection(features))]).toEqual([system, `${field} (${LINE}): is a business system that is asked like a database, and those are off in this area. Write "features: [connections, app_sources]" beside "connections" to switch them on`])
+    expect(read(connection('\n    features: [app_sources, connections]')).areas[0]!.connections).toMatchObject([{ name: 'desk', kind: 'sql', settings: { system } }])
+  }
+})
+
 test('SQL Server is there without a switch, and its new ways to sign in need one', () => {
   const connection = (way: string, more = '') => `connections: { shop: { kind: sql, settings: { system: sqlserver, host: db.acme.test, database: SHOP, ${way} }${/oauth|certificate/.test(way) ? ', secret: { env: NEXGILE_SHOP_PASSWORD }' : ''} } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.sign_in`

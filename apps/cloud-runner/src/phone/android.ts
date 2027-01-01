@@ -26,24 +26,49 @@ const LOG_LINES = 2_000
 /** Of what an app that crashed said: the error, and where it was. */
 const CRASH_LINES = 14
 const RGBA = 1
+/** How many times longer Android waits for itself on a slow computer. */
+const PATIENCE = 50
 
 const KEYS: Readonly<Record<string, number>> = {
   Enter: 66, Backspace: 67, Tab: 61, Escape: 111, Delete: 112, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Home: 122, End: 123, PageUp: 92, PageDown: 93, ' ': 62, Search: 84, Menu: 82, Power: 26,
   VolumeUp: 24, VolumeDown: 25, Back: 4,
 }
+/** How long Android's services may take to start again. Without the help of the processor it is minutes. */
+const RESTART_LIMIT_MS = 15 * 60_000
+
 const BUTTON = { back: 4, home: 3, recents: 187, paste: 279 } as const
 
 /** A quarter turn of the phone, as its sensor for how it is held feels it. */
 const HELD = { upright: [0, 0, 0], turned: [0, 0, 90] } as const
 const PHYSICAL_ROTATION = 1
 
+/** An app is not translated for the processor when it is installed: without the processor's help that takes longer than it saves. Older systems know another word. */
+const INSTALL_AS_IT_IS = 'setprop pm.dexopt.install $([ "$(getprop ro.build.version.sdk)" -ge 34 ] && echo skip || echo extract)'
+
+/**
+ * Android ends its own services when one of them does not answer for a minute. Without the help of the processor they cannot, so Android would begin again and
+ * again. It has a setting for slow computers, which counts for what starts after it. Answers whether the phone took it: one of a shop's images does not.
+ */
+export async function makePatient(adb: Pick<Adb, 'shell'>): Promise<boolean> {
+  const words = `${INSTALL_AS_IT_IS}; setprop ro.hw_timeout_multiplier ${PATIENCE} && pidof zygote64 > /dev/null && setprop ctl.restart zygote; getprop ro.hw_timeout_multiplier`
+  return (await adb.shell(`su 0 sh -c ${quoted(words)}`, { limitMs: 30_000 })).out.trim() === String(PATIENCE)
+}
+
+/** Whether Android has started, and its one user is let in: until then it opens no app, which on a slow computer is half a minute later. */
+export async function hasStarted(adb: Pick<Adb, 'shell'>): Promise<boolean> {
+  const { out } = await adb.shell('getprop sys.boot_completed; cmd activity get-started-user-state 0', { limitMs: 30_000 })
+  return /^1\s+RUNNING_UNLOCKED$/.test(out.trim())
+}
+
 export class AndroidPhone implements PhoneDevice, SurfaceDriver {
+  readonly installs = { ending: /\.apk$/i, hint: 'Only an .apk file is an app for this phone. Build one with ./gradlew assembleDebug, for example.' }
   private newest: (ScreenPixels & { seq: number }) | null = null
   private told = -1
   private pictures: { stop: () => void } | null = null
   private pressed: { x: number; y: number } | null = null
   /** Its natural size, and how it is held: quarter turns from upright. */
   private quarters = 0
+  private installed = new Map<string, { at: string; folder: string }>()
 
   constructor(
     private readonly adb: Adb,
@@ -73,9 +98,9 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     ].join('; '), { limitMs: 60_000 })
   }
 
-  /** What it is set to, for its state. */
+  /** What it is set to, for its state. Fails while Android's services are not there; a moment without an app in front is no failure. */
   async settings(): Promise<{ isDark: boolean; hasNetwork: boolean; language: string; app?: string }> {
-    const said = await this.adb.run('cmd uimode night; settings get global airplane_mode_on; settings get system system_locales; getprop persist.sys.locale; getprop ro.product.locale; dumpsys activity activities | grep -m1 -E "(topResumedActivity|mResumedActivity|ResumedActivity)[:=]"')
+    const said = await this.adb.run('cmd uimode night; settings get global airplane_mode_on; settings get system system_locales; getprop persist.sys.locale; getprop ro.product.locale; dumpsys activity activities | grep -m1 -E "(topResumedActivity|mResumedActivity|ResumedActivity)[:=]"; service check activity | grep -q ": found"')
     const [night = '', airplane = '', ...rest] = said.split('\n').map(line => line.trim())
     const language = rest.slice(0, 3).map(line => line.split(',')[0]!).find(line => /^[a-z]{2,3}(-|$)/.test(line)) ?? 'en-US'
     const app = / u\d+ ([\w.]+)\//.exec(said)?.[1]
@@ -263,8 +288,25 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     }
   }
 
+  /**
+   * Another language for the whole phone. Android reads it while its services start, and only root may write it, so they start again as its documents say
+   * (https://developer.android.com/guide/topics/resources/localization#changing-the-emulator-locale-from-the-adb-shell): what was open closes, and the app in front opens
+   * again.
+   */
   private async speak(language: string): Promise<void> {
-    await this.adb.run(`settings put system system_locales ${quoted(language)}; setprop persist.sys.locale ${quoted(language)}`)
+    const { app, language: spoken } = await this.settings()
+    if (spoken === language) return
+    // Android writes that it has started once more, and does not take it back by itself when only its services end
+    const words = `settings put system system_locales ${quoted(language)}; setprop persist.sys.locale ${quoted(language)} && setprop sys.boot_completed 0 && setprop ctl.restart zygote`
+    await this.adb.run(`su 0 sh -c ${quoted(words)}`, { limitMs: 60_000 })
+    for (const until = performance.now() + RESTART_LIMIT_MS; performance.now() < until;) {
+      await pause(250)
+      if (!(await hasStarted(this.adb).catch(() => false)) || !(await this.prepare().then(() => this.settings()).then(() => true, () => false))) continue
+      // Who changes the language wants to see the app in it
+      if (app && (await this.packages()).has(app)) await this.open(app)
+      return
+    }
+    throw new Error('The phone did not come back after its language was changed. Restart it.')
   }
 
   // -- What is on the screen --------------------------------------------------------------------
@@ -296,19 +338,22 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     return app ? { app } : {}
   }
 
-  /** The apps that somebody installed, with when. */
+  /**
+   * The apps that somebody installed, with when. Each installation has a folder of its own, which the list of the apps says at once. When it was is known by
+   * the description of the app alone, which is long work for a phone, so that is asked for once for each installation.
+   */
   async packages(): Promise<Map<string, string>> {
-    const said = await this.adb.run('dumpsys package packages | grep -E "^  Package \\[|lastUpdateTime=| flags=\\["')
-    const found = new Map<string, string>()
-    let name = ''
-    let at = ''
+    const said = await this.adb.run('cmd package list packages -3 -f')
+    const found = new Map<string, { at: string; folder: string }>()
     for (const line of said.split('\n')) {
-      const next = /^ {2}Package \[([^\]]+)\]/.exec(line)?.[1]
-      if (next) [name, at] = [next, '']
-      at = /lastUpdateTime=(.*)/.exec(line)?.[1]?.trim() ?? at
-      if (/ flags=\[/.test(line) && !/ (?:SYSTEM|UPDATED_SYSTEM_APP) /.test(line) && name) found.set(name, at)
+      const [, folder, name] = /^package:(.+)=([\w.]+)\s*$/.exec(line) ?? []
+      if (!folder || !name) continue
+      const known = this.installed.get(name)
+      const at = known?.folder === folder ? known.at : /lastUpdateTime=(.*)/.exec(await this.adb.run(`dumpsys package ${quoted(name)} | grep -m1 lastUpdateTime`))?.[1]?.trim() ?? ''
+      found.set(name, { at, folder })
     }
-    return found
+    this.installed = found
+    return new Map([...found].map(([name, { at }]) => [name, at]))
   }
 
   async open(app: string): Promise<void> {

@@ -11,7 +11,7 @@ import { formatDate, formatList, formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -50,6 +50,7 @@ export function ProgramRow({ program, href }: { program: LostProgramHead; href: 
 }
 
 function ProgramsOf({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { orgId } = org
   const read = useCallback((): Promise<LostPrograms> => client.call('specs.lostPrograms.list', { params: { orgId, projectId: project.id } }), [client, orgId, project.id])
@@ -99,7 +100,7 @@ function ProgramsOf({ org, project, client }: { org: CurrentOrg; project: SpecPr
           program={null}
           onClose={() => setAdding(false)}
           onStale={() => void reload(true)}
-          onSaved={(program: LostProgram) => navigateShell(lostProgramPath(org.slug, project.key, program.id))}
+          onSaved={(program: LostProgram) => leadOn(lostProgramPath(org.slug, project.key, program.id))}
         />
       )}
     </ProjectFrame>

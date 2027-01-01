@@ -6,7 +6,7 @@
  * database, and no question in it can reach one.
  */
 import { cellFields, fileOfRows, isWanted, madeUpRows } from '@nexgile/agent-spec/own-tables'
-import type { AgentPackage, BusinessObject, PackageTest, Read, RowsBack } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type BusinessObject, connectionsOfRead, type PackageTest, type Read, type RowsBack, sourceOfPart } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 
 const LONGEST_ID = 64
@@ -28,7 +28,7 @@ export function withMadeUpRows(pkg: AgentPackage, test: Pick<PackageTest, 'start
   const made = madeUpRows(pkg, test)
   if (made.size === 0) return pkg
   const connections = { ...pkg.connections!.connections }
-  const [objects, reads, tables] = [{ ...pkg.objects }, { ...pkg.reads }, { ...pkg.tables }]
+  const [objects, reads, tables, things] = [{ ...pkg.objects }, { ...pkg.reads }, { ...pkg.tables }, { ...pkg.things }]
   for (const [connection, rows] of made) {
     const { kind, title } = connections[connection]!
     const isOwn = kind === 'tables'
@@ -36,7 +36,15 @@ export function withMadeUpRows(pkg: AgentPackage, test: Pick<PackageTest, 'start
     const asked = isOwn ? connection : freeName(`${connection}-rows`, connections)
     if (!isOwn) {
       connections[asked] = { kind: 'tables', title, access: 'itself' } as (typeof connections)[string]
-      for (const [id, read] of Object.entries(reads)) if (read.connection === connection && asksTables(read)) reads[id] = { ...read, connection: asked }
+      const moved = (name: string): string => (name === connection ? asked : name)
+      for (const [id, read] of Object.entries(reads)) {
+        if (!('question' in read.call) || !connectionsOfRead(read).includes(connection)) continue
+        const { across } = read.call
+        reads[id] = { ...read, connection: moved(read.connection), ...(across && { call: { ...read.call, across: across.map(moved) } }) }
+      }
+      for (const [id, thing] of Object.entries(things)) {
+        things[id] = { ...thing, in: Object.fromEntries(Object.entries(thing.in).map(([part, one]) => [part, sourceOfPart(part, one) === connection ? { ...one, source: asked } : one])) }
+      }
     }
     for (const [id, object] of Object.entries(objects)) {
       if (object.questions?.connection !== connection || (isOwn && !Object.hasOwn(rows, id))) continue
@@ -46,7 +54,7 @@ export function withMadeUpRows(pkg: AgentPackage, test: Pick<PackageTest, 'start
       objects[id] = { ...object, table, fields, questions: { ...object.questions, connection: asked } }
     }
   }
-  return { ...pkg, connections: { ...pkg.connections!, connections }, objects, reads, tables }
+  return { ...pkg, connections: { ...pkg.connections!, connections }, objects, reads, tables, things }
 }
 
 type Cell = RowsBack[number][number]

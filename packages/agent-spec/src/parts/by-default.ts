@@ -8,7 +8,7 @@
  * - `first`: something comes before it. `decide`: the customer says yes, because of where texts go or what people may do then. `set_up`: it does nothing until
  *   somebody sets something up. `try`: it was only tried with made-up services, so somebody tries it with a real one first.
  */
-import type { NewPartsGroup } from '../new-parts/index.ts'
+import type { StudioPartsGroup } from '../new-parts/index.ts'
 import type { AreaPartName } from './area-parts.ts'
 import type { PartWords } from './index.ts'
 
@@ -46,6 +46,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
   model_choice: { first: 'decide', what: { en: 'Studio hears what the models of this area cost and what they can do', de: 'Studio erfährt, was die Modelle dieses Bereichs kosten und was sie können' } },
   models: { first: 'decide', what: { en: 'To which other vendors of models the texts of a case may go', de: 'An welche anderen Anbieter von Modellen die Texte eines Falls gehen dürfen' } },
   connections: { first: 'decide', what: { en: 'Which systems agents may read and change', de: 'Welche Systeme Agenten lesen und ändern dürfen' } },
+  app_sources: { first: 'try', what: { en: 'A real account at one of the four systems, with the check of a connection', de: 'Ein echtes Konto bei einem der vier Systeme, mit der Prüfung einer Verbindung' } },
   mcp: { first: 'decide', what: { en: 'Which servers get what an agent gives a tool', de: 'Welche Server bekommen, was ein Agent einem Werkzeug gibt' } },
   web: { first: 'decide', what: { en: 'Which sites agents may read, and which search service hears what they look for', de: 'Welche Websites Agenten lesen dürfen und welcher Suchdienst erfährt, wonach sie suchen' } },
   channels: { first: 'decide', what: { en: 'That conversations go through Microsoft, Slack or Telegram', de: 'Dass Gespräche über Microsoft, Slack oder Telegram gehen' } },
@@ -63,7 +64,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
 }
 
 /** The groups of Studio. */
-export const GROUP_FROM_START: Readonly<Record<NewPartsGroup, StartStep | Before<string>>> = {
+export const GROUP_FROM_START: Readonly<Record<StudioPartsGroup, StartStep | Before<string>>> = {
   org: 1,
   flw: 1,
   lib: 1,
@@ -91,4 +92,4 @@ const of = <Name extends string>(list: Readonly<Record<Name, StartStep | object>
 /** The parts that an area begins with when it is made. */
 export const partsFromStart = (on: StepsOn = ON_FROM_THE_START): AreaPartName[] => of(PART_FROM_START, on).sort()
 /** The groups that an organisation begins with when it is made. */
-export const groupsFromStart = (on: StepsOn = ON_FROM_THE_START): NewPartsGroup[] => of(GROUP_FROM_START, on).sort()
+export const groupsFromStart = (on: StepsOn = ON_FROM_THE_START): StudioPartsGroup[] => of(GROUP_FROM_START, on).sort()

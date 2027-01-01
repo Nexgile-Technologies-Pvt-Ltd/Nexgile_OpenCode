@@ -39,12 +39,13 @@ import { readFile } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
 import { pressUntilFocused } from '../support/keys.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
-import { signInAs } from '../support/people.ts'
+import { orgsGoneElsewhere, signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -291,7 +292,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
 
   const context = await browser.newContext()
   const other = await context.newPage()
-  const guard = new ConsoleGuard().attach(other)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(other)
   allowCuts(context, guard)
   try {
     // signed in first, then the address, loaded again if a network change cut it short (CI: the shell's error page)
@@ -421,6 +422,8 @@ test('live updates and failed writes: another browser within 2 s; a 503 puts the
   await page.locator('[data-views-retry]').click()
   await expect(row(page, 'LV-2')).toHaveAttribute('data-status', 'in_review')
   await expect(page.locator('[data-views-failure]')).toHaveCount(0)
+  // The button went away with its line: the focus goes on in the row that it was about, not at the top of the page
+  await expect(row(page, 'LV-2').locator(':focus')).toHaveCount(1)
   await expect.poll(async () => (await itemOf(team, 'LV-2')).status).toBe('in_review')
   await expect(row(editor, 'LV-2')).toHaveAttribute('data-status', 'in_review', { timeout: 2_000 })
 
@@ -781,6 +784,8 @@ test('AC13, AC14 on the board: a 503 puts the card back with Try again; two peop
   await expect(column(page, 'in_progress').locator('[data-board-card="BF-2"]')).toBeVisible()
   await expect.poll(async () => (await itemOf(team, 'BF-2')).status).toBe('in_progress')
   await expect(page.locator('[data-views-failure]')).toHaveCount(0)
+  // whoever pressed it goes on at the card, in its new column
+  await expect(column(page, 'in_progress').locator('[data-move-to="BF-2"]')).toBeFocused()
 
   // AC14: both drag BF-3 at the same moment, to In review and to Done: one move is stored. Done is opened on both
   // boards first, since either move may win and the card is then looked for in its column on both
@@ -954,6 +959,7 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   await page.unroute(down)
   await page.locator('[data-views-retry]').click()
   await expect.poll(async () => (await itemOf(team, 'RM-2')).startDate).toBe(plusDays(t, 4))
+  await expect(bar(page, 'RM-2')).toBeFocused()
 
   // the phases dialog: a new phase with its dates gets its lane and band
   await (await aboveList(page, '[data-manage-phases]')).click()
@@ -1391,7 +1397,7 @@ async function exported(page: Page): Promise<{ name: string; rows: string[][] }>
   const download = page.waitForEvent('download')
   await (await aboveList(page, '[data-export-csv]')).click()
   const file = await download
-  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile((await file.path())!, 'utf8')) }
+  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile(await savedAt(file), 'utf8')) }
 }
 
 /** The text of each header cell of the table, in order. */

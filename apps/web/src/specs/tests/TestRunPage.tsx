@@ -23,6 +23,7 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
+import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FilterFold } from '../components/FilterFold'
@@ -44,13 +45,15 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, onEveryMove } from '../../shell/router'
+import { wayFromHere, onEveryMove } from '../../shell/router'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useFlag } from '../../shell/flags'
 import { useNow } from '../../shell/use-now'
+import { useTaken } from '../../shell/use-taken'
 import { useAnswerOrder } from '../hooks/answer-order'
+import { useLastWords } from '../hooks/last-words'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
@@ -651,15 +654,14 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState<RunAction | null>(null)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
-  const [flash, setFlash] = useState<Flash | null>(() => {
-    const skipped = takeJustCreated(runId)
-    return skipped ? { kind: 'created', skipped } : null
-  })
+  const skipped = useTaken(`testRun:${runId}`, () => takeJustCreated(runId))
+  const [flash, setFlash] = useState<Flash | null>(skipped && { kind: 'created', skipped })
   const [dialog, setDialog] = useState<'edit' | 'end' | 'delete' | null>(null)
   const [assignBusy, setAssignBusy] = useState(false)
   const [now, setNow] = useNow()
   const read = useRef(0)
   const alive = useRef(true)
+  const { failed } = useLastWords()
   // Run with agent (TST-4.3): the run's latest agent run, read again every few seconds while it runs
   // (not for a guest: it works on a machine of the organisation)
   const agentOn = useFlag('specs.tests_agent', org.orgId) && !seesLess(project)
@@ -830,12 +832,15 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     if (stopping) return
     setStopping(true)
     setAgentProblem(null)
+    failed(null)
     try {
       const next = await client.call('specs.testRuns.agentRunStop', { params: { orgId: org.orgId, runId } })
       if (alive.current) setAgent(next)
     } catch (error) {
+      const found = agentRunProblem(error)
+      failed(found, error)
       if (!alive.current) return
-      setAgentProblem(agentRunProblem(error))
+      setAgentProblem(found)
       void loadAgent()
     } finally {
       if (alive.current) setStopping(false)
@@ -881,6 +886,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       return
     }
     setBusy(action)
+    failed(null)
     try {
       if (action === 'start') {
         await client.call('specs.testRuns.start', { params: { orgId: org.orgId, runId } })
@@ -892,8 +898,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         saveBlobAs(blob, exportFileName(res.headers.get('content-disposition')))
       }
     } catch (error) {
-      if (!alive.current) return
       const p = testsProblem(error)
+      failed(p.gone ? null : p, error)
+      if (!alive.current) return
       if (p.gone) setStatus('notFound')
       else setProblem(p)
       if (p.runCompleted) refresh()
@@ -907,14 +914,16 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     setAssignBusy(true)
     setProblem(null)
     setFlash(null)
+    failed(null)
     try {
       const done = await client.call('specs.testRuns.assign', { params: { orgId: org.orgId, runId }, body: { ids: [...selected], testerId } })
       if (!alive.current) return
       setFlash({ kind: 'assigned', count: done.changed })
       setSelected(new Set())
     } catch (error) {
-      if (!alive.current) return
       const p = testsProblem(error, (id) => list.items.find((e) => e.id === id)?.caseKey ?? null)
+      failed(p, error)
+      if (!alive.current) return
       setProblem(p)
       if (p.missing) setSelected((current) => new Set([...current].filter((id) => !p.missing!.includes(id))))
     } finally {
@@ -1200,8 +1209,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           describe={(error) => testsProblem(error)}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } })
-            navigateShell(testRunsPath(org.slug, project.key), { isGone: true })
+            const leadOn = wayFromHere()
+            await unlessGone(client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } }))
+            leadOn(testRunsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

@@ -454,6 +454,8 @@
        "knowledge.erase",
        "data.ask",
        "data.manage",
+       "company_map.write",
+       "company_map.approve",
        "skills.publish",
        "skills.review",
        "studio.build",
@@ -462,9 +464,9 @@
        "studio.store.approve",
        "studio.skills.approve",
        "studio.runtimes.manage",
-       "studio.people.manage",
        "people.invite",
        "people.manage",
+       "studio.people.manage",
        "guests.manage",
        "roles.manage",
        "organisation.change",
@@ -482,9 +484,9 @@
        "budgets.manage"
       ]
      },
-     "maxItems": 51,
+     "maxItems": 53,
      "required": true,
-     "more": "Possible: `cowork.threads.start`, `cowork.comment`, `cowork.approve`, `cowork.merge`, `cowork.files.change`, `cowork.terminal`, `cowork.browser.use`, `cowork.browser.sign_ins`, `cowork.sources.use`, `cowork.settings`, `workspaces.create`, `workspaces.manage`, `environments.manage`, `machines.manage`, `git.manage`, `wiki.edit`, `wiki.manage`, `specs.work`, `specs.projects.create`, `specs.manage`, `automations.pause`, `knowledge.connect`, `knowledge.erase`, `data.ask`, `data.manage`, `skills.publish`, `skills.review`, `studio.build`, `studio.entries.approve`, `studio.releases.approve`, `studio.store.approve`, `studio.skills.approve`, `studio.runtimes.manage`, `studio.people.manage`, `people.invite`, `people.manage`, `guests.manage`, `roles.manage`, `organisation.change`, `organisation.export`, `secrets.names`, `secrets.manage`, `tokens.manage`, `audit.read`, `findings.work`, `findings.manage`, `incidents.work`, `incidents.manage`, `rules.manage`, `usage.read` and `budgets.manage`. At most 51."
+     "more": "Possible: `cowork.threads.start`, `cowork.comment`, `cowork.approve`, `cowork.merge`, `cowork.files.change`, `cowork.terminal`, `cowork.browser.use`, `cowork.browser.sign_ins`, `cowork.sources.use`, `cowork.settings`, `workspaces.create`, `workspaces.manage`, `environments.manage`, `machines.manage`, `git.manage`, `wiki.edit`, `wiki.manage`, `specs.work`, `specs.projects.create`, `specs.manage`, `automations.pause`, `knowledge.connect`, `knowledge.erase`, `data.ask`, `data.manage`, `company_map.write`, `company_map.approve`, `skills.publish`, `skills.review`, `studio.build`, `studio.entries.approve`, `studio.releases.approve`, `studio.store.approve`, `studio.skills.approve`, `studio.runtimes.manage`, `people.invite`, `people.manage`, `studio.people.manage`, `guests.manage`, `roles.manage`, `organisation.change`, `organisation.export`, `secrets.names`, `secrets.manage`, `tokens.manage`, `audit.read`, `findings.work`, `findings.manage`, `incidents.work`, `incidents.manage`, `rules.manage`, `usage.read` and `budgets.manage`. At most 53."
     }
    ]
   },
@@ -720,6 +722,27 @@
      "as": "approve_own",
      "words": "Whether people may approve a pull request of their own here, or one that an agent opened for them.",
      "type": "bool",
+     "required": true
+    },
+    {
+     "name": "repositories",
+     "as": "repositories",
+     "words": "Which repositories a person sees.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "by",
+       "as": "by",
+       "words": "The ones of the list for everybody, or for each person what they may read at the Git server.",
+       "type": "string",
+       "enum": [
+        "list",
+        "person"
+       ],
+       "required": true,
+       "more": "One of `list` or `person`."
+      }
+     ],
      "required": true
     }
    ]
@@ -2107,6 +2130,65 @@
    ]
   },
   {
+   "kind": "own-computers",
+   "name": "own_computers",
+   "title": "How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "reach",
+     "as": "reach",
+     "words": "What the chats of a person may do in the folders of their own computer that they picked, at most: `off` (nothing), `read`, `write` (also change files) or `commands` (also run commands).",
+     "type": "string",
+     "enum": [
+      "off",
+      "read",
+      "write",
+      "commands"
+     ],
+     "required": true
+    }
+   ]
+  },
+  {
+   "kind": "ssh-access",
+   "name": "ssh_access",
+   "title": "Whether people may reach their workspaces from their own computer with SSH, and with which keys",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "isOn",
+     "as": "is_on",
+     "words": "Whether people may reach their workspaces with SSH, and bring ports of them to their computer.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "ownKeys",
+     "as": "own_keys",
+     "words": "Whether they may do that with SSH keys of their own, and not only with those that the `nexgile` program makes.",
+     "type": "bool",
+     "required": true
+    }
+   ]
+  },
+  {
    "kind": "addresses",
    "name": "addresses",
    "title": "The network addresses from which the organisation can be reached",
@@ -2516,6 +2598,12 @@
      "required": true
     },
     {
+     "name": "allowLookBack",
+     "as": "allow_look_back",
+     "words": "Whether a chat can be looked back at: what it cost, what went well, and what to do better.",
+     "type": "bool"
+    },
+    {
      "name": "defaultConnectionSlug",
      "as": "default_connection_slug",
      "words": "The short name of the connection that is used when a workspace has none.",
@@ -2711,6 +2799,72 @@
       }
      ],
      "required": true
+    }
+   ]
+  },
+  {
+   "kind": "talk",
+   "name": "talk",
+   "title": "Who speaks in a talk with the agent, and for how long",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_tools:read",
+    "write": "settings_tools:write"
+   },
+   "fields": [
+    {
+     "name": "place",
+     "as": "place",
+     "words": "Who speaks the answers in a talk with the agent.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "kind",
+       "as": "kind",
+       "words": "Any connection that has a voice, one connection only, or the browser only.",
+       "type": "string",
+       "enum": [
+        "any",
+        "connection",
+        "browser"
+       ],
+       "required": true,
+       "more": "One of `any`, `connection` or `browser`."
+      },
+      {
+       "name": "connection",
+       "as": "connection",
+       "words": "With `connection`: its short name.",
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+       "when": {
+        "by": "kind",
+        "in": [
+         "connection"
+        ],
+        "needed": [
+         "connection"
+        ]
+       },
+       "more": "Only with `kind` = `connection`, and needed there."
+      }
+     ],
+     "required": true
+    },
+    {
+     "name": "minutesPerDay",
+     "as": "minutes_per_day",
+     "words": "How many minutes each person may talk in a day. Empty: no limit.",
+     "type": "int",
+     "min": 1,
+     "max": 1440,
+     "nullable": true,
+     "default": null,
+     "more": "From 1 to 1,440."
     }
    ]
   },
@@ -3668,11 +3822,15 @@
       "databricks",
       "redshift",
       "postgresql",
-      "sqlserver"
+      "sqlserver",
+      "salesforce",
+      "sap",
+      "servicenow",
+      "dynamics"
      ],
      "required": true,
      "fixed": true,
-     "more": "One of `snowflake`, `bigquery`, `databricks`, `redshift`, `postgresql` or `sqlserver`. Another one makes a new one and deletes the old one."
+     "more": "One of `snowflake`, `bigquery`, `databricks`, `redshift`, `postgresql`, `sqlserver`, `salesforce`, `sap`, `servicenow` or `dynamics`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "way",
@@ -4290,12 +4448,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -4389,12 +4548,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -4797,6 +4957,33 @@
         "maxLength": 200,
         "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f]*\\S)?$"
        },
+       "maxItems": 100,
+       "more": "At most 100."
+      },
+      {
+       "name": "plugins",
+       "as": "plugins",
+       "words": "Only these plugins, of those that the organisation allows.",
+       "type": "list",
+       "of": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^\\S(?:[^\\u0000-\\u001f\\u007f]*\\S)?$"
+       },
+       "maxItems": 100,
+       "more": "At most 100."
+      },
+      {
+       "name": "givenPlugins",
+       "as": "given_plugins",
+       "words": "Plugins of the list that everybody has for whom the set holds.",
+       "type": "list",
+       "of": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+       },
+       "minItems": 1,
        "maxItems": 100,
        "more": "At most 100."
       },
@@ -5279,6 +5466,160 @@
    ]
   },
   {
+   "kind": "plugin-rules",
+   "name": "plugin_rules",
+   "title": "Which plugins may be used: all, only those of the list, or none",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": true,
+   "scopes": {
+    "read": "settings_rules:read",
+    "write": "settings_rules:write"
+   },
+   "fields": [
+    {
+     "name": "allowed",
+     "as": "allowed",
+     "words": "`all`: every plugin but for the forbidden ones. `list`: only plugins of the list that are allowed, recommended or for everybody. `none`: no plugin.",
+     "type": "string",
+     "enum": [
+      "all",
+      "list",
+      "none"
+     ],
+     "required": true
+    }
+   ]
+  },
+  {
+   "kind": "plugins",
+   "name": "plugin",
+   "title": "The plugins of the list: which ones everybody has, which ones are recommended, allowed or forbidden",
+   "why": "one out of a file is added on the page, and there a person takes over a newer version, who saw what it does",
+   "one": false,
+   "may": [
+    "create",
+    "change",
+    "delete"
+   ],
+   "isProtected": true,
+   "scopes": {
+    "read": "settings_rules:read",
+    "write": "settings_rules:write"
+   },
+   "key": {
+    "as": "name",
+    "from": "name"
+   },
+   "fields": [
+    {
+     "name": "name",
+     "as": "name",
+     "words": "The name of the plugin, as it stands in its files.",
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+     "required": true,
+     "fixed": true,
+     "more": "Another one makes a new one and deletes the old one."
+    },
+    {
+     "name": "address",
+     "as": "address",
+     "words": "The repository with the plugin. Left out: only its name is known, and then it can only be forbidden.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 500,
+     "nullable": true,
+     "default": null,
+     "fixed": true,
+     "more": "At most 500 characters. Another one makes a new one and deletes the old one."
+    },
+    {
+     "name": "ref",
+     "as": "ref",
+     "words": "The branch, the tag or the commit. Left out: the default branch.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300,
+     "nullable": true,
+     "default": null,
+     "fixed": true,
+     "more": "At most 300 characters. Another one makes a new one and deletes the old one."
+    },
+    {
+     "name": "path",
+     "as": "path",
+     "words": "The folder of the plugin in the repository. Left out: the repository itself.",
+     "type": "string",
+     "maxLength": 500,
+     "default": "",
+     "fixed": true,
+     "more": "At most 500 characters. Left out: `\"\"`. Another one makes a new one and deletes the old one."
+    },
+    {
+     "name": "standing",
+     "as": "standing",
+     "words": "`everybody`: every workspace has it. `recommended`: people see it first. `allowed`: people may install it. `forbidden`: it is used nowhere. Left out: it waits until somebody says it.",
+     "type": "string",
+     "enum": [
+      "everybody",
+      "recommended",
+      "allowed",
+      "forbidden"
+     ],
+     "nullable": true,
+     "default": null
+    }
+   ]
+  },
+  {
+   "kind": "plugin-marketplaces",
+   "name": "plugin_marketplace",
+   "title": "Marketplaces of plugins, allowed or forbidden as a whole",
+   "one": false,
+   "may": [
+    "create",
+    "change",
+    "delete"
+   ],
+   "isProtected": true,
+   "scopes": {
+    "read": "settings_rules:read",
+    "write": "settings_rules:write"
+   },
+   "key": {
+    "as": "address",
+    "from": "address"
+   },
+   "fields": [
+    {
+     "name": "address",
+     "as": "address",
+     "words": "The repository that lists the plugins.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 500,
+     "required": true,
+     "fixed": true,
+     "more": "At most 500 characters. Another one makes a new one and deletes the old one."
+    },
+    {
+     "name": "standing",
+     "as": "standing",
+     "words": "`allowed`: the plugins that were read are allowed, a later one waits. `forbidden`: nothing that comes from there is used. Left out: it waits until somebody says it.",
+     "type": "string",
+     "enum": [
+      "allowed",
+      "forbidden"
+     ],
+     "nullable": true,
+     "default": null
+    }
+   ]
+  },
+  {
    "kind": "cloud-sign-ins",
    "name": "cloud_sign_in",
    "title": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key",
@@ -5556,6 +5897,56 @@
      "default": [],
      "ref": "rule-sets",
      "more": "Such as `nexgile_rule_set.x.id`. At most 200. Left out: `[]`."
+    }
+   ]
+  },
+  {
+   "kind": "personal-secrets",
+   "name": "personal_secrets",
+   "title": "Whether people may have secrets of their own, for which names, and whose value counts when both have the name",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_secrets:read",
+    "write": "settings_secrets:write"
+   },
+   "fields": [
+    {
+     "name": "allowed",
+     "as": "allowed",
+     "words": "Whether people may have secrets of their own.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "names",
+     "as": "names",
+     "words": "Only these names; `*` stands for any signs, `?` for one. Empty: every name.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Z0-9_*?]+$"
+     },
+     "maxItems": 50,
+     "required": true,
+     "more": "At most 50."
+    },
+    {
+     "name": "wins",
+     "as": "wins",
+     "words": "Whose value a command gets when a person and the organisation have the same name.",
+     "type": "string",
+     "enum": [
+      "person",
+      "organization"
+     ],
+     "required": true,
+     "more": "One of `person` or `organization`."
     }
    ]
   },

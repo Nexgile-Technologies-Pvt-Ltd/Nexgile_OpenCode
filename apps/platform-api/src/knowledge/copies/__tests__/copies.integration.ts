@@ -24,7 +24,9 @@ import { createAgentKnowledgeSearch } from '../../agent-context.ts'
 import { chunkMarkdown } from '../../chunker.ts'
 import { lockKnowledge } from '../../files.ts'
 import { replaceChunks } from '../../ingest.ts'
+import { rereadFile } from '../../languages.ts'
 import { refuseForSecret } from '../../refuse.ts'
+import { removeFile } from '../../removal/remove.ts'
 import { createPgKnowledgeRetriever } from '../../retrieve.ts'
 import { compareFile, runCompare } from '../compare-job.ts'
 import { listCopies } from '../store.ts'
@@ -69,7 +71,7 @@ async function project(): Promise<string> {
   return w.t.db.withOrg(
     A,
     async (tx) => {
-      const p = await createProject(tx, sctx, owner, { name: `Copies ${++made}`, key: `KCP${String.fromCharCode(64 + made)}`, description: 'REG-2', visibility: 'private' })
+      const p = await createProject(tx, sctx, owner, { name: `Copies ${++made}`, key: `KC${made}`, description: 'REG-2', visibility: 'private' })
       await putMember(tx, sctx, owner, p.id, P.editor.userId, 'editor')
       await putMember(tx, sctx, owner, p.id, P.viewer.userId, 'viewer')
       return p.id
@@ -458,6 +460,31 @@ describe('this one counts', () => {
     // it is noted all the same that somebody else was let to that file, and to that one only
     const opened = (await w.t.admin`select id from knowledge_files where project_id = ${at} and only_opened_by is null`) as Array<{ id: string }>
     expect(opened.map((f) => f.id)).toEqual([newest])
+  })
+
+  test('while a file is read again, whoever names it goes on, and whoever changes it waits; while it is removed, both wait', async () => {
+    const at = await project()
+    const file = await add(at, 'aspen policy 2026.docx', policy('aspen', '30 euros'))
+    /** What another connection is told that does not want to wait: a row that refers to the file is stored, or the file is changed. */
+    const others = async () => {
+      const names = w.t.admin`select id from knowledge_files where id = ${file} for key share nowait`
+      const changes = w.t.admin`select id from knowledge_files where id = ${file} for no key update nowait`
+      return (await Promise.allSettled([names, changes])).map((r) => (r.status === 'fulfilled' ? 'goes on' : String((r.reason as { errno?: string }).errno)))
+    }
+    const during = async (work: (tx: OrgTx) => Promise<unknown>) => {
+      let told: string[] = []
+      const undo = new Error('undo')
+      const done = w.t.db.withOrg(A, async (tx) => {
+        await work(tx)
+        told = await others()
+        throw undo
+      })
+      await expect(done).rejects.toBe(undo)
+      return told
+    }
+    expect(await during((tx) => rereadFile(tx, file))).toEqual(['goes on', '55P03'])
+    expect(await during((tx) => removeFile(tx, { audit: { record: async () => {} } }, { userId: P.admin.userId }, file, { reason: 'legal' }, new Date()))).toEqual(['55P03', '55P03'])
+    expect(await others()).toEqual(['goes on', 'goes on'])
   })
 })
 

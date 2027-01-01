@@ -5,7 +5,7 @@ import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { guardedValues } from '../../../../test/helpers/secret-guard.ts'
 import { closeOutside, OUTSIDE, outsideDeps } from './outside.ts'
 import { SAMPLES } from './samples.ts'
-import { A, ask, B, create, ctx, EVERYTHING, events, everything, openSettingsWorld, read, SETTINGS_AREAS, token, w, type Token } from './settings-world.ts'
+import { A, ask, B, change, create, ctx, EVERYTHING, events, everything, openSettingsWorld, read, SETTINGS_AREAS, token, w, type Token } from './settings-world.ts'
 
 openSettingsWorld({ deps: outsideDeps })
 afterAll(closeOutside)
@@ -54,9 +54,10 @@ function doing(who: Token, kind: SettingsKind, what: Doing) {
   if (what === 'change') return ask(who, 'PATCH', `/${kind}/${is.id}`, { value: to && !ONLY_BACK.has(kind) ? to : is.value }, { 'if-match': '*' })
   return ask(who, 'DELETE', `/${kind}/${is.id}`, undefined, { 'if-match': '*' })
 }
+/** Counted over all calls: the minute of the one before goes on in the next. */
+let writes = 0
 async function answers(who: Token, kinds: readonly SettingsKind[] = SETTINGS_KIND_NAMES, whats: readonly Doing[] = DOING): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
-  let writes = 0
   for (const kind of kinds)
     for (const what of whats) {
       if (!may(kind, what)) continue
@@ -75,10 +76,10 @@ describe('the role of the person', () => {
   /** What the pages keep from an editor and a viewer: the money, the secrets, the invitations, the roles, the sources. */
   const HIDDEN = {
     ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage', 'single-sign-on': 'org.sso.manage' },
-    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'cloud-sign-ins': 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', 'published-pages': 'org.update', 'shared-chats': 'org.update', addresses: 'org.addresses.manage' },
+    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'cloud-sign-ins': 'secret.org.read', 'personal-secrets': 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', 'published-pages': 'org.update', 'shared-chats': 'org.update', 'own-computers': 'org.update', addresses: 'org.addresses.manage' },
     ...{ 'skills-library': 'skills.review', 'knowledge-connections': 'knowledge.connect', 'knowledge-sources': 'knowledge.connect', 'person-sources': 'org.update', 'publish-targets': 'knowledge.connect' },
     ...{ budgets: 'usage.read', 'group-budgets': 'usage.read', 'budget-raises': 'usage.read', 'group-choices': 'usage.read', 'agent-limits': 'org.update' },
-    ...{ 'rule-sets': 'rules.manage', 'rule-places': 'rules.manage', 'message-rules': 'rules.manage', 'message-rules-for-all': 'rules.manage', 'machine-pools': 'machine.read' },
+    ...{ 'rule-sets': 'rules.manage', 'rule-places': 'rules.manage', 'message-rules': 'rules.manage', 'message-rules-for-all': 'rules.manage', 'plugin-rules': 'rules.manage', plugins: 'rules.manage', 'plugin-marketplaces': 'rules.manage', 'machine-pools': 'machine.read' },
   }
   for (const role of ['viewer', 'editor'] as const) {
     test(`a token of a person who is ${role} reads what its page shows them, and writes nothing`, async () => {
@@ -156,6 +157,12 @@ describe('another organisation', () => {
   }, 60_000)
 })
 
+/** What a token may make stricter with the scope of the area alone. */
+const TIGHTENS: Partial<Record<SettingsKind, { to: Record<string, unknown>; back: Record<string, unknown> }>> = {
+  'plugin-rules': { to: { allowed: 'list' }, back: { allowed: 'all' } },
+  'plugin-marketplaces': { to: { standing: 'forbidden' }, back: { standing: 'allowed' } },
+}
+
 describe('the scopes of the token', () => {
   beforeAll(async () => {
     // with it the Git host would say who sees a repository
@@ -184,7 +191,12 @@ describe('the scopes of the token', () => {
         expect(await refusedFor(writer, kind!, 'read')).toEqual([kind, 'read', 403, 'forbidden', { requiredScopes: [settingsScopes(other).read] }])
         expect(await refusedFor(writer, kind!, 'change')).toEqual([kind, 'change', 403, 'forbidden', { requiredScopes: [settingsScopes(other).write] }])
       }
-      for (const kind of isProtected) expect(await refusedFor(writer, kind, 'change')).toEqual([kind, 'change', 403, 'forbidden', { requiredScopes: ['settings_protected:write'] }])
+      for (const kind of isProtected) {
+        const tighter = TIGHTENS[kind]
+        // these may be made stricter without it, and the way back needs it
+        const { status, body } = tighter ? await ask(writer, 'PATCH', `/${kind}/${there[kind].is.id}`, { value: tighter.back }, { 'if-match': (await change(writer, kind, there[kind].is.id, tighter.to)).etag }) : await doing(writer, kind, 'change')
+        expect([kind, 'change', status, body?.error?.code, body?.error?.details]).toEqual([kind, 'change', 403, 'forbidden', { requiredScopes: ['settings_protected:write'] }])
+      }
       const all = isProtected.length > 0 ? await token(ctx.members.A.owner, [writes, 'settings_protected:write']) : writer
       expect(except(await answers(all, ofArea(area)), 'done')).toEqual({})
     }, 60_000)

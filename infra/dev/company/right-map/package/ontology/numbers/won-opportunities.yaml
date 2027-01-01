@@ -1,0 +1,13 @@
+id: won-opportunities
+title: Opportunities won
+description: "What the opportunities are worth that we won, by the day of the decision."
+object: opportunity
+formula: sum(amount)
+where: stage == "Closed Won"
+unit: EUR
+day: closes_on
+known: { from: 2026-01-01, to: 2026-12-31, is: "14452000" }
+state: approved
+source: { kind: person, ref: The lead of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

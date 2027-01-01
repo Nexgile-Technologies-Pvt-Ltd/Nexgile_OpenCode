@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getSessionPath, saveSession } from '../../../shared/src/sessions/storage.ts'
 import { captureCheckpointForToolUse, checkpointsSettled, listCheckpointTurnIds } from '@nexgile/shared/checkpoints'
+import { setCloudDenyList } from '@nexgile/shared/agent/cloud-path-guard'
 import { SessionManager, createManagedSession, hasConversationStarted } from './SessionManager.ts'
 import { getClaudeTurnAnchor } from './session-manager/turn-anchors.ts'
 
@@ -17,6 +18,8 @@ describe('session checkpoints', () => {
   let work: string
   let sm: SessionManager
   let events: any[]
+  /** The files each turn was given. */
+  let given: string[][]
 
   beforeEach(() => {
     tmpRoot = mkdtempSync(join(tmpdir(), 'sm-checkpoints-'))
@@ -24,6 +27,7 @@ describe('session checkpoints', () => {
     mkdirSync(work, { recursive: true })
     sm = new SessionManager()
     events = []
+    given = []
     sm.setEventSink(((_channel: string, _target: unknown, event: unknown) => { events.push(event) }) as never)
   })
 
@@ -47,7 +51,8 @@ describe('session checkpoints', () => {
       getModel: () => 'claude-sonnet-4-6',
       setAllSources: () => {},
       getSessionId: () => 'sdk-1',
-      chat: async function* (message: string) {
+      chat: async function* (message: string, attachments?: Array<{ name: string; text?: string }>) {
+        given.push((attachments ?? []).map(({ name, text }) => `${name}: ${text}`))
         const [verb, name, content] = message.split(' ')
         if (verb === 'write' && name) {
           await captureCheckpointForToolUse(id, 'Write', { file_path: name, content })
@@ -270,6 +275,28 @@ describe('session checkpoints', () => {
     expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1', 'write a.txt TWO', 'done 4'])
     expect(readFileSync(file('a.txt'), 'utf-8')).toBe('TWO')
     expect(existsSync(file('b.txt'))).toBe(false)
+  })
+
+  it('an edited message reads its files again, but in the cloud none that the runner keeps to itself', async () => {
+    const managed = await session('edit-files')
+    const saved = process.env.NEXGILE_SANDBOX_REQUIRED
+    const closed = join(tmpRoot, 'of-the-runner')
+    mkdirSync(closed)
+    writeFileSync(join(closed, 'known.txt'), 'somebody else\'s')
+    writeFileSync(join(tmpRoot, 'mine.txt'), 'my own')
+    const stored = [join(tmpRoot, 'mine.txt'), join(closed, 'known.txt')].map((storedPath, i) => ({ id: `f${i}`, type: 'text' as const, name: `f${i}.txt`, mimeType: 'text/plain', size: 6, storedPath }))
+    setCloudDenyList([{ path: closed, pathClass: 'run', kind: 'tree' }])
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    try {
+      await sm.sendMessage(managed.id, 'look', undefined, stored)
+      await sm.editCheckpointMessage(managed.id, userIds(managed)[0]!, 'look again')
+      for (let i = 0; i < 50 && given.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 20))
+      expect(given[1]).toEqual(['f0.txt: my own'])
+    } finally {
+      setCloudDenyList(null)
+      if (saved === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = saved
+    }
   })
 
   it('an edited reply stays a reply to the same message', async () => {

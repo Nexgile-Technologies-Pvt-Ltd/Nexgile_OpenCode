@@ -15,7 +15,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { LINK, Problem, SaidHere } from '../changes/parts'
@@ -85,7 +85,7 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
   const doSave = () => step('save', async () => t('studio.mailDesigns.done.saved'))
   const doTest = () => step('test', async ({ revision }) => {
     const language = STUDIO_MAIL_DESIGN_TEST_LANGUAGES.find((one) => activeLanguage().startsWith(one)) ?? 'en'
-    const { to } = await client.call('studio.mailDesigns.test', { params, body: { revision, language } })
+    const { to } = await once(['test', revision, language], (idempotencyKey) => client.call('studio.mailDesigns.test', { params, body: { revision, language } }, { idempotencyKey }))
     return t('studio.mailDesigns.done.tested', { to })
   })
   const doUse = () => step('use', async ({ revision }) => {
@@ -104,7 +104,7 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
     void run(name, async () => { take(await act(page!)); setAsks(null); setSaid(words) })
   }
   return (
-    <div className={STUDIO_PAGE} data-mail-design={page?.info.name ?? ''} data-ready={written ? '' : undefined} data-changed={isChanged || undefined} data-revision={page?.revision}>
+    <div className={STUDIO_PAGE} data-mail-design={page?.info.name ?? ''} data-ready={written ? '' : undefined} data-changed={isChanged || undefined} data-is-stored={isChanged ? undefined : ''} data-revision={page?.revision}>
       <header className="flex min-w-0 flex-col items-start gap-3">
         <ShellLink href={settingsHref} className={PROJECT_BACK}><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('studio.mailDesigns.back')}</ShellLink>
         <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-6">
@@ -192,9 +192,10 @@ export function DesignView({ client, orgId, slug, designId }: { client: StudioCl
         <Ask
           name="delete" title={t('studio.mailDesigns.delete.title', { title: page.info.title })} press={t('studio.mailDesigns.delete.press')} pressing={t('studio.mailDesigns.delete.pressing')} busy={isBusy} error={refused} onClose={() => setAsks(null)}
           onPress={() => void run('delete', async () => {
+            const go = wayFromHere()
             await untilGone(once('delete', () => client.call('studio.mailDesigns.delete', { params })))
             of.dropMine()
-            navigateShell(settingsHref, { replace: true })
+            go(settingsHref, { replace: true })
           })}
         >
           <p>{t('studio.mailDesigns.delete.about')}</p>

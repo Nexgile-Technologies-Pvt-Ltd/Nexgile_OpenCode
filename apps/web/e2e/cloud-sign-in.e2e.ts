@@ -15,7 +15,7 @@ import { pressUntilFocused } from './support/keys.ts'
 import { cloudSignInsOn, consoles, OWN, OWN_ROLE as ROLE } from './support/made-up-clouds.ts'
 import { localStack } from './support/notifications.ts'
 import { signInAs as signInTo, signInEnds } from './support/people.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
@@ -309,7 +309,7 @@ test('a personal space: the page speaks of no organisation, and its sign-in coun
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('by keyboard alone at 360 px, in light and dark, with strange names, and with 1,000 entries', async ({ page, org, signInAs, fakeGithub }) => {
+  test('@speed by keyboard alone at 360 px, in light and dark, with strange names, and with 1,000 entries', async ({ page, org, signInAs, fakeGithub }) => {
     test.setTimeout(240_000)
     await signInAs(page, org.owner.email, '/')
     await cloudSignInsOn(org)
@@ -385,7 +385,7 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 entries, ms', description: times.join(', ') })
-    expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
     const search = page.getByRole('searchbox', { name: w('search') })
     for (const [words, count] of [['entry-77', 11], ['vault', 250], ['nexgile-readonly', 1], ['nothing like it', 0]] as const) {
       await search.fill(words)

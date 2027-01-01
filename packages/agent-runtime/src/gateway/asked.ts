@@ -4,7 +4,7 @@
  * goes further but values and titles.
  */
 import { askableOf, checkQuestion, exampleOf, type Askable, type CheckedQuestion, type InUse, type MapEntries, type QueryProblem, type QuestionCheck } from '@nexgile/agent-spec/asked'
-import { whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import { isObjectLink, isObjectNumber, whyNotInUse, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { AskedOperation } from '../connectors/sql/operation.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { type AskableGiven, namesInMap } from '../own-tables/index.ts'
@@ -28,12 +28,14 @@ export interface Asks {
 
 export function asksOf({ call }: Pick<Read, 'call'>, pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples'>, entryOf: (kind: 'object' | 'link' | 'number', id: string) => Entry): Asks | null {
   if (!('question' in call)) return null
-  const { question: ids, limit, person, behind, given_tables: isGiven = false, ...others } = call
+  // `things` and `across` belong to a question over several sources, and no source hears of them
+  const { question: ids, limit, person, behind, given_tables: isGiven = false, things: _things, across: _across, ...others } = call
   const only = <T>(all: Readonly<Record<string, T>>, fits: (one: T) => boolean): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([, one]) => fits(one)))
   const map: MapEntries = {
     objects: Object.fromEntries(ids.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
-    links: only(pkg.links, ({ from, to }) => ids.includes(from.object) && ids.includes(to.object)),
-    numbers: only(pkg.numbers, ({ object }) => ids.includes(object)),
+    // what names a thing goes across sources, and this tool asks one
+    links: only(pkg.links, (link) => isObjectLink(link) && ids.includes(link.from.object) && ids.includes(link.to.object)),
+    numbers: only(pkg.numbers, (number) => isObjectNumber(number) && ids.includes(number.object)),
     // no question rests on one: they only say whether it follows one of them
     examples: pkg.examples,
   }
@@ -47,7 +49,7 @@ export interface Asker {
   email: string | null
   roles: readonly string[]
 }
-const KIND = { objects: 'object', links: 'link', numbers: 'number' } as const
+const KIND = { objects: 'object', links: 'link', numbers: 'number', things: 'thing' } as const
 
 /** What this person may ask about on this day. `isOff`: the entries that nobody may use today, such as `number/turnover`. */
 export function askableFor({ map, ids }: Pick<Asks, 'map' | 'ids'>, isOff: ReadonlySet<string>, roles: readonly string[], day: string): Askable {

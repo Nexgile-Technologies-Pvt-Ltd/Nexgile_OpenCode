@@ -81,22 +81,30 @@ function areaOf(key: string): string | undefined {
 /** Starts a group; answers the id of the start. Whoever presses twice, or at the same moment as somebody else, gets the one that is there. */
 export async function startBatch(env: BatchesEnv, orgId: string, actor: FindingActor, open: OpenRepositories, body: StartRepairBatchBody): Promise<string> {
   const { key, from = 'low', most = 100, note } = body
+  return startGroup(env, orgId, actor, note ?? null, async (tx) => {
+    const group = groupsOf(await groupable(tx, open, areaOf(key)), { from, most }).groups.find((one) => one.key === key)
+    if (group) return { group }
+    const theirs = await openBatchOf(tx, key)
+    return theirs ? { batchId: theirs } : null
+  })
+}
+
+/** Starts what `choose` finds in the same transaction, in which nobody else starts something; or answers with the start that it found. */
+export async function startGroup(env: BatchesEnv, orgId: string, actor: FindingActor, note: string | null, choose: (tx: OrgTx, now: Date) => Promise<{ group: Group } | { batchId: string } | null>): Promise<string> {
   return env.app.db.withOrg(
     orgId,
     async (tx) => {
       await holdBatches(tx)
       const now = new Date(env.now())
       await followRepairs(tx, now)
-      const group = groupsOf(await groupable(tx, open, areaOf(key)), { from, most }).groups.find((one) => one.key === key)
-      if (!group) {
-        const theirs = await openBatchOf(tx, key)
-        if (theirs) return theirs
-        throw new ApiError('conflict', 'Nothing of this group is open any more, or somebody repairs it already.', { details: { reason: 'nothing_left' } })
-      }
+      const chosen = await choose(tx, now)
+      if (!chosen) throw new ApiError('conflict', 'Nothing of this group is open any more, or somebody repairs it already.', { details: { reason: 'nothing_left' } })
+      if ('batchId' in chosen) return chosen.batchId
+      const { group } = chosen
       const [started] = await tx.named('security.batches_count')<{ n: number }>`select count(*)::int as n from security_batches where org_id = ${orgId} and ended_at is null`
       if (started!.n >= BATCH_LIMITS.open) throw new ApiError('limit_reached', `At most ${BATCH_LIMITS.open} groups are repaired at the same time.`, { details: { limit: 'repair_batches', max: BATCH_LIMITS.open } })
       const id = Bun.randomUUIDv7()
-      await insertBatch(tx, { id, what: group.what, groupKey: group.key, area: group.area, kind: group.kind, rule: group.rule, note: note ?? null, askedBy: actor.userId }, group.pieces, now)
+      await insertBatch(tx, { id, what: group.what, groupKey: group.key, area: group.area, kind: group.kind, rule: group.rule, note, askedBy: actor.userId }, group.pieces, now)
       await env.findings.audit.record(
         { action: 'security.batch_started', orgId, target: { type: 'organization', id: orgId }, outcome: 'success', details: { batchId: id, group: group.key.slice(0, 200), pullRequests: group.pieces.length, findings: group.findings.length }, ...byWhom(actor) },
         tx,
@@ -176,7 +184,7 @@ export const orgsWithBatches = ({ app, now }: BatchesEnv): Promise<string[]> =>
 
 type LeftOut = 'no_right' | 'no_repository' | 'not_open' | 'refused'
 /** Another moment may let it begin. */
-const LATER: ReadonlySet<string> = new Set(['quota_exceeded', 'rate_limited', 'limit_reached', 'org_suspended'])
+const LATER: ReadonlySet<string> = new Set(['quota_exceeded', 'rate_limited', 'limit_reached', 'org_suspended', 'own_key_refused'])
 
 /** One pull request begins. Answers why it never will, or null. */
 async function begin(env: BatchesEnv, orgId: string, { batch, piece }: { batch: BatchRow; piece: PieceRow }): Promise<LeftOut | null> {
@@ -225,7 +233,8 @@ function raising({ packages }: PieceRow, note: string | null): Omit<RepairOfGrou
       `Raise ${it} in the list "Packages" that came along below, because the version that is there has known weaknesses. You start from the branch on which ${n === 1 ? 'it is' : 'they are'}.`,
       '',
       `1. Look first which version is there now, and where from: a package may be asked for by the program itself or by another package. Raise what the program asks for; when only another package brings ${them}, raise that one, or say the version as this ecosystem does it (overrides, resolutions, constraints).`,
-      '2. Take the version of the list. It is the smallest one that repairs every entry. Take a higher one only when that one cannot be installed, and say so.',
+      ...(packages.some(({ to }) => to !== null) ? ['2. Take the version of the list. It is the smallest one that repairs every entry. Take a higher one only when that one cannot be installed, and say so.'] : []),
+      ...(packages.some(({ to }) => to === null) ? [`${packages.every(({ to }) => to === null) ? '2. ' : '   '}Where the list names no version, nobody knows one without the weakness. Look for a version that is not named there, newer or older; when there is none, take the package out and use something else that the repository has already, or say in your report what a person has to decide.`] : []),
       '3. Change the file that names the package and every lock file that belongs to it, with the tool of the ecosystem and never by hand. Use the registry that the repository is set up with, also when it is a private one.',
       '4. Read what changed between the two versions where the package says it, and look whether this program uses something of that. Repair what breaks.',
       '5. Run the build and the tests of the repository. Tests that failed before you began are not yours: say which ones they are.',
@@ -247,7 +256,7 @@ function listed(packages: PieceRow['packages'], rows: readonly WeakRow[]): Array
     const entries = [...new Set(mine.flatMap((row) => row.entries.map(entryLine)))]
     const known = [...new Set(mine.flatMap((row) => row.advisories))]
     return [
-      `${one.name} (${one.ecosystem}): from ${one.from.join(', ')} to ${one.to}`,
+      `${one.name} (${one.ecosystem}): from ${one.from.join(', ')} ${one.to === null ? 'to a version without the weakness, which nobody named' : `to ${one.to}`}`,
       ...(one.files.length > 0 ? [`Files: ${one.files.join(', ')}`] : []),
       ...(known.length > 0 ? [`Known as: ${known.slice(0, 40).join(', ')}`] : []),
       ...(entries.length > 0 ? ['Entries:', ...entries.slice(0, 40)] : []),

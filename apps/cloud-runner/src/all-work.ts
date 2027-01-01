@@ -11,8 +11,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import { AllWorkEntry } from '@nexgile/platform-client'
-import { ALL_WORK_PER_CALL, ALL_WORK_ROUTE, AllWorkRunnerAnswer, RunnerAllWorkAnswer, type RunnerAllWork } from '@nexgile/platform-client/internal'
-import { ALL_WORK_FEATURE, type WorkAnswer, type WorkAnswerResult, type WorkEntry, type WorkKind } from '@nexgile/shared/all-work/types'
+import { ALL_WORK_PER_CALL, ALL_WORK_ROUTE, AllWorkRunnerAnswer, type AllWorkRunnerTell, RunnerAllWorkAnswer, type RunnerAllWork } from '@nexgile/platform-client/internal'
+import { VOICE_TALK_FEATURE } from '@nexgile/shared/talk'
+import { ALL_WORK_FEATURE, type WorkAnswer, type WorkAnswerResult, type WorkEntry, type WorkKind, type WorkTellResult } from '@nexgile/shared/all-work/types'
 import { CodedError } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
@@ -38,6 +39,7 @@ interface WorkspaceHere {
 interface WorkHere {
   entries(workspace: WorkspaceHere): Promise<WorkEntry[]>
   answer(workspace: WorkspaceHere, kind: WorkKind, id: string, askId: string, answer: WorkAnswer, by: { id: string; name: string }): Promise<WorkAnswerResult>
+  tell(workspace: WorkspaceHere, kind: WorkKind, id: string, key: string, text: string, by: { id: string; name: string }): Promise<WorkTellResult>
 }
 
 export interface WorkTellerOptions {
@@ -115,6 +117,18 @@ export class WorkTeller {
     if (!workspace || !work) throw new CodedError('HANDLER_ERROR', 'The workspace is still starting.')
     const result = await work.answer(workspace, input.kind, input.id, input.askId, input.answer, { id: personId, name: input.name || personId })
     logEvent('runner.all_work_answered', { result, kind: input.kind })
+    this.hint()
+    return { result }
+  }
+
+  /** EVR-4: somebody who talks with the agent gives a chat or a thread a message. */
+  async message(input: AllWorkRunnerTell, personId: string): Promise<{ result: WorkTellResult }> {
+    if (isFeatureDisabled(ALL_WORK_FEATURE) || isFeatureDisabled(VOICE_TALK_FEATURE)) throw new CodedError('NOT_OFFERED_IN_CLOUD', 'Talking with the agent is switched off.')
+    const workspace = this.o.workspace()
+    const work = this.o.work()
+    if (!workspace || !work) throw new CodedError('HANDLER_ERROR', 'The workspace is still starting.')
+    const result = await work.tell(workspace, input.kind, input.id, input.key, input.text, { id: personId, name: input.name || personId })
+    logEvent('runner.all_work_told', { result, kind: input.kind })
     this.hint()
     return { result }
   }

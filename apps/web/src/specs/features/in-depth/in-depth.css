@@ -33,7 +33,7 @@
 @media (pointer: fine) {
   .in-depth-dense { min-height: 1.5625rem; padding-block: 0; }
   .in-depth-dense > :is(span:first-child, .in-depth-details) { height: 1.25rem; }
-  .in-depth [data-feature-tree-rows] { padding-block: .125rem; }
+  [data-features-list] .in-depth [data-feature-tree-rows] { padding-block: .125rem; }
 }
 
 .in-depth-name { max-width: 100%; flex: 0 1 auto; }

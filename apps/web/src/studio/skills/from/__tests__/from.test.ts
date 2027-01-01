@@ -5,6 +5,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { matchStudioRoute, studioSkillPath, studioSkillsAddressPath } from '../../../paths'
 import { linesOf } from '../AddressRule'
 import { choicesAgain, chosenOf, faultyOf, firstChoices, hasNew, isKeptChoices, takeOf, type Choices } from '../choosing'
+import { noteFor, pairsOf, type NewerFile } from '../OneNewer'
 import { checkWords, differenceWords, isPassing, licenceName, licenceWords, placeName, problemWords, refWords, sinceWords, sourceMark } from '../from-words'
 
 /** The words of the key with the values behind them, so that a test sees both. */
@@ -114,6 +115,13 @@ describe('what became of the place', () => {
     const now = Date.parse('2026-12-30T12:00:00.000Z')
     expect([sinceWords(t, '2026-12-30T11:00:00.000Z', now), sinceWords(t, '2026-12-29T12:00:00.000Z', now), sinceWords(t, '2026-12-20T12:00:00.000Z', now)]).toEqual(['studio.skills.from.since.today', 'studio.skills.from.since.yesterday', expect.stringContaining('studio.skills.from.since.day')])
   })
+})
+
+test('of the files of a newer version, those in which somebody has to choose come first, and the list says so until they have', () => {
+  const files = [['SKILL.md', 'none'], ['limits.md', 'against'], ['notes.md', 'apart'], ['tone.md', 'against']].map(([path, own]) => ({ path, own, change: 'changed', before: 'a', after: 'b', kept: null }) as unknown as NewerFile)
+  expect(pairsOf(files).map(({ path }) => path)).toEqual(['limits.md', 'tone.md', 'SKILL.md', 'notes.md'])
+  const note = noteFor(t, files, new Map([['tone.md', 'own']]))
+  expect(['SKILL.md', 'limits.md', 'notes.md', 'tone.md'].map(note)).toEqual([null, 'studio.skills.from.next.sideToChoose', null, 'studio.skills.from.next.sideChosen'])
 })
 
 test('the list of allowed addresses: one in each line, without the empty ones', () => {

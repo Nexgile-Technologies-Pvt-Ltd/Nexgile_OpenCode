@@ -5,14 +5,14 @@
  * go through. Nothing shows when there is no file and the person may not add one. A file that a customer's application sent
  * along and that is not here (BTN-1) is named, with the reason: it did not arrive, or it was refused.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, FEEDBACK_ATTACHMENT_IMAGE_TYPES, FEEDBACK_ATTACHMENT_LIMITS, type FeedbackAttachment, type FeedbackItem } from '@nexgile/platform-client'
+import { FEEDBACK_ATTACHMENT_IMAGE_TYPES, FEEDBACK_ATTACHMENT_LIMITS, type FeedbackAttachment, type FeedbackItem } from '@nexgile/platform-client'
 import { Paperclip } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
-import { attachmentFailure } from '../editor/attachments/upload'
-import { UploadRow, type ItemUpload } from '../items/ItemAttachments'
+import { UploadRow } from '../items/ItemAttachments'
+import { useFileUploads } from '../hooks/file-uploads'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { FEEDBACK_FILE_ACCEPT, fileFailureKey, refusalReason, uploadFeedbackFile, type FeedbackFileDeps } from './files'
 
@@ -38,12 +38,6 @@ function FeedbackFileRow({ file }: { file: FeedbackAttachment }) {
   )
 }
 
-interface Running {
-  file: File
-  key: string
-  controller: AbortController
-}
-
 export interface FeedbackFilesProps {
   client: SpecsClient
   orgId: string
@@ -60,57 +54,19 @@ export interface FeedbackFilesProps {
 export function FeedbackFiles({ client, orgId, itemId, files, missing = [], canAdd, onFiles, deps }: FeedbackFilesProps) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
-  const [uploads, setUploads] = useState<ItemUpload[]>([])
-  const running = useRef(new Map<string, Running>())
-  const seq = useRef(0)
-  const alive = useRef(true)
+  const { uploads, start, retry, remove } = useFileUploads<FeedbackAttachment[]>(
+    {
+      orgId,
+      place: `${orgId}:feedback:${itemId}`,
+      send: (file, options) => uploadFeedbackFile({ ...deps, client }, { orgId, itemId }, file, options),
+      failureKey: fileFailureKey,
+    },
+    (_id, answer) => onFiles(answer),
+  )
   // the files started here: their row says more than the item's answer does until they are ready
   const [mine, setMine] = useState<ReadonlySet<string>>(new Set())
-
-  useEffect(() => {
-    alive.current = true
-    const all = running.current
-    return () => {
-      alive.current = false
-      for (const r of all.values()) r.controller.abort()
-    }
-  }, [])
-
-  const setUpload = (id: string, state: ItemUpload['state'] | null) =>
-    setUploads((before) => (state === null ? before.filter((u) => u.id !== id) : before.map((u) => (u.id === id ? { ...u, state } : u))))
-
-  const run = async (id: string) => {
-    const r = running.current.get(id)
-    if (!r) return
-    try {
-      const answer = await uploadFeedbackFile({ ...deps, client }, { orgId, itemId }, r.file, {
-        idempotencyKey: r.key,
-        signal: r.controller.signal,
-        onStarted: (attachmentId) => alive.current && setMine((before) => new Set(before).add(attachmentId)),
-        onProgress: (event) => alive.current && setUpload(id, event.phase === 'checking' ? { phase: 'checking' } : { phase: 'uploading', percent: event.percent ?? 0 }),
-      })
-      if (!alive.current || !running.current.has(id)) return
-      running.current.delete(id)
-      setUpload(id, null)
-      onFiles(answer)
-    } catch (error) {
-      if (!alive.current || !running.current.has(id) || r.controller.signal.aborted) return
-      const failure = attachmentFailure(error)
-      // the stored copy was not the file: the same key would answer that copy again
-      if (failure.detail.code === 'upload_rejected') r.key = createIdempotencyKey()
-      setUpload(id, { phase: 'failed', reason: failure.reason, retryable: failure.retryable })
-    }
-  }
-
-  const pick = (picked: File[]) => {
-    const added = picked.map((file) => {
-      const id = `feedback-upload-${(seq.current += 1)}`
-      running.current.set(id, { file, key: createIdempotencyKey(), controller: new AbortController() })
-      return { id, name: file.name, state: { phase: 'uploading', percent: 0 } } satisfies ItemUpload
-    })
-    setUploads((before) => [...before, ...added])
-    for (const { id } of added) void run(id)
-  }
+  const started = uploads.flatMap((u) => u.attachmentId ?? []).filter((id) => !mine.has(id))
+  if (started.length > 0) setMine(new Set([...mine, ...started]))
 
   const shown = files.filter((f) => f.status === 'ready' || !mine.has(f.id))
   if (shown.length === 0 && missing.length === 0 && uploads.length === 0 && !canAdd) return null
@@ -140,18 +96,8 @@ export function FeedbackFiles({ client, orgId, itemId, files, missing = [], canA
               key={u.id}
               upload={u}
               reason={fileFailureKey}
-              onRetry={(id) => {
-                const r = running.current.get(id)
-                if (!r) return
-                r.controller = new AbortController()
-                setUpload(id, { phase: 'uploading', percent: 0 })
-                void run(id)
-              }}
-              onRemove={(id) => {
-                running.current.get(id)?.controller.abort()
-                running.current.delete(id)
-                setUpload(id, null)
-              }}
+              onRetry={retry}
+              onRemove={remove}
             />
           ))}
         </ul>
@@ -174,7 +120,7 @@ export function FeedbackFiles({ client, orgId, itemId, files, missing = [], canA
             onChange={(event) => {
               const picked = Array.from(event.target.files ?? [])
               event.target.value = ''
-              if (picked.length > 0) pick(picked)
+              if (picked.length > 0) start(picked)
             }}
           />
         </div>

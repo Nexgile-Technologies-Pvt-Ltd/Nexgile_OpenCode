@@ -26,6 +26,10 @@ export interface HeldRules {
   network?: string[]
   sources?: string[]
   skills?: string[]
+  /** Only these plugins (CTL-14). */
+  plugins?: string[]
+  /** Plugins of the organisation's list that are always there, beside those for everybody. */
+  givenPlugins?: string[]
   secrets?: string[]
   threadsAtOnce?: number
   threadsADay?: number
@@ -106,6 +110,9 @@ const JOINS: Joins = {
   network: bothHosts,
   sources: bothLists,
   skills: bothLists,
+  plugins: bothLists,
+  // More that is there asks for more: a plugin that one set gives is there, and whether it may be, `plugins` says
+  givenPlugins: (a, b) => [...new Set([...a, ...b])].sort(),
   secrets: bothLists,
   threadsAtOnce: Math.min,
   threadsADay: Math.min,

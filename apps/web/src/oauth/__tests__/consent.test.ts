@@ -47,6 +47,7 @@ test('what a tool asks for in Cowork stands first, apart from what it asks for i
   const ask = (...scopes: OAuthScope[]) => scopeGroups(scopes.map((scope) => ({ scope }))).map(({ area, scopes: s }) => [area, ...s.map((x) => x.scope)])
   expect(ask('specs:read', 'specs:write', 'cowork:read', 'cowork:write')).toEqual([['cowork', 'cowork:read', 'cowork:write'], ['specs', 'specs:read', 'specs:write']])
   expect(ask('cowork:read')).toEqual([['cowork', 'cowork:read']])
+  expect(ask('specs:read', 'cowork:read', 'cowork:approve')).toEqual([['cowork', 'cowork:read', 'cowork:approve'], ['specs', 'specs:read']])
   expect(ask('specs:read')).toEqual([['specs', 'specs:read']])
 })
 

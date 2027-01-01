@@ -154,6 +154,13 @@ export async function askNow(tx: OrgTx, workspaceId: string, kind: AllWorkKind, 
   return row?.id ?? null
 }
 
+/** An entry as it is now, for whoever asked already whether the person may open the workspace; null: there is none, or it holds no words any more. */
+export async function readEntry(tx: OrgTx, { workspaceId, kind, id }: { workspaceId: string; kind: AllWorkKind; id: string }): Promise<AllWorkEntry | null> {
+  const [row] = await tx.named('all_work.entry')<{ entry: AllWorkEntry }>`
+    select entry from work_entries where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and kind = ${kind} and id = ${id} and entry is not null`
+  return row?.entry ?? null
+}
+
 // ── what goes ───────────────────────────────────────────────────────────────
 
 /** Rows of workspaces that were deleted, and the last words of what has not changed for `ALL_WORK_WORDS_DAYS`. Runs again until a round finds less than `batchRows`. */

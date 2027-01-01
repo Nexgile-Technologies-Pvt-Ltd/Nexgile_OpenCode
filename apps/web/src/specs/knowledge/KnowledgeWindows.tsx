@@ -2,6 +2,7 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeDeletion, KnowledgeFile, KnowledgeFolder, KnowledgeTreeItem, KnowledgeTreeRef, PrivatePublished } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { codeOf } from '../../shell/errors'
 import { knowledgeFilePath, knowledgeFolderPath, privateFolderPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
@@ -170,7 +171,11 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           look={async () => client.call('specs.knowledge.tree.inside', { params: await placeParams(), query: refOf(item) })}
           onErase={open.onErase}
           onClose={onClose}
-          remove={async (counts) => onDeleted(item, from, (await client.call('specs.knowledge.tree.delete', { params: await placeParams(), body: { item: refOf(item), counts } })).deletion)}
+          remove={async (counts) => {
+            const now = await unlessGone(client.call('specs.knowledge.tree.delete', { params: await placeParams(), body: { item: refOf(item), counts } }))
+            if (now) onDeleted(item, from, now.deletion)
+            else onChanged()
+          }}
         />
       )
     }
@@ -182,7 +187,7 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           onErase={open.onErase}
           onClose={onClose}
           remove={async () => {
-            await client.call('specs.knowledge.delete', { params: { orgId, fileId: open.file.id } })
+            await unlessGone(client.call('specs.knowledge.delete', { params: { orgId, fileId: open.file.id } }))
             onSay(t('specs.knowledge.announce.deleted', { name: open.file.name }))
             onCopyGone(open.file)
           }}
@@ -195,7 +200,7 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           text={t('specs.knowledge.pages.purgeText')}
           onClose={onClose}
           remove={async () => {
-            await client.call('specs.knowledge.tree.purge', { params: { ...(await placeParams()), deletionId: open.deletion.id } })
+            await unlessGone(client.call('specs.knowledge.tree.purge', { params: { ...(await placeParams()), deletionId: open.deletion.id } }))
             onSay(t('specs.knowledge.pages.purged', { name: open.deletion.name }))
             onChanged()
           }}

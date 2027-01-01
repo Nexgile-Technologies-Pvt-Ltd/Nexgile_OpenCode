@@ -155,7 +155,7 @@ export async function checkAssignee(tx: OrgTx, projectId: string, userId: string
   if (!(await mayOnTests(tx, userId, projectId, 'tests.write'))) throw invalid(field, 'not_a_writer')
 }
 
-/** The work items `refs` name (keys or ids), all of the project, in the order given; 422 naming the first that is not. */
+/** The work items `refs` name (keys or ids), all of the project, in the order given; 422 naming the first that is not. None can be deleted before the case names it. */
 async function workItemIds(tx: OrgTx, projectId: string, refs: readonly string[], field: string): Promise<Array<{ id: string; key: string }>> {
   const out: Array<{ id: string; key: string }> = []
   for (const [i, ref] of refs.entries()) {
@@ -164,7 +164,7 @@ async function workItemIds(tx: OrgTx, projectId: string, refs: readonly string[]
     if (out.some((o) => o.id === found.id)) continue
     const [row] = await tx.named('tests.work_item_key')<{ key: string }>`
       select p.key || '-' || w.number as key from work_items w join spec_projects p on p.org_id = w.org_id and p.id = w.project_id
-      where w.org_id = ${tx.orgId} and w.id = ${found.id}`
+      where w.org_id = ${tx.orgId} and w.id = ${found.id} for key share of w`
     if (!row) throw invalid(`${field}.${i}`, 'not_in_project')
     out.push({ id: found.id, key: row.key })
   }
@@ -289,6 +289,14 @@ const blankStepAt = (steps: ReadonlyArray<{ action: string; expected: string }>)
 }
 
 /**
+ * One create at a time per project: the count of its cases stays exact, and a file that is sent twice at once is imported once. Whoever makes
+ * a work item and a test of it takes this before the item's number, so that no two wait for each other.
+ */
+export async function lockNewCases(tx: OrgTx, projectId: string): Promise<void> {
+  await tx.named('tests.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
+}
+
+/**
  * TST-1's create. `opts.blankSteps` (TST-7's Create regression test only) lets a Draft case keep a step without its
  * action or expected result for the person to fill in; such a case cannot be made Active until they are filled in.
  */
@@ -297,8 +305,7 @@ export async function createTestCase(tx: OrgTx, env: TestsEnv, actor: TestsActor
   // a blank part passes the check as a placeholder: its length and characters are still checked
   const checked = blankOk ? body.steps.map((s) => ({ action: s.action.trim() ? s.action : '-', expected: s.expected.trim() ? s.expected : '-' })) : body.steps
   checkFields({ title: body.title, description: body.description, preconditions: body.preconditions, steps: checked })
-  // one create at a time per project: the count below stays exact under the counter's lock
-  await tx.named('tests.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${projectId}`}, 0))`
+  await lockNewCases(tx, projectId)
   const max = env.limits?.casesPerProject ?? TEST_LIMITS.casesPerProject
   if ((await liveCaseCount(tx, projectId)) >= max) {
     env.logger?.info('Test case limit reached', { event: 'specs.limit_reached', limit: 'cases_per_project' })
@@ -656,7 +663,7 @@ export async function clearDefaultAssigneeUnlessWriter(tx: OrgTx, env: Pick<Test
 
 async function clearDefaultAssignee(tx: OrgTx, env: Pick<TestsEnv, 'now'>, projectId: string, userId: string): Promise<number> {
   const rows = await tx.named('tests.assignee_cases')<{ id: string; number: number }>`
-    select id, number from test_cases where org_id = ${tx.orgId} and project_id = ${projectId} and default_assignee_id = ${userId} and deleted_at is null for update`
+    select id, number from test_cases where org_id = ${tx.orgId} and project_id = ${projectId} and default_assignee_id = ${userId} and deleted_at is null order by id for no key update`
   if (rows.length === 0) return 0
   const at = new Date(env.now())
   await tx.named('tests.assignee_clear')`

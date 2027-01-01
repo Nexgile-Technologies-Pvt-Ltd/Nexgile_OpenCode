@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
+import { useOwnRolesSwitch } from '@nexgile/db'
 import { GATEWAY_CLOSE_CODES } from '@nexgile/platform-client'
 import { RUNNER_ACCESS_TOKEN_TYP } from '@nexgile/platform-client/internal'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
@@ -657,6 +658,13 @@ describe('handshake', () => {
   })
 })
 
+/** What the gateway wrote down as not allowed in a workspace, in the order of the actions. */
+async function notAllowed(workspaceId: string): Promise<Array<{ actor_id: string; outcome: string; details: { action: string; reason: string } }>> {
+  await gwA.gateway.idle()
+  const rows: Array<Record<string, unknown>> = await w.t.admin`select actor_id, outcome, details from audit_events where action = 'authz.denied' and target_type = 'workspace' and target_id = ${workspaceId} order by details->>'action'`
+  return rows.map((row) => ({ actor_id: row.actor_id as string, outcome: row.outcome as string, details: row.details as { action: string; reason: string } }))
+}
+
 describe('relay', () => {
   let wsId: string
   beforeAll(async () => {
@@ -681,6 +689,8 @@ describe('relay', () => {
     // allowed calls still go through on the same connection
     expect((await call(ws, 'sessions:get', ['x'])).result.session).toBe('from-the-runner')
     expect(tr.received.slice(seen)).toEqual(['sessions:get'])
+    // What nobody may call is no matter of the person; what they may not do is in the audit log
+    expect(await notAllowed(wsId)).toEqual([{ actor_id: ctx.members.A.viewer.userId, outcome: 'denied', details: { action: 'workspace.connect', reason: 'workspace_viewer' } }])
     const metric = gwA.metrics.registry.render().split('\n').filter((l) => l.startsWith('gateway_refused_channels_total{'))
     expect(metric.join('\n')).toContain('code="FORBIDDEN_ROLE"')
     // the 20th refusal within a minute closes 4104
@@ -1281,6 +1291,8 @@ describe('own roles of the organisation (CTL-3): each call has its right, and a 
   }
   beforeAll(async () => {
     o = await ownOrg('own')
+    // a process has one application, and the last one that was made says whether own roles count: here that is one of a test before
+    useOwnRolesSwitch((orgId) => gwA.app.deps.flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
     await flag(true)
   })
   afterAll(() => flag(false))
@@ -1320,8 +1332,16 @@ describe('own roles of the organisation (CTL-3): each call has its right, and a 
       ['steering:save', ['w', {}]],
     ] as const) expect([channel, (await call(ws, channel, [...args])).error?.code]).toEqual([channel, 'FORBIDDEN_ROLE'])
     expect(tr.received.slice(seen)).toEqual(['sessions:sendMessage'])
+    // The audit log tells each of them once, however often the page tries
+    for (let i = 0; i < 3; i++) await call(ws, 'threads:prAction', ['w', 'p', 't', 'merge_it'])
+    expect(await notAllowed(id)).toEqual(['cowork.approve', 'cowork.files.change', 'cowork.merge'].map((action) => ({ actor_id: p.userId, outcome: 'denied', details: { action, reason: 'role' } })))
     ws.close(1000)
     await ws.waitClose()
+    const again = await connect(gwA, p, o.org.id, id)
+    await call(again.ws, 'threads:prAction', ['w', 'p', 't', 'merge_it'])
+    expect((await notAllowed(id)).filter(({ details }) => details.action === 'cowork.merge')).toHaveLength(2)
+    again.ws.close(1000)
+    await again.ws.waitClose()
   })
 
   test('a right taken from the role ends the connection within two seconds; one that has nothing to do with the workspace does not', async () => {

@@ -1,0 +1,129 @@
+/** Queries about numbers over several sources, from the text to the lines of the answer, over the small rows of `work-out.test.ts`, each held against what somebody counts by hand. */
+import { describe, expect, test } from 'bun:test'
+import { askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { company, number } from './company.ts'
+import { rows } from './few-rows.ts'
+import { Memory, type Rows } from './memory.ts'
+import { answerOf, type AcrossQuestion, workOut } from '../index.ts'
+
+const isAcross = (question: CheckedQuestion): question is AcrossQuestion => question.across !== undefined
+async function ask(query: string, { map = company(), rows: own = rows(), limit = 500, letters = null }: { map?: ReturnType<typeof company>; rows?: Rows; limit?: number; letters?: string | null } = {}) {
+  const askable = askableOf({ ...map, examples: {} }, Object.keys(map.objects), () => true, ['sales'], { things: Object.keys(map.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
+  const found = checkQuestion(query, askable, { today: '2026-12-31', limit })
+  if (!found.ok) throw new Error(found.problems.map(({ message }) => message).join('\n'))
+  const { question } = found
+  if (!isAcross(question)) throw new Error('This is an ordinary question.')
+  const memory = new Memory(map, own)
+  const worked = await workOut(question.across.asked.map((one) => one.number), question.across.asked.map(({ wanted }) => wanted), memory)
+  const { columns, rows: lines, more, notes } = answerOf(question, worked, { number: (id) => map.numbers[id]!.title, object: (id) => map.objects[id]!.title }, letters)
+  return { titles: columns.map(({ title }) => title), lines: lines.map((line) => line.map((value) => value ?? '-').join(' | ')), more, notes, memory }
+}
+const lines = async (query: string, more: Parameters<typeof ask>[1] = {}): Promise<string[]> => (await ask(query, more)).lines
+
+describe('the lines of a query', () => {
+  test('are its groups, with the numbers that somebody counts by hand', async () => {
+    // 100.10 + 180 + 50, 160, and 7.77 of a buyer whom the CRM does not know
+    expect(await ask('SELECT c.region, turnover, orders, claims FROM customer c GROUP BY c.region')).toMatchObject({ titles: ['region', 'Turnover', 'Orders', 'Claims'], lines: ['North | 330.1 | 3 | 1', 'South | 160 | 1 | 0', '- | 7.77 | 1 | 2'], more: false })
+    expect(await lines('SELECT turnover')).toEqual(['497.87'])
+    expect(await lines("SELECT date_trunc('month'), claims, orders GROUP BY 1")).toEqual(['2026-10 | 1 | 2', '2026-11 | 2 | 2', '2026-12 | 1 | 1'])
+    expect(await lines("SELECT turnover, channel, date_trunc('quarter') AS quarter FROM order GROUP BY quarter, channel")).toEqual(['187.77 | shop | 2026-Q4', '310.1 | web | 2026-Q4'])
+  })
+
+  test('are chosen before the sums by WHERE, and after them by HAVING', async () => {
+    expect(await lines("SELECT region, turnover FROM customer WHERE region = 'North' GROUP BY region")).toEqual(['North | 330.1'])
+    expect(await lines("SELECT region, turnover FROM customer c JOIN order o WHERE o.channel = 'web' GROUP BY region")).toEqual(['North | 150.1', 'South | 160'])
+    expect(await lines('SELECT region, turnover FROM customer GROUP BY region HAVING turnover > 100')).toEqual(['North | 330.1', 'South | 160'])
+    expect(await lines('SELECT region FROM customer GROUP BY region HAVING turnover > 100 AND NOT claims = 0')).toEqual(['North'])
+    expect(await lines('SELECT region FROM customer GROUP BY region HAVING claims = 0 OR turnover < 10')).toEqual(['South', '-'])
+    // the cent counts: 330.10 is not more than 330.10
+    expect(await lines('SELECT region FROM customer GROUP BY region HAVING turnover > 330.10')).toEqual([])
+    expect(await lines('SELECT region FROM customer GROUP BY region HAVING turnover >= 330.10')).toEqual(['North'])
+  })
+
+  test('take what is empty for different from everything, as every other question does', async () => {
+    // the South has no claim, so nobody can say how many orders it has for each of them
+    const map = company()
+    map.numbers['orders-per-claim'] = number('orders-per-claim', { title: 'Orders for each claim', thing: 'customer', formula: 'orders / claims' })
+    const query = (having: string): string => `SELECT region, orders_per_claim FROM customer GROUP BY region HAVING ${having}`
+    expect(await lines(query('orders_per_claim <> 3'), { map })).toEqual(['South | -', '- | 0.5'])
+    expect(await lines(query('NOT orders_per_claim = 3'), { map })).toEqual(['South | -', '- | 0.5'])
+    expect(await lines(query('orders_per_claim < 3'), { map })).toEqual(['- | 0.5'])
+    expect((await ask(query('orders > 0'), { map })).notes).toEqual(['"Orders for each claim" has no number in 1 of these 3 lines, because it is divided by something that is 0 there. Say so, and do not write 0.'])
+  })
+
+  test('stand in the order of the query, what is empty at the end, and ties by their groups', async () => {
+    expect(await lines('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover')).toEqual(['- | 7.77', 'South | 160', 'North | 330.1'])
+    expect(await lines('SELECT region, orders FROM customer GROUP BY region ORDER BY region DESC')).toEqual(['South | 1', 'North | 3', '- | 1'])
+    expect(await lines('SELECT country, orders FROM customer GROUP BY country ORDER BY orders DESC')).toEqual(['AT | 2', 'DE | 2', 'IT | 1'])
+    const map = company()
+    map.numbers['orders-per-claim'] = number('orders-per-claim', { title: 'Orders for each claim', thing: 'customer', formula: 'orders / claims' })
+    for (const way of ['', ' DESC']) expect((await lines(`SELECT region, orders_per_claim FROM customer GROUP BY region ORDER BY orders_per_claim${way}`, { map })).at(-1)).toBe('South | -')
+  })
+
+  test('go by the letters of a language, and not by the numbers of their signs', async () => {
+    const own = rows()
+    own['account']![0]!['region'] = 'Österreich'
+    own['account']![1]!['region'] = 'Zürich'
+    own['account']![2]!['region'] = 'osten'
+    const query = 'SELECT region, orders FROM customer GROUP BY region'
+    expect(await lines(query, { rows: own, letters: 'de' })).toEqual(['osten | 1', 'Österreich | 2', 'Zürich | 1', '- | 1'])
+    expect(await lines(query, { rows: own })).toEqual(['Zürich | 1', 'osten | 1', 'Österreich | 2', '- | 1'])
+  })
+
+  test('end where the query says, or where nobody reads on, and the answer says that there are more', async () => {
+    const query = 'SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover DESC'
+    expect(await ask(`${query} LIMIT 1`)).toMatchObject({ lines: ['North | 330.1'], more: true })
+    expect(await ask(query, { limit: 2 })).toMatchObject({ lines: ['North | 330.1', 'South | 160'], more: true })
+    expect(await ask(query, { limit: 3 })).toMatchObject({ more: false })
+  })
+})
+
+describe('calculations with numbers', () => {
+  test('are exact, and rounded only where somebody reads them', async () => {
+    // 1/3 * 3 is 1, and not 0.99
+    expect(await lines('SELECT orders / 3 * 3, round(orders / 3, 1), orders / 3, 100 * turnover / orders FROM order')).toEqual(['5 | 1.7 | 1.6667 | 9957.4'])
+    expect(await lines('SELECT region, 100 * turnover FILTER (WHERE channel = \'web\') / turnover AS share FROM customer JOIN order GROUP BY region')).toEqual(['North | 45.4711', 'South | 100', '- | 0'])
+    expect(await lines('SELECT turnover - turnover, -turnover, turnover * 2 FROM order')).toEqual(['0 | -497.87 | 995.74'])
+  })
+
+  test('compare two times in one line', async () => {
+    const query = "SELECT turnover FILTER (WHERE during('2026-11')) AS november, turnover FILTER (WHERE during('2026-10')) AS october, november - october, 100 * (november - october) / october FROM order"
+    expect(await lines(query)).toEqual(['210 | 280.1 | -70.1 | -25.0268'])
+    expect(await lines("SELECT turnover FROM order WHERE during('2026-10', '2026-12')")).toEqual(['287.87'])
+  })
+
+  test('with nothing are nothing, with the reason, and never 0', async () => {
+    const map = company()
+    map.numbers['average-order'] = number('average-order', { title: 'Average order', thing: 'order', formula: 'average(weight)', day: 'ordered_on' })
+    const { lines: found, notes } = await ask('SELECT average_order, average_order + 1, orders / (orders - 5), orders FROM order', { map })
+    expect(found).toEqual(['- | - | - | 5'])
+    expect(notes).toEqual([
+      '"Average order" has no number, because nothing is there that counts. Say so, and do not write 0.', expect.stringContaining('because nothing is there that counts'), expect.stringContaining('because it is divided by something that is 0 there'),
+    ])
+  })
+})
+
+describe('the answer says', () => {
+  test('which amounts were changed, and with which rates', async () => {
+    expect((await ask('SELECT turnover')).notes).toEqual(['Amounts in USD were changed into EUR with the rates of "Rates".'])
+    expect((await ask('SELECT orders')).notes).toEqual([])
+    // once, also where two columns have it
+    expect((await ask("SELECT turnover, turnover FILTER (WHERE during('2026')) FROM order")).notes).toHaveLength(1)
+  })
+
+  test('since when a source has something, so that nobody takes half a year for a whole one', async () => {
+    const own = rows()
+    own['letter'] = own['letter']!.map((one) => ({ ...one, written_at: '2026-11-15 10:00' }))
+    const { lines: found, notes } = await ask("SELECT date_trunc('month'), claims, orders GROUP BY 1", { rows: own })
+    expect(found).toEqual(['2026-10 | - | 2', '2026-11 | 3 | 2', '2026-12 | 0 | 1'])
+    expect(notes).toEqual([
+      '"Claims" has no number in 1 of these 3 lines, because one of its sources has nothing of that time yet, and that is not 0. Say so, and do not write 0.',
+      'The first row of "Claims" is of 2026-11-15. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.',
+    ])
+  })
+
+  test('nothing of a source twice: each sum goes through its table once', async () => {
+    const { memory } = await ask("SELECT region, claims, orders, 1000 * claims / orders AS mine, claims_per_thousand FROM customer WHERE during('2026') GROUP BY region HAVING orders > 0 ORDER BY claims")
+    expect(memory.asked.map(({ object }) => object).sort()).toEqual(['letter', 'order'])
+  })
+})

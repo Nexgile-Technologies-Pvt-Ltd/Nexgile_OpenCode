@@ -72,7 +72,7 @@ GitHub.
    - No row, GitHub shows 401: the signature failed, so the webhook secret on GitHub and in the deployment differ.
      Fix the secret (above). It is asked for again by itself; press **Redeliver** to have it at once.
    - No row, GitHub shows no answer or a 5xx: platform-api did not take it (a deploy, an outage). The job
-     `github.deliveries.lost` asks GitHub for it again within 15 minutes, up to ten times. Press **Redeliver** to have it at once.
+     `github.deliveries.lost` asks GitHub for it again within three minutes, up to twelve times. Press **Redeliver** to have it at once.
    - No row, and `github_webhook_dropped` for that delivery id: the installation sent more than 3,000 deliveries in a
      minute (OPS-13). Redeliver it from GitHub once the burst is over.
    - `failed`: the job is retrying with backoff (8 attempts); `last_error` says why.

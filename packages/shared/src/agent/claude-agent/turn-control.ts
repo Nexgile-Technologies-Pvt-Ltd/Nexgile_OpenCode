@@ -21,8 +21,9 @@ import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
-import { answersWithFileText, maskTexts, sessionSecretMask } from '../secret-output.ts'
+import { maskTexts, sessionSecretMask, showsSecrets } from '../secret-output.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
+import { afterCallInEditor, readFromEditor, type EditorCall } from '../editor/index.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -124,15 +125,18 @@ export async function enforceCommandTimeoutHook(this: ClaudeAgent, input: SdkAut
  * secrets are replaced by their names (`secret-output.ts`), and a large MCP output by its saved-file form. One hook,
  * because the SDK runs hooks in parallel on the original output and two replacements would not add up.
  * Where the organisation has rules for messages (CTL-13), they hold here too, after the ignore files and before a summary.
+ * A file that the person has in an editor is read with what they typed there, before any of these (CLI-3).
  * The output of a failed command cannot be replaced here; the chat's copy is masked when it is stored.
  */
 export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationInput, signal?: AbortSignal): Promise<{
   continue: boolean;
-  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput?: unknown; additionalContext?: string };
 }> {
   if (input.hook_event_name !== 'PostToolUse') return { continue: true };
-  const mask = answersWithFileText(input.tool_name) ? null : sessionSecretMask(this.config.envOverrides);
-  const response: unknown = input.tool_response;
+  const cwd = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : this.workspaceRootPath;
+  const mask = showsSecrets(input.tool_name, input.tool_input, cwd) ? null : sessionSecretMask(this.config.envOverrides);
+  const editor = await readFromEditor(editorCall.call(this, input), input.tool_response);
+  const response: unknown = editor?.response ?? input.tool_response;
   let masked = mask ? maskTexts(response, mask) : response;
   const chat = this.config.session?.id;
   const rules = messageRulesOf(chat);
@@ -143,9 +147,23 @@ export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationI
     signal?.throwIfAborted();
     rules.isDoneWith(chat, call.id);
   }
-  const guarded = await this.guardLargeMcpToolOutput(masked === response ? input : { ...input, tool_response: masked } as SdkAutomationInput);
-  if (guarded.hookSpecificOutput || masked === response) return guarded;
-  return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: masked } };
+  const isSame = masked === input.tool_response;
+  const guarded = await this.guardLargeMcpToolOutput(isSame ? input : { ...input, tool_response: masked } as SdkAutomationInput);
+  if (guarded.hookSpecificOutput || (isSame && !editor)) return guarded;
+  return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', ...(isSame ? {} : { updatedToolOutput: masked }), ...(editor?.note ? { additionalContext: editor.note } : {}) } };
+}
+
+/** The call as the editor that the chat is used from is asked about it (CLI-3). */
+function editorCall(this: ClaudeAgent, input: SdkAutomationInput): EditorCall {
+  const { tool_name: toolName = '', tool_use_id: callId, tool_input: toolInput } = input as { tool_name?: string; tool_use_id?: string; tool_input?: unknown };
+  const folder = this.config.session?.workingDirectory;
+  return {
+    sessionId: this.config.session?.id,
+    toolName,
+    callId,
+    input: toolInput && typeof toolInput === 'object' ? toolInput as Record<string, unknown> : undefined,
+    cwd: folder ? expandPath(folder) : this.workspaceRootPath,
+  };
 }
 
 const doesRun = (result: unknown): boolean => {
@@ -402,6 +420,8 @@ export async function agentPostToolUseHook(this: ClaudeAgent, input: SdkAutomati
   const toolInput = input.tool_input && typeof input.tool_input === 'object' ? input.tool_input as Record<string, unknown> : undefined;
   const toolUseId = typeof (input as { tool_use_id?: unknown }).tool_use_id === 'string' ? (input as { tool_use_id: string }).tool_use_id : undefined;
   const hooks = await this.runPostToolUseHooks(input.tool_name, toolInput, output, event === 'PostToolUseFailure', undefined, toolUseId);
+  // After the hooks, which may have put the file into its form: the editor shows what stands there now (CLI-3)
+  await afterCallInEditor(editorCall.call(this, input));
   // Skills that apply only to some files (SKL-06), offered once the agent works on one
   const skillOffer = event === 'PostToolUse' ? this.fileSkillOfferFor(toolInput) : null;
   const context = [hooks, skillOffer].filter(Boolean).join('\n') || null;

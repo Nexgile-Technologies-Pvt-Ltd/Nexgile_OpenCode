@@ -72,13 +72,13 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The job, or null; `lock` takes its row (`for update of j`) until the transaction ends. */
+/** The job, or null; `lock` takes its row (`for no key update of j`) until the transaction ends. */
 export async function readJob(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<AgentJobRow | null> {
   if (!UUID.test(id)) return null
   const rows = opts.lock
     ? await tx.named('specs.agent_jobs.lock')<AgentJobRow>`
         select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
-        where j.id = ${id} and j.org_id = ${tx.orgId} for update of j`
+        where j.id = ${id} and j.org_id = ${tx.orgId} for no key update of j`
     : await tx.named('specs.agent_jobs.get')<AgentJobRow>`
         select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
         where j.id = ${id} and j.org_id = ${tx.orgId}`

@@ -3,7 +3,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Req
 import { mkdir, readFile, truncate, writeFile } from 'node:fs/promises'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
@@ -366,7 +366,8 @@ test('a file of 70 MB in an area that takes 100: the bar says how much is there 
   expect(Buffer.compare(await content.body(), bytes)).toBe(0)
 })
 
-test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench }, info) => {
+test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
   const large = info.outputPath('plans-hall-3.pdf')
   await mkdir(info.outputDir, { recursive: true })
   await writeFile(large, pdf().buffer).then(() => truncate(large, 100 * MB))
@@ -629,7 +630,7 @@ test('on a phone, in German: a photo can be taken, long names break, nothing mov
     await expect(row(page, 'app.exe')).toContainText('Diese Datei enthält ein Programm, und Programme werden hier nicht angenommen.')
     await fits(page)
     await expectAccessible(page)
-    for (const button of await field(page, 'Papers').getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const button of await field(page, 'Papers').getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
     await context.close()
   }
 })

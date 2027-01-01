@@ -24,6 +24,7 @@ import { taskStartMark, type TaskStartRefusal } from '@nexgile/shared/threads/ta
 import { chosenTaskLimitsSchema } from '@nexgile/shared/automations/task-limits'
 import type { Admission } from '@nexgile/shared/automations/task-ledger'
 import { MAX_AUTOMATION_CHAIN_DEPTH } from './constants'
+import { runHasNoMoney } from './budget-end'
 import { ownerMayNotStart } from './owner-may-start'
 import { costLimitRefusal } from './project-usage'
 import { onceForEvent } from './task-events'
@@ -193,6 +194,14 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
         sessionLog.error(`[Automations] Scheduled task ${pending.matcherId} could not start its thread:`, error)
         return
       }
+    }
+
+    const noMoney = pending.matcherId ? await runHasNoMoney({ automationId: pending.matcherId, connection: pending.llmConnection, model: pending.model }) : null
+    if (noMoney) {
+      admission?.release()
+      sessionLog.info(`[Automations] ${pending.automationName ?? 'Automation'} skipped: ${noMoney}`)
+      void writeHistory({ matcherId: pending.matcherId!, ok: true, prompt: pending.prompt, skipped: noMoney })
+      return
     }
 
     // Execute the prompt automation by creating a new session; history gets the session ID.
@@ -379,6 +388,17 @@ async function runTask(this: SessionManager, input: RunScheduledTaskInput): Prom
       admission?.release()
       await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped })
       return { skipped }
+    }
+    // Whoever presses "Run now" reads it in the chat, and the platform asks before it hands over what came from outside (AUT-1)
+    const noMoney = input.trigger === 'run_now' || start ? null : await runHasNoMoney({
+      automationId: input.taskId,
+      connection: typeof action?.llmConnection === 'string' ? action.llmConnection : undefined,
+      model: typeof action?.model === 'string' ? action.model : undefined,
+    })
+    if (noMoney) {
+      admission?.release()
+      await writeHistory({ matcherId: input.taskId, ok: true, prompt, skipped: noMoney })
+      return { skipped: noMoney }
     }
     const { sessionId } = await this.executePromptAutomation({
       workspaceId: workspace.id,

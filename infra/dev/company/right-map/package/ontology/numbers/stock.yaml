@@ -1,0 +1,11 @@
+id: stock
+title: Pieces in stock
+description: The pieces that lie at our three sites today.
+object: stock
+formula: sum(pieces)
+unit: pieces
+known: { where: product_no == "000000000000000020", is: "360" }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: "The pieces of a product at all three sites together: Hamburg, Lyon and Poznan." }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

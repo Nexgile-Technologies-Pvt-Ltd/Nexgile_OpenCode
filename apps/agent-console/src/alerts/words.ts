@@ -9,7 +9,7 @@ import { FOLLOWED } from '../rules/words.ts'
 import { seconds } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import { failedWords, type Failed } from '../tries/why.ts'
-import { shortDayIn } from '../ui/time.ts'
+import { clearly, nearDayIn } from '../ui/time.ts'
 import { roleTitle } from './shared.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
@@ -91,7 +91,7 @@ export function between({ language }: Pick<Texts, 'language'>, from: string, to:
 export function whenIn({ language }: Pick<Texts, 'language'>, at: string, now: number, timeZone: string): string {
   const yearOf = (moment: number): string => new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone }).format(moment)
   const isOther = yearOf(Date.parse(at)) !== yearOf(now)
-  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', ...(isOther && { year: 'numeric' }), hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+  return clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', ...(isOther && { year: 'numeric' }), hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 }
 
 /** `4.0`, `3.95`: a score with at least one place behind the point. */
@@ -233,7 +233,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     case 'ends_soon': {
       const what = isEnding(about.what) ? about.what : null
       const name = what === null ? Object.values(about).filter((one) => one !== about.what).map(visible).join(', ') : visible(about[ENDS[what]] ?? about.workflow ?? about.package ?? '')
-      const day = found.until === null ? null : shortDayIn(language, new Intl.DateTimeFormat('en-CA', { timeZone }).format(Date.parse(String(found.until))))
+      const day = found.until === null ? null : nearDayIn(language, new Intl.DateTimeFormat('en-CA', { timeZone }).format(Date.parse(String(found.until))))
       const thing = t(`alerts.thing.${what ?? 'other'}`, { name })
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
@@ -257,7 +257,7 @@ const triesIn = (found: Told['found']): Array<Failed & { at: string }> =>
   (Array.isArray(found.tries) ? (found.tries as Array<{ at: string; as: Failed['as']; step?: string; system?: string }>) : []).map(({ at, as, step = null, system = null }) => ({ at, as, step, system }))
 /** `12 Jan, 02:00`: also on another day it is about that night. */
 const clockIn = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string =>
-  new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+  clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 
 /** What stands beside the sentence on the page of one alert. */
 export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<Told, 'about' | 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {

@@ -40,6 +40,13 @@ export function languageFor(reader: Reader, browser: AppLanguage | null, kept: A
   return { page: reader.english ? 'en' : language, ...(person !== null && { kept: language }) }
 }
 
+/**
+ * Whether to ask the platform what it offers to whoever is signed out. An invitation, a shared page and every other page that somebody opens from a link comes before the
+ * sign-in, which asks by itself. A browser that reads English asks nothing.
+ */
+export const asksForOffer = ({ isOut, offered, route }: { isOut: boolean; offered: boolean; route: string }, browser: AppLanguage | null, kept: AppLanguage | null): boolean =>
+  isOut && !offered && route !== 'signIn' && kept === null && browser !== null && browser !== 'en'
+
 export const browserLanguage = (): AppLanguage | null => bestLanguage(navigator.languages?.length ? navigator.languages : [navigator.language])
 
 /** What the platform is told with a request that ends in an email: the language of the page, nothing for English. */

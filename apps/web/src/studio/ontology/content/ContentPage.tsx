@@ -13,6 +13,7 @@ import { LINK, SaidHere } from '../../changes/parts'
 import { OnlyTopicsCard, SenseCard } from '../../content-rules/FitRules'
 import { fitRulesOf, rulesOf } from '../../content-rules/rules'
 import type { StudioClient } from '../../home-store'
+import { useKeptBar } from '../../kept-bar'
 import { usePress } from '../../meanwhile'
 import { useOnce } from '../../once'
 import { studioContentRulesPath, studioProjectPath } from '../../paths'
@@ -46,6 +47,7 @@ export function ContentPage({ client, org, project, version, files, read, mayEdi
   const [isLate, setLate] = useState(false)
   const once = useOnce()
   const press = usePress(tryProblem)
+  const barRef = useKeptBar()
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const unsaved = useMemo(() => (isChanged ? unsavedOf(rules) : null), [isChanged, rules])
   const choose: typeof change = (next) => { setError(null); setProblem(null); setDone(false); setLate(false); change(next) }
@@ -114,7 +116,7 @@ export function ContentPage({ client, org, project, version, files, read, mayEdi
         </div>
         <SaidHere>{isDone && !isChanged && <p className="text-label-sm font-medium" data-content-saved="">{t('studio.map.content.saved')}</p>}</SaidHere>
         {isChanged && edit && (
-          <div className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border bg-raised px-4 py-2.5 shadow-lift-1" data-content-unsaved="">
+          <div ref={barRef} data-kept-bar="top" className="kept-bar sticky top-0 z-10 flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-border bg-raised px-4 py-2.5 shadow-lift-1" data-content-unsaved="">
             <p className="min-w-0 flex-1 basis-60 text-label-sm">{t('studio.map.content.unsaved')}</p>
             <SecondaryButton onClick={() => { takeBack(); setError(null); setProblem(null) }} disabled={busy} data-content-back="">{t('studio.map.content.takeBack')}</SecondaryButton>
             <PrimaryButton onClick={() => void save()} disabled={busy} data-content-save="">{t(busy ? 'studio.map.content.saving' : 'studio.map.content.save')}</PrimaryButton>

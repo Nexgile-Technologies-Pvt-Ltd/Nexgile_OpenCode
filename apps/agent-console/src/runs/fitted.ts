@@ -9,7 +9,7 @@ type Topics = NonNullable<Event['topics']>
 const WHY: Record<NonNullable<Event['sense']>['why'], TextKey> = { random: 'runs.fit.why.random', repeated: 'runs.fit.why.repeated', broken: 'runs.fit.why.broken', signs: 'runs.fit.why.signs', pictures: 'runs.fit.why.pictures' }
 const BY: Record<NonNullable<Topics['by']>, TextKey> = { program: 'runs.fit.by.program', model: 'runs.fit.by.model', meaning: 'runs.fit.by.meaning' }
 
-const WITHOUT: Readonly<Record<string, TextKey>> = { not_set_up: 'runs.fit.without.none', only_in_file: 'runs.fit.without.file' }
+const WITHOUT: Readonly<Record<string, TextKey>> = { not_set_up: 'runs.fit.without.none', only_in_file: 'runs.fit.without.file', stopped: 'runs.fit.without.stopped' }
 
 const percentOf = (sure: string): string => String(Math.round(Number(sure) * 100))
 

@@ -13,6 +13,7 @@
  * somebody changes the request.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,7 +26,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, wayFromHere, useWayFromHere } from '../../shell/router'
 import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -131,6 +132,7 @@ async function startOf(client: ChangesClient, { orgId, projectId }: Ids, about: 
 }
 
 function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const on = useFlag('specs.change_requests', org.orgId)
   const mayWrite = project.allowed.includes('document.edit')
@@ -162,7 +164,7 @@ function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecPr
       ) : start === null ? (
         <SkeletonRows rows={4} label={t('specs.changes.loading')} />
       ) : (
-        <NewForm ids={ids} client={client} start={start} onMade={(number) => navigateShell(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
+        <NewForm ids={ids} client={client} start={start} onMade={(number) => leadOn(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
       )}
     </Frame>
   )
@@ -513,8 +515,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
   const copyIt = () => {
     const idempotencyKey = createIdempotencyKey()
     void copy.run(async () => {
+      const leadOn = wayFromHere()
       const made = await client.call('specs.changeRequests.copy', { params }, { idempotencyKey })
-      navigateShell(changePath(org.slug, project.key, made.request.number))
+      leadOn(changePath(org.slug, project.key, made.request.number))
     })
   }
   const decide = away ? t('specs.deputies.decide.open', { name: away.name }) : t('specs.changes.decide.open')
@@ -609,8 +612,9 @@ function Request({ org, project, number, client }: { org: CurrentOrg; project: S
           describe={describe}
           onClose={close}
           onConfirm={async () => {
-            await client.call('specs.changeRequests.delete', { params })
-            navigateShell(changesPath(org.slug, project.key), { isGone: true })
+            const leadOn = wayFromHere()
+            await unlessGone(client.call('specs.changeRequests.delete', { params }))
+            leadOn(changesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

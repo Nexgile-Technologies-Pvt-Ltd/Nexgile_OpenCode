@@ -7,13 +7,14 @@
  * `Idempotency-Key` (SPC-08's create route); the service checks the export path's rules (422 `path_not_allowed`, 409
  * `export_path_taken`).
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignCategory, type DesignScopeName, type FeatureDesign, type ProjectDocumentSummary, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailString } from '../../shell/errors'
 import { documentsApart } from '../by-name'
+import { NotRead, useChoices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
@@ -121,6 +122,8 @@ export interface NewDesignDocDialogProps {
   onCreated(doc: ProjectDocumentSummary): void
 }
 
+const withoutDesign = (d: FeatureDesign): FeatureChoice[] => (d.design === null ? [{ id: d.featureId, name: d.featureName, title: d.featureTitle }] : [])
+
 export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest = false, onClose, onCreated }: NewDesignDocDialogProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -128,10 +131,15 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
     const empty: NewDesignDocValues = { scope: 'service', categoryId: '', featureId: '', name: '', title: '', repositoryId: '', exportPath: '' }
     return feature ? withFeature(empty, feature, []) : empty
   })
-  const [repositories, setRepositories] = useState<SpecProjectRepository[]>([])
-  const [categories, setCategories] = useState<DesignCategory[]>([])
+  const repositoryList = useChoices<SpecProjectRepository>('repositories', useMemo(() => (isGuest ? null : async () => hostedRepositories(await allRepositories(client, { orgId, projectId })).filter(r => !r.removed)), [client, isGuest, orgId, projectId]))
+  const repositories = repositoryList.items ?? []
+  // DOC-3: the project's own categories
+  const categoryList = useChoices<DesignCategory>('designCategories', useCallback(async () => (await client.call('specs.designCategories.list', { params: { orgId, projectId } })).items, [client, orgId, projectId]))
+  const categories = categoryList.items ?? []
+  const asksFeatures = feature === undefined && !isGuest
   /** The features without a design; null while they are not known. */
-  const [features, setFeatures] = useState<FeatureChoice[] | null>(feature ? [feature] : null)
+  const featureList = useChoices<FeatureChoice>('features', useMemo(() => (asksFeatures ? async () => (await client.call('specs.featureDesigns.list', { params: { orgId, projectId }, query: {} })).items.flatMap(withoutDesign) : null), [asksFeatures, client, orgId, projectId]))
+  const features = feature ? [feature] : featureList.items
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -140,42 +148,14 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
   const open = useRef(true)
   useEffect(() => {
     open.current = true
-    if (!isGuest)
-      allRepositories(client, { orgId, projectId }).then(
-        items => {
-          if (!open.current) return
-          const live = hostedRepositories(items).filter(r => !r.removed)
-          setRepositories(live)
-          setValues(v => (v.repositoryId || !live[0] ? v : { ...v, repositoryId: live[0].id }))
-        },
-        () => undefined,
-      )
-    // DOC-3: the project's own categories (none offered when they cannot be read)
-    client.call('specs.designCategories.list', { params: { orgId, projectId } }).then(
-      list => {
-        if (open.current) setCategories(list.items)
-      },
-      () => undefined,
-    )
     return () => {
       open.current = false
     }
-  }, [client, isGuest, orgId, projectId])
-  const asksFeatures = feature === undefined
+  }, [])
+  const firstRepository = repositoryList.items?.[0]?.id
   useEffect(() => {
-    if (!asksFeatures) return
-    let isOpen = true
-    const without = (d: FeatureDesign) => (d.design === null ? [{ id: d.featureId, name: d.featureName, title: d.featureTitle }] : [])
-    client.call('specs.featureDesigns.list', { params: { orgId, projectId }, query: {} }).then(
-      list => {
-        if (isOpen) setFeatures(list.items.flatMap(without))
-      },
-      () => undefined,
-    )
-    return () => {
-      isOpen = false
-    }
-  }, [asksFeatures, client, orgId, projectId])
+    if (firstRepository) setValues(v => (v.repositoryId ? v : { ...v, repositoryId: firstRepository }))
+  }, [firstRepository])
   const submitter = useMemo(
     () => new Submitter<CreateProjectDocBody, ProjectDocumentSummary>((body, idempotencyKey) => client.call('specs.projectDocs.create', { params: { orgId, projectId }, body }, { idempotencyKey })),
     [client, orgId, projectId],
@@ -286,6 +266,8 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
             </span>
           </label>
         )}
+        <NotRead choices={categoryList} />
+        <NotRead choices={featureList} />
         {errorOf('scope') && <p id={`${id}-scope-error`} className="text-label-sm text-destructive" role="alert">{errorOf('scope')}</p>}
       </fieldset>
       {values.scope === 'feature' && features !== null && (
@@ -312,6 +294,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, feature, isGuest 
       )}
       {field('title', t('specs.designDocs.new.title'), null, { maxLength: TITLE_MAX })}
       {field('name', t('specs.designDocs.new.name'), t('specs.designDocs.new.nameHint'), { maxLength: 64, autoComplete: 'off', spellCheck: false })}
+      <NotRead choices={repositoryList} />
       {repositories.length > 0 && (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.designDocs.new.repository')}</label>

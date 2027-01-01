@@ -13,8 +13,9 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { BothChanged } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useLiveForm } from '../edit-version'
+import { sendUnlessSo } from '../hooks/already-so'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { useKey } from '../parity/closing/dialogs'
 import { describedBy, Field } from '../parity/parts'
 import {
   emptyButton,
@@ -124,7 +125,7 @@ export function ProgramDialog({ client, params, orgSlug, program, onClose, onSta
   const [touched, setTouched] = useState(false)
   const [at, setAt] = useState<keyof ProgramForm | null>(null)
   const { busy, problem, run } = useChange(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const faults = programFaults(form)
   const fault = (name: keyof ProgramForm): Words | null => (touched ? (faults.get(name) ?? null) : null)
   const set = (fields: Partial<ProgramForm>) => {
@@ -137,7 +138,12 @@ export function ProgramDialog({ client, params, orgSlug, program, onClose, onSta
         const body = programBody(form)
         onSaved(
           program
-            ? await client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: program.version, ...body } })
+            ? await sendUnlessSo(
+                body,
+                () => client.call('specs.lostPrograms.update', { params: { ...params, programId: program.id }, body: { version: program.version, ...body } }),
+                () => client.call('specs.lostPrograms.get', { params: { ...params, programId: program.id } }),
+                (now) => ({ ...now, isTest: now.test !== null }),
+              )
             : await client.call('specs.lostPrograms.create', { params, body }, { idempotencyKey: keyOf(body) }),
         )
       },
@@ -207,7 +213,7 @@ export function ScreenDialog({ client, params, orgSlug, program, screen, name = 
   const { values: form, setValues: setForm, theirs } = useLiveForm(screen, (s) => screenForm(s, name))
   const [touched, setTouched] = useState(false)
   const { busy, problem, run } = useChange(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const next = useRef(1 + Math.max(0, form.fields.length, form.buttons.length, form.messages.length))
   const faults = screenFaults(form)
   const fault = (at: string): Words | null => (touched ? (faults.get(at) ?? null) : null)
@@ -228,7 +234,11 @@ export function ScreenDialog({ client, params, orgSlug, program, screen, name = 
     run(async () => {
       const body = screenBody(form)
       const at = { ...params, programId: program.id }
-      if (screen) return onSaved(await client.call('specs.lostPrograms.updateScreen', { params: { ...at, screenId: screen.id }, body: { version: screen.version, ...body } }), screen.id)
+      if (screen) {
+        const send = () => client.call('specs.lostPrograms.updateScreen', { params: { ...at, screenId: screen.id }, body: { version: screen.version, ...body } })
+        const answer = await sendUnlessSo(body, send, () => client.call('specs.lostPrograms.get', { params: at }), (now) => now.screens.find((s) => s.id === screen.id))
+        return onSaved(answer, screen.id)
+      }
       const answer = await client.call('specs.lostPrograms.addScreen', { params: at, body }, { idempotencyKey: keyOf(body) })
       onSaved(answer.program, answer.screenId)
     })
@@ -312,7 +322,7 @@ export function TryDialog({ client, params, orgSlug, program, screen, field: abo
   const [pictureId, setPictureId] = useState('')
   const [touched, setTouched] = useState(false)
   const { busy, problem, run } = useChange(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const tooLong = (text: string, max: number): Words | null => (text.length > max ? { key: 'specs.lostPrograms.form.tooLong', values: { max: formatNumber(max) } } : null)
   const valueFault = tooLong(value, L.valueChars)
   const answerFault = tooLong(answer.trim(), L.textChars)
@@ -387,7 +397,7 @@ export function NoteDialog({ client, params, orgSlug, programId, of, onClose, on
   const [text, setText] = useState(of.kind === 'answer' ? (of.note.answer ?? '') : '')
   const [touched, setTouched] = useState(false)
   const { busy, problem, run } = useChange(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const words = NOTE_WORDS[of.kind]
   const max = of.kind === 'answer' ? L.answerChars : L.noteChars
   const fault: Words | null = text.trim() === '' ? { key: words.missing } : text.trim().length > max ? { key: 'specs.lostPrograms.form.tooLong', values: { max: formatNumber(max) } } : null

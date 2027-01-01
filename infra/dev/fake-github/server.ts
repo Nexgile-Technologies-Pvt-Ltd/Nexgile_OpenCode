@@ -628,8 +628,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         return json({ faults: [...repositoryFaults.values()] }, 201)
       }
       if (method === 'DELETE') {
-        const cleared = clearFaults()
-        return json({ cleared })
+        // one repository's, so that a test does not take away the fault of a test beside it
+        const one = url.searchParams.get('repository')
+        return json({ cleared: one ? Number(repositoryFaults.delete(one.toLowerCase())) : clearFaults() })
       }
       return json({ message: 'Use GET, POST or DELETE.' }, 405)
     }
@@ -687,7 +688,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)
       if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
-      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown }
+      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
       const told: string[] = []
       try {
         if (typeof body.full_name === 'string' && body.full_name !== repo.fullName) {
@@ -706,6 +707,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         git(['symbolic-ref', 'HEAD', `refs/heads/${body.default_branch}`], { cwd: state.gitDir(repo.fullName) })
         told.push('edited')
       }
+      const methods = Array.isArray(body.merge_methods) ? (['merge', 'squash', 'rebase'] as const).filter(one => (body.merge_methods as unknown[]).includes(one)) : []
+      if (methods.length > 0) repo.mergeMethods = methods
+      if (typeof body.delete_branch_on_merge === 'boolean') repo.deletesBranches = body.delete_branch_on_merge
       if (typeof body.archived === 'boolean' && body.archived !== (repo.archived === true)) {
         repo.archived = body.archived
         told.push(body.archived ? 'archived' : 'unarchived')
@@ -763,6 +767,18 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const list = state.userInstallations(actor.user.login).map(i => installationJson(state, i, b))
       const { page, link } = paginate(list, url)
       return json({ total_count: list.length, installations: page }, 200, link ? { link } : {})
+    }
+    // CTL-5: "The authenticated user has explicit permission to access repositories they own, repositories where they are a collaborator, and repositories that they can access through an organization membership."
+    if (method === 'GET' && seg[0] === 'user' && seg[1] === 'installations' && seg[3] === 'repositories' && seg.length === 4) {
+      if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
+      const inst = state.userInstallations(actor.user.login).find(i => String(i.id) === seg[2])
+      if (!inst) return notFound()
+      const saml = samlRefusal(actor, `${inst.account}/`, b)
+      if (saml) return json({ message: saml.message, documentation_url: 'https://docs.github.com/articles/authenticating-to-a-github-organization-with-saml-single-sign-on/' }, 403, saml.headers)
+      const there = state.installationRepos(inst)
+      const list = state.reposOf(actor).filter(r => there.includes(r)).map(r => repoJson(state, r, b, { admin: state.roleOf(actor.user.login, r.fullName) === 'admin', push: state.canWrite(actor, r.fullName), pull: true }))
+      const { page, link } = paginate(list, url)
+      return json({ total_count: list.length, repositories: page }, 200, link ? { link } : {})
     }
     if (method === 'GET' && path === '/installation/repositories') {
       if (actor.kind !== 'installation') return forbidden('This endpoint requires an installation access token')

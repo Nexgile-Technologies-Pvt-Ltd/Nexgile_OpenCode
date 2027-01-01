@@ -51,6 +51,11 @@ export const KEY_USAGE = Object.freeze({ digitalSignature: 0, keyEncipherment: 2
 export const BACKDATE_MS = 5 * 60_000
 /** The longest leaf validity asked of the CA (a runner instance lives far shorter; the adapter asks 720 h). */
 export const MAX_VALID_HOURS = 24 * 397
+/**
+ * The certificate of platform-api's own listener, which a person makes once (CTL-10, infra/single-customer/first-start.ts):
+ * as long as the authority of an installation, so that nobody has to think of it in between.
+ */
+export const LISTENER_VALID_HOURS = 24 * 3652
 /** The shortest leaf issued: a leaf is cut to end with the CA, and refused when less than this would be left. */
 export const MIN_LEAF_HOURS = 1
 
@@ -252,11 +257,12 @@ function serial(): Uint8Array {
 }
 
 /** Issues one leaf certificate (the runner's RPC certificate) under `ca`. Exported for the tests; use `RunnerCaIssuer`. */
-export function issueLeaf(ca: LoadedRunnerCa, request: { dnsName: string; validHours: number; /** MCH-9: a runner on a customer's machine is called by its port there, `127.0.0.1`. */ ipv4?: string }, now: number): RunnerTlsMaterial {
+export function issueLeaf(ca: LoadedRunnerCa, request: { dnsName: string; validHours: number; /** MCH-9: a runner on a customer's machine is called by its port there, `127.0.0.1`. */ ipv4?: string; /** platform-api's own listener, not a runner. */ isListener?: true }, now: number): RunnerTlsMaterial {
   const { dnsName, validHours, ipv4 } = request
+  const longest = request.isListener ? LISTENER_VALID_HOURS : MAX_VALID_HOURS
   if (ipv4 !== undefined && !isIPv4(ipv4)) throw new RunnerHostError('invalid', 'runner CA: the certificate address must be an IPv4 address')
   if (typeof dnsName !== 'string' || !DNS_NAME.test(dnsName)) throw new RunnerHostError('invalid', 'runner CA: the certificate name must be a lower-case DNS name')
-  if (!Number.isInteger(validHours) || validHours < 1 || validHours > MAX_VALID_HOURS) throw new RunnerHostError('invalid', `runner CA: validHours must be a whole number from 1 to ${MAX_VALID_HOURS}`)
+  if (!Number.isInteger(validHours) || validHours < 1 || validHours > longest) throw new RunnerHostError('invalid', `runner CA: validHours must be a whole number from 1 to ${longest}`)
   const caFrom = ca.certificate.notBefore.getTime()
   const caTo = ca.certificate.notAfter.getTime()
   if (now < caFrom || now >= caTo) throw new RunnerHostError('invalid', `runner CA: the CA is not valid now (valid ${ca.certificate.notBefore.toISOString()} to ${ca.certificate.notAfter.toISOString()}); renew it`)

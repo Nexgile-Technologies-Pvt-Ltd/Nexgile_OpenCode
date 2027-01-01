@@ -11,7 +11,7 @@ import { sealAll } from '../../sealer.ts'
 import { type AuditFilters, listAuditEvents } from '../../search.ts'
 import { countAll, countBatch } from '../counting.ts'
 import { type Asked, readOverview } from '../numbers.ts'
-import { DAY, dice, type Event, HOUR, madeOrg, write } from './log.ts'
+import { DAY, dice, type Event, HOUR, madeOrg, person, write } from './log.ts'
 
 const NOW = new Date('2027-01-15T09:40:00Z')
 let t: PlatformTestDb
@@ -37,13 +37,15 @@ function randomLog(seed: number, count: number, { days, until = NOW }: { days: n
     const target = d.one(TARGETS)
     return {
       at: new Date(until.getTime() - Math.floor(d.next() ** 2 * days * DAY)), type, action: d.one(ACTIONS), target, outcome: d.one(['success', 'success', 'success', 'success', 'denied', 'failure'] as const),
-      actor: type === 'user' ? d.one(people) : type === 'api_token' ? d.one(tokens) : type === 'runner' ? 'runner-1' : null, targetId: target === null ? null : d.one(things),
+      actor: type === 'user' ? d.one(people) : type === 'api_token' ? d.one(tokens) : type === 'runner' ? d.one(['runner-1', people[0]!]) : null, targetId: target === null ? null : d.one(things),
     }
   }).sort((a, b) => a.at.getTime() - b.at.getTime() + (d.maybe(0.05) ? d.below(4) - 2 : 0) * HOUR)
 }
 
+/** What a workspace wrote in the name of somebody is theirs, whichever way the filter names them. */
+const isOne = (type: string | null) => type === 'user' || type === 'runner'
 const fits = (row: Row, f: AuditFilters): boolean =>
-  (f.kind === null || kindOf(row.action) === f.kind) && (f.actorType === null || row.type === f.actorType) && (f.actorId === null || row.actor === f.actorId) &&
+  (f.kind === null || kindOf(row.action) === f.kind) && (f.actorType === null || row.type === f.actorType || (f.actorId !== null && isOne(f.actorType) && isOne(row.type))) && (f.actorId === null || row.actor === f.actorId) &&
   (f.targetType === null || row.target === f.targetType) && (f.targetId === null || row.targetId === f.targetId) && (f.outcome === null || row.outcome === f.outcome) &&
   (f.actions.length === 0 || f.actions.some((one) => (one.endsWith('.*') ? row.action.startsWith(one.slice(0, -1)) : row.action === one)))
 const within = (from: string | Date, to: string | Date) => ({ at }: { at: Date }) => at >= new Date(from) && at < new Date(to)
@@ -142,6 +144,34 @@ describe('the numbers are those of the list', () => {
     const all = { from: new Date(NOW.getTime() - 390 * DAY).toISOString(), to: NOW.toISOString() }
     check(kept, { ...NONE, ...all }, await read(org, { filters: all, timeZone: 'Asia/Kolkata' }))
   }, 110_000)
+
+  test('what somebody did or was refused in a workspace is theirs: in the list, in the numbers, once among the people, counted ahead or not', async () => {
+    const org = await madeOrg(t.db, t.admin)
+    const [nora, max] = [await person(t.admin, 'Nora', org), await person(t.admin, 'Max', org)]
+    const runner = Bun.randomUUIDv7()
+    const at = (hours: number) => new Date(NOW.getTime() - 3 * DAY + hours * HOUR)
+    await write(t.db, t.admin, org, [
+      { at: at(1), actor: nora, action: 'auth.sign_in.succeeded' },
+      { at: at(2), type: 'runner', actor: nora, action: 'workspace.work_refused', outcome: 'denied' },
+      { at: at(3), type: 'runner', actor: nora.toUpperCase(), action: 'workspace.work_refused', outcome: 'denied' },
+      { at: at(4), type: 'runner', actor: max, action: 'workspace.work_refused', outcome: 'denied' },
+      { at: at(5), type: 'runner', actor: runner, action: 'workspace.work_refused', outcome: 'denied' },
+      { at: at(6), type: 'runner', actor: 'runner-1', action: 'workspace.work_refused', outcome: 'denied' },
+    ])
+    const time = { from: new Date(NOW.getTime() - 7 * DAY).toISOString(), to: NOW.toISOString() }
+    for (const when of ['not counted', 'counted'] as const) {
+      if (when === 'counted') await countAll(t.db, NOW)
+      const all = (await read(org, { filters: time })).sums
+      expect([when, all.people, all.programs]).toEqual([when, 2, 2])
+      for (const actorType of ['user', 'runner']) {
+        const hers = { ...time, actorType, actorId: nora }
+        expect([when, actorType, (await read(org, { filters: { ...hers, outcome: 'denied' } })).sums]).toEqual([when, actorType, { events: 1, denied: 1, failed: 0, people: 1, programs: 0 }])
+        expect(await rowsOfTheList(org, { ...NONE, ...hers })).toBe(2)
+      }
+      // the kind alone stays what it says
+      expect([when, await rowsOfTheList(org, { ...NONE, ...time, actorType: 'user' }), await rowsOfTheList(org, { ...NONE, ...time, actorType: 'runner' })]).toEqual([when, 1, 5])
+    }
+  })
 
   test('counting in small steps, twice at once, stopped anywhere, counts every event once', async () => {
     const org = await madeOrg(t.db, t.admin)

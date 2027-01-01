@@ -119,6 +119,8 @@ describe('authorize', () => {
     expect(await scopesFor(all, false)).toBe('{"specs:read","specs:write"}')
     expect(await scopesFor('cowork:read', true)).toBe('{"cowork:read"}')
     expect(await scopesFor('cowork:read cowork:write', false)).toBe('invalid_scope')
+    // CLI-2: the word to approve is for our own programs
+    expect(await scopesFor('cowork:read cowork:approve', true)).toBe('invalid_scope')
     // who asks for nothing gets what they always got
     expect(await scopesFor('', true)).toBe('{"specs:read","specs:write"}')
   })

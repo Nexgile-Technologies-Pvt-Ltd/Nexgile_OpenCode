@@ -59,7 +59,7 @@ function SetRow({ id, rules, mayTurn, slug, open, onTurn }: { id: LawSetId; rule
     <li className="flex min-w-0 flex-col py-1" data-rules-set={id} data-on={isOn} data-open={open}>
       <div className="flex min-w-0 items-center gap-3">
         <Switch name={id} isOn={isOn} label={name} isLocked={!mayTurn} describedBy={about} onChange={onTurn} />
-        <ShellLink href={studioContentRulesPath(slug, { set: id })} className={`${LINK} inline-flex min-w-0 items-center text-label-sm font-semibold max-md:min-h-11`} {...{ 'data-rules-set-open': id }}>{name}</ShellLink>
+        <ShellLink href={studioContentRulesPath(slug, { set: id })} className={`${LINK} inline-flex min-w-6 items-center text-label-sm font-semibold max-md:min-h-11 max-md:min-w-11`} {...{ 'data-rules-set-open': id }}>{name}</ShellLink>
       </div>
       <p id={about} className="ps-12 text-label-sm text-secondary wrap-anywhere">{id === 'fair' && !isOn ? t('studio.contentRules.sets.of.fair.row') : [count, rest].filter(Boolean).join(', ')}</p>
     </li>

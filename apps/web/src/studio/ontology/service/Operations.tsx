@@ -42,7 +42,7 @@ const Row = memo(function Row({ operation: { place, method, path, title, becomes
       <td>
         <input id={id} type="checkbox" checked={isChosen} disabled={cannot !== null} aria-disabled={busy || undefined} onChange={({ target }) => { if (!busy) onChoose(place, target.checked) }} aria-describedby={`${id}-looks`} className="size-4 accent-[var(--accent-solid)]" />
       </td>
-      <th scope="row"><label htmlFor={id} dir="ltr" className="cursor-pointer wrap-anywhere"><strong className="font-semibold">{method}</strong> <span>{path}</span></label></th>
+      <th scope="row"><label htmlFor={id} dir="ltr" className="inline-block cursor-pointer pointer-coarse:py-1 wrap-anywhere"><strong className="font-semibold">{method}</strong> <span>{path}</span></label></th>
       <td dir="auto">{becomes === null || cannot !== null ? <span className="text-secondary">{written(title)}</span> : t(`studio.map.service.becomes.${becomes}`, { title: written(title) })}</td>
       <td id={`${id}-looks`}>
         {cannot ? <span className="text-label-sm text-secondary" data-cannot={cannot.code}>{t(`studio.map.service.cannot.${cannot.code}`)}</span> : (

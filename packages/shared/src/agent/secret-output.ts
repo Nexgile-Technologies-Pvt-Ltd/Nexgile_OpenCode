@@ -12,27 +12,44 @@
  *   mention of PostgreSQL would become a placeholder.
  * - This is against accidents. A command that wants to send a value somewhere can encode it first; what stops that is
  *   the network allow-list (RUN-09).
+ * - A tool cuts a long text, perhaps in the middle of a value. So the text of a command is masked while it comes, before anything cuts it or writes it into a file
+ *   (`MaskedStream`); where the engine does that itself, what is left of a value at the place of the cut is masked too.
+ * - In the cloud the files into which an engine writes what its commands printed are masked when they are read, whoever reads them (`isEngineOutput`).
  *
  * The same holds for what else a command's output reaches: a hook's answer, a skill's `!` command, a thread's setup, and
  * the output of a project's Run and Run setup on its page (`commandSecrets`). A person's own terminal shows everything.
  *
  * A sign-in to a cloud account (MCH-13) is no variable and is renewed all the time, so it is known by what stands in it (`maskCloudSignIns`).
  *
+ * The own secrets of the people in a workspace (CTL-8) are masked in everybody's chats, whoever's they are: one that somebody's program wrote into a file of the
+ * shared folder comes up in the chat of whoever looks at that file.
+ *
  * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
  */
 import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
 import { SESSION_IDENTITY_ENV } from '../sandbox/session-identity.ts'
+import { ownSecretsKnown } from '../sandbox/session-secrets.ts'
+import { isEngineOutput } from './core/engine-output.ts'
 import { getSecretCommandEnv } from './extra-env.ts'
 
 export { SECRET_ENV_NAMES_ENV }
 
-export type SecretMask = (text: string) => string
+export interface SecretMask {
+  (text: string): string
+  /** Where something that is hidden begins that goes on behind the end of this text, perhaps; the length of the text when nothing does. */
+  opensAt(text: string): number
+}
 
 const FILE_TOOLS = new Set(['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Grep', 'Glob', 'LS', 'Ls', 'Find'])
 
 /** Whether a tool answers with the text of files, which an edit has to match, or with their names. */
 export function answersWithFileText(toolName: string | undefined): boolean {
   return FILE_TOOLS.has(toolName ?? '')
+}
+
+/** Whether nothing is hidden in a tool's answer: it has the text of files, and not of one that an engine wrote of a command's output. */
+export function showsSecrets(toolName: string | undefined, input: Readonly<Record<string, unknown>> | undefined, cwd: string): boolean {
+  return answersWithFileText(toolName) && !isEngineOutput(input, cwd)
 }
 
 /** At least 8 characters, and not just a word: only letters count from 16. */
@@ -66,23 +83,103 @@ export interface SecretForm {
   mark: string
 }
 
-/** The ways in which the values of `secrets` (name to value) are printed. The longest first: a value that holds another one is replaced as a whole. */
-export function secretForms(secrets: Readonly<Record<string, string>>): SecretForm[] {
+/** By name, or as pairs where a name has several values. */
+export type SecretValues = Readonly<Record<string, string>> | ReadonlyArray<readonly [name: string, value: string]>
+
+/** The ways in which the values of `secrets` are printed. The longest first: a value that holds another one is replaced as a whole. */
+export function secretForms(secrets: SecretValues): SecretForm[] {
   const names = new Map<string, string>()
-  for (const [name, value] of Object.entries(secrets)) {
+  for (const [name, value] of Array.isArray(secrets) ? secrets as ReadonlyArray<readonly [string, string]> : Object.entries(secrets)) {
     for (const form of formsOf(value)) if (!names.has(form)) names.set(form, name)
   }
   return [...names].sort(([a], [b]) => b.length - a.length).map(([text, name]) => ({ text, mark: `[secret ${name}]` }))
 }
 
-/** Replaces the values of `secrets` (name to value) in a text; null when there is nothing to replace. */
-export function createSecretMask(secrets: Readonly<Record<string, string>>): SecretMask | null {
+/** A shorter text was not cut by any tool. */
+const CUT_TEXT = 1_000
+/** So much of a value says something of it. */
+const CUT_VALUE = 16
+/** What a tool writes below a text that it cut. */
+const CUT_NOTE = /(?:\s*(?:\.{3} ?)?\[[^\]\n]{1,300}\](?: ?\.{3})?)?\s*$/
+
+/** Where the end of `text` is the beginning of `form`, `least` characters of it or more; -1: nowhere. */
+function begunAt(text: string, form: string, least: number): number {
+  const first = Math.max(0, text.length - form.length + 1)
+  const needle = form.slice(0, Math.max(least, 8))
+  for (let at = text.indexOf(needle, first); at !== -1; at = text.indexOf(needle, at + 1)) if (form.startsWith(text.slice(at))) return at
+  for (let at = Math.max(first, text.length - needle.length + 1); at <= text.length - least; at++) if (form.startsWith(text.slice(at))) return at
+  return -1
+}
+
+/** What a cut left of a value: its end at the beginning of the text, its beginning at the end. */
+function withoutCutValues(text: string, forms: readonly SecretForm[]): string {
+  if (text.length < CUT_TEXT) return text
+  const note = CUT_NOTE.exec(text.slice(-400))![0]
+  let body = text.slice(0, text.length - note.length)
+  for (const { text: form, mark } of forms) {
+    if (form.length <= CUT_VALUE) continue
+    const begins = begunAt(body, form, CUT_VALUE)
+    if (begins !== -1) body = body.slice(0, begins) + mark
+    const last = form.slice(-CUT_VALUE)
+    const window = body.slice(0, form.length - 1)
+    for (let at = window.indexOf(last); at !== -1; at = window.indexOf(last, at + 1)) {
+      if (!form.endsWith(window.slice(0, at + CUT_VALUE))) continue
+      body = mark + body.slice(at + CUT_VALUE)
+      break
+    }
+  }
+  return body + note
+}
+
+/** Replaces the values of `secrets` in a text; null when there is nothing to replace. */
+export function createSecretMask(secrets: SecretValues): SecretMask | null {
   const forms = secretForms(secrets)
   if (forms.length === 0) return null
-  return (text) => {
-    let masked = text
+  // before its whole lines are marks, of which what a cut left of the value is made too
+  const ofLines = forms.filter(({ text }) => text.includes('\n'))
+  const mask = (text: string): string => {
+    let masked = withoutCutValues(text, ofLines)
     for (const { text: form, mark } of forms) if (masked.includes(form)) masked = masked.replaceAll(form, () => mark)
-    return masked
+    return withoutCutValues(masked, forms)
+  }
+  const opensAt = (text: string): number => {
+    let from = text.length
+    for (const { text: form } of forms) {
+      const begins = begunAt(text, form, 1)
+      if (begins !== -1) from = Math.min(from, begins)
+    }
+    // one that is whole, but goes over that place, stays whole
+    for (let before = -1; before !== from;) {
+      before = from
+      for (const { text: form } of forms) {
+        const at = text.indexOf(form, Math.max(0, from - form.length + 1))
+        if (at !== -1 && at < from) from = at
+      }
+    }
+    return from
+  }
+  return Object.assign(mask, { opensAt })
+}
+
+/** Masks a text that comes in pieces, also a value of which two pieces have a part. What could be the beginning of one waits for the next piece, or for `end`. */
+export class MaskedStream {
+  private held = ''
+
+  /** `mask` is asked anew for each piece: people's own secrets come and go. */
+  constructor(private readonly mask: () => SecretMask | null) {}
+
+  write(text: string): string {
+    const mask = this.mask()
+    const all = this.held + text
+    const from = mask?.opensAt(all) ?? all.length
+    this.held = all.slice(from)
+    return mask?.(all.slice(0, from)) ?? all
+  }
+
+  end(): string {
+    const rest = this.held
+    this.held = ''
+    return this.mask()?.(rest) ?? rest
   }
 }
 
@@ -105,14 +202,33 @@ const isCloudSignIn = (claims: string): boolean => {
   }
 }
 /** The tokens of this workspace's sign-ins to cloud accounts, whichever work they are for. Another token that a command prints stays: it may be what somebody works at. */
-export const maskCloudSignIns: SecretMask = (text) =>
-  text.includes('eyJ') ? text.replace(/\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g, (token, claims: string) => (isCloudSignIn(claims) ? '[secret cloud sign-in]' : token)) : text
+export const maskCloudSignIns: SecretMask = Object.assign(
+  (text: string): string =>
+    text.includes('eyJ') ? text.replace(/\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g, (token, claims: string) => (isCloudSignIn(claims) ? '[secret cloud sign-in]' : token)) : text,
+  // none is as long as 8,000 characters
+  { opensAt: (text: string): number => text.length - (/\b(?:e|ey|eyJ[\w.-]*)$/.exec(text.slice(-8_000))?.[0].length ?? 0) },
+)
 
-/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop), the project's, from its `envOverrides`, and the sign-ins to cloud accounts. */
+let ownMask: { of: ReadonlyArray<readonly [string, string]>; mask: SecretMask | null } | null = null
+/** The own secrets that the people of this workspace had in their commands since it started; null: none. Another one as soon as there is another value. */
+export function ownSecretMask(): SecretMask | null {
+  const known = ownSecretsKnown()
+  if (known.length === 0) return null
+  if (ownMask?.of !== known) ownMask = { of: known, mask: createSecretMask(known) }
+  return ownMask.mask
+}
+
+/** Several masks as one, those that there are. */
+export const together = (...masks: Array<SecretMask | null>): SecretMask | null => {
+  const all = masks.filter((mask) => mask !== null)
+  if (all.length < 2) return all[0] ?? null
+  return Object.assign((text: string) => all.reduce((masked, mask) => mask(masked), text), { opensAt: (text: string) => Math.min(...all.map((mask) => mask.opensAt(text))) })
+}
+
+/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop), the project's, from its `envOverrides`, people's own, and the sign-ins to cloud accounts. */
 export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
   const mask = createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides) })
-  if (!process.env[SESSION_IDENTITY_ENV]) return mask
-  return mask ? (text) => mask(maskCloudSignIns(text)) : maskCloudSignIns
+  return together(process.env[SESSION_IDENTITY_ENV] ? maskCloudSignIns : null, ownSecretMask(), mask)
 }
 
 /** The environment a command gets, without the list of its secrets, and the mask of what it prints. */

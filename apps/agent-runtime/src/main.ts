@@ -43,6 +43,7 @@ import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE, studioCommand } from './studio-command.ts'
 import { readSimulateCommand, SIMULATE_USAGE, simulateCommand } from './simulate-command.ts'
+import { onTerminal } from './terminal.ts'
 import { readTestCommand, TEST_USAGE, testCommand } from './test-command.ts'
 import { tryModels } from './try-models.ts'
 import { tryRead } from './try-read.ts'
@@ -219,5 +220,5 @@ export async function main(args: string[], output: Output, env: Record<string, s
 }
 
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(text), err: (text) => console.error(text) })
+  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(onTerminal(text)), err: (text) => console.error(onTerminal(text)) })
 }

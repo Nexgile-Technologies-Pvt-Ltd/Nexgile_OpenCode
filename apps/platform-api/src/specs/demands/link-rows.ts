@@ -66,10 +66,14 @@ export interface ChangedText {
   markdown: string | null
 }
 
+/** The demands that requirements of these documents answer, held in the order of every change of several demands. */
+const lockDemandsOf = (tx: OrgTx, documentIds: readonly string[]) => tx.named('specs.demands.linked_demands')<{ id: string }>`
+  select id from demands where org_id = ${tx.orgId} and id in (select demand_id from demand_requirements where org_id = ${tx.orgId} and document_id = any(${`{${documentIds.join(',')}}`}::uuid[]) and status <> 'declined')
+  order by position, id for update`
+
 /** The document's links follow their places from one text to another (the document's row is locked). */
 export async function followDemandLinksInTx(tx: OrgTx, ctx: SpecsEventContext, who: Pick<SpecsEvent, 'source' | 'actorUserId'>, input: ChangedText): Promise<void> {
-  const demands = await tx.named('specs.demands.linked_demands')<{ id: string }>`
-    select id from demands where org_id = ${tx.orgId} and id in (select demand_id from demand_requirements where org_id = ${tx.orgId} and document_id = ${input.documentId} and status <> 'declined') order by position, id for update`
+  const demands = await lockDemandsOf(tx, [input.documentId])
   if (demands.length === 0) return
   const rows = await tx.named('specs.demands.link_places')<LinkRow>`
     select id, project_id as "projectId", demand_id as "demandId", status = 'accepted' as "isAccepted", anchor, anchor_text as text, anchor_gone_at is not null as gone
@@ -113,5 +117,7 @@ export async function followDeletedDocuments(
   const documents = await tx.named('specs.demands.linked_documents')<{ id: string; kind: SpecDocumentKind; markdown: string }>`
     select d.id, d.kind, d.markdown from spec_documents d where d.org_id = ${tx.orgId} and ${which}
       and exists (select 1 from demand_requirements r where r.org_id = d.org_id and r.document_id = d.id and r.status <> 'declined') order by d.id for no key update`
+  // those of all the documents at once: document by document, two deletions would meet them in different orders
+  if (documents.length > 1) await lockDemandsOf(tx, documents.map((d) => d.id))
   for (const d of documents) await followDemandLinksInTx(tx, ctx, who, { documentId: d.id, kind: d.kind, previous: isDeleted ? d.markdown : null, markdown: isDeleted ? null : d.markdown })
 }

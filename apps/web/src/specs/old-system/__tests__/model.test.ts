@@ -4,7 +4,7 @@ import { OLD_SYSTEM_REASONS, OLD_SYSTEM_STATES, PlatformApiError, type OldSystem
 import { formatDate, formatList } from '../../../format'
 import { en } from '../../__tests__/fixtures'
 import {
-  autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey,
+  autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryChoices, repositoryErrorKey,
   sizeOf, sortWords, standsAt, stateKey, STEP_KEYS, stepInFocus, whatKey, type Translate,
 } from '../model'
 import { AT, checked, kinds, OLIVIA, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
@@ -258,5 +258,17 @@ describe('what the platform refuses', () => {
     expect(refused(403, 'forbidden').key).not.toContain('oldSystem')
     expect(refused(403, 'feature_disabled')).toMatchObject({ stale: true })
     for (const key of ['specs.oldSystem.error.repositoryTaken', 'specs.codeSort.error.repositoryTaken']) expect(en(key)).not.toBe(key)
+  })
+})
+
+describe('the repositories to choose from', () => {
+  const r = (n: number, fullName: string) => ({ id: uid(n), fullName })
+  test('are the system’s own and the free ones, each once, by name', () => {
+    expect(repositoryChoices([r(1, 'acme/old')], [r(2, 'acme/batch'), r(1, 'acme/old')], [])).toEqual([r(2, 'acme/batch'), r(1, 'acme/old')])
+    expect(repositoryChoices([], [], [])).toEqual([])
+  })
+  test('keep what was sent without an answer, also when the system was made and they are free no more', () => {
+    expect(repositoryChoices([], [], [r(1, 'acme/old')])).toEqual([r(1, 'acme/old')])
+    expect(repositoryChoices([], [r(1, 'acme/renamed'), r(2, 'acme/batch')], [r(1, 'acme/old')])).toEqual([r(2, 'acme/batch'), r(1, 'acme/renamed')])
   })
 })

@@ -48,6 +48,10 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
     const message = said(() => (checkedWorkflow(model, id), null))
     if (message) problems.push({ file: `workflows/${id}.yaml`, code: 'wrong_value', message })
   }
+  // asking them comes in the next part of this task (#2459). Until then such a release is not taken, because a question that asks one source of several has a wrong answer
+  for (const { id, call } of Object.values(model.reads)) {
+    if ('question' in call && call.across) problems.push({ file: `ontology/reads/${id}.yaml`, code: 'wrong_value', message: `The read "${id}" asks several sources in one question ("across"), and this version of the Runtime cannot do that yet. Write a read for each source.` })
+  }
   return [...problems, ...waiting].slice(0, MOST_PROBLEMS)
 }
 

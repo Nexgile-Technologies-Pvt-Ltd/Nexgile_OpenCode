@@ -1,7 +1,7 @@
 /** The workbook with variants that somebody has chosen (STP-2): it is read beside the page, again with each thing that they say about it, and forgotten when the dialog closes. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { FilesWorker, type WorkerLike } from '../../code/files-worker'
+import { FilesWorker, WorkerStopped, type WorkerLike } from '../../code/files-worker'
 import { THE_FILE, type HowMeant, type SheetsAnswer, type SheetsQuestion, type TableAsked } from './take-in'
 
 export const SHEET_KINDS = ['.xlsx', '.xlsm', '.csv', '.tsv', '.txt'] as const
@@ -11,7 +11,7 @@ const LIMIT_MS = 60_000
 /** Vite finds the program of a worker by this very form. */
 const startWorker = () => new Worker(new URL('./sheets-worker.ts', import.meta.url), { type: 'module', name: 'studio-variants' }) as unknown as WorkerLike<SheetsQuestion, SheetsAnswer>
 
-export type WhyNoSheets = Extract<SheetsAnswer, { ok: false }>['why'] | 'kind' | 'too_large' | 'empty' | 'gone'
+export type WhyNoSheets = Extract<SheetsAnswer, { ok: false }>['why'] | 'kind' | 'too_large' | 'empty' | 'gone' | 'not_loaded'
 export function whyNoSheets({ name, size }: Pick<File, 'name' | 'size'>): WhyNoSheets | null {
   if (!SHEET_KINDS.some((kind) => name.toLowerCase().endsWith(kind))) return 'kind'
   return size === 0 ? 'empty' : size > MOST_SHEET_BYTES ? 'too_large' : null
@@ -51,7 +51,7 @@ export function useSheets(asked: TableAsked, how: HowMeant | null, start = start
       if (isOver || answer === null) return
       if (!answer.ok) return refuse(answer.why)
       setLast({ of: file, asked, how, answer })
-    }, () => refuse('too_much'))
+    }, (error: unknown) => refuse(error instanceof WorkerStopped && error.isMissing ? 'not_loaded' : 'too_much'))
     return () => { isOver = true }
   }, [file, asked, how, start])
 

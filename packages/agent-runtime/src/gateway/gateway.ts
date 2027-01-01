@@ -34,6 +34,7 @@ import {
   type ContentAbout,
   type CheckFinding,
   type FoundInFile,
+  type OthersWords,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { ANSWER } from '../connectors/a2a/index.ts'
@@ -423,8 +424,9 @@ export class Gateway implements ActionGateway {
       if (seen.kind === 'not_sent' && seen.code === SETTINGS_AWAY) throw notNow(seen.message)
       // whether the system knows such a thing is told to nobody who has not proven who they are
       if (seen.kind === 'refused') await gate?.holds(undefined)
-      const said = (seen.kind === 'refused' && declinedBy(back, seen.message)) || { code: seen.code, message: gate?.proof ? SILENT : seen.message }
-      if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said })
+      const declined = seen.kind === 'refused' ? declinedBy(back, seen.message) : null
+      const said = declined ?? { code: seen.code, message: gate?.proof ? SILENT : seen.message }
+      if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said, ...bySystem(declined ? declined.message : gate?.proof ? undefined : seen.said) })
       return this.end(p, request.nth === undefined ? 'failed' : `failed/${request.nth}`, { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })
     }
     await gate?.holds(seen.output)
@@ -465,6 +467,8 @@ export class Gateway implements ActionGateway {
   /** A question that a model wrote (DAT-5). It is held against the map as it can be used today, with the rows that the person who asks may see. */
   private async question(p: Passage, asking: Asking, tool: PreparedRead, asks: Asks, input: JsonObject, forPerson: string | null, { id, shown }: { id: string | null; shown: JsonObject }): Promise<Seen> {
     const refused = (code: string, message: string): Seen => ({ kind: 'refused', code, message })
+    // no release with such a read is taken yet (`releases/check.ts`), and a question to one source of several has a wrong answer
+    if (tool.others.length > 0) return refused('several_sources', 'This version of the Runtime cannot ask several sources in one question yet.')
     const { areaId } = p.request.scope
     const person = id === null ? null : await this.parts.facts.person(areaId, id)
     // which rows somebody sees stands in the map for each role. Without a person there is no role, and so no row
@@ -617,7 +621,7 @@ export class Gateway implements ActionGateway {
     // A stop of an agent that asked holds its helper too
     const all = isUndoKey(requestKey) || agentIds.length === 0 ? [about] : agentIds.map((agentId) => ({ ...about, agentId }))
     // By both names: that of the package, and that of the connection of the area behind it, once it is known
-    const names = tool ? new Set([tool.connection.name, accounts.get(tool.connection.name) ?? tool.connection.name]) : [undefined]
+    const names = tool ? new Set(systemsOf(tool).flatMap(({ name }) => [name, accounts.get(name) ?? name])) : [undefined]
     for (const connection of names) {
       for (const whose of all) {
         const stop = await this.parts.stops.covering({ areaId: scope.areaId, toolId, ...whose, ...(connection === undefined ? {} : { connection }) })
@@ -692,11 +696,14 @@ export class Gateway implements ActionGateway {
     const actor = before?.by ?? p.by
     const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor, p.run, connectionsOf(tool)) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
-    if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
+    const sources = systemsOf(tool).map(({ name }) => name)
+    const closed = sources.find((name) => !own.has(name))
+    if (before === null && closed !== undefined) throw new Refused('no_access', `You may not use the system "${closed}" in this area${sources.length > 1 ? ', and this question needs it' : ''}.`, { connection: closed })
     const isPrompt = actor.kind === 'agent' && p.release.agent(actor.id)?.prompts?.has(`${tool.kind}:${tool.id}`)
     for (const calledBy of before === null && !isPrompt ? callersOf(p.request) : []) {
       const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy }, p.run, connectionsOf(tool))
-      if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked ${calledBy === p.request.calledBy ? 'you' : 'for this'} may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
+      const lacks = sources.find((name) => !callers.own.has(name))
+      if (lacks !== undefined) throw new Refused('no_access', `The agent that asked ${calledBy === p.request.calledBy ? 'you' : 'for this'} may not use the system "${lacks}" in this area, so you may not use it now.`, { connection: lacks, calledBy })
     }
     for (const connection of connectionsOf(tool)) if (!accounts.has(connection)) throw new Refused('no_access', `Nobody of this package may use the system "${connection}" in this area, and it is needed here.`, { connection })
     if (p.run.isTry) {
@@ -706,7 +713,7 @@ export class Gateway implements ActionGateway {
       }
     }
     p.accounts = accounts
-    if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
+    if (sources.some((name) => accounts.get(name) !== name)) await this.stop(p, tool)
   }
 
   /**
@@ -731,7 +738,7 @@ export class Gateway implements ActionGateway {
    */
   private async connected(p: Passage, tool: PreparedTool): Promise<void> {
     if (this.parts.isTest) return
-    const used = tool.kind === 'action' ? [tool, tool.check.read] : [tool]
+    const used = [tool, ...(tool.kind === 'action' ? [tool.check.read] : [])].flatMap((one) => systemsOf(one).map((connection) => ({ connection, operation: one.operation, kind: one.kind })))
     // mostly the check of an action uses the same connection
     for (const connection of new Map(used.map((one) => [one.connection.name, one.connection])).values()) {
       const forbidden = connection.app === undefined ? null : (this.parts.whyNotApp?.(p.release.name, connection.app) ?? null)
@@ -972,7 +979,7 @@ export class Gateway implements ActionGateway {
   private async policy(p: Passage, { person }: Who, tool: PreparedTool, { value }: CheckedInput): Promise<{ allowedBy: string[]; asking: CheckFinding[] }> {
     const { scope, tool: ref } = p.request
     const question = {
-      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
+      areaId: scope.areaId, runId: scope.runId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: systemsOf(tool).every(({ access }) => access === 'person') ? ('for_person' as const) : ('as_itself' as const),
       person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
     }
     const above = callersOf(p.request)
@@ -1093,7 +1100,7 @@ export class Gateway implements ActionGateway {
     if (isSignInRefused(seen.code) || NOBODY_ANSWERED.has(seen.code)) throw this.noAnswer(tool.id, seen.code)
     const said = { code: seen.code, message: seen.message }
     await this.noteAsked(p)
-    if (seen.kind === 'refused') return (await this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said })) as Extract<ActionResult, { kind: 'refused' }>
+    if (seen.kind === 'refused') return (await this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said, ...bySystem(seen.said) })) as Extract<ActionResult, { kind: 'refused' }>
     return (await this.end(p, nth === undefined ? 'failed' : `failed/${nth}`, { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })) as Extract<ActionResult, { kind: 'failed' }>
   }
 
@@ -1150,7 +1157,7 @@ export class Gateway implements ActionGateway {
     if (state === 'given' || state === 'used') return false
     const no = decisions.findLast(({ answer }) => answer === 'no')
     const message = state === 'refused' && no ? `A person said no${no.reason ? `: "${no.reason}"` : ''}.${no.wanted ? ` They want this instead: ${JSON.stringify(no.wanted)}` : ''}` : state === 'over' ? 'Nobody answered in time. That is a no.' : 'This was asked for a run that is over, or for something that has changed.'
-    throw new Refused('approval_refused', message, { state })
+    throw new Refused('approval_refused', message, { state }, undefined, undefined, state === 'refused' && no !== undefined)
   }
 
   /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
@@ -1390,7 +1397,7 @@ export class Gateway implements ActionGateway {
     try {
       if (yes) {
         const used = await this.parts.approvals.use(yes)
-        if (used.kind !== 'ok') throw new Refused('approval_refused', used.kind === 'open' ? 'This approval is not given yet.' : used.problem.message)
+        if (used.kind !== 'ok') throw new Refused('approval_refused', used.kind === 'open' ? 'This approval is not given yet.' : used.problem.message, undefined, undefined, undefined, used.kind === 'refused' && used.problem.code === 'said_no')
       }
       await this.stop(p, tool)
       p.signal?.throwIfAborted()
@@ -1527,7 +1534,8 @@ export class Gateway implements ActionGateway {
         const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a))
         // an answer that came late is taken once, as if it had come in time. Then the check has to show it
         if (found && found.saw !== 'unclear' && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
-        const shown = await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone, tool.person && (await person())))
+        const isPart = found?.saw === 'unclear' && found.mayBeAPart === true
+        const shown = isPart ? found : await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone, tool.person && (await person())))
         // else the same work could go out once more, while the first one is there and only not found yet
         const seen = shown.saw === 'not_happened' && found?.saw === 'unclear' ? found : shown
         if (seen.saw !== 'unclear') return seen
@@ -1607,15 +1615,15 @@ export class Gateway implements ActionGateway {
     if (code === SETTINGS_AWAY && saidBy(attempt.problem) === null) throw notNow(message)
     const { versionOf = [] } = noteOf(attempt)
     // somebody was faster than our call, in the moment after the second read. What rests on the read is to be decided again
-    if (code === VERSION_CHANGED && versionOf.length > 0) return { kind: 'refused', code: 'data_changed', message: `${message} Read it again and decide again.`, changed: versionOf }
+    if (code === VERSION_CHANGED && versionOf.length > 0) return { kind: 'refused', code: 'data_changed', message: `${message} Read it again and decide again.`, changed: versionOf, ...bySystem(saidBy(attempt.problem) === 'system' ? message : undefined) }
     const isSaid = saidBy(attempt.problem) !== null
     if (isOwn(p, attempt) && (isSaid || code === 'not_there')) {
       const declined = declinedBy(p.back, message)
-      if (declined) return { kind: 'refused', ...declined }
+      if (declined) return { kind: 'refused', ...declined, ...bySystem(declined.message) }
       // an older system cannot say that it asked and did nothing, and the look only shows that nothing is there
       if (p.notAsked !== undefined) return { kind: 'refused', code: ASKS_BACK, message: p.notAsked }
     }
-    return { kind: isSaid ? 'refused' : 'failed', code, message }
+    return isSaid ? { kind: 'refused', code, message, ...bySystem(saidBy(attempt.problem) === 'system' ? message : undefined) } : { kind: 'failed', code, message }
   }
 
   /** Whatever ended a request before its call. A cancel is no result. */
@@ -1650,7 +1658,7 @@ export class Gateway implements ActionGateway {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
     if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
-    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }) }
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
   }
 
   private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, reason: string, byAnother = false): Promise<void> {
@@ -1737,6 +1745,8 @@ export class Gateway implements ActionGateway {
 }
 
 /** A person did not want to answer what the system asked, and it did nothing then. That is no failure of the system. */
+/** What a system has said, or could have: whoever shows it to a model marks it as data. */
+const bySystem = (words: string | undefined): { said?: OthersWords } => (words === undefined ? {} : { said: { by: 'system', words } })
 const declinedBy = (back: Back | undefined, message: string): { code: string; message: string } | null =>
   Object.values(back?.answers.at(-1)?.responses ?? {}).some(({ action }) => action === 'decline') ? { code: 'not_answered', message: `A person did not want to answer what the system asked, and it did not do this then. ${message}` } : null
 /** Who answers when the system of a tool asks something back before it does the work. Null: nobody, or it cannot ask. A step of the workflow has nobody who could. */
@@ -1811,9 +1821,11 @@ function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, strin
   ].join(' ')
 }
 
-/** Where a tool goes: its own connection, and the one with which an action is looked at. */
+/** What the call of a tool itself asks: its connection, and each of the others of a question over several sources. */
+const systemsOf = (tool: PreparedTool): PreparedTool['connection'][] => [tool.connection, ...(tool.kind === 'read' ? tool.others : [])]
+/** Where a tool goes: its own connections, and the one with which an action is looked at. */
 const connectionsOf = (tool: PreparedTool, access?: 'person'): string[] =>
-  [...new Set([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
+  [...new Set([...systemsOf(tool), ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].filter((one) => access === undefined || one.access === access).map(({ name }) => name))]
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string, person?: RunPerson | null): NonNullable<ExprValues['run']> => ({ id: run.origin?.runId ?? scope.runId, caseId: scope.caseId, startedAt: run.origin?.startedAt ?? run.startedAt, timeZone, ...(person && { person }) })
 

@@ -1,0 +1,62 @@
+name: Own computer
+
+# CLI-7: what a chat in the cloud may reach on a person's own computer (packages/server-core/src/local-folders).
+#
+# The computer decides about each path itself, so the tests of its paths, files and commands run on each system that the
+# desktop app is made for: links, short names, other letters, drives and streams are made there for real. Unlike the unit
+# tests of test.yml, a failure on Windows fails this run. No key and no secret are used. docs/desktop/share-a-folder.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/server-core/src/local-folders/**
+      - packages/shared/src/local-folders/**
+      - packages/shared/src/sandbox/**
+      - .github/workflows/own-computer.yml
+  pull_request:
+    paths:
+      - packages/server-core/src/local-folders/**
+      - packages/shared/src/local-folders/**
+      - packages/shared/src/sandbox/**
+      - .github/workflows/own-computer.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-computer-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  folders:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The sandbox in which a command of a chat runs (commands.test.ts); without it those tests are left out
+      - name: Install bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Paths, files, commands and rules
+        run: bun test ./packages/server-core/src/local-folders ./packages/shared/src/local-folders

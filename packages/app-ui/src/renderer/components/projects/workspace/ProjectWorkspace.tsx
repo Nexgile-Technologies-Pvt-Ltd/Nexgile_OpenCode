@@ -69,7 +69,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useHostCapabilities } from '@/host'
 import { opensInBrowserPanel } from '@/lib/link-destination'
 import { showChatNotStarted } from '@/lib/chat-not-started'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -133,6 +133,7 @@ import {
   rowTooNarrow,
   useProjectPanelWidth,
 } from './ProjectPanelSash'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -177,7 +178,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const closeBrowser = useCallback(() => {
     toggleBrowserDock({ sessionId: browserDockId, open: false })
   }, [toggleBrowserDock, browserDockId])
-  const projectActions = useProjectActions(workspaceId, { onDeleted: () => navigate(routes.view.projects()) })
+  const projectActions = useProjectActions(workspaceId, { onDeleted: (_, goFromHere) => goFromHere(routes.view.projects()) })
   const pane = panes[slug]
   const panel = panels[slug]
   const archived = isProjectArchived(project)
@@ -369,9 +370,10 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th)).length : 0
 
   const newChat = useCallback(async () => {
+    const goFromHere = navigateFromHere()
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
-      if (session?.id) navigate(routes.view.allSessions(session.id))
+      if (session?.id) goFromHere(routes.view.allSessions(session.id))
     } catch (err) {
       showChatNotStarted(t, err)
     }
@@ -390,7 +392,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (!next) return
     try {
       await window.electronAPI.updateProject(workspaceId, slug, { name: next })
-      setRenaming(null)
+      setRenaming(unlessTypedOn(renaming, null))
       toast.success(t('projectInfo.saved'))
     } catch (err) {
       console.error('[ProjectWorkspace] Rename failed:', err)
@@ -576,7 +578,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   // "This week" and "Planned" stand beside the goal where there is room, as a panel of the project would
   const goalBeside = goalOpen && !panelOpen && !projectBrowserOpen && !narrow && !!measuredGoal.view?.file
   const goalProps = {
-    workspaceId, projectSlug: slug, projectId: project.config.id, state: measuredGoal, chat: state?.chat ?? [], threads: threadsById,
+    workspaceId, projectSlug: slug, projectId: project.config.id, state: measuredGoal, chat: state?.chat ?? [], projectName: name, channels: state?.channels ?? [], threads: threadsById,
     onOpenThread: openThread, onOpenChat: openChat,
   }
   const goalSide = measuredGoal.view?.file ? <GoalSide {...goalProps} view={{ ...measuredGoal.view, file: measuredGoal.view.file }} isTitled={!goalBeside} /> : null

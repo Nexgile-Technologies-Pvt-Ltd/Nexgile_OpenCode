@@ -265,11 +265,13 @@ test('a change of 1,000 files opens as fast as a small one, on both pages, and t
   for (const address of [`${bench.address}/areas/repairs-many/inbox/${asked.approvalId}`, at.bench]) {
     const took: number[] = []
     for (let time = 0; time < 20; time++) {
-      const from = performance.now()
       await page.goto(address)
-      await expect(page.locator('[data-file]').first()).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Everything about lamps is right' }).or(page.getByRole('button', { name: 'Open a pull request' }))).toBeVisible()
-      took.push(performance.now() - from)
+      // the page looks at each frame: a test outside looks every half second only, and would measure that
+      took.push(await (await page.waitForFunction(() => {
+        const isSeen = (one: Element | null | undefined): boolean => one?.checkVisibility() ?? false
+        const button = [...document.querySelectorAll('main button')].find((one) => /Everything about lamps is right|Open a pull request/.test(one.textContent))
+        return isSeen(document.querySelector('[data-file]')) && isSeen(button) && performance.now()
+      }, null, { polling: 'raf' })).jsonValue() as number)
     }
     took.sort((a, b) => a - b)
     console.log(`a change of 1,000 files on ${new URL(address).pathname.split('/').at(-1) === 'workbench' ? 'the page of the workbench' : 'the page of the question'}: p50 ${Math.round(took[9]!)} ms, p95 ${Math.round(took[18]!)} ms`)

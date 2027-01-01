@@ -74,7 +74,7 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
   const leadsWords = leadsApart(texts, choices.map((one) => one.leadsTo))
   const titleOf = (key: string): string => visible(choices.find((one) => one.key === key)?.title ?? key)
   const columns = [
-    { id: 'key', name: t('choices.column.key'), ...(isAlone && { className: 'w-[30%]' }) }, { id: 'leads', name: t('choices.column.leads'), ...(isAlone && { className: 'w-[34%]' }) }, { id: 'for', name: t('choices.column.for') },
+    { id: 'key', name: t('choices.column.key'), ...(isAlone && { className: 'w-[30%]' }) }, { id: 'leads', name: t('choices.column.leads'), ...(isAlone && { className: 'w-[34%]' }) }, { id: 'for', name: t('choices.column.for'), ...(!isAlone && { className: 'w-[26%]' }) },
     ...(hasButtons ? [{ id: 'do', name: t('choices.column.do'), isUnseen: true }] : []),
   ]
   return (

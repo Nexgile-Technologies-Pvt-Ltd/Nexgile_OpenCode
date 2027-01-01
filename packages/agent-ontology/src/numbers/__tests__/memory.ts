@@ -1,0 +1,152 @@
+/** Answers the questions of a number out of rows in the memory, for the tests: one source that has every table, and does literally what `PartQuestion` says. */
+import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
+import type { Expr } from '@nexgile/agent-spec/expr'
+import { isObjectPlace, placeId, type FieldAt, type MapForNumbers, type Step } from '@nexgile/agent-spec/meanings'
+import { by, exactOf, minus, plus, times, written, type Exact } from '../../questions/exact.ts'
+import { partRead } from '../../questions/read.ts'
+import type { Ask, DaySplit, PartCall, PartLine, PartQuestion, RatesQuestion } from '../index.ts'
+
+export type Row = Record<string, string | null>
+export type Rows = Record<string, Row[]>
+
+const keyFields = ({ key }: { key: string | string[] }): string[] => [key].flat()
+const DAY = 86_400_000
+const FIRST = Date.UTC(1900, 0, 1)
+/** The word of a day as an answer has it, worked out with the calendar of JavaScript. */
+function dayWord(day: string, as: DaySplit): string {
+  const [year, month] = [Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1]
+  const days = (Date.parse(`${day.slice(0, 10)}T00:00:00Z`) - FIRST) / DAY
+  return partRead(as, { year, quarter: year * 4 + Math.floor(month / 3), month: year * 12 + month, week: Math.floor(days / 7), day: days }[as])
+}
+
+export class Memory implements Ask {
+  readonly asked: PartQuestion[] = []
+  readonly askedRates: RatesQuestion[] = []
+  readonly askedFirst: string[] = []
+  constructor(readonly map: MapForNumbers, readonly rows: Rows, readonly today = '2026-12-31') {}
+
+  /** The row to which another one leads, or null. */
+  private at(object: string, row: Row, way: readonly Step[]): Row | null {
+    let [here, now, key]: [string, Row | null, string | null] = [object, row, null]
+    for (const { from, to, link } of way) {
+      if (now === null && key === null) return null
+      if (!isObjectPlace(from)) {
+        const part = Object.values(this.map.things[placeId(from)]!.in).find((one) => one.object === placeId(to))!
+        here = placeId(to)
+        now = this.partner(here, (one) => this.keyOf(one, keyFields(part), part) === key)
+        key = null
+      } else if (link === null) {
+        const part = Object.values(this.map.things[placeId(to)]!.in).find((one) => one.object === here)!
+        key = this.keyOf(now!, keyFields(part), part)
+        now = null
+      } else {
+        const { from: a, to: b } = this.map.links[link]!
+        const [own, other] = 'object' in a && a.object === here ? [a, b] : [b, a]
+        const fields = own.fields!
+        if (other.object === undefined) { key = this.keyOf(now!, fields, own.key_rule ?? {}); now = null } else {
+          const values: (string | null)[] = fields.map((field) => now![field] ?? null)
+          here = other.object
+          now = values.includes(null) ? null : this.partner(here, (one) => other.fields!.every((field, at) => one[field] === values[at]))
+        }
+      }
+    }
+    return now
+  }
+  private keyOf(row: Row, fields: readonly string[], rule: object): string | null { return commonKeyMaker(fields, rule)(fields.map((field) => row[field] ?? null)) }
+  private partner(object: string, fits: (row: Row) => boolean): Row | null {
+    const all = this.rows[object]!.filter(fits)
+    if (all.length > 1) throw new Error(`A row leads to ${all.length} of ${object}, and the map says to one.`)
+    return all[0] ?? null
+  }
+
+  private inRow(question: PartQuestion, row: Row) {
+    const others = new Map<string, Row | null>([[question.object, row], ...[...question.ways].map(([object, way]) => [object, this.at(question.object, row, way)] as const)])
+    const field = ({ object, field: name }: FieldAt): string | null => {
+      if (!others.has(object)) throw new Error(`${object} is not among the ways of the question.`)
+      const value = others.get(object)?.[name]
+      return value === undefined || value === '' ? null : value
+    }
+    const column = (expr: Expr): string | null => {
+      if (expr.kind === 'literal') return String(expr.value)
+      if (expr.kind === 'call' && expr.name === 'today') return this.today
+      if (expr.kind !== 'reference' || expr.reference.root !== 'row') throw new Error(`no value: ${expr.kind}`)
+      return field({ object: expr.reference.path[0]!, field: expr.reference.path[1]! })
+    }
+    const isNumber = (expr: Expr): boolean => expr.kind === 'math' || expr.kind === 'minus' || (expr.kind === 'literal' && (expr.type === 'whole' || expr.type === 'decimal'))
+    const amount = (expr: Expr): Exact | null => {
+      if (expr.kind === 'minus') { const of = amount(expr.of); return of && { ...of, over: -of.over } }
+      if (expr.kind !== 'math') { const text = column(expr); return text === null ? null : exactOf(text) }
+      const [a, b] = [amount(expr.left), amount(expr.right)]
+      return a && b && { '+': plus, '-': minus, '*': times, '/': by }[expr.op](a, b)
+    }
+    const fits = (expr: Expr): boolean => {
+      switch (expr.kind) {
+        case 'logic': return expr.op === 'and' ? fits(expr.left) && fits(expr.right) : fits(expr.left) || fits(expr.right)
+        case 'not': return !fits(expr.of)
+        case 'reference': return column(expr) === 'true'
+        case 'compare': {
+          if (isNumber(expr.left) || isNumber(expr.right)) {
+            const [a, b] = [amount(expr.left), amount(expr.right)]
+            if (!a || !b) return expr.op === '!='
+            const less = minus(a, b).over
+            return { '==': less === 0n, '!=': less !== 0n, '<': less < 0n, '<=': less <= 0n, '>': less > 0n, '>=': less >= 0n }[expr.op]
+          }
+          const [a, b] = [column(expr.left), column(expr.right)]
+          if (a === null || b === null) return expr.op === '!='
+          return { '==': a === b, '!=': a !== b, '<': a < b, '<=': a <= b, '>': a > b, '>=': a >= b }[expr.op]
+        }
+        case 'call': {
+          const [first, ...rest] = expr.args
+          const value = column(first!)
+          if (expr.name === 'is_missing') return value === null
+          if (expr.name === 'one_of') return value !== null && rest.some((one) => column(one) === value)
+          throw new Error(`no condition: ${expr.name}`)
+        }
+        default: throw new Error(`no condition: ${expr.kind}`)
+      }
+    }
+    return { field, column, amount, fits }
+  }
+
+  async part(question: PartQuestion): Promise<PartLine[]> {
+    this.asked.push(question)
+    const groups = new Map<string, { keys: (string | null)[]; rows: ReturnType<Memory['inRow']>[] }>()
+    if (question.keys.length === 0) groups.set('[]', { keys: [], rows: [] })
+    for (const row of this.rows[question.object]!) {
+      const one = this.inRow(question, row)
+      if (question.where && !one.fits(question.where)) continue
+      if (question.days) { const day = one.field(question.days.of)?.slice(0, 10) ?? null; if (day === null || !question.days.spans.some(({ from, to }) => day >= from && day <= to)) continue }
+      const keys = question.keys.map((key) => { const value = one.field(key.field); return value === null || key.by === 'field' ? value : dayWord(value, key.by) })
+      const name = JSON.stringify(keys)
+      const group = groups.get(name) ?? { keys, rows: [] }
+      groups.set(name, group)
+      group.rows.push(one)
+    }
+    return [...groups.values()].map(({ keys, rows }) => ({ keys, values: question.calls.map((call) => this.value(call, rows)) }))
+  }
+
+  private value({ name, args }: PartCall, rows: ReturnType<Memory['inRow']>[]): string | null {
+    const only = name === 'count' ? args[0] : args[1]
+    const counting = only ? rows.filter((row) => row.fits(only)) : rows
+    if (name === 'count') return String(counting.length)
+    if (name === 'count_different') return String(new Set(counting.flatMap((row) => row.column(args[0]!) ?? [])).size)
+    const values = counting.flatMap((row) => row.amount(args[0]!) ?? [])
+    if (name === 'sum') return written(values.reduce(plus, { over: 0n, under: 1n }), 40)
+    return values.length === 0 ? null : written(values.reduce((a, b) => ((minus(a, b).over < 0n) === (name === 'min') ? a : b)), 40)
+  }
+
+  async firstDay({ object, field }: FieldAt): Promise<string | null> {
+    this.askedFirst.push(`${object}.${field}`)
+    return this.rows[object]!.flatMap((row) => row[field] || []).sort()[0] ?? null
+  }
+
+  async rates(question: RatesQuestion) {
+    this.askedRates.push(question)
+    const { object, rates: { currency, since, rate }, where, currencies, from, to } = question
+    return this.rows[object]!.flatMap((row) => {
+      const one = this.inRow({ object, ways: new Map(), where, days: null, keys: [], calls: [] }, row)
+      const [code, day, worth] = [row[currency], row[since]?.slice(0, 10), row[rate]]
+      return (where && !one.fits(where)) || !code || !currencies.includes(code) || !day || (from !== null && day < from) || day > to ? [] : [{ currency: code, since: day, rate: worth! }]
+    })
+  }
+}

@@ -134,8 +134,10 @@ const TRIALS: Record<string, Trial> = {
     return { installed: `<artifactId>${artifact}</artifactId> <version>${version.text}</version>, mvn compile`, ran: outputOf(await go([program('java'), '-cp', [jar, join(folder, 'target/classes')].join(delimiter), 'Refund'])) }
   },
   async 'nuget-runtime'({ library, version, folder, from, programs, go }) {
+    // A newer SDK gets the program `MyProgram` for an older framework from nuget.org, for any project. Without internet it does without, and `dotnet run` starts the file with the code
+    const withoutInternet = 'files' in from ? '<UseAppHost>false</UseAppHost>' : ''
     write(folder, 'MyProgram.csproj', `<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>${programs?.framework ?? 'net8.0'}</TargetFramework><RollForward>Major</RollForward><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType>${withoutInternet}<TargetFramework>${programs?.framework ?? 'net8.0'}</TargetFramework><RollForward>Major</RollForward><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
 </Project>
 `)
     write(folder, 'Program.cs', 'await Refund.RunAsync();\n')

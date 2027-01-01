@@ -29,6 +29,7 @@ import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
 import { featurePath, testCasePath, urgentFixesPath, workItemPath } from '../paths'
@@ -263,7 +264,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
       )}
       {fix && isEditing && (
         <EditWithOwners client={client} orgId={org.orgId} project={project} me={me} render={owners => (
-          <EditUrgentFixDialog fix={fix} owners={owners} today={new Date(now).toISOString().slice(0, 10)} onClose={() => setIsEditing(false)} onSave={change => inDialog(() => client.call('specs.urgentFixes.update', { params, body: { version: fix.version, ...change } }), t('specs.urgentFixes.said.changed'))} />
+          <EditUrgentFixDialog fix={fix} owners={owners} today={new Date(now).toISOString().slice(0, 10)} onClose={() => setIsEditing(false)} onSave={change => inDialog(() => sendUnlessSo(change, () => client.call('specs.urgentFixes.update', { params, body: { version: fix.version, ...change } }), () => client.call('specs.urgentFixes.get', { params }), now => ({ ...now, ownerId: now.owner, pullRequestUrl: now.pullRequest?.url ?? null })), t('specs.urgentFixes.said.changed'))} />
         )} />
       )}
       {fix && withdrawing && <WithdrawUrgentFixDialog fix={fix} onClose={() => setWithdrawing(false)} onWithdraw={note => inDialog(() => close({ as: 'withdrawn', version: fix.version, note }), t('specs.urgentFixes.said.withdrawn'))} />}

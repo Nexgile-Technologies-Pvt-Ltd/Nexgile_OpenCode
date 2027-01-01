@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MCH-11 (#2336): a customer's Mac as a service of launchd. `nexgile-machine pair` puts this file into /Library/LaunchDaemons; docs/cloud/own-machines-windows-macos.md explains it. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.nexgileaidynamics.machine</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/nexgile-machine</string>
+    <string>run</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <!-- The workspaces are programs of their own: they go on when this one ends. -->
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <key>ExitTimeOut</key>
+  <integer>60</integer>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>Umask</key>
+  <integer>63</integer>
+  <key>StandardOutPath</key>
+  <string>/Library/Logs/nexgile-machine.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Library/Logs/nexgile-machine.log</string>
+</dict>
+</plist>

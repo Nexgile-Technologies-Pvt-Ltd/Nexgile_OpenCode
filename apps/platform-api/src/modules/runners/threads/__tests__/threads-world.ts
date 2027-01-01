@@ -13,10 +13,12 @@ import { createCapturingLogger } from '../../../../observability/logger.ts'
 import { createHttpMetrics } from '../../../../observability/metrics.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../../test/helpers/two-orgs.ts'
 import { RunnerCallError, type CallRunner, type RunnerCallFailure, type RunnerCallOptions } from '../../call-runner.ts'
+import type { ChooseDisk } from '../../disk-start.ts'
 import { createRunnerServices, type RunnerServices } from '../../index.ts'
 import { registerRunnerJobs } from '../../jobs.ts'
 import { LINE_ADVANCE_JOB } from '../../line/store.ts'
 import { insertCredential, newRunnerToken } from '../../credentials.ts'
+import type { RunnerProvider } from '../../provider.ts'
 import { FakeRunnerProvider } from '../../providers/fake.ts'
 import { settingsRunnerQuota } from '../../quota.ts'
 import { RECONCILE_JOB, VOLUME_DELETE_JOB } from '../../reconciler.ts'
@@ -50,6 +52,8 @@ export class RunnerStandIn {
   onHold: ((workspaceId: string) => void | Promise<void>) | null = null
   /** What a workspace and the machine of its thread say to each other (MCH-2). */
   onLine: ((workspaceId: string, channel: string, call: any, options: RunnerCallOptions) => unknown) | null = null
+  /** What the machine of a build of an environment answers (MCH-3). */
+  onBuild: CallRunner | null = null
   load: MachineLoad = { cpus: 1, memoryBytes: 3_000_000_000, diskBytes: 6_000_000_000 }
   private readonly failures = new Map<string, { reason: RunnerCallFailure; times: number }>()
 
@@ -70,6 +74,7 @@ export class RunnerStandIn {
       failure.times--
       throw new RunnerCallError(failure.reason, `the stand-in says ${failure.reason}`)
     }
+    if (this.onBuild && channel.startsWith('environmentBuild:')) return this.onBuild(target, channel, args, options)
     const { HOLD, RELEASE, LOAD } = RPC_CHANNELS.machine
     if (channel === LOAD) return this.load
     if (this.onLine && (channel === RPC_CHANNELS.machine.THREAD || channel === RPC_CHANNELS.machine.HOME)) return this.onLine(target.workspaceId, channel, args[0], options)
@@ -126,7 +131,8 @@ export interface ThreadsWorld {
   close(): Promise<void>
 }
 
-export async function threadsWorld(options: { provider?: FakeRunnerProvider; config?: Partial<PlatformConfig['runners']> } = {}): Promise<ThreadsWorld> {
+/** `on`: another provider than the fake one, as `hosted-doubles.ts` has them. Then `workspace`, `left` and `provider` are of no use. */
+export async function threadsWorld(options: { provider?: FakeRunnerProvider; on?: RunnerProvider; chooseDisk?: ChooseDisk; switchesOn?: readonly string[]; config?: Partial<PlatformConfig['runners']> } = {}): Promise<ThreadsWorld> {
   const w = await orgsWorld()
   const ctx = await twoOrgs(w, 'threads')
   const provider = options.provider ?? new FakeRunnerProvider()
@@ -146,7 +152,7 @@ export async function threadsWorld(options: { provider?: FakeRunnerProvider; con
     const quota = () => settingsRunnerQuota({ maxWorkspaces: 10_000, maxRunning: limits.maxRunning })
     const runners = createRunnerServices({
       config: { ...base, runners: runnersConfig },
-      db: w.t.db, logger: log.logger, metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now, provider, inProcess: false,
+      db: w.t.db, logger: log.logger, metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now, provider: options.on ?? provider, inProcess: false, ...(options.chooseDisk ? { chooseDisk: options.chooseDisk } : {}),
       quota: {
         beforeCreate: (tx, c, start) => quota().beforeCreate(tx, c, start),
         beforeRun: (tx, ws) => quota().beforeRun(tx, ws),
@@ -159,7 +165,7 @@ export async function threadsWorld(options: { provider?: FakeRunnerProvider; con
       ensurePollMs: 20,
     })
     made.push(runners)
-    const flags = Object.create(w.deps.flags, { isEnabled: { value: ((key, c) => (key === 'cloud.thread_machines' ? flag.on : w.deps.flags.isEnabled(key, c))) as typeof w.deps.flags.isEnabled } }) as typeof w.deps.flags
+    const flags = Object.create(w.deps.flags, { isEnabled: { value: ((key, c) => (key === 'cloud.thread_machines' ? flag.on : options.switchesOn?.includes(key) ? true : w.deps.flags.isEnabled(key, c))) as typeof w.deps.flags.isEnabled } }) as typeof w.deps.flags
     const app = w.app({ config: { runners: runnersConfig }, deps: { runners, flags, logger: log.logger, metrics, runnerCalls: { callRunner: runner.call, subscribeRunner: () => { throw new Error('nobody subscribes here') }, openConnections: () => 0, close: () => undefined } } })
     const registry = new JobRegistry()
     registerRunnerJobs(registry, { runners, keys: w.deps.keys, auditSink: app.deps.auditSink, threads: { machines: app.deps.threadMachines, copies: app.deps.threadCopies } })

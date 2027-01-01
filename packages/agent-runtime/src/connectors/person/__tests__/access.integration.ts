@@ -10,7 +10,7 @@ import { isKeyAway } from '../../../keys/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
 import type { RuntimeKeys } from '../../../record/index.ts'
 import { type OldSecret, SecretUnreadable } from '../../../secrets/index.ts'
-import { getSecret, openStore, putConnection, putSecret, type Store, StoreError } from '../../../store/index.ts'
+import { deleteConnection, getSecret, holdArea, openStore, putConnection, putSecret, type Store, StoreError } from '../../../store/index.ts'
 import { whyNoSettings } from '../../failure.ts'
 import { callOf, object, text } from '../../http/__tests__/world.ts'
 import { connectorsOf } from '../../index.ts'
@@ -122,6 +122,33 @@ test('each person sees in the system what their own account may see, and never w
   expect(await stateOf('sam')).toBe('ready')
   expect(await areaEvents()).toEqual([['access.connected', 'sam', { connection: 'desk' }], ['access.connected', 'ben', { connection: 'desk' }]])
 })
+
+/** Starts `what` while somebody takes the connection away, and lets that end only when `what` waits for it. As a change of the settings does it: the area first, and then what it changes. */
+async function whileGoing<T>(what: () => Promise<T>): Promise<T> {
+  const [reached, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const going = w.t.store.inArea('finance', async (tx) => {
+    await holdArea(tx)
+    reached.resolve()
+    await goOn.promise
+    return deleteConnection(tx, 'desk')
+  })
+  await reached.promise
+  const answer = what()
+  while ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+  goOn.resolve()
+  expect(await going).toBe(true)
+  return answer
+}
+
+test('the connection is taken away at the moment in which somebody connects their account, or takes it back: nobody waits for the other one, and the answer says that it is gone', async () => {
+  expect(await whileGoing(() => agree('ada', 'rita.requester'))).toBe('gone')
+  expect([await rowOf('ada'), await areaEvents()]).toEqual([undefined as never, []])
+
+  await putDesk()
+  expect(await agree('ada', 'rita.requester')).toBe('connected')
+  expect(await whileGoing(() => access.takeBack('finance', 'desk', 'ada'))).toBe(false)
+  expect([await rowOf('ada'), (await areaEvents()).map(([type]) => type)]).toEqual([undefined as never, ['access.connected']])
+}, 20_000)
 
 test('what comes back from another service than the one that was asked is not used, and the code of the right one still counts', async () => {
   const issuer = desk.urls.servicely

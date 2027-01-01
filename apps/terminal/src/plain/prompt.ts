@@ -58,6 +58,11 @@ export class Prompter {
     this.isMuted = false
   }
 
+  /** Lines that were typed before anybody asked: they answer nothing that is asked from now on. */
+  forget(): void {
+    this.early.length = 0
+  }
+
   /** Writes above the line that is being typed. */
   write(text: string): void {
     const isTyping = this.isTerminal && this.waiting !== null

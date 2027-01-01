@@ -8,7 +8,7 @@ import { ListChecks } from 'lucide-react'
 import type { OutsideListSummary, OutsideLookBody } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlagOffByDefault } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -56,8 +56,9 @@ function Door({ client, at, of }: WhatFollowsProps) {
       <SecondaryButton
         disabled={busy} className="gap-1.5" data-what-follows-look=""
         onClick={() => void send(async () => {
+          const leadOn = wayFromHere()
           const made = await client.call('specs.outsideActions.look', { params: { orgId, projectId }, body: of })
-          navigateShell(outsideListPath(at.orgSlug, at.projectKey, made.id))
+          leadOn(outsideListPath(at.orgSlug, at.projectKey, made.id))
         })}
       >
         <ListChecks aria-hidden="true" className="size-4 shrink-0" />

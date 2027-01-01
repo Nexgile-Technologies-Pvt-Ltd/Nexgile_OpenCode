@@ -1,7 +1,7 @@
 /** Made-up settings of an area, one of each sort, over a database (BAS-2, #1981). */
 import type { Json } from '../../contracts/index.ts'
 import type { RuntimeKeys } from '../../record/case-keys.ts'
-import type { Store } from '../../store/index.ts'
+import type { AreaTx, Store } from '../../store/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { keyedKind, LiveSettings, type LiveSettingsOptions, oneKind, type SettingApplied, type SettingReading, SettingsDesk } from '../index.ts'
 
@@ -22,6 +22,8 @@ export interface Files {
   hasNoDoors?: boolean
   known?: Record<string, string>
   things?: Record<string, string>
+  /** What a change of a door holds before the area. */
+  holds?(tx: AreaTx): Promise<void>
 }
 const NOTHING: Record<string, string> = {}
 const withKnown = (things: Record<string, string>, known: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(things).map(([name, says]) => [name, says === '' ? (known[name] ?? '') : says]))
@@ -75,8 +77,8 @@ export const kindsOf = (files: Record<string, Files>, doors: DoorSeen[] = [], ar
     write: (value) => value,
     look: async (_area, value) => (value === 'nowhere' ? [{ path: [], message: 'leads nowhere' }] : []),
     bring: async (_area, door, value) => (value === 'stuck' ? { problems: [{ path: ['key'], message: 'cannot be found' }] } : { write: async (_tx, by) => void around.brought.push({ door, value, by }) }),
-    users: async () => ({
-      hold: async () => {},
+    users: async (area) => ({
+      hold: async (tx) => files[area]?.holds?.(tx),
       problems: async (_tx, { key, after }) => (after === undefined && around.usedBy[key] ? [{ path: [], message: `${around.usedBy[key]} goes through it.` }] : []),
     }),
     async apply(_tx, change) {

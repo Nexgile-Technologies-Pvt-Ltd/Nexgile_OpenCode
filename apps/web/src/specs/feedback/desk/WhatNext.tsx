@@ -69,7 +69,7 @@ function Verdict({ theme, canTriage, isAsking, onAsk }: Pick<WhatNextProps, 'the
   // nobody waits for an agent's opinion where there is none
   if (!usesAi && !verdict) return null
   const ask = usesAi && canTriage && theme.status !== 'archived' && !pending && (
-    <button type="button" className={SPECS_LINK_ACTION} disabled={isAsking} aria-busy={isAsking || undefined} onClick={onAsk} data-desk-ask="">{t(verdict || problem ? 'specs.feedback.desk.look.again' : 'specs.feedback.desk.look.ask')}</button>
+    <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={isAsking} aria-busy={isAsking || undefined} onClick={onAsk} data-desk-ask="">{t(verdict || problem ? 'specs.feedback.desk.look.again' : 'specs.feedback.desk.look.ask')}</button>
   )
   return (
     <div className="flex max-w-4xl min-w-0 flex-col gap-1 text-label">
@@ -84,13 +84,22 @@ function Verdict({ theme, canTriage, isAsking, onAsk }: Pick<WhatNextProps, 'the
   )
 }
 
-/** Why not now, and until when. */
-function NotNowForm({ id, isGiving, now, onGive, onCancel }: { id: string; isGiving: boolean; now: number; onGive(reason: string, day: string): void; onCancel(): void }) {
+interface NotNowWords {
+  reason: string
+  day: string
+}
+
+/** Why not now, and until when. What is half written stays in `written`: a colleague who decides first closes the question, and it can be opened again. */
+function NotNowForm({ id, isGiving, now, written, onGive, onCancel }: { id: string; isGiving: boolean; now: number; written: { current: NotNowWords | null }; onGive(reason: string, day: string): void; onCancel(): void }) {
   const { t } = useTranslation()
-  const [reason, setReason] = useState('')
-  const [day, setDay] = useState(() => monthAhead(now))
+  const [reason, setReason] = useState(written.current?.reason ?? '')
+  const [day, setDay] = useState(() => written.current?.day ?? monthAhead(now))
+  useEffect(() => {
+    written.current = { reason, day }
+  }, [written, reason, day])
   const [wasSent, setWasSent] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const dayField = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
   const dayAhead = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10)
   const [min, max] = [dayAhead(1), dayAhead(THEME_ANSWER_LIMITS.lookAgainDays)]
@@ -105,7 +114,8 @@ function NotNowForm({ id, isGiving, now, onGive, onCancel }: { id: string; isGiv
         event.preventDefault()
         setWasSent(true)
         if (!reason.trim()) return field.current?.focus()
-        if (day >= min && day <= max) onGive(reason.trim(), day)
+        if (!(day >= min && day <= max)) return dayField.current?.focus()
+        onGive(reason.trim(), day)
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || isGiving) return
@@ -122,7 +132,7 @@ function NotNowForm({ id, isGiving, now, onGive, onCancel }: { id: string; isGiv
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-day`} className="text-label-sm font-medium">{t('specs.feedback.desk.notNow.day')}</label>
-          <input type="date" id={`${id}-day`} value={day} min={min} max={max} disabled={isGiving} onChange={(event) => setDay(event.target.value)} aria-invalid={dayProblem ? true : undefined} aria-describedby={dayProblem ? `${id}-day-problem` : undefined} className={`${SPECS_FIELD} max-w-48`} data-desk-day="" />
+          <input ref={dayField} type="date" id={`${id}-day`} value={day} min={min} max={max} disabled={isGiving} onChange={(event) => setDay(event.target.value)} aria-invalid={dayProblem ? true : undefined} aria-describedby={dayProblem ? `${id}-day-problem` : undefined} className={`${SPECS_FIELD} max-w-48`} data-desk-day="" />
           {dayProblem && <p id={`${id}-day-problem`} className="text-label-sm text-destructive">{dayProblem}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -161,6 +171,7 @@ export function WhatNext(props: WhatNextProps) {
   // which answer the question was opened again for; another decision closes it
   const [openedAgain, setOpenedAgain] = useState<string | null>(null)
   const [isNotNow, setIsNotNow] = useState(false)
+  const written = useRef<NotNowWords | null>(null)
   const decided = useRef<HTMLParagraphElement>(null)
   const question = useRef<HTMLHeadingElement>(null)
   const isArchived = theme.status === 'archived'
@@ -174,10 +185,11 @@ export function WhatNext(props: WhatNextProps) {
   useEffect(() => {
     if (before.current === seen) return
     before.current = seen
+    if (current?.answer === 'not_now' && current.reason === written.current?.reason.trim()) written.current = null
     setIsNotNow(false)
     setOpenedAgain(null)
     if (seen && isFocusLost()) decided.current?.focus({ preventScroll: true })
-  }, [seen])
+  }, [seen, current])
 
   const press = (answer: ThemeVerdictAnswerKind) => {
     if (giving) return
@@ -239,7 +251,7 @@ export function WhatNext(props: WhatNextProps) {
       )}
 
       {asks && (
-        <div role="group" aria-labelledby={`${id}-question`} aria-busy={giving !== null || undefined} className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2" data-desk-answers="">
+        <div role="group" aria-labelledby={`${id}-question`} aria-busy={giving !== null || undefined} className="grid min-w-0 gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr))' }} data-desk-answers="">
           {answersOf(theme).map((answer) => {
             const words = answerWords(answer, theme.next)
             const isSuggested = suggested === answer
@@ -273,8 +285,10 @@ export function WhatNext(props: WhatNextProps) {
           id={`${id}-not-now`}
           isGiving={giving === 'not_now'}
           now={now}
+          written={written}
           onGive={(reason, lookAgainOn) => onAnswer({ answer: 'not_now', reason, lookAgainOn, seen })}
           onCancel={() => {
+            written.current = null
             setIsNotNow(false)
             question.current?.focus({ preventScroll: true })
           }}

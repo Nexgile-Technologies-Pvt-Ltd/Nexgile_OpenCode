@@ -246,6 +246,69 @@ describe('what the Runtime answered last', () => {
       expect(answers.get(key)).toEqual({ data: 'page', at: 77, heardAt: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
     }
   })
+  test('"Try again" beside one part asks for every part on the page that ended with a mistake of the Runtime, and for nothing else', async () => {
+    const asks: string[] = []
+    const failing = new Map<string, unknown>()
+    const answers = new Answers((async (id: string, input: unknown, { timeoutMs }: { timeoutMs?: number }) => {
+      asks.push([id, JSON.stringify(input ?? null), timeoutMs].join(' ').trim())
+      const error = failing.get(id)
+      if (error !== undefined) throw error
+      return 'well'
+    }) as unknown as Client)
+    const params = { area: 'finance' }
+    const look = (id: 'box.get' | 'grpc.look' | 'runs.in_trouble' | 'inbox.count') => answers.subscribe(Answers.key(id, { params }), () => {})
+    failing.set('box.get', new ApiError(500, 'internal', '', [], 'n-1')).set('grpc.look', new ApiError(503, 'internal', '', [], 'n-2')).set('runs.in_trouble', new ApiError(403, 'forbidden', '', [], null)).set('inbox.count', new Unreachable(false))
+    look('box.get')
+    look('runs.in_trouble')
+    look('inbox.count')
+    const leave = look('grpc.look')
+    await answers.ask('box.get', { params }, 90_000)
+    for (const id of ['grpc.look', 'runs.in_trouble', 'inbox.count'] as const) await answers.ask(id, { params })
+    expect(answers.get(Answers.key('box.get', { params })).error?.status).toBe(500)
+
+    // a part that is away says nothing by itself. Once a sentence about each mistake stands there, the page has nothing to add
+    let told = 0
+    const off = answers.watch(() => told++)
+    const errorOf = (id: string) => answers.get(Answers.key(id as 'box.get', { params })).error
+    expect(answers.unsaid()).toBe(errorOf('box.get'))
+    const [first, second] = [answers.says(errorOf('box.get')), answers.says(errorOf('box.get'))]
+    expect(answers.unsaid()).toBe(errorOf('grpc.look'))
+    const third = answers.says(errorOf('grpc.look'))
+    expect(answers.unsaid()).toBeNull()
+    first()
+    expect(answers.unsaid()).toBeNull()
+    second()
+    expect(answers.unsaid()).toBe(errorOf('box.get'))
+    third()
+    expect(told).toBe(6)
+    // where the page would be stands why it is not there, and how to ask again: a second sentence about its parts would say the same once more
+    const whole = answers.says(errorOf('grpc.look'), true)
+    expect(answers.unsaid()).toBeNull()
+    whole()
+    expect(answers.unsaid()).toBe(errorOf('box.get'))
+    expect(told).toBe(8)
+    off()
+
+    // a no stays a no, and what got no answer at all waits for the connection
+    failing.clear()
+    asks.length = 0
+    const input = JSON.stringify({ params })
+    await answers.askFailed()
+    expect(asks.toSorted()).toEqual([`box.get ${input} 90000`, `grpc.look ${input}`])
+    expect(answers.get(Answers.key('box.get', { params }))).toMatchObject({ data: 'well', error: null })
+    expect(answers.unsaid()).toBeNull()
+
+    // nobody looks at it any more, or its question is on the way already
+    failing.set('box.get', new ApiError(500, 'internal', '', [], 'n-3')).set('grpc.look', new ApiError(500, 'internal', '', [], 'n-4'))
+    await answers.ask('box.get', { params })
+    await answers.ask('grpc.look', { params })
+    leave()
+    asks.length = 0
+    const coming = answers.ask('box.get', { params })
+    await answers.askFailed()
+    await coming
+    expect(asks).toEqual([`box.get ${input}`])
+  })
   test('an answer is fresh for a moment, but not when something was changed since', async () => {
     let now = 1_000
     const answers = new Answers((async () => 'page') as unknown as Client, () => now)

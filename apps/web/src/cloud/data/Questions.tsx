@@ -54,12 +54,13 @@ function Whole({ orgId, question: short, chatPath }: { orgId: string; question: 
   const connectionId = short.connection.id
   const read = useAnswer(isShortened(short) && connectionId !== null ? `${short.id}|${short.state}` : null, async (signal) => (await platform.call('data.question', { params: { orgId, connectionId: connectionId!, questionId: short.id } }, { signal })).question)
   const question = read.value ?? short
-  const { statement, message, person, workspace, tables, rows, statedBytes, readBytes, usd, ms } = question
+  const { statement, message, person, workspace, tables, rows, calls, statedBytes, readBytes, usd, ms } = question
   const facts: Array<[string, string, ReactNode] | false> = [
     ['person', t('web.data.record.person'), person.name ?? t('web.data.record.gone')],
     ['chat', t('web.data.record.chat'), workspace === null ? t('web.data.record.noChat') : chatPath === null ? workspace.name : <ShellLink href={chatPath} className={LINK} data-to-chat="">{workspace.name}</ShellLink>],
     tables.length > 0 && ['tables', t('web.data.record.tables'), listOf(tables)],
     rows !== null && ['rows', t('web.data.record.rows'), formatNumber(rows)],
+    calls !== null && ['calls', t('web.data.record.calls'), formatNumber(calls)],
     statedBytes !== null && ['stated', t('web.data.record.stated'), sizeOf(statedBytes)],
     readBytes !== null && ['read', t('web.data.record.read'), sizeOf(readBytes)],
     usd !== null && ['cost', t('web.data.record.cost'), formatDollars(usd)],

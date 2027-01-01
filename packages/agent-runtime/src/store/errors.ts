@@ -87,6 +87,7 @@ export function storeError(err: unknown, work: string): unknown {
     if (err.reason === 'pool_timeout') return new StoreError('busy', `Every connection to the database is in use (${work}). Raise the number of connections, or look for work that holds one too long.`, { cause: err })
     if (err.reason === 'disk_full') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
     if (err.reason === 'statement_timeout') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
+    if (err.reason === 'deadlock') return new StoreError('busy', `Other work in the database was in the way (${work}). Nothing was written.`, { cause: err })
     return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
   }
   const state = sqlState(err)

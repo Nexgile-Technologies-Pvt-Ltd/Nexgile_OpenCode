@@ -35,7 +35,7 @@ import { buildCollapsedGroupsScopeSuffix } from "@/utils/session-list-collapse"
 import { ancestorIds, flatRow, type SessionListRow } from "@/utils/session-tree"
 import { FlipOnChange, SPRING } from "@nexgile/ui/motion"
 import { useListReorderFlip } from "@/hooks/useListReorderFlip"
-import { useRightsAllow } from "@/host"
+import { useRoleAllows } from "@/host"
 
 export type { SessionListRow }
 
@@ -160,7 +160,7 @@ export function SessionList({
   activeChatMatchInfo,
 }: SessionListProps) {
   const { t, i18n } = useTranslation()
-  const mayStart = useRightsAllow('sessions:create')
+  const mayStart = useRoleAllows('sessions:create')
   const setSendToWorkspace = useSetAtom(sendToWorkspaceAtom)
 
   // --- Selection (atom-backed, shared with ChatDisplay + BatchActionPanel) ---

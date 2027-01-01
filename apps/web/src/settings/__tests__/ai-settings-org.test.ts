@@ -432,6 +432,12 @@ describe('the policy form', () => {
     expect(policyChanged({ ...policyFormOf(stored), models: 'gpt-4.1*\nclaude-*' }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), limitModels: false }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), allowWorkspaceConnections: false }, stored)).toBe(true)
+    // WIS-6: a service of before it existed hears nothing of the look back
+    expect(policyBody(policyFormOf(stored), 1)).not.toHaveProperty('allowLookBack')
+    const knows = { ...stored, allowLookBack: true }
+    expect(policyChanged(policyFormOf(knows), knows)).toBe(false)
+    expect(policyBody({ ...policyFormOf(knows), allowLookBack: false }, 1)).toMatchObject({ allowLookBack: false })
+    expect(policyChanged({ ...policyFormOf(knows), allowLookBack: false }, knows)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), allowBypassPermissions: false }, stored)).toBe(true)
   })
 

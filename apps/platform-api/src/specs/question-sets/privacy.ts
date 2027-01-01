@@ -75,7 +75,7 @@ export async function forgetAnswerer(db: Db, userId: string): Promise<number> {
         const touched = new Set<string>()
         const notes = await tx.named('specs.question_sets.notes_naming')<{ id: string; title: string; note: string }>`
           select id, title, note from open_points where org_id = ${orgId} and project_id = ${projectId} and note is not null
-            and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in open_points.note) > 0) order by id for update`
+            and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in open_points.note) > 0) order by id for no key update`
         for (const p of notes) {
           const note = without(p.note, p.title)
           if (note === p.note) continue
@@ -85,7 +85,7 @@ export async function forgetAnswerer(db: Db, userId: string): Promise<number> {
         }
         const comments = await tx.named('specs.question_sets.comments_naming')<{ id: string; body: string }>`
           select id, body from open_point_events where org_id = ${orgId} and project_id = ${projectId} and event in ('comment', 'edited') and body is not null
-            and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in open_point_events.body) > 0) order by id for update`
+            and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in open_point_events.body) > 0) order by id for no key update`
         for (const c of comments) {
           const body = without(c.body, c.body)
           if (body === c.body) continue
@@ -94,7 +94,7 @@ export async function forgetAnswerer(db: Db, userId: string): Promise<number> {
         }
         const sources = await tx.named('specs.question_sets.sources_naming')<{ id: string; quote: string }>`
           select id, quote from requirement_sources where org_id = ${orgId} and project_id = ${projectId} and kind = 'statement' and quote like 'Answers to "%'
-            and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in requirement_sources.quote) > 0) order by id for update`
+            and exists (select 1 from jsonb_array_elements_text((${{ v: names }}::jsonb) -> 'v') n where position(n in requirement_sources.quote) > 0) order by id for no key update`
         for (const s of sources) {
           const quote = without(s.quote, s.quote)
           if (quote === s.quote) continue

@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
-import { updateThreads, type ProjectChatEntry } from '@nexgile/shared/threads'
+import { newThreadsId, updateThreads, type ProjectChatEntry } from '@nexgile/shared/threads'
+import { goalInputSchema } from '@nexgile/shared/threads/goals'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
-import { MIA, until, World } from './goal-world.test-support'
+import { day, MIA, until, World } from './goal-world.test-support'
 import { GoalChangedMeanwhile } from './goal-rounds'
-import { updateGoal } from './goal-store'
+import { updateGoal, writeNewGoal } from './goal-store'
 
 let dir: string
 let world: World
@@ -98,7 +99,7 @@ describe('rounds', () => {
 
   it('ends after its last day', async () => {
     world.script = starts('One')
-    await world.set({ until: '2027-01-08' })
+    await world.set({ until: day(1) })
     await world.merges('One', { 'time.txt': '80\n' })
     world.script = () => 'Fine.'
     await world.days(1)
@@ -149,7 +150,7 @@ describe('rounds', () => {
   it('looks at the clock of its time zone: once a week, on Mondays', async () => {
     await world.set({ every: 'week', day: 1, timeZone: 'Asia/Tokyo' })
     // Sunday, 22:59 in UTC is Monday, 07:59 in Tokyo
-    world.time = Date.parse('2027-01-10T22:59:00Z')
+    world.time = Date.parse(`${day(3)}T22:59:00Z`)
     await world.days(0)
     expect(world.goal.rounds).toHaveLength(1)
     world.time += 60_000
@@ -474,17 +475,17 @@ describe('money', () => {
     const spent = () => ['One', 'Two'].reduce((sum, title) => sum + world.cost.get(world.thread(title).sessionId!)!, 0)
     expect(spent()).toBeGreaterThan(1.2)
     expect(spent()).toBeLessThanOrEqual(2 + steps)
-    for (const title of ['One', 'Two']) expect(world.thread(title).retry).toMatchObject({ kind: 'budget', until: '2027-01-11T00:00:00.000Z', budgetEnd: { scope: 'goal', period: 'week' } })
+    for (const title of ['One', 'Two']) expect(world.thread(title).retry).toMatchObject({ kind: 'budget', until: `${day(4)}T00:00:00.000Z`, budgetEnd: { scope: 'goal', period: 'week' } })
     // It asks nobody
     expect(world.thread('One').budget).toBeUndefined()
     const view = await world.service.goals!.view('ws', world.projectId)
     expect(view.spentUsd).toBeCloseTo(spent(), 5)
-    expect(view.weekEndsAt).toBe('2027-01-11T00:00:00.000Z')
+    expect(view.weekEndsAt).toBe(`${day(4)}T00:00:00.000Z`)
     const sent = world.sent.length
     // What a turn did last is looked at after its end too (`ACTIVITY_CHECK_MS`)
     await Bun.sleep(300)
     // Monday
-    world.time = Date.parse('2027-01-11T00:00:01Z')
+    world.time = Date.parse(`${day(4)}T00:00:01Z`)
     world.service.changed('ws', world.projectId)
     await until(() => world.sent.length === sent + 2, 'both go on')
     expect((await world.service.goals!.view('ws', world.projectId)).spentUsd).toBe(0)
@@ -540,6 +541,24 @@ describe('a program that is stopped', () => {
     expect(world.news).toEqual(['set'])
   })
 
+  it('right after the goal was written: the chat and the record still say who set it, once', async () => {
+    world.kill()
+    const at = new Date(world.time).toISOString()
+    writeNewGoal(world.root, world.slug, {
+      version: 1, values: [], rounds: [], tries: [], stepUsd: 0, wanted: { at, by: MIA },
+      goal: { ...goalInputSchema.parse(world.goalInput), id: newThreadsId('goal'), state: 'active', setAt: at, version: 1, stillSince: 0, setBy: MIA },
+    })
+    await world.again()
+    expect(world.news).toEqual(['set'])
+    expect(world.chat.filter(entry => entry.kind === 'event' && entry.event === 'goal')).toMatchObject([{ goal: { by: MIA.name } }])
+    expect(world.acted.filter(({ change }) => change === 'set')).toMatchObject([{ by: MIA.id }])
+    expect(world.goal.rounds).toHaveLength(1)
+    world.kill()
+    await world.again()
+    await world.days(1)
+    expect(world.news).toEqual(['set'])
+  })
+
   it('while the coordinator chose: it is asked again when nothing began, and not when something did', async () => {
     let release = () => {}
     world.script = () => new Promise<string>(done => { release = () => done('late') })
@@ -568,11 +587,11 @@ describe('a workspace that sleeps', () => {
   it('has no second round an hour after the one that a person began', async () => {
     // Thursday 07:00, and rounds are at 08:00
     await world.set()
-    expect(new Date(world.service.goals!.wakesAt(world.root, world.slug)!).toISOString()).toBe('2027-01-08T08:00:00.000Z')
-    world.time = Date.parse('2027-01-08T08:00:00Z')
+    expect(new Date(world.service.goals!.wakesAt(world.root, world.slug)!).toISOString()).toBe(`${day(1)}T08:00:00.000Z`)
+    world.time = Date.parse(`${day(1)}T08:00:00Z`)
     await world.days(0)
     expect(world.goal.rounds).toHaveLength(2)
-    expect(new Date(world.service.goals!.wakesAt(world.root, world.slug)!).toISOString()).toBe('2027-01-09T08:00:00.000Z')
+    expect(new Date(world.service.goals!.wakesAt(world.root, world.slug)!).toISOString()).toBe(`${day(2)}T08:00:00.000Z`)
   })
 
   it('is woken for the next round, for the money of the next week, and for nothing while the goal is paused, over or switched off', async () => {
@@ -580,12 +599,12 @@ describe('a workspace that sleeps', () => {
     expect(wakes()).toBeNull()
     world.script = starts('Far')
     await world.set()
-    const next = Date.parse('2027-01-08T08:00:00Z')
+    const next = Date.parse(`${day(1)}T08:00:00Z`)
     expect(wakes()).toBe(next)
     // A thread on a machine of its own waits for money and sleeps
     await world.begun('Far')
     updateThreads(world.root, world.slug, threads => {
-      Object.assign(threads[0]!, { machine: { at: '2027-01-07T07:00:00.000Z', id: 'm1', since: '2027-01-07T07:00:00.000Z' }, retry: { kind: 'budget', attempt: 1, since: '2027-01-07T07:00:00.000Z', until: '2027-01-08T00:00:00.000Z', detail: 'x', budgetEnd: { scope: 'goal', work: 'all', period: 'week', resetsAt: '2027-01-08T00:00:00.000Z', timeZone: 'UTC' } } })
+      Object.assign(threads[0]!, { machine: { at: `${day(0)}T07:00:00.000Z`, id: 'm1', since: `${day(0)}T07:00:00.000Z` }, retry: { kind: 'budget', attempt: 1, since: `${day(0)}T07:00:00.000Z`, until: `${day(1)}T00:00:00.000Z`, detail: 'x', budgetEnd: { scope: 'goal', work: 'all', period: 'week', resetsAt: `${day(1)}T00:00:00.000Z`, timeZone: 'UTC' } } })
     })
     expect(wakes()).toBe(next - 8 * 3_600_000)
     updateThreads(world.root, world.slug, threads => { threads[0]!.retry = undefined })

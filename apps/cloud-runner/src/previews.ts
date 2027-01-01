@@ -25,11 +25,10 @@
  *
  * Logs and metrics carry ids, ports, results, statuses and times; never a path, a header or a body.
  */
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { decodeProtectedHeader, jwtVerify, type JWTPayload } from 'jose'
 import {
   PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_FROM_APP, PREVIEW_CALL_MAX_LIFETIME_SECONDS, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER,
   PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER, PreviewCallClaims, PreviewCommentArgs, PreviewDescribeArgs,
@@ -43,11 +42,10 @@ import { relayHttpOverStream } from '@nexgile/shared/sandbox/http-relay'
 import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import type { ThreadPreview } from '@nexgile/shared/threads/previews'
 import { atomicWriteJson } from './atomic-json.ts'
-import { CLOCK_TOLERANCE_SECONDS } from './auth.ts'
+import { callTokenVerifier, type CallTokenOptions } from './call-tokens.ts'
 import { isFeatureDisabled } from './disabled-features.ts'
 import type { RunnerEventEntry } from './events-outbox.ts'
 import type { GitState } from './git-state.ts'
-import type { JwksCache } from './jwks.ts'
 import { logEvent } from './log.ts'
 import type { PreviewApps } from './preview-apps.ts'
 import { EDITOR_KEY_HEADER, WEB_EDITOR_FEATURE, type WayToEditor } from './web-editor/way.ts'
@@ -73,76 +71,13 @@ export const CONNECT_MS = 10_000
 /** In the runner's configuration folder. */
 export const PREVIEW_CHATS_FILE = 'preview-chats.json'
 const CHATS_KEPT = 1_000
-const TOKENS_KEPT = 1_000
-const MAX_TOKEN_CHARS = 4_096
 
 export type PreviewTokenVerifier = (token: string) => Promise<PreviewCallClaims | null>
 
-export interface PreviewTokenOptions {
-  jwks: JwksCache
-  issuer: string
-  workspaceId: string
-  runnerId: string
-  now?: () => number
-}
+export type PreviewTokenOptions = Omit<CallTokenOptions<PreviewCallClaims>, 'typ' | 'claims' | 'maxLifetimeSeconds'>
 
-/**
- * Checks the door's token. A token is good for many requests until it ends, so what was checked is remembered for that
- * long, by its digest.
- */
-export function previewTokenVerifier(options: PreviewTokenOptions): PreviewTokenVerifier {
-  const now = options.now ?? Date.now
-  const known = new Map<string, PreviewCallClaims>()
-  return async (token) => {
-    if (!token || token.length > MAX_TOKEN_CHARS) return null
-    const digest = createHash('sha256').update(token).digest('base64')
-    const before = known.get(digest)
-    const seconds = Math.floor(now() / 1000)
-    if (before) {
-      if (before.exp + CLOCK_TOLERANCE_SECONDS > seconds) return before
-      known.delete(digest)
-      return null
-    }
-    let kind: string | undefined
-    try {
-      const header = decodeProtectedHeader(token)
-      if (header.alg !== 'EdDSA') return null
-      kind = header.typ
-    } catch {
-      return null
-    }
-    if (kind !== PREVIEW_CALL_TOKEN_TYP) return null
-    const check = async (keys: Awaited<ReturnType<JwksCache['keySet']>>): Promise<JWTPayload | 'no_key' | null> => {
-      if (!keys) return null
-      try {
-        const { payload } = await jwtVerify(token, keys, {
-          algorithms: ['EdDSA'],
-          issuer: options.issuer,
-          audience: `nexgile-runner:${options.workspaceId}`,
-          typ: PREVIEW_CALL_TOKEN_TYP,
-          clockTolerance: CLOCK_TOLERANCE_SECONDS,
-          requiredClaims: ['exp', 'iat', 'jti'],
-          currentDate: new Date(now()),
-        })
-        return payload
-      } catch (error) {
-        return (error as { code?: unknown }).code === 'ERR_JWKS_NO_MATCHING_KEY' ? 'no_key' : null
-      }
-    }
-    let payload = await check(await options.jwks.keySet())
-    // A key we do not know: the platform may have changed its key
-    if (payload === 'no_key') payload = await check(await options.jwks.refetchForUnknownKid())
-    if (!payload || payload === 'no_key') return null
-    const parsed = PreviewCallClaims.safeParse(payload)
-    if (!parsed.success) return null
-    const claims = parsed.data
-    if (claims.ws.toLowerCase() !== options.workspaceId || claims.rid.toLowerCase() !== options.runnerId) return null
-    if (claims.exp - claims.iat > PREVIEW_CALL_MAX_LIFETIME_SECONDS || claims.iat > seconds + CLOCK_TOLERANCE_SECONDS) return null
-    known.set(digest, claims)
-    if (known.size > TOKENS_KEPT) known.delete(known.keys().next().value!)
-    return claims
-  }
-}
+/** Checks the door's token. */
+export const previewTokenVerifier = (options: PreviewTokenOptions): PreviewTokenVerifier => callTokenVerifier({ ...options, typ: PREVIEW_CALL_TOKEN_TYP, claims: PreviewCallClaims, maxLifetimeSeconds: PREVIEW_CALL_MAX_LIFETIME_SECONDS })
 
 /** The turns of one app's streams. */
 class Turns {
@@ -214,6 +149,8 @@ export interface RunnerPreviewsOptions {
   /** Whether a chat of the workspace is still there. */
   chatExists: (sessionId: string) => boolean
   chatTitle?: (sessionId: string) => string | undefined
+  /** The folder that a chat works in. */
+  chatFolder?: (sessionId: string) => string | undefined
   /** The thread of a project whose chat this is: its app runs under a name of its own. */
   threadOfChat?: (sessionId: string) => { threadId: string } | undefined
   chatOfThread?: (threadId: string) => string | undefined
@@ -498,10 +435,15 @@ export function createRunnerPreviews(options: RunnerPreviewsOptions): RunnerPrev
     return thread === null ? null : options.chatOfThread?.(thread) ?? null
   }
 
-  /** What an app shows; null when its folder is no repository, or is not known. */
+  /**
+   * What an app shows; null when its folder is no repository, or is not known. An app that somebody typed into a terminal has no folder that is known: its
+   * chat's folder is taken, where that terminal opened.
+   */
   const codeOf = async (owner: string, port: number): Promise<GitState | null> => {
-    const folder = options.gitOf ? await options.apps?.folderOf(owner, port).catch(() => null) : null
-    return folder ? options.gitOf!(folder) : null
+    if (!options.gitOf) return null
+    const chat = chatOf(owner)
+    const folder = await options.apps?.folderOf(owner, port).catch(() => null) ?? (chat && options.chatFolder?.(chat))
+    return folder ? options.gitOf(folder) : null
   }
 
   const isOn = (): void => {

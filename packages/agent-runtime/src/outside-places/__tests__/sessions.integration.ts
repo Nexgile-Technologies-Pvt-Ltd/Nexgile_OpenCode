@@ -1,5 +1,6 @@
 /** The list of what is open outside, on PostgreSQL: whatever happens to a program of the Runtime, nothing stays open over there. */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { getEventListeners } from 'node:events'
 import { SQL } from 'bun'
 import { type FakePlaces, PLACE_KEYS, startFakePlaces, TEMPLATES } from '../../../../../infra/dev/fake-places.ts'
 import { callOf, until } from '../../box/testing/index.ts'
@@ -211,6 +212,13 @@ describe('the places of an area', () => {
     expect(await Promise.all(trying)).toEqual(['gone', 'gone'])
     await silent.stop(true)
   }, 15_000)
+
+  test('a program that looks for weeks leaves nothing in its memory each time', async () => {
+    const one = program(undefined, { sessions: { everyMs: 1 } })
+    one.start()
+    await Bun.sleep(300)
+    expect(getEventListeners(one['sessions']['over'].signal, 'abort').length).toBeLessThan(3)
+  })
 
   test('the end of the program ends what is open there', async () => {
     const one = program()

@@ -390,15 +390,16 @@ export interface NewBugDialogProps {
   where: { runId?: string; executionId?: string }
   /** What the dialog says about where it was found ("Run “Smoke”, TC-3"). */
   whereLabel?: ReactNode
-  /** The description it starts with (an execution's comment). */
+  /** The title and the description it starts with (an execution's comment; what a run that had ended did not take). */
+  title?: string
   description?: string
   onClose(): void
   onCreated(answer: TestBugAnswer): void
 }
 
-export function NewBugDialog({ orgId, projectId, client, people, where, whereLabel, description = '', onClose, onCreated }: NewBugDialogProps) {
+export function NewBugDialog({ orgId, projectId, client, people, where, whereLabel, title = '', description = '', onClose, onCreated }: NewBugDialogProps) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<BugValues>({ title: '', description, assignee: '' })
+  const [values, setValues] = useState<BugValues>({ title, description, assignee: '' })
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)

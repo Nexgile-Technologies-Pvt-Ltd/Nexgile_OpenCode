@@ -2,6 +2,7 @@
 import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { Waiting } from '../../mcp/pages/ServerList.tsx'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -48,8 +49,11 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
   const open = mayOpen ? name : null
 
   const [find, setFind] = useState(() => address.query().get('find') ?? '')
-  // the button "back", or the link to this page in the navigation
-  useEffect(() => setFind(address.query().get('find') ?? ''), [address, place])
+  // the button "back", or the link to this page in the navigation. The address knows no space at the end, so whoever pauses between two words keeps theirs
+  useEffect(() => {
+    const there = address.query().get('find') ?? ''
+    setFind((now) => (now.trim() === there ? now : there))
+  }, [address, place])
   const path = name === null ? connectionsPath(area.id, find.trim()) : onePath(area.id, name, find.trim(), cameFrom(area.id, address.query())?.back)
   useEffect(() => {
     const timer = setTimeout(() => `/${path}` !== address.here() && address.go(path, { replace: true }), WRITTEN_MS)
@@ -69,6 +73,8 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
   )
   if (one && !isWide) return one
   const mayAdd = mayConnect(area)
+  // an administrator without the button reads why, and where to turn it on. The page of one connection says it itself
+  const isClosed = !mayAdd && one === false && known.data !== undefined && maySee({ needs: 'connections.save' }, area.roles)
   const list = lines.length === 0 ? <Notice>{t('connect.list.nothing')}</Notice> : <ConnectionList area={area.id} lines={lines} open={open} find={find.trim()} mayOpen={mayOpen} />
   return (
     <Page
@@ -88,8 +94,13 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
       <p className="-mt-3 mb-4 max-w-4xl text-secondary sm:-mt-6">{t('connect.list.about')}</p>
       <div className="space-y-4">
         {area.features?.includes('settings') && maySee({ needs: 'settings.list' }, area.roles) && <Waiting area={area.id} />}
+        {isClosed && (
+          <Notice title={all.length === 0 ? t('connect.list.none') : undefined}>
+            <SettingsOff area={area} says="connect.closed.off" />
+          </Notice>
+        )}
         {all.length === 0 && one === false ? (
-          <Notice title={t('connect.list.none')}>{t(mayAdd ? 'connect.list.none.add' : 'connect.list.none.wait')}</Notice>
+          !isClosed && <Notice title={t('connect.list.none')}>{t(mayAdd ? 'connect.list.none.add' : 'connect.list.none.wait')}</Notice>
         ) : (
           <div className={isWide && mayOpen ? 'grid grid-cols-[minmax(0,7fr)_minmax(0,8fr)] items-start gap-4' : ''}>
             <div className="min-w-0 space-y-4">

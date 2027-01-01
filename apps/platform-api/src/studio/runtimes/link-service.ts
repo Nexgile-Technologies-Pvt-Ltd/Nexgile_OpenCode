@@ -24,7 +24,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkCaseTaken, type StudioLinkTestsTaken, type StudioLinkUse, type StudioLinkSources, type StudioLinkSourcesTold, type StudioLinkSourceTables, type StudioLinkSourceTablesTold, type StudioLinkTestsWanted, type StudioLinkNews, type StudioLinkNow, type StudioLinkNowTold, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkProofDays, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -53,6 +53,7 @@ import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import type { LimitDesk } from '../units/limit-desk.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
+import { forgetSources, storeSources, storeSourceTables } from '../../company-map/sources/from-runtime.ts'
 import { forgetNow, storeNow } from './now.ts'
 import { storeUseDays } from './use-days.ts'
 import { storeProofDays } from './proof-days.ts'
@@ -108,6 +109,8 @@ export interface StudioLinkDeps {
   mailDesigns?: MailDesignsForRuntimes
   /** Whether the organisation takes tests out of real cases (`studio.gaps.qua`). Left out: none does. */
   takesCases?(orgId: string): boolean
+  /** Whether the organisation has the company map (`cloud.company_map`), in whose list the databases of its Runtimes stand. Left out: none has. */
+  takesSources?(orgId: string): boolean
   /** Orders the tests that somebody at a Runtime wants again (`studio.gaps.cnx`). Left out, or null: this organisation does not let one do so. */
   testsWanted?(orgId: string): ((tx: OrgTx, runtimeId: string, wanted: StudioLinkTestsWanted) => Promise<StudioLinkTestsTaken>) | null
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
@@ -167,7 +170,7 @@ export class StudioLinkService {
       async (tx) => {
         const [found] = await tx.named('studio.link.by_code')<{ orgId: string; id: string; name: string; organization: string; again: boolean }>`
           select r.org_id as "orgId", r.id, r.name, o.name as organization, r.public_key is not null as again from studio_runtimes r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         await tx.named('studio.link.pair')`
@@ -175,6 +178,7 @@ export class StudioLinkService {
             link = null, last_seen_at = null, said = '{}', clock_behind_ms = 0, clock_wrong_at = null, keeps_back = null, console_address = null
           where org_id = ${found.orgId} and id = ${found.id}`
         await forgetNow(tx, found.orgId, found.id)
+        await forgetSources(tx, found.orgId, found.id, [])
         await failLent(tx, found.id, at)
         await this.deps.auditSink.record(
           { action: 'studio.runtime.paired', orgId: found.orgId, actor: { type: 'system', id: 'studio-link' }, target: { type: 'studio_runtime', id: found.id }, outcome: 'success', details: { version: body.version, again: found.again }, ip },
@@ -218,7 +222,7 @@ export class StudioLinkService {
       'studio.runtimes',
       (tx) => tx.named('studio.link.by_id')<{ orgId: string; publicKey: string | null; isOurs: boolean }>`
         select r.org_id as "orgId", r.public_key as "publicKey", r.is_ours as "isOurs" from studio_runtimes r join organizations o on o.id = r.org_id
-        where r.id = ${signed.id} and o.deleted_at is null and o.suspended_at is null`,
+        where r.id = ${signed.id} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
       { name: 'studio.link.by_id' },
     )
     // a key that was taken back, a row that was deleted and an organisation that is gone sound the same as a Runtime that never was
@@ -301,7 +305,7 @@ export class StudioLinkService {
   private async requireKey(tx: OrgTx, me: SignedIn): Promise<boolean> {
     const [row] = await tx.named('studio.link.key')<{ isOurs: boolean }>`
       select r.is_ours as "isOurs" from studio_runtimes r join organizations o on o.id = r.org_id
-      where r.org_id = ${tx.orgId} and r.id = ${me.runtimeId} and r.public_key = ${me.publicKey} and o.deleted_at is null and o.suspended_at is null`
+      where r.org_id = ${tx.orgId} and r.id = ${me.runtimeId} and r.public_key = ${me.publicKey} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`
     if (!row) throw this.refuse('runtime_unknown', 'Studio does not know this Runtime any more. Its key was taken back, or it was removed. Pair it again.')
     return row.isOurs
   }
@@ -501,6 +505,32 @@ export class StudioLinkService {
     )
     if (leftOut > 0) this.deps.logger.warn('A Runtime told of more areas for a day than Studio keeps', { event: 'studio.link.proofs_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
     return leftOut > 0 ? { leftOut } : {}
+  }
+
+  /** The databases of the areas that let Studio know them (CMP-3). Where the company map is off nothing is kept, and the Runtime tells them again a little later. */
+  async sources(me: SignedIn, said: StudioLinkSources): Promise<StudioLinkSourcesTold> {
+    if (!this.deps.takesSources?.(me.orgId)) return {}
+    return this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return storeSources(this.deps, tx, me.runtimeId, said)
+      },
+      { name: 'studio.link.sources' },
+    )
+  }
+
+  /** A page of the tables of one of them. */
+  async sourceTables(me: SignedIn, page: StudioLinkSourceTables): Promise<StudioLinkSourceTablesTold> {
+    if (!this.deps.takesSources?.(me.orgId)) return { goOn: false }
+    return this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return storeSourceTables({ now: this.deps.now, log: this.deps.logger }, tx, me.runtimeId, page)
+      },
+      { name: 'studio.link.source_tables' },
+    )
   }
 
   /** The use of agents on whole days, of areas that let Studio know it (SEE-4). */

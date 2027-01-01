@@ -14,7 +14,7 @@
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
  * display names) and no row of A may change (an md5 of A's rows before and after).
  */
-import { ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPE_NAMES, ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
 import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
@@ -394,7 +394,7 @@ export async function crossOrgPass(input: PassInput, roles: readonly OrgRole[] =
 /**
  * PLT-14: B's API tokens (a personal token of B's owner and an admin service token, each with every scope) call every
  * `session_or_token` route with A's ids, as B's people do in the cross-organisation pass: what B's owner would get
- * (404 for A's organisation), nothing of A in the answer, no row of A changed.
+ * (404 for A's organisation), nothing of A in the answer, no row of A changed. Where no API token has the scope, 403 for any id.
  */
 export async function tokenPass(input: PassInput, tokens: Record<string, string>): Promise<PassResult> {
   const problems: string[] = []
@@ -402,11 +402,13 @@ export async function tokenPass(input: PassInput, tokens: Record<string, string>
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.auth !== 'session_or_token' || !setupOfExists(input.fixtures[id])) continue
     const stand = standingFor(input.fixtures[id], input.ctx)
+    // CLI-2: a route that no API token has a scope for (threads.answer) refuses every token before it looks at an id
+    const refusal = (route.scopes ?? []).some((scope) => (API_TOKEN_SCOPE_NAMES as readonly string[]).includes(scope)) ? 404 : 403
     let clean = true
     for (const [label, bearer] of Object.entries(tokens)) {
       const standing = (await stand(clean)) as Standing
       const { s } = standing
-      const found = await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? 404, standing)
+      const found = await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? refusal, standing)
       problems.push(...found)
       clean = found.length === 0 && s.expect === undefined
       calls++
@@ -515,6 +517,12 @@ async function deniedRowsOfA(ctx: TwoOrgContext, actorId: string, action: Action
   return (row as { n: number }).n
 }
 
+/** Nor is a place closed for somebody because the set-up of an earlier route made A go by what each person may read at the Git host (CTL-5). */
+async function everybodyByTheList(ctx: TwoOrgContext): Promise<void> {
+  const changed = await ctx.world.t.admin`update org_git_settings set repositories_by = 'list' where org_id = ${ctx.orgA.id} and repositories_by = 'person' returning org_id`
+  if (changed.length > 0) await ctx.world.deps.rights.settle(ctx.orgA.id)
+}
+
 /** A's own members call each organisation route whose action their role does not have: 403, and nothing changes. */
 export async function roleMatrixPass(input: PassInput): Promise<PassResult & { pairs: string[] }> {
   const problems: string[] = []
@@ -524,12 +532,16 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
     if (route.scope !== 'org') continue
     // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
     await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
+    await everybodyByTheList(input.ctx)
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {
       const who = input.ctx.members.A[role]
       const standing = await stand(clean)
       if (!standing) continue
+      // where a set-up let the Git host say what each person may read (CTL-5), the places of A's people close at their first call: no role decides that, and no route
+      const byHost = await input.ctx.world.t.admin`delete from org_git_settings where org_id = ${input.ctx.orgA.id} and repositories_by = 'person' returning org_id`
+      if (byHost.length > 0) standing.before = await snapshotA(input.ctx)
       const { s, before } = standing
       clean = true
       const action = routeAction(input.handlers[id], s.input, who)

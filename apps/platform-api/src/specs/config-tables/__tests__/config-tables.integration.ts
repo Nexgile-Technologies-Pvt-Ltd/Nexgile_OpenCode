@@ -15,6 +15,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { CONFIG_TABLE_LIMITS, type ConfigTableImported } from '@nexgile/platform-client'
 import { bytesOf, csv, fileOf, LIMITS, limitsWith, xlsx } from './made-up-tables.ts'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { loadSourcesFiles, parseSourcesFile } from '../../repo-sync/sources-file.ts'
 import * as world from './tables-world.ts'
@@ -295,6 +296,22 @@ describe('another export', () => {
     // and it is followed from there
     expect(await imported(table.id, LIMITS, 3)).toMatchObject({ sourcesChanged: 1 })
     expect(await states(doc)).toMatchObject({ '1.1': 'changed', '1.4': 'same' })
+  })
+
+  test('"still right" is said while a file is imported: it waits for the table, and has nothing that the import asks for next', async () => {
+    const { table, doc } = await rested()
+    await imported(table.id, limitsWith({ 'NEW DE': '6000' }), 1)
+    const [source] = await sources(doc)
+    const said = await oneAfterTheOther(
+      world.w,
+      (tx) => tx`select 1 from config_tables where id = ${table.id} for no key update`,
+      () => stillRight(P.editor, doc, source!),
+      async (tx) => {
+        await tx`select 1 from requirement_sources where id = ${source!.id} for no key update`
+        await tx`select 1 from requirement_source_config_rows where source_id = ${source!.id} for update`
+      },
+    )
+    expect([said.status, (await states(doc))['1.1']]).toEqual([200, 'same'])
   })
 
   test('two people import at once: one of them is told; so is who looked at an older one', async () => {

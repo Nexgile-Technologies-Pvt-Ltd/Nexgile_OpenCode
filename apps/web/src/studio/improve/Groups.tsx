@@ -62,7 +62,7 @@ export function Groups({ value, now, before, open, mayEdit, busy, orgSlug, headi
   return (
     <section aria-labelledby="what-goes-wrong" className={CARD} data-improve-part="groups">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h3 id="what-goes-wrong" ref={heading} tabIndex={heading && -1} className={SECTION_TITLE}>{t('studio.improve.title')}</h3>
+        <h2 id="what-goes-wrong" ref={heading} tabIndex={heading && -1} className={SECTION_TITLE}>{t('studio.improve.title')}</h2>
         {canLook && look && !isLooking && <SecondaryButton onClick={onLook} disabled={busy} className="h-8 px-2.5" data-look-again="">{t('studio.improve.look.again')}</SecondaryButton>}
       </div>
       {look && report && (

@@ -120,7 +120,7 @@ export function Test(props: TestProps) {
     written.delete(test.id)
     onChanged()
   }, [state])
-  if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test.words) ?? t('caseTests.deleted')}</p>
+  if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test) ?? t('caseTests.deleted')}</p>
   return (
     <div className="space-y-3">
       <div role="alert" className="empty:hidden">{isBehind && state !== 'draft' && <Notice kind="bad">{t('caseTests.behind')}</Notice>}</div>
@@ -131,7 +131,7 @@ export function Test(props: TestProps) {
         <>
           {open.asks.length > 0 && state === 'asked' && <Asks asks={open.asks} />}
           <Look open={open} isWhole={isWhole} />
-          <RightSaid open={open} />
+          <RightSaid open={open} level={isWhole ? 'h2' : 'h3'} />
           {open.file !== null && (
             <details className="text-label">
               <summary className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('caseTests.file')}</summary>

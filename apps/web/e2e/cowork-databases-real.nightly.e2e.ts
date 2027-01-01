@@ -21,7 +21,7 @@ let shop: Shop | undefined
 test.afterEach(async ({ page, org }) => {
   if (!shop) return
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setDatabases(page.request, org, false)
   await deleteWorkspaces(org)
   await closeShop(shop)

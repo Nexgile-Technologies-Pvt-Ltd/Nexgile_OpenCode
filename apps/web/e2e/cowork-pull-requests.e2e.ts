@@ -15,7 +15,7 @@ import type { PullRequestExplanation, PullRequestReviewAnswer } from '@nexgile/p
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, unlinkGithub } from './support/git-accounts.ts'
 import { fakeGitlabAnswers, fakeGitlabRequest } from './support/gitlab.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -30,8 +30,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
-  await unlinkGithub(page)
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setPullRequests(page.request, org, false)
 })
 
@@ -178,85 +177,94 @@ test('from nothing to the change of a colleague that is read in its order, and a
   await expect(page.locator('[data-nothing]')).toBeVisible({ timeout: 40_000 })
 })
 
-test('what waits for me, what is mine and what agents opened, over three repositories on two hosts', async ({ page, org, fakeGithub, consoleGuard }) => {
-  test.slow()
-  consoleGuard.allow(/status of 404/)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await linkGithub(page)
-  const [shop, tools] = await connectShops(org, fakeGithub, ['hello-world', 'specs-demo'])
-  const mine = await openChange(fakeGithub, shop!, { title: 'My own change', author: ME, files: { 'a.md': 'mine\n' } })
-  const waits = await openChange(fakeGithub, shop!, { title: 'Please look at the voucher', author: 'acme-editor', files: { 'b.md': 'b\n' } })
-  await fakeGithub.changePullRequest(shop!.fullName, waits, 'ask', { reviewers: [ME] })
-  const other = await openChange(fakeGithub, tools!, { title: 'Tidy the tools', author: 'acme-editor', draft: true, files: { 'c.md': 'c\n' } })
-  const failing = await openChange(fakeGithub, tools!, { title: 'Look at this too', author: 'acme-admin', files: { 'd.md': 'd\n', 'e.md': 'e\n' } })
-  await fakeGithub.changePullRequest(tools!.fullName, failing, 'ask', { reviewers: [ME] })
-  await fakeGithub.changePullRequest(tools!.fullName, failing, 'checks', { conclusion: 'failure' })
-  const hasGitLab = await fakeGitlabAnswers()
-  const project = `acme/platform/shop-${randomBytes(4).toString('hex')}`
-  if (hasGitLab) {
-    const order = async (command: string, body: Record<string, unknown>) => expect((await fakeGitlabRequest('POST', `/_dev/${command}`, { body })).status, command).toBe(200)
-    const token = `glpat-${randomBytes(16).toString('hex')}`
-    await order('project', { project })
-    await order('token', { token, project })
-    await order('commit', { project, branch: 'invoice', from: 'main', files: { 'src/invoice.ts': 'export const vat = 0.19\n' } })
-    await order('merge_request', { project, source: 'invoice', title: 'The VAT of an invoice', author: 'riley' })
-    await platformClient(page.request).call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Our GitLab' } })
-  }
-  const all = hasGitLab ? 5 : 4
+test.describe('with the account of the person at GitHub', () => {
+  test.use({ hasForItself: GITHUB_ACCOUNTS })
+  // the organisation's own ending, and its sign-in, come after this one
+  test.afterEach(async ({ page, org }) => {
+    await signInAs(page, org.owner.email, '/unsubscribe')
+    await unlinkGithub(page)
+  })
 
-  await page.goto(pathOf(org))
-  await expect(entries(page)).toHaveCount(all, { timeout: 60_000 })
-  await view(page, 'waits').click()
-  await expect(page).toHaveURL(/view=waits/)
-  await expect(entries(page)).toHaveCount(2)
-  await expect(entry(page, shop!, waits)).toContainText(words('waits'))
-  await expect(entry(page, tools!, failing)).toContainText(words('checks.failing'))
-  if (hasGitLab) await expect(page.locator('[data-unknown-at]')).toContainText(words('account.unknown', { host: 'GitLab' }))
-  await inBothThemes(page, 'waits')
-  await view(page, 'mine').click()
-  await expect(entries(page)).toHaveCount(1)
-  await expect(entry(page, shop!, mine)).toContainText(words('by.me'))
-  await view(page, 'agents').click()
-  await expect(page.locator('[data-nothing]')).toHaveText(words('nothing.view'))
+  test('what waits for me, what is mine and what agents opened, over three repositories on two hosts', async ({ page, org, fakeGithub, consoleGuard }) => {
+    test.slow()
+    consoleGuard.allow(/status of 404/)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await linkGithub(page)
+    const [shop, tools] = await connectShops(org, fakeGithub, ['hello-world', 'specs-demo'])
+    const mine = await openChange(fakeGithub, shop!, { title: 'My own change', author: ME, files: { 'a.md': 'mine\n' } })
+    const waits = await openChange(fakeGithub, shop!, { title: 'Please look at the voucher', author: 'acme-editor', files: { 'b.md': 'b\n' } })
+    await fakeGithub.changePullRequest(shop!.fullName, waits, 'ask', { reviewers: [ME] })
+    const other = await openChange(fakeGithub, tools!, { title: 'Tidy the tools', author: 'acme-editor', draft: true, files: { 'c.md': 'c\n' } })
+    const failing = await openChange(fakeGithub, tools!, { title: 'Look at this too', author: 'acme-admin', files: { 'd.md': 'd\n', 'e.md': 'e\n' } })
+    await fakeGithub.changePullRequest(tools!.fullName, failing, 'ask', { reviewers: [ME] })
+    await fakeGithub.changePullRequest(tools!.fullName, failing, 'checks', { conclusion: 'failure' })
+    const hasGitLab = await fakeGitlabAnswers()
+    const project = `acme/platform/shop-${randomBytes(4).toString('hex')}`
+    if (hasGitLab) {
+      const order = async (command: string, body: Record<string, unknown>) => expect((await fakeGitlabRequest('POST', `/_dev/${command}`, { body })).status, command).toBe(200)
+      const token = `glpat-${randomBytes(16).toString('hex')}`
+      await order('project', { project })
+      await order('token', { token, project })
+      await order('commit', { project, branch: 'invoice', from: 'main', files: { 'src/invoice.ts': 'export const vat = 0.19\n' } })
+      await order('merge_request', { project, source: 'invoice', title: 'The VAT of an invoice', author: 'riley' })
+      await platformClient(page.request).call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Our GitLab' } })
+    }
+    const all = hasGitLab ? 5 : 4
 
-  // one filter after the other; Back goes to the list as it was before the page
-  await view(page, 'open').click()
-  await page.locator('[data-filter="checks"]').selectOption('failing')
-  await expect(entries(page)).toHaveCount(1)
-  await page.locator('[data-filter="repository"]').selectOption(shop!.id)
-  await expect(page.locator('[data-nothing]')).toContainText(words('nothing.found'))
-  await page.locator('[data-all]').click()
-  await expect(entries(page)).toHaveCount(all)
-  await page.locator('[data-filter="repository"]').selectOption(tools!.id)
-  await expect(entries(page)).toHaveCount(2)
-  await expect(entry(page, tools!, other)).toContainText(words('state.draft'))
-  await page.locator('[data-filter="sort"]').selectOption('size')
-  await expect(entries(page).first()).toHaveAttribute('data-pull-request', `${tools!.fullName}#${other}`)
-  await entry(page, tools!, failing).getByRole('link').click()
-  await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
-  await expect(page.locator('[data-all-pull-requests]')).toHaveText(words('page.backWaiting_other', { number: 2 }))
-  await page.goBack()
-  await expect(page.locator('[data-filter="repository"]')).toHaveValue(tools!.id)
-  await expect(entries(page)).toHaveCount(2)
-
-  // words of a title, and the address at the Git host
-  await page.goto(pathOf(org))
-  await page.locator('[data-find]').fill('voucher')
-  await expect(entries(page)).toHaveCount(1)
-  const { url } = await readPage(page.request, org, tools!.id, other)
-  await page.locator('[data-find]').fill(url)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tidy the tools')
-  await expect(page).toHaveURL(new RegExp(`/${tools!.id}/${other}$`))
-  await page.goto(pathOf(org, `?at=${encodeURIComponent('https://github.com/nobody/nothing/pull/1')}`))
-  await expect(page.locator('[data-not-found]')).toContainText(words('sought.about'))
-
-  if (hasGitLab) {
     await page.goto(pathOf(org))
-    await page.locator(`[data-pull-request^="${project}"]`).getByRole('link').click()
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('The VAT of an invoice !1')
-    await expect(page.locator('[data-at-host]')).toHaveText(words('atHost', { host: 'GitLab' }))
-    await expect(row(page, 'src/invoice.ts', 1)).toContainText('vat = 0.19')
-  }
+    await expect(entries(page)).toHaveCount(all, { timeout: 60_000 })
+    await view(page, 'waits').click()
+    await expect(page).toHaveURL(/view=waits/)
+    await expect(entries(page)).toHaveCount(2)
+    await expect(entry(page, shop!, waits)).toContainText(words('waits'))
+    await expect(entry(page, tools!, failing)).toContainText(words('checks.failing'))
+    if (hasGitLab) await expect(page.locator('[data-unknown-at]')).toContainText(words('account.unknown', { host: 'GitLab' }))
+    await inBothThemes(page, 'waits')
+    await view(page, 'mine').click()
+    await expect(entries(page)).toHaveCount(1)
+    await expect(entry(page, shop!, mine)).toContainText(words('by.me'))
+    await view(page, 'agents').click()
+    await expect(page.locator('[data-nothing]')).toHaveText(words('nothing.view'))
+
+    // one filter after the other; Back goes to the list as it was before the page
+    await view(page, 'open').click()
+    await page.locator('[data-filter="checks"]').selectOption('failing')
+    await expect(entries(page)).toHaveCount(1)
+    await page.locator('[data-filter="repository"]').selectOption(shop!.id)
+    await expect(page.locator('[data-nothing]')).toContainText(words('nothing.found'))
+    await page.locator('[data-all]').click()
+    await expect(entries(page)).toHaveCount(all)
+    await page.locator('[data-filter="repository"]').selectOption(tools!.id)
+    await expect(entries(page)).toHaveCount(2)
+    await expect(entry(page, tools!, other)).toContainText(words('state.draft'))
+    await page.locator('[data-filter="sort"]').selectOption('size')
+    await expect(entries(page).first()).toHaveAttribute('data-pull-request', `${tools!.fullName}#${other}`)
+    await entry(page, tools!, failing).getByRole('link').click()
+    await expect(page.locator('[data-one-pull-request][data-ready]')).toBeVisible()
+    await expect(page.locator('[data-all-pull-requests]')).toHaveText(words('page.backWaiting_other', { number: 2 }))
+    await page.goBack()
+    await expect(page.locator('[data-filter="repository"]')).toHaveValue(tools!.id)
+    await expect(entries(page)).toHaveCount(2)
+
+    // words of a title, and the address at the Git host
+    await page.goto(pathOf(org))
+    await page.locator('[data-find]').fill('voucher')
+    await expect(entries(page)).toHaveCount(1)
+    const { url } = await readPage(page.request, org, tools!.id, other)
+    await page.locator('[data-find]').fill(url)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Tidy the tools')
+    await expect(page).toHaveURL(new RegExp(`/${tools!.id}/${other}$`))
+    await page.goto(pathOf(org, `?at=${encodeURIComponent('https://github.com/nobody/nothing/pull/1')}`))
+    await expect(page.locator('[data-not-found]')).toContainText(words('sought.about'))
+
+    if (hasGitLab) {
+      await page.goto(pathOf(org))
+      await page.locator(`[data-pull-request^="${project}"]`).getByRole('link').click()
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('The VAT of an invoice !1')
+      await expect(page.locator('[data-at-host]')).toHaveText(words('atHost', { host: 'GitLab' }))
+      await expect(row(page, 'src/invoice.ts', 1)).toContainText('vat = 0.19')
+    }
+  })
 })
 
 test('the whole way with the keyboard alone, and on a phone', async ({ page, org, fakeGithub }) => {

@@ -11,7 +11,7 @@ import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -81,9 +81,10 @@ export function OutsideActionsOf({ org, project, client }: { org: CurrentOrg; pr
               setTried(true)
               if (isEmpty || isLong) return focusSoon(() => field.current)
               void send(async () => {
+                const leadOn = wayFromHere()
                 const made = await submitter.submit({ from: 'question', ask })
                 if (made.kind === 'failed') throw made.error
-                if (made.kind === 'done') navigateShell(outsideListPath(org.slug, project.key, made.value.id))
+                if (made.kind === 'done') leadOn(outsideListPath(org.slug, project.key, made.value.id))
               })
             }}
           >

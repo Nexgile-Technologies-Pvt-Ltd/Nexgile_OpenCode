@@ -77,7 +77,7 @@ async function oneSet(env: QuestionSetsEnv, orgId: string, setId: string, now: D
   const closed = await env.db.withOrg(
     orgId,
     async (tx) => {
-      const set = await lockSet(tx, setId)
+      const set = await lockSet(tx, setId, undefined, { guests: true })
       if (!set || set.state !== 'open' || set.dueOn === null || set.dueOn >= today) return null
       await closeLocked(tx, env, set, null, now)
       return { projectId: set.projectId, keys: await keysOfSet(tx, setId) }
@@ -101,7 +101,7 @@ async function remindDue(env: QuestionSetsEnv, orgId: string, setId: string, per
     return await env.db.withOrg(
       orgId,
       async (tx) => {
-        const set = await lockSet(tx, setId)
+        const set = await lockSet(tx, setId, undefined, { guests: true })
         if (!set || set.state !== 'open' || set.dueOn === null) return false
         const due = reminderDue(set.dueOn, today)
         const person = (await peopleOfSet(tx, setId, now)).find((p) => p.id === personId)

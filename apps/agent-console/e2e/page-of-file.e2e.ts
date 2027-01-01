@@ -1,9 +1,10 @@
 /** Everything on a page of a scan (BLD-4), on the page of its file: frames in the picture, what was found, a person who puts it right, and how much is read. */
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 
@@ -275,8 +276,8 @@ test('1,000 things on one page: the page stays fast, and the last of them is put
   for (let i = 0; i < 20; i++) {
     const begun = Date.now()
     await page.goto(address)
-    await expect(row(page, 'handwriting').first()).toContainText('“Line 1: 0 boxes wet”')
-    await drawn(page)
+    await seen(row(page, 'handwriting').first().filter({ hasText: '“Line 1: 0 boxes wet”' }))
+    await seen(page.getByRole('img', { name: /^Page 2 of/ }))
     took.push(Date.now() - begun)
   }
   took.sort((a, b) => a - b)
@@ -318,7 +319,10 @@ test('whoever is asked about a run opens the page from the question, and may put
   await page.getByRole('region', { name: 'The files it began with' }).getByRole('button', { name: /^Look at the pages/ }).click()
   await page.getByRole('button', { name: 'Next page' }).click()
   await expect(frames(page)).toHaveCount(7)
-  await page.getByRole('link', { name: 'What was found, beside the picture' }).click()
+  // whoever only answers questions has a workspace of their own, without the page of a file: there it is put right in the question
+  const beside = page.getByRole('link', { name: 'What was found, beside the picture' })
+  if (ALL_ON) await expect(beside).toHaveCount(0)
+  else await beside.click()
   await (await begin(page, 'handwriting')).getByLabel('What stands there?').fill('2 boxes wet')
   await form(page).getByRole('button', { name: 'Save' }).click()
   await expect(row(page, 'handwriting')).toContainText('“2 boxes wet”')
@@ -340,7 +344,7 @@ test('on a phone in German, in the dark and at twice the size: nothing moves sid
     await expect(found.getByLabel('Zeile 1, Spalte 2')).toBeVisible()
     await fits(page)
     await expectAccessible(page)
-    for (const button of await page.getByRole('main').getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44)
+    for (const button of await page.getByRole('main').getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThan(THUMB)
     await context.close()
   }
 })

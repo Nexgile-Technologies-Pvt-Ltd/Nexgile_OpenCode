@@ -17,7 +17,7 @@ import { Spinner } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { Message } from '../../../../shared/types'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
 
 export interface HookConfirmCardProps {
@@ -28,7 +28,7 @@ export interface HookConfirmCardProps {
 export function HookConfirmCard({ message, sessionId }: HookConfirmCardProps) {
   const { t } = useTranslation()
   const [sending, setSending] = useState<string | null>(null)
-  const mayAnswer = useRightsAllow('sessions:command', [sessionId, { type: 'respondHookConfirm' }])
+  const mayAnswer = useRoleAllows('sessions:command', [sessionId, { type: 'respondHookConfirm' }])
   const card = message.hookConfirm
   if (!card) return null
 

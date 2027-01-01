@@ -72,6 +72,13 @@ export function bridgeAsideScript(names: readonly string[]): string {
   return [...steps, 'exec "$@"'].join('; ');
 }
 
+/** `isReadOnly`: also for a single file, such as another `/etc/passwd`. */
+export interface SandboxMount {
+  source: string;
+  target: string;
+  isReadOnly?: boolean;
+}
+
 export interface SandboxPlanInput {
   backend: SandboxBackendKind;
   /** The program to run inside, and its arguments. */
@@ -107,7 +114,7 @@ export interface SandboxPlanInput {
    */
   systems?: { overlays: { source: string; target: string }[]; bridge: string };
   /** SHW-6: folders that stand in place of others (`target` exists), writable: a person's own state for a program that keeps it in the home folder. */
-  mounts?: readonly { source: string; target: string }[];
+  mounts?: readonly SandboxMount[];
   /** MCH-5: the folder with the open ports of the workspace's containers, for the bridge; with the same network only. */
   dockerPorts?: string;
   /** MCH-8: the same for the workspace's phones. */
@@ -223,7 +230,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   for (const p of new Set(input.writable.map(mapPath))) mounts.push({ path: p, rank: 2, args: ['--bind', p, p] });
   mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
   for (const mount of mounts) args.push(...mount.args);
-  for (const { source, target } of input.mounts ?? []) args.push('--bind', mapPath(source), mapPath(target));
+  for (const { source, target, isReadOnly } of input.mounts ?? []) args.push(isReadOnly ? '--ro-bind' : '--bind', mapPath(source), mapPath(target));
   for (const { source, target } of input.systems?.overlays ?? []) args.push('--ro-bind', mapPath(source), target);
 
   const env: Record<string, string> = { TMPDIR: '/tmp', NEXGILE_SANDBOX: 'bwrap', NEXGILE_SANDBOX_NETWORK: input.network };

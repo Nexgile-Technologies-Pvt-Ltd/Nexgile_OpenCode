@@ -24,9 +24,10 @@ on:
 permissions:
   contents: read
 
+# A run by the clock has a place of its own, so that no push cancels it, and on main a run goes to its end while the newest push waits
 concurrency:
-  group: agent-two-weeks-${{ github.ref }}
-  cancel-in-progress: true
+  group: agent-two-weeks-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   story:
@@ -71,6 +72,11 @@ jobs:
       # The story opens its steps in a browser (two-weeks-pages.ts)
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+
+      # The Runtime serves it, and half of the steps are its pages
+      - name: Build the Console
+        if: matrix.file == 'two-weeks.integration'
+        run: bun run --cwd apps/agent-console build
 
       - name: Play it
         run: bun run test:platform studio/runtimes/__tests__/${{ matrix.file }}

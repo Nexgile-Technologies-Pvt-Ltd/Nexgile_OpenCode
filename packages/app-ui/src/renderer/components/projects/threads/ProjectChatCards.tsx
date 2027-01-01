@@ -25,14 +25,14 @@
 import * as React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Settings2, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ClipboardList, FileText, FolderMinus, HelpCircle, ListChecks, Pencil, Save, Settings2, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsCheck } from '@/host'
+import { useRoleCheck } from '@/host'
 import { cn } from '@/lib/utils'
 import {
   cardOutcome,
@@ -51,10 +51,13 @@ import {
 } from '@nexgile/shared/threads/cards'
 import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
+import { editedStack, filesNamed } from '@nexgile/shared/threads/stack-parts'
 import { usd } from '@nexgile/shared/threads/waits'
 import type { ThreadWorksOn } from '@nexgile/shared/threads/machines'
 import { TextWithCode } from './TextWithCode'
 import { PlannedWorksOn } from './ThreadOwnMachine'
+import { PartNumber, StackHeading, StackSizeText, StackSource } from './StackCard'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface CardProps<C> {
   card: C
@@ -78,7 +81,7 @@ function useWhen(): (at: string) => string {
 /** Runs a card action, at most one at a time per card, with the error it ended with (shown on the card); and whether the person's own roles allow it. */
 function useCardAction(cardId: string, onAction: CardProps<unknown>['onAction']) {
   const [busy, setBusy] = useState(false)
-  const allows = useRightsCheck()
+  const allows = useRoleCheck()
   const may = (action: CardAction['action']): boolean => allows('threads:cardAction', [undefined, undefined, cardId, { action }])
   const run = async (action: CardAction): Promise<boolean> => {
     if (busy) return false
@@ -164,7 +167,10 @@ export function SuggestedThreadsCardView({ card, decisions, onAction }: CardProp
   )
 }
 
-/** **Plan**: the threads in order with their waits and Done when lines; Edit, Start, Dismiss. */
+/**
+ * **Plan**: the threads in order with their waits and Done when lines; Edit, Start, Dismiss. PRQ-10: of a stack each part stands on the one before it, so
+ * Edit changes their order too, and two parts are the least.
+ */
 export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>) {
   const { t } = useTranslation()
   const when = useWhen()
@@ -172,18 +178,22 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
   const [draft, setDraft] = useState<PlannedThread[] | null>(null)
   const [editing, setEditing] = useState(false)
   const outcome = cardOutcome(decisions)
+  const { stack } = card
+  const least = stack && !stack.on ? 2 : 1
   // The plan as the person last kept it (Done editing), else as the coordinator posted it.
-  const saved = planThreadsNow(card, decisions)
-  const shown = draft ?? saved
-  const startable = startablePlan(shown)
+  const now = draft ?? planThreadsNow(card, decisions)
+  const shown = stack ? editedStack(card, now) : now
+  const startable = shown.length < least ? undefined : startablePlan(shown)
   /** **Done editing**: the edited plan is kept on the card; one that cannot start stays in edit. */
+  const draftSince = useUnchangedSince(draft)
   const doneEditing = async () => {
     if (!draft) {
       setEditing(false)
       return
     }
     if (!startable) return
-    if (await run({ action: 'edit_plan', threads: startable })) {
+    const isDraftOfThen = draftSince()
+    if (await run({ action: 'edit_plan', threads: startable }) && isDraftOfThen()) {
       setDraft(null)
       setEditing(false)
     }
@@ -197,17 +207,25 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
     // A thread taken off the plan takes the waits on it with it.
     setDraft(shown.filter(th => th.key !== key).map(th => ({ ...th, waitsFor: (th.waitsFor ?? []).filter(k => k !== key) })))
   }
+  const move = (at: number, by: number) => {
+    const parts = [...shown]
+    parts.splice(at + by, 0, ...parts.splice(at, 1))
+    setDraft(parts)
+  }
+  const name = stack ? t('threads.stack.title', { count: shown.length }) : t('threads.cards.plan.title')
 
   return (
-    <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card">
+    <CardFrame kind="plan-card" icon={<ClipboardList className="size-3.5" aria-hidden="true" />} title={t('threads.cards.plan.title')} testId="plan-card" entryId={card.id}>
+      {stack && <StackHeading title={name} />}
       {card.summary && <div className="whitespace-pre-wrap break-words"><TextWithCode text={card.summary} /></div>}
+      <StackSource card={card} />
       {planEdited(decisions) && !draft && <div className="text-label-sm text-tertiary" data-testid="plan-edited">{t('threads.cards.plan.edited')}</div>}
-      <ol className="space-y-2" aria-label={t('threads.cards.plan.title')}>
+      <ol className="space-y-2" aria-label={name}>
         {shown.map((thread, index) => {
-          const waits = (thread.waitsFor ?? []).map(key => titles.get(key)).filter((title): title is string => !!title)
+          const waits = stack ? [] : (thread.waitsFor ?? []).map(key => titles.get(key)).filter((title): title is string => !!title)
           return (
             <li key={thread.key} className="flex gap-2 rounded-sm bg-fill-hover/40 px-2.5 py-2" data-plan-key={thread.key}>
-              <span className="w-5 shrink-0 text-right text-label-sm text-tertiary">{index + 1}.</span>
+              {stack ? <PartNumber place={index + 1} /> : <span className="w-5 shrink-0 text-right text-label-sm text-tertiary">{index + 1}.</span>}
               {editing ? (
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Input
@@ -229,18 +247,33 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                     onChange={(event) => change(thread.key, { doneWhen: event.target.value.split('\n') })}
                   />
                   {waits.length > 0 && <div className="text-label-sm text-secondary">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>}
-                  <PlannedWorksOn thread={thread} value={thread.worksOn} onChange={worksOn => change(thread.key, { worksOn })} disabled={busy} />
-                  <Button size="sm" variant="ghost" onClick={() => remove(thread.key)} aria-label={t('threads.cards.plan.remove', { title: thread.title })}>
-                    <Trash2 className="size-3.5" aria-hidden="true" />
-                    {t('threads.cards.plan.removeShort')}
-                  </Button>
+                  {!stack && <PlannedWorksOn thread={thread} value={thread.worksOn} onChange={worksOn => change(thread.key, { worksOn })} disabled={busy} />}
+                  <div className="flex flex-wrap items-center gap-1">
+                    {stack && (
+                      <>
+                        <IconButton size="sm" disabled={index === 0} aria-label={t('threads.stack.moveUp', { title: thread.title })} tooltip icon={<ArrowUp className="size-3.5" />} onClick={() => move(index, -1)} />
+                        <IconButton size="sm" disabled={index === shown.length - 1} aria-label={t('threads.stack.moveDown', { title: thread.title })} tooltip icon={<ArrowDown className="size-3.5" />} onClick={() => move(index, 1)} />
+                      </>
+                    )}
+                    <Button size="sm" variant="ghost" disabled={!!stack && shown.length <= least} onClick={() => remove(thread.key)} aria-label={t('threads.cards.plan.remove', { title: thread.title })}>
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      {t('threads.cards.plan.removeShort')}
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="font-medium">{thread.title}</div>
+                  <div className="break-words font-medium">{thread.title}</div>
+                  {thread.files && (
+                    <div className="flex flex-wrap gap-x-1.5 text-label-sm text-tertiary" data-testid="stack-part-files" title={thread.files.join('\n')}>
+                      <span>{t('threads.stack.files', { count: filesNamed(thread.files) })}</span>
+                      <span aria-hidden="true">·</span>
+                      <StackSizeText size={thread.size} />
+                    </div>
+                  )}
                   <div className="line-clamp-3 whitespace-pre-wrap break-words text-label-sm text-secondary"><TextWithCode text={thread.task} /></div>
                   <BudgetLine thread={thread} />
-                  <PlannedWorksOn thread={thread} value={thread.worksOn} />
+                  {!stack && <PlannedWorksOn thread={thread} value={thread.worksOn} />}
                   {waits.length > 0 && (
                     <div className="text-label-sm text-secondary" data-testid="plan-waits-for">{t('threads.cards.plan.waitsFor', { titles: waits.map(w => `“${w}”`).join(', ') })}</div>
                   )}

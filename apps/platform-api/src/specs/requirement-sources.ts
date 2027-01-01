@@ -105,7 +105,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { orgGitSettings } from '../modules/git/git-settings.ts'
+import { isReadByPerson } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
@@ -127,21 +127,21 @@ import { codeCheckEnv } from './rule-evidence/env.ts'
 import { enqueueEvidenceCheck, followNamedCode } from './rule-evidence/jobs.ts'
 import { codeIdentity, codeLabel, codeOf, insertCode, type CheckedCode, takeLinesOfNow } from './rule-evidence/rows.ts'
 import { enqueueFollowUp } from './shared-requirements/queue.ts'
-import { confirmShared, insertSourceShared, sharedOf, usedIdentity, usedLabel, type UsedRequirement } from './shared-requirements/store.ts'
+import { confirmShared, insertSourceShared, lockSharedOf, sharedOf, usedIdentity, usedLabel, type UsedRequirement } from './shared-requirements/store.ts'
 import { chosenCell, CONFIG_TABLES_FLAG, namedCell, type CellByName } from './config-tables/service.ts'
-import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, takeValueOfNow, type NamedCell } from './config-tables/store.ts'
+import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, lockTableOf, takeValueOfNow, type NamedCell } from './config-tables/store.ts'
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
 import { checkFrame, frameDeps, type CheckedFrame, type FrameDeps } from './frames/service.ts'
 import { observationsOf } from './lost-programs/store.ts'
 import { askedInMeetings } from './meetings/asked.ts'
-import { insertSourceMeasurement, measurementsOf, takeMeasurementOfNow, type MeasuredLimit } from './measurements/store.ts'
-import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
+import { insertSourceMeasurement, lockMeasurementsOf, measurementsOf, takeMeasurementOfNow, type MeasuredLimit } from './measurements/store.ts'
+import { frameAt, framesOf, insertSourceFrame, lockFrameOf, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
 import { syncFeatureRules } from './feature-rules.ts'
 import { fullDepthOf } from './full-depth.ts'
 import { DESCRIPTION_NAME, writtenForProduct, type Written } from './recovery/new-product.ts'
 import { nameForWordsOfNow, wordingKey } from './rule-certainty.ts'
-import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
+import { changeJson, changesOf, lockFilesOf, stillHolds, takePassageOfNow, withdrawnSources, type StoredChange } from './source-changes/rows.ts'
 import { knownDifferences, type KnownDifference } from './source-changes/known-differences.ts'
 import { configChangesShown, frameChangesShown, knownDifferencesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
@@ -865,7 +865,7 @@ export async function insertSources(
 
 /** Of the project's repositories (`spec_project_repositories`), those whose changes the reader may read; null: every one (BRN-4 is off, or there is none). */
 async function openedChanges(tx: OrgTx, reader: SourceReader, ids: readonly string[]): Promise<ReadonlySet<string> | null> {
-  if (ids.length === 0 || !(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+  if (ids.length === 0 || !(await isReadByPerson(tx))) return null
   if (!reader.opens) return new Set()
   const rows = await tx.named('specs.sources.change_repositories')<{ id: string; repositoryId: string }>`
     select id, git_repository_id::text as "repositoryId" from spec_project_repositories where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
@@ -1451,11 +1451,17 @@ export async function removeSource(env: RequirementSourcesEnv, principal: Princi
   return env.db.withOrg(
     orgId,
     async (tx) => {
-      const rows = await tx.named('specs.sources.remove_lock')<{ kind: RequirementSourceKind; suggestionId: string | null; active: boolean; removed: boolean; projectId: string }>`
-        select kind, suggestion_id as "suggestionId", activated_at is not null as active, removed_at is not null as removed, project_id as "projectId"
-        from requirement_sources where id = ${sourceId} and org_id = ${tx.orgId} and document_id = ${documentId} for update`
-      const row = rows[0]
-      if (!row) throw new ApiError('not_found')
+      const read = async (lock: boolean) => {
+        const [row] = await tx.named('specs.sources.remove_lock')<{ kind: RequirementSourceKind; suggestionId: string | null; active: boolean; removed: boolean; projectId: string }>`
+          select kind, suggestion_id as "suggestionId", activated_at is not null as active, removed_at is not null as removed, project_id as "projectId"
+          from requirement_sources where id = ${sourceId} and org_id = ${tx.orgId} and document_id = ${documentId} ${lock ? tx.fragment`for update` : tx.fragment``}`
+        if (!row) throw new ApiError('not_found')
+        return row
+      }
+      // the suggestion that it waits with comes first, as in a decision about that one; decided meanwhile, the source counts by now
+      const { suggestionId } = await read(false)
+      if (suggestionId !== null) await tx.named('specs.sources.remove_suggestion')`select 1 from spec_suggestions where id = ${suggestionId} and org_id = ${tx.orgId} for share`
+      const row = await read(true)
       // what a point concerns is changed at the point, by who may change it there (REG-1)
       if (row.kind === 'open_point') throw new ApiError('forbidden', 'This is an open point: take the place off at the point itself.')
       const doc = await checkWrite(tx, principal, documentId, row.active ? null : row.suggestionId)
@@ -1537,6 +1543,7 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
       const at = new Date(env.now())
       // what the lines are read beside is the text of now: the rules are not read up to it at once after a change
       if (isCode) await syncFeatureRules(tx, documentId, at)
+      await lockWhatItNames(tx, named)
       // two people say it at the same moment: the second reads what the first one said
       await tx.named('specs.sources.confirm_lock')`select id from requirement_sources where org_id = ${tx.orgId} and id = ${sourceId} for update`
       const row = await read()
@@ -1574,6 +1581,26 @@ export async function confirmSource(env: RequirementSourcesEnv, principal: Princ
     },
     { userId: actor.userId, name: 'specs.sources.confirm' },
   )
+}
+
+/**
+ * What a source names, held before the source itself: whoever brings a new version of a file, a frame, a table, a measurement or a requirement of
+ * another project has that and then asks for the sources that name it. Whoever had the source already would wait for them, and the other way round.
+ */
+async function lockWhatItNames(tx: OrgTx, source: Pick<SourceRow, 'id' | 'kind'>): Promise<void> {
+  switch (source.kind) {
+    case 'knowledge':
+      return lockFilesOf(tx, source.id)
+    case 'frame':
+      return void (await lockFrameOf(tx, source.id))
+    case 'config_row':
+      return void (await lockTableOf(tx, source.id))
+    case 'measurement':
+      return void (await lockMeasurementsOf(tx, source.id))
+    case 'shared':
+      return void (await lockSharedOf(tx, source.id))
+    default:
+  }
 }
 
 /** Who said last that a place still rests on its source, and that they did. */

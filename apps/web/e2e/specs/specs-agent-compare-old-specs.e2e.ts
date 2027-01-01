@@ -179,7 +179,8 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await box(editor).fill(`${REQUEST}\n\nOnly "Booking rules 2019", please. Größe 📦`)
   await runDocumentAction(editor, ACTION_ID)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nOnly "Booking rules 2019", please. Größe 📦`)
-  await box(editor).focus()
+  // what stands in the box unsent is there again after the next load: taken out
+  await box(editor).fill('')
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
   await expectFocusAt(editor, ACTION_ID)
@@ -246,6 +247,10 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  // what waits in the box goes along to the next page of the project, with its skill: taken out
+  await box(editor).fill('')
+  await drawer(editor).locator('[data-chat-skill-remove]').click()
+  await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
   await leaveAgent(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
@@ -282,6 +287,9 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
+  // a skill that the person chose stays chosen on the next page too, so it is let go
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await closeAgent(editor)
 
   // the project's copy deleted: the request alone, no skill chosen

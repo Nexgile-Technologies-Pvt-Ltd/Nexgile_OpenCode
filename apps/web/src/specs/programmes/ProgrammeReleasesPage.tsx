@@ -10,7 +10,7 @@ import type { ProgrammeRelease, ProgrammeReleases } from '@nexgile/platform-clie
 import { PrimaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -88,6 +88,7 @@ export function ProgrammeReleaseList({ list, orgSlug, projectKey, onNew }: { lis
 }
 
 function Releases({ org, project, client }: ProgrammePlace & { client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const read = useCallback(() => client.call('specs.programmeReleases.list', { params: { orgId: org.orgId, programmeId: project.id } }), [client, org.orgId, project.id])
   const { state, reload } = useQuietRead<ProgrammeReleases>(read, org.orgId, project.id)
@@ -106,7 +107,7 @@ function Releases({ org, project, client }: ProgrammePlace & { client: SpecsClie
             setPlanning(false)
             void reload(true)
           }}
-          onSaved={release => navigateShell(programmeReleasesPath(org.slug, project.key, release.id))}
+          onSaved={release => leadOn(programmeReleasesPath(org.slug, project.key, release.id))}
         />
       )}
     </div>

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Puzzle } from 'lucide-react'
 import { MAX_SKILLS_PER_PROJECT, type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { TreeLine } from '../contents/spec-tree'
@@ -86,6 +86,7 @@ export interface SkillTreeProps {
 
 export function SkillTree({ client, orgId, orgSlug, project, state, onRetry, currentId }: SkillTreeProps) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const filterId = useId()
   const [text, setText] = useState('')
   const [only, setOnly] = useState<Choice>('all')
@@ -178,7 +179,7 @@ export function SkillTree({ client, orgId, orgSlug, project, state, onRetry, cur
           onClose={() => setNew(false)}
           onCreated={(skill) => {
             setNew(false)
-            navigateShell(skillPath(orgSlug, project.key, skill.name))
+            leadOn(skillPath(orgSlug, project.key, skill.name))
           }}
         />
       )}

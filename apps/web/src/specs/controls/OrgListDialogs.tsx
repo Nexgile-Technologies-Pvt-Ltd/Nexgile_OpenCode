@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DemandList, OrgControlLists } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -92,7 +93,7 @@ export function LeaveListDialog({ client, orgId, projectId, list, onClose, onLef
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await client.call('specs.controlLists.leave', { params: { orgId, projectId, listId: list.id } })
+          await unlessGone(client.call('specs.controlLists.leave', { params: { orgId, projectId, listId: list.id } }))
           onLeft()
         })
       }

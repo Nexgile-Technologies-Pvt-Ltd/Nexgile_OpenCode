@@ -63,6 +63,21 @@ test('while our own database is away, a function waits with what it has to write
   await expect(run(writes, [], undefined, away(1, new Error('no')))).rejects.toMatchObject({ kind: 'not_sent', code: 'not_written' })
 })
 
+test('what is prepared and written down belongs to this attempt: when our database goes away then, nobody says that nothing happened, because the next attempt would prepare it once more', async () => {
+  const draft = { prepares: true } as const
+  // the first note is kept, and for the second one the database is away
+  const away = () => { let notes = 0; return { known: null, write: async () => { if (++notes > 1) throw new StoreError('unreachable', 'away') } } }
+  const makes = (how: object): AppFunction => async ({ ask, writeDown }) => { await writeDown({ begun: 1 }); await ask(change, {}, how); await writeDown({ draft: 1 }); return null }
+  await expect(run(makes(draft), [], AbortSignal.timeout(700), away())).rejects.toMatchObject({ kind: 'not_known', code: 'timeout' })
+  // it has asked for its turn after that
+  const waits: AppFunction = async ({ ask, writeDown, turn }) => { await writeDown({ begun: 1 }); await ask(change, {}, draft); await turn('book'); return null }
+  const noTurn = { ...away(), turn: () => Promise.reject(new StoreError('unreachable', 'away')) }
+  await expect(run(waits, [], undefined, noTurn as never)).rejects.toMatchObject({ kind: 'not_known' })
+  // where nothing is left behind, or was never made, it begins once more
+  await expect(run(makes({ ...draft, mayRepeat: true }), [], AbortSignal.timeout(700), away())).rejects.toMatchObject({ kind: 'not_sent', code: SETTINGS_AWAY })
+  await expect(run(async ({ writeDown }) => { await writeDown({ begun: 1 }); await writeDown({ draft: 1 }); return null }, [], AbortSignal.timeout(700), away())).rejects.toMatchObject({ kind: 'not_sent', code: SETTINGS_AWAY })
+})
+
 test('what shows a change to a person or prepares it only asks, so nothing was changed, whatever it says', () => {
   expect(saidByQuestion(new NotYet('Its answer was lost.', 40_000))).toMatchObject({ kind: 'not_sent', code: 'timeout', message: 'Its answer was lost.', mayPass: true, waitMs: 40_000 })
   expect(saidByQuestion(new NotReady('It reads the file.'))).toMatchObject({ kind: 'not_sent', code: 'too_many_calls' })

@@ -2,7 +2,7 @@
  * The page of own machines (MCH-9, docs/cloud/own-machines.md), apart from React so that it can be tested alone: the commands that pair a machine, what the
  * table says of each one, what an administrator should look at, and the words of a refusal.
  */
-import { readyCards, type Machine, type MachineFacts, type MachineKeyInfo, type MachineList, type MachineLoad } from '@nexgile/platform-client'
+import { readyCards, type Machine, type MachineConsent, type MachineFacts, type MachineKeyInfo, type MachineList, type MachineLoad } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { formatRelative, lowerCase, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
@@ -27,9 +27,14 @@ type Said = { key: string; values?: Record<string, string | number> }
 /** Where a program connects when its command names no other address (`DEFAULT_SERVER` in apps/own-machine/src/main.ts; a test keeps them equal). */
 export const DEFAULT_SERVER = 'https://app.nexgileaidynamics.com'
 
-export const PAIR_WAYS = ['linux', 'container'] as const
+export const PAIR_WAYS = ['linux', 'windows', 'macos', 'container'] as const
 export type PairWay = (typeof PAIR_WAYS)[number]
-export const PAIR_WAY_KEYS: Readonly<Record<PairWay, string>> = { linux: 'web.settings.machines.pair.linux', container: 'web.settings.machines.pair.container' }
+export const PAIR_WAY_KEYS: Readonly<Record<PairWay, string>> = { linux: 'web.settings.machines.pair.linux', windows: 'web.settings.machines.system.windows', macos: 'web.settings.machines.system.macos', container: 'web.settings.machines.pair.container' }
+
+/** What stands under the commands. */
+export const PAIR_HINT_KEYS: Readonly<Record<PairWay, string>> = { linux: 'web.settings.machines.pair.proxy', windows: 'web.settings.machines.pair.asAdministrator', macos: 'web.settings.machines.pair.macos', container: 'web.settings.machines.pair.asRoot' }
+/** MCH-11: a workspace runs there without a container. */
+export const isWithoutContainer = (way: PairWay): boolean => way === 'windows' || way === 'macos'
 
 /**
  * What an administrator runs on the machine. `newestVersion` null: this installation has no program to fetch, so it is there already or comes another way.
@@ -49,8 +54,12 @@ export function pairCommands(of: { way: PairWay; origin: string; key: string; ne
     ]
   }
   const server = origin === DEFAULT_SERVER ? '' : ` --server ${origin}`
+  const programs = `${origin}/api/v1/machines/programs/nexgile-machine`
+  if (way === 'windows') {
+    return [...(newestVersion === null ? [] : [`Invoke-WebRequest "${programs}-windows-x86_64.exe" -OutFile nexgile-machine.exe`]), `.\\nexgile-machine.exe pair ${key}${server}`]
+  }
   return [
-    ...(newestVersion === null ? [] : [`curl -fsSLo nexgile-machine "${origin}/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)"`, 'chmod +x nexgile-machine']),
+    ...(newestVersion === null ? [] : [`curl -fsSLo nexgile-machine "${programs}-${way}-$(uname -m)"`, 'chmod +x nexgile-machine']),
     `sudo ./nexgile-machine pair ${key}${server}`,
   ]
 }
@@ -110,6 +119,13 @@ export const ISOLATION_KEYS: Readonly<Record<Machine['isolation'], string>> = {
   none: 'web.settings.machines.isolation.none',
 }
 
+/** "Windows Server 2025", "macOS 26 · Xcode 26.1": what a build there finds. A Linux machine has a container of ours for that. */
+export const systemText = (m: Pick<Machine, 'system' | 'systemVersion' | 'facts'>, t: TFunction): string =>
+  m.system === 'linux' ? t(SYSTEM_KEYS.linux) : [m.systemVersion || t(SYSTEM_KEYS[m.system]), ...(m.facts?.tools?.slice(0, 2) ?? [])].join(' · ')
+
+/** The steps on a Mac until its screen can be seen, by what is missing. */
+export const CONSENT_KEYS: Readonly<Record<MachineConsent, string>> = { screen: 'web.settings.machines.consent.screen', control: 'web.settings.machines.consent.control' }
+
 // ---- how it is ----
 
 export type Tone = 'good' | 'bad' | 'busy' | 'quiet'
@@ -122,7 +138,7 @@ export function awayText(since: string, now: number, locale: string): string {
 }
 
 /** The state in a few words, as the table's pill says it. What keeps it from working is said before that it works. */
-export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'update' | 'notice' | 'emptiedAt' | 'running'>, now: number, locale: string): Said & { tone: Tone } {
+export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'update' | 'notice' | 'emptiedAt' | 'running' | 'facts'>, now: number, locale: string): Said & { tone: Tone } {
   const time = m.awaySince ? awayText(m.awaySince, now, locale) : null
   if (m.state === 'paused') return time ? { tone: 'bad', key: 'web.settings.machines.state.pausedAway', values: { time } } 
     : m.emptiedAt ? (m.running > 0 ? { tone: 'busy', key: 'web.settings.machines.state.emptying' } : { tone: 'quiet', key: 'web.settings.machines.state.emptied' })
@@ -132,6 +148,8 @@ export function stateOf(m: Pick<Machine, 'state' | 'awaySince' | 'isReady' | 'up
   if (m.notice?.kind === 'clock') return { tone: 'bad', key: 'web.settings.machines.state.clock' }
   if (!m.isReady) return m.update?.problem ? { tone: 'bad', key: 'web.settings.machines.state.noImage' } : { tone: 'busy', key: 'web.settings.machines.state.gettingReady' }
   if (m.notice?.kind === 'full') return { tone: 'bad', key: 'web.settings.machines.state.full' }
+  const missing = m.facts?.missingConsents?.length ?? 0
+  if (missing > 0) return { tone: 'busy', key: 'web.settings.machines.state.consents', values: { count: missing } }
   return { tone: 'good', key: 'web.settings.machines.state.works' }
 }
 
@@ -166,6 +184,7 @@ export function adviceOf(m: Machine, newestVersion: string | null, locale: strin
   if (notice?.kind === 'clock') out.push({ id: 'clock', tone: 'bad', key: 'web.settings.machines.advice.clock' })
   if (notice?.kind === 'full') out.push({ id: 'full', tone: 'bad', key: 'web.settings.machines.advice.full' })
   else if (m.load && !m.awaySince && m.load.disk > BUSY_PERCENT) out.push({ id: 'disk', tone: 'bad', key: 'web.settings.machines.advice.disk', values: { percent: Math.round(m.load.disk) } })
+  for (const consent of m.facts?.missingConsents ?? []) out.push({ id: `consent-${consent}`, tone: 'info', key: CONSENT_KEYS[consent] })
   if (m.state === 'outdated') out.push({ id: 'outdated', tone: 'bad', key: 'web.settings.machines.advice.outdated', values: { version: m.version } })
   if (!m.isReady && !m.awaySince) {
     out.push(update?.problem ? { id: 'image', tone: 'bad', key: 'web.settings.machines.advice.noImage', problem: update.problem } : { id: 'image', tone: 'info', key: 'web.settings.machines.advice.gettingReady' })

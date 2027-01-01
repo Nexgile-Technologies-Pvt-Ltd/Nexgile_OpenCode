@@ -1,0 +1,172 @@
+"""What lies in several sources: things, the rules that make one common key of the keys that stand there, and the words of the company.
+
+::
+
+    from nexgile_adk import things
+
+    customer = things.thing("customer", in_={"crm": things.part(account, "account_no", things.key_rule(strip="C-", zeros="none"))}, ...)
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import ClassVar, Literal, TypeAlias
+
+from nexgile_adk._yaml import Json
+from nexgile_adk.entries import (
+    Approved,
+    BusinessObject,
+    KeyRule,
+    Number,
+    Source,
+    State,
+    Thing,
+    head_of,
+    rest_of,
+)
+from nexgile_adk.part import Day, Owner, Part, Used, place_of_caller, written
+
+__all__ = ["KeyRule", "Thing", "ThingPart", "Word", "key_rule", "part", "thing", "word"]
+
+Key: TypeAlias = str | Sequence[str]
+
+
+def key_rule(
+    *,
+    capitals: bool = False,
+    strip: str | None = None,
+    strip_end: str | None = None,
+    after: str | None = None,
+    before: str | None = None,
+    only: Literal["digits", "letters_and_digits"] | None = None,
+    zeros: Literal["none"] | int | None = None,
+    values: Mapping[str, str] | None = None,
+    join: str | None = None,
+    by_field: Mapping[str, KeyRule] | None = None,
+) -> KeyRule:
+    """How a key of a source becomes the common one: ``key_rule(strip="C-", zeros="none")`` makes ``4711`` of ``C-004711``.
+
+    Everything is done in the order in which it stands here, whatever the order in the code. ``zeros`` takes the zeros in front off, or puts
+    some there until the key has so many signs. ``values`` is a fixed table: ``{"D": "DE"}``. For a key of several fields, ``join`` stands
+    between them, and ``by_field`` has a rule for one of them alone.
+    """
+    table = None if values is None else [{"from": old, "to": new} for old, new in values.items()]
+    each = None if by_field is None else {name: rule.value for name, rule in by_field.items()}
+    return KeyRule(
+        written(
+            capitals=True if capitals else None, strip=strip, strip_end=strip_end, after=after, before=before, only=only, zeros=zeros, values=table,
+            join=join, by_field=each,
+        )
+    )  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class ThingPart:
+    source: str | None
+    object: BusinessObject | str
+    value: Mapping[str, Json]
+
+
+def part(
+    object: BusinessObject | str,
+    key: Key,
+    rule: KeyRule | None = None,
+    *,
+    source: str | None = None,
+    match: str | None = None,
+    fields: Mapping[str, str] | None = None,
+) -> ThingPart:
+    """What a thing is in one source, and the field that holds its key there: ``part(account, "account_no", key_rule(strip="C-"))``.
+
+    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``match``
+    stands in place of a rule where this source has no number of the others: the match of the company map that finds the same ones by name, address
+    and phone. ``fields`` is for fields that have another name here than in the thing: ``{"name": "account_name"}``.
+    """
+    return ThingPart(source, object, {**written(key=key), **({} if rule is None else rule.value), **written(match=match, fields=fields)})
+
+
+def thing(
+    id: str,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    in_: Mapping[str, ThingPart],
+    leading: str | None = None,
+    leads: Mapping[str, str] | None = None,
+    state: State = "draft",
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None = None,
+    approved: Approved | None = None,
+) -> Thing:
+    """One thing that lies in several sources, such as the customer of the CRM and of the ERP.
+
+    ::
+
+        customer = thing(
+            "customer",
+            in_={
+                "crm": part(account, "account_no", key_rule(strip="C-", zeros="none"), fields={"name": "account_name"}),  # C-004711 becomes 4711
+                "erp": part(kna1, "kunnr", key_rule(zeros="none")),  # 0000004711 becomes 4711
+            },
+            leading="crm", leads={"name": "crm", "country": "erp"},
+            source=source("person", "The head of sales"), owner=role("sales-head"), valid_from="2027-01-01",
+        )
+
+    ``in_`` has a part for each source, by the name of its connection. ``leading`` is the part that says which ones there are, and ``leads`` says
+    for a field that several parts have which one of them counts.
+    """
+    used = Used()
+    parts = {name: {**written(source=one.source, object=used.id(one.object)), **one.value} for name, one in in_.items()}
+    value = {
+        **head_of(id, "a thing", title, description),
+        **written(in_=parts, leading=leading, leads=leads),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
+    }
+    return Thing(id, value, place_of_caller(), tuple(used.parts))
+
+
+class Word(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "word"
+    before: ClassVar[str] = "ontology/words/"
+    after: ClassVar[str] = ".yaml"
+
+
+def word(
+    id: str,
+    *,
+    title: str,
+    description: str,
+    also: Sequence[str] | None = None,
+    avoid: Sequence[str] | None = None,
+    language: str | None = None,
+    stands_for: Thing | Number | None = None,
+    state: State = "draft",
+    source: Source | Sequence[Source],
+    owner: Owner,
+    valid_from: Day,
+    valid_until: Day | None = None,
+    approved: Approved | None = None,
+) -> Word:
+    """A word of the company: what people say, what they mean by it, and which thing or number it stands for.
+
+    ::
+
+        customers = word(
+            "customer", title="Customer", description="A company that has ordered from us at least once.", also=["client"], avoid=["debtor"],
+            language="en", stands_for=customer, source=source("person", "The head of sales"), owner=role("sales-head"), valid_from="2027-01-01",
+        )
+
+    ``also`` has other words that mean the same, and ``avoid`` has words that people should not use for it.
+    """
+    used = Used()
+    means = None if stands_for is None else {stands_for.kind: used.id(stands_for)}
+    value = {
+        **head_of(id, "a word", title, description),
+        **written(also=also, avoid=avoid, language=language, stands_for=means),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
+    }
+    return Word(id, value, place_of_caller(), tuple(used.parts))

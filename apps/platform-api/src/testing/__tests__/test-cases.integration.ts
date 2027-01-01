@@ -15,6 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { forgetMentions } from '../../specs/comments-privacy.ts'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -22,7 +23,7 @@ import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { indexForActivity } from '../../specs/search/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { createWorkItem } from '../../specs/work-items/service.ts'
+import { createWorkItem, deleteWorkItem } from '../../specs/work-items/service.ts'
 import { createTestCase } from '../service.ts'
 
 setDefaultTimeout(60_000)
@@ -390,6 +391,28 @@ describe('changing a case', () => {
       ['workItems', [mineKey], []],
       ['criteria', [`${p.specSlug}:2.3`, `${p.specSlug}:7.7`], [`${p.specSlug}:1.1`]],
     ])
+  })
+
+  test('a case names a work item that somebody deletes at that moment: it is not in the project, and the case stays as it was', async () => {
+    const p = await project()
+    const ctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    const item = await w.t.db.withOrg(A, (tx) => createWorkItem(tx, ctx, owner, p.id, { title: 'Cart page' }), { userId: P.owner.userId })
+    const tc = await made(p)
+    let named: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await deleteWorkItem(tx, ctx, owner, item.id)
+        named = patch(P.editor, tc.id, { version: 1, title: 'Another', workItems: [item.id] })
+        expect(await answeredOrWaiting(w, named)).toBe('waiting')
+      },
+      { userId: P.owner.userId },
+    )
+    const answer = await named!
+    expect(errorOf(answer)).toEqual([422, 'invalid_test_case'])
+    expect(answer.body.error.details).toMatchObject({ field: 'body.workItems.0', rule: 'not_in_project' })
+    expect((await get(P.editor, tc.id)).body.testCase).toMatchObject({ version: 1, workItems: [] })
   })
 
   test('a default assignee must be able to write; a new one is told, once per window; the one who sets themselves is not', async () => {

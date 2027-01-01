@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { saidIn } from './support/said.ts'
 import { walkTo } from './support/walk.ts'
 
@@ -95,6 +96,8 @@ test('from the link to the answer on a phone: the link alone shows nothing of th
   await expect(page.getByRole('main')).toContainText('This needs an answer.')
   await expect(page.getByLabel('From when?')).toHaveValue('2027-02-01')
   await page.getByRole('radio', { name: 'new' }).check()
+  // nobody can choose a file while the answer before is still on its way, and a test does not wait for that by itself
+  await expect(page.locator('input[type=file]')).toBeEnabled()
   await page.locator('input[type=file]').setInputFiles({ name: 'letter.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear all') })
   await expect(page.getByText('letter.txt')).toBeVisible()
   await press(page, 'Send the answer')
@@ -390,16 +393,22 @@ test('among a thousand people outside: the page of one of them, the inbox and th
   await timed('the page of somebody outside', async () => {
     await page.goto('about:blank')
     await page.goto(asked.page)
-    await expect(heading(page, /Jonas Weber/)).toBeVisible()
+    await seen(heading(page, /Jonas Weber/))
   })
   await timed('what is asked, in the inbox', async () => {
     await inside.goto(`${bench.address}/areas/legation/inbox/${asked.id}`)
-    await expect(inside.getByRole('main')).toContainText(email)
+    await seen(inside.getByRole('main').getByText(email).first())
   })
   await timed('1,001 domains', async () => {
     await inside.goto(`${bench.address}/areas/legation/outside`)
-    await expect(rows(inside)).toHaveCount(1001)
+    await seen(rows(inside).nth(49))
   })
+  // the first fifty, and whoever wants more goes on reading at the first of them
+  await expect(rows(inside)).toHaveCount(50)
+  await inside.getByRole('button', { name: 'Show 951 more domains' }).click()
+  await expect(rows(inside)).toHaveCount(100)
+  await expect(rows(inside).nth(50).getByRole('heading')).toBeFocused()
+  await expect(inside.getByRole('button', { name: 'Show 901 more domains' })).toBeVisible()
   const search = inside.getByRole('searchbox', { name: 'Domain, package or reason' })
   await search.fill(' CUSTOMER-0007 ')
   await inside.keyboard.press('Enter')

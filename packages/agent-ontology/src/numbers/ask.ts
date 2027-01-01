@@ -1,0 +1,94 @@
+/**
+ * What is asked to work out a number that lies in several sources (#2462): one question for each table in whose rows something is added up. Each of them counts
+ * every row of its table once, and only the results come together (`work-out.ts`).
+ *
+ * Whoever answers such a question asks in the name of the person: it is an ordinary question over the map, with their rows and their columns, their limits and
+ * the record. Nothing here knows a source, and nothing here holds a row.
+ */
+import type { Expr } from '@nexgile/agent-spec/expr'
+import { partsOf } from '@nexgile/agent-spec/meanings'
+import type { AcrossNumber, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
+import type { Rates } from '@nexgile/agent-spec/schema'
+
+/** By what the rows of a table are put into groups. */
+export type PartKey =
+  /** A field, as a text. Null: the row leads to nothing, or nothing stands there. */
+  | { by: 'field'; field: FieldAt }
+  /** The year, the month or another span in which the day of the row lies, in the words of an answer: `2026`, `2026-Q4`, `2026-10`, `2026-W41`, `2026-10-05`. */
+  | { by: DaySplit; field: FieldAt }
+
+/** `sum`, `count`, `count_different`, `min` or `max`. An average is asked as a sum and a count, so that it can be put together again. */
+export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 'max'; args: readonly Expr[] }
+
+export interface PartQuestion {
+  /** The object through whose rows it goes. In its expressions a column is `[object, field]`. */
+  object: string
+  /** The ways to the other objects that it needs. Each row leads to one row there, or to none, and stays in both cases. */
+  ways: ReadonlyMap<string, readonly Step[]>
+  where: Expr | null
+  /** Only rows of these days: of one of the spans. */
+  days: { of: FieldAt; spans: readonly DaySpan[] } | null
+  keys: readonly PartKey[]
+  calls: readonly PartCall[]
+}
+/** One group: a text for each key and each call. Without keys there is one line, also over no rows. */
+export interface PartLine { keys: readonly (string | null)[]; values: readonly (string | null)[] }
+
+/** The rates of these currencies, in the name of the person too. `from`: no rate that began before this day. */
+export interface RatesQuestion { object: string; rates: Rates; where: Expr | null; currencies: readonly string[]; from: string | null; to: string }
+export interface RateLine { currency: string; since: string; rate: string }
+
+export interface Ask {
+  part(question: PartQuestion): Promise<readonly PartLine[]>
+  rates(question: RatesQuestion): Promise<readonly RateLine[]>
+  /** The first day that stands in this column, among the rows of the person: `2026-01-02`. Null: there is no row with a day. */
+  firstDay(at: FieldAt): Promise<string | null>
+}
+
+/** Why there is no number, in words for whoever asked. It is never a number that is nearly right. */
+export class NoNumber extends Error {
+  override readonly name = 'NoNumber'
+}
+
+const and = (all: readonly (Expr | null | undefined)[]): Expr | null =>
+  all.reduce<Expr | null>((left, right) => (!right ? left : left === null ? right : { kind: 'logic', op: 'and', left, right, from: 0, to: 0 }), null)
+
+/** The question for one sum, without what it takes to change currencies. */
+export function questionFor(number: AcrossNumber, part: NumberPart, wanted: WantedOf): Omit<PartQuestion, 'calls'> {
+  const ways = new Map(part.ways)
+  const lead = (more: ReadonlyMap<string, readonly Step[]> | undefined): void => { for (const [object, way] of more ?? []) if (object !== part.object) ways.set(object, way) }
+  for (const split of wanted.splits) lead(new Map([[split.object, split.ways.get(part.name)!]]))
+  lead(wanted.where?.ways.get(part.name))
+  const needsDay = wanted.day !== null || wanted.days !== null
+  if (needsDay && number.noDays !== null) throw new NoNumber(number.noDays)
+  return {
+    object: part.object, ways,
+    where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
+    days: wanted.days === null ? null : { of: part.day!, spans: wanted.days },
+    keys: [...wanted.splits.map(({ object, field, over, by }): PartKey => ({ by: by ?? 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
+  }
+}
+
+const AT = { from: 0, to: 0 } as const
+/** A row without a value is in no average: one of its columns is empty, or something is divided by zero in it. */
+function hasValue(value: Expr): Expr[] {
+  const all = [...partsOf(value)]
+  const columns = new Map(all.flatMap((one) => (one.kind === 'reference' && 'path' in one.reference ? [[one.reference.path.join('\n'), one] as const] : [])))
+  return [
+    ...[...columns.values()].map((one): Expr => ({ kind: 'not', of: { kind: 'call', name: 'is_missing', args: [one], ...AT }, ...AT })),
+    ...all.flatMap((one): Expr[] => (one.kind === 'math' && one.op === '/' && one.right.kind !== 'literal' ? [{ kind: 'compare', op: '!=', left: one.right, right: { kind: 'literal', type: 'whole', value: '0', ...AT }, ...AT }] : [])),
+  ]
+}
+
+/** The functions of a sum as they are asked, and how their values become those of the formula. */
+export function callsFor(part: NumberPart): { calls: PartCall[]; of: Array<{ call: number; is: 'value' | 'average'; currency: NumberPart['changed'][number] }> } {
+  const calls: PartCall[] = []
+  const of = part.calls.map(({ name, args }, index) => {
+    const call = calls.length
+    const [value, only] = args
+    if (name === 'average') calls.push({ name: 'sum', args }, { name: 'count', args: [and([only, ...hasValue(value!)])!] })
+    else calls.push({ name: name as PartCall['name'], args })
+    return { call, is: name === 'average' ? ('average' as const) : ('value' as const), currency: part.changed[index]! }
+  })
+  return { calls, of }
+}

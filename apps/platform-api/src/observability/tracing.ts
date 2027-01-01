@@ -7,6 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { OtlpExporter, msToNanos, resolveOtelConfig, type OtlpAttributes } from '@nexgile/shared/telemetry/otlp'
+import { fetchOut, isClosed } from '../modules/installation/gate.ts'
 
 export interface SpanContext {
   traceId: string
@@ -85,7 +86,7 @@ export function createTracer(options: TracerOptions): Tracer {
             },
           },
           { name: 'nexgile-platform-api', version: options.version },
-          { onError: options.onError },
+          { onError: options.onError, fetch: fetchOut('telemetry') },
         )
       : null
   const capture = traceCapture(options)
@@ -117,7 +118,7 @@ export function createTracer(options: TracerOptions): Tracer {
             duration_ms: endMs - startMs,
             attributes: spanAttributes,
           })
-          exporter?.emitSpan({
+          if (!isClosed('telemetry')) exporter?.emitSpan({
             traceId,
             spanId,
             parentSpanId: parent?.parentSpanId,

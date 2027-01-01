@@ -62,6 +62,9 @@ export const TalkEntry = memo(
     before.message === now.message && (before.by === 'person' || now.by === 'person' || (before.isFirst === now.isFirst && before.isLast === now.isLast)) && (Object.keys(others) as Array<keyof typeof others>).every((name) => others[name] === rest[name]),
 )
 
+/** From which day the messages below it are. The time below a message says no day. */
+export const DayAbove = ({ day }: { day: string | undefined }) => (day === undefined ? null : <p data-day-above className="mb-6 text-center text-label text-secondary">{day}</p>)
+
 function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'> & { message: PersonMessage }) {
   const { t } = useTexts()
   const { address } = useConsole()

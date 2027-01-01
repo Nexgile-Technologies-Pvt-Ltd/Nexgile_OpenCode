@@ -71,6 +71,8 @@ async function onDelete(table: string, body: string): Promise<void> {
 
 /** They have an org_id that no foreign key holds, so they go along with their workspace. */
 const WITH_THEIR_WORKSPACE = ['cowork_task_queues', 'cowork_tasks', 'person_source_places', 'runner_instances', 'workspace_access', 'workspace_repositories']
+/** Stays when its organisation goes: nobody else may ever get the name in the rules of a customer's cloud (docs/adr/0053). */
+const STAYS = ['identity_names']
 
 describe('the tables', () => {
   test('all with an org_id are there for an organisation, each once and after those that go with it', async () => {
@@ -78,7 +80,7 @@ describe('the tables', () => {
     const withOrg = (await t.admin`
       select c.relname::text as name from pg_class c join pg_attribute a on a.attrelid = c.oid
       where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attname = 'org_id' and not a.attisdropped`) as Array<{ name: string }>
-    expect([...org].sort()).toEqual(withOrg.map((row) => row.name).filter((name) => !WITH_THEIR_WORKSPACE.includes(name)).sort())
+    expect([...org].sort()).toEqual(withOrg.map((row) => row.name).filter((name) => ![...WITH_THEIR_WORKSPACE, ...STAYS].includes(name)).sort())
     expect(new Set(inProject).size).toBe(inProject.length)
     expect(inProject.length).toBeGreaterThan(150)
     const going = (await t.admin`

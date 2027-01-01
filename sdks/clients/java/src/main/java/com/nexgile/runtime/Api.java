@@ -413,7 +413,7 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param features a2a, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param classes can be null
      * @param isCheck can be null
      */
@@ -691,7 +691,7 @@ public final class Api {
 
     /**
      * Of {@code memory_entries.find}.
-     * @param without no_model, not_ready, away, late, kept, no_vector, only_codes, too_many, service_away; can be null
+     * @param without no_model, not_ready, away, stopped, late, kept, no_vector, only_codes, too_many, service_away; can be null
      */
     public record MemoryFound(List<MemoryHit> entries, Boolean more, String without) {
         static MemoryFound of(Object json) {

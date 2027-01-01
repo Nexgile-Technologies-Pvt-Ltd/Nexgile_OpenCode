@@ -379,6 +379,7 @@ const SAMPLES: Record<SettingOfPages, { key?: string; value: unknown }> = {
   runQuestions: { value: { model: 'main', money: '0.50' } },
   secrets: { key: 'shop-key', value: { title: 'Shop key', about: 'Orders of the web shop', owner: 'administrator', renewBy: '2027-06-30' } },
   schedules: { key: 'nights_returns__k3f9a2xy', value: { title: 'Each night', at: ['0 2 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } } } }, // gitleaks:allow: a test value, not a secret (OPS-05)
+  tellsSources: { value: true },
   tellsUse: { value: 'numbers' },
   tellsWhoChanged: { value: true },
   testsFromCases: { value: false },

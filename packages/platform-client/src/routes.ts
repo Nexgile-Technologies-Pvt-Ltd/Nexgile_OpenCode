@@ -1,7 +1,7 @@
 /**
  * ROUTES: the one route table of apps/platform-api, assembled from the schema files of each area.
  * Every endpoint issue adds its schema file under `schemas/` and its routes here (PLT-13 owns the route rules).
- * The routes of Studio stand in `studio-routes.ts`, which the web app also loads alone.
+ * The routes of Studio stand in `studio-routes.ts` and those of the company map in `company-map-routes.ts`, which the web app also loads alone.
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
@@ -13,6 +13,7 @@ import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
 import { DICTATION_ROUTES } from './schemas/dictation.ts'
+import { TALK_ROUTES } from './schemas/talk.ts'
 import { MODEL_WORDS_ROUTES } from './schemas/model-words.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
@@ -27,6 +28,8 @@ import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
 import { SHARED_CHAT_ROUTES } from './schemas/shared-chats.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
+import { COMPUTER_ROUTES } from './schemas/computers.ts'
+import { TUNNEL_ROUTES } from './schemas/tunnels.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
@@ -68,18 +71,27 @@ import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { CLOUD_SIGN_IN_ROUTES, IDENTITY_ROUTES } from './schemas/cloud-sign-ins.ts'
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
+import { ORG_PLUGIN_ROUTES } from './schemas/org-plugins.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
+import { BROWSER_SIGN_IN_ROUTES } from './schemas/browser-sign-ins.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
+import { PERSONAL_SECRET_ROUTES } from './schemas/personal-secrets.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
+import { INSTALLATION_ROUTES } from './schemas/installation.ts'
+import { CUSTOMER_KEY_ROUTES } from './schemas/customer-key.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
+import { COMPANY_SOURCE_ROUTES } from './schemas/company-map-sources.ts'
+import { COMPANY_MAP_AREA_ROUTES } from './company-map-routes.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
+import { DATA_ROWS_ROUTES } from './schemas/data-rows.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { HOSTED_CODE_ROUTES } from './schemas/hosted-code-index.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
+import { REPOSITORY_RIGHTS_ROUTES } from './schemas/repository-rights.ts'
 import { REVIEW_APPROVAL_ROUTES } from './schemas/review-approvals.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
@@ -217,8 +229,10 @@ import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywher
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
+import { PACKAGE_ANSWER_ROUTES } from './schemas/package-answers.ts'
 import { INCIDENT_ROUTES } from './schemas/incidents.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
+import { ATTACK_TEST_ROUTES } from './schemas/attack-tests.ts'
 import { PUBLIC_CODE_ROUTES } from './schemas/public-code.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
@@ -304,9 +318,12 @@ export const ROUTES = {
   ...PULL_REQUEST_REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
   ...HOSTED_CODE_ROUTES,
+  ...COMPANY_SOURCE_ROUTES,
+  ...COMPANY_MAP_AREA_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,
+  ...DATA_ROWS_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
@@ -334,7 +351,10 @@ export const ROUTES = {
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
   ...SHARED_CHAT_ROUTES,
+  ...REPOSITORY_RIGHTS_ROUTES,
   ...CHAT_MOVE_ROUTES,
+  ...COMPUTER_ROUTES,
+  ...TUNNEL_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
   ...PUSH_ROUTES,
@@ -491,8 +511,13 @@ export const ROUTES = {
   ...OWN_MACHINE_ROUTES,
   ...NETWORK_ROUTES,
   ...PERSON_SOURCE_ROUTES,
+  ...PERSONAL_SECRET_ROUTES,
+  ...BROWSER_SIGN_IN_ROUTES,
   // CTL-4: from which addresses the organisation is reached
   ...ADDRESS_LIST_ROUTES,
+  ...INSTALLATION_ROUTES,
+  // CTL-9: the customer's own key for its data
+  ...CUSTOMER_KEY_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
@@ -513,8 +538,10 @@ export const ROUTES = {
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
   ...FINDING_SOURCE_ROUTES,
+  ...PACKAGE_ANSWER_ROUTES,
   ...INCIDENT_ROUTES,
   ...CODE_SEARCH_ROUTES,
+  ...ATTACK_TEST_ROUTES,
   ...PUBLIC_CODE_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
@@ -525,6 +552,7 @@ export const ROUTES = {
   ...AI_SETTINGS_ROUTES,
   ...MODEL_WORDS_ROUTES,
   ...DICTATION_ROUTES,
+  ...TALK_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
   ...BUDGET_GROUP_ROUTES,
@@ -536,6 +564,7 @@ export const ROUTES = {
   ...IDENTITY_ROUTES,
   ...RULE_SET_ROUTES,
   ...MESSAGE_RULE_ROUTES,
+  ...ORG_PLUGIN_ROUTES,
   ...SETTINGS_API_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,

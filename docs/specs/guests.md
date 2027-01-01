@@ -45,7 +45,7 @@ Two things to know before you invite somebody:
   is for members only until somebody shows it to the guests.
 - **They see suggested changes** in the text of the document until those are decided.
 
-With the switch `specs.full_depth` they also see, in the panel **Depth**, which cases each requirement of the document deals with and which are open
+They also see, in the panel **Depth**, which cases each requirement of the document deals with and which are open
 ([How complete a page is](features.md#on-the-page)). Why a case is not needed, who said so and what was asked about it stays with the members
 (`guest_requirement_cases()`, migration `0611_guest_requirement_cases.sql`).
 

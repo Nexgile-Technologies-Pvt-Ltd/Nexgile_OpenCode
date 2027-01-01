@@ -71,7 +71,9 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const others = await listOutsideMails(tx, [one.id])
     // a reminder of an email that has not gone out yet would be the same email twice
     const isFirst = mail.kind === 'remind' && others.some(({ id, linkNumber, endedAt }) => id !== mail.id && linkNumber === mail.linkNumber && endedAt === null)
-    if (isFirst || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : mail.kind === 'settled' ? 'not_needed' : 'asked') || known.to === null) {
+    // nobody is asked for what they cannot answer any more, such as after a night in which nothing ran: the clockwork ends it in a moment
+    const isOver = mail.kind !== 'taken_back' && mail.kind !== 'settled' && one.endsAt <= now
+    if (isFirst || isOver || one.linkNumber !== mail.linkNumber || one.state !== (mail.kind === 'taken_back' ? 'taken_back' : mail.kind === 'settled' ? 'not_needed' : 'asked') || known.to === null) {
       await drop()
       return null
     }

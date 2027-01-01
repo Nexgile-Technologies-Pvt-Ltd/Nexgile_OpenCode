@@ -342,11 +342,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
   }
 
   /**
-   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too. The words
-   * are known by now, so nobody asks the small model again.
+   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too, and so it is
+   * in another sentence of the same text. The words are known by now, so nobody asks the small model again.
    */
   function* hideEverywhere(looked: ReadonlySet<Looked>, asked: ReadonlySet<ContentShape>): Generator<void, void> {
-    if (looked.size < 2) return
     const known = new Map<string, PersonalWord>()
     for (const { text, hits } of looked) {
       yield

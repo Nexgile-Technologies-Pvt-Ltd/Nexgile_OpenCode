@@ -13,7 +13,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFile
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
-import { computePluginContentHash, installPluginFromFolder, type InstallPluginOptions } from '../plugins/install.ts';
+import { computePluginContentHash } from '../plugins/content.ts';
+import { installPluginFromFolder, type InstallPluginOptions } from '../plugins/install.ts';
 import { readPluginManifest } from '../plugins/manifest.ts';
 import { PLUGIN_MANIFEST_FILES, PLUGIN_POWER_FILE } from '../plugins/paths.ts';
 import type { PluginInstallResult, PluginInstallSource, PluginUpdateStatus } from '../plugins/types.ts';
@@ -75,7 +76,7 @@ function hasManifestFile(folder: string): boolean {
 }
 
 /** A plugin.json built from the marketplace entry, for entries whose folder has none (`strict: false`) */
-function manifestFromEntry(plugin: MarketplacePlugin, name: string): Record<string, unknown> {
+export function manifestFromEntry(plugin: MarketplacePlugin, name: string): Record<string, unknown> {
   const raw = plugin.raw;
   const manifest: Record<string, unknown> = { name };
   if (plugin.description) manifest.description = plugin.description;

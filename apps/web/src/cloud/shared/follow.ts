@@ -5,8 +5,8 @@
  * One question waits at the platform and is answered as soon as something changes, so a step is there a moment after it happened and nothing is asked
  * for twice. A tab in the background asks for nothing, and its person does not read along. An answer that does not come is asked for again, later each time.
  */
-import type { SharedChatAnswerRequest, SharedChatEntries, SharedChatEntry, SharedChatNow, SharedChatOpened, SharedChatWaiting } from '@nexgile/platform-client'
-import { codeOf, statusOf } from '../../shell/errors'
+import { SharedChatWorksThere, type SharedChatAnswerRequest, type SharedChatEntries, type SharedChatEntry, type SharedChatNow, type SharedChatOpened, type SharedChatWaiting } from '@nexgile/platform-client'
+import { codeOf, detailsOf, statusOf } from '../../shell/errors'
 import type { VisitClient } from '../published/visit'
 
 const AGAIN_MS = 1_000
@@ -30,8 +30,8 @@ export interface Followed {
 export type FollowState =
   | { status: 'loading' }
   | { status: 'open'; chat: Followed; outgoing: readonly Outgoing[]; isLate: boolean; isReadingOlder: boolean }
-  /** It is not shared with the person, or not any more. */
-  | { status: 'over' }
+  /** It is not shared with the person, or not any more. `itself`: they work in its workspace, and have the chat itself. */
+  | { status: 'over'; itself?: SharedChatWorksThere['chat'] }
   | { status: 'failed'; error: unknown }
 
 export interface FollowOptions {
@@ -117,7 +117,7 @@ export class SharedChatFollow {
         isWaiting = this.take(answer)
       } catch (error) {
         if (signal.aborted) return
-        if (statusOf(error) === 404 && codeOf(error) !== 'feature_disabled') return this.set({ status: 'over' })
+        if (statusOf(error) === 404 && codeOf(error) !== 'feature_disabled') return this.set({ status: 'over', itself: SharedChatWorksThere.safeParse(detailsOf(error)).data?.chat })
         if (isRefused(error)) return this.set({ status: 'failed', error })
         failures += 1
         if (failures >= LATE_AFTER) this.setLate(true, error)

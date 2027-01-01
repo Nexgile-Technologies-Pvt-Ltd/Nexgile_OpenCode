@@ -22,7 +22,7 @@ import { mappingOf } from '../mappings.ts'
 import { rememberValues, rememberWants } from '../new-fields.ts'
 import { clientOf } from '../products.ts'
 import { connectionProblem } from '../read.ts'
-import { trackersOf, type TrackerRow } from '../store.ts'
+import { holdTracker, trackersOf, type TrackerRow } from '../store.ts'
 import { syncOf } from '../sync/store.ts'
 import { finishMade, noteMade, startMaking } from './making.ts'
 import { sendSoon } from './queue.ts'
@@ -113,9 +113,9 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
   }
 
   await inTx('make_link', async (tx) => {
+    const item = await readItem(tx, itemId, { forUpdate: true })
     await noteMade(tx, tracker.id, itemId, made.id)
     await rememberValues(tx, tracker.id, body.fields ?? {})
-    const item = await readItem(tx, itemId)
     if (!item) return
     await addLink(tx, c, actor, itemId, { kind: 'external', url: ticketAddress(tracker.address, made.key) })
     await deps.auditSink.record(
@@ -128,6 +128,7 @@ export async function makeTicket(deps: MakeDeps, c: WorkItemsContext, actor: Wor
     const reader = clientOf(tracker.kind, await openConnection(deps.connections, orgId, tracker.connectionId!, signal))
     await readAgain(deps.db, orgId, tracker, reader, [made.id], policy, () => new Date(deps.now()))
     await inTx('make_join', async (tx) => {
+      await holdTracker(tx, tracker.id)
       if ((await finishMade(tx, c, tracker)) > 0) await sendSoon(tx, tracker.id)
     })
   } catch (err) {

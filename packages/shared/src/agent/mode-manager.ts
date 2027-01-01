@@ -2115,6 +2115,8 @@ export function shouldAllowToolInMode(
         includeCodeHistory: true,
         includeRepositoryWiki: true,
         includeDatabases: true,
+        // Looking at a folder of the person's computer changes nothing; computer_write and computer_run are not among the safe ones.
+        includeComputers: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.
         includeLargeFiles: true,
         // ask_helpers starts agents that only read (LIV-3).

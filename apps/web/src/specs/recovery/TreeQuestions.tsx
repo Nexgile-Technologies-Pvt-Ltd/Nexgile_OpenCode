@@ -98,6 +98,7 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
           question={shown}
           isAsked={isAsked}
           onRead={onRead}
+          onBegin={() => setChosen(shown.id)}
           onTake={async (answer) => {
             const isAsMade = answer.option === shown.recommended && shown.answer === null
             const done = await onAnswer(answer)
@@ -145,10 +146,21 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
 }
 
 /** One question. What is typed in own words counts instead of the options as long as it is the last that somebody touched. */
-function Question({ question: q, isAsked, onTake, onPass, onRead }: { question: RecoveryTreeQuestion; isAsked: boolean; onTake(answer: AnswerRecoveryTreeBody): Promise<void>; onPass(): void; onRead(): void }) {
+function Question({ question: q, isAsked, onBegin, onTake, onPass, onRead }: {
+  question: RecoveryTreeQuestion
+  isAsked: boolean
+  /** Somebody chooses or writes: the question stays with them, also when a colleague answers it first. */
+  onBegin(): void
+  onTake(answer: AnswerRecoveryTreeBody): Promise<void>
+  onPass(): void
+  onRead(): void
+}) {
   const { t } = useTranslation()
   const id = useId()
   const given = q.answer
+  /** The answer that was there when the question came up. */
+  const first = useRef(given?.at ?? null)
+  const isOther = given !== null && given.at !== first.current
   const [pick, setPick] = useState<number | 'own'>(given ? (given.option ?? 'own') : q.recommended)
   const [own, setOwn] = useState(given?.option === null ? given.text : '')
   const { busy, problem, send } = useSendOf(treeProblem, onRead)
@@ -158,7 +170,8 @@ function Question({ question: q, isAsked, onTake, onPass, onRead }: { question: 
   const take = () => {
     if (busy || isAsked) return
     if (pick === 'own' && (words === '' || isLong)) return field.current?.focus()
-    void send(() => onTake(pick === 'own' ? { questionId: q.id, text: words } : { questionId: q.id, option: pick }))
+    onBegin()
+    void send(() => onTake({ questionId: q.id, ...(pick === 'own' ? { text: words } : { option: pick }), seen: given?.at ?? null }))
   }
   return (
     <form
@@ -177,7 +190,7 @@ function Question({ question: q, isAsked, onTake, onPass, onRead }: { question: 
         {q.options.map((o, i) => (
           <label key={i} className={`flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border px-3 py-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${pick === i ? 'border-accent bg-accent-tint/40' : 'border-border hover:bg-fill-hover'}`} data-tree-question-option={i}>
             <span className="flex min-w-0 items-start gap-2">
-              <input type="radio" name={`${id}-answer`} value={i} checked={pick === i} onChange={() => setPick(i)} className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" />
+              <input type="radio" name={`${id}-answer`} value={i} checked={pick === i} onChange={() => { onBegin(); setPick(i) }} className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]" />
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <span dir="auto" className="min-w-0 font-semibold wrap-anywhere">{o.label}</span>
                 {i === q.recommended && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-tree-question-recommended="">{t('specs.recovery.tree.question.recommended')}</span>}
@@ -200,6 +213,7 @@ function Question({ question: q, isAsked, onTake, onPass, onRead }: { question: 
           className={`${SPECS_FIELD} field-sizing-content max-h-48 min-h-11 py-2.5 ${pick === 'own' ? 'border-accent' : ''}`}
           value={own}
           onChange={(event) => {
+            onBegin()
             setOwn(event.target.value)
             setPick(event.target.value.trim() === '' ? q.recommended : 'own')
           }}
@@ -215,6 +229,7 @@ function Question({ question: q, isAsked, onTake, onPass, onRead }: { question: 
         {isLong && <p id={`${id}-long`} className="text-destructive">{t('specs.cutover.form.tooLong', { max: formatNumber(MAX) })}</p>}
       </fieldset>
       <SpecsProblemNotice problem={problem} onRetry={take} sends />
+      {isOther && !busy && <p role="status" className="wrap-anywhere" data-tree-question-meanwhile="">{given.person?.name ? t('specs.recovery.tree.question.meanwhile', { name: given.person.name, answer: answerWords(q) }) : t('specs.recovery.tree.question.meanwhileSomebody', { answer: answerWords(q) })}</p>}
       {isAsked && <p id={`${id}-asked`} className="text-secondary">{t('specs.recovery.tree.question.waits')}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[&>button]:min-h-11">
         <PrimaryButton type="submit" className="gap-2" aria-disabled={busy || isAsked ? true : undefined} aria-describedby={isAsked ? `${id}-asked` : undefined} data-tree-question-take="">

@@ -49,7 +49,7 @@ describe('an answer', () => {
     const { question } = await x.call(x.P.editor, 'GET', `${x.at(sales.id)}/questions/${asked.id}`)
     expect(question).toMatchObject({ title: 'Two orders', state: 'ok', reason: null, rows: 2, tables: ['sales.orders'], person: { id: x.P.editor.userId }, workspace: null, sessionId: null, connection: { id: sales.id, name: 'sales' } })
     expect(question.statedBytes).toBeGreaterThan(0)
-    const kept = await x.w.t.admin`select (select string_agg(q::text, ' ') from data_questions q where id = ${asked.id}) as row, (select string_agg(details::text, ' ') from audit_events where details->>'question' = ${asked.id}) as audit`
+    const kept = await x.w.t.admin`select (select string_agg((to_jsonb(q) - 'asked_at' - 'seen_at')::text, ' ') from data_questions q where id = ${asked.id}) as row, (select string_agg(details::text, ' ') from audit_events where details->>'question' = ${asked.id}) as audit`
     expect(JSON.stringify(kept)).not.toContain('4.50')
     expect((await x.audits(sales.id)).at(-1)!.details).toEqual({ connection: 'sales', question: asked.id, state: 'ok', reason: null, workspace: null, rows: 2, bytes: question.statedBytes })
   })

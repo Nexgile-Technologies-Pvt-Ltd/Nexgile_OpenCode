@@ -422,11 +422,11 @@ test('a thousand calls, a phone, German, and both themes', async ({ page, contex
   // from opening the page to what stands on it, 20 times
   const took: number[] = []
   for (let i = 0; i < 20; i++) {
-    await page.goto('about:blank')
-    const from = performance.now()
+    // not by way of an empty page: Safari's engine now and then never shows the page that comes after it, though the answer is there
     await page.goto(`${bench.address}/areas/pauldron/programs/guard/calls`, { waitUntil: 'commit' })
+    // asked in the page with each frame: `expect` looks again only after half a second
+    took.push(await (await page.waitForFunction(() => document.querySelectorAll('main [data-call]').length === 50 && performance.now(), null, { polling: 'raf' })).jsonValue() as number)
     await expect(calls.getByRole('row')).toHaveCount(51)
-    took.push(performance.now() - from)
   }
   took.sort((a, b) => a - b)
   console.log(`1,000 calls: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)

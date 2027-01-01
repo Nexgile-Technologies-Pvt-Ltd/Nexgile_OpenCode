@@ -53,7 +53,7 @@ export async function tellOfFixes(env: NoticeEnv, orgId: string, projectId: stri
     orgId,
     async (tx) => {
       const [project] = await tx.named('specs.release_fixes.project')<{ key: string }>`
-        select p.key from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null and not ${readOnlyRow(tx)} for update of p`
+        select p.key from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null and not ${readOnlyRow(tx)} for no key update of p`
       if (!project) return 0
       const due = await tx.named('specs.release_fixes.told')<{ id: string }>`
         update release_fixes set told_at = ${now}

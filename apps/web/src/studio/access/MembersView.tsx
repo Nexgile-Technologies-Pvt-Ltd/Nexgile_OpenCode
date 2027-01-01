@@ -16,9 +16,9 @@ import { holdsWords } from '../../shell/find-words'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { MoreButton, Problem, SaidHere, SCROLLS } from '../changes/parts'
+import { useFindInAddress } from '../find-in-address'
 import type { StudioClient } from '../home-store'
 import { CARD, PAGE_STACK, SECTION_TITLE, SUMMARY } from '../layout'
 import { LockCards } from '../locks/LockCards'
@@ -122,7 +122,7 @@ export default function MembersView({ project, files, onReload, client = platfor
   useEffect(() => void store.read(), [store])
   usePeriodicRefresh(() => { if (busy === null && asks === null) void store.read() }, REFRESH_MS)
   const [said, setSaid] = useState('')
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('person')
   const [why, setWhy] = useState('')
   const [most, setMost] = useState(STEP)
   const id = useId()
@@ -252,17 +252,20 @@ export default function MembersView({ project, files, onReload, client = platfor
         <ConfirmDialog
           name="studio-access-self" danger title={t('studio.access.self.title')} confirmLabel={t('studio.access.self.button')} busyLabel={t('studio.access.saving')}
           description={t(asks.may === null && isShut ? 'studio.access.self.gone' : 'studio.access.self.less')} describe={(caught) => accessProblem(t, caught)} onClose={() => setAsks(null)}
-          onConfirm={() => press().watch((async () => {
-            const { entry, may } = asks
-            if (may === null && isShut) {
-              await untilGone(client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) }))
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              const { entry, may } = asks
+              if (may === null && isShut) {
+                await untilGone(client.call('studio.access.remove', { params: { ...params, entryId: entry.id }, body: because(why) }))
+                setAsks(null)
+                now.go(studioPath(org.slug))
+                return
+              }
+              await (may === null ? take(entry) : change(entry, may))
               setAsks(null)
-              navigateShell(studioPath(org.slug))
-              return
-            }
-            await (may === null ? take(entry) : change(entry, may))
-            setAsks(null)
-          })())}
+            })())
+          }}
         />
       )}
     </div>

@@ -10,6 +10,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   AGENT_EXTRA_PIDS,
+  AGENT_OOM_SCORE_ADJ,
   COMMAND_NICE,
   COMMAND_OOM_SCORE_ADJ,
   LIMIT_RUN,
@@ -319,6 +320,12 @@ describe('commandWrapper', () => {
     expect(commandWrapper(limits, { platform: 'linux', isExecutable: path => path === LIMIT_RUN, which: () => null })).toEqual({ argv: [LIMIT_RUN, '--nproc=100'], via: 'limit-run' })
   })
 
+  it("gives the agent's own process a lower score than its commands, in both ways", () => {
+    expect(AGENT_OOM_SCORE_ADJ).toBeLessThan(COMMAND_OOM_SCORE_ADJ)
+    expect(commandWrapper(limits, { platform: 'linux', oom: AGENT_OOM_SCORE_ADJ, isExecutable: path => path === LIMIT_RUN, which: () => null }).argv).toEqual([LIMIT_RUN, '--nproc=100', '--oom=500'])
+    expect(commandWrapper(limits, { platform: 'linux', oom: AGENT_OOM_SCORE_ADJ, isExecutable: () => false, which: name => `/usr/bin/${name}` }).argv).toContain('echo 500 > /proc/self/oom_score_adj || exit 125; exec "$@"')
+  })
+
   it('falls back to the inline chain, with the tools by their path, when limit-run is missing', () => {
     const result = commandWrapper(limits, { platform: 'linux', isExecutable: () => false, which: name => (name === 'sh' ? '/bin/sh' : `/usr/bin/${name}`) })
     expect(result).toEqual({ argv: ['/usr/bin/prlimit', '--nproc=100:100', '/usr/bin/nice', '-n', '10', '/bin/sh', '-c', OOM_STEP, 'limit-run'], via: 'inline' })
@@ -572,6 +579,16 @@ describe('bin/limit-run', () => {
     const both = run([`--nproc=${cap(66)}`, 'sh', '-c', SELF_REPORT, 'self'], { [NPROC_ENV]: String(cap(99)) })
     expect(both.stderr).toBe('')
     expect(both.stdout.trim()).toBe(`10 1000 ${cap(66)} ${cap(66)}|`)
+  })
+
+  it('takes another OOM score after --nproc, and refuses one that is none', () => {
+    if (roomSkip) {
+      console.log(`skip: ${roomSkip}`)
+      return
+    }
+    const score = (oom: string) => run([`--nproc=${cap(60)}`, `--oom=${oom}`, 'sh', '-c', SELF_REPORT, 'self'], {})
+    expect(score('500').stdout.trim()).toBe(`10 500 ${cap(60)} ${cap(60)}|`)
+    for (const bad of ['', '0', '99', '1001', '-500', '5x0', '500;id']) expect({ bad, status: score(bad).status, out: score(bad).stdout }).toEqual({ bad, status: 125, out: '' })
   })
 
   for (const value of ['', '0', '01', 'x', '-1', '5 6']) {

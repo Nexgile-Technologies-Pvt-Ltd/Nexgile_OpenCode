@@ -14,6 +14,7 @@
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { KnowledgeComparison, RequirementSource, SourcesToCheck, SpecApprovals, type SourceToCheck } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -340,6 +341,21 @@ describe('still right', () => {
     expect(said[0]).toEqual(said[1]!)
     expect([P.editor.userId, P.editor2.userId]).toContain(said[0]!.by!)
     expect(await w.t.admin`select 1 from spec_activity where verb = 'specs.source.confirmed' and object_id = ${item!.source.id}`).toHaveLength(1)
+  })
+
+  test('said while the file is compared again: it waits for the file, and does not hold the source that the job asks for next', async () => {
+    const { fileId, sourceId } = await changed('7')
+    const [item] = (await toCheck(P.editor)).items
+    let said: ReturnType<typeof stillRight>
+    await w.t.admin.begin(async (tx) => {
+      // as the job has them: the file, and then the sources that quote it
+      await tx`set local lock_timeout = '500ms'`
+      await tx`select 1 from knowledge_files where id = ${fileId} for no key update`
+      said = stillRight(P.editor, item!)
+      expect(await answeredOrWaiting(w, said)).toBe('waiting')
+      await tx`update requirement_sources set heading_path = heading_path where id = ${sourceId}`
+    })
+    expect((await said!).status).toBe(200)
   })
 
   test('a file that changed again, a passage that is gone, a source that somebody removed', async () => {

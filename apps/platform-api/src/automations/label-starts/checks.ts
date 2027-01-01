@@ -10,6 +10,7 @@ import {
   type LabelStartMissing,
   type LabelStartWait,
 } from '@nexgile/platform-client'
+import { isActivePerson } from '../../authz/own-roles.ts'
 import { openWaitsOf } from '../../handoff/service.ts'
 import { activeRunOfItem } from '../../handoff/store.ts'
 import { archivedRepositories, projectRepositories, runnableWorkspaces, usualRepository } from '../../handoff/workspaces.ts'
@@ -39,7 +40,8 @@ export const mayStartWith = (trigger: Pick<LabelTrigger, 'startedBy'>): Automati
 /** Whether this person may start the agent in a project, or on one of its items, by their role there as it is now, or by name. */
 export async function mayStartIn(tx: OrgTx, { roles, people }: AutomationStartedBy, at: { projectId: string; itemId: string | null }, userId: string): Promise<boolean> {
   const project = await findLiveProject(tx, at.projectId)
-  if (!project) return false
+  // a label or a ticket needs no sign-in
+  if (!project || !(await isActivePerson(tx, userId))) return false
   const access = await effectiveAccess(tx, { userId }, project)
   const role = access.role ?? (at.itemId ? await partRoleOn(tx, userId, { itemId: at.itemId }) : null)
   if (!role) return false
