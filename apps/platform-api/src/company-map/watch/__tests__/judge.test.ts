@@ -239,3 +239,36 @@ describe('a query that a person wrote by hand', () => {
     expect(w.said(now, 3 * DAY)).toEqual(['read right'])
   })
 })
+
+describe('a number over a thing, which names no table itself (ACR-7)', () => {
+  const object = (id: string, source: string, table: string, key: string, fields: Record<string, object>): EntryContent =>
+    ({ id, title: id, table, key: [key], source: { kind: 'database', ref: source }, questions: { connection: source, rows: [{ who: 'role:sales', all: true }] }, fields: { [key]: { type: 'string', agents_may: ['show', 'join'] }, ...fields } }) as unknown as EntryContent
+  const ORDERS: Columns = { id: 'varchar(20)', buyer: 'varchar(20)', total: 'numeric(12,2)' }
+  const order = object('order', 'erp', 'public.orders', 'id', { buyer: { type: 'string', agents_may: ['show', 'join'] }, total: { type: 'string', format: 'decimal', currency: 'EUR', agents_may: ['show', 'add_up'] } })
+  const thing = { id: 'order', title: 'Order', in: { erp: { object: 'order', key: 'id' } } } as unknown as EntryContent
+  const claim = object('claim', 'support', 'public.claims', 'no', { about: { type: 'string', agents_may: ['show', 'join'] } })
+  const claims = { id: 'claim', title: 'Claim', in: { support: { object: 'claim', key: 'no' } } } as unknown as EntryContent
+  const number = (id: string, over: string, formula: string) => ({ id, title: id, thing: over, formula }) as unknown as EntryContent
+  const around = [{ kind: 'object' as const, content: claim }, { kind: 'thing' as const, content: claims }, { kind: 'number' as const, content: number('claims', 'claim', 'count_different(about)') }]
+  /** What a look at the ERP says of its entries, when the numbers over the claims lie in the support desk. */
+  const said = (columns: Columns, texts: WatchedText[], more: typeof around) => {
+    const look = (now: Columns, watched: Watched[], prints: Map<string, SourceTable>, at: number) => {
+      const seen: SourceLook = { counts: new Map(), now: { engine: 'postgresql', tables: [table('orders', now)] }, readAt: new Date(START + at), lookedAt: new Date(START + at + LATER), prints, since: () => 0 }
+      return { seen, ...judge(texts, watched, ['erp'], seen, more) }
+    }
+    const prints = new Map<string, SourceTable>()
+    const first = look(ORDERS, [], prints, 0)
+    const watched = first.judged.map((one) => ({ ...one, tables: printsNow({ needs: one.needs, look: first.seen }, prints) }))
+    return look(columns, watched, prints, DAY).judged.map(({ key, finding, stops }) => `${key.kind} ${key.id} ${finding?.state ?? 'right'}${stops ? ' stops' : ''}`).toSorted()
+  }
+  const texts = [text('object', order), text('thing', thing), text('number', number('turnover', 'order', 'sum(total)')), text('number', number('claims-per-order', 'order', 'claims / count()'))]
+
+  test('it stops when a column of a table goes that it adds up in, and the others go on', () => {
+    expect(said(ORDERS, texts, around)).toEqual(['number claims-per-order right', 'number turnover right', 'object order right'])
+    expect(said(without(ORDERS, 'total'), texts, around)).toEqual(['number claims-per-order right', 'number turnover stopped stops', 'object order stopped stops'])
+  })
+  test('nothing is said of what lies in the other source, and without its entries the look goes on with the rest', () => {
+    expect(said(without(ORDERS, 'total'), texts, [])).toEqual(['number turnover stopped stops', 'object order stopped stops'])
+    expect(said(without(ORDERS, 'total'), texts.filter(({ key }) => key.kind !== 'thing'), around)).toEqual(['object order stopped stops'])
+  })
+})

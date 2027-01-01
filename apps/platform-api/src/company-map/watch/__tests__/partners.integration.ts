@@ -276,6 +276,20 @@ describe('what is no change', () => {
     expect([await at.state(`object/erp-customer-${at.n}`), await at.state()]).toEqual(['approved', PARTNERS_GONE])
   }, 120_000)
 
+  test('a number over the thing stops with the column that it adds up, and no number over several sources keeps anybody from looking', async () => {
+    const at = await w.customers()
+    const number = (id: string, formula: string) => w.approved('number', { id: `${id}-${at.n}`, title: id, thing: at.thing, formula, unit: 'customers', source: { kind: 'person', ref: 'The head of sales' } })
+    await number('customers', 'count()')
+    await number('names', `count_different(erp_customer_${at.n}.name)`)
+    const { admin } = w.shops.erp
+    await admin.query(`alter table sales.${at.tables.erp} rename column name to title`)
+    await w.call(w.P.admin, 'POST', `/source-changes/${at.key.erp}/look`, {})
+    await w.work()
+    for (const { id } of [at.made.crm, at.made.erp]) expect(await lookAfterRead(w.env, w.A, id)).not.toBeNull()
+    const gone = `The column "name" of the table "sales.${at.tables.erp}" is gone.`
+    expect([await at.state(`number/customers-${at.n}`), await at.state(`number/names-${at.n}`), await at.state(`object/erp-customer-${at.n}`)]).toEqual(['approved', gone, gone])
+  }, 60_000)
+
   test('another text is counted anew, and what was counted before says nothing about it', async () => {
     const at = await w.customers()
     await at.minute()

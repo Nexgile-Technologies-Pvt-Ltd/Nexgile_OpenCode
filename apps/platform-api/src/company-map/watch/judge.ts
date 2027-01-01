@@ -8,7 +8,7 @@ import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { sourceChanges, tablesFor, withNewPlace, type Renamed, type SourceBefore, type SourceChange, type SourceNow, type SourceTable } from '@nexgile/agent-ontology/evidence'
 import type { TableName } from '@nexgile/agent-ontology/from-sql'
 import { DAY, decide } from '@nexgile/agent-ontology/watch'
-import { COMPANY_MAP_LIMITS as L, type CompanyMapKey } from '@nexgile/platform-client'
+import { COMPANY_MAP_LIMITS as L, type CompanyMapKey, type CompanyMapKind } from '@nexgile/platform-client'
 import { nameOf } from '../needs.ts'
 import { needsOfEntries, type EntryNeed } from './needs.ts'
 import { isOfPartners, type PairCount, partnersFell } from './partners.ts'
@@ -87,16 +87,16 @@ function withKeys(needs: readonly EntryNeed[], texts: readonly WatchedText[], so
 
 /**
  * Judges all entries of a source together, because a number needs the columns that its object names. Entries that somebody stopped by hand are left out: what a person decided is no matter of a
- * program. `unread`: entries whose form nobody knows any more.
+ * program. `around`: entries of other sources that numbers over a thing need to be read. `unread`: entries whose form nobody knows any more.
  */
-export function judge(texts: readonly WatchedText[], watched: readonly Watched[], sources: readonly string[], look: SourceLook): { judged: Judged[]; unread: string[] } {
+export function judge(texts: readonly WatchedText[], watched: readonly Watched[], sources: readonly string[], look: SourceLook, around: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }> = []): { judged: Judged[]; unread: string[] } {
   const known = new Map(watched.map((one) => [rowName(one.key, one.source), one]))
   const byName = new Map(texts.map((text) => [nameOf(text.key), text]))
   const answersOf = new Map<string, Renamed[]>()
   for (const { key, same } of watched) if (same.length > 0) answersOf.set(nameOf(key), [...(answersOf.get(nameOf(key)) ?? []), ...same])
-  const asWritten = needsOfEntries(texts.map(({ key, content }) => ({ kind: key.kind, content })), sources)
+  const asWritten = needsOfEntries(texts.map(({ key, content }) => ({ kind: key.kind, content })), sources, around)
   const contents = new Map(texts.map(({ key, content }) => [nameOf(key), withAnswers(content, answersOf.get(nameOf(key)) ?? [], look.now.engine)]))
-  const answered = answersOf.size === 0 ? null : new Map(needsOfEntries(texts.map(({ key }) => ({ kind: key.kind, content: contents.get(nameOf(key))! })), sources).needs.map((one) => [rowName(one.key, one.source), one]))
+  const answered = answersOf.size === 0 ? null : new Map(needsOfEntries(texts.map(({ key }) => ({ kind: key.kind, content: contents.get(nameOf(key))! })), sources, around).needs.map((one) => [rowName(one.key, one.source), one]))
 
   const judged = withKeys(asWritten.needs, texts, sources, look).flatMap((own): Judged[] => {
     const text = byName.get(nameOf(own.key))!

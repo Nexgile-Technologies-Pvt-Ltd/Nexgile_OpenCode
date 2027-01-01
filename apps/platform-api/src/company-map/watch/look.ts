@@ -21,6 +21,7 @@ import { type SourceWay, waysFor } from '../sources/ways.ts'
 import { readHead, readTexts, titleOf, type TextRow } from '../store.ts'
 import type { WatchEnv } from './env.ts'
 import { type Judged, judge, knownTables, placeKey, reasonOf, type SourceLook, toldAs, type WatchedText } from './judge.ts'
+import { isOverThing } from './needs.ts'
 import { countsOf, dropPrints, forgetWatched, keepPrints, type KnownTable, lockWatch, type LookRow, newestRead, putLook, putWatched, readLook, readPrints, wantCounts, type Watched, watchedOf } from './store.ts'
 import { tellOfChanges } from './tell.ts'
 
@@ -91,6 +92,13 @@ export function holdsKeys({ kind, content }: Pick<TextRow, 'kind' | 'content'>):
   return kind === 'link' && [content.from, content.to].some((side) => isGroup(side) && typeof side.thing === 'string')
 }
 
+/** What a number over a thing is made of beside the entries of this source: its thing, and the links, objects and numbers of the other sources. */
+async function aroundOf(tx: OrgTx, texts: readonly TextRow[]): Promise<TextRow[]> {
+  if (!texts.some(isOverThing)) return []
+  const known = new Set(texts.map(({ kind, content }) => nameOf({ kind, id: content.id })))
+  return (await readTexts(tx, EVERYTHING, { kinds: ['thing', 'object', 'link', 'number'] })).filter(({ kind, content }) => !known.has(nameOf({ kind, id: content.id })))
+}
+
 /** What is known of a source and its entries, and how it is judged now. The caller holds the watch (`lockWatch`). */
 export interface Situation {
   read: ReadSource
@@ -107,10 +115,11 @@ export async function judgeSource(tx: OrgTx, read: ReadSource, before: LookRow |
   const watched = change(await watchedOf(tx, keys))
   const known = knownTables(before?.tables ?? null, read.now, read.readAt)
   const since = new Map(known.map(([schema, name, at]) => [placeKey({ schema, name }), at]))
+  const around = await aroundOf(tx, texts)
   const counts = await countsOf(tx, texts.filter(holdsKeys).map(({ kind, content: { id } }) => ({ kind, id })))
   await readyToRead()
   const look: SourceLook = { counts, now: read.now, readAt: read.readAt, lookedAt, prints: await readPrints(tx, [...new Set(watched.flatMap(({ tables }) => tables))]), since: (table) => since.get(placeKey(table)) }
-  return { read, look, known, texts, watched, ...judge(texts.map(asWatched), watched, keys, look) }
+  return { read, look, known, texts, watched, ...judge(texts.map(asWatched), watched, keys, look, around) }
 }
 
 const printOf = (table: SourceTable): string => digestOfText(JSON.stringify([table.schema, table.name, table.kind, table.columns.map(({ name, type }) => [name, type]), table.others ?? []]))
