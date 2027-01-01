@@ -54,7 +54,7 @@ export const ATTACK_TEST_OPEN: ReadonlySet<AttackTestStatus> = new Set(['queued'
 /** Why a run waits, stands still, or ended early. */
 export const ATTACK_TEST_REASONS = [
   'runner_busy', 'runner_unavailable', 'model_unavailable', 'no_ai_connection', 'budget_ended', 'person_stopped', 'person_left',
-  'switched_off', 'runner_too_old', 'proof_lost', 'window_closed', 'another_owner', 'target_down', 'limit_reached', 'interrupted', 'internal',
+  'switched_off', 'runner_too_old', 'proof_lost', 'window_closed', 'another_owner', 'target_down', 'limit_reached', 'too_many_requests', 'interrupted', 'internal',
 ] as const
 export type AttackTestReason = (typeof ATTACK_TEST_REASONS)[number]
 

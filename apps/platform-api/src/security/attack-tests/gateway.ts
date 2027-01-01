@@ -16,11 +16,17 @@ export interface Admission {
   refused: RefusedReason | null
 }
 
+const LEAST_GAP_MS = 500
+const MOST_GAP_MS = 30_000
+
 export class AttackGateway {
   private readonly allowed: ReadonlySet<string>
   private readonly ratePerSecond: number
   private readonly recent: number[] = []
   private closed = false
+  /** How long the next request waits after the one before it, beyond the agreed pace: the target was slow. */
+  private gapMs = 0
+  private notBefore = 0
 
   constructor(allowedAddresses: readonly string[], ratePerSecond: number) {
     this.allowed = new Set(allowedAddresses.map((a) => a.trim().toLowerCase()))
@@ -42,8 +48,25 @@ export class AttackGateway {
     return this.recent.length < this.ratePerSecond
   }
 
+  /** The target is under strain: twice the distance to the next request, or what it asks for itself (`Retry-After`), up to `MOST_GAP_MS`. */
+  slower(askedMs = 0): void {
+    this.gapMs = Math.min(MOST_GAP_MS, Math.max(LEAST_GAP_MS, this.gapMs * 2, askedMs))
+  }
+
+  /** It answered in good time: half the distance, until the agreed pace holds again. */
+  faster(): void {
+    this.gapMs = this.gapMs / 2 < LEAST_GAP_MS ? 0 : this.gapMs / 2
+  }
+
+  /** How long until a request may go out: never faster than agreed, and slower while the target is. */
+  waitMs(now: number): number {
+    const last = this.recent.at(-1) ?? this.notBefore
+    const gap = this.gapMs === 0 ? 0 : last + this.gapMs - now
+    return Math.max(0, gap, this.hasPaceRoom(now) ? 0 : this.recent[0]! + 1_000 - now)
+  }
+
   private trim(now: number): void {
-    while (this.recent.length > 0 && this.recent[0]! <= now - 1000) this.recent.shift()
+    while (this.recent.length > 0 && this.recent[0]! <= now - 1000) this.notBefore = this.recent.shift()!
   }
 
   /**

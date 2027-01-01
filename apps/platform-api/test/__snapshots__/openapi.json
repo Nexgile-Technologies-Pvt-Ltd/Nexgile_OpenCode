@@ -601,6 +601,7 @@
                                   "another_owner",
                                   "target_down",
                                   "limit_reached",
+                                  "too_many_requests",
                                   "interrupted",
                                   "internal"
                                 ]
@@ -848,6 +849,7 @@
                             "another_owner",
                             "target_down",
                             "limit_reached",
+                            "too_many_requests",
                             "interrupted",
                             "internal"
                           ]
@@ -1539,6 +1541,7 @@
                             "another_owner",
                             "target_down",
                             "limit_reached",
+                            "too_many_requests",
                             "interrupted",
                             "internal"
                           ]

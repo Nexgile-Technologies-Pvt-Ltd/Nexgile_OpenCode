@@ -2,6 +2,8 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AttackTestCheck, AttackTestOwnership, AttackTestProof, AttackTestReason, AttackTestRefusal, AttackTestStatus, CodeFindingSeverity } from '@nexgile/platform-client'
 
+import type { Spent } from './engine.ts'
+
 export const RUN_JOB = 'attack_test.run'
 export const RUN_MAX_ATTEMPTS = 5
 
@@ -242,12 +244,12 @@ export async function insertRun(
 export async function setRunStatus(
   tx: OrgTx,
   id: string,
-  patch: { status: AttackTestStatus; reason?: AttackTestReason | null; startedAt?: Date | null; endedAt?: Date | null; stoppedBy?: string | null; report?: string | null; threadId?: string | null; usd?: string | null; now: Date },
+  patch: { status: AttackTestStatus; reason?: AttackTestReason | null; startedAt?: Date | null; endedAt?: Date | null; stoppedBy?: string | null; report?: string | null; threadId?: string | null; spent?: Spent; now: Date },
 ): Promise<void> {
   await tx.named('attack_test.run_status')`
     update attack_tests set status = ${patch.status},
       reason = ${patch.reason === undefined ? tx.fragment`reason` : tx.fragment`${patch.reason}`},
-      usd = ${patch.usd === undefined ? tx.fragment`usd` : tx.fragment`${patch.usd}`},
+      ${patch.spent ? tx.fragment`usd = ${patch.spent.usd.toFixed(6)}::numeric, calls = ${patch.spent.calls}, tokens_in = ${patch.spent.tokensIn}, tokens_out = ${patch.spent.tokensOut},` : tx.fragment``}
       started_at = ${patch.startedAt === undefined ? tx.fragment`started_at` : tx.fragment`${patch.startedAt}`},
       ended_at = ${patch.endedAt === undefined ? tx.fragment`ended_at` : tx.fragment`${patch.endedAt}`},
       stopped_by = ${patch.stoppedBy === undefined ? tx.fragment`stopped_by` : tx.fragment`${patch.stoppedBy}`},
@@ -257,15 +259,22 @@ export async function setRunStatus(
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
+/** Writes a request down before it leaves, with what the run has used until then. */
 export async function addRequest(
   tx: OrgTx,
-  row: { runId: string; seq: number; at: Date; method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; status: number | null },
+  row: { runId: string; seq: number; at: Date; method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; spent: Spent },
 ): Promise<void> {
   await tx.named('attack_test.request_insert')`
     insert into attack_test_requests (org_id, run_id, seq, at, method, host, path, purpose, allowed, refused, status)
-    values (${tx.orgId}, ${row.runId}, ${row.seq}, ${row.at}, ${row.method}, ${row.host}, ${row.path}, ${row.purpose}, ${row.allowed}, ${row.refused}, ${row.status})`
+    values (${tx.orgId}, ${row.runId}, ${row.seq}, ${row.at}, ${row.method}, ${row.host}, ${row.path}, ${row.purpose}, ${row.allowed}, ${row.refused}, null)`
   await tx.named('attack_test.request_count')`
-    update attack_tests set requests = requests + 1, refused = refused + ${row.allowed ? 0 : 1}, changed_at = ${row.at} where org_id = ${tx.orgId} and id = ${row.runId}`
+    update attack_tests set requests = requests + 1, refused = refused + ${row.allowed ? 0 : 1}, changed_at = ${row.at},
+      usd = ${row.spent.usd.toFixed(6)}::numeric, calls = ${row.spent.calls}, tokens_in = ${row.spent.tokensIn}, tokens_out = ${row.spent.tokensOut}
+    where org_id = ${tx.orgId} and id = ${row.runId}`
+}
+
+export async function setAnswer(tx: OrgTx, runId: string, seq: number, status: number | null): Promise<void> {
+  await tx.named('attack_test.request_answer')`update attack_test_requests set status = ${status} where org_id = ${tx.orgId} and run_id = ${runId} and seq = ${seq}`
 }
 
 export interface RequestRow {

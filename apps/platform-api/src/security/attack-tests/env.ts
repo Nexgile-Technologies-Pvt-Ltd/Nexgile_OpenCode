@@ -38,16 +38,15 @@ export interface AttackTestEnv {
   reach: TargetReach
   /** The list that the holes of a run go into. */
   findings: FindingsEnv
-  /** Whether a workspace can be made at all; without one a run stands still. */
-  hasRunners: boolean
   /**
-   * The model that drives a run, built per run (SCN-6): the organisation's own model (`attackModelFor`, as the wiki asks
-   * it). The organisation having no model is found at the first step (`ModelUnavailable`), so a run then stands still with
-   * `model_unavailable`. Tests pass a made-up one; left unset, a run also stands still.
+   * The model that drives a run, built per run: the organisation's own one. `null`, as in a test that sets none: the run
+   * ends with `model_unavailable`. That the organisation has no model is found at the first step (`ModelUnavailable`).
    */
   attackModel?: (run: { orgId: string; address: string; checks: readonly AttackTestCheck[]; limitUsd: number }) => AttackRunModel | null
   /** How a run's admitted request reaches the target: `safe-fetch`, which refuses metadata and inner addresses even after the gateway admitted the host. Tests stand in for it. */
   attackFetch?: (probe: AttackProbe) => Promise<AttackProbeResponse>
+  /** How a run waits for its pace; a fake one in tests. */
+  sleep?: (ms: number) => Promise<void>
 }
 
 export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.attackTestReach ?? {}): AttackTestEnv {
@@ -72,7 +71,6 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
       txt,
     },
     findings: findingsEnv(deps),
-    hasRunners: deps.runners.provider !== null,
     attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address }),
     attackFetch: async (probe) => {
       const { safeFetch } = await import('../../http/safe-fetch.ts')

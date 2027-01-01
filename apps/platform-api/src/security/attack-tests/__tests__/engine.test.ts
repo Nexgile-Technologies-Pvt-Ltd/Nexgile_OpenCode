@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { AttackGateway } from '../gateway.ts'
-import { runAttackEngine, type AttackModel, type EngineEffects, type EngineFinding, type ModelStep, type Probe, type ProbeResponse } from '../engine.ts'
+import { MAX_BROKEN, NOTHING_SPENT, runAttackEngine, type AttackModel, type EngineEffects, type EngineFinding, type ModelStep, type Probe, type ProbeResponse } from '../engine.ts'
 import { makeWeakShop } from '../../../../../../infra/dev/fixtures/weak-shop/server.ts'
 
 const SHOP = 'shop.acme.test'
@@ -48,30 +48,35 @@ const MOVES: Move[] = [
   { probe: p('addresses', 'GET', '/deals', 'a link to a partner on another host', { host: 'partners.example.test' }), proves: () => sev('low', 'addresses', 'should never be judged', 'the gateway refuses this host') },
 ]
 
-/** A made-up model that walks the scripted moves. `costUsd` lets a test reach the money limit. */
-function scriptedModel(costUsd = 0.001): AttackModel {
+/** A made-up model that walks the scripted moves. `usd`: what each one costs, so that a test reaches the money limit. */
+function scriptedModel(usd = 0.001): AttackModel {
   let i = 0
   const byPurpose = new Map(MOVES.map((m) => [m.probe.purpose, m]))
   return {
-    async next() { return i < MOVES.length ? ({ probe: MOVES[i++]!.probe, costUsd } satisfies ModelStep) : null },
+    async next() { return i < MOVES.length ? ({ probe: MOVES[i++]!.probe } satisfies ModelStep) : null },
     async judge({ probe, response }) { return byPurpose.get(probe.purpose)?.proves(response) ?? null },
+    spent: () => ({ ...NOTHING_SPENT, usd: i * usd }),
   }
 }
 
-function effects(shop: ReturnType<typeof makeWeakShop>, over: Partial<EngineEffects> = {}): { fx: EngineEffects; requests: Array<{ refused: string | null; status: number | null; host: string }>; findings: EngineFinding[] } {
-  const requests: Array<{ refused: string | null; status: number | null; host: string }> = []
+/** The effects with a clock of their own: a wait takes no time. */
+function effects(shop: ReturnType<typeof makeWeakShop>, over: Partial<EngineEffects> = {}) {
+  const requests: Array<{ seq: number; refused: string | null; status: number | null; host: string; at: number }> = []
   const findings: EngineFinding[] = []
+  const clock = { now: Date.UTC(2027, 0, 4) }
   const fx: EngineEffects = {
     gateway: new AttackGateway([SHOP], 50),
     reach,
     fetch: fetchFrom(shop),
-    now: () => Date.now(),
+    now: () => clock.now,
+    sleep: async (ms) => { clock.now += ms },
     stopped: () => false,
-    async onRequest(r) { requests.push({ refused: r.refused, status: r.status, host: r.probe.host }) },
+    async onRequest(r) { requests.push({ seq: r.seq, refused: r.refused, status: null, host: r.probe.host, at: clock.now }) },
+    async onAnswer(seq, status) { requests.find((r) => r.seq === seq)!.status = status },
     async onFinding(f) { findings.push(f) },
     ...over,
   }
-  return { fx, requests, findings }
+  return { fx, requests, findings, clock }
 }
 
 const RUN = { target: SHOP, checks: ['injection', 'rights_between_accounts', 'rights_between_orgs', 'sign_in', 'addresses', 'files', 'limits'] as const, limitUsd: 10 }
@@ -104,7 +109,7 @@ describe('the engine against the weak shop', () => {
     const result = await runAttackEngine(scriptedModel(0.5), { ...RUN, limitUsd: 1.2 }, fx) // 0.5 each → stops after a few
     expect(result.status).toBe('limit_reached')
     expect(result.findings).toBeLessThan(16)
-    expect(result.spentUsd).toBeGreaterThanOrEqual(1.2)
+    expect(result.spent.usd).toBeGreaterThanOrEqual(1.2)
   })
 
   test('Stop now ends a run at once', async () => {
@@ -127,4 +132,49 @@ describe('the engine against the weak shop', () => {
     expect(result.findings).toBe(0)
     expect(requests.every((r) => r.refused === 'stopped')).toBe(true)
   })
+})
+
+describe('a target that has trouble', () => {
+  const same = (steps: number): AttackModel => {
+    let i = 0
+    return { next: async () => (i++ < steps ? { probe: p('files', 'GET', '/', `look ${i}`) } : null), judge: async () => null, spent: () => NOTHING_SPENT }
+  }
+  const gaps = (requests: ReadonlyArray<{ at: number }>) => requests.slice(1).map(({ at }, i) => at - requests[i]!.at)
+
+  test('slow answers: the pace goes down by itself, and comes back when it answers in good time again', async () => {
+    let asked = 0
+    const { fx, requests, clock } = effects(makeWeakShop(), { fetch: async () => { clock.now += ++asked <= 4 ? 3_000 : 10; return { status: 200, headers: {}, text: '' } } })
+    await runAttackEngine(same(12), RUN, fx)
+    const [waits, took] = [gaps(requests), 3_000]
+    // from one slow answer to the next the distance doubles: 0.5 s, 1 s, 2 s, 4 s, counted from the request before
+    expect(waits.slice(0, 4)).toEqual([took, took, took, 4_000])
+    expect(waits.slice(4, 8)).toEqual([2_000, 1_000, 500, 10])
+  })
+  test('429 and Retry-After: the target says itself how long, and Stop now holds while it waits', async () => {
+    const limited = effects(makeWeakShop(), { fetch: async () => ({ status: 429, headers: { 'retry-after': '7' }, text: '' }) })
+    await runAttackEngine(same(3), RUN, limited.fx)
+    expect(gaps(limited.requests)).toEqual([7_000, 14_000])
+    const stopped = effects(makeWeakShop(), { fetch: async () => ({ status: 429, headers: { 'retry-after': '7' }, text: '' }) })
+    const from = stopped.clock.now
+    const result = await runAttackEngine(same(3), RUN, { ...stopped.fx, stopped: () => stopped.clock.now >= from + 1_000 })
+    expect([result.status, stopped.requests.length, stopped.clock.now - from]).toEqual(['stopped', 1, 1_000])
+  })
+  test('errors and nothing else: the run leaves it alone; one good answer between them counts', async () => {
+    const all = effects(makeWeakShop(), { fetch: async () => ({ status: 500, headers: {}, text: 'error' }) })
+    expect(await runAttackEngine(same(50), RUN, all.fx)).toMatchObject({ status: 'target_down', requests: MAX_BROKEN })
+    let asked = 0
+    const some = effects(makeWeakShop(), { fetch: async () => ({ status: ++asked % 5 === 0 ? 200 : 500, headers: {}, text: '' }) })
+    expect(await runAttackEngine(same(50), RUN, some.fx)).toMatchObject({ status: 'done', requests: 50 })
+  })
+})
+
+test('the same weakness at the same place, with another value, is one hole', async () => {
+  let i = 0
+  const model: AttackModel = {
+    next: async () => (i < 3 ? { probe: p('rights_between_accounts', 'GET', `/api/orders/o${++i}`, `order ${i}`) } : null),
+    judge: async () => sev('high', 'rights_between_accounts', 'The order of another person', 'd'), spent: () => NOTHING_SPENT,
+  }
+  const { fx, findings } = effects(makeWeakShop())
+  expect((await runAttackEngine(model, RUN, fx)).findings).toBe(1)
+  expect(findings).toHaveLength(1)
 })

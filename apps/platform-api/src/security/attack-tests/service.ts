@@ -12,8 +12,6 @@ import type { AttackTestEnv } from './env.ts'
 import { PROOF_KEY_LABEL } from './env.ts'
 import { makeProofToken, type ProofResult, proofPlace, proveOwnership } from './proof.ts'
 import {
-  addRequest,
-  addRunFinding,
   type AgreementRow,
   insertRun,
   holdTargets,
@@ -250,8 +248,7 @@ export async function startRun(env: AttackTestEnv, orgId: string, input: { targe
         createdBy: actor.userId,
         now,
       })
-      if (!env.hasRunners) await setRunStatus(tx, id, { status: 'queued', reason: 'runner_unavailable', now })
-      else await IN_TX.enqueue({ kind: RUN_JOB, orgId, payload: { runId: id }, dedupeKey: `attack_test:${id}:start`, maxAttempts: RUN_MAX_ATTEMPTS }, tx)
+      await IN_TX.enqueue({ kind: RUN_JOB, orgId, payload: { runId: id }, dedupeKey: `attack_test:${id}:start`, maxAttempts: RUN_MAX_ATTEMPTS }, tx)
       await env.audit.record({ action: 'attack_test.started', orgId, ...byWhom(actor), target: { type: 'attack_test', id }, outcome: 'success', details: { target_id: input.targetId, checks: input.checks.length } }, tx)
       const row = await readRun(tx, id)
       return row!
@@ -279,14 +276,3 @@ export async function stopRun(env: AttackTestEnv, orgId: string, id: string, act
     { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.stop' },
   )
 }
-
-/** Records a request a run made through its gateway, and a finding when one is proven. Used by the run executor and the integration tests. */
-export async function recordProbe(
-  tx: OrgTx,
-  run: { id: string; seq: number },
-  probe: { method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; status: number | null },
-): Promise<void> {
-  await addRequest(tx, { runId: run.id, seq: run.seq, at: new Date(), method: probe.method, host: probe.host, path: probe.path, purpose: probe.purpose, allowed: probe.allowed, refused: probe.refused, status: probe.status })
-}
-
-export { addRunFinding }

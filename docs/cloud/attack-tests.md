@@ -83,8 +83,17 @@ its own file. It can send no `DELETE`. It is told **never** to delete or change 
 
 Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
 download the whole list. A request to an address that is not in the agreement — including one reached through a redirect
-or a changed DNS entry — is refused by the gateway and shown in the list. A redirect is never followed. After five requests in a row
-without an answer the run ends.
+or a changed DNS entry — is refused by the gateway and shown in the list. A redirect is never followed.
+
+When the app becomes slow (an answer takes two seconds), says that it is asked too often (`429`, `503`) or does not answer, the
+run asks half as often from then on, and waits as long as the app says itself (`Retry-After`), up to 30 seconds. When it answers in good time again,
+the agreed pace comes back step by step. After five requests in a row without an answer, or ten in a row that end in an
+error of the app, the run ends and says so.
+
+**When it is interrupted**, by a restart of the platform for example, the run goes on by itself, within a few minutes. Every
+request is written down before it leaves, so nothing is lost and no hole is found twice. The text of earlier answers is not
+kept, and the agent is told so. After five attempts that each broke off, the run ends with what it has. **When the AI model does
+not answer** for a while, the run waits and goes on; when there is none, or its money is used up, the run ends and says why.
 
 **Stop now** closes the gateway so the next request is refused at once (within a second). What was found so far stays, and
 goes into the list of findings too.
@@ -100,8 +109,7 @@ goes into the list of findings too.
 - **Every request**, with its time, its purpose and the status of the answer, to download.
 
 Not there yet ([#2361](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2361)): a test in the
-repository that fails until the hole is repaired, and a run that goes on by itself after the platform was restarted in the
-middle of it.
+repository that fails until the hole is repaired.
 
 ## What never happens
 
