@@ -38,7 +38,6 @@ function showMessageToast(id: number, prompt: Extract<ExtensionPrompt, { kind: '
   const [first, second] = prompt.items
   show(prompt.message, {
     description: extensionName(prompt.extensionId),
-    duration: prompt.items.length ? 15_000 : 6_000,
     ...(first ? { action: { label: first, onClick: () => answer(first) } } : {}),
     ...(second ? { cancel: { label: second, onClick: () => answer(second) } } : {}),
     onDismiss: () => answer(undefined),

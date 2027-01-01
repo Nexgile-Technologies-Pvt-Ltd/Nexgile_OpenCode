@@ -458,7 +458,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }, [announce, t])
   useEffect(() => {
     if (!refusal) return
-    const timer = setTimeout(() => setRefusal(null), 8000)
+    // as long as a slow reader needs (`toast-time.ts`)
+    const timer = setTimeout(() => setRefusal(null), Math.max(8_000, refusal.words.length * 70))
     return () => clearTimeout(timer)
   }, [refusal])
 

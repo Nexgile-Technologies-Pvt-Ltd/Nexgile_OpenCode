@@ -940,7 +940,6 @@ function AppShellContent({
       const moved = await moveSessionsToProject(send, sessionIds, projectId)
       if (!moved?.length) return
       toast(t('toast.movedChats', { count: moved.length }), {
-        duration: 8000,
         action: {
           label: t('toast.undo'),
           onClick: () => {

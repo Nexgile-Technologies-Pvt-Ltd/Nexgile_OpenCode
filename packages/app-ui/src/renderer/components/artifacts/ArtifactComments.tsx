@@ -1117,7 +1117,6 @@ export function useArtifactWatchNotices(workspaceId: string | null | undefined):
           id: `artifact-watch-${event.id}-${event.version}`,
           description: read.version.changeNote || undefined,
           action: { label: t('artifacts.watch.open'), onClick: () => navigate(routes.view.artifacts(event.id)) },
-          duration: 12_000,
         })
       }).catch(() => {})
     })
