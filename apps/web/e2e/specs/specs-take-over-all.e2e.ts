@@ -22,7 +22,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { systemSql } from './support/chat-turns.ts'
 import { watchMotion } from './support/less-motion.ts'
-import { storedMarkdown } from './support/spec-editor.ts'
+import { caretAtEndOf, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { missedByThumb } from './support/thumb.ts'
 import { chatWithPages, openPoint, runOfPages, shopPages, small, type Written } from './support/written-pages.ts'
@@ -259,6 +259,62 @@ test('a double press, two tabs at the same moment and a reload in the middle: ev
   await page.reload()
   await expect(page.locator('[data-page-to-take]')).toHaveCount(20)
   expect(await made(team, project.id)).toEqual([])
+})
+
+test('two people take over pages of the same names at the same moment: each is there once; what somebody writes in stays; who may only read by now takes nothing back', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  // refused: the one who may only read by now
+  consoleGuard.allow(/status of 403/)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { project, home } = await shop(team)
+  await addProjectMember(team, project.id, EDDIE, 'editor')
+  const eddies = team.people[EDDIE]!.page
+  const twelve = (who: string) => Array.from({ length: 12 }, (_, i): Written => ({ title: `Part ${i + 1}`, name: `part-${i + 1}`, markdown: small('PRT', `Do thing ${i + 1} as ${who} says`) }))
+  const both = [[page, OLIVIA, 'Olivia'], [eddies, EDDIE, 'Eddie']] as const
+  for (const [one, email, who] of both) {
+    const chat = await chatWithPages(team, project.id, email, [twelve(who)], { title: `The parts of ${who}` })
+    await openShown(one, team, `${home}/take-over?chat=${chat.chatId}`, all(one))
+    await expect(all(one)).toHaveAttribute('data-take-over-all-clean', '12')
+  }
+  await Promise.all(both.map(([one]) => all(one).click()))
+  for (const [one] of both) await expect(bar(one, 'done')).toBeVisible(soon)
+
+  // each name once, whoever was first, and the other one reads which could not be taken over
+  const parts = async () => (await made(team, project.id)).filter((d) => d.name.startsWith('part-'))
+  expect((await parts()).map((d) => d.name).sort()).toEqual(twelve('').map((w) => w.name!).sort())
+  const count = async (one: Page) => (await taken(one).count())
+  await expect.poll(async () => (await count(page)) + (await count(eddies)), soon).toBe(12)
+  for (const [one] of both) {
+    const missing = 12 - (await count(one))
+    if (missing > 0) await expect(named(one, 'failed').getByRole('listitem')).toHaveCount(missing)
+  }
+
+  // whoever has more of them takes them back while the other one writes in one
+  const [[first], [second]] = (await count(page)) >= (await count(eddies)) ? [both[0], both[1]] : [both[1], both[0]]
+  const title = (await taken(first).first().getByRole('heading').innerText()).trim()
+  const held = (await parts()).find((d) => d.name === title.toLowerCase().replace(' ', '-'))!
+  const writing = await second.context().newPage()
+  await openShown(writing, team, `${home}/features/${held.name}`, writing.locator('[data-editor-ready]'))
+  await caretAtEndOf(writing, 'say why.')
+  await writing.keyboard.type(' Nobody waits for it.')
+  await untilStored(team, held.id, (text) => text.includes('Nobody waits for it.'), 'the sentence of the other person')
+  const before = await count(first)
+  await undo(first).click()
+  await expect(bar(first, 'undone')).toBeVisible(soon)
+  await expect(named(first, 'stays').getByRole('listitem')).toHaveText([new RegExp(`^${title}.*${en('specs.takeOver.stays.text')}`)])
+  expect((await parts()).length).toBe(12 - before + 1)
+  await expect(writing.locator('[data-editor-ready]')).toContainText('Nobody waits for it.')
+  await writing.close()
+
+  // Eddie takes one more over, and may only read before taking it back
+  const last = await chatWithPages(team, project.id, EDDIE, [[{ title: 'The last one', name: 'the-last-one', markdown: small('LST', 'End here') }]], { title: 'One more' })
+  await openShown(eddies, team, `${home}/take-over?chat=${last.chatId}`, all(eddies))
+  await all(eddies).click()
+  await expect(bar(eddies, 'done')).toBeVisible(soon)
+  await addProjectMember(team, project.id, EDDIE, 'viewer')
+  await undo(eddies).click({ timeout: 5000 }).catch(() => undefined)
+  await expect(undo(eddies)).toHaveCount(0, soon)
+  expect((await made(team, project.id)).map((d) => d.name)).toContain('the-last-one')
 })
 
 test('somebody who may only read sees no press; the pages of a long run are taken over by who started it', async ({ page, browser, specsTeam }) => {

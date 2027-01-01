@@ -286,7 +286,8 @@ function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string;
         {file.name}
       </span>
       <span className="text-foreground/65">{formatBytes(file.sizeBytes, { locale })}</span>
-      <span className={bad ? 'text-destructive' : 'text-foreground/70'} data-chat-file-status="">
+      {/* what went wrong is a sentence: a line of its own under the name, and the × stays beside the name */}
+      <span className={bad ? 'order-1 basis-full text-destructive' : 'text-foreground/70'} data-chat-file-status="">
         {t(fileStatusKey(file), { percent: formatNumber(file.percent, { locale }) })}
       </span>
       {file.status === 'uploading' && <progress max={100} value={file.percent} aria-label={t('specs.agent.chat.files.progress', { name: file.name })} className="h-1.5 w-16 accent-[var(--color-accent)]" />}
@@ -295,7 +296,7 @@ function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string;
           type="button"
           onClick={() => onRemove(file.key)}
           aria-label={t('specs.agent.chat.files.remove', { name: file.name })}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${bad ? 'ml-auto' : ''}`}
           data-chat-file-remove=""
         >
           <span aria-hidden="true">×</span>
@@ -311,7 +312,8 @@ function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: C
   const { t } = useTranslation()
   if (state.references.length === 0 && state.files.length === 0) return null
   return (
-    <ul className="chat-chips flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
+    // many files scroll here, so that the question and Ask stay in sight
+    <ul className="chat-chips -m-0.5 flex max-h-[30dvh] min-w-0 flex-wrap gap-1.5 overflow-y-auto p-0.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
       {state.references.map((r) => (
         <li
           key={r.key}

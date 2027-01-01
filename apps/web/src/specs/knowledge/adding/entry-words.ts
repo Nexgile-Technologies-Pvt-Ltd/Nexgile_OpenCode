@@ -90,26 +90,47 @@ export function needGroups(entries: readonly AddEntry[]): NeedGroup[] {
 
 // ── one line of the list ─────────────────────────────────────────────────────
 
+const NONE: ReadonlySet<number> = new Set()
+/** The entries whose file is the next version by now: a later one of the list had the same name and the same folder, and other content. */
+export function replacedIn(entries: readonly AddEntry[]): ReadonlySet<number> {
+  const last = new Map<string, number>()
+  const replaced = new Set<number>()
+  for (const { id, file } of entries) {
+    if (!file) continue
+    const before = last.get(file.id)
+    if (before !== undefined) replaced.add(before)
+    last.set(file.id, id)
+  }
+  return replaced
+}
+
 export interface EntryState {
   phase: Phase
   words: Words
+  /** What else is to be known of it: it took the place of a file that was here, or another of the list took its place. */
+  also: Words | null
 }
-export function stateWords(entry: AddEntry): EntryState {
+export function stateWords(entry: AddEntry, replaced: ReadonlySet<number> = NONE): EntryState {
   const phase = phaseOf(entry)
-  const need = needOf(entry)
-  if (need) return { phase, words: need.short }
   const key = (name: string, values?: Words['values']): Words => ({ key: `specs.knowledge.adding.state.${name}`, ...(values ? { values } : {}) })
+  // what is known of its file is what the next one holds: nothing of that is said of this one
+  if (replaced.has(entry.id)) return { phase: 'out', words: key('replaced'), also: null }
+  return { phase, words: wordsOf(entry, phase, key), also: entry.isUpdate && phase === 'done' ? key('newVersion') : null }
+}
+function wordsOf(entry: AddEntry, phase: Phase, key: (name: string, values?: Words['values']) => Words): Words {
+  const need = needOf(entry)
+  if (need) return need.short
   switch (phase) {
     case 'sending':
-      return { phase, words: key('sending', { percent: entry.percent }) }
+      return key('sending', { percent: entry.percent })
     case 'done':
-      return { phase, words: entry.extent ? key(entry.extent.unit, { count: entry.extent.count, number: formatNumber(entry.extent.count) }) : key('ready') }
+      return entry.extent ? key(entry.extent.unit, { count: entry.extent.count, number: formatNumber(entry.extent.count) }) : key('ready')
     case 'out':
-      return { phase, words: key('same') }
+      return key('same')
     case 'reading':
-      return { phase, words: recordingStatus(entry.file!) ?? readingWords(entry.file!) ?? key('reading') }
+      return recordingStatus(entry.file!) ?? readingWords(entry.file!) ?? key('reading')
     default:
-      return { phase, words: key(phase) }
+      return key(phase)
   }
 }
 

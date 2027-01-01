@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PERSONAL_DATA_KINDS, type KnowledgeFile, type KnowledgePersonalData } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, phaseOf, sampleOf, sharedAbove, stateWords, timeLeft } from '../adding/entry-words'
+import { countsOf, donePercent, folderWords, headingOf, needGroups, needOf, phaseOf, replacedIn, sampleOf, sharedAbove, stateWords, timeLeft } from '../adding/entry-words'
 import type { AddEntry } from '../adding/line'
 import { decisionFor } from '../adding/decide-all'
 import { knowledgeFile } from './fixtures/adding-server'
@@ -17,6 +17,37 @@ const words = (e: AddEntry) => {
   return en(said.key, said.values)
 }
 const waits = () => entry({ file: { status: 'processing' } })
+
+describe('a file that takes the place of another', () => {
+  const both = (e: AddEntry, replaced?: ReadonlySet<number>) => {
+    const { phase, words: said, also } = stateWords(e, replaced)
+    return [phase, en(said.key, said.values), also && en(also.key, also.values)]
+  }
+  const extent = { unit: 'words', count: 9 } as const
+
+  test('says that it is a new version, once it is read', () => {
+    expect(both(entry({ isUpdate: true, extent, file: { status: 'ready' } }))).toEqual(['done', '9 words', 'a new version of the file with this name'])
+    expect(both(entry({ extent, file: { status: 'ready' } }))).toEqual(['done', '9 words', null])
+    // what somebody has to do comes first, and what is on its way is not a version yet
+    expect(both(entry({ isUpdate: true, file: { status: 'held' } }))[2]).toBeNull()
+    expect(both(entry({ isUpdate: true, state: 'sending', percent: 40 }))[2]).toBeNull()
+  })
+
+  test('two of one list with the same name: the first says that the later one replaced it, not what the later one holds', () => {
+    const file = { id: 'prices', status: 'ready' } as const
+    const [first, other, second] = [entry({ extent, file }), entry({ extent, file: { id: 'other', status: 'ready' } }), entry({ isUpdate: true, extent, file })]
+    const replaced = replacedIn([first, other, second])
+    expect([...replaced]).toEqual([first.id])
+    expect(both(first, replaced)).toEqual(['out', 'replaced by a later file with the same name', null])
+    expect(both(other, replaced)).toEqual(['done', '9 words', null])
+    expect(both(second, replaced)[2]).toBe('a new version of the file with this name')
+    // a third one: only the last stands
+    const third = entry({ isUpdate: true, file })
+    expect([...replacedIn([first, second, third])]).toEqual([first.id, second.id])
+    // one that was here already, or was not taken, has no file of its own
+    expect(replacedIn([entry({ state: 'same' }), entry({ state: 'refused' }), entry({ state: 'waits' })]).size).toBe(0)
+  })
+})
 
 describe('one file', () => {
   test('says how far it is, and what it holds once it is read', () => {
