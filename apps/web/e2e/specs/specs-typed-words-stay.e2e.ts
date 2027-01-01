@@ -31,8 +31,9 @@ interface Schema {
   safeParse(value: unknown): { success: boolean }
   _zod: { def: { type: string; innerType?: Schema; in?: Schema; getter?(): Schema; element?: Schema; valueType?: Schema; options?: Schema[]; shape?: Record<string, Schema>; entries?: Record<string, string> } }
 }
-const READINGS = Object.values(ROUTES as unknown as Record<string, { method: string; path: string; response?: Schema }>).flatMap(({ method, path, response }) =>
-  method === 'GET' && response ? [{ response, path: new RegExp(`^${path.replace(/[.]/g, '\\.').replace(/:\w+/g, '[^/]+')}$`), fixed: path.split('/').filter((part) => !part.startsWith(':')).length }] : [])
+/** Not the streams: each would be read to its end, which never comes, and a person may have only a few of them open. */
+const READINGS = Object.values(ROUTES as unknown as Record<string, { method: string; path: string; response?: Schema | { kind: string } }>).flatMap(({ method, path, response }) =>
+  method === 'GET' && response && '_zod' in response ? [{ response, path: new RegExp(`^${path.replace(/[.]/g, '\\.').replace(/:\w+/g, '[^/]+')}$`), fixed: path.split('/').filter((part) => !part.startsWith(':')).length }] : [])
 const schemaOf = (path: string) => READINGS.filter((one) => one.path.test(path)).sort((a, b) => b.fixed - a.fixed)[0]?.response
 
 /** As if a colleague had just saved it. */
