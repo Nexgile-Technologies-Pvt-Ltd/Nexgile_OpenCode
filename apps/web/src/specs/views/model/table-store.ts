@@ -188,6 +188,11 @@ export class TableStore {
   /** The first pages are on their way (`refresh`). */
   private isReadingAll = false
   private changedMeanwhile = new Set<string>()
+  /** Every reading of single items gets the next number, and so does every change that was stored: the higher one is the newer one. */
+  private turn = 0
+  /** What each item shows comes from this turn, and what the groups count from that one: an older answer that comes late changes neither. */
+  private shownSince = new Map<string, number>()
+  private countedSince = 0
   /** The page's question before Done (none: nothing is asked). */
   confirmDone: ConfirmDone | null = null
   /** WRK-3: it is asked for lines of Done when without a test, or with a failed one, too. */
@@ -246,9 +251,16 @@ export class TableStore {
   show(item: WorkItemDetail): boolean {
     const row = findItem(this.state.sections, item.id)
     if (!row || row.version >= item.version || this.state.saving.has(item.id)) return false
+    this.isNewest(item.id)
     this.setSections((all) => patchItems(all, item.id, sameFields(row, item as unknown as Record<string, unknown>)))
     void this.recheck(new Set([item.id]))
     return true
+  }
+
+  /** The item shows what was stored just now; with `isMoved` its groups count it there too. */
+  private isNewest(id: string, isMoved = false): void {
+    this.shownSince.set(id, ++this.turn)
+    if (isMoved) this.countedSince = this.turn
   }
 
   private updateSection(id: string, change: (s: Section) => Section): void {
@@ -282,6 +294,7 @@ export class TableStore {
     const mine = ++this.round
     this.isReadingAll = true
     this.changedMeanwhile.clear()
+    this.shownSince.clear()
     // only the first read takes them: later the items may have changed
     const ahead = this.hasRead ? null : this.opts.phaseGroups?.()
     this.hasRead = true
@@ -323,6 +336,10 @@ export class TableStore {
         const now = s.collapsed === folded.has(s.id) ? s : { ...s, collapsed: folded.has(s.id) }
         return page ? withPage(now, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, now)) : now
       })
+      // a row that was changed or read while the pages were on their way stays as it is, until it is read once more below
+      const newer = new Set([...this.shownSince.keys(), ...this.state.saving].filter((id) => findItem(this.state.sections, id)))
+      const shown = new Map(this.state.sections.map((s) => [s.id, s.items]))
+      if (newer.size > 0) sections = sections.map((s) => mergeChanged(s, newer, (shown.get(s.id) ?? []).filter((i) => newer.has(i.id)), q.sort))
       this.isReadingAll = false
       this.set({ status: 'ready', error: null, ...this.readAgain(sections), total, truncated, cutOff: false })
       this.recheckMeanwhile()
@@ -412,6 +429,7 @@ export class TableStore {
     if (ids.size > LIVE_MAX_IDS) return this.refresh()
     if (this.isOnItsWay()) for (const id of ids) this.changedMeanwhile.add(id)
     const mine = this.round
+    const turn = ++this.turn
     try {
       const [page, groups] = await Promise.all([
         ids.size > 0 ? this.read(q, { id: [...ids] }, null, LIVE_MAX_IDS) : Promise.resolve<WorkItemQueryPage>({ items: [], nextCursor: null }),
@@ -420,8 +438,11 @@ export class TableStore {
           : Promise.resolve(null),
       ])
       if (mine !== this.round) return
+      // answers can overtake each other: what a newer one showed, or a change that was stored since, stays
+      const left = [...ids].filter((id) => (this.shownSince.get(id) ?? 0) < turn)
+      if (groups && this.countedSince > turn) return left.length > 0 ? await this.recheck(new Set(left)) : undefined
       // an item with an edit on its way keeps the edit shown: the edit's own answer reads it again
-      const named = new Set([...ids].filter((id) => !this.state.saving.has(id)))
+      const named = new Set(left.filter((id) => !this.state.saving.has(id)))
       // in the cards' own order, a changed card with a key among cards read without one means the server gave every
       // card a key (someone's first reorder): the others' keys are new too, so everything is read again
       if (q.sort.includes('order') && page.items.some((i) => named.has(i.id) && i.orderKey) && this.state.sections.some((s) => s.items.some((i) => !named.has(i.id) && !i.orderKey))) {
@@ -432,7 +453,10 @@ export class TableStore {
       const { held } = this
       const isMatch = held !== null && named.has(held) ? page.items.some((i) => i.id === held) : undefined
       this.set(this.readAgain(base.map((s) => mergeChanged(s, named, page.items.filter((i) => memberOf(i, q.group, s) && keptInSection(i, q.filters, q.group, s)), q.sort)), isMatch))
-      if (groups) this.set({ total: groups.total, truncated: groups.truncated })
+      for (const id of named) this.shownSince.set(id, turn)
+      if (!groups) return
+      this.countedSince = turn
+      this.set({ total: groups.total, truncated: groups.truncated })
     } catch {
       // the next event, the next minute or a reload reads them again
     }
@@ -468,6 +492,7 @@ export class TableStore {
     try {
       const answer = await this.store(item.key, change, seen ?? item.version)
       this.onStored?.(item.key, seen ?? item.version, answer.version)
+      this.isNewest(id)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(item, answer as unknown as Record<string, unknown>)) })
       // it may belong elsewhere now (another group, another place, out of the filters)
       void this.recheck(new Set([id]))
@@ -653,6 +678,7 @@ export class TableStore {
         ),
       )
       this.onStored?.(item.key, seen ?? item.version, answer.version)
+      this.isNewest(id, true)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
       // a place among other cards may have given every card of the project a new key (the server spreads the keys when
       // a neighbour has none yet, or when they grow too long), so the card's column is read again, not the card alone
@@ -704,6 +730,7 @@ export class TableStore {
     try {
       const answer = await this.store(item.key, change, seen ?? item.version)
       this.onStored?.(item.key, seen ?? item.version, answer.version)
+      this.isNewest(id, true)
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(moved, answer as unknown as Record<string, unknown>)) })
       void this.recheck(new Set([id]))
       return answer
