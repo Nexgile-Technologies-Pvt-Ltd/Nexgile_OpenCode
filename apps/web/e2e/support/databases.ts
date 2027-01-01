@@ -36,6 +36,8 @@ export const inShop = ({ name }: Shop, statement: string): Promise<string> => sc
 export const fillRecord = (connectionId: string, questions: number): Promise<string> => script('questions', connectionId, String(questions))
 /** Questions of whoever connected it, on their page Ask (USE-10). */
 export const fillAsked = (connectionId: string, questions: number): Promise<string> => script('asked', connectionId, String(questions))
+/** The newest draft of the agent wrote every word of the map, in groups of 25 (DRF-1). */
+export const fillDraft = (connectionId: string): Promise<string> => script('drafted', connectionId)
 
 export const bodyOf = (shop: Shop, over: Partial<DataConnectionBody> = {}): DataConnectionBody => ({
   name: 'sales', system: 'postgresql', way: 'password', settings: { host: shop.host, port: shop.port, database: shop.database, user: shop.user, tls: 'off' }, secret: { password: shop.password }, ...over,

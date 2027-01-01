@@ -6,6 +6,7 @@
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts asked <id of a connection> <n>        puts so many made-up questions of whoever connected it on their page Ask (USE-10)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drafted <id of a connection>          says that the newest draft of the agent over it wrote every word that stands in the company map (DRF-1)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
  *
@@ -98,6 +99,14 @@ else if (command === 'make') {
     select c.org_id, gen_random_uuid(), c.created_by, 'How many lamps did we sell in week ' || n || '?', encode(sha256(convert_to('made up ' || n, 'UTF8')), 'hex'), 'none', '[{"why": "other"}]'::jsonb,
       now() - n * interval '9 minutes', now() - n * interval '9 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'drafted') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into company_draft_entries (org_id, run_id, kind, entry_id, part, title, place, written_at)
+    select e.org_id, r.id, e.kind, e.entry_id, 'area Area ' || (row_number() over (order by e.entry_id)) / 25, 'Area ' || (row_number() over (order by e.entry_id)) / 25, 10 + (row_number() over (order by e.entry_id)) / 25, now()
+    from data_connections c, company_map_entries e, lateral (select id from company_draft_runs where org_id = c.org_id order by created_at desc limit 1) r
+    where c.id = $1 and e.org_id = c.org_id and e.kind = 'word' on conflict do nothing`, [given]))
 } else if (command === 'pages') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname

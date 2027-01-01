@@ -1,5 +1,5 @@
 /** The drafts of the agent as the page reads them (DRF-1): one that works is read again every two seconds, and everything that somebody presses shows what the platform answered. */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CompanyMapDraftRun, CompanyMapDraftRuns, CompanyMapDraftRunSummary, CompanyMapDraftStart, MAP_DRAFT_ROUTES, PlatformClient } from '@nexgile/platform-client'
 import { type Read, useAnswer } from '../../../cloud/use-answer'
 import { useStep } from '../../../cloud/use-step'
@@ -60,20 +60,22 @@ export function useRun(client: DraftsClient, orgId: string, runId: string): RunS
 }
 
 export type NewDraft = Omit<CompanyMapDraftStart, 'id'>
-/** Starts one. The same order that is sent once more after a lost line is the same draft. */
-export function useStart(client: DraftsClient, orgId: string, onStarted: (run: CompanyMapDraftRun, leadOn: ReturnType<typeof wayFromHere>) => void, onRefused: () => void) {
+/** Starts one. The same order that is sent once more after a lost line is the same draft, and one whose answer was lost is found again in `runs`, the drafts that the page reads. */
+export function useStart(client: DraftsClient, orgId: string, runs: readonly { id: string }[], onStarted: (run: { id: string }, leadOn: ReturnType<typeof wayFromHere>) => void, onRefused: () => void) {
   const step = useStep()
-  const sent = useRef<{ order: string; id: string } | null>(null)
+  const sent = useRef<{ order: string; id: string; leadOn: ReturnType<typeof wayFromHere> } | null>(null)
+  const isRefused = step.error !== null
+  const begun = runs.find(({ id }) => id === sent.current?.id)?.id
+  useEffect(() => { if (isRefused && begun !== undefined && sent.current) onStarted({ id: begun }, sent.current.leadOn) }, [isRefused, begun]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each draft, whatever was drawn again
   return {
     ...step,
     start: (order: NewDraft) => step.run(async () => {
       const text = JSON.stringify(order)
       // whoever goes on to another page meanwhile stays there
       const leadOn = wayFromHere()
-      if (sent.current?.order !== text) sent.current = { order: text, id: crypto.randomUUID() }
+      const { id } = sent.current = { order: text, id: sent.current?.order === text ? sent.current.id : crypto.randomUUID(), leadOn }
       try {
-        const run = await client.call('companyMap.draftRuns.start', { params: { orgId }, body: { ...order, id: sent.current.id } })
-        onStarted(run, leadOn)
+        onStarted(await client.call('companyMap.draftRuns.start', { params: { orgId }, body: { ...order, id } }), leadOn)
       } catch (refused) { onRefused(); throw refused }
     }),
   }

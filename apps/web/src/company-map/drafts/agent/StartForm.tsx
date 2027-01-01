@@ -45,15 +45,17 @@ export interface StartFormProps {
   client: DraftsClient
   orgId: string
   choices: Choices
+  /** The drafts that the page knows: one whose start was not answered is found among them. */
+  runs: readonly { id: string }[]
   sourcesHref: string
   /** Null: this person may not connect a model. */
   modelHref: string | null
   /** `leadOn` goes on from the page on which it was pressed, and only from there. */
-  onStarted: Parameters<typeof useStart>[2]
+  onStarted: Parameters<typeof useStart>[3]
   /** What can be chosen may be something else by now. */
   onRefused(): void
 }
-export function StartForm({ client, orgId, choices: { sources, areas: known, models }, sourcesHref, modelHref, onStarted, onRefused }: StartFormProps) {
+export function StartForm({ client, orgId, choices: { sources, areas: known, models }, runs, sourcesHref, modelHref, onStarted, onRefused }: StartFormProps) {
   const t = useMapText()
   const id = useId()
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(firstSources(sources)))
@@ -63,7 +65,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   const [isTried, setTried] = useState(false)
   const me = sessionStore.snapshot().session?.user
   const standing = useStanding(() => {}, { to: { to: 'person', role: '', person: me?.id ?? '' }, days: { from: (startOf('object').valid as { from: string }).from, until: '' } })
-  const { busy, error, start } = useStart(client, orgId, onStarted, onRefused)
+  const { busy, error, start } = useStart(client, orgId, runs, onStarted, onRefused)
   const first = useRef<HTMLFieldSetElement>(null)
   const cost = useRef<HTMLInputElement>(null)
   // one that somebody else took meanwhile is not sent

@@ -99,7 +99,7 @@ function NewDraft() {
       {runs.value === null
         ? runs.error === null ? <LoadingRows label={t('companyMap.loading')} /> : <NotRead error={runs.error} reading={runs.reading} onRetry={runs.again} describe={draftProblem} />
         : runs.value.start === null ? <Notice tone="info"><p data-may-not-draft="">{t('companyMap.agent.start.notAllowed')}</p></Notice>
-        : <StartForm client={platform} orgId={orgId} choices={runs.value.start} sourcesHref={mapPath(slug, 'sources')} modelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} onStarted={({ id }, leadOn) => { begun = id; leadOn(mapPath(slug, `${DRAFTS}/run/${id}`)) }} onRefused={runs.again} />}
+        : <StartForm client={platform} orgId={orgId} choices={runs.value.start} runs={runs.runs} sourcesHref={mapPath(slug, 'sources')} modelHref={memberAllows(org, 'org.update') ? settingsPath(slug, 'ai') : null} onStarted={({ id }, leadOn) => { begun = id; leadOn(mapPath(slug, `${DRAFTS}/run/${id}`)) }} onRefused={runs.again} />}
     </div>
   )
 }

@@ -113,7 +113,7 @@ describe('one draft of the agent', () => {
 describe('the form with which one begins', () => {
   const source = (key: string, more: object = {}) => ({ key, name: key.toUpperCase(), tables: 10, inMap: 0, isReady: true, isTaken: false, ...more })
   const form = (choices: Partial<StartFormProps['choices']> = {}, modelHref: string | null = '/settings/ai') =>
-    html(<StartForm client={{ call: () => { throw new Error('nothing is sent while it is drawn') } } as never} orgId={ORG.orgId} choices={{ sources: [source('crm'), source('erp')], areas: ['Sales'], models: [{ id: 'deepseek-flash', isPriced: true }], ...choices }} sourcesHref="/sources" modelHref={modelHref} onStarted={() => {}} onRefused={() => {}} />)
+    html(<StartForm client={{ call: () => { throw new Error('nothing is sent while it is drawn') } } as never} orgId={ORG.orgId} runs={[]} choices={{ sources: [source('crm'), source('erp')], areas: ['Sales'], models: [{ id: 'deepseek-flash', isPriced: true }], ...choices }} sourcesHref="/sources" modelHref={modelHref} onStarted={() => {}} onRefused={() => {}} />)
   test('offers every source that can be asked, the model, the most that it may cost, and the areas of the map', () => {
     const text = textOf(form())
     for (const said of ['CRM 10 tables', 'ERP 10 tables', 'deepseek-flash', 'Without a model', 'At most, in US dollars', 'Sales', 'You are responsible for what it finds, from today on.', 'Let the agent draft']) expect(text).toContain(said)

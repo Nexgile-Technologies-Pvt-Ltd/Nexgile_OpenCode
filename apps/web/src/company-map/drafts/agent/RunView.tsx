@@ -3,7 +3,7 @@
  * long as there is something to stop.
  */
 import { Bot, Check, Circle, Clock, LoaderCircle, Square } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { startTransition, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CompanyMapDraftGroup, type CompanyMapDraftQuestion, type CompanyMapDraftRun, MAP_DRAFT_UNKNOWN, memberAllows } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
@@ -161,9 +161,13 @@ function NothingCounts({ run }: { run: CompanyMapDraftRun }) {
 
 /** So many are seen at once in a group. */
 const SHOWN = 6
+/** So many groups are drawn with the page, and those below them right after it. */
+const AT_ONCE = 8
 function Groups({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg }) {
   const { t } = useTranslation()
   const id = useId()
+  const [isDrawn, setDrawn] = useState(run.groups.length <= AT_ONCE)
+  useEffect(() => startTransition(() => setDrawn(true)), [])
   return (
     <section aria-labelledby={id} className={CARD} data-run-groups={run.groups.length}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -171,7 +175,7 @@ function Groups({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg }) {
         {run.drafts > 0 && <p className="text-label-sm text-secondary tabular-nums">{t('companyMap.agent.groups.open', { open: formatNumber(run.openDrafts), all: formatNumber(run.drafts) })}</p>}
       </div>
       {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state === 'done' ? 'companyMap.agent.groups.nothingNew' : 'companyMap.agent.groups.nothing')}</p>}
-      {run.groups.map((group) => <Group key={group.id} group={group} run={run} org={org} />)}
+      {(isDrawn ? run.groups : run.groups.slice(0, AT_ONCE)).map((group) => <Group key={group.id} group={group} run={run} org={org} />)}
     </section>
   )
 }
@@ -201,8 +205,11 @@ function Group({ group: { id: part, kind, title, entries }, run, org }: { group:
           return (
             <li key={`${entry.kind}/${entry.id}`} className="flex min-w-0 items-center gap-2 text-label-sm" data-group-entry={`${entry.kind}/${entry.id}`}>
               <Icon aria-hidden="true" className="size-4 shrink-0 text-secondary" />
-              <ShellLink href={ofGroup(entry)} className={`${LINK} min-w-0 wrap-anywhere pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`}><bdi>{written(entry.title)}</bdi></ShellLink>
-              <span className="min-w-0 text-secondary wrap-anywhere">{words(entry)}</span>
+              {/* one text, so that a long name leaves no room of one letter for the words after it */}
+              <span className="min-w-0 wrap-anywhere">
+                <ShellLink href={ofGroup(entry)} className={`${LINK} me-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`}><bdi>{written(entry.title)}</bdi></ShellLink>
+                <span className="text-secondary">{words(entry)}</span>
+              </span>
               {!entry.isOpen && <span className="ms-auto shrink-0 text-secondary">{t(`studio.map.state.${entry.state}`)}</span>}
             </li>
           )
