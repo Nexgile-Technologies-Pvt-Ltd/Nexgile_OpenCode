@@ -42,7 +42,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'tries whether it works': ['git.signing.check', 'messageRules.try', 'cloudSignIns.check', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'companyMap.try', 'companyMap.tryEntry', 'audit.seal.prove'],
   'starts, stops or repeats work': [
     'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start', 'security.packages.read', 'security.packages.repair',
-    'security.batches.stop', 'attackTests.start', 'attackTests.stop', 'benefit.count', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
+    'security.batches.stop', 'attackTests.start', 'attackTests.recheck', 'attackTests.stop', 'benefit.count', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
   'asks something of the code and changes nothing': ['codeIndex.search'],
   'two lists of the company map are matched now, with the rights of this person, or a match that is on its way ends: nothing is set': ['companyMap.match.run', 'companyMap.match.stop'],

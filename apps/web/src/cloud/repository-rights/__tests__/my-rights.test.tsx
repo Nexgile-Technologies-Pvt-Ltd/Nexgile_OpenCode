@@ -5,6 +5,7 @@ import { PlatformApiError, REPOSITORY_RIGHTS_PROBLEMS, type MyRepositoryRights }
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { render, textOf } from '../../../specs/__tests__/fixtures'
 import { ClosedReason, WHY_KEYS } from '../ClosedForYou'
+import { showsNote } from '../RightsNote'
 import { closedOf, closedWorkspaceOf, FRESH_MS, helpsToLink, MyRights } from '../my-rights'
 
 const words = en as Record<string, string>
@@ -54,7 +55,9 @@ describe('one reading for all pages', () => {
   test('Look again has the hosts asked, after a reading that is under way', async () => {
     const { rights, calls } = store([])
     void rights.read()
-    await rights.look()
+    const looked = rights.look()
+    expect(calls, 'the older answer would come after the newer one and take its place').toEqual([MINE])
+    await looked
     expect(calls).toEqual([MINE, LOOK])
   })
 
@@ -67,6 +70,13 @@ describe('one reading for all pages', () => {
     expect(rights.getSnapshot()).toEqual({ rights: ANSWER })
     expect(await rights.look()).toEqual({ rights: ANSWER })
   })
+})
+
+test('the note stands beside every choice, and beside a list only when a Git server says nothing, or after Look again', () => {
+  const silent = ANSWER
+  const answered = { ...ANSWER, places: [] }
+  expect([showsNote(null, false, true), showsNote(answered, false, false), showsNote(silent, false, false)]).toEqual([false, true, true])
+  expect([showsNote(answered, true, false), showsNote(silent, true, false), showsNote(answered, true, true)]).toEqual([false, true, true])
 })
 
 describe('why a door is closed', () => {
