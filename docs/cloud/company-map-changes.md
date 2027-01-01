@@ -6,7 +6,7 @@ It belongs to [the company map](company-map.md) and stands behind its switch, `c
 
 ## What happens by itself
 
-The names and types of the tables of a [source](company-map-sources.md) are read once a day, and when somebody presses **Check**. At that moment they are held against what each approved entry needs. No row is read, and no database is asked for it.
+The names and types of the tables of a [source](company-map-sources.md) are read once a day, and when somebody presses **Check now** at the database, under **Settings**, **Databases**. At that moment they are held against what each approved entry needs. No row is read, and no database is asked for it.
 
 | What happened in the source | What the map does |
 | --- | --- |
