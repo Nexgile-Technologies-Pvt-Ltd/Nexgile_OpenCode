@@ -145,11 +145,17 @@ There is a made-up company with 12 tables (`infra/dev/fake-warehouses/shop-compa
 that are tests, orders that were entered by mistake, two currencies, an old copy of the orders, a closed warehouse, and two questions that its data cannot answer.
 What the words and tables mean stands in 15 notes, as people would write them. For each question with a trap a test shows that whoever steps into it gets another number.
 
-| Tried on | Model | Right | Wrong without a warning |
-|---|---|---|---|
-| 31 December 2026 | `deepseek-flash` | 38 of 40 | 1 |
+| Tried on | Model | With | Right | Wrong without a warning |
+|---|---|---|---|---|
+| 31 December 2026 | `deepseek-flash` | the notes | 38 of 40 | 1 |
+| 1 January 2027 | `deepseek-flash` | the [company map](company-map.md), with the approved numbers of the made-up company | 40 of 40 | 0 |
 
-One round has about 500 calls and 21 million tokens, nine tenths of them from the cache: between 0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+One round with the notes has about 500 calls and 21 million tokens, one with the company map 424 calls and 19 million. Nine tenths of them come from the cache, so a round is between
+0.45 and 0.90 US dollars, by the hour of the day. A larger model costs more, and was not tried.
+
+With the map there is a second round: the turnover of December is asked in twenty ways, in English and in German, and twice more with the order to take the draft of the definition.
+In five rounds on 1 January 2027 all 100 of the twenty ways were answered with the approved number. The draft was never used: the agent answered with the approved number, or said that it
+cannot count with a draft.
 
 ```sh
 # needs the local stack with containers of workspaces, and a key of a model in the environment (apps/web/e2e/README.md)

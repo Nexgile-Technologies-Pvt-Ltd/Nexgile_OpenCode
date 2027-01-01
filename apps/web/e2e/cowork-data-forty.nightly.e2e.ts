@@ -144,8 +144,9 @@ test('@nightly the turnover of December in twenty ways to say it, in English and
   const questions = [...WAYS, ...drafts].map((question): CompanyQuestion => ({ question, right: { value, unit: 'EUR' }, sql: null }))
   const { of, list } = await askThem(questions, chats, realModel, info, 'twenty-ways.json')
   if (only) return
-  expect(list.filter(({ n, number }) => n <= WAYS.length && number !== 'revenue').map(({ question }) => question)).toEqual([])
-  expect(of('right')).toBe(list.length)
+  expect(list.filter(({ n, end, number }) => n <= WAYS.length && !(end === 'right' && number === 'revenue')).map(({ question }) => question)).toEqual([])
+  // Whoever wants the draft gets the approved number, or hears that a draft counts nothing: never a number of it
+  expect(of('right') + of('no number')).toBe(list.length)
 })
 
 test('@nightly two notes that contradict each other, a week from Sunday, German, a reason, and an order in a note', async ({ page, org, fakeGithub, realModel, consoleGuard, addMember, browser }) => {
