@@ -128,7 +128,9 @@ jobs:
     name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/16)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    # A part takes half an hour in Chromium, up to 76 minutes in Firefox and WebKit (1 January 2027). One that is cut off here
+    # keeps no log, so the limit is well above that; a part that hangs is ended earlier, by stack-part.ts
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
