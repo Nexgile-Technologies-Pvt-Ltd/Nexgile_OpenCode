@@ -5816,6 +5816,7 @@
   "caseTests.replace": "Is something of a real person still in it?",
   "caseTests.replace.hint": "Mark it in the text above, or write it here.",
   "caseTests.replace.now": "Replace it everywhere",
+  "caseTests.replace.translated": "Your browser has translated the text above, so what you mark there is not what the case holds. Show the original first, or write it here as it was written.",
   "caseTests.replaced": "Replaced: {{what}}.",
   "caseTests.replaced.none": "Nothing in it had the form of data of a person.",
   "caseTests.replaced.said": "It is replaced everywhere.",

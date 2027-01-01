@@ -28,7 +28,7 @@ const APP = `
 import { createElement as h, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installTranslatedPage } from ${JSON.stringify(join(import.meta.dir, '../../../../packages/ui/src/lib/translated-page.ts'))}
-if (location.hash !== '#without') installTranslatedPage()
+if (!['#without', '#late'].includes(location.hash)) installTranslatedPage()
 function App() {
   const [n, set] = useState(1)
   return h('main', null,
@@ -37,9 +37,12 @@ function App() {
     h('p', { id: 'list' }, n >= 4 && 'First ', 'Last ', h('i', null, 'one')),
     h('p', { id: 'alone' }, 'Step ' + n),
     h('div', { id: 'code' }, h('p', null, 'Run ', h('code', null, 'bun step ' + n)), n >= 2 && h('div', { dir: 'ltr' }, h('pre', null, 'let n = ' + n)),
-      h('pre', { className: 'p-1 font-mono' }, 'if (n)'), h('pre', { className: 'font-mono', dir: 'auto' }, 'A note'), h('pre', null, 'A text')))
+      h('pre', { className: 'p-1 font-mono' }, 'if (n)'), h('pre', { className: 'font-mono', dir: 'auto' }, 'A note'), h('pre', null, 'A text')),
+    h('label', { id: 'typed' }, 'Type the name: ', h('span', { className: 'break-all font-mono' }, 'Orders'), h('bdi', { className: 'font-mono', dir: 'auto' }, 'of May')))
 }
 createRoot(document.getElementById('root')).render(h(App))
+// as in the Console, where it comes after the first page
+if (location.hash === '#late') setTimeout(() => { installTranslatedPage(); document.title = 'ready' }, 100)
 `
 
 describe.skipIf(typeof browser === 'string')('a page that the browser translates', () => {
@@ -98,6 +101,18 @@ describe.skipIf(typeof browser === 'string')('a page that the browser translates
       expect(await code()).toEqual(['«Run»bun step 2', 'let n = 2', 'if (n)', '«A note»', '«A text»'])
       await next()
       expect(await code()).toEqual(['«Run»bun step 3', 'let n = 3', 'if (n)', '«A note»', '«A text»'])
+      expect(errors).toEqual([])
+    } finally {
+      await page.close()
+    }
+  })
+
+  for (const hash of ['', '#late']) test(`a name that somebody has to type stays as it is${hash ? ', also when the page was drawn before' : ''}`, async () => {
+    const { page, errors } = await opened(hash)
+    try {
+      if (hash) await page.waitForFunction(() => document.title === 'ready')
+      await page.evaluate(translate, true)
+      expect(await page.innerText('#typed')).toBe('«Type the name:»Orders«of May»')
       expect(errors).toEqual([])
     } finally {
       await page.close()

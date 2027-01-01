@@ -5816,6 +5816,7 @@
   "caseTests.replace": "Steht noch etwas von einem echten Menschen darin?",
   "caseTests.replace.hint": "Markieren Sie es oben im Text, oder schreiben Sie es hier hin.",
   "caseTests.replace.now": "Überall ersetzen",
+  "caseTests.replace.translated": "Ihr Browser hat den Text oben übersetzt: Was Sie dort markieren, steht so nicht im Fall. Zeigen Sie zuerst das Original an, oder schreiben Sie es hier hin, wie es dort stand.",
   "caseTests.replaced": "Ersetzt: {{what}}.",
   "caseTests.replaced.none": "Nichts darin hatte die Form von Daten eines Menschen.",
   "caseTests.replaced.said": "Es ist überall ersetzt.",

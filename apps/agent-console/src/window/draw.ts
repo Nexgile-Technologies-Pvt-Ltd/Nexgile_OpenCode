@@ -32,7 +32,7 @@ const inline = (parts: readonly Inline[]): Inside[] =>
   parts.map((part) => {
     switch (part.kind) {
       case 'text': return seen(part.text)
-      case 'code': return make('code', {}, seen(part.text))
+      case 'code': return make('code', { translate: false }, seen(part.text))
       // what the agent has read is for the company to look at
       case 'source': return null
       default: return make(({ strong: 'strong', emphasis: 'em', struck: 's' } as const)[part.kind], {}, ...inline(part.inside))
@@ -49,7 +49,7 @@ function block(one: Block): HTMLElement {
     case 'heading': return make('p', { dir: 'auto', className: 'heading' }, ...inline(one.inside))
     case 'quote': return make('blockquote', { dir: 'auto' }, ...inline(one.inside))
     case 'line': return make('hr')
-    case 'code': return make('pre', { tabIndex: 0 }, make('code', {}, seen(one.text)))
+    case 'code': return make('pre', { tabIndex: 0 }, make('code', { translate: false }, seen(one.text)))
     case 'list': {
       const first = one.items[0]?.number ?? null
       return first === null ? make('ul', {}, ...one.items.map(item)) : make('ol', { start: first }, ...one.items.map(item))

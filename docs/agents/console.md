@@ -39,7 +39,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
 | The database came back from a backup | Over every page of an area whose actions wait: since when, what waits, and for the role `operator` the way to [open the area](restore.md#what-an-operator-does) (`src/shell/AfterRestore.tsx`) |
 | The browser forbids storage | The language and the last area last as long as the tab |
-| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated |
+| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated, and neither is what they copy or type as it stands there: a command, a key, the name of a field, the name of an account |
 | Somebody pastes a text that is longer than its field | What fits stands in the field, and a notice says how many characters were left out |
 | Somebody pastes two lines or cells into a field of one line | They stay two words, with a blank between them |
 | Somebody pastes a name or a search out of a chat, a web page or a PDF, and signs that nobody sees come along | They are left out of every field of one line (`@nexgile/ui/one-line-paste`). What a language or a joined emoji needs stays: a name in Persian or Hindi is written as it was |
