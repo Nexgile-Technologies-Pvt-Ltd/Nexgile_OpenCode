@@ -108,7 +108,7 @@ function Behind({ id, line: { is, missing, says, by } }: { id: string; line: Sen
   const sources = bySource(texts, by)
   return (
     <div id={id} role="group" aria-label={t(is === 'held' ? 'sentences.passages' : 'sentences.about')} className="mt-2 space-y-3 rounded-lg border border-subtle bg-sunken px-3 py-2 text-label">
-      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: visible(new Intl.ListFormat(language, { type: 'conjunction' }).format(missing)) })}</p>}
+      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
       {is !== 'held' && says !== '' && <p className="break-words">{t('sentences.says', { says: visible(says) })}</p>}
       {sources.length === 0 && missing.length === 0 && says === '' && <p className="text-secondary">{t('sentences.nothingAbout')}</p>}
       {sources.map(({ name, passages }, at) => (

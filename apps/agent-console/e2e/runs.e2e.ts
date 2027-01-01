@@ -1,6 +1,7 @@
 /** Runs, as people read them: the list with its search, one run in three depths, live, on paper, and what a role does not see (CNS-3). */
 import { text } from 'node:stream/consumers'
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -554,8 +555,8 @@ test('names in every script and as long as can be, on a phone, in two tabs, and 
     await page.getByRole('searchbox').fill(caseKey.slice(0, 6))
     await page.keyboard.press('Enter')
     await noSideways(page)
-    await page.getByRole('link', { name: caseKey, exact: true }).click()
-    await expect(page.getByRole('heading', { level: 1, name: caseKey, exact: true })).toBeVisible()
+    await page.getByRole('link', { name: inItsPlace(caseKey), exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: inItsPlace(caseKey), exact: true })).toBeVisible()
     await expect(page.locator('main ol')).toContainText(caseKey.slice(0, 40))
     await noSideways(page)
     expect(page.url()).toContain(id)

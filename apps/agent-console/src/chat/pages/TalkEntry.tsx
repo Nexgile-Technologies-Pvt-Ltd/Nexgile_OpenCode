@@ -34,8 +34,8 @@ const SHEETS = { path: 'chat/sheet-cards', load: async () => (await withLateText
 /** Loaded with the first answer that was judged. */
 const SCORES = { path: 'chat/scores', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
 /** Loaded with the first thing that somebody is asked: most answers ask nothing, and hardly one asks for a yes and for something to know. */
-const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.sight', 'inbox.when', 'inbox.why', 'runs.content')).ApprovalCard }
-const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.when')).QuestionCard }
+const APPROVAL = { path: 'chat/approval', load: async () => (await withLateTexts(import('./ApprovalCard.tsx'), 'chat', 'content.kind', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sight', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.content')).ApprovalCard }
+const QUESTION = { path: 'chat/question', load: async () => (await withLateTexts(import('./QuestionCard.tsx'), 'chat', 'content.kind', 'documents', 'inbox.done', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.when')).QuestionCard }
 
 export interface TalkEntryProps {
   entry: Entry

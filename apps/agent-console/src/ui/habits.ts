@@ -8,6 +8,7 @@ import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
+import { installPlainCopy } from '@nexgile/ui/plain-copy'
 import { watchSecondClick } from '@nexgile/ui/second-click'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
@@ -28,6 +29,8 @@ export function lookAfterHabits(cut: (characters: number, max: number) => string
   installNumberWheel()
   // A file that falls beside its field stays out, instead of taking the place of the page with everything that was written
   installStrayFiles()
+  // A name in Arabic is copied without the signs that hold it in its place
+  installPlainCopy()
   // Two lines or cells for a field of one line stay two words, and a text that is too long does not lose its end without a word
   installOneLinePaste()
   installCutPasteNotice(cut, 'm-0 max-w-[min(24rem,calc(100vw-1rem))] rounded-lg border border-subtle bg-floating px-3 py-2 text-label shadow-elev-3')

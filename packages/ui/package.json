@@ -79,6 +79,8 @@
     "./second-click": "./src/lib/second-click.ts",
     "./server-clock": "./src/lib/server-clock.ts",
     "./paste-instead": "./src/lib/paste-instead.ts",
+    "./from-right": "./src/lib/from-right.ts",
+    "./plain-copy": "./src/lib/plain-copy.ts",
     "./straight-address": "./src/lib/straight-address.ts",
     "./one-step": "./src/lib/one-step.ts",
     "./show-part": "./src/lib/show-part.ts",

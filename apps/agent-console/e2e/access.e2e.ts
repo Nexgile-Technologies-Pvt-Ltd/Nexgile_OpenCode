@@ -238,7 +238,7 @@ test('an administrator gives somebody their first role with a reason and takes i
   await dialog.getByRole('button', { name: 'Give the role' }).dblclick()
   await expect(saidIn(people(page))).toContainText('Nora without a role has the role “Auditor” now.')
   const nora = of(page, 'Nora without a role')
-  await expect(nora).toContainText(/Auditor.*since .*, given by Olaf of the roles.*“Checks the books of the year\. رقم <b>”/s)
+  await expect(nora).toContainText(/Auditor.*since .*, given by Olaf of the roles.*“\u2068Checks the books of the year\. رقم <b>\u2069”/s)
   await expectAccessible(page)
   await page.setViewportSize({ width: 320, height: 640 })
   await fits(page)
