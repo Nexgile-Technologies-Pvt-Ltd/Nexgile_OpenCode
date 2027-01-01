@@ -2828,6 +2828,9 @@ The base tables:
   a question, with its places and what came out of the try, which is one total for a closed month and no row. `company_draft_questions.asks` takes two more: `which_number` and `limit`.
 - `0824_company_map_other_tools.sql` (USE-8, [the company map from another AI tool](company-map-from-other-tools.md)) adds `other_tools` to `company_maps`: whether other AI tools may read the map and ask
   through it, as an owner or admin says. True for every organisation until somebody says something else, because each person agrees for their own tool first. Expand only: a new column with a default.
+- `0825_company_map_field_counts.sql` and `0826_company_map_field_counts_index.sql` (ONE-5, [which system leads](../agents/who-counts.md)) add to `company_map_key_counts` the columns `fields`,
+  `fields_at`, `fields_why`, `fields_tries`, `fields_next_at` and `fields_asked_at`: in how many records of a thing its systems do not say the same of a field. Only rows of a thing have them. The index
+  is for the clock. Both only add, and the numbers are made again by the next counting.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

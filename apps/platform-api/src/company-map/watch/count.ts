@@ -65,7 +65,7 @@ export async function countEntry(env: WatchEnv, orgId: string, key: CompanyMapKe
 }
 
 /** An entry that counts, or that gives no answer since its source changed. */
-async function textToCount(tx: OrgTx, key: CompanyMapKey): Promise<TextRow | null> {
+export async function textToCount(tx: OrgTx, key: CompanyMapKey): Promise<TextRow | null> {
   const [text] = await readTexts(tx, EVERYTHING, { keys: [key] })
   if (!text || text.state === 'approved') return text ?? null
   return (await watchedOf(tx, null, { isFound: true })).some((row) => nameOf(row.key) === nameOf(key)) ? text : null
@@ -93,7 +93,7 @@ const tableIn = ({ table, source }: EntryContent): string | null => {
 }
 
 /** In whose name it is counted: the first of these who reaches most of its sources, and gets every row there. */
-async function whoCounts(env: WatchEnv, tx: OrgTx, text: TextRow): Promise<ToAsk | { why: WhyNotCounted }> {
+export async function whoCounts(env: WatchEnv, tx: OrgTx, text: TextRow): Promise<ToAsk | { why: WhyNotCounted }> {
   const names = await namedBy(tx, text)
   /** The tables of each source that are asked. */
   const places = new Map<string, Set<string>>()
@@ -207,7 +207,7 @@ async function nextTime(tx: OrgTx, { kind, id }: CompanyMapKey, at: Date): Promi
 }
 
 /** One of these connections is being checked, or was since this moment. */
-async function areChecked(tx: OrgTx, connections: readonly string[], since: Date): Promise<boolean> {
+export async function areChecked(tx: OrgTx, connections: readonly string[], since: Date): Promise<boolean> {
   for (const id of connections) {
     const row = await connectionById(tx, id)
     if (row && ((row.checkUntil !== null && row.checkUntil > since) || (row.proof !== null && new Date(row.proof.at) > since))) return true

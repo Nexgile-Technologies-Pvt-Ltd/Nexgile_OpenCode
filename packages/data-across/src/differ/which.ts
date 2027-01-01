@@ -31,15 +31,21 @@ export class RowsThatCount {
     this.newKey = key.moved === undefined ? null : commonKeyMaker([key.moved], key.rule, numbers)
   }
 
-  add(row: Row): void {
+  /** `without`: nobody knows whose row it is. `other`: it belongs to none of those that are wanted. `twice`: there was one of this record already, and one of the two counts. */
+  add(row: Row): 'without' | 'other' | 'first' | 'twice' {
     const { keyAt, movedAt } = this.which
     const own = this.ownKey(keyAt.map((at) => row[at] ?? null))
     const key = (movedAt === null ? null : this.newKey!([row[movedAt] ?? null])) ?? own
-    if (key === null || !this.wanted.has(key)) return
+    if (key === null) return 'without'
+    if (!this.wanted.has(key)) return 'other'
     const [one, before] = [{ row, hasMoved: own !== key }, this.rows.get(key)]
     if (!before || this.isFirst(one, before)) this.rows.set(key, one)
+    return before ? 'twice' : 'first'
   }
   get(key: string): Row | undefined { return this.rows.get(key)?.row }
+  has(key: string): boolean { return this.rows.has(key) }
+  get size(): number { return this.rows.size }
+  keys(): IterableIterator<string> { return this.rows.keys() }
 
   private isFirst(one: { row: Row; hasMoved: boolean }, than: { row: Row; hasMoved: boolean }): boolean {
     const { key, byAt, then } = this.which

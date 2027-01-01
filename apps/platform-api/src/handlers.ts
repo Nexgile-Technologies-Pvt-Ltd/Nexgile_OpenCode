@@ -47,6 +47,7 @@ import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './mo
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
 import { draftRunHandlers } from './company-map/drafting/handlers.ts'
+import { leadsHandlers } from './company-map/leads/handlers.ts'
 import { matchHandlers } from './company-map/matches/handlers.ts'
 import { companyModelHandlers } from './company-map/models/handlers.ts'
 import { qualityHandlers } from './company-map/quality/handlers.ts'
@@ -349,6 +350,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...talkHandlers(deps),
     ...mapAskHandlers(deps),
     ...draftRunHandlers(deps),
+    ...leadsHandlers(deps),
     ...matchHandlers(deps),
     ...qualityHandlers(deps),
     ...sharedChatHandlers(deps),

@@ -5611,6 +5611,25 @@ function mapMatchFixture(request: { query?: Record<string, string>; body?: unkno
   }
 }
 
+/** ONE-5: a thing of A in two systems, of which both have a name. */
+function mapLeadsFixture(request: { body?: unknown; field?: string } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { key: source, ids: ofSource } = await aCompanySource(ctx)
+      const words = [`a-secret-part-${++n}`, `another-secret-part-${n}`, `a-secret-thing-${n}`, `a secret title of A ${n}`, 'a_secret_table']
+      const common = { source: { kind: 'database', ref: source }, owner: 'role:finance-head' }
+      const object = { title: words[3], table: words[4], key: ['id'], fields: { id: { type: 'integer' }, name: { type: 'string', agents_may: ['join'] } }, ...common }
+      const thing = { id: words[2], title: words[3], in: { one: { source, object: words[0], key: 'id' }, two: { source, object: words[1], key: 'id' } }, leading: 'one', ...common }
+      for (const [kind, content] of [['object', { ...object, id: words[0] }], ['object', { ...object, id: words[1] }], ['thing', thing]] as const) {
+        const made = await ctx.world.call(ctx.members.A.editor, 'POST', `/api/v1/orgs/${A(ctx)}/company-map/entries`, { kind, content })
+        if (made.status !== 201) throw new Error(`a thing of A: ${made.status} ${made.text.slice(0, 300)}`)
+      }
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, entryId: words[2]!, ...(request.field && { field: request.field }) }, ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...ofSource, ...words], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** DRF-1: a draft of the company map of A over a database that only A has, with a question whose words only A knows. */
 function mapDraftFixture(make: (ids: { orgId: string; runId: string; questionId: string }) => FixtureRequest): IsolationFixture {
   return {
@@ -8100,6 +8119,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.draftRuns.get': mapDraftFixture(({ orgId, runId }) => ({ params: { orgId, runId } })),
   'companyMap.draftRuns.stop': mapDraftFixture(({ orgId, runId }) => ({ params: { orgId, runId }, body: {} })),
   'companyMap.draftRuns.answer': mapDraftFixture(({ orgId, runId, questionId }) => ({ params: { orgId, runId }, body: { question: questionId, answer: '1' } })),
+  'companyMap.leads.get': mapLeadsFixture(),
+  'companyMap.leads.count': mapLeadsFixture({ body: {} }),
+  'companyMap.leads.list': mapLeadsFixture({ body: {}, field: 'name' }),
   'companyMap.match.get': mapMatchFixture(),
   'companyMap.match.run': mapMatchFixture({ body: {} }),
   'companyMap.match.stop': mapMatchFixture({ body: { run: '01a2ac83-0000-7000-8000-000000000000' } }),

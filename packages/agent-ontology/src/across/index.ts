@@ -2,6 +2,7 @@
 export * from './drafts.ts'
 export * from './find-rule.ts'
 export * from './keys.ts'
+export * from './leading.ts'
 export * from './link-between.ts'
 export * from './meet.ts'
 export * from './propose.ts'

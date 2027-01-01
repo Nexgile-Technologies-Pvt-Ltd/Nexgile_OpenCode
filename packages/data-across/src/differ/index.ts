@@ -6,7 +6,8 @@ import type { Looked, ToLook } from './look.ts'
 
 export { type Difference, type Differs, type FieldDiffers, type Leads, type Looked, Looking, type PartOfField, type PartToLook, type ToLook } from './look.ts'
 export { comparing, type Compare, type Held, heldIn, type Said, type Sort, valueIn } from './same.ts'
-export { type Beside, type BesideAnswer, besideOf, columnFor, keyFor, lookBeside, MOST_RECORDS, type OtherValue, type RecordDiffers, type ToBeside } from './beside.ts'
+export { type Beside, type BesideAnswer, besideOf, lookBeside, MOST_RECORDS, type OtherValue, type RecordDiffers, type ToBeside } from './beside.ts'
+export { columnIn, type ColumnsOf, type WholeThing, wholeOf } from './whole.ts'
 export { type Counted, type NameOf, sayBeside, sayCounted, type Telling, type UsedField, usedFields } from './tell.ts'
 export { WaitingRows }
 

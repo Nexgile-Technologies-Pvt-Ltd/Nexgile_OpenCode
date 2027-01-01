@@ -182,14 +182,18 @@ export async function countsOf(tx: OrgTx, keys: readonly CompanyMapKey[]): Promi
     where c.org_id = ${tx.orgId}`
   return new Map(rows.map(({ kind, id, ...row }) => [nameOf({ kind, id }), { key: { kind, id }, ...row }]))
 }
-/** Has these counted, each of them once. One that says something else since it was counted is counted anew, and what was counted before is about another text. */
+/**
+ * Has these counted, each of them once. One that says something else since it was counted is counted anew, and what was counted before is about another text. The numbers about the fields of a thing
+ * say themselves what they are about (../leads/count.ts), so they stay until somebody has looked.
+ */
 export async function wantCounts(tx: OrgTx, texts: ReadonlyArray<{ key: CompanyMapKey; digest: string }>, at: Date): Promise<void> {
   if (texts.length === 0) return
   const values = texts.map(({ key: { kind, id }, digest }) => ({ kind, entry_id: id, digest }))
   await tx.named('company_map.want_counts')`
-    insert into company_map_key_counts (org_id, kind, entry_id, digest, next_at)
-    select ${tx.orgId}, r.kind, r.entry_id, r.digest, ${at} from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, digest text)
-    on conflict (org_id, kind, entry_id) do update set digest = excluded.digest, pairs = null, counted_at = null, why = null, tries = 0, next_at = excluded.next_at where company_map_key_counts.digest <> excluded.digest`
+    insert into company_map_key_counts (org_id, kind, entry_id, digest, next_at, fields_next_at)
+    select ${tx.orgId}, r.kind, r.entry_id, r.digest, ${at}::timestamptz, case when r.kind = 'thing' then ${at}::timestamptz end from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, digest text)
+    on conflict (org_id, kind, entry_id) do update set digest = excluded.digest, pairs = null, counted_at = null, why = null, tries = 0, next_at = excluded.next_at,
+      fields_next_at = excluded.fields_next_at where company_map_key_counts.digest <> excluded.digest`
 }
 /** Somebody waits for the numbers of this source: its entries are counted before their night. */
 export const wantCountsOf = (tx: OrgTx, sources: readonly string[], at: Date) => tx.named('company_map.want_counts_of')`
