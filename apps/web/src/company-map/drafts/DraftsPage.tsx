@@ -1,9 +1,9 @@
 /**
  * The tab Drafts of the company map: what comes into the map as drafts. The agent writes them out of the sources (DRF-1): a piece of work that goes on stands on top, `new` begins one, and
- * `run/…` is one of them. Or they come from a model that the company has in another program (DRF-4), behind `model`, or from a person.
+ * `run/…` is one of them. Or they come from a model that the company has in another program (DRF-4), behind `model`, from files of this map (USE-9), behind `files`, or from a person.
  */
 import { ArrowLeft, Bot, FileInput, PenLine } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, type CompanyModel } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
@@ -21,6 +21,7 @@ import { CARD, ICON_TILE, SECTION_TITLE } from '../../studio/layout'
 import { MapWords } from '../../studio/ontology/map-text'
 import { LINK, Problem } from '../../studio/ontology/parts'
 import { useNameInTitle } from '../../studio/project/title'
+import { FilesCard } from '../files/FilesCard'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
 import { COMPANY_WORDS } from '../words'
@@ -36,6 +37,9 @@ import { useSayCounts } from './say-counts'
 
 const DRAFTS = 'drafts'
 const MODEL = 'model'
+const FILES = 'files'
+/** Of its own: it packs a folder here, for which the tab itself has no use. */
+const FilesIn = lazy(() => import('../files/FilesIn'))
 const NEW = 'new'
 const RUN = /^run\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 const PAGE = 'mx-auto flex w-full min-w-0 flex-col gap-5 p-4 text-label sm:p-6'
@@ -49,6 +53,7 @@ export default function DraftsPage({ rest }: MapTabProps) {
   const search = useShellSearch()
   const run = RUN.exec(rest)?.[1]
   if (rest === MODEL) return <BringModel again={new URLSearchParams(search).get('again')?.slice(0, 200) || null} backHref={mapPath(slug, DRAFTS)} />
+  if (rest === FILES) return <MapWords.Provider value={COMPANY_WORDS}><FilesIn /></MapWords.Provider>
   return <MapWords.Provider value={COMPANY_WORDS}>{run !== undefined ? <RunPage key={run} runId={run} /> : rest === '' ? <Start /> : rest === NEW ? <NewDraft /> : <NotFoundPage />}</MapWords.Provider>
 }
 
@@ -134,6 +139,7 @@ function Start() {
         </div>
       </section>
       {mayWrite && <CameIn orgId={orgId} slug={slug} />}
+      <FilesCard client={platform} orgId={orgId} inHref={mayWrite ? mapPath(slug, `${DRAFTS}/${FILES}`) : null} />
       {mayWrite && (
         <section aria-labelledby={`${id}-hand`} className={CARD}>
           <div className="flex min-w-0 items-start gap-4 max-sm:flex-col">

@@ -46,6 +46,15 @@ const only = (changes: Change[]): Change => {
 
 const NOTHING = { riskier: 0, unclear: 0, neutral: 0, safer: 0 }
 
+describe('one change is told once', () => {
+  test('a word has its own sentence for what it means, and the rest of what every entry has', () => {
+    const path = 'ontology/words/takings.yaml'
+    const files = new Map(refund).set(path, bytes('id: takings\ntitle: Takings\ndescription: What the shop takes.\nsource: { kind: person, ref: Olivia }\nowner: role:sales-head\nstate: draft\nvalid: { from: "2027-01-01", until: null }\n'))
+    says(path, [['What the shop takes.', 'What the shop takes, without tax.']], ['neutral map_word.description changed'], files)
+    says(path, [['title: Takings', 'title: Income']], ['neutral entry.title changed'], files)
+  })
+})
+
 describe('more is riskier, less is safer', () => {
   test('a limit', () => {
     const change = only(says(ACTION, [['max: "5000.00"', 'max: "8000.00"']], ['riskier action.limit changed']))

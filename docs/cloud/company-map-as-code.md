@@ -242,6 +242,12 @@ curl -sS -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/gzip" -
 - Windows line ends, a byte order mark, `.yml`, comments and your own order of the fields are all fine. Names for parts (`&a`, `*a`) are not.
 - In the zip or tar.gz the map may lie in a folder, such as in the copy of a repository that a Git host gives, with other files beside it: `others` lists them, and they are left alone. Links in it are not followed, and a name that leads out of its folder is a mistake.
 
+### On the page
+
+Under **Map**, **Drafts**, the card **The map as files** does the same without a token. **Download the files** gives the zip to everybody who sees the map. Whoever may write finds **Bring in files of the map** beside it: choose the zip, or the folder of your repository as it lies on your computer. Of a folder only the files of the map leave the computer.
+
+Before anything comes in, the page shows each entry that would change, with what it says now and what it would say, or each mistake with its file and line. What comes in waits as your drafts, and where somebody else is writing on an entry, beside theirs.
+
 ### Who sees and may do what
 
 - You get the entries whose sources you may ask, the same ones as on the page. Of an entry that has a part which is not for you, such as a thing that lies in a second system too, you get your part, and you cannot change it with a file.
