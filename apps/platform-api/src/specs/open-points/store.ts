@@ -98,7 +98,8 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
  * One order for everybody, so that no two changes wait for each other: first the pages, then the lock of the project's numbers
  * (`lockProjectPoints`), then the points. Whoever writes a page, answers for one of its rules or reads its rules anew has the page before they
  * come to the points about it. A change that can go on from a point to a page has that page first too: the one of the point's rule
- * (`points`, or `ruleId` of a point that is still to be made), and those that it is linked to (`pages`).
+ * (`points`, or `ruleId` of a point that is still to be made), and those that it is linked to (`pages`). What makes a document or a work item of a
+ * point has the project before all of them (`lockProject`): a release that is frozen has the project, then its pages.
  */
 export async function holdPages(tx: OrgTx, projectId: string, of: { points?: readonly number[]; ruleId?: string | null | undefined; pages?: readonly (string | undefined)[] }): Promise<void> {
   const pages = (of.pages ?? []).flatMap((id) => (id ? [id] : []))
