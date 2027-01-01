@@ -261,6 +261,8 @@ days_between(order_day, shipped_day) > 14
 - **A day that stands for "always" or for "none" is the same by every clock.** 31.12.9999 and 01.01.0001 are not moved by `time_zone`. `infinity` of PostgreSQL and each day after the
   year 9999 count as 31.12.9999, `-infinity` and each day before the year 1 as 01.01.0001. `0000-00-00` of MySQL and MariaDB is an empty column. An average of `days_between` takes 31.12.9999
   as a day in 7,972 years, so leave these rows out of it: `valid_until < 9999-12-31`.
+- **What is no number is an empty column.** `NaN` and `Infinity` of a column with floating point, which programs for analysis write where a value is missing, count in no sum and in no average, and are not
+  the largest number.
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.
 - A name that the table does not have, a text that is compared with a number, and a value that the column can never have are errors, with the line
   and what to write.

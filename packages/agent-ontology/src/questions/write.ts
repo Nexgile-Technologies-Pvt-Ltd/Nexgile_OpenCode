@@ -169,7 +169,7 @@ export class RowsWriter {
     const { field, name, sort } = column
     if (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) {
       const numbers = keys.map((value) => this.worked({ kind: 'literal', type: 'decimal', value, from: 0, to: 0 }).sql)
-      const own = numbers.map((number) => this.sql.beside?.(name, sort, number) ?? name)
+      const own = numbers.map((number) => this.besideNumber(column, number))
       return `${own.find((one) => one !== name) ?? name} in (${numbers.join(', ')})`
     }
     if (field.type === 'string' && (field.format === 'date' || field.format === 'date-time')) return `(${keys.map((value) => {
@@ -285,9 +285,16 @@ export class RowsWriter {
       return `(${this.asked(a, true)} and ${this.asked(b, wanted)} or ${this.asked(a, false)} and ${this.asked(b, !wanted)})`
     }
     if (left.is === 'day' && right.is === 'day') return isTrue(op, left.day, right.day) === wanted ? ALWAYS : NEVER
-    if (left.is === 'day column' && right.is === 'day') return this.wanted(wanted, [this.dayOrNull(left.column)], () => this.withDay(left.column, op, right.day))
-    if (left.is === 'day column' && right.is === 'day column') return this.wanted(wanted, [this.dayOrNull(left.column), this.dayOrNull(right.column)], () => `${this.dayIn(left.column)} ${sign} ${this.dayIn(right.column)}`)
-    if (left.is === 'number' && right.is === 'number') return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql }) => sql), () => `${this.beside(left, right)} ${sign} ${this.beside(right, left)}`)
+    if (left.is === 'day column' && right.is === 'day') return this.wanted(wanted, [this.orNull(left.column)], () => this.withDay(left.column, op, right.day))
+    if (left.is === 'day column' && right.is === 'day column') return this.wanted(wanted, [this.orNull(left.column), this.orNull(right.column)], () => `${this.dayIn(left.column)} ${sign} ${this.dayIn(right.column)}`)
+    if (left.is === 'number' && right.is === 'number') {
+      // nothing that is no number has an equal sign for one that somebody has written there
+      const columns = op === '==' && (left.isFixed || right.isFixed) ? [] : [left, right].flatMap(({ column }) => (column && this.holdsNone(column) ? [column] : []))
+      return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql, column }) => (column ? this.orNull(column) : sql)), () => {
+        const compared = `${this.beside(left, right)} ${sign} ${this.beside(right, left)}`
+        return columns.length === 0 ? compared : `(${[compared, ...columns.map(({ name, sort }) => this.sql.hasValue(name, sort))].join(' and ')})`
+      })
+    }
     if (op === '==' && left.is === 'text column') {
       const { name, sort } = left.column
       if (right.is === 'text') return this.wanted(wanted, [name], () => this.sameText(name, sort, right.text))
@@ -303,7 +310,23 @@ export class RowsWriter {
   }
 
   private beside({ sql, column }: NumberSide, other: NumberSide): string {
-    return (column && this.sql.beside?.(column.name, column.sort, other.isFixed ? other.sql : null)) ?? sql
+    return column ? this.besideNumber(column, other.isFixed ? other.sql : null) : sql
+  }
+  private besideNumber(column: Column, number: string | null): string {
+    const own = this.sql.beside?.(column.name, column.sort, number) ?? null
+    return own === null ? column.name : this.ifThere(column, own)
+  }
+
+  private holdsNone({ sort }: Column): boolean {
+    return (this.sql.holdsNone?.(sort) ?? null) !== null
+  }
+  /** What is worked out of a column, and null where the column holds no value. */
+  private ifThere(column: Column, worked: string): string {
+    return this.holdsNone(column) ? `(case when ${this.sql.hasValue(column.name, column.sort)} then ${worked} end)` : worked
+  }
+  /** What is null where a column holds no value. */
+  private orNull(column: Column): string {
+    return this.holdsNone(column) ? this.ifThere(column, '1') : column.name
   }
 
   private sameText(name: string, sort: ColumnSort, text: string): string {
@@ -340,12 +363,12 @@ export class RowsWriter {
     const { name, sort, field } = column
     const isDay = this.sql.timeSort(this.timed(column)) === 'day'
     const isOutermost = day === FAR.last || (day === FAR.first && this.sql.isEndless === true)
-    if (isDay && !isOutermost && !(this.sql.hasZeroDays && op.startsWith('<'))) return `${name} ${SIGN[op as keyof typeof SIGN]} ${this.sql.fixedDay(day)}`
+    if (isDay && !isOutermost && !(this.holdsNone(column) && op.startsWith('<'))) return `${name} ${SIGN[op as keyof typeof SIGN]} ${this.sql.fixedDay(day)}`
     const isDayAlone = isDay || (field.type === 'string' && field.format === 'date')
     const begin = (one: string) => (isDay ? this.sql.fixedDay(one) : this.sql.fixedTime(isDayAlone ? `${one} 00:00:00` : beginOf(one, this.clocksOf(column)), sort))
     // nothing comes after the last day there is, and nothing before the first one
     const isThere = this.sql.hasValue(name, this.timed(column))
-    const before = (condition: string) => (this.sql.hasZeroDays ? `(${isThere} and ${condition})` : condition)
+    const before = (condition: string) => (this.holdsNone(column) ? `(${isThere} and ${condition})` : condition)
     // some types of a time begin in the year 1970, and what lies before it is the same to them as no day at all
     const since = (one: string) => (one < '1971-01-01' ? before : String)(`${name} >= ${begin(one)}`)
     const from = day === FAR.first && this.sql.isEndless ? null : since(day)
@@ -363,15 +386,10 @@ export class RowsWriter {
     return { from: this.sql.timeSort(sort) === 'instant' ? 'UTC' : from, to }
   }
 
-  /** What is null where a column of days holds none. */
-  private dayOrNull(column: Column): string {
-    return this.sql.hasZeroDays ? `(case when ${this.sql.hasValue(column.name, this.timed(column))} then 1 end)` : column.name
-  }
-
   /** The day of a column in each row, by the clock of the company. */
   dayIn(column: Column): string {
     const day = this.calendarDay(column)
-    return this.sql.hasZeroDays && (this.asking.daysOf?.(column.id) ?? EVERY).first === FAR.first ? `(case when ${this.sql.hasValue(column.name, this.timed(column))} then ${day} end)` : day
+    return (this.asking.daysOf?.(column.id) ?? EVERY).first === FAR.first ? this.ifThere(column, day) : day
   }
   private calendarDay(column: Column): string {
     if (this.sql.timeSort(this.timed(column)) === 'day') return this.sql.isEndless ? this.without(column, column.name, (day, sign) => ({ when: `${column.name} ${sign} ${this.sql.fixedDay(day)}`, then: this.sql.fixedDay(day) })) : column.name
@@ -506,13 +524,15 @@ export class RowsWriter {
   byIndex(name: string, isDescending: boolean, isOptional: boolean): { sql: string; isSame: boolean; only: string | null } | null {
     const { byIndex } = this.sql
     if (!byIndex) return null
-    const { name: sql, sort, field, isFilled } = this.column(name)
+    const column = this.column(name)
+    const { name: sql, sort, field, isFilled } = column
     if (this.isText(name)) return sort.kind !== 'text' || this.sql.inOrder || this.sql.text(sql, sort) !== sql ? null : { sql, isSame: true, only: byIndex.filled(sql, sort) }
     const isDay = sort.kind === 'date' || sort.kind === 'moment'
     if (field.type === 'boolean' || (!isDay && sort.kind !== 'integer' && sort.kind !== 'decimal')) return null
-    const isAlwaysThere = isFilled && !isOptional && !(isDay && this.sql.hasZeroDays)
+    const isAlwaysThere = isFilled && !isOptional && !this.holdsNone(column)
+    const isBehind = this.sql.holdsNone?.(sort) !== 'at both ends' && byIndex.empty === (isDescending ? 'first' : 'last')
     const isSame = isDay ? this.sql.timeSort(sort) === 'day' : !/float|double|real/i.test(sort.type)
-    return { sql, isSame, only: isAlwaysThere || byIndex.empty === (isDescending ? 'first' : 'last') ? null : byIndex.filled(sql, sort) }
+    return { sql, isSame, only: isAlwaysThere || isBehind ? null : byIndex.filled(sql, sort) }
   }
 
   /** A value of a key as the database gave it, to be compared with the same key. */
@@ -577,9 +597,10 @@ export class RowsWriter {
         return { is: 'number', sql: `(${sql})`, isFixed: left.isFixed && right.isFixed && expr.op !== '/' }
       }
       case 'reference': {
-        const { name, sort } = this.column(this.nameOf(expr))
+        const column = this.column(this.nameOf(expr))
+        const { name, sort } = column
         if (sort.kind !== 'integer' && sort.kind !== 'decimal' && sort.kind !== 'boolean') throw new NotWritten(`The database keeps ${this.saidOf(name)} as ${inWords(sort)}, and the entry says that it is a number. Let the database give it as a number, for example in a view.`)
-        return { is: 'number', sql: this.sql.number(name, sort), isFixed: false }
+        return { is: 'number', sql: this.ifThere(column, this.sql.number(name, sort)), isFixed: false }
       }
       case 'call': {
         // of a question over several sources: how many rows stand behind a line in which this source has none
@@ -605,7 +626,7 @@ export class RowsWriter {
     const column = this.column(name)
     const { sort, field } = column
     if (field.type === 'string' && (field.format === 'date' || field.format === 'date-time')) return this.dayIn(column)
-    if (sort.kind !== 'text') return column.name
+    if (sort.kind !== 'text') return this.ifThere(column, column.name)
     return `case when ${this.sql.hasValue(column.name, sort)} then ${this.sql.apart(this.sql.text(column.name, sort))} end`
   }
 
