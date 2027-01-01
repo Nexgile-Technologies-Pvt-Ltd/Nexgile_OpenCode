@@ -2831,6 +2831,12 @@
   "company_source_ways": {
     "optional": true
   },
+  "company_wrong_answers": {
+    "optional": true
+  },
+  "company_wrong_said": {
+    "optional": true
+  },
   "company_sources": {
     "optional": true
   },

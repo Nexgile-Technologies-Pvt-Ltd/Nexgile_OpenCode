@@ -175,6 +175,8 @@ describe('bun run db:migrate', () => {
       'company_source_ways',
       'company_sources',
       'company_sources_apart',
+      'company_wrong_answers',
+      'company_wrong_said',
       'computer_rules',
       'computers',
       'config_table_rows',

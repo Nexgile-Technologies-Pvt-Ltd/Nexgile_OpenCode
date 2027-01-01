@@ -37,6 +37,7 @@ import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/so
 import { DRAFT_ORG_COLUMNS, DRAFT_PERSONAL_COLUMNS } from '../company-map/drafting/export-columns.ts'
 import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
 import { QUALITY_ORG_COLUMNS, QUALITY_PERSONAL_COLUMNS } from '../company-map/quality/export-columns.ts'
+import { WRONG_ORG_COLUMNS, WRONG_PERSONAL_COLUMNS } from '../company-map/wrong/export-columns.ts'
 import { COMPANY_MAP_ORG_COLUMNS, COMPANY_MAP_PERSONAL_COLUMNS } from '../company-map/export-columns.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
@@ -895,6 +896,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...DRAFT_ORG_COLUMNS,
     ...MATCH_ORG_COLUMNS,
     ...QUALITY_ORG_COLUMNS,
+    ...WRONG_ORG_COLUMNS,
     ...COMPANY_MAP_ORG_COLUMNS,
     ...MODELS_ORG_COLUMNS,
     ...NOTES_ORG_COLUMNS,
@@ -1021,6 +1023,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // map-matches.json (ONE-3): which matches the person started, and whose pairs are kept with their rights
     ...MATCH_PERSONAL_COLUMNS,
     ...QUALITY_PERSONAL_COLUMNS,
+    ...WRONG_PERSONAL_COLUMNS,
     ...COMPANY_MAP_PERSONAL_COLUMNS,
     // map-models.json (DRF-4): which models of other programs the person took in
     ...MODELS_PERSONAL_COLUMNS,

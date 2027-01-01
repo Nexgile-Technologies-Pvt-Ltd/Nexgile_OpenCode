@@ -47,6 +47,7 @@ import {
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
   COMPANY_NOTE_CHOICES,
+  MAP_WRONG_ABOUT,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
   DATA_ACROSS_LIMITS,
@@ -9056,6 +9057,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ model: z.string().max(200).nullable(), questions: z.number().int().min(0) }),
     description: 'A person had the questions with known answers asked again, with their rights and out of their money for AI, or the program did it for whoever approved something new (actor `system`). `model`: null when none is connected, and then what was counted before is counted again. Each question to a source is `data.asked`.',
     sample: { model: 'deepseek-flash', questions: 40 },
+  },
+  // DRF-5: "This is wrong" becomes a better map (docs/cloud/company-map-wrong-answers.md)
+  'company_map.wrong_said': {
+    targetType: 'company_map_wrong_answer',
+    details: z.strictObject({ about: z.enum(MAP_WRONG_ABOUT), hasRight: z.boolean(), sources: z.array(z.string().max(64)).max(50) }),
+    description: 'A person said that an answer about data is wrong. `about`: which kind of answer. `hasRight`: they wrote down the right number. Never what they wrote, the question or a number.',
+    sample: { about: 'asked', hasRight: true, sources: ['crm'] },
+  },
+  'company_map.wrong_taken_back': {
+    targetType: 'company_map_wrong_answer',
+    details: z.strictObject({}),
+    description: 'A person took back what they had said of an answer. What they wrote is deleted.',
+    sample: {},
+  },
+  'company_map.wrong_proposed': {
+    targetType: 'company_map_wrong_answer',
+    details: z.strictObject({ entries: z.array(CompanyEntryName).min(1).max(3) }),
+    description: 'A person put the change that the agent found beside its entries as a proposal (`company_map.drafts_put` with `wrong-answer` stands beside it). It counts when somebody approves it there.',
+    sample: { entries: ['number/open-claims'] },
+  },
+  'company_map.wrong_refused': {
+    targetType: 'company_map_wrong_answer',
+    details: z.strictObject({ had: z.boolean() }),
+    description: 'A person who may approve said no to an answer that somebody called wrong: the map stays as it is. `had`: the agent had found a change.',
+    sample: { had: true },
   },
   // DRF-1: the agent that drafts the company map (docs/cloud/company-map-drafts.md)
   'company_map.draft_started': {

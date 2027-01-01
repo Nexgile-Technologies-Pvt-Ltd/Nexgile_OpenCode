@@ -4,7 +4,7 @@ What the data of an organisation means, once for all of it: which table holds th
 
 The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files [is there](company-map-as-code.md#the-map-as-files).
+> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map, and the map as files [is there](company-map-as-code.md#the-map-as-files).
 
 ## What is in it
 

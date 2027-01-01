@@ -2026,6 +2026,22 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ what: z.enum(['version', 'model']), worse: Counted }),
     defaults: { inApp: true, email: true },
   },
+  // DRF-5: somebody said that an answer about data is wrong, to whoever may approve in the map and ask its sources (docs/cloud/company-map-wrong-answers.md): the agent proposes a change (`found`), or it
+  // found nothing and somebody has to look (`unsure`). Nothing of what people wrote is in it, nor the question.
+  'company_map.wrong_found': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'DRF-5',
+    payload: z.strictObject({ wrongId: z.uuid(), what: z.enum(['found', 'unsure']) }),
+    defaults: { inApp: true, email: true },
+  },
+  // DRF-5: what became of it, to whoever said it: the map is better (`better`), the answer was right (`right`), or somebody said no (`refused`)
+  'company_map.wrong_answered': {
+    category: 'agents',
+    owner: 'DRF-5',
+    payload: z.strictObject({ wrongId: z.uuid(), what: z.enum(['better', 'right', 'refused']) }),
+    defaults: { inApp: true, email: false },
+  },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
     category: 'agents',

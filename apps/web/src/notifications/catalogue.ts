@@ -504,6 +504,12 @@ const MAP_CHANGED_KEYS: ReadonlyMap<unknown, string> = new Map([
 ])
 
 /** CMP-6: which is right of a note or a term and the entry of the company map. */
+/** DRF-5: what became of an answer that somebody called wrong. Nothing of what they wrote is in a notification. */
+const MAP_WRONG_KEYS: Readonly<Record<string, string>> = {
+  found: 'web.notifications.inbox.companyMap.wrongFound', unsure: 'web.notifications.inbox.companyMap.wrongUnsure', better: 'web.notifications.inbox.companyMap.wrongBetter',
+  right: 'web.notifications.inbox.companyMap.wrongRight', refused: 'web.notifications.inbox.companyMap.wrongRefused',
+}
+const mapWrong = (what: unknown): NotificationDetail | null => (typeof what === 'string' && Object.hasOwn(MAP_WRONG_KEYS, what) ? { key: MAP_WRONG_KEYS[what]!, values: {} } : null)
 const MAP_NOTE_DECIDED_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['entry', 'web.notifications.inbox.mapNoteDecided.entry'],
   ['this', 'web.notifications.inbox.mapNoteDecided.this'],
@@ -608,6 +614,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'company_map.note_asked': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: personName(actorName, somebody) } }),
   'company_map.note_decided': ({ right }) => { const key = MAP_NOTE_DECIDED_KEYS.get(right); return key ? { key, values: {} } : null },
+  'company_map.wrong_found': ({ what }) => mapWrong(what),
+  'company_map.wrong_answered': ({ what }) => mapWrong(what),
   'company_map.worse': ({ what, worse }) => (typeof worse === 'number' && (what === 'version' || what === 'model') ? { key: what === 'version' ? 'web.notifications.inbox.companyMap.worseVersion' : 'web.notifications.inbox.companyMap.worseModel', values: { count: worse } } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {

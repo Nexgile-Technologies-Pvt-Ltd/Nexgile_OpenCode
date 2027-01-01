@@ -15,6 +15,7 @@ import { textList } from '../studio/lists.ts'
 import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
+import { type MapAt, momentOf, withTried } from './tried.ts'
 import { marksAt, momentsOf, versionAt } from './versions/store.ts'
 import { countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, textsFrom, titleOf, type MapRow, type TextRow } from './store.ts'
 
@@ -54,23 +55,23 @@ const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0,
  * A version that waits to be measured, or came out worse, does not count yet (PRV-2, quality/gate.ts). A measurement asks for it by its moment (`at`).
  *
  * `at`: the moment of an earlier version, as an answer of then has it. It gives what counted then, so that the answer can be worked out again with the same words, for whoever may see all of
- * it today. `now` is the time of that answer then. Null: on whichever day it holds, for whoever compares two texts.
+ * it today. `now` is the time of that answer then. Null: on whichever day it holds, for whoever compares two texts. It can also be a map that is only tried (tried.ts).
  */
 export const countingEntries = async (tx: OrgTx, viewer: Viewer, asked: Asked): Promise<Counting> => (await counting(tx, viewer, asked)).counting
 
 interface Asked {
   now: number | Date | null
-  at?: string
+  at?: MapAt | undefined
   keys?: readonly CompanyMapKey[]
   kinds?: readonly CompanyMapKind[]
 }
 /** The same with the rows, in their order. */
 async function counting(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: Asked): Promise<{ counting: Counting; rows: TextRow[]; open: OpenSources }> {
   const open = await openSources(tx, viewer)
-  const head = await headAt(tx, moment)
+  const head = await headAt(tx, momentOf(moment))
   if (!head) return { counting: { version: null, entries: [] }, rows: [], open }
   const at = { ...(now !== null && { today: dayOf(now) }), version: head.version, stillCounts: head.waits }
-  const rows = await approvedTexts(tx, open, { ...which, ...at })
+  const rows = withTried(await approvedTexts(tx, open, { ...which, ...at }), moment)
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   const missing = await missingIn(tx, open, at, rows.map(({ kind }, index) => ({ kind, content: cut[index]!.content })), which.keys === undefined && which.kinds === undefined)
   const found: Counting = {

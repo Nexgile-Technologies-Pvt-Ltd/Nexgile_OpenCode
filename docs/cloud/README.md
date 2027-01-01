@@ -141,6 +141,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Ask the company map from another AI tool](company-map-from-other-tools.md)
 - [When a source changes](company-map-changes.md)
 - [How right the company map is](company-map-quality.md)
+- ["This is wrong" becomes a better map](company-map-wrong-answers.md)
 - [The words of the company map](company-map-words.md)
 - [Keys that are written differently](company-map-keys.md)
 

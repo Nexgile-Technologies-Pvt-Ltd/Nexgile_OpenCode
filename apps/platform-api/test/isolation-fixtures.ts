@@ -537,6 +537,29 @@ async function aKnownQuestion(ctx: TwoOrgContext) {
   await admin`insert into company_map_gates (org_id, state, counts_version, model, person_id, measure_id, since, touched_at) values (${org}, 'worse', 0, ${model}, ${by}, ${done}, ${now}, ${now}) on conflict (org_id) do update set state = 'worse', counts_version = 0, model = excluded.model, measure_id = excluded.measure_id, since = excluded.since, touched_at = excluded.touched_at`
   return { id, waiting, source: source.key, ids: [...database.ids, ...source.ids, id, done, waiting, words, model, '4711.0815'] }
 }
+/** An answer that a person of A called wrong, and the change that the agent proposes for it (DRF-5). */
+async function aWrongAnswer(ctx: TwoOrgContext) {
+  const question = await aMapQuestion(ctx)
+  const source = await aCompanySource(ctx)
+  const [id, said, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+  const [org, by, admin] = [ctx.orgA.id, ctx.members.A.admin.userId, ctx.world.t.admin]
+  const words = `Secret complaint ${++n}`
+  const plan = JSON.stringify({ statement: 'select 1', checkStatement: null, look: DATA_LOOK, noteIds: [], isMap: true })
+  const change = JSON.stringify({ entries: [{ kind: 'number', id: `secret-number-${n}`, set: { formula: 'count_different(no)' } }], fits: true, isOfWords: false, better: [], worse: [] })
+  await admin`
+    insert into company_wrong_answers (org_id, id, question, question_key, plan, needs, state, cause, entry, change, change_key, time_zone, looker_id, created_at)
+    values (${org}, ${id}, ${`${words} question`}, ${String(n).padStart(64, '0')}, ${plan}::text::jsonb, ${`{${source.key}}`}::text[], 'found', 'meaning', ${JSON.stringify({ kind: 'number', id: `secret-number-${n}` })}::text::jsonb, ${change}::text::jsonb, ${String(n).padStart(64, '0')}, 'UTC', ${by}, ${now})`
+  await admin`insert into company_wrong_said (org_id, id, wrong_id, person_id, about_kind, about_id, question, said, right_is, at) values (${org}, ${said}, ${id}, ${by}, 'asked', ${question.id}, ${`${words} question`}, ${words}, '4711.0815', ${now})`
+  return { id, said, asked: question.id, ids: [...question.ids, ...source.ids, id, said, words, `secret-number-${n}`, '4711.0815'] }
+}
+const wrongAnswerFixture = (request: (one: Awaited<ReturnType<typeof aWrongAnswer>>) => { of?: Record<string, string>; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const one = await aWrongAnswer(ctx)
+    const { of, ...rest } = request(one)
+    const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...of }, ...rest })
+    return { input: make(A(ctx)), ids: one.ids, ...(of && { mixed: make(B(ctx)) }) }
+  },
+})
 type KnownQuestion = Awaited<ReturnType<typeof aKnownQuestion>>
 /** `of`: what stands in the address beside the organisation. */
 const knownQuestionFixture = (request: (one: KnownQuestion) => { of?: Record<string, string>; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
@@ -8171,6 +8194,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.quality.measure': knownQuestionFixture(() => ({ body: { id: Bun.randomUUIDv7() } })),
   'companyMap.quality.stop': knownQuestionFixture(({ waiting }) => ({ of: { measureId: waiting }, body: {} })),
   'companyMap.quality.letCount': knownQuestionFixture(() => ({ body: { version: null, model: null } })),
+  'companyMap.wrong.say': wrongAnswerFixture(({ asked }) => ({ body: { id: Bun.randomUUIDv7(), about: { kind: 'asked', id: asked }, said: 'B was here' } })),
+  'companyMap.wrong.list': wrongAnswerFixture(),
+  'companyMap.wrong.said': wrongAnswerFixture(),
+  'companyMap.wrong.takeBack': wrongAnswerFixture(({ said }) => ({ of: { saidId: said } })),
+  'companyMap.wrong.get': wrongAnswerFixture(({ id }) => ({ of: { wrongId: id } })),
+  'companyMap.wrong.propose': wrongAnswerFixture(({ id }) => ({ of: { wrongId: id }, body: {} })),
+  'companyMap.wrong.refuse': wrongAnswerFixture(({ id }) => ({ of: { wrongId: id }, body: {} })),
+  'companyMap.wrong.again': wrongAnswerFixture(({ id }) => ({ of: { wrongId: id }, body: {} })),
   'companyMap.ask.forget': { setup: async (ctx) => { const { id, ids } = await aMapQuestion(ctx); return { input: { params: { orgId: A(ctx), questionId: id } }, ids, mixed: { params: { orgId: B(ctx), questionId: id } } } } },
   // CTL-11: the numbers that show whether it helps
   'benefit.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await someBenefit(ctx)).ids }) },

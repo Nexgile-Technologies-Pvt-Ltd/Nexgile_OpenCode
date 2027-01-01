@@ -137,6 +137,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } }
     case 'company_map.worse':
       return { what: 'version', worse: 2 }
+    case 'company_map.wrong_found':
+      return { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'found' }
+    case 'company_map.wrong_answered':
+      return { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'better' }
     case 'machine.away':
       return { machineId: crypto.randomUUID(), name: 'build-02', since: at(-720_000) }
     case 'machine.disk_full':

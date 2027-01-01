@@ -2833,6 +2833,9 @@ The base tables:
   is for the clock. Both only add, and the numbers are made again by the next counting.
 - `0827_company_map_word_choices.sql` (USE-1, [with the company map](data-questions.md#with-the-company-map)) adds `company_map_word_choices` on the tenant convention with `guest_limit`: what a word with
   several meanings means for one person, as the key of an entry of the map. Gone with the membership. Expand only: a new table.
+- `0828_company_wrong_answers.sql` (DRF-5, ["This is wrong"](company-map-wrong-answers.md)) adds `company_wrong_answers` and `company_wrong_said`, both on the tenant convention with `guest_limit`: an answer about data
+  that somebody called wrong, how it was counted, and which change of the company map the agent found for it; and what each person said of it, once for each person. The answer itself is not kept. The same question waits
+  there once at a time, and so does the same change. Expand only: new tables, which the previous release does not know.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

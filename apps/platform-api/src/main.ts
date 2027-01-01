@@ -414,6 +414,9 @@ import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { qualityEnv } from './company-map/quality/env.ts'
 import { registerQualityJobs } from './company-map/quality/jobs.ts'
 import { registerQualityExportParts } from './company-map/quality/privacy.ts'
+import { wrongEnv } from './company-map/wrong/env.ts'
+import { registerWrongJobs } from './company-map/wrong/jobs.ts'
+import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
 import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
@@ -1601,6 +1604,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerMapWatchJobs(registry, () => mapWatchEnv(deps))
     // PRV-2: questions with known answers
     registerQualityJobs(registry, () => qualityEnv(deps))
+    // DRF-5: why an answer that somebody called wrong is as it is
+    registerWrongJobs(registry, () => wrongEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })
@@ -1747,6 +1752,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourcesExportParts()
     registerMatchExportParts()
     registerQualityExportParts()
+    registerWrongExportParts()
     registerDraftExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()

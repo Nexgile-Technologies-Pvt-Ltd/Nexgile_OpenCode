@@ -226,6 +226,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.sourceChanges` (GET /api/v1/orgs/:orgId/company-map/source-changes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.try` (POST /api/v1/orgs/:orgId/company-map/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.tryEntry` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.wrong.again` (POST /api/v1/orgs/:orgId/company-map/wrong-answers/:wrongId/again) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.get` (GET /api/v1/orgs/:orgId/company-map/wrong-answers/:wrongId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.list` (GET /api/v1/orgs/:orgId/company-map/wrong-answers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.propose` (POST /api/v1/orgs/:orgId/company-map/wrong-answers/:wrongId/propose) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.refuse` (POST /api/v1/orgs/:orgId/company-map/wrong-answers/:wrongId/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.said` (GET /api/v1/orgs/:orgId/company-map/wrong-answers/said) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.say` (POST /api/v1/orgs/:orgId/company-map/wrong-answers) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
+| `companyMap.wrong.takeBack` (DELETE /api/v1/orgs/:orgId/company-map/wrong-answers/said/:saidId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-5 |
 | `companyMapFiles.compare` (POST /api/v1/orgs/:orgId/company-map/files/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
 | `companyMapFiles.entries` (GET /api/v1/orgs/:orgId/company-map/files/entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
 | `companyMapFiles.entry` (GET /api/v1/orgs/:orgId/company-map/files/entries/:kind/:entryId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
@@ -4850,6 +4858,19 @@ PRV-2 ([company-map-quality.md](company-map-quality.md)): the questions whose an
 | Numbers that are right too | question | 3 | — | 400 `validation_failed` | PRV-2 |
 | Sources that a question needs | question | 20 | — | 400 `validation_failed` | PRV-2 |
 | How long it is kept what came out of a question | question | 400 days | — | it is deleted, except what came out last | PRV-2 |
+
+## Answers that somebody called wrong
+
+DRF-5 ([company-map-wrong-answers.md](company-map-wrong-answers.md)): "This is wrong" of an answer about data. The agent looks why with the rights and the limits of whoever said it, as with any other question.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Answers that one person called wrong and that nobody has looked at yet | person | 100 | — | 422 `limit_reached` (`details.limit`: `company_wrong_answers_person`) | DRF-5 |
+| The same of an organisation | organisation | 2,000 | — | 422 `limit_reached` (`details.limit`: `company_wrong_answers`) | DRF-5 |
+| The length of what somebody writes | request | 600 characters | — | 400 `validation_failed` | DRF-5 |
+| Changes of the map that the agent tries for one | answer | 40 by the program and 10 by the model | — | it says that it found nothing | DRF-5 |
+| What the model may cost for one | answer | US$0.50 | — | it ends with what it has | DRF-5 |
+| How long it is kept after it ended | answer | 90 days | — | it is deleted, with what people wrote | DRF-5 |
 
 ## Threads from outside
 

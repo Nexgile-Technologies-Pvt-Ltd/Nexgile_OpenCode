@@ -33,6 +33,7 @@ import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { ApiError } from '../../http/errors.ts'
 import { chosenWords } from '../across/chosen.ts'
 import type { ToldMap } from '../across/told.ts'
+import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
@@ -81,7 +82,7 @@ export interface MapAsking {
   /** It belongs to a measurement (quality/work.ts): the model works it out anew, whatever was counted for these words before, and it is in nobody's list. */
   isMeasured?: boolean
   /** The version of the map that this question is asked with, by its moment, for a measurement of one that does not count yet. Undefined: what counts now. Whoever reads the map for an answer hands it on to `countingEntries` (`at`). */
-  mapAt?: string | undefined
+  mapAt?: MapAt | undefined
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
   signal: AbortSignal

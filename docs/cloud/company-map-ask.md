@@ -104,7 +104,8 @@ way: the one that was not right took "the week of 2 December" from that day on. 
 
 "This year" and "this month" are the ones of today, also on their first day, when the number is 0 or there is none yet. The test asks for them as if it were 1 January.
 
-An organisation measures its own questions on the page [Quality](company-map-quality.md).
+An organisation measures its own questions on the page [Quality](company-map-quality.md). Whoever sees that an answer is not right says [This is wrong](company-map-wrong-answers.md), and
+the agent looks why.
 
 ## Twice, and when something goes away
 

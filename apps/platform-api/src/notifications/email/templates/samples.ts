@@ -106,6 +106,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'company_map.note_asked': { word: 'active customer', actorName: 'Olivia Owner', entry: { kind: 'word', id: 'active-customer' } },
   'company_map.note_decided': { word: 'active customer', actorName: 'Olivia Owner', right: 'entry', isYours: true, entry: { kind: 'word', id: 'active-customer' } },
   'company_map.worse': { what: 'version', worse: 2 },
+  'company_map.wrong_found': { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'found' },
+  'company_map.wrong_answered': { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'better' },
   'machine.away': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c4', name: 'build-02', since: '2026-12-23T14:05:00.000Z' },
   'machine.disk_full': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c5', name: 'build-01', percent: 88, more: 2 },
   'machine.outdated': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c6', name: 'gpu-01', version: '1.0.0' },

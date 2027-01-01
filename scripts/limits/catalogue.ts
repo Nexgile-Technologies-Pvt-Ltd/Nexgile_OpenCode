@@ -24,7 +24,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -557,6 +557,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMap.match.back', 'ONE-4'],
   ['companyMap.match.*', 'ONE-3'],
   ['companyMap.quality.*', 'PRV-2'],
+  ['companyMap.wrong.*', 'DRF-5'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
@@ -2906,6 +2907,24 @@ function mapMatchArea(): LimitArea {
   }
 }
 
+/** DRF-5: answers that somebody called wrong (docs/cloud/company-map-wrong-answers.md). */
+function mapWrongArea(): LimitArea {
+  const w = MAP_WRONG_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'DRF-5' })
+  return {
+    title: 'Answers that somebody called wrong',
+    intro: 'DRF-5 ([company-map-wrong-answers.md](company-map-wrong-answers.md)): "This is wrong" of an answer about data. The agent looks why with the rights and the limits of whoever said it, as with any other question.',
+    limits: [
+      row('Answers that one person called wrong and that nobody has looked at yet', 'person', num(w.ofPerson), '422 `limit_reached` (`details.limit`: `company_wrong_answers_person`)'),
+      row('The same of an organisation', 'organisation', num(w.open), '422 `limit_reached` (`details.limit`: `company_wrong_answers`)'),
+      row('The length of what somebody writes', 'request', `${num(w.saidChars)} characters`, '400 `validation_failed`'),
+      row('Changes of the map that the agent tries for one', 'answer', '40 by the program and 10 by the model', 'it says that it found nothing'),
+      row('What the model may cost for one', 'answer', 'US$0.50', 'it ends with what it has'),
+      row('How long it is kept after it ended', 'answer', `${num(w.keptDays)} days`, 'it is deleted, with what people wrote'),
+    ],
+  }
+}
+
 /** PRV-2: questions whose answer somebody knows (docs/cloud/company-map-quality.md). */
 function mapQualityArea(): LimitArea {
   const m = MAP_QUALITY_LIMITS
@@ -3823,6 +3842,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     companyNoteArea(),
     mapMatchArea(),
     mapQualityArea(),
+    mapWrongArea(),
     threadsArea(config),
     studioArea(),
   ]

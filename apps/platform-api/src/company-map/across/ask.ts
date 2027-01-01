@@ -33,6 +33,7 @@ import type { Viewer } from '../access.ts'
 import { tableOf } from '../matches/lists.ts'
 import { waysTo } from '../sources/ways.ts'
 import { sayFields } from '../leads/say.ts'
+import type { MapAt } from '../tried.ts'
 import { BESIDE_MS, besideHere, type BesideHere, filled, hasRoom, lookedAlso, nameOfPart, otherLeads, type OtherLeads, sayOther, tellingOf, withoutOpen, withoutSaid } from './beside.ts'
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, type UseRecord } from './asked.ts'
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
@@ -61,8 +62,8 @@ export interface AskingAcross {
   lines?: number
   /** Told how its parts are, each time that one of them is another way than before: for whoever waits (USE-8). */
   onParts?: (parts: readonly PartRecord[]) => void
-  /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet. Undefined: what counts now. */
-  mapAt?: string | undefined
+  /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet, or one that is only tried (tried.ts). Undefined: what counts now. */
+  mapAt?: MapAt | undefined
   /** Another map than what counts today, for whoever compares two texts of it (versions/side.ts). It is opened once more before the answer is given. */
   map?: (tx: OrgTx, viewer: Viewer) => Promise<OpenMap>
 }

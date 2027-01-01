@@ -17,6 +17,7 @@ import { type AcrossAnswer, askAcross, type AskedAcross, askerNow, SAY_SO } from
 import { answerFor } from '../across/runner-routes.ts'
 import { type LooksFor, tellMap, type ToldMap } from '../across/told.ts'
 import { headThatCounts } from '../store.ts'
+import { type MapAt, markOfTried } from '../tried.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
@@ -25,7 +26,7 @@ export const THE_MAP = 'the company map'
 export interface AskingMap extends Asker {
   orgId: string
   /** What counted at this moment, for a measurement of a version that does not count yet. */
-  mapAt?: string | undefined
+  mapAt?: MapAt | undefined
 }
 /** What words mean for whoever asks (across/chosen.ts). A measurement is for everybody, and goes without it. */
 type Chosen = ChosenWords | undefined
@@ -35,8 +36,8 @@ export async function toldOfMap(env: DataEnv, tx: OrgTx, { mapAt, ...asker }: As
   return who && tellMap(env, tx, who, looksFor, { mapAt, chosen })
 }
 /** What a question was counted by: the map as it stands, what people wrote beside it, and what words mean for whoever asks. With another one it is worked out anew. */
-export async function markOfMap(tx: OrgTx, sources: readonly Source[], mapAt: string | undefined, chosen?: Chosen): Promise<string> {
-  const counts = mapAt ?? (await headThatCounts(tx)).version
+export async function markOfMap(tx: OrgTx, sources: readonly Source[], mapAt: MapAt | undefined, chosen?: Chosen): Promise<string> {
+  const counts = mapAt === undefined ? (await headThatCounts(tx)).version : markOfTried(mapAt)
   return createHash('sha256').update(JSON.stringify([counts, ...(chosen && chosen.size > 0 ? [[...chosen].sort(([a], [b]) => (a < b ? -1 : 1))] : []), ...sources.map(({ row, notes }) => [row.id, notesMark(notes)]).sort(([a], [b]) => (a! < b! ? -1 : 1))])).digest('hex')
 }
 
@@ -84,8 +85,10 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   if (stopped) return { no: stopped, isForModel: false }
   const made = makeAnswer({ look: named, asked: sourceOf(asked, asking, isCount), checked: checked && sourceOf(checked, asking, isCount), notes, isAgain })
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: made.problem.slice(0, 2_000) }, isForModel: true }
-  const card = { ...made.card, connection: made.card.connection.slice(0, 200) } as DataAnswerCard
-  return { card, part: partOf(asked), numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer) }
+  const part = partOf(asked)
+  // the sources say it with their names before it, and the card says it as of one source (ACR-5)
+  const card = { ...made.card, connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
+  return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer) }
 }
 
 /** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */

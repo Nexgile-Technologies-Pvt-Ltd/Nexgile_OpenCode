@@ -55,6 +55,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'somebody decides about one note or one term beside an entry of the company map, or asks who wrote it: that is a decision of a person, and no setting': ['companyMapNotes.decide', 'companyMapNotes.ask'],
   'a model of another program is read and compared, comes into the company map as drafts, and its numbers are tried: an entry is no setting, and programs put in drafts with the scope company_map:write': ['companyMapModels.tables', 'companyMapModels.compare', 'companyMapModels.take', 'companyMapModels.try'],
   'the questions with which the people of the company map measure it: nothing is set, and a known answer is a value of a source, which no token gets': ['companyMap.quality.add', 'companyMap.quality.change', 'companyMap.quality.remove', 'companyMap.quality.now', 'companyMap.quality.measure', 'companyMap.quality.stop', 'companyMap.quality.letCount'],
+  'somebody says that an answer is wrong, and somebody decides what becomes of it: nothing is set, and what people wrote is for no token': ['companyMap.wrong.say', 'companyMap.wrong.takeBack', 'companyMap.wrong.propose', 'companyMap.wrong.refuse', 'companyMap.wrong.again'],
   'where a box stands in the picture of the company map': ['companyMapGraph.place'],
   'that somebody looks at the picture of the company map right now': ['companyMapGraph.here'],
   'what a word means for one person, which a chat asked them and kept: only they know it, so no token says or takes it away': ['companyMapWords.forget'],

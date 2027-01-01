@@ -14,6 +14,7 @@ import { ofTheDay } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
 import { stateOf } from '../../data-connections/views.ts'
 import { mapFor, meaningsOn } from '../notes/meanings.ts'
+import type { MapAt } from '../tried.ts'
 
 export interface Asker {
   userId: string
@@ -56,7 +57,7 @@ async function tablesFor(tx: OrgTx, row: store.ConnectionRow, notes: readonly Ke
 }
 
 /** Every source that this person may ask now. `waiting`: open for them, and nobody can ask it yet. */
-export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: Date, mapAt?: string): Promise<{ sources: Source[]; waiting: number }> {
+export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: Date, mapAt?: MapAt): Promise<{ sources: Source[]; waiting: number }> {
   const rows = await store.connectionsFor(tx, asker)
   const ready = rows.filter(isReady)
   const today = await store.readToday(tx, ready.map(({ id }) => id), asker.userId, at)

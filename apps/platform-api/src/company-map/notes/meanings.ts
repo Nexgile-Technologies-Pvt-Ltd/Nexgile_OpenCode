@@ -17,6 +17,7 @@ import { openSources, type OpenSources, type Viewer } from '../access.ts'
 import { type CountingEntry, countingEntries, stoppedEntries, type StoppedEntry } from '../counting.ts'
 import { keyOfName, nameOf } from '../needs.ts'
 import { namesOfPeople, personIdIn } from '../people.ts'
+import type { MapAt } from '../tried.ts'
 import { reportUse } from '../versions/uses.ts'
 import { oneLine, workedOut } from './saying.ts'
 import { type Belongs, sourceKeyOf, standingOfNotes, tablesSeen } from './store.ts'
@@ -33,7 +34,7 @@ export interface MapForNotes {
 }
 
 /** Null: there is no map for them, and every note is given as it always was. `readers`: only what each of them may see. `at`: the map of this moment, for a measurement of a version that does not count yet (PRV-2). */
-export async function mapFor(tx: OrgTx, isOn: boolean, userId: string, now: number | Date, readers?: readonly string[], at?: string): Promise<MapForNotes | null> {
+export async function mapFor(tx: OrgTx, isOn: boolean, userId: string, now: number | Date, readers?: readonly string[], at?: MapAt): Promise<MapForNotes | null> {
   const standing = isOn ? await memberNow(tx, userId) : null
   if (!standing) return null
   const viewer: Viewer = { userId, standing, isPerson: false, readers }

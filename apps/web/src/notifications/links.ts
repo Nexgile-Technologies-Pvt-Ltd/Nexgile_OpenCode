@@ -155,6 +155,13 @@ registerNotificationLink('company_map.note_asked', toMapNote)
 registerNotificationLink('company_map.note_decided', toMapNote)
 // PRV-2: the questions that came out worse, with what waits above them
 registerNotificationLink('company_map.worse', (_item, org) => orgPath(org, '/map/quality?only=worse'))
+// DRF-5: the answer that somebody called wrong, with what the agent found
+for (const type of ['company_map.wrong_found', 'company_map.wrong_answered']) {
+  registerNotificationLink(type, (item, org) => {
+    const wrong = payloadString(item, 'wrongId')
+    return orgPath(org, `/map/quality${wrong ? `?wrong=${enc(wrong)}` : ''}`)
+  })
+}
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {
