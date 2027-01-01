@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { FolderObjects, StoreError } from '../../store/index.ts'
-import { awayCode, awayCodeIn } from '../outage.ts'
+import { asStoreError, awayCode, awayCodeIn, fromOwnLine } from '../outage.ts'
 import { completeSettings } from '../settings.ts'
 import { notUsual } from '../postgres-engine.ts'
 
@@ -60,6 +60,28 @@ describe('a database that is away', () => {
     expect(awayCode(new StoreError('value_lost', 'x'))).toBeNull()
     expect(awayCode('text')).toBeNull()
     expect(awayCode(null)).toBeNull()
+  })
+})
+
+describe('whoever has asked the engine hears that the database is away', () => {
+  const network = (): Error => Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5432'), { code: 'ECONNREFUSED' })
+
+  test('when a connection ends in the middle of a question, where the driver gives no code', () => {
+    expect(asStoreError(new Error('Connection terminated unexpectedly'))).toMatchObject({ name: 'StoreError', code: 'unreachable' })
+  })
+
+  test('when the network says so, for a connection of the engine. Another system that is away is not the database', () => {
+    const ours = network()
+    fromOwnLine(ours)
+    expect(asStoreError(ours)).toMatchObject({ name: 'StoreError', code: 'unreachable', cause: ours })
+    const other = network()
+    expect(asStoreError(other)).toBe(other)
+  })
+
+  test('a full disk is said as one, and a mistake stays what it is', () => {
+    expect(asStoreError(Object.assign(new Error('x'), { code: '53100', severity: 'ERROR' }))).toMatchObject({ name: 'StoreError', code: 'full' })
+    const mistake = new Error('x')
+    expect(asStoreError(mistake)).toBe(mistake)
   })
 })
 

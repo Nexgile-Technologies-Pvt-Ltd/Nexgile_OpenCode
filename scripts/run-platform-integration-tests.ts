@@ -78,6 +78,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/test/tenant-isolation.integration.ts': 495,
   'apps/platform-api/src/studio/decision-tables/__tests__/tables-killed.integration.ts': 494,
   'apps/agent-runtime/src/__tests__/github-killed.integration.ts': 482,
+  'apps/agent-runtime/src/__tests__/every-route-away.integration.ts': 450,
   'apps/agent-runtime/src/__tests__/project-systems-killed.integration.ts': 434,
   'apps/agent-runtime/src/__tests__/confluence-killed.integration.ts': 400,
   'apps/agent-runtime/src/__tests__/repairs-killed.integration.ts': 392,
