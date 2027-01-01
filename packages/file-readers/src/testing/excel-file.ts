@@ -69,6 +69,8 @@ export interface ExcelParts {
   /** The number formats of `formatted`: a code, or the number of one that Excel knows without a code. */
   formats?: Array<string | number>
   since1904?: boolean
+  /** As libraries write it that calculate nothing, or as Excel does when it is told to calculate anew each time. */
+  calculates?: 'library' | 'excel'
   /** Named ranges: the name with its other attributes if it has any (`Fee" hidden="1`), and what it stands for. */
   names?: Record<string, string>
   /** The addresses of the other files that formulas point to: `[1]`, `[2]`. */
@@ -82,7 +84,7 @@ const THREADS = 'http://schemas.microsoft.com/office/spreadsheetml/2018/threaded
 
 const xml = (text: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${text}`
 
-export function excelFile({ sheets, formats = [], since1904 = false, names = {}, otherFiles = [], files = {} }: ExcelParts): Uint8Array {
+export function excelFile({ sheets, formats = [], since1904 = false, calculates, names = {}, otherFiles = [], files = {} }: ExcelParts): Uint8Array {
   const strings: string[] = []
   const place = (text: string) => (strings.includes(text) ? strings.indexOf(text) : strings.push(text) - 1)
   const cellXml = (value: Value, ref: string): string => {
@@ -141,7 +143,7 @@ export function excelFile({ sheets, formats = [], since1904 = false, names = {},
   const parts: Record<string, string | null> = {
     ...remarks,
     ...Object.fromEntries(sheets.map((sheet, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sheet)])),
-    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${REL}">${since1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets.map(({ name, state }, i) => `<sheet name="${escaped(name)}" sheetId="${i + 1}"${state ? ` state="${state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${links}${namesXml}</workbook>`,
+    'xl/workbook.xml': `<workbook xmlns="${MAIN}" xmlns:r="${REL}">${since1904 ? '<workbookPr date1904="1"/>' : ''}<sheets>${sheets.map(({ name, state }, i) => `<sheet name="${escaped(name)}" sheetId="${i + 1}"${state ? ` state="${state}"` : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${links}${namesXml}${calculates ? `<calcPr calcId="${calculates === 'library' ? 124519 : 191029}" fullCalcOnLoad="1"/>` : ''}</workbook>`,
     'xl/styles.xml': stylesXml,
     'xl/sharedStrings.xml': `<sst xmlns="${MAIN}">${strings.map((text) => `<si><t xml:space="preserve">${escaped(text)}</t></si>`).join('')}</sst>`,
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${PACKAGE}/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}${otherFiles.map((_, i) => `<Relationship Id="other${i + 1}" Type="${REL}/externalLink" Target="externalLinks/externalLink${i + 1}.xml"/>`).join('')}<Relationship Id="styles" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="strings" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,

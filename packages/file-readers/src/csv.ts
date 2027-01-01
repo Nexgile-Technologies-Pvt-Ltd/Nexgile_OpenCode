@@ -1,6 +1,6 @@
 /**
  * CSV files to Markdown (DRD-10): a table like that of an Excel sheet (`table-text.ts`), its first column the number of
- * the row as Excel counts it. The separator is the one of tab, `;` and `,` that gives the rows the same number of
+ * the row as Excel counts it. The separator is the one of tab, `;`, `,` and `|` that gives the rows the same number of
  * columns; Excel's own line `sep=;` names it. Without a separator the file stays the text it is.
  *
  * At most `MAX_FILLED_CELLS` are read, and as many rows as the text has room for: the text then ends with the row where
@@ -13,22 +13,30 @@ import { MAX_FILLED_CELLS, type Cell, type Row } from './xlsx-sheets.ts'
 import { oneLine } from './xlsx-workbook.ts'
 
 /** On equal terms the first one is right: `1,5;2,5` has two decimal commas. */
-const SEPARATORS = ['\t', ';', ','] as const
+const SEPARATORS = ['\t', ';', ',', '|'] as const
 /** Rows that show which separator the file has. */
 const SAMPLE_ROWS = 1_000
 
 /** So many characters show which separator a large file has. */
 const SAMPLE_CHARS = 4_000_000
 
+/** How a file is written. */
+interface Signs {
+  separator: string
+  /** Databases write a quote in a field as `\\"`, where others double it. */
+  isEscaped: boolean
+}
+const PLAIN = { doubled: '[^"]*(?:""[^"]*)*', escaped: '[^"\\\\]*(?:(?:""|\\\\[^])[^"\\\\]*)*' }
+
 /**
  * Each row of the file as its fields. A field in quotes may hold separators, line breaks and doubled quotes. `isWhole` false: the text goes on, so the rows end before the first one for
- * which what comes behind the text could matter. Answers where the last one ended.
+ * which what comes behind the text could matter. Answers where the last one ended. `onRest`: words stand behind the quote that closes a field, which no program writes.
  */
-function* rowsOf(text: string, separator: string, isWhole = true): Generator<string[], number> {
+function* rowsOf(text: string, { separator, isEscaped }: Signs, isWhole = true, onRest?: () => void): Generator<string[], number> {
   const rest = `[^${separator.replace(/[\]\\^-]/, '\\$&')}\\r\\n]*`
   const plain = new RegExp(rest, 'y')
   const before = `${separator === '\t' ? ' ' : '[ \\t]'}*"`
-  const quoted = new RegExp(`${before}([^"]*(?:""[^"]*)*)"(${rest})`, 'y')
+  const quoted = new RegExp(`${before}(${isEscaped ? PLAIN.escaped : PLAIN.doubled})"(${rest})`, 'y')
   const opens = new RegExp(before, 'y')
   let at = 0
   let end = 0
@@ -43,7 +51,8 @@ function* rowsOf(text: string, separator: string, isWhole = true): Generator<str
       if (inQuotes ? inQuotes[2]!.startsWith('"') : opens.test(text)) return end
     }
     if (inQuotes) {
-      fields.push(inQuotes[1]!.replaceAll('""', '"') + inQuotes[2]!)
+      if (onRest && inQuotes[2]!.trim() !== '') onRest()
+      fields.push((isEscaped ? inQuotes[1]!.replace(/""|\\["\\]/g, (sign) => sign[1]!) : inQuotes[1]!.replaceAll('""', '"')) + inQuotes[2]!)
       at = quoted.lastIndex
     } else {
       fields.push(plain.exec(text)![0])
@@ -64,18 +73,18 @@ function* rowsOf(text: string, separator: string, isWhole = true): Generator<str
 }
 
 /** The same for a text that comes in pieces: only the row that has begun stays at hand. */
-function* rowsIn(pieces: Iterable<string>, separator: string): Generator<string[]> {
+function* rowsIn(pieces: Iterable<string>, signs: Signs): Generator<string[]> {
   let text = ''
   /** Behind a row that did not end in what is there, nobody looks again before there is twice as much: a quote that nothing closes would take hours. */
   let least = 0
   for (const piece of pieces) {
     text += piece
     if (text.length < least) continue
-    const end = yield* rowsOf(text, separator, false)
+    const end = yield* rowsOf(text, signs, false)
     text = text.slice(end)
     least = end === 0 ? text.length * 2 : 0
   }
-  yield* rowsOf(text, separator)
+  yield* rowsOf(text, signs)
 }
 
 /** The separator that splits most rows, and into the same number of fields; null when most rows have none. */
@@ -84,7 +93,7 @@ function separatorOf(text: string): string | null {
   for (const separator of SEPARATORS) {
     const counts = new Map<number, number>()
     let rows = 0
-    for (const fields of rowsOf(text, separator)) {
+    for (const fields of rowsOf(text, { separator, isEscaped: false })) {
       if (fields.every((field) => field.trim() === '')) continue
       rows += 1
       counts.set(fields.length, (counts.get(fields.length) ?? 0) + 1)
@@ -96,6 +105,18 @@ function separatorOf(text: string): string | null {
     if (split * 2 > rows && score > (best?.score ?? 0)) best = { separator, score }
   }
   return best?.separator ?? null
+}
+
+/** Whether `\\"` is a quote in a field. In `"C:\\bills\\"` it is the end of one, and there nothing stands behind it. */
+function isEscapedIn(text: string, separator: string): boolean {
+  if (!text.includes('\\"')) return false
+  const restsOf = (isEscaped: boolean): number => {
+    let [rests, rows] = [0, 0]
+    for (const _ of rowsOf(text, { separator, isEscaped }, true, () => void rests++)) if (++rows === SAMPLE_ROWS) break
+    return rests
+  }
+  const doubled = restsOf(false)
+  return doubled > 0 && restsOf(true) < doubled
 }
 
 /** The rows of a CSV file as their fields, an empty row as one empty field; null for a text without a separator. */
@@ -119,7 +140,8 @@ export function csvTable(text: string | Iterable<string>): { separator: string; 
   const separator = named ? named[1]! : separatorOf(begin)
   if (!separator) return null
   const from = named?.[0].length ?? 0
-  return { separator, rows: typeof text === 'string' ? rowsOf(text.slice(from), separator) : rowsIn(after(text, from), separator) }
+  const signs = { separator, isEscaped: isEscapedIn(begin.slice(from), separator) }
+  return { separator, rows: typeof text === 'string' ? rowsOf(text.slice(from), signs) : rowsIn(after(text, from), signs) }
 }
 
 /** The pieces without the first characters, which all stand in the first one. */

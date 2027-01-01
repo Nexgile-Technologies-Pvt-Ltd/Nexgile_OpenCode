@@ -309,7 +309,7 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 
 | File | What the agent gets |
 | --- | --- |
-| Excel (`.xlsx`, `.xlsm`) | Every sheet by its name, with the number of each row. Values as a person sees them: dates, amounts, percentages. The value of a formula with the formula beside it, joined cells in each of their places, comments, and the text of drawings |
+| Excel (`.xlsx`, `.xlsm`) | Every sheet by its name, with the number of each row. Values as a person sees them: dates, amounts, percentages. The value of a formula with the formula beside it, and `(not calculated)` where a program wrote the file without calculating; joined cells in each of their places, comments, and the text of drawings |
 | PowerPoint (`.pptx`) | Every slide in its order, with its title, its tables, its comments and the notes of the speaker |
 | Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
 | Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and then each attached file, as one in an archive |
@@ -403,7 +403,7 @@ The same readers work for the documents of a [knowledge base](knowledge-bases.md
 
 ### Files of old Office programs
 
-LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took. The same service makes the PDFs of [files that a workflow writes](written-files.md#pdf).
+LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took. An XML file in the form of Excel or Word 2003 goes the same way: many programs write their tables so and call them `.xls`. The same service makes the PDFs of [files that a workflow writes](written-files.md#pdf).
 
 **In a cluster**, the [chart of the Runtime](install.md) brings it:
 

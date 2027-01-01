@@ -10,7 +10,7 @@ import type { FileBytes } from './bytes.ts'
 import { csvTable } from './csv.ts'
 import { linesIn, openText } from './text-pieces.ts'
 import { eachElement, rowNumber } from './xlsx-sheets.ts'
-import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts } from './xlsx-workbook.ts'
+import { allLines, areaOf, isOn, openWorkbook, type WorkbookParts, withOwnResult } from './xlsx-workbook.ts'
 
 export type SheetCell =
   | { kind: 'text'; text: string }
@@ -73,7 +73,7 @@ function rowsOfSheet(bytes: FileBytes, workbook: WorkbookParts, textsOf: () => s
     let column = -1
     for (const stored of storedCells(xml)) {
       column = stored.ref ? columnIndex(stored.ref.replace(/[^A-Za-z]/g, '')) : column + 1
-      const cell = column < 0 ? null : cellOf(stored, workbook, strings)
+      const cell = column < 0 ? null : cellOf(withOwnResult(stored, workbook), workbook, strings)
       if (cell) cells.set(column, cell)
     }
     if (lasting.size > 0) goOn(cells)

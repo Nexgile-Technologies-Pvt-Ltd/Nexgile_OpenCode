@@ -967,7 +967,8 @@ the project's `Decision log` note.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
   brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
-  Excel stored in the table, or `(not calculated)` when the file has none.
+  Excel stored in the table, or `(not calculated)` when the file has none. Programs that write such a file without Excel often
+  put a 0 in its place, and that is shown as `(not calculated)` too: open the file in Excel and save it, and the results are there.
 - **Formulas** follow the tables of their sheet under "Formulas on this sheet", with the headings of what they work with:
   `C2:C41 (Fee) = IF(D2>1000,D2*0.02,15), with D (Order value)`. A formula that was filled down a column stands once, as it
   is in the first cell. A formula that points to one cell names the words beside it as well: `Rates!B2 (Refund fee / Value)`.
@@ -1366,9 +1367,10 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 - **A guess can be wrong** in a file with only a few such letters. Code pages of DOS and of mainframes (EBCDIC) are not
   recognized: save such a file as UTF-8 first.
 - **A CSV file** (`.csv`) is a table, like a sheet of [an Excel file](#how-an-excel-file-is-read): with its headings, the
-  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons and tabs are
-  recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line breaks;
-  its lines are read as one, with ` / ` between them. A file without a separator is read as plain text.
+  number of each row, a new table after an empty row, and at most 100,000 filled cells. Commas, semicolons, tabs and
+  vertical bars are recognized as separators, and Excel's own first line `sep=;`. A value in quotes may hold separators and line
+  breaks; its lines are read as one, with ` / ` between them. A quote in such a value is doubled (`""`), or has a backslash before it, as
+  databases write it. A file without a separator is read as plain text.
 - **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
   `.txt`, [fails](#refused-and-failed-files).
 
