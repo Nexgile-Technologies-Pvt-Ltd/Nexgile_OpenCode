@@ -86,6 +86,8 @@ const Refusal = z.object({ error: z.string(), error_description: z.string().opti
 
 /** Microsoft Entra ID: the account is disabled, or is not in the directory any more. */
 const ENTRA_CLOSED = [50057, 50034]
+/** Microsoft Entra ID: the time of the client secret is over. */
+const ENTRA_SECRET_ENDED = 7000222
 /**
  * Whether a refused renewal says that the account is closed. OAuth has no word for it, so only the services that say it in their own way are
  * known here: Keycloak and Entra ID. A deleted account is, for Keycloak, a session that has ended. The words are a hint and no more: whoever
@@ -270,7 +272,7 @@ export class SignInService {
       const refusal = Refusal.safeParse(answer).data
       const error = refusal?.error
       if (error === 'temporarily_unavailable' || error === 'server_error') throw new ServiceDown('The sign-in service says that it cannot answer now.')
-      if (error === 'invalid_client' || error === 'unauthorized_client' || status === 401) throw new SignInRefused('wrong_client', 'The sign-in service does not know this Runtime by its client id and secret.')
+      if (error === 'invalid_client' || error === 'unauthorized_client' || status === 401) throw new SignInRefused('wrong_client', refusal?.error_codes?.includes(ENTRA_SECRET_ENDED) ? 'The client secret of this Runtime has ended at the sign-in service. Make a new one there, and put it in the place of signIn.clientSecret.' : 'The sign-in service does not know this Runtime by its client id and secret. The secret may have ended there.')
       if (refusal && form.grant_type === 'refresh_token' && saysClosed(refusal)) throw new SignInRefused('closed', 'The account is closed at the sign-in service.')
       // a renewal names no scope: Keycloak says so when this program asks for more by now than the person agreed to
       const wantsMore = form.grant_type === 'refresh_token' && error === 'invalid_scope'

@@ -23,7 +23,7 @@ import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { PLACE_NAMES, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema, qualitySchema, twiceIn, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, renewDay, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
@@ -315,7 +315,21 @@ export interface Settings {
   areas: AreaSettings[]
   /** The gRPC interface. Null: there is none, and no port is open for it. */
   grpc: GrpcSettings | null
+  /** The days by which secrets that the file names should be renewed, where nobody else knows when they end. */
+  renewBy: SecretToRenew[]
 }
+
+/** A secret of the settings file that somebody else ends one day, such as the sign-in service of the company. */
+export interface SecretToRenew {
+  /** Its place in the file, such as `signIn.clientSecret`. */
+  setting: string
+  /** The day, such as `2028-06-30`. */
+  by: string
+  /** Null: it is for all areas. */
+  area: string | null
+}
+/** Without it nobody can sign in. */
+export const SIGN_IN_SECRET = 'signIn.clientSecret'
 
 /** What is wrong with a field. `line` is missing when it is no matter of a line, such as a file that is not there. */
 export interface SettingsProblem {
@@ -859,6 +873,10 @@ export function schemas({ folder, env }: SettingsSource) {
     secrets: secretServicesSettings.nullish().transform((v): SecretServicesSettings => v ?? {}),
     checks,
     grpc: grpcSettings({ folder, listenAt }),
+    renewBy: z
+      .record(z.string().min(1).max(500), renewDay)
+      .nullish()
+      .transform((all) => Object.entries(all ?? {}).map(([setting, by]): SecretToRenew => ({ setting, by, area: /^areas\.([^.]+)\./.exec(setting)?.[1] ?? null }))),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): Omit<AreaSettings, 'written'> => ({ id, ...v }))),
   }
 }
@@ -953,9 +971,24 @@ export function problemsOfChecks(checks: Readonly<Record<string, unknown>>, kind
   })
 }
 
+/** What stands at a place of the file that is written with dots. The name of a start has dots itself. */
+function settingAt(group: unknown, place: string): unknown {
+  if (!isGroup(group)) return undefined
+  if (Object.hasOwn(group, place)) return group[place]
+  const names = Object.keys(group).filter((name) => place.startsWith(`${name}.`))
+  return names.map((name) => settingAt(group[name], place.slice(name.length + 1))).find((found) => found !== undefined)
+}
+/** Why nobody can say here when this has to be renewed. */
+function notToRenew(place: unknown): string | null {
+  if (place === undefined) return 'names nothing in this file. Write where the secret stands, such as "signIn.clientSecret"'
+  if (place === 'stored') return 'is given on a page of the Console, and its last day is said there'
+  if (isGroup(place) && nameIn(place) !== null) return 'is a secret of the area with a name of its own: its day stands there, as "renewBy" of that secret'
+  return isGroup(place) && ['env', 'file', ...KEY_SERVICES].some((where) => where in place) ? null : 'is no secret: a secret is written as the place where it lies, such as { env: NAME }'
+}
+
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, record, mail, models, secrets, checks, areas } = given
+  const { objects, record, mail, models, secrets, checks, areas, renewBy } = given
   const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
   if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
@@ -966,6 +999,10 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   for (const [id, check] of Object.entries(isGroup(checks) ? checks : {})) {
     const access = isGroup(check) && isCloudKind(String(check.kind)) && isGroup(check.access) ? check.access : {}
     for (const [name, place] of Object.entries(access)) needsKeyService(['checks', id, 'access', name], place)
+  }
+  for (const setting of Object.keys(isGroup(renewBy) ? renewBy : {})) {
+    const message = notToRenew(settingAt(given, setting))
+    if (message) problem(['renewBy', setting], message)
   }
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')

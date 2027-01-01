@@ -52,7 +52,7 @@ cat bot.crt bot.key > bot.pem
 
 Upload `bot.crt` under **Certificates**, and never the key. `bot.pem` goes to the Runtime. Delete all three files afterwards.
 
-With a certificate the bot needs no client secret at all. Both end one day: write that day into a calendar. The Runtime says until when the certificate holds.
+With a certificate the bot needs no client secret at all, and we recommend it: a certificate says itself when it ends, so the operators of the area [read it 14 days before](change-secrets.md#what-ends-by-itself). A client secret does not. When the bot has one, write its day [into the settings file](change-secrets.md#a-day-for-a-secret-of-the-settings-file), or into your calendar when it was given on the page.
 
 ## 3. Give it its agents here
 

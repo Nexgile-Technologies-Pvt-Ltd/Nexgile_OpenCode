@@ -45,7 +45,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `calls_wrong` | A schedule that [calls a web address](schedules.md#call-a-web-address) went wrong as often in a row as it says itself, or a call took longer than it says. It is told once until a call goes well again. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |
 | `queue_long` | More than `runs` runs wait for their turn | |
-| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) you hear 30, 7 and 1 days before, whatever `days` says | |
+| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14. Of a [secret with a name of its own](named-secrets.md#before-the-day) and of [one of the settings file](change-secrets.md#a-day-for-a-secret-of-the-settings-file) you hear 30, 7 and 1 days before, whatever `days` says. [What ends by itself](change-secrets.md#what-ends-by-itself) has the list | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
 `runs_failed`, `run_slow`, `cost`, `score`, `finding` and `rule_found` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.

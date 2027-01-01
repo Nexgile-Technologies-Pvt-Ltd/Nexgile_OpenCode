@@ -65,7 +65,7 @@ import { type CaseSetTimes, createCaseTests } from './case-tests-part.ts'
 import { noteSettingsFiles } from './area-proofs.ts'
 import { createAreaSettings } from './area-settings-part.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
-import { botsOfChannels, type ChannelsOf, createChannels } from './channels-part.ts'
+import { botsOfChannels, channelSecrets, type ChannelsOf, createChannels } from './channels-part.ts'
 import { createChecks } from './checks-part.ts'
 import { createConversations, createLiveTalks, talksIn } from './conversations-part.ts'
 import { ConnectionsNow, connectorsInWorld, createAppEvents, createAreaAccess, createConnectors, createPersonAccess, createSecrets, passwordsOfMirrors, putConnections, setConnections, signInsOfSites } from './connectors-part.ts'
@@ -189,6 +189,7 @@ import { memoryPart, memoryRules } from './memory-part.ts'
 import { createMemoryServices, MemoryServicePages } from './memory-services.ts'
 import { createOutsidePlaces } from './outside-places-part.ts'
 import { watchPart } from './watch-part.ts'
+import { WhatEnds } from './what-ends.ts'
 import { createWorkers } from './workers-part.ts'
 
 /** The line in the log about work that asks for a second connection to the database while it holds one. */
@@ -784,12 +785,14 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: options.signInBack ?? `${origin}${path}/sign-in/callback` })
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, conversations, log, clock }, copies)
+    const whatEnds = new WhatEnds({ settings, areaSettings, store, channelSecret: channelSecrets({ settings, store, secrets }), keys: modelSecrets, authorities: network.authorities, clock, log })
     const secretEnds = {
       async round(area: string) {
         // also where the part was switched off after somebody let one go on
         await keptSecrets.endOldOnes(area)
         await tellSecretsToRenew({ store, clock, settingsOf: (of) => (hasFeature(settings, of, 'connections') ? areaSettings.of(of, 'secrets') : {}) }, area)
         if (hasFeature(settings, area, 'connections') || hasFeature(settings, area, 'a2a')) await tellCertificateEnds({ store, clock, secretOf: (of, name) => secrets.read(of, name) }, area)
+        await whatEnds.round(area)
       },
     }
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
