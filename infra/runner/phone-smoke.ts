@@ -163,7 +163,8 @@ const WALK: Step[] = [
   act('network-state offline', /#save/),
   press('#save', /No network/),
   act('network-state online; emulate-media --color-scheme dark', /Your notes/),
-  act('language de-DE', /Deine Notizen/),
+  // Android starts again for it, and this app asks for the sign-in when it starts
+  act('language de-DE', /ANMELDEN/),
 ]
 
 async function main(): Promise<number> {
@@ -388,7 +389,11 @@ async function main(): Promise<number> {
 
         // Words for whoever reads why one of the later checks failed
         const wayOfThePhone = async (when: string) => console.log(`     its network ${when}: ${(await olivia.run(terminal, 'adb shell "ip route show table all | grep -v fe80 | head -n 8; dumpsys connectivity | grep -i \'default network:\' | head -n 2; cmd wifi status | head -n 4"', 60_000 * patience)).replace(/\s+/g, ' ').slice(0, 900)}`)
-        await wayOfThePhone('after its start')
+        at = performance.now()
+        const joined = await waitFor('its network', async () => (await olivia.run(terminal, 'adb shell ip route get 10.0.2.2 > /dev/null 2>&1 && echo joined', 60_000 * patience)).includes('joined'), 120_000, 1_000).then(() => true, () => false)
+        measured[`${system} network after the start, seconds`] = seconds(at)
+        check(joined, 'the phone has its network', `${seconds(at)} s after its start`)
+        if (!joined) await wayOfThePhone('after its start')
         console.log(`4. an agent walks through the app on ${PHONE_SYSTEMS[system].name}`)
         await walk(system, next.id)
 
