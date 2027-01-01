@@ -12,12 +12,12 @@ The four were tried with made-up systems so far, which answer and refuse as the 
 ## Connect one
 
 Make an account in the system for this purpose alone, with a role that can only read. Then open **Settings**, **Databases**, and choose the system under
-**Connect a system that is no database**.
+**Connect a system that is no database**. The same four stand beside the sources of the company map, under **Map**, **Sources**.
 
 | System | What it is asked over | How the account signs in | What to enter |
 |---|---|---|---|
 | Salesforce | REST, with SOQL | An app with the client credentials flow, whose user can only read | the address under My Domain, the consumer key and the consumer secret |
-| SAP | OData, version 2 and 4 | A user with a password, or an OAuth client | the server, and the path of each service in a line of its own |
+| SAP | OData, version 2 and 4 | A user with a password, or an OAuth client | the server, its port when it is not 443, and the path of each service in a line of its own |
 | ServiceNow | the Table API and the Aggregate API | A user with a password, or an application with the client credentials grant | the address of the instance |
 | Microsoft Dynamics | the Web API of Dataverse | An app registration in Entra ID that is an application user, with a secret or a certificate | the address of the environment, the directory and the client ID |
 
@@ -78,6 +78,8 @@ number of calls of each question stands in the record.
 The sign-in, the look at the rights of the account before the first question (1 to 4 calls, again after ten minutes without a question) and the daily check are not counted
 there. The daily check reads the list of the objects and what each of them has.
 
+The calls that a question needs are taken from those of the day before it begins. So they stay counted when a program of the platform falls in the middle of it, and the question ends as stopped.
+
 When the system says that it takes no more calls now, the platform waits as long as the system says and tries again. When the calls of the day are used up, the
 answer says so, and nothing is half answered: a question gives all of its rows or none.
 
@@ -91,6 +93,12 @@ two objects, is worked out in the platform from the rows that are left, in a clo
 - **Deleted and archived records** are not there. Salesforce leaves out archived tasks and events, and the description of the table says so.
 - **Empty is empty.** Where a system writes an empty text, a zero date or a zero for "nothing", the table says so or has no value.
 - **Money** is what stands in the field. Where a company has several currencies, the currency is a column of its own.
+
+## Together with a database
+
+With the [company map](company-map.md) one question can ask such a system and a database, for example the turnover of the ERP with the customers that have an open deal in Salesforce. What
+holds for [questions over several sources](questions-over-several-sources.md) holds here too. The calls are counted for each question that goes to the system. In Salesforce, ServiceNow and
+Microsoft Dynamics `Berlin` and `BERLIN` are one text, and so they are one group in such an answer. In SAP they are two.
 
 ## When something does not work
 

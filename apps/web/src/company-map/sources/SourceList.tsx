@@ -19,6 +19,7 @@ import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { InHead } from '../in-head'
 import { sourcesPath } from '../paths'
+import { AppsPanel } from './AppsPanel'
 import { badgeOf } from './changes'
 import { Changes, ChangesPill, useChanges } from './ChangesCard'
 import { ConnectChoice } from './ConnectChoice'
@@ -101,7 +102,12 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
             </section>
             <Changes read={changes} onChanged={rows.again} />
           </div>
-          {manages && <FoundCard waiting={about!.waiting} isShown={isShown} onChanged={rows.again} />}
+          {manages && (
+            <div className="flex min-w-0 flex-col gap-4 empty:hidden xl:w-[22rem] xl:shrink-0">
+              <FoundCard waiting={about!.waiting} isShown={isShown} onChanged={rows.again} />
+              <AppsPanel />
+            </div>
+          )}
         </div>
       )}
       {isConnecting && <ConnectChoice onClose={() => setConnecting(false)} />}

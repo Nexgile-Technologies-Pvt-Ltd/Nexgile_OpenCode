@@ -191,6 +191,14 @@ describe('a system that lies about its records', () => {
     expect((await ask(moving.session, 'select sum(Amount) from Os')).rows).toEqual([['2.00']])
   })
 
+  test('a set that gives a part of its records, and has no way to count them or to ask for the rest, gives no answer', async () => {
+    const closed = `<EntitySet Name="Os" EntityType="Z.O" sap:pageable="false" sap:countable="false"/>`
+    const rows = made(3, (at) => ({ ...SAP_ROW, Nr: String(at) }))
+    const part = sap(meta(2, closed, ORDERS), () => json({ d: { results: rows, __next: 'https://sap.test/Os?$skiptoken=3' } }))
+    expect(await no(ask(part.session, 'select sum(Amount) from Os'))).toMatchObject({ code: 'needs_calls', message: expect.stringContaining('SAP gives only a part of "Os"') })
+    expect((await ask(sap(meta(2, closed, ORDERS), () => json({ d: { results: rows } })).session, 'select sum(Amount) from Os')).rows).toEqual([['3.00']])
+  })
+
   test('sums that are not all there are not the sums, and a number below zero counts nothing', async () => {
     const of = (body: unknown): AppSession => salesforce({ A: { rows: [{ ...SF_ROW, Note: 'a', Num: 1 }, { ...SF_ROW, Note: 'b', Num: 2 }] } }, (address) => (/SUM/.test(address) ? json(body) : undefined)).session
     const sql = 'select Note, sum(Num) as s from A group by Note order by Note'

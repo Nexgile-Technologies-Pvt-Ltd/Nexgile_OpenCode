@@ -82,7 +82,7 @@ export function FoundCard({ waiting, isShown, onChanged }: { waiting: number; is
   const ways = loose.map(({ side }) => side).filter(isWay)
   if (waiting === 0 && !done) return null
   return (
-    <section aria-labelledby="sources-found" className={`${CARD} flex flex-col gap-3 p-4 xl:w-[22rem] xl:shrink-0`} data-sources-found={waiting}>
+    <section aria-labelledby="sources-found" className={`${CARD} flex flex-col gap-3 p-4`} data-sources-found={waiting}>
       <h3 id="sources-found" className={waiting > 0 ? 'text-label-lg font-semibold' : 'sr-only'}>{t('companyMap.sources.found.title')}</h3>
       {done && (
         <p ref={said} tabIndex={-1} role="status" className="rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere outline-none" data-sources-done="">

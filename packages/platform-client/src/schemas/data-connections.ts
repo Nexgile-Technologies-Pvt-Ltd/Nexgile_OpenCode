@@ -137,7 +137,7 @@ export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
   },
   salesforce: { fields: [need('host'), need('client_id'), ZONE, CA], ways: [{ way: 'oauth', fields: [], secret: [need('client_secret')] }] },
   sap: {
-    fields: [need('host'), need('services', 'long'), may('client'), may('language'), ZONE, CA],
+    fields: [need('host'), PORT, need('services', 'long'), may('client'), may('language'), ZONE, CA],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'oauth', fields: [need('token_url'), need('client_id'), may('scope')], secret: [need('client_secret')] },

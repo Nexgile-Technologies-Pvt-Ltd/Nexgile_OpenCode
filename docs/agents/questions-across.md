@@ -82,7 +82,7 @@ Who asks, and which rows of each source this person may see, comes with every qu
 | Texts | Any sign. Without a word in the map, each letter counts as it is and the order is that of the signs. A question can name a language for the order (`de`), and say that capitals do not count: then `ac100` and `AC100` are one key |
 | Keys written in two ways | A [key rule](package-format.md#key-rules) of the map makes the common key here when the source cannot do it, the same one sign by sign as where the map is checked and as in each database. A text of more than 200 characters is no key |
 
-**Capital letters.** Whether `Open` and `open` are one state is a matter of each source: for most databases on MySQL, MariaDB and SQL Server they are, and for the others they are not. A condition has the same answer wherever it is looked at, in the source or in the last step. What links two sources is a key, and there each letter counts, unless the [key rule](package-format.md#key-rules) says `capitals`.
+**Capital letters.** Whether `Open` and `open` are one state is a matter of each source: for most databases on MySQL, MariaDB and SQL Server they are, and for Salesforce, ServiceNow and Microsoft Dynamics. For the others, SAP too, they are not. A condition has the same answer wherever it is looked at, in the source or in the last step. What links two sources is a key, and there each letter counts, unless the [key rule](package-format.md#key-rules) says `capitals`.
 
 200 questions put together by chance have the same answer here and in PostgreSQL, line by line, over rows with empty keys, blanks, 34 digits, the years 1900 and 9999 and the days on which a clock changes.
 

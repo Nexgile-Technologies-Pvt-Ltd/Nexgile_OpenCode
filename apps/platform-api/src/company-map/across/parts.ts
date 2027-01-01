@@ -10,7 +10,7 @@ import { NotWritten, QUESTION_SQL, type QuestionTable, type WrittenQuestion, wri
 import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { PlanPart } from '@nexgile/data-across/plan'
 import { type AmongKeys, inPortions, portionsOf, type Source } from '@nexgile/data-across/run'
-import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataQuestionState, type DataReason, type DataRows } from '@nexgile/platform-client'
+import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataQuestionState, type DataReason, type DataRows, type DataSystem } from '@nexgile/platform-client'
 import type { Asked } from '../../data-connections/ask.ts'
 import type { ConnectionRow, QuestionRow } from '../../data-connections/store.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
@@ -47,6 +47,8 @@ const MOST_KEYS = 2_000
 const FEWEST_LINES = 20
 
 const many = (count: number): string => count.toLocaleString('en-US')
+/** In these `Open` and `open` are one text: SQL Server as its databases are made when nobody says otherwise, and the systems that are no database, as their readers say it (`ignoresCase`). */
+const ANY_CAPITALS: ReadonlySet<DataSystem> = new Set<DataSystem>(['sqlserver', 'salesforce', 'servicenow', 'dynamics'])
 /** What the record says in place of them. */
 const notWritten = (text: string, among: AmongKeys | null, isLater: boolean): string =>
   [text, ...(among ? [`-- It was asked for ${many(among.keys.length)} ${among.keys.length === 1 ? 'key' : 'keys'} of another source. They are values of its rows, so they are not written down.`] : []), ...(isLater ? ['-- It was asked for what comes behind the rows of the question before. Where that is, is a value of a row, so it is not written down.'] : [])].join('\n')
@@ -172,8 +174,7 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
 
   return {
     mostKeys: () => MOST_KEYS,
-    // as its databases are made when nobody says otherwise
-    anyCapitals: (connection) => places.get(connection)!.row.system === 'sqlserver',
+    anyCapitals: (connection) => ANY_CAPITALS.has(places.get(connection)!.row.system),
     async *ask(part, among, signal) {
       const { row } = placeOf(part)
       const record = records.get(part.id)!

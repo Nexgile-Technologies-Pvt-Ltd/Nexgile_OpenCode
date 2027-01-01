@@ -16,7 +16,7 @@ import { oneProgram } from './one-program.ts'
 import { REPO_ROOT } from './people.ts'
 
 const run = promisify(execFile)
-const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
+export const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
 const ENV_FILE = '--env-file=../../infra/.env.local'
 
