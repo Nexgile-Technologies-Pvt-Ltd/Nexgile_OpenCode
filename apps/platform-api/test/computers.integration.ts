@@ -281,6 +281,44 @@ describe('whose computer it is', () => {
       on conflict (workspace_id, user_id) do update set role = 'editor'`
   })
 
+  test('a computer hears that it is over only once that is written down: when the database goes away meanwhile, its line stays', async () => {
+    const at = await home(P.leaver)
+    await at.share()
+    const grant = grants.get(P.leaver.userId)!
+    const next = await home()
+    await next.share()
+    const { id } = at
+    const ends = async () => [...(await w.t.admin`select details from audit_events where action = 'computer.stopped' and target_id = ${id}`)]
+    // both are looked at in one transaction, and the database goes away behind the first one
+    let fails = 0
+    const services = copies.map(({ computers }) => computers.service)
+    for (const service of services) {
+      const real = service.endIfNotAllowed
+      let isOver = false
+      service.endIfNotAllowed = async function (tx, row) {
+        if (row.id === next.id && isOver) {
+          fails++
+          throw new Error('the database is away')
+        }
+        const no = await real.call(this, tx, row)
+        if (row.id === id) isOver = no !== null
+        return no
+      }
+    }
+    try {
+      await w.t.admin`update oauth_grants set revoked_at = now(), revoked_reason = 'user' where id = ${grant}`
+      await until(() => fails >= 2)
+      expect(at.state.share?.id).toBe(id)
+      expect(await ends()).toEqual([])
+    } finally {
+      for (const service of services) delete (service as Partial<typeof service>).endIfNotAllowed
+    }
+    await until(() => at.state.share === null)
+    expect(at.state.ended?.why).toBe('not_allowed')
+    expect(await ends()).toEqual([{ details: { reason: 'left' } }])
+    await next.local.stop()
+  })
+
   test.each(['the organisation is suspended', 'its own key is taken away', 'it asks for its own sign-in by now'] as const)('%s: the line closes, and nothing is handed on', async (how) => {
     const at = await home(P.leaver)
     await w.t.admin`insert into gateway_connections (id, org_id, workspace_id, user_id, session_id, instance_id, opened_at, last_seen_at)
