@@ -33,6 +33,7 @@ import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
 import { FolderTrustBanner, folderName } from '@/components/app-shell/input/FolderTrustBanner'
 import { useTrustFolder } from '@/hooks/useTrustFolder'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
@@ -838,7 +839,7 @@ function ThreadReportItem({ entry, thread, workspaceId, projectSlug }: {
           className={cn('whitespace-pre-wrap break-words', !open && 'line-clamp-3')}
           data-testid="thread-report-summary"
         >
-          <TextWithCode text={reportCardText(report.summary, open).text} />
+          <TextWithCode text={reportCardText(builtIn(report.summary), open).text} />
         </div>
         {/* #343-#345: what the app itself found of the report, never folded away. */}
         {report.appChecks?.map(check => (

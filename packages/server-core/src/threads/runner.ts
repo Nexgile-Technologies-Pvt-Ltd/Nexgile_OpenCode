@@ -135,7 +135,7 @@ import {
 } from '@nexgile/shared/threads/pull-requests'
 import { DESCRIPTION_ROOM } from '@nexgile/shared/threads/pr-template'
 import { withCodeCheck, type CodeCheck } from '@nexgile/shared/threads/code-check'
-import { insightsReason, isPersonsWords } from '@nexgile/shared/threads/pane'
+import { insightsReason, isPersonsWords, REPORTS_OF_THE_APP } from '@nexgile/shared/threads/pane'
 import { THREAD_MERGE_GRANT_MS, openPr, threadPrTargets, type ThreadPrTarget } from '@nexgile/shared/threads/pr-watch'
 import {
   approvedBudget,
@@ -589,22 +589,22 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
   // stopped by the app at the time limit of one turn: that is no person's Stop
   if (evt.errorText && !stoppedByPerson && evt.reason !== 'error') return { ...base, outcome: 'failed', summary: cutText(evt.errorText, SUMMARY_MAX), did: text ? cutText(text, SUMMARY_MAX) : '' }
   if (evt.reason === 'interrupted' || stoppedByPerson) {
-    return { ...base, outcome: 'stopped', summary: 'Stopped before it reported.', did: text ? cutText(text, SUMMARY_MAX) : '' }
+    return { ...base, outcome: 'stopped', summary: REPORTS_OF_THE_APP.stopped, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
   // Refused before it began (the project's cost limit): the reason is the report
   if (evt.refused && text) return { ...base, outcome: 'failed', summary: cutText(text, SUMMARY_MAX), did: '' }
   if (evt.reason === 'error' || evt.reason === 'timeout') {
-    const failed = evt.reason === 'timeout' ? 'Its turn timed out before it reported.'
-      : cutText(['Its turn failed before it reported.', evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
+    const failed = evt.reason === 'timeout' ? REPORTS_OF_THE_APP.timedOut
+      : cutText([REPORTS_OF_THE_APP.failed, evt.errorText].filter(Boolean).join(' '), SUMMARY_MAX)
     return { ...base, outcome: 'failed', summary: failed, did: text ? cutText(text, SUMMARY_MAX) : '' }
   }
   // It said why it stopped, and goes on by itself
   if (evt.waitsFor) return { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : evt.waitsFor, did: '', waitsOn: evt.waitsFor }
   if (thread.lastReport?.report.outcome === 'finished') {
-    return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : 'Finished without a summary.', did: '' }
+    return { ...base, outcome: 'finished', summary: text ? cutText(text, SUMMARY_MAX) : REPORTS_OF_THE_APP.withoutSummary, did: '' }
   }
   return withAppCheck(
-    { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : 'Ended without a report or a last message.', did: '' },
+    { ...base, outcome: 'blocked', summary: text ? cutText(text, SUMMARY_MAX) : REPORTS_OF_THE_APP.withoutWords, did: '' },
     { kind: 'no_report', note: NO_REPORT_CHECK_NOTE },
   )
 }

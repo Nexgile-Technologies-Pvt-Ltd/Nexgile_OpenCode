@@ -21,6 +21,7 @@ import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { ownUseOfHost } from '@/host'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { formatUsd } from '@nexgile/shared/projects/usage'
 import { attemptRunsOn, attemptThreads, attemptsTotal, sideBySideCandidates, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
 import { usd } from '@nexgile/shared/threads/waits'
@@ -317,7 +318,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
         {report ? (
           <div data-testid="side-by-side-result" data-outcome={report.outcome}>
             <Info_Badge color={report.outcome === 'finished' ? 'success' : report.outcome === 'failed' ? 'destructive' : 'warning'} dot>{t(THREAD_STATE_LABEL_KEYS[report.outcome])}</Info_Badge>
-            {report.summary && <p className="mt-1 whitespace-pre-wrap break-words"><TextWithCode text={report.summary} /></p>}
+            {report.summary && <p className="mt-1 whitespace-pre-wrap break-words"><TextWithCode text={builtIn(report.summary)} /></p>}
           </div>
         ) : (
           <p className="text-label-sm text-tertiary">{t(threadState(thread) === 'working' ? 'threads.sideBySide.working' : 'threads.sideBySide.noResult')}</p>

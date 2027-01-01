@@ -18,6 +18,7 @@
  */
 
 import * as React from 'react'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { useProjectArtifacts } from '@/components/projects/ProjectArtifacts'
@@ -187,7 +188,7 @@ function waitReason(thread: ThreadRecord, t: TFunction): string | undefined {
   const report = thread.lastReport?.report
   if (!report) return undefined
   if (report.waitsOn) return report.waitsOn
-  return state === 'finished' ? undefined : report.summary
+  return state === 'finished' ? undefined : builtIn(report.summary)
 }
 
 /** Each state's mark at the start of a row: the twinkling star while it works (as a chat's), a check once it finished. */
@@ -629,7 +630,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   const moveBack = moveBackState(thread)
   const hasWorktree = !!thread.worktree && !thread.worktreeRemovedAt
   const editorPlace = useThreadEditorPlace(thread)
-  const summary = state === 'finished' && !reason ? thread.lastReport?.report.summary : undefined
+  const summary = state === 'finished' && !reason ? builtIn(thread.lastReport?.report.summary) : undefined
   const { icon: StateIcon, className: stateClass } = STATE_ICONS[state]
   const run = (action: 'resolveThread' | 'reopenThread' | 'updateFromBase') => {
     setBusy(true)
