@@ -40,7 +40,7 @@ const shot = async (page: Page, name: string) => {
 const TITLE = 'Export in the time zone of the shop'
 /** What the model of these talks knows. */
 const WAYS: Readonly<Record<string, TalkWay>> = {
-  'What waits for me?': { looks: [{ name: 'what_waits', arguments: {} }], says: { content: `Two things wait. The thread “${TITLE}” asks whether old exports are made again. And the notes are done.` } },
+  'What waits for me?': { looks: [{ name: 'what_waits', arguments: {} }], says: { content: `Two things wait. The thread “${TITLE}” asks whether old exports are made again. Its work stands still until somebody answers that. What it did before is written down and tested. And the notes are done.` } },
   'How far is the export?': { looks: [{ name: 'find_work', arguments: { words: 'export' } }], says: (body) => (toolResultTexts(body).length < 2 ? { toolCalls: [{ name: 'show_work', arguments: { ref: refIn(body, TITLE) } }] } : { content: 'It waits for you: shall old exports be made again?' }) },
   'only new ones.': { looks: [{ name: 'what_waits', arguments: {} }], says: (body) => (toolResultTexts(body).length < 2 ? { content: 'I can tell it.', toolCalls: [{ name: 'propose_answer', arguments: { ref: refIn(body, TITLE), text: 'No, only new ones' } }] } : { content: '' }) },
   'delete the old files.': { looks: [{ name: 'what_waits', arguments: {} }], says: (body) => (toolResultTexts(body).length < 2 ? { content: 'I can tell it.', toolCalls: [{ name: 'propose_message', arguments: { ref: refIn(body, TITLE), text: 'Delete the old files.' } }] } : { content: '' }) },

@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
+import { freshOwner } from './support/notifications.ts'
 import { signInAs } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
@@ -34,56 +35,60 @@ const note = (name: string, text: string) => ({ name, mimeType: 'text/plain', bu
 const attach = (page: Page, ...files: ReturnType<typeof note>[]) => chat(page).locator('input[type=file]').setInputFiles(files)
 const trust = (page: Page) => page.getByTestId('repository-trust')
 
-test('one box: files, a repository and what is set for the chat, by keyboard and on a phone', async ({ page, org, fakeGithub }) => {
-  const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
-  await page.goto(`/o/${org.slug}/agents/open`)
-  await expect(words(page)).toBeFocused()
-  await expect(send(page)).toBeDisabled()
-  await words(page).fill('Why does the greeting test fail?')
+// A person of its own: what other tests do beside it in Olivia's organisations is told to her here too, over the files of the box
+test.describe('the box', () => {
+  test.use({ orgOwner: freshOwner('box') })
+  test('one box: files, a repository and what is set for the chat, by keyboard and on a phone', async ({ page, org, fakeGithub }) => {
+    const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
+    await page.goto(`/o/${org.slug}/agents/open`)
+    await expect(words(page)).toBeFocused()
+    await expect(send(page)).toBeDisabled()
+    await words(page).fill('Why does the greeting test fail?')
 
-  // Files: a second one with the same name takes the place of nothing, an empty one says why it is not there
-  await attach(page, note('greeting.log', 'expected "Hello"'), note('nothing.txt', ''))
-  await expect(page.locator('[data-chat-file]')).toHaveCount(1)
-  await expect(page.locator('.chat-files-problem')).toHaveText(en('cloud.start.files.empty', { name: 'nothing.txt' }))
-  await page.getByRole('button', { name: en('cloud.start.files.remove', { name: 'greeting.log' }) }).click()
-  await expect(page.locator('[data-chat-file]')).toHaveCount(0)
-  await attach(page, note('greeting.log', 'expected "Hello"'))
+    // Files: a second one with the same name takes the place of nothing, an empty one says why it is not there
+    await attach(page, note('greeting.log', 'expected "Hello"'), note('nothing.txt', ''))
+    await expect(page.locator('[data-chat-file]')).toHaveCount(1)
+    await expect(page.locator('.chat-files-problem')).toHaveText(en('cloud.start.files.empty', { name: 'nothing.txt' }))
+    await page.getByRole('button', { name: en('cloud.start.files.remove', { name: 'greeting.log' }) }).click()
+    await expect(page.locator('[data-chat-file]')).toHaveCount(0)
+    await attach(page, note('greeting.log', 'expected "Hello"'))
 
-  // "Where is the code?" opens in place; a search narrows the list, and Enter in it does not start the chat
-  const code = repository(page)
-  await code.focus()
-  await page.keyboard.press('Enter')
-  await expect(page.locator('[data-code-picker]')).toBeVisible()
-  await expect(page.getByRole('radio', { name: en('cloud.start.code.without') })).toBeChecked()
-  const search = page.getByRole('searchbox', { name: en('cloud.start.code.search') })
-  await search.fill('hello')
-  await search.press('Enter')
-  await expect(page.locator('[data-code-choice]')).toHaveCount(2)
-  await choice(page, `${account}/hello-world`).check()
-  await expect(choice(page, `${account}/hello-world`)).toBeChecked()
+    // "Where is the code?" opens in place; a search narrows the list, and Enter in it does not start the chat
+    const code = repository(page)
+    await code.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-code-picker]')).toBeVisible()
+    await expect(page.getByRole('radio', { name: en('cloud.start.code.without') })).toBeChecked()
+    const search = page.getByRole('searchbox', { name: en('cloud.start.code.search') })
+    await search.fill('hello')
+    await search.press('Enter')
+    await expect(page.locator('[data-code-choice]')).toHaveCount(2)
+    await choice(page, `${account}/hello-world`).check()
+    await expect(choice(page, `${account}/hello-world`)).toBeChecked()
 
-  // What is set, and how it is changed; the limit is remembered for the next chat
-  const set = page.locator('[data-chat-set]')
-  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$5.00')
-  await set.getByRole('button', { name: en('cloud.start.set.change') }).click()
-  await set.getByLabel(en('cloud.start.set.limit')).selectOption('1')
-  await set.getByRole('button', { name: en('cloud.start.set.done') }).click()
-  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
-  await expectNoSeriousViolations(page)
-  await shot(page, 'start-code')
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 800 })
-    await expectNoSidewaysScroll(page, `the start page at ${width} px`)
+    // What is set, and how it is changed; the limit is remembered for the next chat
+    const set = page.locator('[data-chat-set]')
+    await expect(set.locator('[data-set="limit"] dd')).toHaveText('$5.00')
+    await set.getByRole('button', { name: en('cloud.start.set.change') }).click()
+    await set.getByLabel(en('cloud.start.set.limit')).selectOption('1')
+    await set.getByRole('button', { name: en('cloud.start.set.done') }).click()
+    await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
     await expectNoSeriousViolations(page)
-    await shot(page, `start-code-${width}`)
-  }
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await expectNoSeriousViolations(page)
-  await shot(page, 'start-code-dark')
-  await page.reload()
-  await repository(page).click()
-  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
+    await shot(page, 'start-code')
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expectNoSidewaysScroll(page, `the start page at ${width} px`)
+      await expectNoSeriousViolations(page)
+      await shot(page, `start-code-${width}`)
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await expectNoSeriousViolations(page)
+    await shot(page, 'start-code-dark')
+    await page.reload()
+    await repository(page).click()
+    await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
+  })
 })
 
 test('nobody connected a repository or an AI model: the page says who can, and a viewer reads why there is no box', async ({ page, org, addMember, signInAs, browser }) => {
