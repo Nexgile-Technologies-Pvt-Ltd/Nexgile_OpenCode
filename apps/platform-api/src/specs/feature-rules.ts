@@ -517,6 +517,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
  */
 export async function landUnchanged(tx: OrgTx, specId: string, documentId: string, at: Date): Promise<number> {
   if (!(await syncFeatureRules(tx, documentId, at))) return 0
+  await lockFeatures(tx, [documentId])
   const rows = await tx.named('specs.feature_rules.land_unchanged')<{ ruleId: string }>`
     update spec_rule_changes c set landed_at = ${at}, updated_at = ${at}
     from feature_rules r, specs s
@@ -540,11 +541,18 @@ export async function finishRuleChanges(tx: OrgTx, specId: string, at: Date): Pr
 export async function reopenRuleChanges(tx: OrgTx, specId: string, at: Date): Promise<void> {
   const documents = await documentsWithChanges(tx, specId)
   if (documents.length === 0) return
+  await lockFeatures(tx, documents)
   await tx.named('specs.feature_rules.reopen_links')`update spec_rule_changes set landed_at = null, updated_at = ${at} where org_id = ${tx.orgId} and spec_id = ${specId} and landed_at is not null`
   await tx.named('specs.feature_rules.reopen_live')`update feature_rules set live_since = null, live_spec_id = null, updated_at = ${at} where org_id = ${tx.orgId} and live_spec_id = ${specId}`
   await tx.named('specs.feature_rules.reopen_retired')`
     update feature_rules set retired_at = null, retired_reason = null, retired_spec_id = null, replaced_by = null, updated_at = ${at}
     where org_id = ${tx.orgId} and retired_spec_id = ${specId}`
+}
+
+/** Takes these features, in one order, before their rules and the changes of them: who reads a changed text takes it first and then both, the other way round. */
+async function lockFeatures(tx: OrgTx, documentIds: readonly string[]): Promise<void> {
+  await tx.named('specs.feature_rules.lock_features')`
+    select 1 from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray([...documentIds])}::uuid[]) order by id for no key update`
 }
 
 async function documentsWithChanges(tx: OrgTx, specId: string): Promise<string[]> {

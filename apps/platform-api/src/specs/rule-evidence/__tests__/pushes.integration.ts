@@ -167,6 +167,16 @@ const pushEvent = (host: Host, after: string, before: string, over: { ref?: stri
   } as unknown as GitEvent
 }
 
+/** Comes back when `n` transactions of this database wait for a lock. */
+async function waitingFor(n: number): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    const [row] = await w.t.admin<{ n: number }[]>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`
+    if (row!.n >= n) return
+    await Bun.sleep(25)
+  }
+  throw new Error(`not ${n} transactions wait for a lock`)
+}
+
 /** Runs the queued jobs of evidence that are due; what each failed with, or null. */
 async function run(): Promise<Array<Error | null>> {
   await w.t.admin`update jobs set run_at = now() where kind = ${EVIDENCE_PUSH_JOB} and status in ('queued', 'failed')`
@@ -1102,6 +1112,25 @@ describe('Still right', () => {
     expect([gone.status, gone.body.error.details.reason]).toEqual([409, 'no_lines'])
     const said = await app.call(P.editor, 'POST', `${org()}/documents/${c.documentId}/sources`, { anchor: 'REQ-BIL-002', target: { kind: 'statement', statement: 'Decided by the finance team' } })
     expect((await confirm(P.editor, { ...c, id: said.body.id })).body.error.details.reason).toBe('no_passage')
+  })
+
+  test('#2487: said in the moment in which a push brings the old lines back: neither waits for the other for good', async () => {
+    const c = await changed()
+    const before = await headOf('github')
+    await deps.git.bus.publish(pushEvent('github', await commit('github', { [PATH()]: `\n\n${REFUND}` }), before))
+    const begun: Array<Promise<unknown>> = []
+    // somebody else has the lines, which both write: the push is first in the queue for them, and both change the source too
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from requirement_source_code where source_id = ${c.id} for update`
+      for (const go of [run, () => confirm(P.editor, c)]) {
+        begun.push(go())
+        await waitingFor(begun.length)
+      }
+    })
+    const [failed, said] = (await Promise.all(begun)) as [Array<Error | null>, { status: number }]
+    expect(failed.filter(Boolean)).toEqual([])
+    expect([200, 409]).toContain(said.status)
+    expect(await states(c.documentId, [c.id])).toEqual(['checked refund.ts:6-7'])
   })
 
   test('on an approved document, whose text stays: who could edit it otherwise may say it', async () => {

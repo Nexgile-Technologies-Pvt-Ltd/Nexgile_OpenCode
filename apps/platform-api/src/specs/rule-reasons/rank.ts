@@ -130,8 +130,8 @@ export async function rankRules(env: RuleReasonsEnv, orgId: string, check: Check
     const now = await readCheck(tx, { id: check.id }, { lock: true })
     if (now?.state !== 'reading' || now.reading !== check.reading) return
     await writeParts(tx, projectId, compared.parts)
-    await deletePairs(tx, ranked.old)
     await writeRules(tx, projectId, ranked.rules)
+    await deletePairs(tx, ranked.old)
     await putPairs(tx, projectId, ranked.pairs, at)
     await writeCheck(tx, { ...now, state: 'running' }, at)
   })

@@ -391,6 +391,12 @@ async function rekeyWhole(tx: OrgTx, documentId: string, rules: readonly Rekeyed
     update test_case_rules l set rule_key = n.key from ${of} where l.org_id = ${tx.orgId} and l.rule_id = n.id and l.rule_key = n.old`
   await tx.named('specs.rule_certainty.rekey_sightings')`
     update rule_sightings s set rule_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.rule_id = n.id and s.rule_key = n.old`
+  // the verdicts before the open points: a push that moves the lines of a rule takes them in this order too (`rule-verdicts/moved.ts`)
+  // a recovery run reads rules that are in no document yet: it knows their words and no row of theirs, and is asked by those words
+  await tx.named('specs.rule_certainty.rekey_verdicts')`
+    update rule_verdicts v set before_key = case when v.before_key = n.old then n.key else v.before_key end, wording_key = case when v.wording_key = n.old then n.key else v.wording_key end
+    from ${of} join spec_documents d on d.org_id = ${tx.orgId} and d.id = ${documentId}
+    where v.org_id = d.org_id and v.project_id = d.project_id and (v.before_key = n.old or v.wording_key = n.old) and (n.alone or (v.document_id = d.id and v.rule_id = n.id))`
   await tx.named('specs.rule_certainty.rekey_points')`
     update open_points p set rule_key = n.key, rule_text = n.text from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
   // what was compared with the rule was compared with what it says (SOU-5)
@@ -398,11 +404,6 @@ async function rekeyWhole(tx: OrgTx, documentId: string, rules: readonly Rekeyed
     update rule_reason_rules x set text_key = n.key from ${of} where x.org_id = ${tx.orgId} and x.rule_id = n.id and x.text_key = n.old`
   await tx.named('specs.rule_certainty.rekey_reason_pairs')`
     update rule_reason_pairs p set rule_key = n.key from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
-  // a recovery run reads rules that are in no document yet: it knows their words and no row of theirs, and is asked by those words
-  await tx.named('specs.rule_certainty.rekey_verdicts')`
-    update rule_verdicts v set before_key = case when v.before_key = n.old then n.key else v.before_key end, wording_key = case when v.wording_key = n.old then n.key else v.wording_key end
-    from ${of} join spec_documents d on d.org_id = ${tx.orgId} and d.id = ${documentId}
-    where v.org_id = d.org_id and v.project_id = d.project_id and (v.before_key = n.old or v.wording_key = n.old) and (n.alone or (v.document_id = d.id and v.rule_id = n.id))`
   await tx.named('specs.rule_certainty.rekey_handbook')`
     update old_spec_rules o set text_key = n.key from ${of} where o.org_id = ${tx.orgId} and o.rule_id = n.id and o.text_key = n.old`
   const compared = new Set(

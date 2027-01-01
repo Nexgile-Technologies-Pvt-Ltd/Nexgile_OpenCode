@@ -950,11 +950,12 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
     await forgetPassages(tx, fileId)
     await replacedDue(tx, [fileId])
   } else {
+    // the sources before what is kept of their passages, as somebody takes them who accepts a suggestion that names one
+    await keepNames(tx, [{ id: fileId, name: file.name }])
     await forgetCopies(tx, fileId)
     await forgetTexts(tx, fileId)
   }
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
-  if (!how.required) await keepNames(tx, [{ id: fileId, name: file.name }])
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`

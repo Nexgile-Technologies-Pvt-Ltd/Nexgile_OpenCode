@@ -877,6 +877,26 @@ describe('at the same moment', () => {
     expect(sends.map((s) => s.sent).sort()).toEqual([0, 0, 6])
   })
 
+  test('#2487: an answer in the moment in which the rule is sent to one more person: neither waits for the other for good', async () => {
+    const project = await aProject()
+    const documentId = await aFeature(project)
+    await sent(project, { areas: [to(documentId, P.anna)] })
+    const check = (await mine(project, P.anna)).items.find((i) => i.rule.ref === 'REQ-BIL-001')!
+    const begun: Array<Promise<{ status: number }>> = []
+    // somebody else has the check, which both take: the sender is first in the queue for it, and the answer has the rule by then
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from rule_checks where id = ${check.id} for update`
+      for (const go of [() => send(project, { areas: [to(documentId, P.anna, P.ben)] }), () => put(project, P.anna, check.id, { answer: 'right', text: check.rule.text })]) {
+        begun.push(go())
+        await until(async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n, (waiting) => waiting >= begun.length)
+      }
+    })
+    expect((await Promise.all(begun)).map((r) => r.status)).toEqual([200, 200])
+    // it is confirmed by now, so that nobody is asked about it any more
+    expect((await mine(project, P.ben)).items.map((i) => i.rule.ref)).toEqual(['REQ-BIL-002', 'REQ-BIL-003'])
+    expect((await certainties(documentId)).find((r) => r.ref === 'REQ-BIL-001')).toMatchObject({ state: 'confirmed' })
+  })
+
   test('without open points the answers stay and the rule is not confirmed; the sender sees that they contradict each other', async () => {
     const project = await aProject()
     const doc = await aFeature(project)
