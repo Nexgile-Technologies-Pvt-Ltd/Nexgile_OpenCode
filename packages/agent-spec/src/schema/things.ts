@@ -64,7 +64,7 @@ export const MapThingSchema = z
     for (const [name, { source = name, object }] of Object.entries(thing.in)) {
       const place = `${source}\n${object}`
       const other = taken.get(place)
-      if (other !== undefined) say(`The part "${other}" is the same object "${object}" of "${source}". One of the two is enough.`, 'in', name)
+      if (other !== undefined) say(`The part "${other}" is the same object "${object}" of "${source}". Take one of the two out.`, 'in', name)
       taken.set(place, name)
     }
     for (const [field, part] of Object.entries(thing.leads ?? {})) if (parts.length > 0 && !parts.includes(part)) say(`"${part}" is no part of this thing. Write one of ${named}.`, 'leads', field)

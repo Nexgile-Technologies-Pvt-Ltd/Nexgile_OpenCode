@@ -1,0 +1,52 @@
+/** Mistakes in the map of several sources (CMP-2, #2434): things, their keys, links to them and the words of the company. */
+import { swap, type Change, type Example } from './example.ts'
+
+const CUSTOMER = 'ontology/things/customer.yaml'
+const ORDER_LINE = 'ontology/things/order-line.yaml'
+const PLANT = 'ontology/things/plant.yaml'
+const TO_CUSTOMER = 'ontology/links/invoice-customer.yaml'
+const WORD = 'ontology/words/customer.yaml'
+const ERP = 'erp: { object: kna1, key: kunnr, zeros: none }'
+const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none }'
+const erp = (to: string): Change => swap(CUSTOMER, ERP, to)
+const of = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'one-customer', at, changes })
+
+export const MAP_EXAMPLES: readonly Example[] = [
+  // a code of its own
+  of('PART_ELSEWHERE', 'a-part-in-another-source', { file: CUSTOMER, path: 'in.erp.source' }, erp('erp: { source: support, object: kna1, key: kunnr, zeros: none }')),
+  of('NO_KEY', 'yes-or-no-as-a-key', { file: CUSTOMER, path: 'in.crm.key' }, swap(CUSTOMER, 'key: account_no, strip: "C-", zeros: none', 'key: key_account')),
+  of('KEYS_NOT_ALIKE', 'zeros-off-and-zeros-on', { file: CUSTOMER, path: 'in.erp.zeros' }, erp('erp: { object: kna1, key: kunnr, zeros: 10 }')),
+  of('KEY_NOT_JOINED', 'a-key-that-may-not-join', { file: CUSTOMER, path: 'in.crm.key' }, swap('ontology/objects/account.yaml', 'agents_may: [show, join]', 'agents_may: [show]')),
+  of('FIELD_TWO_KINDS', 'a-name-that-is-a-number', { file: CUSTOMER, path: 'in.support' }, swap('ontology/objects/client.yaml', 'name: { type: string,', 'name: { type: integer,')),
+  of('FIELD_UNDECIDED', 'a-field-of-two-sources', { file: CUSTOMER, path: 'leads' }, swap(CUSTOMER, 'name: crm, country', 'country')),
+  // more of them
+  of('KEYS_NOT_ALIKE', 'two-lengths', { file: PLANT, path: 'in.freight.zeros' }, swap(PLANT, 'only: letters_and_digits, values: [{ from: HAMBURG, to: "1000" }, { from: LINZ, to: "2000" }]', 'zeros: 6')),
+  of('KEYS_NOT_ALIKE', 'two-signs-between-the-fields', { file: ORDER_LINE, path: 'in.parcels.join' }, swap(ORDER_LINE, 'key: ref, after: "/", before: "(", strip_end: "!"', 'key: [ref, depot], join: "/"')),
+  of('KEYS_NOT_ALIKE', 'a-number-for-a-key-of-two-fields', { file: ORDER_LINE, path: 'in.parcels.key' }, swap(ORDER_LINE, 'after: "/", before: "(", strip_end: "!"', 'only: digits')),
+  of('KEYS_NOT_ALIKE', 'a-link-without-the-rule', { file: 'ontology/links/customer-plant.yaml', path: 'from.fields' }, swap('ontology/links/customer-plant.yaml', ', key_rule: { zeros: 4 }', '')),
+  of('NO_KEY', 'a-point-in-time-as-a-key', { file: ORDER_LINE, path: 'in.parcels.key' }, swap(ORDER_LINE, 'key: ref, after: "/", before: "(", strip_end: "!"', 'key: sent_on'), swap('ontology/objects/parcel.yaml', 'format: date,', 'format: date-time,')),
+  // a name that is not there
+  of('UNKNOWN_NAME', 'a-source-that-is-not-there', { file: CUSTOMER, path: 'in.sap' }, erp('sap: { object: kna1, key: kunnr, zeros: none }'), swap(CUSTOMER, 'country: erp', 'country: sap')),
+  of('UNKNOWN_NAME', 'an-object-that-is-not-there', { file: CUSTOMER, path: 'in.support.object' }, swap(CUSTOMER, 'object: client', 'object: clients')),
+  of('UNKNOWN_OBJECT_FIELD', 'a-key-with-another-name', { file: CUSTOMER, path: 'in.erp.key' }, erp('erp: { object: kna1, key: kunr, zeros: none }')),
+  of('UNKNOWN_OBJECT_FIELD', 'a-field-that-is-called-otherwise', { file: CUSTOMER, path: 'in.crm.fields.name' }, swap(CUSTOMER, 'name: account_name', 'name: acount_name')),
+  of('UNKNOWN_OBJECT_FIELD', 'a-part-that-does-not-have-the-field', { file: CUSTOMER, path: 'leads.credit_limit' }, swap(CUSTOMER, 'name: crm, country', 'name: crm, credit_limit: support, country')),
+  of('UNKNOWN_OBJECT_FIELD', 'a-field-that-no-part-has', { file: 'ontology/links/customer-plant.yaml', path: 'from.fields[0]' }, swap('ontology/links/customer-plant.yaml', 'fields: [delivering_plant]', 'fields: [plant]')),
+  of('UNKNOWN_NAME', 'a-link-to-no-thing', { file: TO_CUSTOMER, path: 'to.thing' }, swap(TO_CUSTOMER, 'thing: customer', 'thing: costumer')),
+  of('UNKNOWN_NAME', 'a-word-for-no-number', { file: 'ontology/words/turnover.yaml', path: 'stands_for.number' }, swap('ontology/words/turnover.yaml', 'number: turnover', 'number: turn-over'), swap('ontology/words/turnover.yaml', 'title: Turnover', 'title: Income')),
+  // the words
+  of('SAME_WORD', 'a-word-of-two-things', { file: 'ontology/words/turnover.yaml', path: 'also[1]' }, swap('ontology/words/turnover.yaml', 'also: [revenue, sales]', 'also: [revenue, Client]')),
+  of('SAME_WORD', 'a-word-that-does-not-say-what-it-is', { file: WORD, path: 'title' }, swap(WORD, 'stands_for: { thing: customer }\n', '')),
+  of('wrong_value', 'a-word-to-use-and-not-to-use', { file: WORD, path: 'avoid[0]' }, swap(WORD, 'avoid: [account, debtor]', 'avoid: [Buyer, debtor]')),
+  // one file alone
+  of('wrong_value', 'nobody-leads', { file: CUSTOMER, path: 'leading' }, swap(CUSTOMER, 'leading: crm\n', '')),
+  of('wrong_value', 'a-leading-part-that-is-not-there', { file: CUSTOMER, path: 'leading' }, swap(CUSTOMER, 'leading: crm', 'leading: sales')),
+  of('wrong_value', 'two-fields-and-nothing-between-them', { file: ORDER_LINE, path: 'in.erp.join' }, swap(ORDER_LINE, 'join: "-", ', '')),
+  of('wrong_value', 'small-letters-after-capitals', { file: PLANT, path: 'in.freight.strip' }, swap(PLANT, 'capitals: true,', 'capitals: true, strip: depot,')),
+  of('wrong_type', 'a-beginning-without-quotes', { file: CUSTOMER, path: 'in.crm.strip' }, swap(CUSTOMER, 'strip: "C-"', 'strip: 47')),
+  of('wrong_value', 'a-value-that-never-comes', { file: PLANT, path: 'in.freight.values[1].from' }, swap(PLANT, 'from: LINZ', 'from: Linz')),
+  of('unknown_field', 'a-rule-with-another-name', { file: CUSTOMER, path: 'in.crm.prefix' }, swap(CUSTOMER, 'strip: "C-"', 'prefix: "C-"')),
+  of('wrong_value', 'one-object-twice', { file: CUSTOMER, path: 'in.clients' }, swap(CUSTOMER, SUPPORT, `${SUPPORT}\n  clients: { source: support, object: client, key: ref, only: digits, zeros: none }`)),
+  of('missing', 'a-part-without-a-key', { file: CUSTOMER, path: 'in.support.key' }, swap(CUSTOMER, 'object: client, key: ref,', 'object: client,')),
+  of('wrong_value', 'an-object-and-a-thing-on-one-side', { file: TO_CUSTOMER, path: 'to.thing' }, swap(TO_CUSTOMER, 'to: { thing: customer }', 'to: { object: kna1, thing: customer, fields: [kunnr] }')),
+]
