@@ -10,6 +10,7 @@
 import { execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 
 /** The Language Server Protocol's FileChangeType */
 export const FILE_CREATED = 1
@@ -21,7 +22,7 @@ export interface DiskChange { path: string; type: number }
 /** The files of a folder that Git tracks or would add; null when it is in no repository. */
 function listFiles(root: string): Promise<string[] | null> {
   return new Promise((resolve) => {
-    execFile('git', ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: 20_000 }, (error, stdout) => {
+    execFile(programOnPath('git'), ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: 20_000 }, (error, stdout) => {
       resolve(error ? null : [...new Set(stdout.split('\0'))].filter(Boolean).map(name => join(root, name)))
     })
   })

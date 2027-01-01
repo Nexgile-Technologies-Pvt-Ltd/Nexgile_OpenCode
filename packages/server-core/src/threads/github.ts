@@ -21,6 +21,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
 import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/threads/failed-jobs'
@@ -81,7 +82,7 @@ export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs
       clearTimeout(timer)
       done(result)
     }
-    const child = spawn(command, [...args], {
+    const child = spawn(programOnPath(command), [...args], {
       cwd,
       windowsHide: true,
       env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1', GIT_TERMINAL_PROMPT: '0' },

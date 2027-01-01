@@ -13,6 +13,7 @@
  */
 
 import { execFileSync } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { SIDE_REQUEST_MAX_TOKENS, getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getLlmConnection, getWorkspaces } from '@nexgile/shared/config'
@@ -110,7 +111,7 @@ export function remoteWithoutCredentials(url: string): string {
 
 type RunGit = (args: string[], cwd: string) => string
 
-const runGit: RunGit = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] })
+const runGit: RunGit = (args, cwd) => execFileSync(programOnPath('git'), args, { cwd, encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] })
 
 /**
  * The repository's remotes as `<name> <fetch URL>`, for the reviewer's `<environment>`: the classifier trusts

@@ -12,8 +12,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { win32 } from 'node:path';
+import { programsOnPath } from '@nexgile/session-tools-core/program-on-path';
 
 export type WindowsBash =
   | { kind: 'git-bash' | 'wsl' | 'other'; path: string }
@@ -22,7 +22,7 @@ export type WindowsBash =
 export interface WindowsBashProbe {
   env: NodeJS.ProcessEnv;
   exists: (path: string) => boolean;
-  /** The first `bash.exe` on PATH (`where bash.exe`), or null */
+  /** The first `bash.exe` on PATH, or null */
   whereBash: () => string | null;
   /** The Git Bash path the app saved (onboarding's check), if any */
   savedGitBash?: string;
@@ -62,17 +62,6 @@ export function shellOfThisSystem(file: string, platform: NodeJS.Platform = proc
   return bash.path;
 }
 
-function whereBashExe(): string | null {
-  try {
-    const result = spawnSync('where', ['bash.exe'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
-    if (result.status !== 0 || !result.stdout) return null;
-    const first = result.stdout.trim().split(/\r?\n/)[0]?.trim();
-    return first && existsSync(first) ? first : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Re-checked at most once a minute, so installing Git for Windows shows up without a restart. */
 const CACHE_MS = 60_000;
 let cache: { at: number; saved: string | undefined; result: WindowsBash } | null = null;
@@ -82,7 +71,7 @@ export function detectWindowsBash(savedGitBash?: string, now: number = Date.now(
   if (cache && cache.saved === savedGitBash && now - cache.at < CACHE_MS) return cache.result;
   let result: WindowsBash;
   try {
-    result = resolveWindowsBash({ env: process.env, exists: existsSync, whereBash: whereBashExe, savedGitBash });
+    result = resolveWindowsBash({ env: process.env, exists: existsSync, whereBash: () => programsOnPath('bash.exe')[0] ?? null, savedGitBash });
   } catch {
     result = { kind: 'git-bash', path: '' };
   }

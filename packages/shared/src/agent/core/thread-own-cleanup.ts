@@ -31,6 +31,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { shellDeletionTargets, variableName } from './always-ask.ts';
 import { shellPathToNative } from './shell-commands.ts';
 
@@ -89,7 +90,7 @@ function expandHome(word: string): string {
 /** Nothing git tracks at or under `target` (inside `worktree`). False when git cannot say. */
 function untracked(worktree: string, target: string): boolean {
   try {
-    const out = execFileSync('git', ['-C', worktree, 'ls-files', '-z', '--', relative(worktree, target) || '.'], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync(programOnPath('git'), ['-C', worktree, 'ls-files', '-z', '--', relative(worktree, target) || '.'], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
     return out.length === 0;
   } catch {
     return false;
@@ -101,7 +102,7 @@ function asCommitted(worktree: string, target: string): boolean {
   try {
     if (!lstatSync(target).isFile()) return false;
     const path = relative(worktree, target);
-    const git = (...args: string[]) => execFileSync('git', ['--literal-pathspecs', '-C', worktree, ...args, '--', path], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const git = (...args: string[]) => execFileSync(programOnPath('git'), ['--literal-pathspecs', '-C', worktree, ...args, '--', path], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
     // `assume-unchanged` and `skip-worktree` (a lower-case or `S` tag) hide a change from `git status`; a file that no
     // commit has yet is in the status as added
     return /^H /.test(git('ls-files', '-v')) && git('status', '--porcelain') === '';

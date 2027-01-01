@@ -10,6 +10,7 @@ import { execFile } from 'child_process';
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { isAbsolute, join } from 'path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { isPathInside } from '../config/trusted-folders.ts';
 import { networkProblemText } from '../utils/network-refusal.ts';
 import { removeFolderNow } from '../utils/remove-folder.ts';
@@ -124,7 +125,7 @@ export function gitTransport(url: string): { config: string[]; shallow: string[]
 /** Run a git command without prompts; rejects with git's last error lines */
 export function runGit(args: string[], cwd?: string): Promise<string> {
   return new Promise((resolvePromise, reject) => {
-    execFile('git', args, {
+    execFile(programOnPath('git'), args, {
       cwd,
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 4 * 1024 * 1024,

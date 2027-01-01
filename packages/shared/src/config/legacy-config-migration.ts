@@ -54,6 +54,7 @@ import {
 } from 'fs';
 import { homedir } from 'os';
 import { basename, extname, join, win32 } from 'path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { DEFAULT_CONFIG_DIR_NAME, PREVIOUS_CONFIG_DIR_NAME, resolveConfigDir } from './paths.ts';
 
 export { PREVIOUS_CONFIG_DIR_NAME };
@@ -298,7 +299,7 @@ function repairCopiedWorktrees(targetDir: string): number {
     try {
       // A linked worktree has a `.git` file (`gitdir: ...`), not a folder.
       if (!lstatSync(join(worktree, '.git')).isFile()) continue;
-      execFileSync('git', ['worktree', 'repair'], {
+      execFileSync(programOnPath('git'), ['worktree', 'repair'], {
         cwd: worktree,
         stdio: 'ignore',
         timeout: WORKTREE_REPAIR_TIMEOUT_MS,

@@ -10,6 +10,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { expandPath } from '@nexgile/shared/utils'
 import type { ProjectFolderCheck, ProjectFolderProblem } from '@nexgile/shared/projects/types'
 
@@ -28,7 +29,7 @@ export type GitProbe = (dir: string) => Promise<GitProbeResult>
 export const probeGit: GitProbe = (dir) =>
   new Promise((done) => {
     execFile(
-      'git',
+      programOnPath('git'),
       ['-C', dir, 'rev-parse', '--is-inside-work-tree'],
       { timeout: GIT_TIMEOUT_MS, windowsHide: true },
       (error, _stdout, stderr) => {

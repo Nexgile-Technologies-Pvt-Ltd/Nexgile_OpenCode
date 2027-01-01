@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { readVerifierReply, type VerifierCall } from '@nexgile/shared/hooks/verifier-calls'
 import { verifierGlob, verifierGrep, verifierRead, VERIFIER_RUN_MAX_CHARS, type VerifierToolContext } from '@nexgile/shared/hooks/verifier-tools'
 import {
@@ -253,7 +254,7 @@ export async function runSecondOpinion(ask: ThreadCheckAsk, input: SecondOpinion
 
 function git(folder: string, args: string[]): Promise<string | null> {
   return new Promise(resolve => {
-    execFile('git', [...PLAIN_NAMES, ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => resolve(error ? null : stdout))
+    execFile(programOnPath('git'), [...PLAIN_NAMES, ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => resolve(error ? null : stdout))
   })
 }
 

@@ -18,6 +18,7 @@ import { execFile } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { expandPath } from '@nexgile/shared/utils'
 import type { RequestsBy } from '@nexgile/shared/threads/pull-requests'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
@@ -42,7 +43,7 @@ export type GhProbe = (cwd: string) => Promise<GhProbeResult>
 export const probeGhAuthStatus = (cwd: string, timeoutMs: number = GH_TIMEOUT_MS): Promise<GhProbeResult> =>
   new Promise((done) => {
     execFile(
-      'gh',
+      programOnPath('gh'),
       ['auth', 'status'],
       {
         cwd,
@@ -69,7 +70,7 @@ export const probeGhAuthStatus = (cwd: string, timeoutMs: number = GH_TIMEOUT_MS
 /** Whether the folder is in a Git repository that has no remote. A folder outside one, or without Git, says false: `gh` decides there. */
 export const hasNoRemote = (cwd: string): Promise<boolean> =>
   new Promise((done) => {
-    execFile('git', ['remote'], { cwd, timeout: GH_TIMEOUT_MS, windowsHide: true }, (error, stdout) => done(!error && !String(stdout).trim()))
+    execFile(programOnPath('git'), ['remote'], { cwd, timeout: GH_TIMEOUT_MS, windowsHide: true }, (error, stdout) => done(!error && !String(stdout).trim()))
   })
 
 /** Where `gh` runs: the folder when it is an absolute, existing folder, else the home folder. */

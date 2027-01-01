@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./api-auth": "./src/api-auth.ts",
     "./front-matter": "./src/front-matter.ts",
+    "./program-on-path": "./src/program-on-path.ts",
     "./incident-report": "./src/incident-report.ts",
     "./measure": "./src/measure.ts"
   },

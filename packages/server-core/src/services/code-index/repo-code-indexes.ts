@@ -43,6 +43,7 @@
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
 import { spawn } from 'node:child_process'
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { constants, setPriority } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -281,7 +282,7 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       ...args,
     ]
     // Windows has no `nice`: there the process is put back once it runs (MCH-11)
-    const [command, argv] = options.lowPriority && process.platform !== 'win32' ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
+    const [command, argv] = options.lowPriority && process.platform !== 'win32' ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : [programOnPath('git'), gitArgs] as const
     let stdout = ''
     let stdoutBytes = 0
     // a path in another script can lie across two chunks: its bytes are decoded together

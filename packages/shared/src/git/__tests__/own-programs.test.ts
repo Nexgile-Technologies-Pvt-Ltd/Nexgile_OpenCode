@@ -255,7 +255,7 @@ it('every file of the app that calls Git asks first, or is known not to need it'
       const path = `${place}/${file.replaceAll('\\', '/')}`;
       if (/\.test\.|\.test-support\.|__tests__|__fixtures__/.test(path)) continue;
       const text = readFileSync(join(root, path), 'utf8');
-      if (/\b(?:exec|execFile|execFileSync|spawn|spawnSync|run)\(\s*'git'|\bexecSync\(\s*['"`]git /.test(text) && !text.includes('gitProgramOf(')) found.push(path);
+      if (/\b(?:exec|execFile|execFileSync|spawn|spawnSync|run)\(\s*(?:programOnPath\()?'git'|\bexecSync\(\s*['"`]git /.test(text) && !text.includes('gitProgramOf(')) found.push(path);
     }
   }
   expect(found.sort()).toEqual(Object.keys(WITHOUT_ASKING).sort());

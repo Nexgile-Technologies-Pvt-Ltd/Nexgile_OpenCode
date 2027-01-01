@@ -38,6 +38,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import fs from 'fs/promises';
 import { homedir } from 'os';
 import path from 'path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
 import { readLibraryBundle, sha256Hex, unpackLibraryBundle } from './library-bundle.ts';
@@ -234,7 +235,7 @@ export const runGit: GitRunner = (args, options) => new Promise(resolve => {
   let stdout = '';
   let stderr = '';
   let settled = false;
-  const child = spawn('git', args, {
+  const child = spawn(programOnPath('git'), args, {
     cwd: options.cwd,
     env,
     shell: false,

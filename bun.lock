@@ -361,6 +361,7 @@
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/protocol": "workspace:*",
         "@nexgile/server-core": "workspace:*",
+        "@nexgile/session-tools-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/ui": "workspace:*",
         "diff": "8.0.4",

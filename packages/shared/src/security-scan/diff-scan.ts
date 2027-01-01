@@ -17,6 +17,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { gitProgramOf, gitRestsText } from '../git/own-programs.ts';
 import { scanCodeText } from './code-scan.ts';
 import { SCAN_SEVERITIES, type ScanSeverity } from './types.ts';
@@ -82,7 +83,7 @@ export function createGitRunner(cwd: string): GitRunner {
   return (args) => {
     if (gitProgramOf(cwd, args)) return null;
     try {
-      return execFileSync('git', ['-c', 'core.quotepath=false', ...args], {
+      return execFileSync(programOnPath('git'), ['-c', 'core.quotepath=false', ...args], {
         cwd,
         encoding: 'utf-8',
         timeout: GIT_TIMEOUT_MS,
