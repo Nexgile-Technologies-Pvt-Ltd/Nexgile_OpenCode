@@ -33,6 +33,7 @@
     "local:dev": "bun scripts/local-dev.ts",
     "agents:dev": "bun --no-env-file scripts/agents-dev.ts",
     "map:measure": "bun --no-env-file scripts/company-map/measure.ts",
+    "map:drafts": "bun --no-env-file scripts/company-map/drafts.ts",
     "company:dev": "bun --no-env-file scripts/company-dev.ts",
     "agents:clients": "bun --no-env-file scripts/agent-clients.ts",
     "connection:prove": "bun --no-env-file scripts/connection-prove.ts",

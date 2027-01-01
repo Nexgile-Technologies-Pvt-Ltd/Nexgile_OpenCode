@@ -16,7 +16,7 @@ import { sayAgainst, sayFor } from '../across/say-proposal.ts'
 import { type ModelSays, sentenceOf, VERDICTS } from '../across/with-model.ts'
 import { columnOf, placeOf, type TableDescription, tableKey } from '../from-sql/describe.ts'
 import { decideLinks, linkName } from '../from-sql/links.ts'
-import { checkAnswer, commentForModel, listOf, tableForModel } from '../from-sql/model.ts'
+import { checkAnswer, commentForModel, languageOfComments, listOf, tableForModel } from '../from-sql/model.ts'
 import type { TableMeaning } from '../from-sql/objects.ts'
 import type { DraftSource } from './inside.ts'
 import { type Note, partsOfRef, type Pool, type Ref, refOf, type Selection } from './pool.ts'
@@ -249,7 +249,7 @@ Rules:
     pool.decisions.thrown.impossible += checked.thrown.impossible
     pool.decisions.thrown.unusable += checked.thrown.unusable
     const before = { ...pool.decisions.thrown }
-    const meanings = new Map(mine.flatMap(({ table, ref }) => { const meaning = checked.meanings.get(tableKey(table)); return meaning ? [[ref, this.withoutInvented(meaning, table)] as const] : [] }))
+    const meanings = new Map(mine.flatMap(({ table, ref }) => { const meaning = checked.meanings.get(tableKey(table)); return meaning ? [[ref, { ...this.withoutInvented(meaning, table), isBetter: this.isPoor(table, connection) }] as const] : [] }))
     pool.decisions.model = { model, prompt: DRAFTING_PROMPT_VERSION }
     const thrown = checked.thrown.examples.length + pool.decisions.thrown.invented - before.invented + pool.decisions.thrown.unusable - before.unusable
     if (thrown > 0) problems.push(`${thrown} of your words were thrown away, because they name a column, a table or a number that is not in the data${checked.thrown.examples.length > 0 ? `: ${checked.thrown.examples.slice(0, 5).join(', ')}` : ''}`)
@@ -258,6 +258,14 @@ Rules:
       tell: (outcome) => [`Written: ${outcome.tables} tables and ${outcome.links} links.`, problems.length > 0 && `Not: ${problems.join('; ')}.`, this.left()].filter(Boolean).join(' '),
     }
   }
+  /** A comment of one to three words ("Kundenstamm"), or in another language than the map, tells its readers less than the sentence that the agent made of it. */
+  private isPoor({ comment }: TableDescription, connection: string): boolean {
+    if (comment === undefined) return false
+    if (!this.languages.has(connection)) this.languages.set(connection, languageOfComments(this.pool.sources.get(connection)!.tables))
+    const language = this.languages.get(connection)
+    return comment.trim().split(/\s+/).length <= 3 || (language !== null && language !== this.o.language.slice(0, 2).toLowerCase())
+  }
+  private readonly languages = new Map<string, 'de' | 'en' | null>()
   /** One of the areas of this draft, or any when none was named. */
   private areaFrom(value: unknown): string | null {
     if (typeof value !== 'string' || value.trim() === '') return null

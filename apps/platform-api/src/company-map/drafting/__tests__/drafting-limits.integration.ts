@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
-import { type Call, type DraftWorld, draftWorld, MODEL, steps } from './draft-world.ts'
+import { type Call, CRM_TABLES, type DraftWorld, draftWorld, MODEL, steps } from './draft-world.ts'
 
 let w: DraftWorld
 beforeAll(async () => { w = await draftWorld({ isTwice: false }) }, 120_000)
@@ -161,6 +161,27 @@ describe('somebody', () => {
     expect((await w.start({ sources: ['crm', 'erp'] }, w.P.admin)).state).toBe('waiting')
   }, 60_000)
 })
+
+test('a table of which each person sees their own rows is tried with those of who started it: the page says so, and nobody is told how many rows the others have', async () => {
+  const rows = (sees: 'own' | 'all', name: string) => ({ schema: 'sales', name, sees, column: sees === 'own' ? 'city' : null, is: sees === 'own' ? 'field' as const : null, field: sees === 'own' ? 'city' : null })
+  const people = `/api/v1/orgs/${w.A}/data-people`
+  const { version } = ((await w.x.call(w.P.admin, 'GET', `${people}?limit=100`, undefined, 200)).items as Array<{ id: string; version: number }>).find(({ id }) => id === w.P.editor.userId)!
+  await w.x.call(w.P.admin, 'PUT', `${people}/${w.P.editor.userId}`, { expectedVersion: version, fields: { city: ['Bremen'] } }, 200)
+  await w.change(w.crm.id, { rows: { by: 'column', tables: [rows('own', 'accounts'), ...CRM_TABLES.filter((name) => name !== 'accounts').map((name) => rows('all', name))] } })
+  try {
+    w.model.reset(steps([['look_at_tables', { source: 'crm', tables: ['sales.accounts'] }]]))
+    const run = await w.start({ model: MODEL })
+    await w.work(run.id)
+    const { steps: did, groups } = await w.get(run.id)
+    expect(did.find((step) => step.do === 'read')).toMatchObject({ sources: 2, tables: 10, partly: 1 })
+    expect(groups.flatMap(({ entries }) => entries.map(({ kind, id }) => `${kind}/${id}`))).toEqual(expect.arrayContaining(['object/account', 'link/contact-account']))
+    // 400 accounts, and 133 of them in Bremen
+    const heard = JSON.stringify(w.model.asked)
+    expect(heard).toContain('sales.accounts')
+    expect(/"table":"sales\.accounts"[^{}]*"rows":/.test(heard.replaceAll('\\"', '"'))).toBe(false)
+    expect(JSON.stringify(await w.entries())).not.toMatch(/\b(?:400|133)\b/)
+  } finally { await w.change(w.crm.id, { rows: { by: 'everyone', tables: [] } }) }
+}, 60_000)
 
 test('the switch is off: the work that is there does not go on, and every address is closed', async () => {
   const run = await w.start()

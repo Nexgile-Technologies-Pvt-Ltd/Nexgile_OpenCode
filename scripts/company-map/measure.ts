@@ -14,20 +14,18 @@
  *
  * It needs `TEST_DATABASE_URL`, a PostgreSQL of this machine. Everything is made up, and nothing of a customer can come into it.
  */
-import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Question } from '../../infra/dev/company/questions.ts'
 import { SOURCES, withClient } from '../../infra/dev/company/install.ts'
 import type { Row } from '../../infra/dev/company/answers.ts'
 import { FIXED_NUMBER } from '../../infra/dev/company/numbers.ts'
+import { commitNow } from './commit.ts'
 import { scriptedAgent, type Plants } from './agent.ts'
 import { propose } from './proposals.ts'
 import { countUp, kindOf, resultOf, type Expected, type Result } from './count.ts'
 import { addRuns, mistakesIn, saidOf, type Run } from './runs.ts'
 import { openMeasuredWorld, readOneSource, WAYS, type MeasuredWorld, type RealModel, type Way } from './world.ts'
 
-const ROOT = join(import.meta.dir, '../..')
 const AT_ONCE = { scripted: 6, real: 4 } as const
 
 export interface Measure {
@@ -49,13 +47,6 @@ async function each<T, R>(all: readonly T[], atOnce: number, work: (one: T) => P
   let next = 0
   await Promise.all(Array.from({ length: atOnce }, async () => { for (let i = next++; i < all.length; i = next++) done[i] = await work(all[i]!) }))
   return done
-}
-/** The newest commit of `main` under this state, with `+` when there is more than it: a commit that is not pushed yet gets another name when it is. */
-function commitNow(): string {
-  const git = (...args: string[]): string => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' }).stdout.trim()
-  const base = git('merge-base', 'HEAD', 'origin/main') || git('rev-parse', 'HEAD')
-  const isMore = git('rev-parse', 'HEAD') !== base || git('status', '--porcelain', '--', 'apps', 'packages', 'scripts', 'infra') !== ''
-  return `${base.slice(0, 9)}${isMore ? '+' : ''}`
 }
 const place = (sorted: readonly number[], share: number): number => sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)] ?? 0
 

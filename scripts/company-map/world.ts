@@ -6,9 +6,13 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DATA_NOTE_LIMITS, type DataTableEntry, MapAnswer, MapAskLine } from '@nexgile/platform-client'
+import { CompanyMapDraftRun, type CompanyMapDraftRuns, DATA_NOTE_LIMITS, type DataTableEntry, MAP_DRAFT_UNKNOWN, MapAnswer, MapAskLine } from '@nexgile/platform-client'
 import { parse } from 'yaml'
 import { dataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
+import { draftEnv } from '../../apps/platform-api/src/company-map/drafting/env.ts'
+import { workOnDraft } from '../../apps/platform-api/src/company-map/drafting/work.ts'
+import { sourcesEnv } from '../../apps/platform-api/src/company-map/sources/env.ts'
+import { takeInWhatIsNew } from '../../apps/platform-api/src/company-map/sources/jobs.ts'
 import type { CameOut } from '../../apps/platform-api/src/company-map/quality/judge.ts'
 import { ScriptedChat } from '../../apps/platform-api/test/helpers/scripted-chat.ts'
 import { addMember, type Person, type WorldApp } from '../../apps/platform-api/test/helpers/two-orgs.ts'
@@ -56,7 +60,24 @@ export interface MeasuredWorld {
   truthUrl: string
   /** Each system with an account that only reads. */
   readerUrls: Readonly<Record<SystemName, string>>
+  /** Lets the agent draft the map, as the first of its people, and answers what it asks (DRF-1, #2446). The map has to be empty for a fair count. */
+  draft(order: DraftOrder): Promise<DraftCame>
   close(): Promise<void>
+}
+export interface DraftOrder {
+  /** Without it the programs draft alone. */
+  withModel: boolean
+  mostUsd: number
+  language?: string
+  /** One of the answers of the question, or null: “I do not know”. */
+  answer(question: CompanyMapDraftRun['questions'][number]): string | null
+}
+export interface DraftCame {
+  run: CompanyMapDraftRun
+  entries: Array<{ kind: string; id: string; content: Record<string, any> }>
+  seconds: number
+  /** What the sources were asked, by what became of it: `ok`, or why it was refused. */
+  asked: Record<string, number>
 }
 
 /** A note is one line, and no longer than this. */
@@ -141,6 +162,37 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
         const answer = lines.flatMap((line) => ('answer' in line ? [MapAnswer.parse(line.answer)] : []))[0] ?? null
         const error = lines.flatMap((line) => ('error' in line ? [line.error] : []))[0] ?? 'nothing'
         return { out: answer ?? { error }, answer, steps: lines.flatMap((line) => ('step' in line ? [line.step.do] : [])), ms: Math.round(performance.now() - from), usd: answer?.usd ?? null }
+      },
+      async draft({ withModel, mostUsd, language = 'en', answer }) {
+        const began = performance.now()
+        const [me, at] = [people.get(ASKERS[0])!, `/api/v1/orgs/${x.A}/company-map/draft-runs`]
+        const call = async <T>(method: string, rest: string, body?: unknown): Promise<T> => {
+          const res = await app.call(me, method, `${at}${rest}`, body)
+          if (res.status !== 200) throw new Error(`${method} draft-runs${rest} answered ${res.status} ${res.text.slice(0, 300)}`)
+          return res.body as T
+        }
+        await takeInWhatIsNew(sourcesEnv(x.w.deps))
+        await x.w.t.admin`delete from company_map_entries where org_id = ${x.A}`
+        await x.w.t.admin`delete from company_draft_runs where org_id = ${x.A}`
+        const before = await x.w.t.admin`select count(*)::int as n from data_questions`
+        const env = draftEnv(app.deps)
+        try {
+          const { start } = await call<CompanyMapDraftRuns>('GET', '')
+          const id = Bun.randomUUIDv7()
+          await call('POST', '', { id, sources: start!.sources.map(({ key }) => key), areas: [], model: withModel ? start!.models[0]!.id : null, mostUsd, language })
+          // as the jobs do it: until it waits for somebody, and again after the answer. What is away gets some tries
+          for (let round = 0; round < 40; round += 1) {
+            const state = await workOnDraft(env, x.A, id, AbortSignal.timeout(900_000))
+            const run = await call<CompanyMapDraftRun>('GET', `/${id}`)
+            if (run.state !== 'waiting' && run.state !== 'asking') break
+            for (const question of run.questions.filter((one) => one.answer === null)) await call('POST', `/${id}/answers`, { question: question.id, answer: answer(question) ?? MAP_DRAFT_UNKNOWN })
+            if (run.state === 'waiting' && state === 'waiting') { await Bun.sleep(500); x.w.clock.now += 60_000 }
+          }
+          const run = CompanyMapDraftRun.parse(await call('GET', `/${id}`))
+          const entries = (await x.w.t.admin`select kind, entry_id as id, content from company_map_entries where org_id = ${x.A} and state <> 'removed' order by kind, entry_id`) as unknown as DraftCame['entries']
+          const asked = (await x.w.t.admin`select coalesce(reason, state) as what, count(*)::int as n from (select * from data_questions order by asked_at, id offset ${before[0]!.n as number}) later group by 1 order by 1`) as unknown as Array<{ what: string; n: number }>
+          return { run, entries, seconds: Math.round((performance.now() - began) / 100) / 10, asked: Object.fromEntries(asked.map(({ what, n }) => [what, n])) }
+        } finally { env.sessions.close() }
       },
       forget: async () => void (await x.w.t.admin`delete from company_map_asked`),
       async spent() {

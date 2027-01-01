@@ -177,13 +177,15 @@ export function tableForModel(table: TableDescription, links: readonly TableLink
 
 const LANGUAGES = { de: 'German', en: 'English' } as const
 
+/** The language of all comments of these tables together. Null when they do not say it. */
+export const languageOfComments = (tables: readonly TableDescription[]): 'de' | 'en' | null =>
+  languageOf(tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(commentForModel).filter((comment) => comment !== undefined).join('\n'))
 /**
  * Two real models wrote German titles for a database with English comments, because two of its twenty tables had German names. So the
  * comments decide, all of them together: the parts of one database get the same words. Without comments the model goes by the names.
  */
 export function languageRule(tables: readonly TableDescription[]): string {
-  const comments = tables.flatMap((table) => [table.comment, ...table.columns.map(({ comment }) => comment)]).map(commentForModel)
-  const language = languageOf(comments.filter((comment) => comment !== undefined).join('\n'))
+  const language = languageOfComments(tables)
   return language === null ? '' : `\n\nThe comments are in ${LANGUAGES[language]}. Write every "title" and every "meaning" in ${LANGUAGES[language]}, also of a table whose names are in another language.`
 }
 

@@ -5875,6 +5875,7 @@
   "companyMap.agent.step.named.now": "Gives names and meanings: {{done}} of {{all}} tables",
   "companyMap.agent.step.read.done": "Read {{sources}}: {{tables}}, {{columns}}, no row kept",
   "companyMap.agent.step.read.later": "Reads the sources",
+  "companyMap.agent.step.read.partly": "Of {{tables}} it saw only the rows that {{name}} may see",
   "companyMap.agent.step.rest.done": "Wrote down what it could not find out: {{points}}",
   "companyMap.agent.step.rest.later": "Writes down what it could not find out",
   "companyMap.agent.step.rest.none": "Nothing stayed open that it could not find out",

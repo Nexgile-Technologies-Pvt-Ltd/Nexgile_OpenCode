@@ -20,6 +20,8 @@ export interface ValueWord {
 export interface TableMeaning {
   title?: string
   description?: string
+  /** It stands in the map in place of the comment of the table. Otherwise it only helps where there is no comment. */
+  isBetter?: boolean
   also?: string[]
   columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
@@ -138,7 +140,7 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
     content: {
       id: idWish(words, table),
       title: meaning?.title ?? titleFrom(words, table.name),
-      ...(said.description !== undefined && !(table.list && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
+      ...(said.description !== undefined && !((table.list || meaning?.isBetter) && meaning?.description !== undefined) ? said : meaning?.description !== undefined ? { description: meaning.description } : {}),
       table: place,
       ...(hasKey ? { key: keyFields } : {}),
       fields,

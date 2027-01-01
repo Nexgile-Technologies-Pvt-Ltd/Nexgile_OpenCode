@@ -77,7 +77,7 @@ export class DraftWork {
   agent: AgentState = { rounds: 0, state: 'works', named: 0, asked: 0, odd: 0 }
   pool!: Pool
   questions: store.QuestionRow[] = []
-  sources: DraftSource[] = []
+  sources: Array<DraftSource & Pick<PersonSource, 'ownRows'>> = []
   readonly signal: AbortSignal
   private readonly stop = new AbortController()
   private readonly insides = new Map<string, Inside>()
@@ -192,7 +192,8 @@ export class DraftWork {
       this.sources.push({ ...source, name: names.get(key)!, connection: key, ...(about && { about }) })
     }
     const tables = this.sources.flatMap((source) => source.tables)
-    this.step('read', { isDone: true, sources: this.sources.length, tables: tables.length, columns: tables.reduce((sum, { columns }) => sum + columns.length, 0) })
+    const partly = this.sources.reduce((sum, { ownRows }) => sum + ownRows, 0)
+    this.step('read', { isDone: true, sources: this.sources.length, tables: tables.length, columns: tables.reduce((sum, { columns }) => sum + columns.length, 0), ...(partly > 0 && { partly }) })
     const known = this.works.get('known') as Record<string, string[]> | undefined
     this.known = known ?? Object.fromEntries(this.sources.map(({ connection, tables: all }) => [connection, [...objectsIn(found.map, connection, all).keys()]]))
     this.map = found.map

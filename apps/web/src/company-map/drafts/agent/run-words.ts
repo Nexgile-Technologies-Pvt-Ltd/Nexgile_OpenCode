@@ -48,18 +48,22 @@ type Do = CompanyMapDraftStep['do']
 export interface StepLine { do: Do; is: 'done' | 'now' | 'later'; text: string }
 const ORDER: readonly Do[] = ['read', 'found', 'tried', 'named', 'rest']
 /** Every step that it takes, also those that are still to come. After its end only what it did. */
-export function stepLines(t: TFunction, run: Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'sources'>): StepLine[] {
+export function stepLines(t: TFunction, run: Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'sources' | 'person'>): StepLine[] {
   const there = new Map(run.steps.map((step) => [step.do, step]))
   return ORDER.filter((what) => there.has(what) || (isActive(run) && (what !== 'named' || run.model !== null))).map((what) => {
     const step = there.get(what)
     const is = step?.isDone ? 'done' : step && isActive(run) ? 'now' : 'later'
-    return { do: what, is, text: step ? stepWords(t, step, run.sources.length, is) : t(`companyMap.agent.step.${what}.later`) }
+    return { do: what, is, text: step ? stepWords(t, step, run.sources.length, is, run.person?.name ?? t('companyMap.agent.somebody')) : t(`companyMap.agent.step.${what}.later`) }
   })
 }
-function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is: StepLine['is']): string {
+function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is: StepLine['is'], name: string): string {
   const of = (what: string, count: number) => counted(t, what, count)
   switch (step.do) {
-    case 'read': return step.isDone ? t('companyMap.agent.step.read.done', { sources: of('sources', step.sources), tables: of('tables', step.tables), columns: of('columns', step.columns) }) : t('companyMap.agent.step.read.later')
+    case 'read': {
+      if (!step.isDone) return t('companyMap.agent.step.read.later')
+      const done = t('companyMap.agent.step.read.done', { sources: of('sources', step.sources), tables: of('tables', step.tables), columns: of('columns', step.columns) })
+      return step.partly ? `${done}. ${t('companyMap.agent.step.read.partly', { tables: of('tables', step.partly), name })}` : done
+    }
     case 'found': return !step.isDone ? t('companyMap.agent.step.found.later') : step.several === 0 ? t('companyMap.agent.step.found.done', { things: of('things', step.things) }) : t(sources === 2 ? 'companyMap.agent.step.found.both' : 'companyMap.agent.step.found.several', { things: of('things', step.things), count: step.several, number: formatNumber(step.several) })
     case 'tried': return step.isDone ? t('companyMap.agent.step.tried.done', { links: of('links', step.links), count: step.hold, hold: formatNumber(step.hold), dropped: formatNumber(step.dropped) }) : step.links > 0 ? t('companyMap.agent.step.tried.now', { links: of('links', step.links) }) : t('companyMap.agent.step.tried.later')
     case 'named': return step.isDone || is === 'later' ? t('companyMap.agent.step.named.done', { tables: of('tables', step.tables) }) : t('companyMap.agent.step.named.now', { done: formatNumber(step.tables), all: formatNumber(step.of) })

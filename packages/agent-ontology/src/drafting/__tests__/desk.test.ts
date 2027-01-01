@@ -84,6 +84,23 @@ describe('each tool, and what it may not', () => {
     // the link of the deal to its customer came with them: nobody had to ask for it
     expect(finds.map(({ find }) => find.kind)).toContain('link')
   })
+  test('write_tables: a comment of the table stays its sentence, unless it is a word or two, or in another language than the map', async () => {
+    const said = async (comment: string, language = 'en', all: string[] = []) => {
+      const [crmSource, erp] = world.sources
+      const tables = crmSource!.tables.map((one, at) => ({ ...one, ...(one.name === 'accounts' ? { comment } : { comment: all[at] ?? 'Ideas' }) }))
+      const inside = world.insides.get('crm')!
+      const withComment = new Map(world.insides).set('crm', { ...inside, drafts: { ...inside.drafts, tables: inside.drafts.tables.map((one) => (one.name === 'accounts' ? { ...one, comment } : one)) } })
+      pool = new Pool([{ ...crmSource!, tables }, erp!], withComment, world.proposals, noDecisions(), new Set(), EMPTY_MAP)
+      desk = deskOf({ language })
+      const deed = await call('write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer', meaning: 'The sentence of the agent.' }] })
+      return entriesOf(deed).find(({ find }) => find.kind === 'object')!.find.content.description
+    }
+    expect(await said('Companies that buy from us')).toBe('Companies that buy from us')
+    expect(await said('Kundenstamm')).toBe('The sentence of the agent.')
+    const german = 'Kunden, die bei uns kaufen und nicht gesperrt sind'
+    expect(await said(german, 'de')).toBe(german)
+    expect(await said(german, 'en', ['', 'Was mit dem Kunden und der Firma ist, die nicht kauft'])).toBe('The sentence of the agent.')
+  })
   test('write_tables refuses a source that is not there, a table that waits, and a table without an area where areas were named', async () => {
     expect(isNo(await call('write_tables', { source: 'hr', tables: [{ table: 'x', title: 'X', meaning: 'x' }] }))).toBe(true)
     expect(textOf(await call('write_tables', { source: 'erp', tables: [{ table: 'dbo.KNA1', title: 'Customer', meaning: 'x' }] }))).toContain('a person was asked about it')

@@ -50,7 +50,8 @@ const Count = z.number().int().min(0)
  * from a model. `rest`: what it could not find out, written down.
  */
 export const CompanyMapDraftStep = z.discriminatedUnion('do', [
-  z.strictObject({ do: z.literal('read'), isDone: z.boolean(), sources: Count, tables: Count, columns: Count }),
+  /** `partly`: tables of which the person who started it may see only some rows. Everything was tried with those. */
+  z.strictObject({ do: z.literal('read'), isDone: z.boolean(), sources: Count, tables: Count, columns: Count, partly: Count.optional() }),
   z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count }),
   z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
   z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),

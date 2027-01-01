@@ -12,13 +12,15 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 
 **In whose name it asks.** In yours, and the page says so. It sees the tables and the columns that you may see, and each of its questions stands in the record of the [database](data-connections.md) with your name. When somebody takes a right of yours away in the middle, it stops before the next step, and what it wrote until then stays.
 
+**Where each person sees [only their own rows](data-rows.md),** it has yours. What it tries then holds for these rows, and the page says for how many tables that is so. Nobody else reads a number of them: an entry says "98 of 100 values have a partner", and never how many there are. So let somebody start it who may see much. A link that the rows of one region cannot show is not proposed.
+
 **What it does, in this order:**
 
 1. It reads what the catalogue of each source says: tables, columns, types, comments and keys.
 2. It leaves out what is no business of the map: copies, logs, tables of rights, empty tables. You see each one with the reason, and can bring it in.
 3. It tries links against the data: how many of the different values have a partner in the other table. The less a name says, the more of them have to. A table without a row cannot show it, so there only a clear name counts. The source compares the values itself and gives back two numbers.
 4. It compares the sources with each other, and proposes [what several of them know as one thing](company-map-same-things.md), with what speaks for it and against it. Two systems can count different things with the same numbers, such as a parcel that came back and the money that was paid back for it. When names and comments say so, the agent keeps them apart, and you read its reason.
-5. Where a model is connected, the agent goes through what was found, gives it words, looks for what is missing, and tries each link that it finds the same way. What it did not get to is written in the words of the programs.
+5. Where a model is connected, the agent goes through what was found, gives it words, looks for what is missing, and tries each link that it finds the same way. What it did not get to is written in the words of the programs. It writes in the language in which you use Nexgile. The comment of a table stays its sentence, unless it is a word or two, such as "Kundenstamm", or in another language.
 6. It lists what it could not find out.
 
 **What it asks you.** A question has two to four answers to press, and "I do not know". The most common one: a source has two tables of the same things, such as `KNA1` and `CUST_ALL`. Which one counts? It goes on with everything that does not hang on your answer, and with the rest when you have answered. Nobody has to hurry: after 14 days without an answer it is "I do not know", and the table that looks better is taken.
