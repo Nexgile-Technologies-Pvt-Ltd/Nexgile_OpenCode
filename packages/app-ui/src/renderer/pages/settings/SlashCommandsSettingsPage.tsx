@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
 import { Eye, Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { afterComposing } from '@nexgile/ui/after-composing'
 import { EDITOR_COMMAND_IDS } from '@nexgile/shared/slash-commands/editor-commands'
 import { PROMPT_COMMAND_IDS } from '@nexgile/shared/slash-commands/prompt-commands'
 import {
@@ -292,7 +293,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
               placeholder={t('settings.slashCommands.createDialog.namePlaceholder')}
               aria-invalid={error ? true : undefined}
               data-testid="command-name-input"
-              onChange={event => { setName(normalizeCommandNameInput(event.target.value)); setError(null) }}
+              {...afterComposing(value => { setName(value); setError(null) }, normalizeCommandNameInput)}
               enterKeyHint="done"
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void create() }
