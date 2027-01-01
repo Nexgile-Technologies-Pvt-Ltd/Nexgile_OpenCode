@@ -160,6 +160,23 @@ and to the region of this customer. It does not lead to a product, because it ca
 product is refused with this reason. For turnover by product write a number over the lines, such as `sum(order_line.net_amount)`.
 A number that is made of several can be split by what all of them lead to.
 
+### In a question
+
+It is written like every other number of the company, alone or beside others:
+
+```sql
+SELECT region, claims_per_thousand, turnover FROM customer WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC
+SELECT date_trunc('month'), claims_per_thousand WHERE during('this year') GROUP BY 1
+SELECT region, turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth
+FROM customer GROUP BY region
+```
+
+- **`FROM` and `JOIN` only name the tables by whose columns it is split or chosen.** Each number brings its own rows, so nothing counts twice, whatever is named there. Without a split the query needs no table at all.
+- **Days are written without a column**, because each sum has a day of its own: `date_trunc('month')` and `during('last quarter')`. `ordered_on` in their place is refused when one of the sums counts by another day.
+- **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
+- **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `EXISTS`, `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
+- **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
+
 ### Amounts in several currencies
 
 They are never added up as they are. A table of rates of one of the sources changes them first. Its object says what it holds:

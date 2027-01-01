@@ -130,7 +130,21 @@ Measured with `bun packages/data-across/bench/join/speed.ts` on a machine with 4
 
 One process waits for the next question for 5 minutes. It holds about 90 MB. When the machine is short of memory, it is ended first.
 
+## Numbers that are made of several sources
+
+"Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these.
+
+What the answer says by itself, without a word of a model: that amounts were changed and with which table of rates, since when a source has something, and for how many lines there is no number, and why.
+
 ## For developers
+
+**`answerNumbers`** of `@nexgile/data-across/numbers` answers a question about such numbers. `checkQuestion` says with `across` that it is one, and `planQuestion` refuses it. `run` answers each of the questions that it takes, and may be asked several at the same time. All of them together are one question of the person: one time, one line in the record, and the same rights.
+
+```ts
+if (isAcross(checked.question)) {
+  const { columns, rows, more, notes } = await answerNumbers(checked.question, askable, (question, tables) => planAndRun(question, tables), { letters: 'de' })
+}                                                // it fails with a NoNumber whose words are for whoever asked, and never gives a part of a number
+```
 
 **`planQuestion`** of `@nexgile/data-across/plan` makes a plan out of a `CheckedQuestion` and the tables that it was held against. A plan is plain data: its parts, the `steps` in which they are asked, and `last`, the question that is asked about the parts at the end. `tellPlan` says it in sentences. What the one who asks knows about the sources makes a plan faster, and never changes an answer: `rowsOf` (about how many rows an object has), `isOnce` (no two rows of it have the same key as a part of its thing) and `canChoose` (the database can do `EXISTS`; one of documents cannot).
 
