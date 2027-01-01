@@ -9,6 +9,8 @@
 import { STUDIO_GIT_LIMITS as L } from '@nexgile/platform-client'
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { uuidList } from '../lists.ts'
+import { dueWhereOn } from '../../jobs/whose-turn.ts'
 import type { StudioGitEnv } from './env.ts'
 import { askGit, queueSync, SYNC_JOB } from './links.ts'
 import { BRANCHES_JOB, lookForBranches, type PushedBranch } from './outside.ts'
@@ -21,7 +23,7 @@ const BATCH = 500
 const DAY_MS = 86_400_000
 
 export async function sweepProjects(env: Pick<StudioGitEnv, 'enabled' | 'queue'>, db: Db, now: Date): Promise<number> {
-  const due = await db.system(
+  const due = await dueWhereOn(BATCH, env.enabled, (without, limit) => db.system(
     'studio.git',
     (tx) => tx.named('studio.git.due')<{ orgId: string; projectId: string; left: boolean }>`
       select l.org_id as "orgId", l.project_id as "projectId", l.asked <> l.done as left
@@ -32,17 +34,15 @@ export async function sweepProjects(env: Pick<StudioGitEnv, 'enabled' | 'queue'>
         and case when l.asked <> l.done then true
           when r.provider <> 'github' and (r.push_reported_at is null or r.push_reported_at < ${new Date(now.getTime() - DAY_MS)}) then l.looked_at < ${new Date(now.getTime() - L.lookMinutes * 60_000)}
           else l.looked_at < ${new Date(now.getTime() - DAY_MS)} end
-      order by l.looked_at nulls first, l.project_id limit ${BATCH}`,
+        and l.org_id <> all(${uuidList(tx, without)})
+      order by l.looked_at nulls first, l.project_id limit ${limit}`,
     { name: 'studio.git.due' },
-  )
+  ))
   const slot = Math.floor(now.getTime() / 1000 / SWEEP_SECONDS)
-  let asked = 0
   for (const { orgId, projectId, left } of due) {
-    if (!env.enabled(orgId)) continue
     await db.withOrg(orgId, async (tx) => void (await (left ? queueSync(env.queue, tx, projectId, `sweep:${slot}`) : askGit(env.queue, tx, projectId))), { name: 'studio.git.sweep' })
-    asked += 1
   }
-  return asked
+  return due.length
 }
 
 export function registerStudioGitJobs(registry: JobRegistry, env: () => StudioGitEnv): void {

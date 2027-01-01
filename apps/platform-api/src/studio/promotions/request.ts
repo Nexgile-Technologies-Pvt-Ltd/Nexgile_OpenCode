@@ -24,9 +24,11 @@ import { askGit, findLink, type LinkRow } from '../git/links.ts'
 import { OWN_BRANCHES } from '../git/outside.ts'
 import { PASSING, problemOfHost, type ProblemFacts } from '../git/problems.ts'
 import type { InOrg } from '../git/versions.ts'
+import { uuidList } from '../lists.ts'
 import { findProject } from '../projects/store.ts'
 import { endWithout } from './arrive.ts'
 import { placeOf, valuesToKeep } from '../ways/conditions.ts'
+import { dueWhereOn } from '../../jobs/whose-turn.ts'
 import { Branches } from './branches.ts'
 import { isTaken, keepRequest, leaveOver, leftOf, letGo, takePromotion, waitingAt, type PromotionRequest, type PromotionRow, type RequestBranch } from './store.ts'
 import { changesBetween } from './trees.ts'
@@ -324,7 +326,7 @@ class Work {
 /** Asks for the pull requests that nobody looked at for a while. */
 export async function sweepRequests(env: Pick<StudioGitEnv, 'enabled' | 'hasBranches' | 'queue'>, db: Db, now: Date): Promise<number> {
   const before = (ms: number): Date => new Date(now.getTime() - ms)
-  const due = await db.system(
+  const due = await dueWhereOn(BATCH, (orgId) => env.enabled(orgId) && env.hasBranches(orgId), (without, limit) => db.system(
     'studio.git',
     (tx) => tx.named('studio.promotions.due')<{ orgId: string; id: string }>`
       select r.org_id as "orgId", r.id from studio_promotions r
@@ -334,17 +336,15 @@ export async function sweepRequests(env: Pick<StudioGitEnv, 'enabled' | 'hasBran
       where r.request is not null and (r.state = 'open' or jsonb_array_length(r.request->'older') > 0) and (r.lease_until is null or r.lease_until < ${now})
         and coalesce((r.request->'problem'->>'retryAt')::timestamptz, ${now}) <= ${now}
         and (r.looked_at is null or r.looked_at < case when r.request->'problem'->>'retryAt' is null and (h.provider = 'github' or h.push_reported_at >= ${before(DAY_MS)}) then ${before(TOLD_MS)}::timestamptz else ${before(UNTOLD_MS)}::timestamptz end)
-      order by r.looked_at nulls first, r.id limit ${BATCH}`,
+        and r.org_id <> all(${uuidList(tx, without)})
+      order by r.looked_at nulls first, r.id limit ${limit}`,
     { name: 'studio.promotions.due' },
-  )
+  ))
   const slot = Math.floor(now.getTime() / 1000 / EVERY_SECONDS)
-  let asked = 0
   for (const { orgId, id } of due) {
-    if (!env.enabled(orgId) || !env.hasBranches(orgId)) continue
     await db.withOrg(orgId, (tx) => askRequest(env.queue, tx, id, `sweep:${slot}`), { name: REQUESTS_JOB })
-    asked += 1
   }
-  return asked
+  return due.length
 }
 
 export function registerPromotionJobs(registry: JobRegistry, env: () => StudioGitEnv): void {
