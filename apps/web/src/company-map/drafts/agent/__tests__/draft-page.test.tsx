@@ -182,6 +182,8 @@ describe('the form with which one begins', () => {
     const markup = form({ sources: [source('crm', { isTaken: true }), source('erp', { isReady: false }), source('wms', { inMap: 4 })] })
     expect([...markup.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].map(([input]) => input.includes('disabled=""'))).toEqual([true, true, false])
     for (const said of ['another draft works with it', 'cannot be asked now', '10 tables, 4 in the map already']) expect(textOf(markup)).toContain(said)
+    // its own page says what to do. Somebody who uses it is a matter of minutes, and needs none
+    expect([...markup.matchAll(/<a [^>]*data-why-not="([^"]+)"/g)].map(([link, key]) => [key, /href="([^"]+)"/.exec(link)?.[1], /aria-label="([^"]+)"/.exec(link)?.[1]])).toEqual([['erp', '/sources/erp', 'Why can ERP not be asked now?']])
   })
   test('without a source it leads to the sources, and without a model to where one is connected', () => {
     expect(textOf(form({ sources: [] }))).toContain('No source can be asked yet')

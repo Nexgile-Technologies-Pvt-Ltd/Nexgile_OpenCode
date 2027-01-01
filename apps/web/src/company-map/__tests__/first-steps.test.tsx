@@ -6,6 +6,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { firstSteps, type StepFacts } from '../first-steps'
 import { FourSteps, type FirstStepsProps } from '../FirstSteps'
 import { readStepFacts } from '../use-step-facts'
+import type { KnownSource } from '../sources'
 import { WALKS } from '../walks'
 import { madeUpMap, OLIVIA, ORG } from './server'
 
@@ -72,6 +73,15 @@ describe('the page', () => {
     const { step } = draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: [...gone, { state: 'ready' }] }, { name: 'Support', ways: [{ state: 'failing' }] }] })
     expect(step('sources').replace(/<[^>]+>/g, '|')).toContain('2 are connected: ERP and Support.')
     expect(draw({ sources: [{ name: 'CRM', ways: gone }, { name: 'ERP', ways: gone }] }).step('sources')).toMatch(/data-step-state="next"[\s\S]*None is connected yet\./)
+  })
+  test('a source of which nobody has said what may be seen is connected and not ready: the step is the next one, and says what to do', () => {
+    const ways = (...states: NonNullable<KnownSource['ways']>[number]['state'][]) => states.map((state) => ({ state }))
+    const both = draw({ sources: [{ name: 'CRM', ways: ways('choose') }, { name: 'ERP', ways: ways('gone', 'choose') }] }).step('sources')
+    expect(both).toContain('data-step-state="next"')
+    expect(both.replace(/<[^>]+>/g, '|')).toMatch(/2 are connected: CRM and ERP\.\|+Nobody has said yet what may be seen of: CRM and ERP\.\|+Choose what may be seen/)
+    // one way that gives answers is enough, and a database that is away for a minute is a source all the same
+    const ready = draw({ sources: [{ name: 'CRM', ways: ways('choose', 'ready') }, { name: 'ERP', ways: ways('failing') }] }).step('sources')
+    expect([ready.includes('data-step-state="done"'), ready.includes('data-step-unchosen')]).toEqual([true, false])
   })
   test('names the sources that are there, and not all of many', () => {
     const named = (many: number) => draw({ sources: Array.from({ length: many }, (_, at) => ({ name: `Source ${at + 1}` })) }).step('sources').replace(/<[^>]+>/g, '|')
