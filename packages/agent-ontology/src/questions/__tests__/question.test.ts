@@ -171,7 +171,7 @@ describe('one row by its number', () => {
       if (!found.ok) throw new Error(found.problems[0]!.message)
       const table = described('order')
       const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
-      const written = writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: null })
+      const written = writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY })
       return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!, values: written.values }
     }
     expect(begins('postgresql', { type: 'character varying(20)' }, 'RE-20')).toEqual({ where: `(lower(t0."ctry_cd") like lower({0}) escape '!' and strpos(lower(t0."ctry_cd"), lower({1})) = 1)`, values: ['RE-20%', 'RE-20'] })
@@ -205,7 +205,7 @@ describe('a column with numbers', () => {
     if (!found.ok) throw new Error(found.problems[0]!.message)
     const table = described('order')
     const own = { ...table, columns: table.columns.map((one) => (one.name === 'net_amt' ? { ...one, kind: type === 'year' ? 'integer' : 'decimal', type } : one)) } as TableDescription
-    const text = textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: null }))
+    const text = textOf(writeQuestion(QUESTION_SQL[engine], found.question, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY }))
     return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(text)![1]!, shown: /, (.*net_amt.*) as /.exec(text)![1]! }
   }
 
