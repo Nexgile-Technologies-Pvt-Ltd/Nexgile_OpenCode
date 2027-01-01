@@ -250,10 +250,14 @@ describe('rights', () => {
     await planted()
     const { wrongId } = await w.said((await w.ask(OPEN, { who: mia })).id, { who: mia, right: RIGHT.open })
     await w.work()
+    const before = [['question', (await w.x.ask(w.crm.id, 'select count(*) as n from sales.letters', w.editor, { title: 'Letters' })).id], ['asked', (await w.ask(OPEN)).id]] as const
     await w.x.change(w.crm.id, { audience: { of: 'people', people: [mia.userId] } })
     try {
       expect(await w.wrongs(w.editor)).toEqual([])
       for (const [method, rest] of [['GET', ''], ['POST', '/propose'], ['POST', '/again']] as const) expect((await w.send(w.editor, method, `/wrong-answers/${wrongId}${rest}`, method === 'POST' ? {} : undefined)).status).toBe(404)
+      // of an answer of theirs from before they say nothing more: the agent would look with a right that they do not have
+      for (const [kind, id] of before) expect([kind, (await w.say(id, { kind, right: '1' })).status >= 400]).toEqual([kind, true])
+      expect(await w.sql`select 1 from company_wrong_said where person_id = ${w.editor.userId}`).toHaveLength(0)
       expect(await w.wrongs(mia)).toHaveLength(1)
       // the one who said it may not ask it any more: they still see their own words, and nothing of the map
       await w.x.change(w.crm.id, { audience: { of: 'people', people: [max.userId] } })
@@ -286,13 +290,21 @@ describe('rights', () => {
   test('with the switch of the map off nothing is there, and nothing is looked at; with databases off nobody says anything more', async () => {
     await planted()
     const { id } = await w.ask(OPEN)
-    await w.said(id, { right: RIGHT.open })
+    const { wrongId } = await w.said(id, { right: RIGHT.open })
     await w.flag('cloud.company_map', false)
     try {
       for (const [method, rest, body] of [['GET', ''], ['GET', '/said'], ['POST', '', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }]] as Array<[string, string, object?]>) expect((await w.send(w.editor, method, `/wrong-answers${rest}`, body)).status).toBe(403)
       expect(await w.clock()).toMatchObject({ again: 0 })
     } finally {
       await w.flag('cloud.company_map', true)
+    }
+    await w.flag('cloud.data_agent', false)
+    try {
+      for (const [rest, body] of [['', { id: Bun.randomUUIDv7(), about: { kind: 'asked', id }, right: { is: '1', row: null } }], [`/${wrongId}/again`, {}]] as const) expect((await w.send(w.editor, 'POST', `/wrong-answers${rest}`, body)).body.error).toMatchObject({ code: 'conflict', details: { reason: 'off' } })
+      // what was said stays and can be read
+      expect(await w.saids()).toHaveLength(1)
+    } finally {
+      await w.flag('cloud.data_agent', true)
     }
     expect(await w.clock()).toMatchObject({ again: 1 })
     expect(await w.work()).toEqual(['found'])
