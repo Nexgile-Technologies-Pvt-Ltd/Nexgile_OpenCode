@@ -681,6 +681,8 @@ describe('phases', () => {
     const ids: string[] = []
     for (const name of ['Discovery', 'Build', 'Launch']) ids.push((await api(P.editor, 'POST', phases, { name })).body.id)
     expect((await api(P.editor, 'POST', phases, { name: 'build' })).body.error).toMatchObject({ code: 'conflict', details: { reason: 'phase_name_taken' } })
+    // the same to the eye: a letter that nobody sees, a wide one
+    for (const name of ['Bu\u200bild', 'Ｂuild']) expect((await api(P.editor, 'POST', phases, { name })).body.error).toMatchObject({ details: { reason: 'phase_name_taken' } })
     expect((await api(P.viewer, 'POST', phases, { name: 'Viewers cannot' })).status).toBe(403)
     const first = await api(P.editor, 'POST', phases, { name: 'Research', position: 0 }, { 'idempotency-key': `phase-${p.key}` })
     expect(first.status).toBe(201)

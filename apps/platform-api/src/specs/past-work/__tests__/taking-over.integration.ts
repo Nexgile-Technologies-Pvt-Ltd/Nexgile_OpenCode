@@ -247,6 +247,8 @@ describe('what people correct', () => {
     const made = await corrected(s, { change: 'new_phase', items: [seen(titled(await items(s), 'Prices')), seen(titled(await items(s), 'Search'))], name: 'Money' })
     expect(made.phases.map((p) => [p.name, p.items])).toEqual([['The first shop', 2], ['Money', 2]])
     expect(answered(await correct(s, { change: 'new_phase', items: [seen(titled(await items(s), 'Prices'))], name: 'MONEY' }))).toEqual([409, 'conflict', 'name_taken'])
+    // the same to the eye: a letter that nobody sees
+    expect(answered(await correct(s, { change: 'new_phase', items: [seen(titled(await items(s), 'Prices'))], name: 'Mo\u200bney' }))).toEqual([409, 'conflict', 'name_taken'])
     const first = await phase('Money')
     expect(answered(await correct(s, { change: 'join_phases', phase: seen(first), with: seen(first) }))).toEqual([400, 'validation_failed', null])
   })
