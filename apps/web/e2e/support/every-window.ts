@@ -46,7 +46,8 @@ export async function everyWindow(page: Page, name: string, again: () => Promise
     log(what)
     at = what
     const { wide, small } = await onPhone(page)
-    const layout = (await layoutProblems(page, except)).map(({ kind, text, where }) => `${kind}: ${text} (${where})`)
+    // an example of an address or a number tells its form with its beginning
+    const layout = (await layoutProblems(page, except)).filter(({ kind, text }) => kind !== 'cut hint' || / .* \(/.test(text)).map(({ kind, text, where }) => `${kind}: ${text} (${where})`)
     for (const one of [...(await englishLeft(page, 'de', except)).map(text => `in English: ${text}`), ...layout, ...wide.map(text => `too wide: ${text}`), ...small.map(text => `too small: ${text}`)]) {
       if (known.has(one)) continue
       known.add(one)

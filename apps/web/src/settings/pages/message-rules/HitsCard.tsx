@@ -64,7 +64,7 @@ export function HitsCard({ orgId, rule, onAllRules, rulesAre }: { orgId: string;
     {
       key: 'rule',
       header: t('web.settings.messages.record.rule'),
-      className: 'align-top',
+      className: 'align-top max-sm:w-[42%]',
       cell: (one) => (
         <span className="flex min-w-0 flex-col gap-0.5">
           <bdi className="font-medium wrap-anywhere">{one.rule.name}</bdi>

@@ -15,7 +15,7 @@ import { SettingsGuide } from '../../components/SettingsGuide'
 import { Choice } from '../../components/form-fields'
 import { LoadFailed } from '../../components/LoadFailed'
 import { ProblemNotice } from '../../components/ProblemNotice'
-import { SecretName } from '../../components/SecretName'
+import { SecretName, withBreaks } from '../../components/SecretName'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ListCount, ListEmpty, ListSearch } from '../../components/SettingsList'
 import { SettingsTableSkeleton } from '../../components/SettingsLoading'
@@ -171,7 +171,7 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
       key: 'person',
       header: t('web.settings.ownSecrets.person'),
       className: 'align-top',
-      cell: ({ person }) => <span className="flex min-w-0 flex-col gap-0.5"><bdi className="wrap-anywhere">{person.name || person.email}</bdi>{person.name && <span className="text-secondary wrap-anywhere">{person.email}</span>}</span>,
+      cell: ({ person }) => <span className="flex min-w-0 flex-col gap-0.5"><bdi className="wrap-anywhere">{person.name || person.email}</bdi>{person.name && <span className="text-secondary wrap-anywhere">{withBreaks(person.email)}</span>}</span>,
     },
     { key: 'for', header: t('web.ownSecrets.for'), wideOnly: 'table', className: 'align-top', cell: (one) => (one.everywhere ? t('web.ownSecrets.everywhere') : t('web.settings.ownSecrets.some', { count: one.workspaces + one.repositories, number: formatNumber(one.workspaces + one.repositories) })) },
     { key: 'age', header: t('web.settings.ownSecrets.age'), wideOnly: 'small-table', className: 'align-top', cell: (one) => <Age one={one} /> },

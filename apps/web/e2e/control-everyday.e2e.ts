@@ -151,9 +151,9 @@ async function sentByHand(client: PlatformClient, org: TestOrg, { mia, requestId
     roleToOneself: await says(client.call('roles.give', { params: { ...params, roleId }, body: { to: [{ kind: 'person', id: mia }], only: false } })),
     group: await says(client.call('studio.groups.create', { params, body: { name: 'Eigene' } })),
     ruleSet: await says(client.call('ruleSets.create', { params, body: { name: 'Locker', rules: { mergeWhenReady: false } } })),
-    ruleSetGone: await says(client.call('ruleSets.delete', { params: { ...params, setId } })),
+    ruleSetGone: await says(client.call('ruleSets.delete', { params: { ...params, setId }, query: { expectedVersion: 1 } })),
     messageRule: await says(client.call('messageRules.create', { params, body: { name: 'Nichts', what: { kind: 'keys' }, then: 'note', on: true, setId: null } })),
-    addresses: await says(client.call('addressList.set', { params, body: { version: 0, mode: 'watch', entries: [], anywhere: [], ask: null } as never })),
+    addresses: await says(client.call('addressList.set', { params, body: { version: 0, mode: 'watch', entries: [], anywhere: [], ask: '' } })),
     secretsOfPeople: await says(client.call('personalSecrets.setRules', { params, body: { allowed: false, names: [], wins: 'organization', expectedVersion: 0 } })),
     ownKey: await says(client.call('customerKey.set', { params, body: { settings: { cloud: 'aws', role: 'arn:aws:iam::123456789012:role/nexgile', key: 'arn:aws:kms:eu-central-1:123456789012:key/00000000-0000-4000-8000-000000000000' }, version: null } })),
     benefit: await says(client.call('benefit.settings.set', { params, body: { requestMinutes: 1, lookMinutes: 1, peopleShown: true, expectedVersion: 1 } })),
@@ -170,8 +170,8 @@ test('somebody who may decide nothing of it: an Editor and a Viewer are offered 
   const count = async () => {
     const client = platformClient(page.request), params = { orgId: org.id }
     return {
-      budgets: (await client.call('budgets.list', { params })).budgets.length, roles: (await client.call('roles.list', { params })).roles.length,
-      sets: (await client.call('ruleSets.list', { params })).items.length, rules: (await client.call('messageRules.get', { params })).rules.length,
+      budgets: (await client.call('budgets.list', { params })).budgets.length, roles: (await client.call('roles.list', { params })).own.length,
+      sets: (await client.call('ruleSets.list', { params })).items.length, rules: (await client.call('messageRules.get', { params })).items.length,
     }
   }
   const before = await count()
@@ -200,7 +200,8 @@ test('somebody who may decide nothing of it: an Editor and a Viewer are offered 
       await expect(own.locator('nav a[href*="/settings/"]').filter({ hasText: german['web.roles.title']! })).toHaveCount(0)
       for (const [name, address, ready] of ownPages(org)) if (!only || only.includes(name)) await walk(own, `${who}-${name}`, address, ready)
       const answers = await sentByHand(platformClient(own.request), org, made)
-      expect(answers, `what an ${who} sends by hand`).toEqual(Object.fromEntries(Object.keys(answers).map(key => [key, 403])))
+      // that somebody else asked for more is nothing that they learn
+      expect(answers, `what an ${who} sends by hand`).toEqual({ ...Object.fromEntries(Object.keys(answers).map(key => [key, 403])), moreMoney: 404 })
     }))
   }
   await test.step('somebody of another organisation', () => asPerson('owner@globex.test', async own => {
@@ -245,13 +246,14 @@ test('with the switches off everything is as it was before: no page of the epic 
     [`/o/${org.slug}/settings/usage`, '[data-budgets], #budget-requests'],
     [`/o/${org.slug}/settings/secrets`, '[data-personal-secrets]'],
     [`/o/${org.slug}/settings/git`, '[data-repository-rule]'],
-    ['/account/usage', '[data-own-budget], [data-ask-for-more]'],
-    ['/account/secrets', '[data-own-secrets]'],
+    // another organisation of the same person may have them
+    [`/account/usage?space=${org.slug}`, `[data-account-usage-of="${org.slug}"]`],
+    [`/account/secrets?org=${org.id}`, `[data-own-secrets-of="${org.slug}"]`],
   ] as const) {
     await page.goto(address)
     await hasLoaded(page)
     await expect(page.locator(parts), address).toHaveCount(0)
-    await shot(page, `off-${address.split('/').slice(-2).join('-')}`)
+    await shot(page, `off-${address.split('?')[0]!.split('/').slice(-2).join('-')}`)
   }
   expect(failed.filter(line => !/ 40[0-9]? /.test(line)), 'nothing is asked for that is not there').toEqual([])
   // on again, and all of it is still there

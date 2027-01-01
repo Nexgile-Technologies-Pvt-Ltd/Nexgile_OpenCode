@@ -114,12 +114,14 @@ export async function layoutProblems(page: Page, except = ''): Promise<LayoutPro
     }
     const pressed = [...document.querySelectorAll('button, a[href], input, select, textarea, [role="tab"], [role="switch"]')].filter((one) => !one.closest(skip) && one.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
     const boxes = pressed.map((element) => ({ element, box: element.getBoundingClientRect() })).filter(({ box }) => box.width > 4 && box.height > 4)
+    // a link that goes on in the next line has a box for each line, and the one around them all reaches over what stands behind it
+    const overlaps = (one: Element, two: Element) => [...one.getClientRects()].some((a) => [...two.getClientRects()].some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3))
     for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
       const [one, two] = [boxes[a]!, boxes[b]!]
       if (one.element.contains(two.element) || two.element.contains(one.element) || one.element.parentElement !== two.element.parentElement) continue
       const wide = Math.min(one.box.right, two.box.right) - Math.max(one.box.left, two.box.left)
       const high = Math.min(one.box.bottom, two.box.bottom) - Math.max(one.box.top, two.box.top)
-      if (wide > 3 && high > 3) say('on top', [one, two].map(({ element }) => element.textContent?.trim() || element.getAttribute('aria-label') || element.outerHTML.slice(0, 80)).join(' / '), one.element)
+      if (wide > 3 && high > 3 && overlaps(one.element, two.element)) say('on top', [one, two].map(({ element }) => element.textContent?.trim() || element.getAttribute('aria-label') || element.outerHTML.slice(0, 80)).join(' / '), one.element)
     }
     return found
   }, { except })
