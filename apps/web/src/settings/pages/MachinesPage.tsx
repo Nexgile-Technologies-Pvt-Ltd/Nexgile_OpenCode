@@ -37,7 +37,7 @@ import { EmptyMachineDialog, MachineDetails, RemoveMachineDialog } from './Machi
 import { LoadBar } from './MachineLoad'
 import {
   ACTIVE_REFRESH_MS, cardText, chosenOf, IDLE_REFRESH_MS, isOnItsWay, LOAD_KEYS, loadOf, machineProblem, matchesMachine, minutesLeft, pairedWith, SEARCH_FROM, SHOW_MACHINE,
-  stateOf, SYSTEM_KEYS, waitingKeys, type Tone,
+  stateOf, systemText, waitingKeys, type Tone,
 } from './machines-model'
 import { PairMachine, type MadeKey } from './PairMachine'
 import { PoolDialog } from './PoolDialog'
@@ -162,18 +162,28 @@ export default function MachinesPage() {
               {card && <span className="text-caption text-tertiary">{card}</span>}
             </span>
             {m.poolId && poolNames.has(m.poolId) && <span className="text-caption text-secondary wrap-anywhere" data-machine-in-pool={m.poolId}>{t('web.settings.machines.pools.inPool', { name: poolNames.get(m.poolId) })}</span>}
-            {m.trustedOnly && !org.personal && <span className="text-caption text-info">{t('web.settings.machines.trustedOnly')}</span>}
+            {m.isolation === 'none' ? <span className={`${PILL} ${TONES.busy}`} data-machine-no-container="">{t('web.settings.machines.trustedNoContainer')}</span>
+            : m.trustedOnly && !org.personal && <span className="text-caption text-info">{t('web.settings.machines.trustedOnly')}</span>}
           </span>
         )
       },
     },
-    { key: 'system', header: t('web.settings.machines.columnSystem'), cell: (m) => <span title={m.systemVersion || undefined}>{inline(t('web.settings.machines.columnSystem'))}{t(SYSTEM_KEYS[m.system])}</span> },
+    { key: 'system', header: t('web.settings.machines.columnSystem'), cell: (m) => <span title={m.systemVersion || undefined}>{inline(t('web.settings.machines.columnSystem'))}{systemText(m, t)}</span> },
     {
       key: 'state',
       header: t('web.settings.machines.columnState'),
       cell: (m) => {
         const { tone, key, values } = stateOf(m, now, locale)
-        return <span className={`${PILL} ${TONES[tone]}`} data-machine-state={tone}>{t(key, values)}</span>
+        return (
+          <span className="flex min-w-0 flex-col items-start gap-1">
+            <span className={`${PILL} ${TONES[tone]}`} data-machine-state={tone}>{t(key, values)}</span>
+            {(m.facts?.missingConsents?.length ?? 0) > 0 && (
+              <button type="button" className="rounded-sm text-caption font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => { start(); choose(m.id) }} data-machine-screen-steps="">
+                {t('web.settings.machines.screenSteps')}
+              </button>
+            )}
+          </span>
+        )
       },
     },
     { key: 'workspaces', header: t('web.settings.machines.columnWorkspaces'), cell: (m) => <span className="tabular-nums" title={t('web.settings.machines.running', { count: m.running })}>{inline(t('web.settings.machines.columnWorkspaces'))}{m.workspaces}</span> },
@@ -250,6 +260,7 @@ export default function MachinesPage() {
             className={TABLE_LAYOUT}
           />
         )}
+        {items.some((m) => m.system !== 'linux') && <p className="text-label-sm text-secondary" data-machines-fit="">{t('web.settings.machines.onlyWhatFits')}</p>}
         {keys.length > 0 && (
           <section aria-labelledby="settings-machine-keys" className="flex min-w-0 flex-col gap-2">
             <h3 id="settings-machine-keys" className="text-label-sm font-semibold">{t('web.settings.machines.keys.title')}</h3>

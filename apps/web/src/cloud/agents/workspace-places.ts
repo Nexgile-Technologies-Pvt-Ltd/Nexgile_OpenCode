@@ -4,7 +4,7 @@
  * while the form is open, because a machine comes and goes.
  */
 import { useEffect, useState } from 'react'
-import { isWaitedFor, type GraphicsCardKind, type ResourceClassName, type WorkspacePlaceKind, type WorkspacePlaces } from '@nexgile/platform-client'
+import { isWaitedFor, type GraphicsCardKind, type MachineSystem, type ResourceClassName, type WorkspacePlaceKind, type WorkspacePlaces } from '@nexgile/platform-client'
 import { useSetFlag } from '../../shell/flags'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
@@ -15,6 +15,8 @@ type Said = { key: string; values?: Record<string, string> }
 export const PLACE_KEYS: Readonly<Record<WorkspacePlaceKind, string>> = { cloud: 'cloud.newWorkspace.place.cloud', own_machines: 'cloud.newWorkspace.place.ownMachines', pool: 'cloud.newWorkspace.place.pool' }
 export const PLACE_HINT_KEYS: Readonly<Record<WorkspacePlaceKind, string>> = { cloud: 'cloud.newWorkspace.place.cloudHint', own_machines: 'cloud.newWorkspace.place.ownMachinesHint', pool: 'cloud.newWorkspace.place.poolHint' }
 export const PLACE_RULE_KEYS: Readonly<Record<NonNullable<WorkspacePlaces['rule']>, string>> = { repository: 'cloud.newWorkspace.place.rule.repository', person: 'cloud.newWorkspace.place.rule.person', everyone: 'cloud.newWorkspace.place.rule.everyone' }
+/** MCH-11: what a workspace is for. */
+export const SYSTEM_NAME_KEYS: Readonly<Record<MachineSystem, string>> = { linux: 'web.settings.machines.system.linux', windows: 'web.settings.machines.system.windows', macos: 'web.settings.machines.system.macos' }
 export const PLACES_REFRESH_MS = 20_000
 export const NO_PLACES: WorkspacePlaces = { items: [], rule: null, conflict: null }
 
@@ -50,7 +52,7 @@ export function placeSays(p: PlaceChoice, rule: WorkspacePlaces['rule']): { hint
 }
 
 /** `of`: the repositories of a new workspace, or the workspace that is there, which has one place. */
-export function useWorkspacePlaces(client: AgentsClient, orgId: string, isWanted: boolean, of: { repositoryIds: readonly string[] } | { workspaceId: string }, size: ResourceClassName): WorkspacePlaces {
+export function useWorkspacePlaces(client: AgentsClient, orgId: string, isWanted: boolean, of: { repositoryIds: readonly string[] } | { workspaceId: string }, size: ResourceClassName, system: MachineSystem = 'linux'): WorkspacePlaces {
   const [hasMachines, hasCards] = [useSetFlag('cloud.own_machines', orgId), useSetFlag('cloud.gpu_size', orgId)]
   const isOn = (hasMachines || hasCards) && isWanted
   const [places, setPlaces] = useState(NO_PLACES)
@@ -60,13 +62,13 @@ export function useWorkspacePlaces(client: AgentsClient, orgId: string, isWanted
     if (!isOn) return setPlaces(NO_PLACES)
     let live = true
     // without an answer there is nothing to choose, and the platform decides as it does without the switch
-    const read = () => void client.call('workspaces.places', { params: { orgId }, query: { size, ...(workspaceId ? { workspaceId } : {}), ...(chosen ? { repositoryIds: chosen } : {}) } }).then((answer) => live && setPlaces(answer), () => undefined)
+    const read = () => void client.call('workspaces.places', { params: { orgId }, query: { size, ...(system === 'linux' ? {} : { system }), ...(workspaceId ? { workspaceId } : {}), ...(chosen ? { repositoryIds: chosen } : {}) } }).then((answer) => live && setPlaces(answer), () => undefined)
     read()
     const timer = setInterval(() => document.visibilityState !== 'hidden' && read(), PLACES_REFRESH_MS)
     return () => {
       live = false
       clearInterval(timer)
     }
-  }, [client, orgId, isOn, workspaceId, chosen, size])
+  }, [client, orgId, isOn, workspaceId, chosen, size, system])
   return places
 }

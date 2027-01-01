@@ -14,11 +14,10 @@ import type {
 } from '@nexgile/shared/computer-use/types'
 import { SCREEN_MESSAGES } from '@nexgile/shared/protocol'
 import type { SessionManager } from '@nexgile/server-core/sessions'
-import type { ScreenWindow } from './driver.ts'
 import { MODIFIER_SYMBOL, modifierOf, symbolOfCharacter, symbolOfNamedKey, type Modifier } from './keys.ts'
 import { cropped, pngOf } from './picture.ts'
 import type { WorkspaceScreen } from './screen.ts'
-import type { RunningScreen } from './server.ts'
+import type { RunningScreen, ScreenWindow } from './server.ts'
 
 /** Between two clicks of a double click, and the steps of a drag: programs tell them from a jump. */
 const CLICK_PAUSE_MS = 40
@@ -145,7 +144,9 @@ export class ScreenComputerUseHost implements ComputerUseHost {
   /** `area` of the screen. With `of`, windows of other programs are blacked out too: the ask was for that window alone. */
   private async capture(area: ComputerUseRect, options: ComputerUseCaptureOptions | undefined, of?: ComputerUseWindow): Promise<ComputerUseCapture> {
     const stack = await this.stackedWindows()
-    const pixels = this.need().picture.take(this.screen.state().size)!
+    const { picture: look } = this.need()
+    await look.fresh?.()
+    const pixels = look.take(this.screen.state().size)!
     const picture = cropped(pixels, area)
     const others = new Set<string>()
     const hidden = maskWindowsInBitmap(picture.rgba, picture.width, picture.height, area, stack, (window) => {

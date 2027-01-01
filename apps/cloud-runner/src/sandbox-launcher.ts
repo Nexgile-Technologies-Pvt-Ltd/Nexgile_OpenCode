@@ -24,7 +24,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
-import { posix } from 'node:path'
+import { delimiter, posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
@@ -188,7 +188,7 @@ export interface CommandEnvRules {
 /** `PATH` without the folders in `dropped` (and without empty entries). */
 export function pathWithout(path: string, dropped: readonly string[]): string {
   if (!dropped.length) return path
-  return path.split(':').filter(dir => dir && !dropped.includes(dir)).join(':')
+  return path.split(delimiter).filter(dir => dir && !dropped.includes(dir)).join(delimiter)
 }
 
 /** Language servers, the scripts that run in every permission mode, and the engines of the workspace: Docker's and the servers of the databases. */
@@ -218,7 +218,7 @@ export function commandEnv(env: Record<string, string>, purpose: LaunchPurpose, 
   return out
 }
 
-export type LaunchOutcome = { purpose: LaunchPurpose; result: 'sandboxed' } | { purpose: LaunchPurpose; result: 'unavailable' | 'error'; reason: string }
+export type LaunchOutcome = { purpose: LaunchPurpose; result: 'sandboxed' | 'open' } | { purpose: LaunchPurpose; result: 'unavailable' | 'error'; reason: string }
 
 export interface SandboxLauncherOptions {
   paths: RunnerSandboxPaths
@@ -251,6 +251,8 @@ export interface SandboxLauncherOptions {
   idPrefix?: string
   /** The commands are the runner's own (its Git): they keep the credential socket of the runner. */
   runnersOwn?: boolean
+  /** MCH-11: this system has no sandbox (Windows). Everything else about a command stays: its environment, its sign-ins and its rules. */
+  withoutSandbox?: true
 }
 
 /** Commands of one sandbox whose own servers are asked for a port: more than run at once there. */
@@ -362,13 +364,13 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       opts.onLaunch?.({ purpose: req.purpose, result: error instanceof SandboxUnavailableError ? 'unavailable' : 'error', reason })
       throw error
     }
-    if (!wrapped.sandboxed) {
+    if (!wrapped.sandboxed && !opts.withoutSandbox) {
       // The forced settings never let a command run outside: a sandbox that is off here is a broken start
       const error = new SandboxUnavailableError('The cloud runner could not turn the sandbox on for this command.')
       opts.onLaunch?.({ purpose: req.purpose, result: 'unavailable', reason: error.message })
       throw error
     }
-    opts.onLaunch?.({ purpose: req.purpose, result: 'sandboxed' })
+    opts.onLaunch?.({ purpose: req.purpose, result: wrapped.sandboxed ? 'sandboxed' : 'open' })
     if (devServers && wrapped.inboundSocket) {
       const key = keyOf(req)
       ownSockets.set(key, [wrapped.inboundSocket, ...(ownSockets.get(key) ?? [])].slice(0, OWN_SOCKETS_KEPT))

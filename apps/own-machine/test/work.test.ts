@@ -5,7 +5,8 @@ import { CLOSED, Mux, type Header, type MuxStream } from '../../platform-api/src
 import { runnerLabels, volumeSpec } from '../../platform-api/src/modules/runners/provider.ts'
 import { FakeRunnerProvider, type FakeRunnerProviderOptions } from '../../platform-api/src/modules/runners/providers/fake.ts'
 import { SnapshotError, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
-import { Refusal, Work } from '../src/work.ts'
+import { Refusal } from '../src/refusal.ts'
+import { Work } from '../src/work.ts'
 
 const IMAGE = `sha256:${'a'.repeat(64)}`
 const cleanups: Array<() => void> = []

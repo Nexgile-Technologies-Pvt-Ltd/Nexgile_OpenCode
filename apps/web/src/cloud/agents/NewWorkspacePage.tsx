@@ -23,7 +23,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
-import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName } from '@nexgile/platform-client'
+import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type MachineSystem, type Repository, type ResourceClassName } from '@nexgile/platform-client'
 import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -72,7 +72,7 @@ import { markAnswered } from './timezone-notice'
 import { sizeOptions } from './workspace-settings'
 import { ChosenEnvironment } from './WorkspaceEnvironment'
 import { useEnvironmentChoice } from './workspace-environment'
-import { askedPlace, cardsAt, isChoice, placeName, placeOf, placeSays, placeValue, useWorkspacePlaces } from './workspace-places'
+import { askedPlace, cardsAt, isChoice, NO_PLACES, placeName, placeOf, placeSays, placeValue, SYSTEM_NAME_KEYS, useWorkspacePlaces } from './workspace-places'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -287,7 +287,10 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
   const [size, setSize] = useState<ResourceClassName>('small')
-  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => ({ repositoryIds: selection.items.map(r => r.id) }), [selection]), size)
+  const [system, setSystem] = useState<MachineSystem>('linux')
+  const places = useWorkspacePlaces(client, org.orgId, mayCreate, useMemo(() => ({ repositoryIds: selection.items.map(r => r.id) }), [selection]), size, system)
+  // MCH-11: the last machine with that system went away for good
+  if (system !== 'linux' && places !== NO_PLACES && !places.systems?.includes(system)) setSystem('linux')
   const [pickedPlace, setPickedPlace] = useState<string | null>(null)
   const place = isChoice(places) ? placeOf(places.items, pickedPlace) : null
   const placeSaid = place && placeSays(place, places.rule)
@@ -398,7 +401,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     }
     setCreating(true)
     setProblem(null)
-    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size, ...(place ? { place: askedPlace(place) } : {}) })
+    const outcome = await form.submit({ name: name.value, repositories: selection.items, timeZone, size, ...(place ? { place: askedPlace(place) } : {}), ...(system === 'linux' ? {} : { system }) })
     // A second click while the first create is in flight: the first one's answer settles the page
     if (outcome.kind === 'busy') return
     if (outcome.kind === 'created') {
@@ -573,6 +576,21 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     <p id={`${id}-tz-hint`} className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.timeZone.hint')}</p>
                     {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}
                   </div>
+                  {places.systems && (
+                    <Choice<MachineSystem>
+                      id={`${id}-system`}
+                      label={t('cloud.newWorkspace.system.label')}
+                      hint={t(system === 'linux' ? 'cloud.newWorkspace.system.hint' : 'cloud.newWorkspace.system.noContainer')}
+                      className={FIELD_SIZE}
+                      value={system}
+                      options={places.systems.map((one) => ({ value: one, label: t(SYSTEM_NAME_KEYS[one]) }))}
+                      onChange={(next) => {
+                        setSystem(next)
+                        setPickedPlace(null)
+                        if (problem && !problem.field) setProblem(null)
+                      }}
+                    />
+                  )}
                   <Choice<ResourceClassName>
                     id={`${id}-size`}
                     label={t('cloud.workspace.size.label')}

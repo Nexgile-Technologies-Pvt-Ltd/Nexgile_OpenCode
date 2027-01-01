@@ -15,7 +15,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import type { ScreenSize } from '@nexgile/shared/protocol'
 import { logEvent } from '../log.ts'
-import { ScreenDriver } from './driver.ts'
+import { ScreenDriver, type ScreenWindow } from './driver.ts'
 import { ScreenPicture } from './picture.ts'
 import { XConnection } from './x11.ts'
 
@@ -36,9 +36,25 @@ const HOLD_AFTER_MS = 10
 /** A server that failed this often in a row is not offered again until a person starts it. */
 const FAILURES_IN_A_ROW = 3
 
+/** What acts on a screen: on the display of a container (`driver.ts`), or on the screen of a company's Windows or Mac (`own/driver.ts`, MCH-11). */
+export type ScreenHands = Pick<ScreenDriver,
+  'onChange' | 'windows' | 'activate' | 'activeWindow' | 'pointer' | 'move' | 'button' | 'turnWheel' | 'press' | 'type' | 'copied' | 'person' | 'releaseAll' | 'sync' | 'setSize' | 'restoreMinimized' | 'bringBack'>
+export type { ScreenWindow }
+/** What reads its picture. */
+export interface ScreenLook extends Pick<ScreenPicture, 'take' | 'forget' | 'close'> {
+  /** Resolves when `take` gives the picture of now; without it, it always does. */
+  fresh?(): Promise<void>
+}
+
 export interface RunningScreen {
-  driver: ScreenDriver
-  picture: ScreenPicture
+  driver: ScreenHands
+  picture: ScreenLook
+}
+
+/** What `screen.ts` needs of whatever runs the screen. */
+export interface ServesScreen extends Pick<ScreenServer, 'offer' | 'withdraw' | 'start' | 'stop' | 'memoryBytes'> {
+  /** Why there is none now, in words. */
+  readonly reason?: string | null
 }
 
 export type ScreenEnd = 'stopped' | 'failed'
@@ -84,10 +100,10 @@ function runsBelow(pid: number, name: string): boolean {
   })
 }
 
-export class ScreenServer {
+export class ScreenServer implements ServesScreen {
   private server: ChildProcess | null = null
   private manager: ChildProcess | null = null
-  private running: (RunningScreen & { x: XConnection }) | null = null
+  private running: (RunningScreen & { x: XConnection; driver: ScreenDriver }) | null = null
   /** The socket is on its way, or there. */
   private holding: Promise<void> | null = null
   private starting: Promise<void> | null = null

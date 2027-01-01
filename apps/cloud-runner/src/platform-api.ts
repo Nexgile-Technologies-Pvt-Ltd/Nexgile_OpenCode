@@ -13,6 +13,7 @@
  */
 import type { z } from 'zod'
 import { logEvent } from './log.ts'
+import { ownPaths } from './own-system.ts'
 
 export const INTERNAL_RUNNER_PREFIX = '/internal/v1/runner/'
 
@@ -106,7 +107,7 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
         const text = await response.text()
         let data: unknown
         try {
-          data = text === '' ? undefined : JSON.parse(text)
+          data = text === '' ? undefined : ownPaths(JSON.parse(text) as unknown)
         } catch {
           throw new PlatformApiError(route, response.status, 'invalid_json', `${route}: the answer is not JSON`)
         }

@@ -119,6 +119,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
     ...(v.kind === 'specs_agent' ? { project: v.project } : {}),
     ...(line ? { line } : {}),
     ...(runsOn ? { runsOn } : {}),
+    ...(v.system === 'linux' ? {} : { system: v.system }),
   }
 }
 

@@ -11,6 +11,7 @@ import type { Server } from 'bun'
 import { askThrough } from '../../platform-api/src/modules/own-machines/wire/http.ts'
 import { HTTP_HEADERS, HttpAnswer, readAs, StreamOpen } from '../../platform-api/src/modules/own-machines/wire/messages.ts'
 import type { MuxStream } from '../../platform-api/src/modules/own-machines/wire/mux.ts'
+import { writeWhole } from './identity.ts'
 import { errorWords, type Log } from './log.ts'
 
 export interface DoorsOptions {
@@ -47,6 +48,7 @@ export async function through(o: DoorsOptions, workspace: string, request: Reque
 /** Longer than every body that the platform takes: it says itself what is too long. */
 const BODY_BYTES = 8 * 1024 ** 3
 export const SOCKET = 'platform.sock'
+const PORT_FILE = 'port'
 
 export class Doors {
   private readonly open_ = new Map<string, Server<undefined>>()
@@ -54,12 +56,19 @@ export class Doors {
   constructor(
     private readonly folder: string,
     private readonly o: DoorsOptions,
+    /** MCH-11: without containers it is a port of this machine's own address, and the file says which. */
+    private readonly kind: 'socket' | 'port' = 'socket',
   ) {
     mkdirSync(folder, { recursive: true, mode: 0o711 })
   }
 
   folderOf(workspace: string): string {
     return join(this.folder, workspace)
+  }
+
+  /** Where the port stands (`kind: 'port'`). */
+  portFileOf(workspace: string): string {
+    return join(this.folderOf(workspace), PORT_FILE)
   }
 
   /** The folder with the door of a workspace. A door that is open stays as it is. */
@@ -69,9 +78,9 @@ export class Doors {
     mkdirSync(folder, { recursive: true, mode: 0o755 })
     const path = join(folder, SOCKET)
     // of the program before this one: the gateway has the folder, so it finds the new one
-    rmSync(path, { force: true })
+    if (this.kind === 'socket') rmSync(path, { force: true })
     const server = Bun.serve({
-      unix: path,
+      ...(this.kind === 'socket' ? { unix: path } : { hostname: '127.0.0.1', port: 0 }),
       // Bun's types say that a Unix socket has none; it has, and it is ten seconds: a stream of events is silent for longer
       idleTimeout: 0,
       maxRequestBodySize: BODY_BYTES,
@@ -83,7 +92,8 @@ export class Doors {
       },
     } as object as Bun.Serve.Options<undefined>)
     // the gateway is no root; nobody else on this machine gets into the folder above
-    chmodSync(path, 0o666)
+    if (this.kind === 'socket') chmodSync(path, 0o666)
+    else writeWhole(this.portFileOf(workspace), String(server.port))
     this.open_.set(workspace, server)
     return folder
   }
