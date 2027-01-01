@@ -146,6 +146,7 @@
     "./sandbox": "./src/sandbox/index.ts",
     "./sandbox/egress-proxy": "./src/sandbox/egress-proxy.ts",
     "./sandbox/command-launcher": "./src/sandbox/command-launcher.ts",
+    "./sandbox/script-launch": "./src/sandbox/script-launch.ts",
     "./sandbox/http-relay": "./src/sandbox/http-relay.ts",
     "./sandbox/graphics": "./src/sandbox/graphics.ts",
     "./sandbox/own-system": "./src/sandbox/own-system.ts",

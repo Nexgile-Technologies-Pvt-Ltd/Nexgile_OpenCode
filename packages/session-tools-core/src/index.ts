@@ -522,7 +522,7 @@ export {
   isPathWithinDirectory,
   isPathWithinDirectoryForCreation,
 } from './runtime/path-security.ts';
-export { createScriptRuntimeEnv } from './runtime/sandbox-env.ts';
+export { createSanitizedEnv, createScriptRuntimeEnv, definedEnv } from './runtime/sandbox-env.ts';
 export { applyScriptIsolation } from './runtime/script-isolation.ts';
 
 export type { RunJourneysToolArgs } from './handlers/run-journeys.ts';
