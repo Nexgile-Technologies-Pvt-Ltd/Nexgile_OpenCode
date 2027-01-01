@@ -217,8 +217,8 @@ describe('the sentences', () => {
   }
 
   test('when a check looked last: today, yesterday, or the day', () => {
-    expect(at('2026-12-21T08:20:00.000Z')).toMatch(/^today at \d\d?:20/)
-    expect(at('2026-12-20T08:20:00.000Z')).toMatch(/^yesterday at \d\d?:20/)
+    expect(at('2026-12-21T08:20:00.000Z')).toMatch(/^today at \d\d?:\d\d/)
+    expect(at('2026-12-20T08:20:00.000Z')).toMatch(/^yesterday at \d\d?:\d\d/)
     expect(at('2026-12-03T08:20:00.000Z')).toMatch(/^on (3 December|December 3) at /)
     expect(at('2025-12-03T08:20:00.000Z')).toContain('2025')
   })

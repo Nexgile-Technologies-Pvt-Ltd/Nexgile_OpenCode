@@ -20,7 +20,7 @@ beforeEach(() => {
     mkdirSync(dirname(join(root, file)), { recursive: true })
     copyFileSync(join(REPO, file), join(root, file))
   }
-  cpSync(join(REPO, 'docs/specs/assets'), join(root, 'docs/specs/assets'), { recursive: true })
+  for (const assets of new Set(Object.values(GUIDE_FILES).map((file) => join(dirname(file), 'assets')))) if (existsSync(join(REPO, assets))) cpSync(join(REPO, assets), join(root, assets), { recursive: true })
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 

@@ -119,7 +119,7 @@ export function NumberRow({ number, chosen, isFull, id, onTick, onSplit }: {
   const isOff = chosen === null && (isClosed || isFull)
   const splits = splitsFor(number)
   return (
-    <div className="flex min-w-0 flex-col gap-2 p-2 text-label-sm has-[[data-token-number-box]:checked]:bg-accent-tint" data-token-number={number.id}>
+    <div className={`flex min-w-0 flex-col gap-2 p-2 text-label-sm ${chosen === null ? '' : 'bg-accent-tint'}`} data-token-number={number.id}>
       <label htmlFor={id} className={`flex min-w-0 items-start gap-2.5 rounded-md p-1 ${isOff ? 'cursor-not-allowed text-secondary' : 'cursor-pointer'}`}>
         <input id={id} type="checkbox" className={BOX} disabled={isOff} checked={chosen !== null} aria-labelledby={`${id}-name`} aria-describedby={`${id}-more`} onChange={event => onTick(event.target.checked)} data-token-number-box="" />
         <span className="min-w-0 flex-1 wrap-anywhere">

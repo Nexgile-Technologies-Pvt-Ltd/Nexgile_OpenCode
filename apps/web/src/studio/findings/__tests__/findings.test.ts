@@ -123,8 +123,8 @@ describe('the look at an agent', () => {
   })
   test('the next look has a time as long as that is to come, then begins now, and says nothing when something keeps it from it', () => {
     const next = (over: Partial<StudioWatch>) => nextLookWords(t, { isOn: true, isLooking: false, nextAt: '2027-01-12T11:59:00.000Z', problem: null, timeZone: 'Europe/Berlin', ...over }, NOW)
-    expect(next({ nextAt: '2027-01-13T05:00:00.000Z' })).toMatch(/^Next look: Jan 13.*Its days begin by the clock of /)
-    expect(next({ nextAt: '2027-01-13T05:00:00.000Z', problem: 'failed' })).toMatch(/^Next look: Jan 13/)
+    expect(next({ nextAt: '2027-01-13T10:00:00.000Z' })).toMatch(/^Next look: Jan 13.*Its days begin by the clock of /)
+    expect(next({ nextAt: '2027-01-13T10:00:00.000Z', problem: 'failed' })).toMatch(/^Next look: Jan 13/)
     expect(next({})).toBe('The next look begins within a minute.')
     for (const over of [{ problem: 'silent' as const }, { isLooking: true }, { isOn: false }, { nextAt: null }]) expect(next(over)).toBeNull()
   })

@@ -107,7 +107,7 @@ describe('the card', () => {
     const failing = textOf(card({ state: 'failing', problem: 'writes_elsewhere', elsewhere: ['Sales'] }))
     for (const part of ['It could write in other places too: Sales.', 'Nothing is published there until this is solved.']) expect(failing).toContain(part)
     expect(textOf(card({ state: 'expired', credentialExpiresAt: '2026-12-20T00:00:00.000Z' }))).toContain('What it signs in with has ended.')
-    expect(textOf(card({ credentialExpiresAt: '2027-01-10T00:00:00.000Z' }))).toMatch(/Jan 10, 2027|January 10, 2027/)
+    expect(textOf(card({ credentialExpiresAt: '2027-01-10T10:00:00.000Z' }))).toMatch(/Jan 10, 2027|January 10, 2027/)
   })
 
   test('with the kill switch off only removing is left, and while a check runs nothing', () => {
