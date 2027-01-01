@@ -5,7 +5,7 @@ project's list of terms says which word the team uses, what it means, which othe
 used, and what the code calls it. Documents get a hint, readers see what a word means, the agent writes with the agreed
 words, and the export hands them to your coding agents.
 
-These are the words of one project. What a word or a number means in the data of the whole company, such as which orders count as turnover, stands in [the company map](../cloud/company-map.md), and terms of a project can [come into it](../cloud/company-map-notes.md).
+These are the words of one project. What a word or a number means in the data of the whole company, such as which orders count as turnover, stands in [the company map](../cloud/company-map.md), and terms of a project can [come into it](../cloud/company-map-notes.md). A term whose meaning stands there shows the text of the map, and its meaning is changed there.
 
 ## The list
 

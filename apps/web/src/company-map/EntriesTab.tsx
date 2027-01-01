@@ -38,8 +38,10 @@ import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
 import { MatchOfEntry } from './matches/MatchOfEntry'
 import type { MatchClient } from './matches/use-match'
+import { FromNotes, useNotesOf } from './notes/FromNotes'
+import type { NotesClient } from './notes/words'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
-import { mapPath } from './paths'
+import { mapPath, notesPath } from './paths'
 import { problemWords } from './problem-words'
 import { Uses, placesIn } from './versions/Uses'
 import { useUses, type VersionsClient } from './versions/use-versions'
@@ -62,6 +64,8 @@ export interface EntriesTabProps {
   matches?: MatchClient
   /** What knows who uses an entry, and what a change does to a number. The made-up company has none. */
   versions?: VersionsClient
+  /** What knows the notes and terms that people wrote about the same words. The made-up company has none. */
+  notes?: NotesClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** The made-up company, whose decisions stand in no audit log. */
@@ -72,7 +76,7 @@ export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, matches, versions, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, versions, notes, pathOf, isExample = false }: EntriesTabProps) {
   const leadOn = useWayFromHere()
   const t = useMapText()
   const search = useShellSearch()
@@ -107,7 +111,7 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
   useMapEvents(client, org.orgId, (event) => {
     const { key, entry } = one.getSnapshot()
     // what this person just did here has this revision already
-    if (key && (event.type === 'map' || (sameKey(event, key) && event.revision !== entry?.revision))) { void one.read(); usedAgain.current() }
+    if (key && (event.type === 'map' || (sameKey(event, key) && event.revision !== entry?.revision))) { void one.read(); usedAgain.current(); notesAgain.current() }
     // many changes at once are one look at the list
     again.current ??= setTimeout(() => { again.current = null; void list.read(list.getSnapshot().filters) }, 400)
   })
@@ -120,6 +124,9 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
   const used = useUses(versions ?? null, org.orgId, isShown && openText && shown.entry!.state !== 'removed' ? [openText] : [])
   const usedAgain = useRef(used.again)
   usedAgain.current = used.again
+  const noted = useNotesOf(notes ?? null, org.orgId, isShown && shown.entry!.state !== 'removed' ? openText : null)
+  const notesAgain = useRef(noted.again)
+  notesAgain.current = noted.again
   /** What is known of both values of the number that is open, while a change of it waits. */
   const [seen, setSeen] = useState<ValuesSeen | null>(null)
   const mayAsk = versions !== undefined && memberAllows(org, 'data.ask')
@@ -197,6 +204,7 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
                 {(shown.entry!.counts || shown.entry!.approved) && <p><ShellLink href={mapPath(org.slug, 'versions', versionsQuery({ entry: openText }))} className={`${LINK} ${THUMB}`} data-entry-versions="">{t('companyMap.uses.versions')}</ShellLink></p>}
               </>
             )}
+            {...(notes && shown.entry!.state !== 'removed' && { from: <FromNotes key={openText} entry={shown.entry!} read={noted} client={notes} orgId={org.orgId} allHref={notesPath(org.slug, { entry: openText })} onChanged={() => void one.read()} /> })}
             sayProblem={(problem) => problemWords(t, shown.entry!.kind, shown.entry!.content, problem)} keptIn={<AsFile entry={shown.entry!} />}
             onDecide={(body) => void decide(shown.entry!, body)} onSeen={() => { one.seen(); heading.current?.focus() }}
             {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field: string | null) => decisions.current?.change(field) })}

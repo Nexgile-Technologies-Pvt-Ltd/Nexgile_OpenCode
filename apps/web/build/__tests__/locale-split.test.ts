@@ -256,7 +256,9 @@ describe('shellModules', () => {
     const chat = readFileSync(resolve(src, 'cloud/agents/DirectChat.tsx'), 'utf8').replaceAll("import('../../", "import('../")
     // … and an answer that somebody kept says with which version of it it was worked out (CMP-7)
     const kept = readFileSync(resolve(src, 'cloud/data/KeptPage.tsx'), 'utf8').replaceAll("import('../../", "import('../")
-    expect([...`${routes}${chat}${kept}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    // … and the pages of a note and of a term, whose text can stand in it (CMP-6)
+    const beside = readFileSync(resolve(src, 'shell/on-company-map.tsx'), 'utf8')
+    expect([...`${routes}${chat}${kept}${beside}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
       return /['"`]companyMap\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*company-map\//m.test(code)

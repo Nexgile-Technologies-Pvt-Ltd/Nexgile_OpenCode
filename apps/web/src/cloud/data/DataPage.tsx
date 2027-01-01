@@ -223,7 +223,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       )}
       {connection.calls ? <CallsCard connection={connection} calls={connection.calls} onSave={change} /> : <LimitsCard connection={connection} onSave={change} />}
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
-      <NotesCard place={{ client: platform, orgId }} connection={connection} Frame={NotesFrame} />
+      <NotesCard place={{ client: platform, orgId, slug }} connection={connection} Frame={NotesFrame} />
       <RecordCard connection={connection} />
       {dialog === 'place' && list.value && <ConnectDialog before={connection} hasApps={isDataApp(connection.system)} mayBePlain={list.value.mayBePlain} onClose={() => setDialog(null)} onConnect={async () => {}} onChange={async (body) => { await save(body); setDialog(null) }} />}
       {dialog === 'delete' && (

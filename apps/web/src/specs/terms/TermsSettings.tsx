@@ -23,6 +23,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
+import { OnMap } from '../../shell/on-company-map'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { chatStoreFor } from '../agent/chat/store'
@@ -323,7 +324,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           {open?.kind === 'add' && editable && (
             <section aria-labelledby={`${id}-add`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}>
               <h3 id={`${id}-add`} ref={formHeading} tabIndex={-1} className="text-label font-semibold outline-none">{open.title ?? t('specs.terms.addTitle')}</h3>
-              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} org={org} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
             </section>
           )}
 
@@ -337,10 +338,11 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
               {rows.map((row) => (
                 <li key={row.term.id} className="flex min-w-0 flex-col gap-3 p-4" data-term-id={row.term.id} data-term-row={row.term.term} data-term-scope={row.term.scope} data-term-state={row.term.state}>
                   {open?.kind === 'edit' && open.from.id === row.term.id && editable ? (
-                    <TermForm name={row.term.term} initial={open.values} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+                    <TermForm name={row.term.term} initial={open.values} map={open.from.map} org={org} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
                   ) : (
                     <TermRow
                       row={row}
+                      orgSlug={org.slug}
                       scope={scope}
                       editable={editable}
                       busy={busy !== null}
@@ -401,6 +403,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
 
 interface TermRowProps {
   row: ShownTerm
+  orgSlug: string
   scope: TermsScope
   editable: boolean
   busy: boolean
@@ -411,7 +414,7 @@ interface TermRowProps {
   onDefineHere(): void
 }
 
-function TermRow({ row, scope, editable, busy, problem, onAgree, onEdit, onDelete, onDefineHere }: TermRowProps) {
+function TermRow({ row, orgSlug, scope, editable, busy, problem, onAgree, onEdit, onDelete, onDefineHere }: TermRowProps) {
   const { t } = useTranslation()
   const { term, replaced, overrides } = row
   const changeable = editable && term.scope === scope
@@ -441,6 +444,7 @@ function TermRow({ row, scope, editable, busy, problem, onAgree, onEdit, onDelet
           {term.codeName && words(t('specs.terms.row.codeName'), [term.codeName])}
           {term.ownerName && words(t('specs.terms.row.owner'), [term.ownerName])}
         </dl>
+        {term.map && <OnMap map={term.map} orgSlug={orgSlug} />}
         {replaced && scope === 'project' && <p className="text-label-sm text-foreground/70">{t('specs.terms.replacedHere')}</p>}
       </div>
       {problem && <SpecsProblemNotice problem={problem} />}

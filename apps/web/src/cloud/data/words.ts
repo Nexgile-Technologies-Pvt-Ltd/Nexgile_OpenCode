@@ -87,6 +87,8 @@ export interface DataProblem extends SettingsProblem {
   wrong?: Record<string, string>
 }
 const CONFLICTS: Readonly<Record<string, DataProblem>> = {
+  // the text of a note that stands in the company map is changed there (CMP-6)
+  in_company_map: { key: 'web.data.refused.inMap', isOld: true },
   name_taken: { key: 'web.data.refused.nameTaken', wrong: { name: 'web.data.refused.nameTaken' } },
   version_conflict: { key: 'web.data.refused.changed', isOld: true },
   paused: { key: 'web.data.refused.paused', isOld: true },

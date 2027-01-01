@@ -27,7 +27,7 @@ const ExamplePage = lazy(() => import('./example/ExamplePage'))
 /** One for the graph and one for Ask. They come after the page. */
 const MapTours = lazy(() => import('./tours/MapTours'))
 
-const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current=page]:bg-background aria-[current=page]:font-semibold'
+const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current]:bg-background aria-[current]:font-semibold'
 const PILL = 'rounded-full bg-background px-2.5 py-0.5 text-label-sm font-medium tabular-nums'
 
 export interface MapFrameProps {
@@ -52,7 +52,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
   const nav = useRef<HTMLElement>(null)
   // on a phone not all of them fit, and the one that is open can be seen
   useLayoutEffect(() => {
-    const open = nav.current?.querySelector('[aria-current=page]')?.getBoundingClientRect()
+    const open = nav.current?.querySelector('[aria-current]')?.getBoundingClientRect()
     const row = nav.current?.getBoundingClientRect()
     if (open && row) nav.current!.scrollLeft += open.left < row.left ? open.left - row.left : Math.max(0, open.right - row.right)
   }, [tab.id])
@@ -71,7 +71,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
         </div>
         {children}
         <nav ref={nav} aria-label={t('companyMap.tabs.label')} className="mt-2 flex max-w-full gap-0.5 overflow-x-auto">
-          {tabs.map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
+          {tabs.filter(({ under }) => under === undefined).map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : id === tab.under ? true : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
         </nav>
       </header>
       <div className="min-h-0 min-w-0 flex-1 overflow-auto" data-tour-room="">

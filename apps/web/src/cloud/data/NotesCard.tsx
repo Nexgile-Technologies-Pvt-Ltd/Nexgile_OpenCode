@@ -6,9 +6,11 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot } from 'lucide-react'
 import { DATA_NOTE_LIMITS, type DataConnection, type DataNote, type DataNoteBody, type DataTableEntry, type PlatformClient } from '@nexgile/platform-client'
+import type { NotesClient } from '../../company-map/notes/words'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { InMapNotice, KnownWord, OnMap } from '../../shell/on-company-map'
 import { ListSearch } from '../../settings/components/SettingsList'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useSettled } from '../../settings/components/use-settled'
@@ -24,11 +26,11 @@ const REREAD_MS = 15_000
 const SEARCH_FROM = 8
 /** Beside a chat there is room for a few. */
 const FEW = 5
-type Place = { client: Pick<PlatformClient, 'call'>; orgId: string }
+type Place = { client: Pick<PlatformClient, 'call'>; orgId: string; slug: string }
 
 export const aboutOf = ({ about }: Pick<DataNote, 'about'>): string => ('term' in about ? about.term : tableTitle({ schema: about.schema, name: about.table }))
 
-export function NotesCard({ place: { client, orgId }, connection, Frame, isShort = false }: {
+export function NotesCard({ place, place: { client, orgId }, connection, Frame, isShort = false }: {
   place: Place
   connection: DataConnection
   /** The card that it stands in, with its button. */
@@ -62,7 +64,7 @@ export function NotesCard({ place: { client, orgId }, connection, Frame, isShort
       {items?.length === 0 && <p className="text-label-sm text-secondary" data-no-notes="">{t(query ? 'web.data.notes.noneFound' : 'web.data.notes.none')}</p>}
       {proposed.length > 0 && (
         <ul aria-label={t('web.data.notes.proposed')} className="flex min-w-0 flex-col gap-2" data-proposed={proposed.length}>
-          {proposed.map((note) => <Proposed key={note.id} place={{ client, orgId }} connectionId={connectionId} note={note} onDone={done} onOld={rows.again} onChange={() => setDialog({ note })} />)}
+          {proposed.map((note) => <Proposed key={note.id} place={place} connectionId={connectionId} note={note} onDone={done} onOld={rows.again} onChange={() => setDialog({ note })} />)}
         </ul>
       )}
       {shown.length > 0 && (
@@ -72,6 +74,7 @@ export function NotesCard({ place: { client, orgId }, connection, Frame, isShort
               <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
                 <p className="text-label wrap-anywhere"><bdi className="font-semibold">{aboutOf(note)}</bdi>: <bdi>{note.note}</bdi></p>
                 <p className="text-caption text-secondary wrap-anywhere">{[note.person.name ?? t('web.data.record.gone'), note.isAway && t('web.data.notes.away'), note.others > 0 && t('web.data.notes.others', { count: note.others, number: formatNumber(note.others) })].filter(Boolean).join(' · ')}</p>
+                {note.map && <OnMap map={note.map} orgSlug={place.slug} />}
               </div>
               {note.may.change && (
                 <span className="flex shrink-0 gap-1">
@@ -86,7 +89,7 @@ export function NotesCard({ place: { client, orgId }, connection, Frame, isShort
       {!isAll && kept.length > FEW && <SecondaryButton className="self-start" onClick={() => setAll(true)} data-all-notes="">{t('web.data.notes.all')}</SecondaryButton>}
       {rows.moreError !== null && <NotRead error={rows.moreError} reading={rows.reading} onRetry={rows.more} />}
       {isAll && rows.isMore && <SecondaryButton className="self-start" disabled={rows.reading} onClick={rows.more} data-more-notes="">{t('web.data.notes.more')}</SecondaryButton>}
-      {dialog && <NoteDialog place={{ client, orgId }} connection={connection} before={items?.find(({ id }) => id === dialog.note?.id) ?? dialog.note} onClose={() => setDialog(null)} onOld={rows.again} onSaved={(key) => { setDialog(null); done(key) }} />}
+      {dialog && <NoteDialog place={place} connection={connection} before={items?.find(({ id }) => id === dialog.note?.id) ?? dialog.note} onClose={() => setDialog(null)} onOld={rows.again} onSaved={(key) => { setDialog(null); done(key) }} />}
       {leaving && (
         <Ask
           name="data-note-delete" title={t('web.data.notes.remove.title', { about: aboutOf(leaving) })} about={t('web.data.notes.remove.about')} button={t('web.data.notes.delete')} onClose={() => setLeaving(null)}
@@ -98,7 +101,7 @@ export function NotesCard({ place: { client, orgId }, connection, Frame, isShort
 }
 const SMALL = 'inline-flex min-h-7 items-center rounded-md px-2 text-label-sm font-medium text-accent outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11'
 
-function Proposed({ place: { client, orgId }, connectionId, note, onDone, onOld, onChange }: { place: Place; connectionId: string; note: DataNote; onDone(key: string): void; onOld(): void; onChange(): void }) {
+function Proposed({ place: { client, orgId, slug }, connectionId, note, onDone, onOld, onChange }: { place: Place; connectionId: string; note: DataNote; onDone(key: string): void; onOld(): void; onChange(): void }) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep()
   const params = { orgId, connectionId, noteId: note.id }
@@ -117,6 +120,7 @@ function Proposed({ place: { client, orgId }, connectionId, note, onDone, onOld,
       <p className="flex items-center gap-1.5 text-caption text-secondary"><Bot aria-hidden="true" className="size-3.5 shrink-0" /><span className="min-w-0 wrap-anywhere">{t('web.data.notes.from', { name: note.person.name ?? t('web.data.record.gone') })}</span></p>
       <p className="text-label wrap-anywhere"><bdi className="font-semibold">{about}</bdi>: <bdi>{note.note}</bdi></p>
       {note.others > 0 && <p className="text-label-sm text-secondary">{t('web.data.notes.others', { count: note.others, number: formatNumber(note.others) })}</p>}
+      {note.map && <OnMap map={note.map} orgSlug={slug} />}
       {note.may.keep && (
         <div className="flex flex-wrap gap-2">
           <PrimaryButton className="min-h-8 px-3 max-sm:min-h-11" disabled={busy} aria-label={t('web.data.notes.takeOf', { about })} onClick={() => act('web.data.notes.said.kept', () => client.call('data.updateNote', { params, body: { expectedVersion: note.version, keep: true } }))} data-take-note="">{t('web.data.notes.take')}</PrimaryButton>
@@ -160,7 +164,7 @@ export function NoteDialog({ place, connection, before, start = null, title, abo
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const { client, orgId } = place
+  const { client, orgId, slug } = place
   const params = { orgId, connectionId: connection.id }
   const [of, setOf] = useState<'table' | 'term'>(before && 'term' in before.about ? 'term' : 'table')
   const [table, setTable] = useState(before && 'table' in before.about ? tableTitle({ schema: before.about.schema, name: before.about.table }) : start ? tableTitle({ schema: start.schema, name: start.table }) : '')
@@ -168,6 +172,9 @@ export function NoteDialog({ place, connection, before, start = null, title, abo
   const [note, setNote] = useState(before?.note ?? '')
   const { busy, error, run } = useStep()
   const isProposed = before?.state === 'proposed'
+  /** Its text is the one of the company map, and is changed there. What it is about stays a matter of the note. */
+  const inMap = before?.map?.state === 'taken_over' ? before.map : null
+  const isSameTerm = before !== null && 'term' in before.about && before.about.term === term.trim()
   const about = of === 'term' ? (term.trim() === '' ? null : { term: term.trim() }) : tableFrom(table)
   const isWhole = about !== null && note.trim() !== ''
   const save = () => {
@@ -197,13 +204,14 @@ export function NoteDialog({ place, connection, before, start = null, title, abo
           ))}
         </fieldset>
         {of === 'table' ? <TableField place={place} connectionId={connection.id} id={id} value={table} onChange={setTable} /> : <TextField id={`${id}-term`} label={t('web.data.notes.term')} hint={t('web.data.notes.termHint')} value={term} maxLength={DATA_NOTE_LIMITS.termChars} dir="auto" onChange={({ target }) => setTerm(target.value)} data-note-term="" />}
+        {of === 'term' && !isSameTerm && <KnownWord client={client as NotesClient} orgId={orgId} orgSlug={slug} word={term} />}
         <span className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-note`} className={LABEL}>{t('web.data.notes.note')}</label>
           <textarea
-            id={`${id}-note`} rows={3} value={note} maxLength={DATA_NOTE_LIMITS.noteChars} dir="auto" aria-describedby={`${id}-note-hint`} className={`${FIELD} resize-y py-2`} data-note-text=""
+            id={`${id}-note`} rows={3} value={note} readOnly={inMap !== null} maxLength={DATA_NOTE_LIMITS.noteChars} dir="auto" aria-describedby={`${id}-note-hint`} className={`${FIELD} resize-y py-2 read-only:bg-sunken`} data-note-text=""
             onChange={({ target }) => setNote(target.value.replace(/\s*\n\s*/g, ' '))} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); save() } }}
           />
-          <span id={`${id}-note-hint`} className="text-label-sm text-secondary">{t(of === 'table' ? 'web.data.notes.noteHintTable' : 'web.data.notes.noteHintTerm')}</span>
+          {inMap ? <InMapNotice id={`${id}-note-hint`} map={inMap} orgSlug={slug} /> : <span id={`${id}-note-hint`} className="text-label-sm text-secondary">{t(of === 'table' ? 'web.data.notes.noteHintTable' : 'web.data.notes.noteHintTerm')}</span>}
         </span>
         <Refusal error={error} />
       </div>

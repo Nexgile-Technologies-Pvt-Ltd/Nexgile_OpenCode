@@ -93,6 +93,8 @@ A note is one sentence about a table, or about a word that people use:
   notes, the agent gets the others behind them.
 - **Two notes on the same thing** may say different things. Both stand, each with the name of whoever wrote it, and the agent asks which one counts.
 - **A table that may not be seen** has no notes for anybody but Owners and Admins, and no agent gets one. When it may be seen again, its notes are back.
+- **Where the map is on**, a note whose meaning stands in the company map shows the text of the map, says who is responsible for it, and is changed there. Whoever writes one about a word that
+  the map knows is told so ([notes and terms in the company map](company-map-notes.md#one-text-in-one-place)).
 
 A note says what something means. It never changes what may be asked: hidden columns, limits and rights are as they were.
 

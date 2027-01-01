@@ -25,7 +25,7 @@ The page of an entry says, from the top:
 3. **What it builds on:** the other entries that it names. Each one opens with a press.
 4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. A number over a table that nobody has approved says so here, because nobody gets an answer out of it until then.
 5. **Everything it says, field by field**, and where somebody proposed a change, what stood there before. **As a file** has the same as text, for people who want to copy it or put it in Git.
-6. **Where it comes from**, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
+6. **Where it comes from**, with the [notes and terms](company-map-notes.md#when-two-say-something-else) that people wrote about it and the number of those that say something else, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
 
 ## Decide
 

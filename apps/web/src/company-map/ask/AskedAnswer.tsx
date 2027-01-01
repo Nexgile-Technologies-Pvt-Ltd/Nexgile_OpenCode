@@ -129,7 +129,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
         {isWrong && connection && (
           <Suspense fallback={null}>
             <WrongDialog
-              orgId={place.orgId} connection={connection} tables={card.tables} onClose={() => setWrong(false)}
+              orgId={place.orgId} slug={place.slug} connection={connection} tables={card.tables} onClose={() => setWrong(false)}
               onSaved={() => { setWrong(false); onWritten() }}
             />
           </Suspense>

@@ -24,6 +24,7 @@ import { badgeOf } from './changes'
 import { Changes, ChangesPill, useChanges } from './ChangesCard'
 import { ConnectChoice } from './ConnectChoice'
 import { Entries } from './Entries'
+import { NotesCard } from '../notes/NotesCard'
 import { FoundCard } from './FoundCard'
 import { isInCowork, isInRuntime, placeOfWay, reachedBy, sourceProblem, stateOf, stateOfWay, systemWords } from './words'
 
@@ -43,7 +44,7 @@ interface About {
 
 export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void }) {
   const { t } = useTranslation()
-  const { orgId } = useCurrentOrg()
+  const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [text, setText] = useState('')
   const query = useSettled(text.trim(), 250)
@@ -101,6 +102,7 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
               <p className="text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
             </section>
             <Changes read={changes} onChanged={rows.again} />
+            <NotesCard orgId={orgId} slug={slug} />
           </div>
           {manages && (
             <div className="flex min-w-0 flex-col gap-4 empty:hidden xl:w-[22rem] xl:shrink-0">

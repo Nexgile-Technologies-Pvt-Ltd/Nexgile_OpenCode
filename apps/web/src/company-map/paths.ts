@@ -12,3 +12,7 @@ export const entriesOfSource = (orgSlug: string, source: string, state: 'outdate
 export const entryPath = (orgSlug: string, { kind, id }: { kind: string; id: string }): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ entry: `${kind}/${id}` })))
 /** The form of a new entry over this table. */
 export const draftOfTable = (orgSlug: string, source: string, table: string): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ page: 'new', make: 'object', from: source, table })))
+/** The notes and terms beside the map, with what is looked for there. */
+export function notesPath(orgSlug: string, { state = null, query = '', entry = null }: { state?: string | null; query?: string; entry?: string | null } = {}): string {
+  return mapPath(orgSlug, 'notes', String(new URLSearchParams({ ...(state && { state }), ...(query && { query }), ...(entry && { entry }) })))
+}
