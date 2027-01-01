@@ -1,5 +1,5 @@
 /**
- * ACR-3 (#2458), ACR-8 (#2463): questions made by chance over the customers of a system that is no database, the invoices of a PostgreSQL and the tickets of another one. Salesforce, SAP,
+ * ACR-3 (#2458), ACR-8 (#2463): questions made by chance over the customers of a system that is no database, the invoices of a PostgreSQL and the tickets of a third source. Salesforce, SAP,
  * ServiceNow and Dynamics are the made-up ones of this repository, with the same company in tables and fields that have their names.
  */
 import { afterAll, beforeAll } from 'bun:test'
@@ -19,14 +19,17 @@ let [apps, business] = [null as unknown as FakeApps, null as unknown as FakeBusi
 beforeAll(async () => { [apps, business] = await Promise.all([startFakeApps({ port: 0 }), startFakeBusiness({ port: 0 })]) })
 afterAll(async () => { await apps?.stop(); await business?.stop() })
 
-/** Where the fields of the CRM of `world.ts` stand in the tables that the four made-up systems have a place for. */
+/** Where the fields of the CRM and of the support of `world.ts` stand in the tables that the four made-up systems have a place for. */
 const TABLES: Readonly<Record<string, { name: 'Account' | 'Opportunity'; fields: Readonly<Record<string, string>> }>> = {
   account: { name: 'Account', fields: { id: 'Id', number: 'City', name: 'Name', region: 'Region__c', rating: 'Seats', goal: 'Revenue', is_active: 'IsActive', since: 'CloseDate', changed: 'CreatedDate' } },
   contact: { name: 'Opportunity', fields: { id: 'Id', account_id: 'AccountId', surname: 'Name', age: 'Seats' } },
+  client: { name: 'Account', fields: { id: 'Seats', language: 'Name', score: 'Revenue' } },
+  ticket: { name: 'Opportunity', fields: { id: 'Seats', client_no: 'City', opened: 'CreatedDate', state: 'StageName', severity: 'Level', minutes: 'Amount', company: 'Notes', invoice_no: 'Invoice', surname: 'Name' } },
 }
+const isOwnId = (id: string, field: string): boolean => TABLES[id]!.fields[field] === 'Id'
 const IDS: Readonly<Record<DataApp, (table: 'Account' | 'Opportunity', at: number) => string>> = { salesforce: salesforce.idOf, dynamics: dynamics.idOf, servicenow: serviceNow.idOf, sap: (table, at) => `${table[0]}${at}` }
 
-function appShop(system: DataApp): ChanceShop {
+function appShop(system: DataApp, zone = 'Europe/Berlin'): ChanceShop {
   // an account of Salesforce has no day of its own, so the company has added one
   const nameOf = (id: string, field: string): string => (system === 'salesforce' && field === 'since' ? 'Since__c' : TABLES[id]!.fields[field]!)
   const tables: MadeUpTable[] = []
@@ -44,7 +47,7 @@ function appShop(system: DataApp): ChanceShop {
     ignoresCase: system !== 'sap',
     held: (id, fields, rows) => rows.map((row, place) => Object.entries(fields).map(([name, field], at) => {
       const [value, { type, format }] = [row[at] ?? null, field as { type: string; format?: string }]
-      if (name === 'id') return id === 'account' ? idOf(value!) : IDS[system]('Opportunity', place)
+      if (isOwnId(id, name)) return id === 'account' ? idOf(value!) : IDS[system]('Opportunity', place)
       if (name === 'account_id') return value === null ? null : idOf(value)
       // a box that somebody ticks is never without a value, and the older services of SAP have no word for a number that is not there
       if (value === null && type === 'boolean' && (system === 'salesforce' || system === 'sap')) return 'false'
@@ -55,19 +58,23 @@ function appShop(system: DataApp): ChanceShop {
       const typeOf = (field: string): MadeUpTable['fields'][number] => {
         const { type, format } = fields[field] as { type: string; format?: string }
         const own = { name: nameOf(id, field), about: null }
-        if (field === 'id') return { ...own, type: 'text', said: 'text', keepsCase: true }
+        if (isOwnId(id, field)) return { ...own, type: 'text', said: 'text', keepsCase: true }
         if (field === 'account_id') return { ...own, type: 'text', said: 'text', keepsCase: true, to: [{ table: 'Account', field: 'Id' }] }
         if (type === 'integer') return { ...own, type: 'whole', said: 'whole' }
         if (type === 'boolean') return { ...own, type: 'yes_no', said: 'yes_no' }
         return format === 'decimal' ? { ...own, type: 'decimal', said: 'decimal', digits: [18, 2] } : format === 'date' ? { ...own, type: 'day', said: 'day' } : format === 'date-time' ? { ...own, type: 'moment', said: 'moment' } : { ...own, type: 'text', said: 'text' }
       }
       const columns = Object.keys(fields).map(typeOf)
-      tables.push({ schema: 'main', name, about: null, key: ['Id'], fields: columns, rows: rows.map((row) => row.map((value, at) => (columns[at]!.type === 'moment' && value !== null ? `${value.replace(' ', 'T')}Z` : value))) })
+      const all = rows.map((row) => row.map((value, at) => (columns[at]!.type === 'moment' && value !== null ? `${value.replace(' ', 'T')}Z` : value)))
+      const isWhole = columns.some((column) => column.name === 'Id')
+      const own: MadeUpTable['fields'][number] = { name: 'Id', about: null, type: 'text', said: 'text', keepsCase: true }
+      // a number of the company does not stand for the one that the system gives each of its records
+      tables.push({ schema: 'main', name, about: null, key: ['Id'], fields: isWhole ? columns : [own, ...columns], rows: isWhole ? all : all.map((row, at) => [IDS[system](name, at), ...row]) })
       return Promise.resolve()
     },
     lies: (id, field) => (field === undefined ? `${schema}.${made!.names[TABLES[id]!.name] ?? TABLES[id]!.name}` : made!.names[nameOf(id, field)] ?? nameOf(id, field)),
     async connect(a, name) {
-      made = await way({ apps, business }, { time_zone: 'Europe/Berlin' }, tables)
+      made = await way({ apps, business }, { time_zone: zone }, tables)
       const { settings, stop: close } = behindDoors(made)
       stop = close
       const { x } = a
@@ -81,4 +88,7 @@ function appShop(system: DataApp): ChanceShop {
   }
 }
 
+/** The customers in the one, the tickets in the other, and the invoices in a PostgreSQL. */
+const BOTH: ReadonlyArray<readonly [crm: DataApp, support: DataApp]> = [['salesforce', 'servicenow'], ['servicenow', 'dynamics'], ['dynamics', 'sap']]
+for (const [crm, support] of BOTH) chanceTests(`${crm}, ${support} and a PostgreSQL`, async () => ({ crm: appShop(crm), support: appShop(support, 'America/New_York'), close: async () => undefined }), QUESTIONS)
 for (const system of DATA_APPS) chanceTests(`${system} and two PostgreSQL`, async () => ({ crm: appShop(system), support: await postgresShop(), close: async () => undefined }), QUESTIONS)
