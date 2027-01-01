@@ -118,7 +118,7 @@ export function notesOf(system: SystemName): Array<{ about: { term: string } | {
 export function mapEntries(): Array<{ kind: string; content: Record<string, unknown> }> {
   const numbers = [...entriesOf('numbers')]
   /** A number that is made of others comes after them. */
-  const isMade = ({ formula }: Record<string, any>): boolean => numbers.some(([id]) => (String(formula).match(/[a-z0-9_]+/g) ?? []).includes(id.replaceAll('-', '_')))
+  const isMade = ({ formula }: Record<string, any>): boolean => numbers.some(([id]) => ((String(formula).match(/[a-z0-9_]+/g) ?? []) as string[]).includes(id.replaceAll('-', '_')))
   const all = { objects: [...entriesOf('objects')], things: [...entriesOf('things')], links: [...entriesOf('links')], numbers: numbers.toSorted(([, a], [, b]) => Number(isMade(a)) - Number(isMade(b))), words: [...entriesOf('words')] }
   return Object.entries(all).flatMap(([folder, entries]) => entries.map(([id, { state: _state, ...entry }]) => ({
     kind: folder.slice(0, -1),

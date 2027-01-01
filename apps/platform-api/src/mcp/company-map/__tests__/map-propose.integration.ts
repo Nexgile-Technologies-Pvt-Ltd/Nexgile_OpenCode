@@ -75,7 +75,7 @@ describe('a proposal', () => {
     expect(answer.proposals).toEqual([{ title: 'Rush order', entry: 'word/rush-order', became: 'waits' }])
     expect((await entry('word/rush-order')).proposals).toMatchObject([{ changes: expect.arrayContaining([{ path: ['description'], before: 'Of a test.', after: 'It leaves on the same day.' }]) }])
     expect(await counts('word/rush-order')).toEqual(['Rush order'])
-    expect((await a.sql`select entry_id as id from company_map_entries where org_id = ${a.x.A} and entry_id like 'rush%'`).map(({ id }) => id)).toEqual(['rush-order'])
+    expect((await a.sql`select entry_id as id from company_map_entries where org_id = ${a.x.A} and entry_id like 'rush%'`).map((row: { id: string }) => row.id)).toEqual(['rush-order'])
   })
   test('that the map says already is no news', async () => {
     const [now] = (await a.use(eddie, 'company_map_read', { entries: ['word/backlog'] })).answer.entries
