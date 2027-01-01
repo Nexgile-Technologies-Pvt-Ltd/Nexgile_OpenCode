@@ -205,6 +205,30 @@ describe('a number of three sources', () => {
     expect(values).toEqual({ DE: 1, AT: 1, '': 2 })
     expect((await worth(withNumbers(numbers), 'turnover', { by: ['customer.country', 'customer.rating'] })).values).toEqual({ 'DE|1': 100.1, 'AT|4': 20 })
   })
+  test('has its rows chosen by those that belong to any record of a customer, and not only to the one that stands for it', async () => {
+    const rows = small()
+    // only the second account of the customer 12 has somebody, and Nord has a child
+    rows.contact = [['P1', 'A2', 'Kern', '50'], ['P2', 'A4', 'Li', '8']]
+    const { askable, tables, run } = await company('boss', rows)
+    const around = { map, tables: objectsOf(tables), today: THREE_TODAY, limit: 100 }
+    const ways = new Map([['account', new Reach(map).to('invoice', 'account') as never]])
+    const sumOf = async (text: string, keys: PartQuestion['keys'] = []) => {
+      const checked = checkQuestion(`select count(*) from account a where ${text}`, askable, { today: THREE_TODAY, limit: 10 })
+      if (!checked.ok) throw new Error(JSON.stringify(checked.problems))
+      // as somebody asks for a number of the customers: a name without a table in front is a field of the account
+      const own = checked.question.chosen!.map((one) => ({ ...one, tables: one.tables.map(({ on, ...table }) => ({ ...table, on: on && { ...on, pairs: on.pairs.map(([mine, theirs]) => [mine, theirs.replace(/^t0\./, '')] as const) } })) }))
+      const question = questionOf({ object: 'invoice', ways, where: null, days: null, chosen: own.map((choice) => ({ at: { object: 'account' }, choice })), keys, calls: [{ name: 'sum', args: [expr('invoice.amount')] }] }, around)
+      return { rows: (await run(question, tables)).rows.map((line) => line.map((value, at) => (at === keys.length ? String(Number(value)) : value))), tables: [...question.tables, ...question.chosen!.flatMap((one) => one.tables)].map(({ id }) => id) }
+    }
+    // the account is looked for beside the contact, and nobody needs the one that stands for the customer
+    expect(await sumOf('exists (select 1 from contact c where c.account_id = a.id and c.age > 20)')).toEqual({ rows: [['100.1']], tables: ['invoice', 'debtor', 'account', 'contact'] })
+    expect((await sumOf('not exists (select 1 from contact c where c.account_id = a.id and c.age > 20)')).rows).toEqual([['23']])
+    expect((await sumOf('exists (select 1 from contact c where c.account_id = a.id)')).rows).toEqual([['120.1']])
+    // whose region is asked for too: that is the one that stands for the customer
+    const byRegion = await sumOf('exists (select 1 from contact c where c.account_id = a.id)', [{ by: 'field', field: { object: 'account', field: 'region' } }])
+    expect(byRegion.rows.map((line) => line.join(' ')).sort()).toEqual(['North 100.1', 'West 20'])
+    expect(byRegion.tables).toEqual(['invoice', 'debtor', 'account', 'account', 'contact'])
+  })
   test('has the day of each source by its own clock, and refuses months of two', async () => {
     // half past four of UTC is the evening before in New York
     expect((await worth(withNumbers(numbers), 'tickets', { day: 'day' })).values).toEqual({ '2026-12-01': 2, '2026-12-31': 1, '': 1 })

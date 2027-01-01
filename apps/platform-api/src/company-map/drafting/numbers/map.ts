@@ -24,8 +24,8 @@ export interface Change {
 }
 
 const KINDS: ReadonlySet<string> = new Set(ASKED_KINDS)
-/** What somebody stopped gives no answer, so nothing rests on it. */
-const isThere = ({ kind, state }: SeenEntry): boolean => KINDS.has(kind) && state !== 'outdated'
+/** What somebody stopped gives no answer, so nothing rests on it. Of two records, a match says that they are the same only when somebody has approved it. */
+const isThere = ({ kind, state }: SeenEntry): boolean => KINDS.has(kind) && (kind === 'match' ? state === 'approved' : state !== 'outdated')
 
 /** The digest of a text takes longer than to read it, and an entry is looked at for each number. */
 const digests = new WeakMap<object, string>()

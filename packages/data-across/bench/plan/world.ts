@@ -4,7 +4,7 @@
  *
  * Everything in it is made up by a program, and the same number gives the same company.
  */
-import type { MapEntries } from '@nexgile/agent-spec/asked'
+import { type MapEntries, type MatchOfMap, withMatches } from '@nexgile/agent-spec/asked'
 import type { Row } from '../../src/join/index.ts'
 
 /** The same numbers for the same beginning. */
@@ -123,6 +123,41 @@ export function withMoves(rows: Readonly<Record<string, readonly Row[]>>, seed: 
     account: rows.account!.map((row) => [row[0]!, chance(0.2) ? `C-${to()}` : row[1]!, ...row.slice(2), chance(0.25) ? one([`c-00${to()}`, String(to()), 'C-']) : null, chance(0.15) ? null : one(TIMES)]),
     client: rows.client!.map((row) => [...row, chance(0.25) ? String(to()) : null]),
   }
+}
+
+/**
+ * The same company, in which matches know partners of records by their name. `leading: 'erp'`: the number of a debtor is the key of its record too, and only who moved has another one. `'crm'`: an
+ * account has an id of its own, and its number is another field. `isOnly`: Support has no number of the others at all, and the map names the match in place of a rule.
+ */
+export function pairedMap(leading: 'erp' | 'crm', isOnly: boolean): { map: MapEntries; matches: MatchOfMap[] } {
+  const own = structuredClone(THREE_MOVED_MAP) as unknown as { objects: MapEntries['objects']; things: Record<string, { leading: string; in: Record<string, object> }> }
+  const [first, other] = leading === 'erp' ? ['debtor', 'account'] : ['account', 'debtor']
+  const matches = [{ id: 'client-first', title: 'Clients', from: { object: 'client' }, to: { object: first! } }, { id: 'first-other', title: 'The others', from: { object: first! }, to: { object: other! } }]
+  own.things.customer!.leading = leading
+  if (isOnly) own.things.customer!.in.support = { object: 'client', key: 'id', match: 'client-first' }
+  return { map: { ...own, things: withMatches(own.things as unknown as NonNullable<MapEntries['things']>, matches, own.objects) } as MapEntries, matches }
+}
+/**
+ * The same company, in which a contact is a thing: a person of the CRM, and the ticket in Support with the same surname. So a thing names a record of a customer (`account_id`), and with `leading:
+ * 'support'` not even in the part that leads. `rows`: those of `withMoves`, in the tables of this map.
+ */
+export function namingMap(leading: 'crm' | 'support'): MapEntries {
+  const own = structuredClone(THREE_MOVED_MAP) as unknown as { objects: Record<string, { id: string }>; things: Record<string, unknown>; links: Record<string, { from: { object?: string }; to: { object?: string } }> }
+  own.objects.person = { ...own.objects.contact!, id: 'person' }
+  delete own.objects.contact
+  // a link of the map to a thing goes before the one that names a record
+  delete own.links['ticket-customer']
+  for (const { from, to } of Object.values(own.links)) for (const end of [from, to]) if (end.object === 'contact') end.object = 'person'
+  own.things.contact = { ...head, id: 'contact', title: 'Contact', leading, in: { crm: { object: 'person', key: 'surname', capitals: true, first_by: 'age' }, support: { object: 'ticket', key: 'surname', capitals: true, first_by: 'opened' } } }
+  return own as unknown as MapEntries
+}
+export const NAMING_ACROSS = { ...THREE_ACROSS, things: ['customer', 'contact'] }
+export const NAMING_OBJECTS = THREE_OBJECTS.map((id) => (id === 'contact' ? 'person' : id))
+
+/** Pairs by chance: a record has one partner at most, several have the same one, and some have none. */
+export function pairsByChance(rows: Readonly<Record<string, readonly Row[]>>, matches: readonly MatchOfMap[], seed: number): Record<string, Array<{ from: string; to: string }>> {
+  const { one, chance } = dice(seed + 777)
+  return Object.fromEntries(matches.map(({ id, from, to }) => [id, rows[from.object]!.flatMap((row) => (chance(0.4) ? [{ from: row[0]!, to: one(rows[to.object]!)[0]! }] : []))]))
 }
 
 /** The rows of each table, with its fields in the order of the map. Times are those of UTC. */

@@ -8,7 +8,7 @@
  *   and so they are a group here. Only one part does so, because two of them would count the rows of each other.
  * - **Nothing else.** An order and a limit stay, except for the first lines of a list that no other part can make shorter.
  */
-import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart } from '@nexgile/agent-spec/asked'
+import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart, PairedBy } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, columnsIn, type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
@@ -31,12 +31,16 @@ const literal = (value: string): Expr => ({ kind: 'literal', type: 'whole', valu
 const textIs = (path: string, value: string): Expr => ({ kind: 'compare', op: '==', left: ref(path), right: { kind: 'literal', type: 'text', value, from: 0, to: 0 }, from: 0, to: 0 })
 const same = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => (key === 'from' || key === 'to' ? undefined : inside))
 
+export const idOfPairs = ({ match, side }: Pick<PairedBy, 'match' | 'side'>): string => `${side} ${match}`
+
 /** The question to one source, while it is put together. */
 export class Part {
   readonly group: Group
   readonly mode: Mode
   readonly fields: Record<string, Field> = {}
   readonly made: PlanKey[] = []
+  /** The matches that know partners of its rows. */
+  readonly pairedBy: PairedBy[] = []
   private readonly keys: CheckedKey[] = []
   private readonly columns: CheckedColumn[] = []
   private readonly known = new Map<string, string>()
@@ -51,12 +55,16 @@ export class Part {
     this.showsTime = showsTime
   }
 
+  /** A name that no field of this part has. */
+  private free(wanted: string): string {
+    const isTaken = (name: string): boolean => Object.hasOwn(this.fields, name) || this.made.some(({ field, paired }) => field === name || paired?.with === name)
+    for (let at = 1; ; at++) { const name = at === 1 ? wanted : `${wanted}_${at}`; if (!isTaken(name)) return name }
+  }
   private add(what: unknown, wanted: string, field: Field, make: () => Pick<CheckedColumn, 'from' | 'kind'>): string {
     const key = same(what)
     const known = this.known.get(key)
     if (known !== undefined) return known
-    let name = wanted
-    for (let at = 2; Object.hasOwn(this.fields, name); at++) name = `${wanted}_${at}`
+    const name = this.free(wanted)
     this.known.set(key, name)
     this.fields[name] = field
     this.columns.push({ title: name, isOwnTitle: false, how: null, unit: null, digits: null, isPersonal: false, number: null, ...make() })
@@ -102,14 +110,17 @@ export class Part {
   minuteOf(path: string): string {
     return this.path(this.add(['minute', path], `${fieldOf(path)}_minute`, WHOLE, () => ({ from: this.key({ kind: 'number', expr: call('minute_of', [ref(path)]) }), kind: 'whole' })))
   }
-  common(paths: readonly string[], rule: KeyReading, movedTo?: string): string {
-    const of = paths.map((path) => fieldOf(this.column(path)))
+  /** `own`: the column with the key of the record, where a match knows its partner. */
+  common(paths: readonly string[], rule: KeyReading, movedTo?: string, paired?: { by: PairedBy; own: string }): string {
+    // without a number of the others, what stands in its fields says nothing
+    const of = paired?.by.isOnly ? [] : paths.map((path) => fieldOf(this.column(path)))
     const moved = movedTo === undefined ? undefined : fieldOf(this.column(movedTo))
-    const known = this.made.find((one) => same([one.of, one.rule, one.moved]) === same([of, rule, moved]))
+    const own = paired && fieldOf(this.column(paired.own))
+    const known = this.made.find((one) => same([one.of, one.rule, one.moved, one.paired?.by, one.paired?.own]) === same([of, rule, moved, paired && idOfPairs(paired.by), own]))
     if (known) return this.path(known.field)
-    let field = `${of[0]!}_key`
-    for (let at = 2; Object.hasOwn(this.fields, field) || this.made.some((one) => one.field === field); at++) field = `${of[0]!}_key_${at}`
-    this.made.push({ field, of, rule, ...(moved !== undefined && { moved }) })
+    const field = this.free(`${of[0] ?? own!}_key`)
+    this.made.push({ field, of, rule, ...(moved !== undefined && { moved }), ...(paired && { paired: { by: idOfPairs(paired.by), own: own!, with: this.free(`${field}_paired`) } }) })
+    if (paired) this.pairedBy.push(paired.by)
     return this.path(field)
   }
   private path(name: string): string {
@@ -179,7 +190,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
   }
 
   // the keys come first: they are what every part has to give
-  const tables = groups.map(({ id, tables: [lead], other, isOptional, isNot, only }): CheckedQuestion['tables'][number] => {
+  const tables = groups.map(({ id, tables: [lead], other, isOptional, isNot, isWith, only }): CheckedQuestion['tables'][number] => {
     const { on, as } = lead!
     if (on === null) return { as: id, id, isOptional: false, on: null }
     const [mine, theirs] = [parts.get(id)!, parts.get(other!)!]
@@ -187,7 +198,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
       ? [[commonIn(mine, as, on.keys.own), commonIn(theirs, on.other, on.keys.other)] as const]
       // a number in one source and a text in the other: both are read as keys are
       : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] as const : [mine.common([own], {}), theirs.common([one], {})] as const))
-    return { as: id, id, isOptional: isOptional && !isNot, on: { pairs, only: together(only.map(inLast)) } }
+    return { as: id, id, isOptional: isOptional && !isNot, ...(isWith && !isNot && { isWith }), on: { pairs, only: together(only.map(inLast)) } }
   })
   const ofLines = tables.filter((_, at) => groups[at]!.choice === null)
   const chosen = (question.chosen ?? []).map(({ isNot }, choice): CheckedChoice => ({ isNot, tables: tables.filter((_, at) => groups[at]!.choice === choice), where: together(ofChoice[choice]!.map(inLast)) })).filter((one) => one.tables.length > 0)
@@ -229,7 +240,8 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
   }
 }
 
-const commonIn = (part: Part, as: string, { fields, rule, moved }: CommonKey): string => part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`)
+const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
+  part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`, paired && { by: paired, own: `${as}.${paired.own}` })
 /** Which row counts: the earlier one, and of two of the same time the one whose own key comes first. */
 function firstOf(part: Part, { as, once, table }: UsedTable): PlanFirst {
   const by = once!.firstBy === undefined ? undefined : part.momentOf(`${as}.${once!.firstBy}`)

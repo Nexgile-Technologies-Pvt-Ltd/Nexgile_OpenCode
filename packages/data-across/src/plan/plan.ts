@@ -1,12 +1,12 @@
 /** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
-import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
+import { type CheckedQuestion, everyTableOf, objectsOf } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { expand, type Expanded, isAlone, isChosen, listed } from './expand.ts'
+import { expand, type Expanded, isAlone, isChosen, listed, sourceTable } from './expand.ts'
 import { type Group, type Grouped, groupsOf } from './groups.ts'
-import { divide, type Divided, type Part } from './parts.ts'
+import { divide, type Divided, idOfPairs, Part } from './parts.ts'
 import { about, dayOf, type Size, sizeOf } from './size.ts'
-import { fieldOf, formulasOf, functionsIn, pathsOfKey, tableOf, takes, together } from './trees.ts'
-import { type KeysFrom, NoPlan, type Plan, PLAN_LIMITS, type PlanLimits, type PlanPart, type PlanResult, type PlanTable, type ToPlan } from './types.ts'
+import { call, fieldOf, formulasOf, functionsIn, pathsOfKey, ref, tableOf, takes, together } from './trees.ts'
+import { type KeysFrom, NoPlan, type Plan, PLAN_LIMITS, type PlanLimits, type PlanPairs, type PlanPart, type PlanResult, type PlanTable, type ToPlan } from './types.ts'
 
 export function planQuestion(given: ToPlan): PlanResult {
   try {
@@ -41,8 +41,9 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   const { keys, steps } = ordered(groups, sizes, limits, first !== null, (from, to) => between(to, from.id).length > 0)
   tooLarge(parts, keys, sizes, limits)
   const only = new Map([...new Set(keys.values())].map((id) => [id, givesKeys(parts.find(({ group }) => group.id === id)!, grouped)]))
+  const { pairs, asked } = pairsFor(parts, tables, question, rowsOf, limits)
   return {
-    parts: parts.map((part): PlanPart => {
+    parts: [...parts.map((part): PlanPart => {
       const { group } = part
       const from = keys.get(group.id)
       const given = from === undefined ? null : between(group, from)
@@ -55,10 +56,45 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
         fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made,
         once: which ? fieldOf(which.path) : null, ...(which?.first && { first: which.first }), isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
       }
-    }),
-    steps, needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, columns: question.columns, limits, notes,
+    }), ...asked],
+    ...(pairs.length > 0 && { pairs }),
+    steps: asked.length === 0 ? steps : [asked.map(({ id }) => id), ...steps], needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, columns: question.columns, limits, notes,
   }
 }
+
+/**
+ * The matches that know partners of the rows of these parts, each once. A pair names two records, and the common key of the partner is made of its number: where that is not the key of its record
+ * as well, or the record can have moved to another number, its source says it in a part of its own.
+ */
+function pairsFor(parts: readonly Part[], tables: ToPlan['tables'], question: CheckedQuestion, rowsOf: (object: string) => number | null, limits: PlanLimits): { pairs: PlanPairs[]; asked: PlanPart[] } {
+  const used = new Map(parts.flatMap(({ pairedBy }) => pairedBy.map((one) => [idOfPairs(one), one] as const)))
+  const objects = used.size === 0 ? null : objectsOf(tables)
+  const asked: PlanPart[] = []
+  /** Two matches can have their partners in one table, and it is asked once. */
+  const byObject = new Map<string, string>()
+  const pairs = [...used].map(([id, { match, title, side, partner: { object, key: { fields: of, rule, moved } } }]): PlanPairs => {
+    const table = objects!.get(object)
+    if (!table) throw new Error(`The partners of "${match}" are in "${object}", and nobody gave this table to the planner.`)
+    const [record] = table.key as [string]
+    const isMovedOnly = of.length === 1 && of[0] === record
+    const partner = { title: table.title, record, isNumber: isNumber(table.fields[record]!), of, rule, ...(moved !== undefined && { moved }), isMovedOnly }
+    if (isMovedOnly && moved === undefined) return { id, match, title, side, partner: { ...partner, part: null } }
+    const known = byObject.get(object)
+    if (known !== undefined) return { id, match, title, side, partner: { ...partner, part: known } }
+    const group: Group = {
+      id: `p${parts.length + asked.length}`, connection: table.connection, tables: [{ as: 't0', table: sourceTable(table), isOptional: false, on: null, own: [], choice: null, once: null, needs: [] }], other: null, isOptional: false, isWith: false, choice: null, chosen: [], isNot: false, only: [],
+      where: isMovedOnly ? [{ kind: 'not', of: call('is_missing', [ref(`t0.${moved!}`)]), from: 0, to: 0 }] : [],
+    }
+    const part = new Part(group, 'rows', new Set())
+    for (const name of [record, ...of, ...(moved === undefined ? [] : [moved])]) part.column(`t0.${name}`)
+    asked.push({ id: group.id, connection: group.connection, title: table.title, tables: tablesOf(group), asks: part.asks(question, limits.rows), keys: null, fields: part.fields, made: [], once: null, isFirstLines: false, expected: sizeOf(group, rowsOf).rows, isForPairs: true })
+    byObject.set(object, group.id)
+    return { id, match, title, side, partner: { ...partner, part: group.id } }
+  })
+  return { pairs, asked }
+}
+
+const isNumber = (field: PlanTable['fields'][string]): boolean => field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
 
 /** Everything lies in one source. Its database is asked as it always was, and a question without a thing stays the very same one. */
 function alone(question: CheckedQuestion, { question: made, tables }: Expanded, group: Group, rowsOf: (object: string) => number | null): PlanPart {
@@ -168,7 +204,7 @@ function lookedFor(part: Part, from: string, pairs: ReadonlyArray<readonly [own:
     part: from, atMost: canBeAll && rows !== null ? Math.min(limits.keys, Math.ceil(rows * SHARE_OF_KEYS)) : limits.keys, tooMany: canBeAll ? 'all' : 'refuse',
     pairs: pairs.map(([own, other]) => {
       const made = part.made.find(({ field }) => field === fieldOf(own))
-      return { field: fieldOf(other), columns: (made?.of ?? [fieldOf(own)]).map((name) => part.pathOfField(name)), rule: made?.rule ?? null, ...(made?.moved !== undefined && { moved: part.pathOfField(made.moved) }) }
+      return { field: fieldOf(other), columns: (made?.of ?? [fieldOf(own)]).map((name) => part.pathOfField(name)), rule: made?.rule ?? null, ...(made?.moved !== undefined && { moved: part.pathOfField(made.moved) }), ...(made?.paired && { paired: { by: made.paired.by, column: part.pathOfField(made.paired.own) } }) }
     }),
   }
 }

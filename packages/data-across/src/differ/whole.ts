@@ -58,7 +58,8 @@ export const choosing = ({ moved, firstBy }: CommonKey): string[] => [moved, fir
 /** Null: no two of its systems that can be read have the same field. */
 export function wholeOf({ thing, fields: all }: AskableTable, { columnsOf, today, limit, list }: WholeOptions): WholeThing | null {
   if (!thing) return null
-  const readable = thing.parts.filter(({ table, key }) => sees(columnsOf, table, [...key.fields, ...choosing(key)]))
+  // a source whose rows only a match finds has no number of the others, and nothing by which its values could be held beside theirs
+  const readable = thing.parts.filter(({ table, key }) => !key.paired?.isOnly && sees(columnsOf, table, [...key.fields, ...choosing(key)]))
   // the part that leads says which ones there are
   if (readable[0] !== thing.parts[0]) return null
   const fields = Object.entries(thing.shared).flatMap(([name, places]) => {

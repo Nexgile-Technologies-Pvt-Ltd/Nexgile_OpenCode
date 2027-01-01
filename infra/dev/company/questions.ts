@@ -1,5 +1,5 @@
 /** Reads the questions of `questions.yaml` and works out their answers. */
-import { ALSO_RIGHT, ANSWERS, Look, type Row } from './answers.ts'
+import { ALSO_RIGHT, ANSWERS, type Found, Look, type Row } from './answers.ts'
 import { MATCH_SETTING, REGIONS_SETTING } from './clean.ts'
 import { PEOPLE } from './crm.ts'
 import { A_TEXT, A_TEXT_OR_NULL, oneOf, readList, someOf, TEXTS_BY_NAME, TRUE } from './lists.ts'
@@ -57,9 +57,9 @@ const regionsFor = (person: string, { sources }: Pick<Question, 'sources'>): Reg
 const regionsSetting = (regions: Region[] | null): string => { return regions === null ? '' : regions.join(',') || 'none' }
 /**
  * `match`: `all` also uses the clients of Support and the accounts of Salesforce without a number, which somebody has found by name and address. `number` is the
- * right answer as long as nobody has done so. It has to say then how many are left out.
+ * right answer as long as nobody has done so. It has to say then how many are left out. `Found` is the one with the pairs that a program found, and no others.
  */
-export type Match = 'all' | 'number'
+export type Match = 'all' | 'number' | Found
 /** Whether the two can differ. */
 export const needsNumbers = ({ sources }: Pick<Question, 'sources'>): boolean => sources.some((source) => source === 'support' || source === 'salesforce')
 export function answersOf(company: Company, questions: readonly Question[] = readQuestions(), person: string = ASKERS[0], match: Match = 'all'): Map<string, Answer> {
@@ -83,7 +83,7 @@ export function alsoRight(company: Company, question: Question, person: string =
 }
 
 /** The same by the statement of the question, on one of the two tidy schemas. */
-export async function askSql(query: (text: string) => Promise<{ rows: unknown[] }>, question: Question, { schema, statement = question.sql, person = ASKERS[0], match = 'all' }: { schema: string; statement?: string; person?: string; match?: Match }): Promise<Row[]> {
+export async function askSql(query: (text: string) => Promise<{ rows: unknown[] }>, question: Question, { schema, statement = question.sql, person = ASKERS[0], match = 'all' }: { schema: string; statement?: string; person?: string; match?: 'all' | 'number' }): Promise<Row[]> {
   await query(`set search_path = ${schema}; set ${REGIONS_SETTING} = '${regionsSetting(regionsFor(person, question))}'; set ${MATCH_SETTING} = '${match}'`)
   const { rows } = await query(statement) as { rows: Array<Record<string, unknown>> }
   // an average of nothing is no value, and a sum of nothing is zero

@@ -60,6 +60,8 @@ export function mapOfOne<M extends MapForReach>(map: M, fixed: ReadonlyMap<strin
   return isChanged ? { ...map, links } : map
 }
 
+/** Whoever asks knows the pairs of this match (`withMatches` of `asked/things.ts`). */
+const hasPairs = (part: object): boolean => 'paired' in part && part.paired !== undefined
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 /** No way of a question that somebody means is longer, and a map can have thousands of links. */
 const LONGEST_WAY = 6
@@ -108,7 +110,7 @@ export class Reach {
     for (const part of Object.values(thing.in)) {
       const object = own(this.map.objects, part.object)
       if (object === undefined) continue
-      this.close(objectPlace(part.object), to, null, part.match === undefined ? this.closedBy(part.object, [...keyFields(part), ...(part.moved_to === undefined ? [] : [part.moved_to])], this.isSaidAlready) : { object: part.object, match: part.match })
+      this.close(objectPlace(part.object), to, null, part.match === undefined || hasPairs(part) ? this.closedBy(part.object, [...keyFields(part), ...(part.moved_to === undefined ? [] : [part.moved_to])], this.isSaidAlready) : { object: part.object, match: part.match })
       this.add(objectPlace(part.object), to, null, false)
       // a thing is there once, whatever its source says: of two rows with its key one counts, as in every question (docs/agents/questions-across.md)
       this.add(to, objectPlace(part.object), null, false)

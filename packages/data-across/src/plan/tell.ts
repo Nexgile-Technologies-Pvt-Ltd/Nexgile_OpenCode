@@ -9,15 +9,18 @@ export function tellPlans(plans: readonly Plan[], nameOf?: (connection: string) 
 }
 
 /** One sentence for each part, in the order in which they are asked. `nameOf`: what people call a connection. */
-export function tellPlan({ parts, steps, last }: Plan, nameOf: (connection: string) => string = (connection) => connection): string[] {
+export function tellPlan({ parts, steps, last, pairs = [] }: Plan, nameOf: (connection: string) => string = (connection) => connection): string[] {
   const byId = new Map(parts.map((part) => [part.id, part]))
   const named = ({ connection, title }: PlanPart): string => `${nameOf(connection)}: ${title}`
   if (last === null) return parts.map((part) => `${named(part)}. This source answers alone.`)
   const sentences = steps.flatMap((step, at) => step.map((id, place) => {
     const part = byId.get(id)!
     const begin = place > 0 ? 'At the same time' : at === 0 ? 'First' : 'Then'
+    const match = part.isForPairs && pairs.find(({ partner }) => partner.part === id)
+    if (match) return `${begin} ${named(part)}, for ${match.partner.isMovedOnly ? 'who has another number by now' : 'the numbers that the others know'}.`
     const only = part.keys === null ? (part.isFirstLines ? ', only the first lines' : '') : `, only what belongs to ${byId.get(part.keys.part)!.title}`
     return `${begin} ${named(part)}${part.asks.isGrouped ? ', already added up' : ''}${only}.`
   }))
-  return [...sentences, `At the end the rows of ${listed([...new Set(parts.map(({ connection }) => nameOf(connection)))])} are put together, and nothing of them is kept.`]
+  const byMatch = pairs.map(({ title }) => `The match "${title}" says which records are the same where a number is missing or wrong.`)
+  return [...byMatch, ...sentences, `At the end the rows of ${listed([...new Set(parts.filter((part) => !part.isForPairs).map(({ connection }) => nameOf(connection)))])} are put together, and nothing of them is kept.`]
 }

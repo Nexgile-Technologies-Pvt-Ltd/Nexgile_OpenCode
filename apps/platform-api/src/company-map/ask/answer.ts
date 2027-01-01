@@ -528,7 +528,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const meant = timeIn(look.question)
       if (meant !== null && !isOfSomeTime && !isToldOfTime) {
         isToldOfTime = true
-        return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). When what is counted has no day, count again as it is.` }
+        return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). When what is counted has no day, or the number says how things are today, count again as it is.` }
       }
       const named = new Set((Array.isArray(args.notes) ? args.notes : []).flatMap((one) => (typeof one === 'string' ? [shortId(one)] : [])))
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)

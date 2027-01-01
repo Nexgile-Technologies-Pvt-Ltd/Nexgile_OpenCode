@@ -103,7 +103,7 @@
 - id: hours-to-close-2026
   query: select hours_to_close from customer where key_account and during('2026')
 - id: clients-nobody-knows
-  query: select count(*) from client x where x.ref is null
+  query: select count(*) from client x where not exists (select 1 from customer c where c.account_no = x.ref)
 - id: open-claim-and-no-call
   query: select count(*) from customer c where exists (select 1 from claim q where q.client_id = c.id and q.closed_at is null) and not exists (select 1 from call t where t.account_no = c.account_no and during(t.called_at, '2026-10-03 to 2026-12-31'))
 - id: claims-2026-by-country

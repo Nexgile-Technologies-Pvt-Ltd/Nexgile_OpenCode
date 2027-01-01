@@ -60,10 +60,11 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   const notes = new Set<string>()
   /** The tables of the parts that are needed, by the name of the thing in the question and the name of the part. */
   const parts = new Map<string, string>()
-  let free = every.length
+  // one of them can have been left out again, so their number says nothing about their names
+  let free = Math.max(...every.map(({ as }) => Number(as.slice(1)))) + 1
   /** The key by which one row of a part counts. Null: its source has no second one. */
   const onceOf = ({ table, key }: AskablePart): CommonKey | null =>
-    key.moved === undefined && (isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name)))) ? null : key
+    key.moved === undefined && key.paired === undefined && (isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name)))) ? null : key
   const nameOf = (as: string, part: string): string => {
     const key = `${as} ${part}`
     const known = parts.get(key)
@@ -105,7 +106,7 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
       const { of, fields: names } = placeOf(owner, fields.map((field) => `${owner}.${field}`))
       // by its common key a thing is found in the row that stands for it
       const part = used.get(owner)!.thing?.parts.find(({ name, key }) => parts.get(`${owner} ${name}`) === of && key.fields.length === names.length && key.fields.every((name, at) => name === names[at]))
-      const which = part ? { ...(part.key.moved !== undefined && { moved: part.key.moved }), ...(part.key.firstBy !== undefined && { firstBy: part.key.firstBy }) } : more
+      const which = part ? { ...(part.key.moved !== undefined && { moved: part.key.moved }), ...(part.key.firstBy !== undefined && { firstBy: part.key.firstBy }), ...(part.key.paired && { paired: part.key.paired }) } : more
       return { of, key: { ...which, fields: names, rule: rule.by_field ? { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) } : rule } }
     }
     const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : on?.keys && on.isOne ? onceOf({ name: as, table, key: on.keys.own }) : once ? onceOf({ name: as, table, key: once }) : null, isOptional, on: null }
@@ -116,13 +117,24 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
     if (on === null) return [{ ...lead, isOptional: false }]
     const only = everyOf(on.only).map((one) => renamed(one, pathOf))
     const other = tableOf(on.pairs[0]![1])
-    const record = table.thing || on.keys ? null : recordOf(used.get(other)!, on.pairs.map(([, one]) => fieldOf(one)), table.connection)
+    // a claim is a thing too, and names its client as a ticket does
+    const naming = on.keys ? null : partWith(table, on.pairs.map(([one]) => fieldOf(one)))
+    const record = naming && recordOf(used.get(other)!, on.pairs.map(([, one]) => fieldOf(one)), naming.connection)
     if (record) {
+      // only now: to ask where a field stands brings its part into the question
+      const own = placeOf(as, on.pairs.map(([one]) => one))
+      const ownPart = own.of === as ? null : table.thing!.parts.find(({ name }) => parts.get(`${as} ${name}`) === own.of)!
       const name = `t${free++}`
       if (record.part.table.seen?.where) notes.add(`"${table.title}" stands here only for the rows of "${record.part.table.title}" that the person who asks may see. Say so.`)
+      const first: UsedTable = { ...plain, needs: [], own: [], as: name, table: sourceTable(record.part.table), isOptional, on: { other, pairs: [], keys: { own: record.part.key, other: leads.get(other)! }, only: [] } }
+      const pairs = own.fields.map((field, at) => [`${own.of}.${field}`, `${name}.${record.fields[at]!}`] as const)
+      if (!ownPart) return [first, { ...lead, on: { other: name, pairs, keys: null, only }, isWith: true }]
+      // the field is in another part of the thing than the one that leads, so this part is found first
+      things.set(as, { as, found: own.of })
       return [
-        { ...plain, needs: [], own: [], as: name, table: sourceTable(record.part.table), isOptional, on: { other, pairs: [], keys: { own: record.part.key, other: leads.get(other)! }, only: [] } },
-        { ...lead, on: { other: name, pairs: on.pairs.map(([own], at) => [own, `${name}.${record.fields[at]!}`] as const), keys: null, only }, isWith: true },
+        first,
+        { ...plain, needs: [], own: [], as: own.of, table: sourceTable(ownPart.table), once: onceOf(ownPart), isOptional, on: { other: name, pairs, keys: null, only: [] }, isWith: true },
+        { ...lead, on: { other: own.of, pairs: [], keys: { own: leads.get(as)!, other: ownPart.key }, only }, isWith: true },
       ]
     }
     const named = table.thing && !on.keys ? namedRow(table, on.pairs.map(([own]) => fieldOf(own))) : null
@@ -174,6 +186,12 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   return { tables: sure, question: made, notes: [...notes] }
 }
 
+/** The table of a source in which these fields of it stand. Null: they stand in several. */
+function partWith(table: AskableTable, fields: readonly string[]): AskableTable | null {
+  if (!table.thing) return table
+  const [part, ...others] = new Set(fields.map((field) => table.thing!.from[field]!.part))
+  return others.length > 0 ? null : table.thing.parts.find(({ name }) => name === part)!.table
+}
 /**
  * A ticket names a record of Support, and Support may have two records of one customer. The tickets of both are those of this customer, so the record is looked for beside the ticket, and not
  * beside the customer, where one of the two stands for both. Null: the link names the customer in another way.
@@ -200,7 +218,7 @@ function namedRow({ thing }: AskableTable, fields: readonly string[]): NamedRow 
   return part.table.key.length > 0 && part.table.key.every((name) => names.includes(name)) ? { part, fields: names } : null
 }
 
-function sourceTable({ id, title, place, key, fields, zone, seen, connection }: AskableTable): UsedTable['table'] {
+export function sourceTable({ id, title, place, key, fields, zone, seen, connection }: AskableTable): UsedTable['table'] {
   if (seen === undefined) throw new NoPlan('no_rights', `Nobody knows which rows of "${title}" the one who asks may see, so the question has no answer. Ask whoever looks after the map to check this source.`)
   // the check lets no question through to a table of which this person sees nothing
   if (seen === null) throw new NoPlan('no_rights', `The person who asks may see no row of "${title}".`)

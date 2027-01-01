@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { askThree, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
+import { askThree, pairedMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY } from '../../../bench/index.ts'
 import { type Plan, planQuestion, type PlanResult, tellPlan, type ToPlan } from '../index.ts'
 
 const askableFor = (roles: string[] | undefined): Askable => askableOf(THREE_MAP, THREE_OBJECTS, () => true, roles, THREE_ACROSS)
@@ -242,10 +242,59 @@ describe('a part of a thing of which the map says which row counts', () => {
     expect(accounts.fields.entered_time).toMatchObject({ format: 'date-time' })
     expect(made.last!.tables.map(({ on }) => on?.pairs)).toEqual([undefined, [['p1.kunnr_key', 'p0.kunnr_key']], [['p2.number_key', 'p1.kunnr_key']]])
   })
+  test('is asked once, also when it is only the way to the part that leads', () => {
+    const askable = askableOf(pairedMap('crm', false).map, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+    const found = checkQuestion("select sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.region = 'North'", askable, { today: THREE_TODAY, limit: 100 })
+    const made = planQuestion({ question: (found as Extract<typeof found, { ok: true }>).question, tables: askable.tables })
+    expect(made.ok && made.plan.parts.filter(({ isForPairs }) => !isForPairs).map(({ title }) => title).sort()).toEqual(['Account', 'Invoice and Debtor'])
+  })
   test('is asked also when somebody knows that its source has each number once: the new ones are not among them', () => {
     const sql = 'select count(*) from customer'
     expect(plan(sql, { isOnce: () => true }).last).toBeNull()
     expect(plan(sql, { question: checked(sql, MOVED), tables: MOVED.tables, isOnce: () => true }).parts[0]!.once).toBe('kunnr_key')
+  })
+})
+
+describe('a part whose partners a match knows', () => {
+  const planWith = (sql: string, leading: 'erp' | 'crm' = 'crm', isOnly = false): Plan => {
+    const askable = askableOf(pairedMap(leading, isOnly).map, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+    return plan(sql, { question: checked(sql, askable), tables: askable.tables })
+  }
+  test('gives the number of its record too, and the numbers of the partners are asked once for all matches, before anybody else', () => {
+    const made = planWith('select kunnr, score from customer')
+    expect(short(made)).toEqual({ steps: ['p3', 'p0', 'p1 p2'], parts: [
+      'p0 crm.account, rows, number merged_into entered_time id', 'p1 erp.debtor, rows, kunnr new_no, for p0.number_key', 'p2 support.client, rows, id now_id score, for p0.number_key', 'p3 crm.account, rows, id number merged_into',
+    ] })
+    expect(made.pairs!.map(({ id, side, partner }) => [id, side, partner.record, partner.of, partner.moved, partner.part])).toEqual([['to first-other', 'to', 'id', ['number'], 'merged_into', 'p3'], ['from client-first', 'from', 'id', ['number'], 'merged_into', 'p3']])
+    expect(made.parts.map(({ made: keys, isForPairs }) => [keys.map(({ field, paired }) => [field, paired?.by, paired?.own]), isForPairs === true])).toEqual([
+      [[['number_key', undefined, undefined]], false], [[['kunnr_key', 'to first-other', 'kunnr']], false], [[['id_key', 'from client-first', 'id']], false], [[], true],
+    ])
+    // whoever looks for the keys of the first part looks for the partners with these keys too
+    expect(made.parts[2]!.keys!.pairs).toMatchObject([{ field: 'number_key', columns: ['t2.id'], paired: { by: 'from client-first', column: 't2.id' } }])
+    expect(tellPlan(made, (connection) => connection).slice(0, 3)).toEqual([
+      'The match "The others" says which records are the same where a number is missing or wrong.', 'The match "Clients" says which records are the same where a number is missing or wrong.', 'First crm: Account, for the numbers that the others know.',
+    ])
+  })
+  test('of partners whose number is that of their record, only those who got another one are asked', () => {
+    const made = planWith('select kunnr, score from customer', 'erp')
+    expect(short(made).parts).toEqual(['p0 erp.debtor, rows, kunnr new_no', 'p1 support.client, rows, id now_id score, for p0.kunnr_key', 'p2 erp.debtor, rows, kunnr new_no, where new_no'])
+    expect(made.pairs).toMatchObject([{ partner: { isMovedOnly: true, part: 'p2' } }])
+    expect(tellPlan(made, (connection) => connection)[1]).toBe('First erp: Debtor, for who has another number by now.')
+  })
+  test('has no key of its own when the map names the match in place of a rule', () => {
+    const made = planWith('select kunnr, score from customer', 'erp', true)
+    expect(short(made).parts[1]).toBe('p1 support.client, rows, id score, for p0.kunnr_key')
+    expect(made.parts[1]!.made).toEqual([{ field: 'id_key', of: [], rule: {}, paired: { by: 'from client-first', own: 'id', with: 'id_key_paired' } }])
+    expect(made.parts[1]!.keys!.pairs).toEqual([{ field: 'kunnr_key', columns: [], rule: {}, paired: { by: 'from client-first', column: 't1.id' } }])
+  })
+  test('is of no matter to a question that does not need it', () => {
+    const made = planWith('select kunnr, country from customer', 'erp')
+    expect([made.pairs, short(made).steps]).toEqual([undefined, ['p0']])
+  })
+  test('the same question gives the same plan, and it is plain data', () => {
+    const once = planWith('select region, avg(score) from customer group by 1')
+    expect(planWith('select region, avg(score) from customer group by 1')).toEqual(once)
+    expect(JSON.parse(JSON.stringify(once))).toEqual(once)
   })
 })
 

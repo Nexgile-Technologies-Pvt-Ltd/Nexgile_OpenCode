@@ -23,6 +23,8 @@ export interface MadeKey {
   rule: KeyReading
   /** The field with the new number of a row that got one. Where a key stands in it, that is the key of the row. */
   moved?: string
+  /** A field that comes with the rows and holds a common key already, such as that of a partner that a match found. Where it is filled, it is the key of the row. Then `of` can be empty. */
+  known?: string
 }
 export interface Part {
   /** The `id` of its table in the question. */
@@ -133,14 +135,14 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
     if (key === undefined) throw new Error(`"${once}" is no field of ${part.id}.`)
     const count = (order: string, values: string[] = []) => ({ sql: `delete from ${named} where rowid in (select r from (select rowid as r, row_number() over (partition by ${key} order by ${order}, rowid) as n from ${named} where ${key} is not null) where n > 1)`, ...(values.length > 0 && { values }) })
     if (part.first !== undefined) {
-      const { of, rule, moved } = made.get(once)!
+      const { of, rule, moved, known } = made.get(once)!
       const values: string[] = []
-      const own = moved === undefined ? null : commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`)
+      const own = (moved === undefined && known === undefined) || of.length === 0 ? null : commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`)
       const fields = [...(part.first.by === undefined ? [] : [part.first.by]), ...part.first.then].map((field) => { const name = places.get(field); if (name === undefined) throw new Error(`"${field}" is no field of ${part.id}.`); return `${name} nulls last` })
       // its own number is another one than the one under which it counts
       return count([...(own === null ? [] : [`if(${own} is distinct from ${key}, 1, 0)`]), ...fields].join(', ') || key, values)
     }
-    const all = [...places.values()]
+    const all = [...places].flatMap(([field, name]) => ((part.keys ?? []).some(({ known }) => known === field) ? [] : [name]))
     // the row that says the most
     const order = [all.map((name) => `if(${name} is null, 1, 0)`).join(' + '), ...all.map((name) => `${name} nulls last`)].join(', ')
     return count(order)
@@ -154,11 +156,11 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
       clocks: { from: part.timesBy ?? part.zone, to: part.zone },
       seen: part.seen,
     },
-    first: [...made].flatMap(([field, { of, rule, moved }]) => {
+    first: [...made].flatMap(([field, { of, rule, moved, known }]) => {
       const values: string[] = []
-      const key = commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`, moved === undefined ? undefined : columnAt(moved))
+      const keys = [...(known === undefined ? [] : [columnAt(known).name]), ...(of.length === 0 && known !== undefined ? [] : [commonKeySql('duckdb', of.map(columnAt), rule, (value) => `$${values.push(value)}`, moved === undefined ? undefined : columnAt(moved))])]
       const own = places.get(field)!
-      return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${key}`, values }]
+      return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = coalesce(${keys.join(', ')})`, values }]
     }).concat(onlyOnce),
   }
 }

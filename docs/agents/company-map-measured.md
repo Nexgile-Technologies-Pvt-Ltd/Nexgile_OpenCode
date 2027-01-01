@@ -230,6 +230,12 @@ Of the newest measurement of each model and way.
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
 
+**2027-01-01, two lists without a number in common (#2458).** 92 of 100 questions with the right map, 90 before, and all 20 that nobody can answer are refused. The world that is asked here now has the two [matches](matching.md) of its map too: clients of Support with accounts of the CRM, and accounts of Salesforce with those of the CRM. A question about claims or opportunities counts the ones of a client without a number for the customer that the match found. What is right follows the pairs that the match really found, because how good the pairs are has a [measurement of its own](matching.md).
+
+- `clients-nobody-knows` and `margin-with-customers-who-claimed` are right now. The second one was off because Support has two clients for one customer, and the claims of only one of them chose the customer.
+- The 8 that are left: 7 because 12 customers stand in the ERP alone and so have no region and no mark of a test account (`customers`, `loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`, `parcels-december-by-region`, `turnover-fourth-quarter-by-region`, and the German names of the regions beside it in `turnover-against-target-by-region`), and `active-customers-france`, whose two days beside each other are two numbers and not two lines.
+- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it.
+
 **2027-01-01, amounts whose currency stands in another table, and hours (#2462).** 90 of 100 questions with the right map, 87 before, and 181 of 199 of what each person may and may not see.
 
 - **An amount can name the field of another table that holds its currency**, such as `order.currency` for the lines of an order. So `paid-back-third-quarter-by-branch` changes dollars into euros before it adds up, and no longer shows a sum of both.

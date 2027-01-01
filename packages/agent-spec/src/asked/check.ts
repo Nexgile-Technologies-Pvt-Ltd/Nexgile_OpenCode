@@ -53,6 +53,8 @@ export interface CheckedTable {
   id: string
   /** Its rows stay away without taking the others with them. */
   isOptional: boolean
+  /** With `isOptional`: it stays away together with the one before it. A line has a row of both, or of neither: `left join (a join b on …) on …`. */
+  isWith?: true
   /** Absent for the first one. The columns that are equal, and what else holds then. */
   on: {
     pairs: Array<readonly [own: string, other: string]>

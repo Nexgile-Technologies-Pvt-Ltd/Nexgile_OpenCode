@@ -12,17 +12,23 @@ export type Row = [name: string | null, value: number]
 const LAST = '2026-12-31'
 const MICRO = 1e6
 
+/** What a program found out about records without a number, or with a wrong one: the customer of a client of Support, by the number of the client, and of an account of Salesforce, by whose it is. */
+export interface Found { clients: ReadonlyMap<number, number>; sellers: ReadonlyMap<number, number> }
 /** The company as somebody sees it who may see the customers of some regions. */
 export class Look {
   readonly #sees: readonly boolean[]
   /** The customer of each client of Support, as far as it is known. */
   readonly #ofClient: ReadonlyArray<number | null>
-  readonly #hasSellersNumber: ReadonlySet<number>
-  constructor(readonly company: Company, readonly regions: readonly Region[] | null = null, readonly match: 'all' | 'number' = 'all') {
+  /** The same for the account of Salesforce of each customer. */
+  readonly #ofSellers: ReadonlyMap<number, number>
+  constructor(readonly company: Company, readonly regions: readonly Region[] | null = null, readonly match: 'all' | 'number' | Found = 'all') {
     this.#sees = company.customers.map(({ town }) => regions === null || regions.includes(town.region))
-    this.#ofClient = company.clients.map((client) => customerOf(company, client, match))
-    this.#hasSellersNumber = new Set(company.salesforce.flatMap(({ customer, hasNumber }) => (hasNumber ? [customer] : [])))
+    const [by, found] = typeof match === 'string' ? [match, null] as const : ['number', match] as const
+    this.#ofClient = company.clients.map((client) => found?.clients.get(client.id) ?? customerOf(company, client, by))
+    this.#ofSellers = new Map(company.salesforce.flatMap(({ customer, hasNumber }) => { const theirs = found?.sellers.get(customer) ?? (hasNumber || by === 'all' ? customer : null); return theirs === null ? [] : [[customer, theirs]] }))
   }
+  /** Clients of Support of whom nobody knows which customer they are. */
+  strangers(): number { return this.#ofClient.filter((customer) => customer === null).length }
   sees(customer: number): boolean { return this.#sees[customer]! }
   /** Customers that are seen and are no tests. */
   customers(): Array<Customer & { at: number }> { return this.company.customers.flatMap((one, at) => (this.sees(at) && !one.isTest ? [{ ...one, at }] : [])) }
@@ -120,13 +126,15 @@ export class Look {
   }
   opportunities(counts: (one: Opportunity, customer: Customer) => boolean): Array<{ euros: number; customer: Customer }> {
     return this.company.opportunities.flatMap((one) => {
-      const customer = this.company.customers[one.customer]!
-      return this.sees(one.customer) && (this.match === 'all' || this.#hasSellersNumber.has(one.customer)) && counts(one, customer) ? [{ euros: one.cents / 100, customer }] : []
+      const at = this.#ofSellers.get(one.customer)
+      if (at === undefined || !this.sees(at)) return []
+      const customer = this.company.customers[at]!
+      return counts(one, customer) ? [{ euros: one.cents / 100, customer }] : []
     })
   }
   /** What the accounts in Salesforce that nobody has matched with a customer are worth. Only who sees everything gets it. */
   worthOfNobody(counts: (one: Opportunity) => boolean): number {
-    return this.match === 'all' || !this.seesEverything ? 0 : this.company.opportunities.reduce((sum, one) => (!this.#hasSellersNumber.has(one.customer) && counts(one) ? sum + one.cents / 100 : sum), 0)
+    return this.match === 'all' || !this.seesEverything ? 0 : this.company.opportunities.reduce((sum, one) => (!this.#ofSellers.has(one.customer) && counts(one) ? sum + one.cents / 100 : sum), 0)
   }
   /** Every parcel, also those to our own test accounts: what a carrier gets and what leaves a site counts them, and the lead of logistics says so in the right map. */
   parcels(run: (parcel: Shipment, customer: Customer, sent: number, arrived: number | null) => void): void {
@@ -249,7 +257,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
   'stars-by-branch': (look) => { const [stars, many] = [new Sums(), new Sums()]; look.claims((claim, customer) => { if (customer && claim.stars !== null) { stars.add(branchOf(customer), claim.stars); many.add(branchOf(customer)) } }, '2026-01-01', LAST); return stars.rows((sum, branch) => sum / many.get(branch)) },
   'claims-of-service-contracts': (look) => { const service = look.withContract('service', LAST); return one(look.claimsIn('2026-01-01', LAST, (_, customer) => customer !== null && service.has(customer.no))) },
   'hours-to-close-2026': (look) => { const hours: number[] = []; look.claims(({ letters, closed }, customer) => { if (customer?.isKeyAccount && closed !== null) hours.push((closed - letters[0]!) / 60) }, '2026-01-01', LAST); return one(average(hours)) },
-  'clients-nobody-knows': (look) => one(look.company.clients.filter((client) => customerOf(look.company, client, look.match) === null).length),
+  'clients-nobody-knows': (look) => one(look.strangers()),
   'open-claim-and-no-call': (look) => { const called = look.called(daysUntil(LAST, 90), LAST); return one([...look.claimants(({ closed }) => closed === null)].filter((no) => !called.has(no)).length) },
 
   'claims-2026-by-country': (look) => look.claimsBy('2026-01-01', LAST, (_, customer) => customer?.country ?? null),

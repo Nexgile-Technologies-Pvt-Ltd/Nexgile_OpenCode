@@ -10,7 +10,7 @@ import { isObjectLink, type Link } from '../schema/links.ts'
 import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 import type { MapThing } from '../schema/things.ts'
-import { type AskableThing, type CommonKey, thingLinks, thingTable } from './things.ts'
+import { type AskableThing, type CommonKey, partLinks, thingLinks, thingTable } from './things.ts'
 
 export interface AskableTable {
   id: string
@@ -195,7 +195,9 @@ function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, A
   const inOne = new Set(plain.map(between))
   const own = used.filter((link) => !isObjectLink(link)).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !inOne.has(between(link)))
   const known = new Set(own.map(between))
-  return [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !known.has(between(link)))]
+  const ofMap = [...own, ...used.filter(isObjectLink).flatMap((link) => thingLinks(link, tables, things)).filter((link) => !known.has(between(link)))]
+  const all = new Set(ofMap.map(between))
+  return [...ofMap, ...partLinks(tables).filter((link) => !all.has(between(link)) && !inOne.has(between(link)))]
 }
 
 /** What a person sees of a table. `where: null`: every row. Null: no row at all, because none of their roles is named there. */

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { askableOf, checkQuestion, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, type CheckedQuestion, type CheckedTable, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { daysLeft } from '../days-left.ts'
@@ -31,11 +31,14 @@ const described = (id: string): TableDescription => {
 const write = (text: string, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit })
   if (!found.ok) throw new Error(found.problems[0]!.message)
-  const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => {
+  return written(found.question, { engine, roles, clock })
+}
+const written = (question: CheckedQuestion, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], clock = null as string | null } = {}): WrittenQuestion => {
+  const tables = question.tables.map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone } = ASKABLE.tables.find((one) => one.id === id)!
     return [as, { alias: as, fields, table: described(id), clocks: { from: 'UTC', to: clock ?? zone ?? 'UTC' }, seen: rowsFor(FIGURES.objects[id]!, roles)!.where }]
   })
-  return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
+  return writeQuestion(QUESTION_SQL[engine], question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
 }
 const textOf = ({ parts }: WrittenQuestion): string => parts.map((part) => (typeof part === 'string' ? part : `{${part}}`)).join('')
 
@@ -102,6 +105,17 @@ describe('the query of a question', () => {
     const text = textOf(write('select c.name, count(o.order_no) from customer c left join order o on o.customer = c.customer_no group by c.name', { roles: ['sales-de'] }))
     expect(text).toContain('left join "trade"."orders" t1 on t1."cust_id" = t0."cust_id" and t1."ctry_cd" = {0}\n) r')
     expect(text).not.toContain('where')
+  })
+
+  test('puts together first what a line has both of, or neither', () => {
+    const asked = (isWith: boolean): string => {
+      const found = checkQuestion('select c.name, l.pieces from customer c left join order o on o.customer = c.customer_no left join order_line l on l.order_no = o.order_no', ASKABLE, { today: TODAY, limit: 10 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const [lead, order, line] = found.question.tables as [CheckedTable, CheckedTable, CheckedTable]
+      return textOf(written({ ...found.question, tables: [lead, order, { ...line, ...(isWith && { isWith }) }] }))
+    }
+    expect(asked(false)).toMatch(/left join "trade"\."orders" t1 on [^\n]+\n  left join \S+ t2 on /)
+    expect(asked(true)).toMatch(/left join \("trade"\."orders" t1 join \S+ t2 on t2\.\S+ = t1\.\S+\) on t1\."cust_id" = t0\."cust_id"\n\) r/)
   })
 })
 

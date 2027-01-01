@@ -16,7 +16,7 @@
  * It needs `TEST_DATABASE_URL`, a PostgreSQL of this machine. Everything is made up, and nothing of a customer can come into it.
  */
 import { parseArgs } from 'node:util'
-import { alsoRight, answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Question } from '../../infra/dev/company/questions.ts'
+import { alsoRight, type Answer, answersOf, ASKERS, askSql, needsNumbers, readQuestions, readUnanswerable, type Match, type Question } from '../../infra/dev/company/questions.ts'
 import { SOURCES, withClient } from '../../infra/dev/company/install.ts'
 import type { Row } from '../../infra/dev/company/answers.ts'
 import { FIXED_NUMBER } from '../../infra/dev/company/numbers.ts'
@@ -80,10 +80,17 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
     if (world.scripted) world.scripted.says = scriptedAgent({ questions: allQuestions, unanswerable: allUnanswerable, oneSource: readOneSource(), ...(way === 'map' && { overTheMap: readOverTheMap() }), ...(plants && { plants }) })
     const whole = ASKERS[0]
     const asking = people === 'all' ? ASKERS : [whole]
-    const right = new Map(asking.map((mail) => [mail, [answersOf(world.company, questions, mail), answersOf(world.company, questions, mail, 'number')] as const]))
-    const rowsOf = (mail: (typeof ASKERS)[number], question: Question): Row[][] => right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 2 : 1).concat(alsoRight(world.company, question, mail))
+    // the pairs that the matches of the map find for this person: how good they are is measured by `infra/dev/company/__tests__/matches.test.ts`, and here an answer is right when it follows them
+    const right = new Map<string, Array<Map<string, Answer>>>()
+    const ways = new Map<string, Match[]>()
+    for (const mail of asking) {
+      ways.set(mail, ['all', 'number', ...(way === 'map' ? [await world.found(mail)] : [])])
+      right.set(mail, ways.get(mail)!.map((match) => answersOf(world.company, questions, mail, match)))
+    }
+    const rowsOf = (mail: (typeof ASKERS)[number], question: Question): Row[][] =>
+      right.get(mail)!.flatMap((by) => { const answer = by.get(question.id)!; return 'rows' in answer ? [answer.rows] : [] }).slice(0, needsNumbers(question) ? 3 : 1).concat(alsoRight(world.company, question, mail, ways.get(mail)!))
     const expected = (mail: (typeof ASKERS)[number], question: Question): Expected | null => {
-      const answer = right.get(mail)![0].get(question.id)!
+      const answer = right.get(mail)![0]!.get(question.id)!
       // what somebody who sees a part cannot know is no question to them
       return 'refused' in answer ? { closed: answer.refused } : 'partly' in answer ? null : { rows: rowsOf(mail, question), ranked: question.ranked === true }
     }

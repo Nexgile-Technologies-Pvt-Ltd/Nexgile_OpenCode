@@ -39,6 +39,7 @@ import type { MapAt } from '../tried.ts'
 import { BESIDE_MS, besideHere, type BesideHere, filled, hasRoom, lookedAlso, nameOfPart, otherLeads, type OtherLeads, sayOther, tellingOf, withoutOpen, withoutSaid } from './beside.ts'
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, type UseRecord } from './asked.ts'
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
+import { matchesAmong, type PairsEnv, pairsOnce, withPartners } from './pairs.ts'
 import { type AskOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
 import { describeTable } from './source.ts'
 
@@ -139,6 +140,8 @@ interface Ready {
   /** The plan of a sum that hangs on what another one has answered. Throws `No`. */
   planOf: (question: CheckedQuestion, tables?: readonly AskableTable[], fits?: ReadonlyMap<string, number>) => Plan
   places: ReadonlyMap<string, Place>
+  /** The connection behind a name of the map, also one that is asked for the pairs of a match alone. */
+  connectionOf: (source: string) => string | null
   rests: readonly Rests[]
   uses: UseRecord[]
   person: PersonAsks
@@ -157,10 +160,10 @@ type Lines = Pick<AcrossAnswer, 'columns' | 'isCut' | 'notes'> & { rows: readonl
 /** What the other systems say about the records of an answer. */
 type Further = Pick<AcrossAnswer, 'differs' | 'rows' | 'notes' | 'plan'>
 
-export const askAcross = (env: DataEnv, { title, question, ...asking }: AskingAcross, signal: AbortSignal): Promise<AskedAcross> =>
+export const askAcross = (env: PairsEnv, { title, question, ...asking }: AskingAcross, signal: AbortSignal): Promise<AskedAcross> =>
   patiently(() => asked(env, { ...asking, title: kept(title), question: kept(question) }, signal), { forMs: AWAY_MS })
 
-async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): Promise<AskedAcross> {
+async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal): Promise<AskedAcross> {
   const { orgId, userId, id } = asking
   const begun = performance.now()
   const at = new Date(env.now())
@@ -203,6 +206,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   const signal = AbortSignal.any([outside, stop.signal, ends.signal])
   /** How many questions of this one each source has at this moment. */
   const atSource = new Map<string, number>()
+  const pairs = pairsOnce(env, { orgId, userId, readers: asking.readers, map, connectionOf: ready.connectionOf }, signal)
   /** One after the other: what is written last is how it is. */
   let writes: Promise<unknown> = Promise.resolve()
   const goesOn = (): void => {
@@ -351,7 +355,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     return { columns: [...one.plan.columns], rows, isCut: more, notes: [] }
   }
   async function several({ plan, source }: Planned, until: AbortSignal): Promise<Lines> {
-    const result = await runPlan(plan, source, { asker: person, signal: until })
+    const result = await runPlan(plan, source, { asker: person, signal: until, pairs })
     if (!result.ok) {
       if (result.why === 'stopped' && signal.aborted) throw stopped()
       throw new No(result.why === 'no_room' || result.why === 'stopped' ? 'failed' : result.why === 'broken' ? 'failed' : result.why === 'numbers' || result.why === 'not_possible' ? 'refused' : 'over_limit', WHY[result.why], result.message)
@@ -475,7 +479,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     const cut = map.isCut ? ' Parts of the company map are about sources that you may not ask, so they are not here.' : ''
     throw new No('refused', 'not_understood', `${checked.problems.map(({ message }) => message).join(' ')}${cut}`)
   }
-  const objects = objectsOf(askable, checked.question)
+  const objects = withPartners(askable, objectsOf(askable, checked.question))
   const { found, email } = await env.db.withOrg(orgId, async (tx) => {
     const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; rows: number | null } | null> }>()
     for (const { id, connection, place } of objects) {
@@ -530,10 +534,11 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   if (many > DATA_ACROSS_LIMITS.partsOfNumbers) throw tooManyParts(many, DATA_ACROSS_LIMITS.partsOfNumbers)
   // of numbers every table stands here, also one that is asked only when the others have answered
   const asked = question.across?.objects ?? [...new Set([...[...plans.values()].flatMap(({ parts }) => parts), ...(beside?.parts ?? []), ...instead.flatMap(({ plan }) => plan.parts)].flatMap(({ tables }) => tables.map(({ id }) => id)))]
-  const rests = restsOn(map, question, asked)
+  const byMatch = isAcross(question) ? matchesAmong(askable, asked).map(({ match }) => match) : [...plans.values(), ...instead.map(({ plan }) => plan)].flatMap(({ pairs = [] }) => pairs.map(({ match }) => match))
+  const rests = restsOn(map, question, asked, byMatch)
   const inThings = new Set(rests.flatMap(({ kind, id }) => (kind === 'thing' ? (askable.tables.find((table) => table.id === id)?.thing?.parts.map(({ table }) => table.id) ?? []) : [])))
-  const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }), ...saidBy(askable, one, question, asked) }))
-  return { question, askable, beside, instead, plans, planOf, places, rests, uses, person: { id: userId, email }, manages: who.manages }
+  const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(map, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }), ...saidBy(askable, one, question, asked) }))
+  return { question, askable, beside, instead, plans, planOf, places, connectionOf: (source) => found.get(source)?.row?.id ?? null, rests, uses, person: { id: userId, email }, manages: who.manages }
 }
 
 /** The connection of a source for this person. `row` null: there is none, and `name` is the sentence that says so. */
@@ -568,13 +573,14 @@ function saidBy(askable: OpenMap['askable'], { kind, id }: Rests, question: Chec
 }
 
 /** Over which connections an entry is asked. */
-function liesIn(askable: OpenMap['askable'], { kind, id }: Rests, places: ReadonlyMap<string, Place>): string[] {
+function liesIn({ askable, matches }: Pick<OpenMap, 'askable' | 'matches'>, { kind, id }: Rests, places: ReadonlyMap<string, Place>): string[] {
   const ofTable = (table: string): string[] => askable.tables.filter((one) => one.id === table).flatMap(({ connection, thing }) => (thing ? thing.parts.map(({ table: part }) => part.connection) : [connection]))
   const ofNumber = (): string[] => {
     const over = askable.overThings?.numbers.find((one) => one.id === id)
     return over?.number ? objectsOfNumber(over.number).flatMap(ofTable) : ofTable(askable.numbers.find((one) => one.id === id)!.table)
   }
   const connections = kind === 'number' ? ofNumber()
+    : kind === 'match' ? [matches.get(id)!.from, matches.get(id)!.to].flatMap(({ object }) => ofTable(object))
     : kind === 'link' ? askable.links.filter((one) => one.id === id).flatMap(({ from, to }) => [...ofTable(from.table), ...ofTable(to.table)]) : ofTable(id)
   return [...new Set(connections.flatMap((connection) => places.get(connection)?.row.id ?? []))]
 }

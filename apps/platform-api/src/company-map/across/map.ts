@@ -6,9 +6,10 @@
  */
 import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf } from '@nexgile/agent-spec/asked'
+import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf, withMatches } from '@nexgile/agent-spec/asked'
 import { isObjectPlace, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
+import { type MatchEntry, MatchEntrySchema } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { mayWrite, type Viewer } from '../access.ts'
@@ -29,14 +30,16 @@ export interface OpenMap {
   /** Something of an entry is missing here, because it is not for this person. Said only to people who may write in the map. */
   isCut: boolean
   entries: ReadonlyMap<string, Rests>
+  /** The matches that count, by their ids: they know which records are the same where a number is missing. */
+  matches: ReadonlyMap<string, MatchEntry>
   /** As it was read. Empty for another map than that of today. */
   counting: readonly CountingEntry[]
 }
 
 const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', thing: 'things' } as const satisfies Partial<Record<CompanyMapKind, keyof MapEntries>>
-type AskedKind = keyof typeof PARTS
-export const ASKED_KINDS = Object.keys(PARTS) as AskedKind[]
-const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema } as const
+const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema, match: MatchEntrySchema } as const
+type AskedKind = keyof typeof SCHEMAS
+export const ASKED_KINDS = Object.keys(SCHEMAS) as AskedKind[]
 
 /** An entry as a question needs it. */
 export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'elsewhere' | 'missing'> & Partial<Pick<CountingEntry, 'approvedAt'>>
@@ -72,7 +75,7 @@ export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, map
 export const mapOf = (viewer: Viewer, { version, entries }: { version: CompanyMapVersionMark | null; entries: readonly EntryToAsk[] }): OpenMap => ({ ...askableFrom(entries), counting: [], version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) })
 
 /** The same map as if what was stopped still gave answers: for whoever has to know which of its names a question means. Nothing is asked with it. */
-export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries'> {
+export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
   /** Why each of them gives no answer, by the names of the entries. */
   why: ReadonlyMap<string, string>
 }
@@ -102,15 +105,22 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
 }
 
 /** The same out of entries that somebody has read already. */
-export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries'> {
+export function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
   // nothing is answered out of an entry that names something which does not count
   const good = entries.filter(({ missing }) => missing.length === 0)
-  for (const entry of good) { const read = readOf(entry); if (read !== null) map[PARTS[entry.kind as AskedKind]][entry.id] = read }
-  const all = map as unknown as Required<MapEntries>
+  const matches = new Map<string, MatchEntry>()
+  for (const entry of good) {
+    const read = readOf(entry)
+    if (read === null) continue
+    if (entry.kind === 'match') matches.set(entry.id, read as MatchEntry)
+    else map[PARTS[entry.kind as keyof typeof PARTS]][entry.id] = read
+  }
+  const read = map as unknown as Required<MapEntries>
+  const all = { ...read, things: withMatches(read.things, [...matches.values()], Object.fromEntries(Object.entries(read.objects).filter(([, { questions, table }]) => questions !== undefined && table !== undefined))) }
   const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]
   const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections, elsewhere: Object.fromEntries(good.flatMap(({ id, elsewhere }) => (elsewhere ? [[id, elsewhere]] : []))) })
-  return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, entries: new Map(good.map(({ kind, id, title, digest, approvedAt }) => [nameOf({ kind, id }), { kind, id, title, digest, approvedAt }])) }
+  return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, matches, entries: new Map(good.map(({ kind, id, title, digest, approvedAt }) => [nameOf({ kind, id }), { kind, id, title, digest, approvedAt }])) }
 }
 /** A plan wants to know whose rows are meant. Here the connection says it for every question, and the map has no second rule. */
 const seenBySource = (table: AskableTable): AskableTable => ({
@@ -138,11 +148,11 @@ function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
   ]
 }
 
-/** What an answer rests on: the things and links that the question names, the numbers, and the objects that were asked. */
-export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries'>, question: CheckedQuestion, asked: readonly string[]): Rests[] {
+/** What an answer rests on: the things and links that the question names, the numbers, the objects that were asked, and the matches that say which of their records are the same. */
+export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries'>, question: CheckedQuestion, asked: readonly string[], matches: readonly string[] = []): Rests[] {
   const things = everyTableOf(question).flatMap(({ id }) => (askable.tables.find((table) => table.id === id)?.thing ? [{ kind: 'thing', id } as const] : []))
   const keys: CompanyMapKey[] = [
-    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question),
+    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question), ...matches.map((id) => ({ kind: 'match', id }) as const),
   ]
   return [...new Map(keys.flatMap((key) => { const entry = entries.get(nameOf(key)); return entry ? [[nameOf(key), entry] as const] : [] })).values()]
 }

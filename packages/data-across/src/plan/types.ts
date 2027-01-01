@@ -28,6 +28,38 @@ export interface PlanKey {
   rule: KeyReading
   /** The field with the new number of a row that got one. Where a key stands in it, that is the key of the row. */
   moved?: string
+  /** A match of the map knows partners of these rows (`PlanPairs`). Where it knows one, that one's key is the key of the row, whatever stands in its fields. */
+  paired?: {
+    /** `PlanPairs.id` */
+    by: string
+    /** The field by which the match names a row. */
+    own: string
+    /** The name of one more field, behind those of the source: the key of the partner. */
+    with: string
+  }
+}
+/** What a match is needed for: its pairs are found before the parts are put together, by whoever runs the plan. */
+export interface PlanPairs {
+  /** The match and the side: two things can look through one match from both ends. */
+  id: string
+  match: string
+  title: string
+  /** On which side of the match the rows stand whose partners are looked for. */
+  side: 'from' | 'to'
+  partner: {
+    title: string
+    /** The field with the key of its record, by which the match names it. */
+    record: string
+    isNumber: boolean
+    /** How its common key is made, as in `PlanKey`. */
+    of: readonly string[]
+    rule: KeyReading
+    moved?: string
+    /** The part that gives these fields of its records (`isForPairs`). Null: the key of a record is its number too, and none of them can have moved. */
+    part: string | null
+    /** This part has the records alone that got a new number. Of the others, the key of the record says it. */
+    isMovedOnly: boolean
+  }
 }
 /** Which of several rows with one key counts, when the map says it: one that did not move goes before one that did, then the earlier one, and then the one whose own key comes first. */
 export interface PlanFirst {
@@ -50,6 +82,8 @@ export interface KeysFrom {
     rule: KeyReading | null
     /** The column with the new number of a row that got one (`PlanKey.moved`). */
     moved?: string
+    /** Rows whose partner a match knows are looked for by this column too: it has the key of their own record. */
+    paired?: { by: string; column: string }
   }>
   /** The field of the other part that says which of its rows give a key: those with `GIVES_KEY` in it. The others cannot be in the answer, and they still come, because they say which row of a thing counts. */
   only?: string
@@ -86,6 +120,8 @@ export interface PlanPart {
   isFirstLines: boolean
   /** About how many rows it gives. Null: nobody knows how many there are. */
   expected: number | null
+  /** It only says which number the partners of a match have (`PlanPairs.partner`), and none of its rows is in the answer. */
+  isForPairs?: true
 }
 
 export interface Plan {
@@ -99,6 +135,8 @@ export interface Plan {
   /** Of the answer, as the question has them. */
   columns: readonly CheckedColumn[]
   limits: PlanLimits
+  /** The matches whose pairs it takes. None: not there. */
+  pairs?: readonly PlanPairs[]
   /** For whoever reads the answer, and for the model. */
   notes: readonly string[]
 }

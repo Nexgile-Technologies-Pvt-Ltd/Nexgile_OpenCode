@@ -8,14 +8,17 @@
  * Pairs are kept only where a person switched it on, and made with the rights of that person. When they may not ask both sources any more, or the match does not count in the map
  * any more, the pairs go at once, and the page says why.
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { type AnsweredPair, asksAgain, bordersNow, type Learned, type Lessons, type MatchedPair, resorted, untaught } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { factsOf } from '../../data-connections/rows-of-person.ts'
+import { connectionFor } from '../../data-connections/store.ts'
 import { type AnswerOfPair, answersOf, type Asks, saidOf, setAsks, withAnswers } from './answers.ts'
 import { closedFor, type Reader } from './lists.ts'
+import { madePairs } from './made.ts'
 import { dropPairs, type KeptPair, keptPairs, putPairs } from './pairs.ts'
 import { digestOf, listsOf } from './resolve.ts'
 import { type MatchOf, type Ran, type RunOptions, runMatch, type Step } from './run.ts'
@@ -244,16 +247,16 @@ async function asPeopleSay(env: MatchEnv, tx: OrgTx, { run, match, answers: give
 
 export interface PairsNow {
   pairs: MatchedPair[]
-  /** When the pairs were found, for kept ones. Null: now. */
+  /** When the pairs were found, for those that were there already. Null: now. */
   at: Date | null
 }
 /**
- * The pairs of a match for somebody who asks now: the kept ones, or made anew. Null: one of the two sources is not open for this person, and they hear of no pair, also not how
- * many there are. Whoever gets only some rows of a list (ACR-5) gets no kept pair either, because it can name a record that they may not see: theirs are made of the rows that they may see.
- * Throws `NoMatch`.
+ * The pairs of a match for somebody who asks now: the kept ones, those that were made for them a moment ago (`made.ts`), or made anew. Null: one of the two sources is not open for this person, and
+ * they hear of no pair, also not how many there are. Whoever gets only some rows of a list (ACR-5) gets no kept pair either, because it can name a record that they may not see: theirs are made of
+ * the rows that they may see. Throws `NoMatch`.
  */
-export async function pairsFor(env: MatchEnv, reader: Reader, entryId: string, match: MatchOf, signal: AbortSignal, onStep?: (step: Step) => void): Promise<PairsNow | null> {
-  const kept = await env.db.withOrg(reader.orgId, async (tx): Promise<'closed' | PairsNow | Required<Pick<RunOptions, 'said' | 'lessons'>>> => {
+export async function pairsFor(env: DataEnv & Pick<MatchEnv, 'matching'>, reader: Reader, entryId: string, match: MatchOf, signal: AbortSignal, onStep?: (step: Step) => void): Promise<PairsNow | null> {
+  const kept = await env.db.withOrg(reader.orgId, async (tx): Promise<'closed' | PairsNow | { given: Required<Pick<RunOptions, 'said' | 'lessons'>>; key: string | null }> => {
     const closed = await closedList(tx, reader, match)
     if (closed?.reason === 'no_source') return 'closed'
     const keep = await store.keepOf(tx, entryId)
@@ -261,12 +264,22 @@ export async function pairsFor(env: MatchEnv, reader: Reader, entryId: string, m
       return { pairs: (await keptPairs(env, tx, entryId)).map(({ left, right, sure, result, pattern, others }) => ({ left, right, sure, result, pattern, others })), at: keep.matchedAt }
     }
     // what people said holds here too. Of a record that this person does not see, the match says nothing
-    return { said: saidOf(await answersOf(env, tx, entryId, listsOf(match))), lessons: keep?.lessons ?? null }
+    const given = { said: saidOf(await answersOf(env, tx, entryId, listsOf(match))), lessons: keep?.lessons ?? null }
+    // another database behind a connection, or other rows of it for this person, and the pairs are others. Of an account of their own nobody knows what it may see since a moment ago
+    const sides = await Promise.all([match.from, match.to].map(async ({ connectionId }) => connectionFor(tx, connectionId, reader)))
+    const who = closed ? (await factsOf(tx, [reader.userId])).get(reader.userId) : null
+    const key = JSON.stringify([reader.orgId, reader.userId, entryId, digestOf(match), sides.map((row) => [row?.version, row?.placeVersion]), who, given])
+    return { given, key: sides.some((row) => row?.rowRules.by === 'own_account') ? null : createHash('sha256').update(key).digest('hex') }
   }, { name: 'company_map.match_pairs_for' })
   if (kept === 'closed') return null
   if ('pairs' in kept) return kept
-  const ran = await runMatch(env, reader, match, { ...env.matching, ...kept, isKept: false, onStep }, signal)
-  return ran.kind === 'nothing' ? null : { pairs: ran.pairs, at: null }
+  const made = madePairs(env.db)
+  const before = kept.key === null ? null : made.find(kept.key, env.now())
+  if (before) return { pairs: before.pairs, at: new Date(before.at) }
+  const ran = await runMatch(env, reader, match, { ...env.matching, ...kept.given, isKept: false, onStep }, signal)
+  if (ran.kind === 'nothing') return null
+  if (kept.key !== null) made.put(kept.key, ran.pairs, env.now())
+  return { pairs: ran.pairs, at: null }
 }
 /**
  * The first list of a match that somebody may not know as a whole at this moment: its source is not open for them, or they get only some of its rows (ACR-5). Null: both are theirs. The numbers

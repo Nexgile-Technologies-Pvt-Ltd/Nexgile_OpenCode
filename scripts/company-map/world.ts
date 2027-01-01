@@ -16,6 +16,8 @@ import { viewerNow } from '../../apps/platform-api/src/company-map/across/propos
 import { draftEnv } from '../../apps/platform-api/src/company-map/drafting/env.ts'
 import { draftedMap } from '../../apps/platform-api/src/company-map/drafting/numbers/map.ts'
 import { workOnDraft } from '../../apps/platform-api/src/company-map/drafting/work.ts'
+import { matchEnv } from '../../apps/platform-api/src/company-map/matches/env.ts'
+import { pairsFor, readerNow } from '../../apps/platform-api/src/company-map/matches/work.ts'
 import { offersOf, questionFor } from '../../apps/platform-api/src/company-map/numbers/offers.ts'
 import { sourcesEnv } from '../../apps/platform-api/src/company-map/sources/env.ts'
 import { takeInWhatIsNew } from '../../apps/platform-api/src/company-map/sources/jobs.ts'
@@ -24,11 +26,13 @@ import { ScriptedChat } from '../../apps/platform-api/test/helpers/scripted-chat
 import { issueTestGrant } from '../../apps/platform-api/test/helpers/oauth.ts'
 import { addMember, BASE, type Person, type WorldApp } from '../../apps/platform-api/test/helpers/two-orgs.ts'
 import { messagesIn } from '../../apps/platform-api/src/mcp/company-map/__tests__/map-world.ts'
+import type { Found } from '../../infra/dev/company/answers.ts'
 import { CRM_BY_REGION, PEOPLE } from '../../infra/dev/company/crm.ts'
 import { ERP_BY_REGION } from '../../infra/dev/company/erp.ts'
 import { ask as askSource, installInPostgres, LOGINS, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../infra/dev/company/install.ts'
 import { ASKERS } from '../../infra/dev/company/questions.ts'
-import { entriesOf } from '../../infra/dev/company/right-map.ts'
+import { entriesOf, readMatches } from '../../infra/dev/company/right-map.ts'
+import { accountId } from '../../infra/dev/company/salesforce.ts'
 import { makeCompany, type Company } from '../../infra/dev/company/truth.ts'
 
 /** With nothing but tables, with notes at the tables and words, as people write them today, and with the right map, over which one question goes to several sources (ACR-3, #2458). */
@@ -76,6 +80,8 @@ export interface MeasuredWorld {
   otherTool(mail: (typeof ASKERS)[number]): Promise<(method: string, params?: object) => Promise<Record<string, any>>>
   /** Somebody writes this into a system: a row, a comment. */
   inSource(system: SystemName, statement: string, values?: unknown[]): Promise<unknown>
+  /** What the matches of the map find out for this person, as the company itself counts its customers. */
+  found(mail: string): Promise<Found>
   /** One more entry of the map, written by one person and approved by another. */
   addEntry(kind: string, content: object): Promise<void>
   /** What a number of the map gives now, also one that is only a draft. Null for the days: for all there are. Null: it gives nothing for them. */
@@ -132,9 +138,9 @@ export function mapEntries(): Array<{ kind: string; content: Record<string, unkn
   const numbers = [...entriesOf('numbers')]
   /** A number that is made of others comes after them. */
   const isMade = ({ formula }: Record<string, any>): boolean => numbers.some(([id]) => ((String(formula).match(/[a-z0-9_]+/g) ?? []) as string[]).includes(id.replaceAll('-', '_')))
-  const all = { objects: [...entriesOf('objects')], things: [...entriesOf('things')], links: [...entriesOf('links')], numbers: numbers.toSorted(([, a], [, b]) => Number(isMade(a)) - Number(isMade(b))), words: [...entriesOf('words')] }
+  const all = { objects: [...entriesOf('objects')], things: [...entriesOf('things')], links: [...entriesOf('links')], numbers: numbers.toSorted(([, a], [, b]) => Number(isMade(a)) - Number(isMade(b))), words: [...entriesOf('words')], matches: readMatches().map((match): [string, Record<string, any>] => [match.id, match]) }
   return Object.entries(all).flatMap(([folder, entries]) => entries.map(([id, { state: _state, ...entry }]) => ({
-    kind: folder.slice(0, -1),
+    kind: folder === 'matches' ? 'match' : folder.slice(0, -1),
     content: {
       id, ...entry, ...(folder === 'objects' && { table: `${SCHEMAS[entry.questions.connection as SystemName]}.${String(entry.table).split('.').at(-1)}` }),
       // the data ends on the last evening of 2026, and somebody who asks on that evening has the map already
@@ -223,6 +229,25 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
         return answer.body as never
       },
       inSource: (system, statement, values) => askSource(ownerUrls[system], statement, values),
+      async found(mail) {
+        const env = matchEnv(app.deps)
+        const none = new AbortController().signal
+        const { userId } = people.get(mail)!
+        const pairs = async (id: string): Promise<Array<{ from: string; to: string }>> => {
+          const asked = await x.w.t.db.withOrg(x.A, async (tx) => { const reader = await readerNow(tx, userId); const entry = reader && await env.entries.find(tx, reader, id, 'counts'); return entry ? { reader: reader!, match: entry.match } : null }, { name: 'test' })
+          const made = asked && await pairsFor(env, asked.reader, id, asked.match, none)
+          return (made?.pairs ?? []).filter(({ result }) => result === 'same').map(({ left, right }) => ({ from: left, to: right }))
+        }
+        // who was typed in twice has two accounts, and one of them counts
+        const counts = await askSource(ownerUrls.crm, 'select account_no as no, coalesce(merged_into, account_no) as counts from crm.accounts', []) as Array<{ no: string; counts: string }>
+        const byNo = new Map(company.customers.map(({ no }, at) => [no, at]))
+        const customer = new Map(counts.map(({ no, counts: one }) => [no, byNo.get(Number(one.replace(/\D/g, '')))!]))
+        const sellers = new Map(company.salesforce.map(({ customer: whose }, at) => [accountId(at), whose]))
+        return {
+          clients: new Map((await pairs('client-account')).map(({ from, to }) => [Number(from), customer.get(to)!])),
+          sellers: new Map((await pairs('sellers-account-account')).map(({ from, to }) => [sellers.get(from)!, customer.get(to)!])),
+        }
+      },
       async otherTool(mail) {
         const registered = await app.fetch(`${BASE}/api/v1/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'A coding agent', redirect_uris: ['http://localhost:7777/callback'], token_endpoint_auth_method: 'none' }) })
         const { client_id: clientId } = (await registered.json()) as { client_id: string }
