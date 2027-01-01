@@ -63,6 +63,7 @@ import {
   type AgentProject,
   type AgentTarget,
 } from './drawer-state'
+import { draftToAskAgain } from './model'
 import { offersStarters } from './SpecStarters'
 import { chatStoreFor, type ChatClient, type ChatStore } from './store'
 import { contextSkillCategories } from './skill-menu'
@@ -407,7 +408,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     handledNewChat = s.newChatRequest
     begun.add(store)
     const question = s.newChatQuestion
-    void store.open(null).then(() => question && store.setDraft(question))
+    void store.open(null).then(() => question && store.setDraft(draftToAskAgain(question, store.snapshot().draft)))
   }, [s.newChatRequest, s.newChatQuestion, store])
 
   // Escape inside the drawer closes it (not one in a dialog the drawer opened, which closes the dialog)

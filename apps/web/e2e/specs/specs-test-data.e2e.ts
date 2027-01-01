@@ -368,6 +368,14 @@ test('made harmless: a rule for each column, what the check still finds, the sma
   // a rounded column asks to what
   await rule(editor, 'total').selectOption('round')
   await column(editor, 'total').locator('[data-step]').selectOption('10')
+  // a last day for the set, in the middle of it, is another version of the set: the choices stay
+  await editor.getByRole('button', { name: en('specs.pageBar.more') }).click()
+  await editor.getByRole('menuitem', { name: en('specs.tests.data.edit.title') }).click()
+  await dialog(editor, 'test-data-edit').locator('[data-until]').fill(day(50))
+  await dialog(editor, 'test-data-edit').locator('[data-edit-save]').click()
+  await expect(dialog(editor, 'test-data-edit')).toHaveCount(0)
+  await expect(rule(editor, 'total')).toHaveValue('round')
+  await expect(column(editor, 'total').locator('[data-step]')).toHaveValue('10')
 
   // what would still hold personal data is not saved, and stands at its column
   await rule(editor, NOTE).selectOption('keep')

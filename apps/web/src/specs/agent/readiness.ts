@@ -147,22 +147,22 @@ export function useAgentReadiness(client: ReadinessClient | null, orgId: string,
  * up in another tab since), and when it still is not, false. Also read again when the last read failed: the next press then
  * says what is missing, not only the next refusal.
  */
-export async function agentMayStart(client: ReadinessClient, orgId: string, projectId: string): Promise<boolean> {
+export async function agentMayStart(client: ReadinessClient, orgId: string, projectId: string, use: AgentUse = 'jobs'): Promise<boolean> {
   const store = readinessStoreFor(client, orgId, projectId)
   const known = store.snapshot()
-  if (known.status !== 'failed' && !needsSetup(known)) return true
-  return !needsSetup(await store.reload())
+  if (known.status !== 'failed' && !needsSetup(known, use)) return true
+  return !needsSetup(await store.reload(), use)
 }
 
 /**
  * The same for a question that a press sends at once (`askAtOnce`). On a page without the agent's panel nobody read yet whether the agent
  * may be asked, and a question that the platform refuses leaves an empty chat behind: so it is read first.
  */
-export async function agentMayBeAsked(client: ReadinessClient, orgId: string, projectId: string): Promise<boolean> {
+export async function agentMayBeAsked(client: ReadinessClient, orgId: string, projectId: string, use: AgentUse = 'jobs'): Promise<boolean> {
   const store = readinessStoreFor(client, orgId, projectId)
   const { status, readiness } = store.snapshot()
-  if (readiness === null && status !== 'failed') return !needsSetup(await store.load())
-  return agentMayStart(client, orgId, projectId)
+  if (readiness === null && status !== 'failed') return !needsSetup(await store.load(), use)
+  return agentMayStart(client, orgId, projectId, use)
 }
 
 /**
