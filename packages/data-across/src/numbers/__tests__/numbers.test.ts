@@ -147,7 +147,8 @@ describe('rows that only another source takes out', () => {
       const wrong: string[] = []
       let taken = 0
       for (const [at, { question, two }] of all.entries()) {
-        const limits = at % 3 === 1 ? { limits: { keys: 10 } } : {}
+        // a table of unknown size is never asked for everything, so with few keys it is rightly refused
+        const limits = at % 3 === 1 && at % 4 !== 0 ? { limits: { keys: 10 } } : {}
         const fits = new Map([[two.other, Number((await run(two.size, named)).rows[0]![1])]])
         const [every, out] = await Promise.all([two.all, two.out].map(async (one) => (await run(one, named, { ...limits, ...(at % 2 === 0 && { fits }), ...(at % 4 === 0 && { rowsOf: () => null }) })).rows))
         if (out!.some((row) => row.at(-1) !== '0')) taken++

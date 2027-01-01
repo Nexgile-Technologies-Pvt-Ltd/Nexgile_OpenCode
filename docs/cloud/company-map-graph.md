@@ -139,7 +139,7 @@ beside the name of the map. The right mouse button on the empty ground makes som
 | **Split** a thing | Its objects go into two things, and each link, number and word goes with one of them. |
 | **Change** a name, a word or a sentence | In its place, or in the form of the entry. |
 | **New** thing, number or word | At the place of the press. |
-| **Take out** | The entry and what cannot be without it. |
+| **Take out** | The entry and what cannot be without it. When it says in which currency the amounts of another table are, these amounts stay, nobody adds them up any more, and the numbers that are made of them go too. |
 
 **Save** sends all of it at once, and all of it is saved or nothing. What somebody writes is a draft and waits for another person's yes, as everywhere in the map; nothing that counts is another
 one until then. Somebody who is alone in the organisation can let it count at once, as one version; an amount of money, an action, a guess and everything with a high risk are approved by

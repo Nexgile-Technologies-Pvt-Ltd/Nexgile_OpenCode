@@ -7,7 +7,7 @@ import type { Content, MapText, MapTexts } from './types.ts'
 import { groupOf, hasField, keyOf, kindOf, leaderOf, nameInThing, partsOf, textOf, withField } from './types.ts'
 import { type Choice, type Choices, Draft, type Plan } from './plan.ts'
 import { compareNumber, hasFields, keyNamesOf, nameForPart, type NumberIs, ruleOf, withoutEmptyLeads, withPart } from './parts.ts'
-import { endOf, fieldsOfNumber, fieldsOfSides, followNumbers, followReads, isOfOneTable, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
+import { endOf, fieldsOfNumber, fieldsOfSides, followCurrencies, followNumbers, followReads, isOfOneTable, isSameLink, linksOf, linkTo, namesInCall, numberOver, sidesOf, usesOf } from './uses.ts'
 
 export type NoJoin = 'same_box' | 'not_these' | 'is_part'
 export interface Joined {
@@ -189,6 +189,8 @@ export function join(map: MapTexts, { into, from, thing: wanted, choices = {} }:
     draft.put({ ...text, content: { ...text.content, call: { ...groupOf(text.content.call), things: [...new Set(things)] } } })
     draft.say(text, { becomes: 'follows', choice: 'follows' })
   }
+  const nameHere = before && newNames(map, before.content, thing.content)
+  followCurrencies(map, draft, (was, field) => { const name = (was === key ? nameHere : nameOf.get(was))?.(field); return name == null ? [] : [[key, name]] })
   followNumbers(map, draft)
   followReads(map, draft)
   return draft.plan()

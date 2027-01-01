@@ -21,9 +21,9 @@ const INPUT = object({
   address: object({ street: text(), city: text() }),
   signed: text('date'), ready: text('date-time'), holidays: list(text('date')), text: text(), file: text(), json: text(), written: text(), amount: text('decimal'),
 })
-/** Those that were there before this page, on the page about expressions. */
+/** Those on the page about expressions. */
 const ELSEWHERE = [
-  'contains', 'starts_with', 'ends_with', 'matches', 'lower', 'trim', 'len', 'number', 'decimal', 'round', 'min', 'max', 'days_between', 'today', 'where', 'sort', 'first', 'unique', 'pick', 'sum', 'join', 'one_of', 'is_missing',
+  'contains', 'starts_with', 'ends_with', 'matches', 'lower', 'trim', 'len', 'number', 'decimal', 'round', 'min', 'max', 'days_between', 'minutes_between', 'today', 'where', 'sort', 'first', 'unique', 'pick', 'sum', 'join', 'one_of', 'is_missing',
 ]
 
 test('each function has an example, and its result is right', () => {

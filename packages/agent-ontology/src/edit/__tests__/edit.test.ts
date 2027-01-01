@@ -249,6 +249,63 @@ describe('taking out', () => {
   test('an entry that is not there takes nothing out', () => expect(takeOut(COMPANY, ['thing/nobody'])).toEqual({ put: [], out: [], effects: [] }))
 })
 
+describe('an amount whose currency stands in another table', () => {
+  const line = (holder: string, may = ['show', 'add_up']) => { const { content } = COMPANY.get('object/order-line')!; return text('object', 'order-line', { ...content, fields: { ...(content.fields as object), customs_duty: { type: 'string', format: 'decimal', currency_field: holder, agents_may: may } } }) }
+  const number = (id: string, over: Record<string, string>, formula: string) => text('number', id, { title: id, ...over, formula })
+  const duty = (map: MapTexts) => (contentIn(map, 'object/order-line')!.fields as Record<string, unknown>).customs_duty
+  const after = (map: MapTexts, plan: Plan): MapTexts => { const now = apply(map, [plan]); const had = errors(map); expect(errors(now).filter((one) => !had.includes(one))).toEqual([]); return now }
+
+  test('is added up by nobody when that table goes, and its numbers go with what stands for them', () => {
+    const map = new Map([...COMPANY, ...mapOf(
+      line('parcel.currency'), number('duty', { object: 'order-line' }, 'sum(customs_duty)'), number('lines', { object: 'order-line' }, 'count()'), number('duty-of-all', { thing: 'customer' }, '2 * duty + lines'),
+      text('word', 'zoll', { title: 'Zoll', description: 'What the customs want.', stands_for: { number: 'duty' } }),
+    )])
+    const plan = takeOut(map, ['object/parcel'])
+    expect(lines(plan)).toMatchObject({ 'object/order-line': 'changes, without_it, stays', 'number/duty': 'out, needs_it, out', 'number/duty-of-all': 'out, needs_it, out', 'word/zoll': 'changes, without_it, stays' })
+    expect(lines(plan)).not.toHaveProperty(['number/lines'])
+    expect(duty(after(map, plan))).toEqual({ type: 'string', format: 'decimal', agents_may: ['show'] })
+    const only = new Map([...map, ...mapOf(line('parcel.currency', ['add_up']))])
+    expect(duty(after(only, takeOut(only, ['object/parcel'])))).toEqual({ type: 'string', format: 'decimal' })
+    // the amount goes with its own table, and nothing is said of it twice
+    expect(lines(takeOut(map, ['object/parcel', 'object/order-line']))).not.toHaveProperty(['object/order-line'])
+  })
+  test('follows a thing that is joined with another one, and the one that gets its part', () => {
+    const map = new Map([...TWO_THINGS, ...mapOf(line('client.label'))])
+    const both = into(map, 'thing/customer', 'thing/client')
+    const plan = join(map, { into: 'thing/customer', from: 'thing/client', thing: thing('customer', both.content) })
+    expect(lines(plan)['object/order-line']).toBe('follows, follows')
+    const joinedMap = after(map, plan)
+    const names = (contentIn(joinedMap, 'thing/customer')!.in as Record<string, { fields?: Record<string, string> }>).support!.fields!
+    const name = Object.entries(names).find(([, own]) => own === 'name')?.[0] ?? 'name'
+    expect(duty(joinedMap)).toMatchObject({ currency_field: `customer.${name}`, agents_may: ['show', 'add_up'] })
+    const two = halves(joinedMap, { thing: 'thing/customer', parts: ['support'] })
+    if (typeof two === 'string') throw new Error(two)
+    const apartPlan = (fields: Record<string, string>) => split(joinedMap, { thing: 'thing/customer', stays: thing('customer', two.stays), goes: thing('caller', { ...two.goes, title: 'Caller', in: { support: { ...(two.goes.in as Record<string, object>).support, fields } } }) })
+    // a name that only the one that goes has
+    const own = new Map([...joinedMap, ...mapOf(line('customer.mood'))])
+    expect(duty(apply(own, [split(own, { thing: 'thing/customer', stays: thing('customer', two.stays), goes: thing('caller', { ...two.goes, title: 'Caller' }) })]))).toMatchObject({ currency_field: 'caller.mood' })
+    // both halves can have it: then it stays with the thing that it named
+    expect(duty(after(joinedMap, apartPlan(names)))).toMatchObject({ currency_field: expect.stringMatching(/^(customer|caller)\./) })
+  })
+  test('goes on with the name that a new thing has for the field, when that one is called like the table', () => {
+    const map = new Map([...ONLY_OBJECTS, ...mapOf(line('parcel.currency'))])
+    const made = (fields: Record<string, string>) => join(map, { into: 'object/parcel', from: 'object/invoice', thing: thing('parcel', { title: 'Parcel', in: { freight: { object: 'parcel', key: 'ref', fields }, erp: { object: 'invoice', key: 'invoice_no' } }, leading: 'freight' }) })
+    expect(duty(after(map, made({ money: 'currency' })))).toMatchObject({ currency_field: 'parcel.money' })
+    expect(lines(made({}))).not.toHaveProperty(['object/order-line'])
+  })
+  test('that led nowhere before stays as it is', () => {
+    const map = new Map([...COMPANY, ...mapOf(line('nobody.currency'))])
+    expect(lines(takeOut(map, ['object/parcel']))).not.toHaveProperty(['object/order-line'])
+  })
+  test('is one more thing that a step is built on', () => {
+    const parcel = COMPANY.get('object/parcel')!
+    const box = { ...parcel, id: 'box', content: { ...parcel.content, id: 'box' } }
+    const steps = [make(COMPANY, box, 'a')]
+    const work = done(done(NO_WORK, steps[0]!), change(apply(COMPANY, steps), 'object/order-line', line('box.currency'), 'b'))
+    expect(takenBack(COMPANY, work, 'object/box').gone.map(({ id }) => id)).toEqual(['a', 'b'])
+  })
+})
+
 describe('the steps of a person', () => {
   const name = (map: MapTexts, title: string, id: string): Step => rename(map, 'thing/customer', title, id)
   const two = (): Work => { const first = name(COMPANY, 'Buyer', '1'); return done(done(NO_WORK, first), rename(apply(COMPANY, [first]), 'number/turnover', 'Sales', '2')) }
