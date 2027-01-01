@@ -52,6 +52,18 @@ describe('colour classes of a role', () => {
   })
 })
 
+/** What the rules for the focus say of lines and edges, also rules inside of others. */
+function focusLines(styles: string): string[] {
+  const rules: string[] = []
+  const found: string[] = []
+  for (const [, words, end] of styles.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)([{};])/g)) {
+    if (end === '{') rules.push(words!.replace(/:not\(:focus[^)]*\)/g, ''))
+    else if (/^\s*(?:outline|box-shadow|border|stroke)(?:-color)?\s*:/.test(words!) && rules.some((rule) => rule.includes(':focus'))) found.push(words!.trim())
+    if (end === '}') rules.pop()
+  }
+  return found
+}
+
 describe('the line of the focus', () => {
   it('has a colour of its own, with 3 to 1 on every ground: the accent itself has 2.6 to 2.9 in light', async () => {
     for (const name of ['ring', 'outline']) expect(css).toContain(`--${name}-color-accent: var(--focus-ring);`)
@@ -60,6 +72,20 @@ describe('the line of the focus', () => {
       for await (const file of new Bun.Glob('**/*.css').scan({ cwd: join(root, folder) })) {
         const text = await Bun.file(join(root, folder, file)).text()
         for (const m of text.matchAll(/(?<![\w-])(?:outline(?:-color)?|box-shadow):[^;{}()]*\svar\(--accent\)/g)) pale.push(`${folder}/${file}: ${m[0]}`)
+      }
+    }
+    expect(pale).toEqual([])
+  })
+
+  it('does not take the colour of a filled button either: it is made for the words on it, and has less than 3 to 1 on a dark page in six of the themes', async () => {
+    expect(focusLines('.a { &:focus-visible { outline: 2px solid var(--x); } &:not(:focus-visible) { box-shadow: none; } } .b:focus { color: red; border-color: blue }')).toEqual(['outline: 2px solid var(--x)', 'border-color: blue'])
+    const pale: string[] = []
+    for (const folder of [...SOURCES, 'apps/agent-console/src']) {
+      for await (const file of new Bun.Glob('**/*.{css,ts,tsx}').scan({ cwd: join(root, folder) })) {
+        if (file.includes('__tests__')) continue
+        const text = await Bun.file(join(root, folder, file)).text()
+        const lines = file.endsWith('.css') ? focusLines(text).filter((line) => /var\(--accent-(?:solid|raw)\)/.test(line)) : [...text.matchAll(/focus[a-z-]*:(?:ring|outline|border)-accent-(?:solid|raw)\b/g)].map(([name]) => name)
+        pale.push(...lines.map((line) => `${folder}/${file}: ${line}`))
       }
     }
     expect(pale).toEqual([])

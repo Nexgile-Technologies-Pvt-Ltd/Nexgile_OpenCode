@@ -181,7 +181,7 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
           disabled={disabled}
           aria-label={t('browser.pageCard.answerLabel')}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-8 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent"
         />
       )}
       {!canAnswer && (
@@ -368,7 +368,7 @@ function WorkspaceFileList({ card, projectFolder, onChoose }: { card: BrowserFil
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('browser.pageCard.searchFiles')}
         aria-label={t('browser.pageCard.searchFiles')}
-        className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+        className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent"
       />
       <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-48 overflow-y-auto">
         {files === null && <li className="px-2 py-1 text-secondary">{t('common.loading')}</li>}
@@ -494,7 +494,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
           }}
           placeholder={t('browser.pageCard.searchOptions')}
           aria-label={t('browser.pageCard.searchOptions')}
-          className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent"
         />
       )}
       <ul ref={listRef} role="listbox" aria-multiselectable={card.multiple || undefined} onKeyDown={onListKey} className="max-h-56 overflow-y-auto rounded-md border border-subtle p-1">
@@ -515,7 +515,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
                 tabIndex={index === first ? 0 : -1}
                 onClick={() => { if (!option.disabled) choose(option.value) }}
                 onKeyDown={(e) => { if (!option.disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(option.value) } }}
-                className={cn('cursor-default rounded px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-accent-solid', option.disabled ? 'text-disabled' : 'text-foreground hover:bg-fill-hover', selected && 'bg-fill-selected', option.group && 'pl-4')}
+                className={cn('cursor-default rounded px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-accent', option.disabled ? 'text-disabled' : 'text-foreground hover:bg-fill-hover', selected && 'bg-fill-selected', option.group && 'pl-4')}
               >
                 {option.label || option.value || ' '}
               </li>
@@ -649,7 +649,7 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
                         tabIndex={sameDate(date, first) ? 0 : -1}
                         onClick={() => pick(date)}
                         className={cn(
-                          'h-7 w-full rounded text-[0.75rem] outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
+                          'h-7 w-full rounded text-[0.75rem] outline-none focus-visible:ring-1 focus-visible:ring-accent hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
                           outside ? 'text-tertiary' : 'text-foreground',
                           sameDate(date, now) && 'font-semibold underline',
                           selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid',
@@ -726,7 +726,7 @@ function MonthPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
               data-month={formatMonth(at)}
               tabIndex={first?.month === at.month ? 0 : -1}
               onClick={() => onSet(formatMonth(at))}
-              className={cn('h-8 rounded text-[0.75rem] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
+              className={cn('h-8 rounded text-[0.75rem] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
             >
               {names.short(i + 1)}
             </button>

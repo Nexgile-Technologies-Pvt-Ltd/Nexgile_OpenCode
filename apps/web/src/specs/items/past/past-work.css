@@ -14,7 +14,7 @@
 .past-chevron:dir(rtl) { scale: -1 1; }
 .past-fold[aria-expanded="true"] .past-chevron { rotate: 90deg; }
 .past-months { flex: none; color: var(--text-secondary); font-size: var(--fs-label-sm); }
-:is(.past-fold, .past-number):focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+:is(.past-fold, .past-number):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 .past-numbers { display: flex; min-width: 0; flex-direction: column; border-top: 1px solid var(--border); }
 .past-numbers > li { border-bottom: 1px solid var(--border); }

@@ -123,7 +123,7 @@
 }
 
 [data-grouped-editor] .spec-editor :is([data-spec-editor-content], [data-variant-text]):focus-visible {
-  box-shadow: 0 0 0 2px var(--accent-solid);
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 [data-grouped-editor] .spec-editor :is([data-spec-editor-content], [data-variant-text]) :is(h1, h2, h3) {

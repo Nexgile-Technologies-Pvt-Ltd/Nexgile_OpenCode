@@ -23,7 +23,7 @@
   cursor: pointer;
 }
 .written-page .written-page-choice:hover { background: color-mix(in srgb, var(--foreground) 5%, var(--background)); }
-.written-page .written-page-choice:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.written-page .written-page-choice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 @media (pointer: coarse) {
   .written-page .written-page-choice,
   .written-page .spec-source-mark { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; }

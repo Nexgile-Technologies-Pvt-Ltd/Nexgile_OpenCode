@@ -148,7 +148,7 @@
 
   & > svg { width: 1.125rem; height: 1.125rem; }
   &:hover { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 
 .frame-tabs {
@@ -173,7 +173,7 @@
 
     &:hover { background: var(--fill-hover); color: var(--foreground); }
     &[aria-selected=true] { background: var(--fill-pressed); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { height: 2.75rem; }
     @media (forced-colors: active) {
       &[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -372,7 +372,7 @@
     &:dir(rtl) > svg { rotate: 180deg; }
     &[aria-expanded=true] > svg { rotate: 90deg; }
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
   & .connections-list { gap: .875rem; padding: 0; }
@@ -440,7 +440,7 @@
   text-align: start;
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   & > svg { width: .875rem; height: .875rem; flex: none; }
   &:dir(rtl) > svg { rotate: 180deg; }
   @media (pointer: coarse) { min-height: 2.75rem; }
@@ -544,7 +544,7 @@
   font-weight: 500;
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   @media (pointer: coarse), (width < 40rem) { min-height: 2.75rem; }
 }
 
@@ -609,7 +609,7 @@
 
     & > svg { width: 1rem; height: 1rem; }
     &:hover { background: var(--fill-hover); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
   }
   /* What is done at once never says that it is under way */
@@ -650,7 +650,7 @@
     & > span:not(.sr-only) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     &:hover { color: var(--foreground); }
     &:is(a, button):hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
@@ -713,7 +713,7 @@
   overflow: auto;
   scrollbar-gutter: stable;
 
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
   /* Project lists, specs and the documents beside them use the pane, all with the same edges: also while they are read, else the text slides to its
      place when it comes. Leave the reading column for notes and inline comments. */
@@ -833,7 +833,7 @@
   & > form { display: flex; flex-wrap: wrap; align-items: center; gap: .1875rem; }
   & > form > input { width: 15rem; min-width: 0; height: 1.875rem; flex: 1 1 10rem; padding-inline: .5rem; border: 1px solid var(--border-control); border-radius: .4375rem; background: var(--fill-hover); outline: none; }
   & > form > input::placeholder { color: var(--text-secondary); opacity: 1; }
-  & > form > input:focus { box-shadow: 0 0 0 2px var(--accent-solid); }
+  & > form > input:focus { box-shadow: 0 0 0 2px var(--focus-ring); }
   & > form > input[aria-invalid] { box-shadow: 0 0 0 2px var(--destructive); }
   & > form > p { flex: 1 0 100%; padding: .125rem .5rem .25rem; color: var(--destructive-text); }
   @media (pointer: coarse) { & > form > input { height: 2.75rem; font-size: 1rem; } }
@@ -855,7 +855,7 @@
   &[data-icon] { width: 1.875rem; flex: none; padding: 0; }
   &:hover, &[data-state=open] { background: var(--fill-hover); }
   &[aria-pressed=true] { background: var(--accent-tint); color: var(--accent-text); & > svg { color: inherit; } }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   @media (prefers-reduced-motion: no-preference) { & > svg[data-turns] { animation: spin 1s linear infinite; } }
   @media (pointer: coarse) {
     height: 2.75rem;
@@ -1019,7 +1019,7 @@
   }
   & > button {
     &:hover { background: var(--fill-hover); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     & > svg { width: .875rem; height: .875rem; flex: none; transition: rotate .12s; }
     &[aria-expanded=true] > svg { rotate: 90deg; }
     &:dir(rtl) > svg { scale: -1 1; }
@@ -1101,7 +1101,7 @@
     outline: none;
 
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
     /* a heading of the tree of the knowledge files, with what it holds below it */
     &[data-kind=group] {
@@ -1359,7 +1359,7 @@
   font-size: var(--fs-label-sm);
 
   &:hover { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 
 /* Files from the computer are over the page (KNW-1): it says over the text where they go */

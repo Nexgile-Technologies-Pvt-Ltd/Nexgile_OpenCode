@@ -39,7 +39,7 @@
 .drawing-size:hover { color: var(--foreground); }
 .drawing-size[aria-pressed="true"] { background: var(--surface-raised); color: var(--accent-text); box-shadow: 0 0 0 1px var(--border); }
 .drawing-tool[aria-disabled="true"] { cursor: default; opacity: .45; }
-:is(.drawing-size, .drawing-tool, .drawing-card):focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+:is(.drawing-size, .drawing-tool, .drawing-card):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .drawing-slides [data-drawing-slide] { min-width: 3.25rem; text-align: center; }
 .drawing-tag { padding: .125rem .5rem; border-radius: 999px; background: var(--surface-sunken); font-size: var(--fs-label-sm); white-space: nowrap; }
 .drawing-comment, .drawing-leave { margin-inline-start: auto; padding-inline: .625rem; }
@@ -66,7 +66,7 @@
 .drawing-sheet[data-drawing-device="computer"], .drawing-sheet[data-drawing-device="slide"] { border-radius: .5rem; }
 .drawing-frame { display: block; border: 0; background: #fff; transform-origin: 0 0; }
 [dir="rtl"] .drawing-frame { transform-origin: 100% 0; }
-.drawing-frame:focus-visible { outline: 3px solid var(--accent-solid); outline-offset: -3px; }
+.drawing-frame:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
 .drawing-waiting { position: absolute; inset: 0; display: grid; place-content: center; background: #fff; color: #374151; }
 /* the browser prints what is laid out, so it stands beside the window and not nowhere */
 .drawing-print { position: fixed; top: 0; left: -200vw; width: 1280px; height: 720px; border: 0; pointer-events: none; }
