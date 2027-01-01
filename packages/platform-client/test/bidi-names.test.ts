@@ -68,6 +68,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.phases\.update was\./, 'the phase as the person had it: compared with the stored one, never stored (work-items/__tests__/views.integration.ts)'],
       [/^specs\.projectDocs\.update from\./, 'the title and the name as the page showed them: compared with the stored ones, never stored'],
       [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
+      [/^companyMap\.(drafts|compare) /, 'what a program found: one with such a sign anywhere is left out and counted, so that the others come in (company-map/__tests__/drafts.integration.ts)'],
       [/^studio\.tables\.ask /, 'a table of a database, as the database writes its name, to find it there'],
       [/^chatMoves\.ask folders\[\]\./, "a folder of the person's computer and its Git hosts, as they are named there: the workspace looks for their commits, nothing is stored"],
       [/^pullRequestReview\.repair about\.name$/, 'the name of a check, as the Git host writes it, to find it there'],

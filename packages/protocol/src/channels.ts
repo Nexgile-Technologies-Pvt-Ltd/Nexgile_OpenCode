@@ -859,6 +859,17 @@ export const RPC_CHANNELS = {
     SET_TIDY: 'memory:setTidy',
     TIDY_CHANGED: 'memory:tidyChanged',
   },
+  /** WIS-6: the look back at a chat that ended: its numbers with words and proposals, making it, an answer to a proposal, taking one back, the proposals of a workstream together, what holds for the workspace, and the push when any of it changed. */
+  lookBack: {
+    GET: 'lookBack:get',
+    MAKE: 'lookBack:make',
+    ANSWER: 'lookBack:answer',
+    UNDO: 'lookBack:undo',
+    GET_WORKSTREAM: 'lookBack:getWorkstream',
+    GET_STATE: 'lookBack:getState',
+    SET: 'lookBack:set',
+    CHANGED: 'lookBack:changed',
+  },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
     SET_EXTENDED_PROMPT_CACHE: 'caching:setExtendedPromptCache',
@@ -1218,6 +1229,20 @@ export const RPC_CHANNELS = {
     INPUT: 'screen:input',
     STATE_CHANGED: 'screen:state-changed',
     FRAME: 'screen:frame',
+  },
+  /** The phones of a cloud workspace for the apps that it builds (MCH-8): the runner serves these; the desktop has none */
+  phone: {
+    STATE: 'phone:state',
+    START: 'phone:start',
+    STOP: 'phone:stop',
+    TAKEOVER: 'phone:takeover',
+    DO: 'phone:do',
+    WATCH: 'phone:watch',
+    UNWATCH: 'phone:unwatch',
+    FRAME_ACK: 'phone:frame-ack',
+    INPUT: 'phone:input',
+    STATE_CHANGED: 'phone:state-changed',
+    FRAME: 'phone:frame',
   },
   /** Docker and the system packages of a cloud workspace (MCH-5): the runner serves these; the desktop has none */
   containers: {
@@ -1798,6 +1823,8 @@ export const RPC_CHANNELS = {
   localFolders: {
     /** () → LocalFoldersState */
     GET_STATE: 'localFolders:getState',
+    /** () → FolderCall[]: all that is kept of what chats did, the newest first. The state holds only the newest */
+    GET_CALLS: 'localFolders:getCalls',
     /** () → FolderPlaces: the organisations it can be allowed for, and how far each one goes */
     GET_PLACES: 'localFolders:getPlaces',
     /** (path) → { real } | { why }: whether a folder can be picked */
@@ -1812,13 +1839,15 @@ export const RPC_CHANNELS = {
     CHANGED: 'localFolders:changed',
   },
   /**
-   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER is on the runner of a workspace, for platform-api's
-   * all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
+   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER and TELL are on the runner of a workspace, for
+   * platform-api's all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
    * workspaces of its cloud account have.
    */
   allWork: {
     /** (AllWorkRunnerAnswer) → AllWorkAnswerResult */
     ANSWER: 'allWork:answer',
+    /** (AllWorkRunnerTell) → AllWorkTellResult (EVR-4) */
+    TELL: 'allWork:tell',
     /** (isOpen) → WorkList: `isOpen` keeps it as fresh as a page needs it, for a minute */
     LIST: 'allWork:list',
     /** (words) → FoundWork: in the cloud, also what is too old for the list */
@@ -1849,6 +1878,8 @@ export const RPC_CHANNELS = {
     HAND_OVER: 'terminalProgram:handOver',
     /** (workspaceId, folder) → FolderParts: the hooks and the MCP servers that files of this folder bring, and which of them a person allowed */
     FOLDER_PARTS: 'terminalProgram:folderParts',
+    /** (CloudThreadsCall) → CloudThreadsAnswer: threads in the cloud (CLI-2) with this computer's sign-in there, whose tokens stay in the engine */
+    CLOUD_THREADS: 'terminalProgram:cloudThreads',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
@@ -2003,6 +2034,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
   // A print waits its turn among the runner's render checks and exports, then has 20 s (RUN-15)
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
+  // CLI-2: a call that waits for a change of a thread, or gets all that it changed
+  [RPC_CHANNELS.terminalProgram.CLOUD_THREADS]: 170_000,
   // A page's button may run a script, which gets a minute
   [RPC_CHANNELS.pages.EXECUTE_ACTION]: 75_000,
   // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files

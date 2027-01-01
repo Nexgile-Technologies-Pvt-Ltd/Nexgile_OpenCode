@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { filesOfReady, type ReadyId } from '@nexgile/agent-spec/app-store'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -261,7 +262,7 @@ test.describe('with folders, tags and people', () => {
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-registry-csv]').click()])
     expect(download.suggestedFilename()).toMatch(/\.csv$/)
-    const csv = readFileSync(await download.path(), 'utf8')
+    const csv = readFileSync(await savedAt(download), 'utf8')
     expect(csv.trim().split(/\r?\n/)).toHaveLength(6)
     expect(csv).toContain('Customer service')
     expect(csv).not.toContain('Letter writer')

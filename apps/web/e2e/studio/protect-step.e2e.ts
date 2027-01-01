@@ -1,6 +1,7 @@
 /** A step that encrypts, decrypts, signs or checks a signature (STP-1), made by hand on the canvas and tried there with made-up keys. */
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -136,7 +137,7 @@ test('a whole file with a key pair of OpenPGP: locked, opened and downloaded, an
   await expect(came(form)).toContainText(en('studio.protect.try.openedAgain'))
   const [download] = await Promise.all([page.waitForEvent('download'), form.locator('[data-try-download]').click()])
   expect(download.suggestedFilename()).toBe('march.csv.pgp')
-  const locked = await readFile(await download.path())
+  const locked = await readFile(await savedAt(download))
   expect(locked.length).toBeGreaterThan(200)
   expect(locked.includes('5254,35')).toBe(false)
   // the partner gets the made-up keys, each with the half that it is

@@ -479,7 +479,7 @@ A prompt of a server stands there in the same way, with its text as the instruct
 
 ## Changed sources
 
-The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too. Below the list stand the numbers and tables with [answers that somebody found wrong](questions.md#was-that-right), until their owner has looked at them.
+The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look, and tells whoever looks after the area why, such as an account that sees no table. A source that nobody has set up yet stands on its own as **Nobody watches these sources yet**, with the way to its connection, and is no problem on the page **Problems**. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too. Below the list stand the numbers and tables with [answers that somebody found wrong](questions.md#was-that-right), until their owner has looked at them.
 
 ## Approved documents
 
@@ -551,7 +551,7 @@ With the part `programs`, each agent on the list and on its own page, each workf
 
 ### gRPC
 
-Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
+The page has the card **gRPC**, for the [gRPC interface](grpc.md). While it is off, the card says so, and who turns it on. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
 
 ### Guardrails as a service
 

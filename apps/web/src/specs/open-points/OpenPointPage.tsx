@@ -36,6 +36,7 @@ import { platform } from '../../shell/platform'
 import { isBusyElsewhere } from '../../shell/page-heading'
 import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
@@ -214,7 +215,9 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
           )}
           {point.state === 'open' && point.verdict === 'unknown' && <p className="text-label-sm" data-point-unknown="">{t(oddity ? 'specs.oddities.unknown' : 'specs.openPoints.rule.unknown')}</p>}
           {/* anyone in the project can be made the owner, and the mail asks them to settle it: say what their role lets them do */}
-          {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
+          {point.state === 'open' && point.ownerId === me && !rights.edit && (rights.comment
+            ? <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>
+            : <p className="text-label-sm" data-point-owner-reads="">{t('specs.openPoints.page.ownerReads')}</p>)}
           {choices.length > 0 && <PointChoices choices={choices} busy={busy} onChoose={onOpen} />}
           <div className="flex flex-wrap gap-2 empty:hidden" data-point-actions="">
             {/* what an agent proposed can be answered at once: "accepted" alone would answer nothing (QAL-1) */}
@@ -287,6 +290,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, no
             <form
               className="flex min-w-0 flex-col gap-2"
               noValidate
+              onKeyDown={sendWithKeys}
               onSubmit={(e) => {
                 e.preventDefault()
                 const body = comment.trim()
@@ -584,7 +588,7 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
             busy={busy}
             onFileBug={rights.edit && (point.kind === 'oddity' ? odditiesOn : rulesOn) && bugsOn ? () => press((idempotencyKey) => client.call('specs.openPoints.fileBug', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey }), t('specs.openPoints.said.bugFiled')) : null}
             onPromote={bugsOn && mayMakeItems ? () => press(async () => {
-              await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId: point.fix!.bug!.id }, body: { create: true } })
+              await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId: point.fix!.bug!.id }, body: { create: true, seen: point.fix!.bug!.workItems.map((item) => item.id) } })
               return client.call('specs.openPoints.get', { params })
             }, t('specs.openPoints.said.promoted')) : null}
             onWording={on && rulesOn && project.allowed.includes('document.suggest') ? () => press(async (idempotencyKey) => (await client.call('specs.openPoints.suggestWording', { params }, { idempotencyKey })).point, t('specs.openPoints.said.wording')) : null}

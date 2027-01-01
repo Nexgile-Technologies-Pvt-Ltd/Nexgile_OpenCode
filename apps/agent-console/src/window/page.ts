@@ -556,15 +556,20 @@ function openPerson(): void {
     event.stopPropagation()
     closePerson()
   }
-  personForm = form
-  below.prepend(form)
-  settle()
-  contact.focus()
+  // the form takes the room of what was said last, and whoever read that reads it still
+  keepAtEnd(() => {
+    personForm = form
+    below.prepend(form)
+    settle()
+  })
+  contact.focus({ preventScroll: true })
 }
 function closePerson(): void {
-  personForm?.remove()
-  personForm = null
-  settle()
+  keepAtEnd(() => {
+    personForm?.remove()
+    personForm = null
+    settle()
+  })
   if (writing.hidden) title.focus()
   else field.focus()
 }
@@ -674,8 +679,10 @@ window.addEventListener('message', ({ source, data }: MessageEvent<Partial<Windo
   if (source !== parent || data?.nexgile !== 'opened') return
   talkPart.scrollTop = talkPart.scrollHeight
   // on a telephone the keyboard would lie over everything
-  if (isByTouch() || writing.hidden) title.focus()
-  else field.focus()
+  const first = isByTouch() || writing.hidden ? title : field
+  first.focus()
+  // Safari gives the keyboard to nothing in a frame that was hidden a moment ago, until it has drawn the frame once
+  if (document.activeElement !== first) requestAnimationFrame(() => document.activeElement === document.body && first.focus())
 })
 
 /** What was said before, with the browser of the same visitor. */

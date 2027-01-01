@@ -65,6 +65,15 @@ export const security = [
     delete: async (c, was) => c.call('secrets.org.delete', { params: { name: was.value.name } }),
     lock: (tx, id) => tx.named('settings_api.lock_secret')`select 1 from secrets where org_id = ${tx.orgId} and id = ${id} for no key update`,
   }),
+  only('personal-secrets', {
+    read: 'personalSecrets.rules',
+    write: 'personalSecrets.setRules',
+    async get(c) {
+      const { version, updatedAt: _at, updatedBy: _by, ...value } = await c.call('personalSecrets.rules')
+      return { value, seen: version }
+    },
+    set: (c, value, was) => c.call('personalSecrets.setRules', { body: { ...value, expectedVersion: was.seen as number } }),
+  }),
   driver('cloud-sign-ins', {
     routes: { read: ['cloudSignIns.list'], create: ['cloudSignIns.create'], change: ['cloudSignIns.update'], delete: ['cloudSignIns.delete'] },
     list: async (c) => ({ items: (await c.call('cloudSignIns.list')).items.map(cloudSignIn) }),

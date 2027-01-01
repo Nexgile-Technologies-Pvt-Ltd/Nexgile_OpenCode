@@ -38,11 +38,13 @@ import {
   GitBranchPlus,
   FolderPlus,
   UserPlus,
+  Footprints,
 } from 'lucide-react'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
+import { useCanLookBack, useOpenLookBack } from '@/hooks/useLookBackPane'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
@@ -132,6 +134,8 @@ export function SessionMenu({
   const askToComputer = useAskToComputer()
   const canShare = useCanShareChat(item)
   const openShare = useOpenChatShare()
+  const canLookBack = useCanLookBack(item)
+  const openLookBack = useOpenLookBack()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -166,6 +170,14 @@ export function SessionMenu({
         <MenuItem onClick={() => openShare(sessionId)} data-testid="session-menu-share">
           <UserPlus className="h-3.5 w-3.5" />
           <span className="flex-1">{t('chat.share.title')}</span>
+        </MenuItem>
+      )}
+
+      {/* Where its time and money went, and what to take over for the next time (WIS-6) */}
+      {canLookBack && (
+        <MenuItem onClick={() => openLookBack(sessionId)} data-testid="session-menu-look-back">
+          <Footprints className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('lookBack.title')}</span>
         </MenuItem>
       )}
 

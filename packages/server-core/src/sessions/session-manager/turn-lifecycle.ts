@@ -27,6 +27,7 @@ import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-he
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { closeTextAsks } from './message-rules'
+import { stopComputerCalls } from './computers'
 import { stopDatabaseQuestions } from './databases'
 import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
@@ -195,6 +196,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   stopDelegationsOf(this, managed.id)
   // and what it asks a database (WIS-4)
   stopDatabaseQuestions(managed.id)
+  // and what it does on the person's computer (CLI-7)
+  stopComputerCalls(managed.id)
 
   // Track interruption so the next user message gets a context note
   // telling the LLM the previous response was cut short. Not when the host ended the turn by itself:
@@ -438,6 +441,7 @@ export async function onProcessingStopped(
 
     // The next chat that waits for the workspace's screen gets it (MCH-7); the film of a try is ended first
     if (!this.screenTries.has(sessionId)) this.computerUseHost?.release?.(sessionId)
+    this.phoneToolHost?.release(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.

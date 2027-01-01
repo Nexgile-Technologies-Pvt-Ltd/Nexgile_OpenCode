@@ -56,6 +56,12 @@ describe('what is wrong with the answers', () => {
   test('no code of several, no text of a product without code, too much left out, an amount that is none', () => {
     expect(faults(STARTS.several)).toEqual([])
     expect(faults(STARTS.several, { withoutCode: STARTS.several.repositories.map((r) => r.id) })).toEqual(['code'])
+    // what is no longer in its Git connection counts as long as other code is there
+    const [app, old, shop] = STARTS.several.repositories
+    expect(faults(STARTS.gone)).toEqual(['codeGone'])
+    expect(faults(STARTS.gone, { purpose: 'old', name: 'Order desk' })).toEqual(['codeGone'])
+    expect(faults({ ...STARTS.several, repositories: [{ ...app!, isGone: true }, old!, shop!] })).toEqual([])
+    expect(faults({ ...STARTS.several, repositories: [{ ...app!, isGone: true }, old!, shop!] }, { withoutCode: [old!.id, shop!.id] })).toEqual(['codeGone'])
     // the description stays, whatever is left out
     expect(faults(STARTS.new, { withoutText: DOCUMENTS.map((d) => leaveKey(d.leave!)) })).toEqual([])
     const noDescription = { ...STARTS.new, read: DOCUMENTS }

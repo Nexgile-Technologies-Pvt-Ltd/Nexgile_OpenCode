@@ -14,6 +14,7 @@ import type { Browser, Page } from '@playwright/test'
 import { AREA_FACT_IDS, AREA_FACTS, type AreaFactId, askedTogether, asksPerson, dayAfter, findLawSet, isLeast, LAW_SET_IDS, type LawSetId, numberOf, POINT_LISTS, pointsOfSet, switchedOn, wantedOf, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesPeriod } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { signInAgain, STAGING_DIR } from '../support/people.ts'
@@ -372,7 +373,7 @@ test('the report of a month: the day that broke a rule and who changed it, a day
   const file = async (format: string) => {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-time-save="${format}"]`).click()])
     await expect(page.locator(`[data-time-save="${format}"]`)).toBeEnabled()
-    return { name: saved.suggestedFilename(), bytes: await readFile(await saved.path()) }
+    return { name: saved.suggestedFilename(), bytes: await readFile(await savedAt(saved)) }
   }
   const json = await file('json')
   const made = StudioRulesPeriod.parse(JSON.parse(json.bytes.toString()))
@@ -557,7 +558,7 @@ test('what people of California asked about their own data: the report has the d
   for (const format of ['json', 'csv', 'zip', 'pdf']) {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-time-save="${format}"]`).click()])
     await expect(page.locator(`[data-time-save="${format}"]`)).toBeEnabled()
-    const bytes = await readFile(await saved.path())
+    const bytes = await readFile(await savedAt(saved))
     if (format === 'json') expect(StudioRulesPeriod.parse(JSON.parse(bytes.toString())).requests).toMatchObject({ count: 60, late: 1, open: 59, more: 0 })
     if (format === 'zip') expect(Object.keys(unzipSync(bytes)).join(' ')).toContain('requests')
     if (format === 'pdf') await saved.saveAs(test.info().outputPath('requests.pdf'))
@@ -695,7 +696,7 @@ test('the report with the keyboard alone: a time that is typed, the file, and ba
   await expect(page.locator('[data-time-ready]')).toBeVisible()
   await tabTo(page, '[data-time-save="json"]')
   const [saved] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')])
-  expect(StudioRulesPeriod.parse(JSON.parse((await readFile(await saved.path())).toString())).sets.map(({ id }) => id)).toEqual(['pci-dss'])
+  expect(StudioRulesPeriod.parse(JSON.parse((await readFile(await savedAt(saved))).toString())).sets.map(({ id }) => id)).toEqual(['pci-dss'])
   // back and forward: the same report, and nothing is asked anew of the person
   await page.goBack()
   await page.goForward()
@@ -768,6 +769,8 @@ test('a server that is slow or away: the page waits, says one sentence, and what
 test('an answer that somebody types: the server is away, the sign-in ends, and another person answers at the same moment', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of (401|409|502)/)
   await addMember(org, ADMIN, 'admin')
+  // a sign-in of its own: the one in the middle ends the one before it, and that is another test's too when it comes out of the run's cache
+  await signInAs(page, org.owner.email, '/', { fresh: true })
   await makeKey(page.request, org, 'Key of 2027')
   await signedRules(page, org, on('soc2'))
   const question = line(page, 'providers')

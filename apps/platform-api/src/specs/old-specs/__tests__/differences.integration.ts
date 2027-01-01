@@ -650,6 +650,33 @@ describe('an expert is asked', () => {
     expect((await pointRows(s)).filter((r) => r.kind === 'assumption')).toMatchObject([{ state: 'wrong' }, { state: 'dismissed', reason: 'The question was taken back.' }])
   })
 
+  test('two are asked one after the other, somebody decides it meanwhile, and it is taken back: nobody is asked any more', async () => {
+    const s = await compared()
+    const [age, bonus, letters] = [await about(s, s.id, 'age'), await about(s, s.id, 'bonus'), await about(s, s.id, 'letters')]
+    const all = [age.id, bonus.id, letters.id]
+    const passage = async () => (await pointRows(s)).filter((r) => r.kind === 'contradiction').map((r) => [r.owner, r.state, r.due])
+    const waiting = async () => (await w.t.admin`select count(*)::int as n from rule_checks where project_id = ${s.projectId} and state = 'waiting'`)[0].n as number
+    const questions = async () => (await pointRows(s)).filter((r) => r.kind === 'assumption').map((r) => [r.owner, r.state, r.reason])
+    for (const who of [P.expert, P.owner]) await decided(s, s.id, { outcome: 'expert', differences: all, personId: who.userId })
+    // the second one has the question of the first one
+    expect(await questions()).toEqual([[P.owner.userId, 'open', null]])
+    expect((await about(s, s.id, 'bonus')).decision).toMatchObject({ outcome: 'expert', expert: { id: P.owner.userId } })
+
+    await decided(s, s.id, { outcome: 'code', differences: all, reason: 'Found the letter.' })
+    expect(await questions()).toEqual([[P.owner.userId, 'dismissed', 'It was decided meanwhile.']])
+    expect((await about(s, s.id, 'bonus')).decision).toMatchObject({ outcome: 'code', reason: 'Found the letter.' })
+    await decided(s, s.id, { outcome: 'open', differences: all })
+    expect([await waiting(), await decisions(s), (await about(s, s.id, 'age')).state, (await about(s, s.id, 'bonus')).state]).toEqual([0, 0, 'open', 'open'])
+    expect(await questions()).toEqual([[P.owner.userId, 'dismissed', 'It was decided meanwhile.']])
+    // the open point of the passage is there as before, and it is nobody's
+    expect(await passage()).toEqual([[null, 'open', null]])
+    // one that somebody else took meanwhile stays theirs
+    await decided(s, s.id, { outcome: 'expert', differences: [letters.id], personId: P.expert.userId })
+    await w.t.admin`update open_points set owner_user_id = ${P.editor.userId} where project_id = ${s.projectId} and kind = 'contradiction'`
+    await decided(s, s.id, { outcome: 'open', differences: [letters.id] })
+    expect((await passage()).map(([owner]) => owner)).toEqual([P.editor.userId])
+  })
+
   test('only somebody who may answer in this project can be asked', async () => {
     const s = await compared()
     const ids = [(await about(s, s.id, 'age')).id]

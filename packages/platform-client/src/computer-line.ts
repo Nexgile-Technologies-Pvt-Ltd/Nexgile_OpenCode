@@ -70,7 +70,7 @@ export const ComputerDo = z.discriminatedUnion('do', [
 ])
 export type ComputerDo = z.infer<typeof ComputerDo>
 
-export const ComputerFolder = z.object({ path: Path, write: z.boolean() })
+export const ComputerFolder = z.object({ path: Path, write: z.boolean(), /** It was moved, or its drive is not connected. */ isGone: z.boolean().optional() })
 export type ComputerFolder = z.infer<typeof ComputerFolder>
 export const COMPUTER_ENTRY_KINDS = ['file', 'folder', 'link', 'other'] as const
 

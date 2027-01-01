@@ -53,6 +53,32 @@ async function withSpaces<T>(change: Partial<Pick<FakeWorkspaces, 'before' | 'af
 }
 
 describe('from a message to its run', () => {
+  // first in this file: the plans of the connections are made while the table is empty, as on the first day of an installation
+  test('with thousands that wait in another workspace a start is as quick as before', async () => {
+    await s.w.t.admin`alter table cowork_task_messages set (autovacuum_enabled = false)`
+    const { ws, url } = await fresh()
+    for (let i = 0; i < 12; i++) {
+      await s.send(url, { title: `Alarm ${i}` })
+      await s.jobs()
+    }
+    const other = await fresh()
+    await s.send(other.url, { title: 'Many' })
+    await s.w.t.admin`
+      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, received_at, title, content, bytes, state, taken_at, ended_at)
+      select gen_random_uuid(), org_id, workspace_id, task_id, kind, number + n, received_at, title, case when n % 3 = 0 then content end, bytes,
+        case when n % 3 = 0 then 'waiting' else 'finished' end, case when n % 3 > 0 then received_at end, case when n % 3 > 0 then received_at end
+      from cowork_task_messages, generate_series(1, 9000) n where workspace_id = ${other.ws}`
+    const at = performance.now()
+    await s.send(url, { title: 'One more' })
+    await s.send(other.url, { title: 'One more of many' })
+    await withSpaces({ before: (id) => { if (id === other.ws) refuse('timeout') } }, () => s.jobs())
+    expect(performance.now() - at).toBeLessThan(1_500)
+    expect(s.spaces.runs.get(ws)).toHaveLength(13)
+    await s.w.t.admin`delete from cowork_task_messages where workspace_id = ${other.ws}`
+    await s.w.t.admin`alter table cowork_task_messages reset (autovacuum_enabled)`
+    later(waitMs(1))
+    await s.jobs()
+  })
   test('in the order in which they came, with their fields, in the name of who made the address, and written down', async () => {
     const { ws, id, url } = await fresh(['t1'], { uses: ['title', 'who'] })
     for (let i = 1; i <= 3; i++) {

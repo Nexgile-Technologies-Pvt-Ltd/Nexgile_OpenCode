@@ -6,6 +6,8 @@ out
 dist
 # The web app's frames site (WEB-13, apps/web/frames/build.ts)
 dist-frames
+# The web app as the browser tests have it (bun run web:build:tests)
+dist-tests
 *.tgz
 # The packed CodeGraph engine (scripts/vendor-code-graph.ts)
 !packages/code-graph/vendor/*.tgz

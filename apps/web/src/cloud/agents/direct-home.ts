@@ -1,6 +1,5 @@
 import type { HomeDraft } from '../../home/draft'
 import { currentPath, navigateShell, workspaceReturnUrl } from '../../shell/router'
-import { attachmentOf } from './chat-files'
 import { coworkPath } from './agents-model'
 
 type Entry = { owner: string; draft: HomeDraft; started: boolean }
@@ -22,6 +21,8 @@ export async function openDirectChat(userId: string, orgId: string, slug: string
     const from = currentPath()
     try {
       const files = await Promise.all((draft.files ?? []).map(async file => {
+        // only here: the app's first load imports this module
+        const { attachmentOf } = await import('./chat-files')
         const { name, mimeType, base64 } = await attachmentOf(file)
         return { name, mimeType, base64 }
       }))

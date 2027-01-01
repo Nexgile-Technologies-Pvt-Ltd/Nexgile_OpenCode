@@ -70,6 +70,8 @@ A file of the copy is given out as something to save, with a content security po
 
 `sharedChats.say` keeps the message, sealed, and calls the runner. The call acts for its writer, and its token names the one chat (`actingFor.oneChat`). Two lists that are closed by default say what such a call may do: `packages/protocol/src/one-chat.ts` is asked by the platform before it calls (`checkPlatformCall`) and by the runner before it does anything (`apps/cloud-runner/src/channel-guard.ts`). There are two calls on it: a message to this chat, and an answer to its question. Everything else is refused on both sides.
 
+Whoever writes pays: what they ask counts in their own [budget](budgets.md), and not in that of the owner of the workspace. At the end of their budget the message stays in the chat, and the chat says that the budget is used and when it goes on. This is the one notice of the app that readers get too, without an amount.
+
 A workspace that sleeps is started by the message. When it cannot start now, the message waits, the page says who can start it, and the runner takes it when it runs. The page gives each message its number, so that one that is sent twice comes into the chat once.
 
 ## The rule of the organisation

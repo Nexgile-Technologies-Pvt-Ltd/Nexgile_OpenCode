@@ -24,6 +24,11 @@ Users can still switch the mode inside a chat. The workspace default mode is loc
 
 Disabled: the level is not offered, and a chat, project, automation or task that asks for it runs with Auto, where a reviewer model checks each action that reaches outside the chat's folders. Enabled or not configured: everybody can choose it.</string>
 
+      <string id="AllowCloudFolders">Allow the cloud to use folders</string>
+      <string id="AllowCloudFolders_Explain">Whether a person may let their own chats in Nexgile Cloud use a folder of this computer.
+
+Disabled: nobody can, and what is open to the cloud when the policy arrives is closed at once. Enabled or not configured: the person decides at the computer, and the organisation in Nexgile Cloud may allow less.</string>
+
       <string id="AllowedModels">Allowed models</string>
       <string id="AllowedModels_Explain">The models users may chat with, one model ID per line. * matches any run of characters and ? one character, ignoring case (for example claude-sonnet-* or deepseek-chat).
 

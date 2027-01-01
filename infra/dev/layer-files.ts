@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
+import { MADE_UP_ANDROID } from '../../apps/cloud-runner/src/phone/trial.ts'
+import { ANDROID_TOOLS } from '../../apps/cloud-runner/src/phone/version.ts'
 import { WEB_EDITOR_LAYER } from '../../apps/cloud-runner/src/web-editor/version.ts'
 
 export const LAYERS_PATH = '/_dev/layers/'
@@ -16,7 +18,7 @@ const FOLDER = fileURLToPath(new URL('../.data/layers', import.meta.url))
 
 /** File name → the publisher's address and the size, of the layers that there are. */
 export const LAYER_FILES: ReadonlyMap<string, { url: string; bytes: number }> = new Map(
-  Object.values(WEB_EDITOR_LAYER.archives).flatMap((archive) => (archive ? [[archive.url.slice(archive.url.lastIndexOf('/') + 1), archive] as const] : [])),
+  [WEB_EDITOR_LAYER, ANDROID_TOOLS.emulator, ANDROID_TOOLS.platformTools, ...Object.values(ANDROID_TOOLS.systems)].flatMap(layer => Object.values(layer.archives)).flatMap((archive) => (archive ? [[archive.url.slice(archive.url.lastIndexOf('/') + 1), archive] as const] : [])),
 )
 
 export function layerFiles(folder = FOLDER, ask: (url: string) => Promise<Response> = fetch) {
@@ -37,6 +39,18 @@ export function layerFiles(folder = FOLDER, ask: (url: string) => Promise<Respon
   }
   return async (path: string, res: ServerResponse): Promise<void> => {
     const name = path.slice(LAYERS_PATH.length)
+    // MCH-8: the made-up Android tools are made here, again for each runner that asks what they are
+    if (name === MADE_UP_ANDROID) {
+      const { buildMadeUpAndroid } = await import('./fake-android/build.ts')
+      const tools = JSON.stringify(await buildMadeUpAndroid(join(folder, 'made-up')))
+      res.writeHead(200, { 'content-type': 'application/json' }).end(tools)
+      return
+    }
+    if (/^made-up-[\w-]+\.zip$/.test(name) && existsSync(join(folder, 'made-up', name))) {
+      res.writeHead(200, { 'content-type': 'application/zip' })
+      await pipeline(createReadStream(join(folder, 'made-up', name)), res).catch(() => {})
+      return
+    }
     const file = LAYER_FILES.get(name)
     if (!file) {
       res.writeHead(404).end()

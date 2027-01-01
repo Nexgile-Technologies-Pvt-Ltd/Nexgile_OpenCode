@@ -1,0 +1,11 @@
+id: contract-fees
+title: Fees of running contracts
+description: What the contracts that run today bring in a month.
+object: contract
+formula: sum(monthly_fee)
+where: begins_on <= today() and (is_missing(ends_on) or ends_on >= today())
+unit: EUR
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "A contract runs from its first day to its last one, and without a last day until somebody ends it." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

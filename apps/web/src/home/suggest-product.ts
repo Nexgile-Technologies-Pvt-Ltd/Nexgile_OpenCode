@@ -8,7 +8,7 @@
  */
 import type { ProductArea } from '../shell/product-area'
 
-export type HomeProduct = Exclude<ProductArea, 'home'>
+export type HomeProduct = Exclude<ProductArea, 'home' | 'map'>
 
 /** Whole words or phrases, in small letters; more than one of them makes the choice surer. */
 const ROUTINE = [

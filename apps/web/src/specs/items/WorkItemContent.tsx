@@ -23,6 +23,7 @@ import { Ban, Bot, Cloud, Forward, Laptop, RotateCcw, Siren, Trash2 } from 'luci
 import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
 import { isEventAbout, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -378,7 +379,10 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       done()
       return changed
     }),
-    onRemoveDependency: key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } })),
+    onRemoveDependency: key => void run(async () => {
+      await unlessGone(client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))
+      return load()
+    }),
     findItems,
     onAddLink: (url, done) => void run(async () => {
       await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
@@ -391,7 +395,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       return load()
     }),
     onUnlink: linkId => void run(async () => {
-      await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
+      await unlessGone(client.call('specs.workItems.removeLink', { params: { ...params, linkId } }))
       return load()
     }),
     ticketsSent: syncOn && sendingOn,
@@ -513,7 +517,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           busyLabel={t('specs.workItems.deleteItem.busy')}
           describe={workItemProblem}
           onConfirm={async () => {
-            await client.call('specs.workItems.delete', { params })
+            await unlessGone(client.call('specs.workItems.delete', { params }))
             if (recentScope) forgetRecentHref(recentScope, workItemPath(org.slug, project.key, item.key))
             onDeleted()
           }}

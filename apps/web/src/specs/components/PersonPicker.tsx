@@ -16,7 +16,7 @@ import { canInviteToOrg } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { ShellLink, SpecsProblemNotice } from './parts'
 
-export type PeopleLoad<P extends Pickable = Member> = { status: 'loading' } | { status: 'ready'; value: OrgPeople<P> } | { status: 'error'; error: unknown }
+export type PeopleLoad<P extends Pickable = Member> = { status: 'loading' } | { status: 'ready'; value: OrgPeople<P> } | { status: 'error'; error: unknown; /** Reads them again; without it the page has to be loaded again, and what was filled in is gone. */ again?(): void }
 
 export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; addLabel: string; onAdd(person: Member): Promise<boolean> }) {
   const [chosen, setChosen] = useState<Member | null>(null)
@@ -182,7 +182,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
       <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
-        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
+        {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t(people.again ? 'specs.members.peopleNotRead' : 'specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
         {/* It stays when the field is left: a line that went away then moved the button under the pointer, and the press was lost */}
@@ -190,6 +190,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       </p>
       {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
       {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}
+      {people.status === 'error' && people.again && <SecondaryButton className="self-start" onClick={people.again} data-people-again="">{t('web.shell.retry')}</SecondaryButton>}
     </div>
   )
 }

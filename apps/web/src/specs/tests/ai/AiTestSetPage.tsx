@@ -11,6 +11,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AI_TEST_LIMITS, type AiTestResult, type AiTestSetDetail, type PlatformClient, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Download } from 'lucide-react'
+import { unlessGone } from '../../specs-errors'
 import { activeLanguage, dateTimeFormat, formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -340,7 +341,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           busyLabel={t('specs.ai.sets.removing')}
           describe={setsProblem}
           onConfirm={async () => {
-            await client.call('specs.aiTestSets.removeResult', { params: { ...params, resultId: dialog.run.id } })
+            await unlessGone(client.call('specs.aiTestSets.removeResult', { params: { ...params, resultId: dialog.run.id } }))
             await reload(true)
             close()
             say({ key: 'specs.ai.sets.runRemoved' })
@@ -358,7 +359,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           busyLabel={t('specs.ai.sets.removing')}
           describe={setsProblem}
           onConfirm={async () => {
-            await client.call('specs.aiTestSets.remove', { params })
+            await unlessGone(client.call('specs.aiTestSets.remove', { params }))
             navigateShell(aiTestSetsPath(org.slug, project.key), { isGone: true })
           }}
           onClose={close}

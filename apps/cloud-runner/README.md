@@ -207,6 +207,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
 | `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
 | `NEXGILE_RUNNER_LAYERS_URL` | their publishers | SHW-6: a mirror of the programs that a workspace fetches only when somebody asks for them, an `https` address with the archives under their own names; what comes is checked against the size and the SHA-256 in the code |
+| `NEXGILE_RUNNER_PHONES_ON_TRIAL` | none | MCH-8, development and test only: `made-up` (needs `NEXGILE_RUNNER_LAYERS_URL`) or `without-kvm`, phones where the machine has no `/dev/kvm` ([phone-apps.md](../../docs/cloud/phone-apps.md#operating-it)). |
 | `NEXGILE_RUNNER_EXTENSION_STORE_URL` | `https://open-vsx.org` | SHW-6: another store for the extensions of the editor in the browser, an `https` address that answers as Open VSX does |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
 | `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
@@ -1316,6 +1317,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `captureException` | installed | The platform's `captureError`: an `error` line with the stack (RUN-12). |
 | `keepThreadsAwake` | installed | The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits. |
 | `memoryTidy` | installed | The look through the notes of a memory (WIS-7): whether it is on (`cloud.memory_tidy`), and whether whoever turned the weekly look on may still start work here. The desktop installs none: there it is on. |
+| `lookBack` | installed | The look back at chats (WIS-6, `look-back.ts`): whether it is on (`cloud.look_back`, and the organisation did not switch it off), whether whoever wrote last may still start work here, what a model costs, the databases beside the workspace, and what people decided, which goes to the platform for the audit log. The desktop installs none: there it is on. |
 | `onSessionStarted`, `onSessionStopped` | installed | The activity tracker (RUN-08): a session's turn keeps the runner busy. |
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
 | `threadWaitOver` | installed | Runner-only: a thread does not wait on the person any more, as the runner event `thread.wait_over` (EVR-1), which takes the message about it off their phone. The desktop installs none. |
@@ -1333,6 +1335,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setArtifactWebHost` | not installed | The person's Chrome and the desktop's artifact web host are not offered. |
 | `setComputerUseHost` | installed | The workspace's own screen (MCH-7): `screen/computer-use-host.ts`, set by index.ts once the switch `cloud.desktop_screen` gives the workspace one. |
+| `setPhoneToolHost` | installed | The phones of the workspace (MCH-8): `phone/tool.ts`, set by index.ts; `phone_tool` is offered while the switch `cloud.phone_emulator` and the machine give the workspace one. The desktop has none. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
@@ -1381,6 +1384,18 @@ server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`). `source-oau
 MCP server, an API source discovered from `baseUrl` and an API source with an `api.oauth` block through the exchange, a
 refresh before each use near expiry (rotation checked), an expired token, the owner's revoke at the server (editors and
 viewers refused) and a grant revoked at the server behind the runner's back.
+
+### Sign-ins of the browser for the whole organisation (SHW-9)
+
+An Owner or Admin can share a sign-in at a test environment with every workspace ([browser-sign-ins.md](../../docs/cloud/browser-sign-ins.md)).
+`src/browser-sign-ins.ts` is the connection to the platform; what a browser does with a sign-in is in `packages/browser-host/src/shared-sign-ins.ts`:
+
+- **The heartbeat** brings `browserSignInsVersion`, another word whenever something changed. Then the runner says which sign-ins its browsers have, and takes those out that
+  ended. While the platform is away the browsers keep what they have, and the next heartbeat asks again. No version: it is switched off, and all of them go out.
+- **A question of the browser** (what is there for this environment, the test account by its name) is asked three times at most, because a person or an agent waits. What
+  this runner made anew is brought to the platform for as long as its turn lasts, 90 seconds.
+- **`browser-sign-ins.json`** of the config folder names the sign-ins that the profiles on disk have, by their numbers: so one that ended while the workspace slept is
+  taken out when it wakes. No cookie and no password is in it, nor in a line of the log (`browser_sign_ins.*`).
 
 ### Sources that each person signs in to themselves (CTL-7)
 

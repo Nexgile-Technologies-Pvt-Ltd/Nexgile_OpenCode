@@ -8,8 +8,9 @@ import type { ActivityItem } from '../TurnCard'
 import { formatDuration, stepWasStopped } from '../turn-utils'
 import { ResultGlyph, ToolIcon } from './ActivityIcons'
 import { ComputerUseScreenshot } from './ComputerUseScreenshot'
+import { useStepPlace } from './shown-step'
 import { SkillCommandsRanRow } from './SkillCommandsRanRow'
-import { extractComputerUseScreenshotPath, isComputerUseToolName } from '@nexgile/shared/computer-use/types'
+import { extractComputerUseScreenshotPath, isComputerUseToolName, isPhoneToolName } from '@nexgile/shared/computer-use/types'
 import {
   activityDiffStats,
   formatToolDisplay,
@@ -47,20 +48,23 @@ export interface ActivityRowProps {
  * Nested depth (Task children) indents with 16px steps outside the hover fill.
  */
 function RowShell({
+  id,
   depth,
   onClick,
   wrapperClassName,
   wrapperStyle,
   children,
 }: {
+  id: string
   depth: number
   onClick?: () => void
   wrapperClassName?: string
   wrapperStyle?: React.CSSProperties
   children: React.ReactNode
 }) {
+  const { place, ring } = useStepPlace(id)
   return (
-    <div className={cn(WORK_LOG_ROW_WRAPPER, wrapperClassName)} style={wrapperStyle}>
+    <div {...place} className={cn(WORK_LOG_ROW_WRAPPER, wrapperClassName, ring)} style={wrapperStyle}>
       {Array.from({ length: depth }).map((_, i) => (
         <span key={i} aria-hidden className="w-4 shrink-0" />
       ))}
@@ -99,6 +103,7 @@ export function ActivityRow({
     const displayContent = isThinking ? t('chat.processing.thinking') : stripMarkdown(activity.content || '')
     return (
       <RowShell
+        id={activity.id}
         depth={depth}
         onClick={onOpenDetails && isComplete ? onOpenDetails : undefined}
         wrapperClassName={className}
@@ -126,7 +131,7 @@ export function ActivityRow({
   if (activity.type === 'status') {
     const isRunning = activity.status === 'running'
     return (
-      <RowShell depth={depth} wrapperClassName={className} wrapperStyle={style}>
+      <RowShell id={activity.id} depth={depth} wrapperClassName={className} wrapperStyle={style}>
         <span className={ROW_ICON_SLOT}>
           {isRunning ? (
             <Spinner className={cn(SIZE_CONFIG.spinnerSizeSmall, 'text-accent')} />
@@ -190,14 +195,15 @@ export function ActivityRow({
     ? String(activity.toolInput.model)
     : undefined
   const hasDiff = showFileFacts && !!diffStats && (diffStats.additions > 0 || diffStats.deletions > 0)
-  // Computer use screenshots show in the transcript under their row.
-  const screenshotPath = activity.status === 'completed' && activity.toolName && isComputerUseToolName(activity.toolName)
+  // Screenshots of a screen and of a phone show in the transcript under their row.
+  const screenshotPath = activity.status === 'completed' && activity.toolName && (isComputerUseToolName(activity.toolName) || isPhoneToolName(activity.toolName))
     ? extractComputerUseScreenshotPath(activity.content)
     : null
   const opensDetails = !!onOpenDetails && isComplete
 
   const row = (
     <RowShell
+      id={activity.id}
       depth={depth}
       onClick={opensDetails ? onOpenDetails : undefined}
       wrapperClassName={className}

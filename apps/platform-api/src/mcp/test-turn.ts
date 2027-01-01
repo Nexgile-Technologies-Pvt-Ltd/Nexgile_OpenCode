@@ -42,6 +42,13 @@ export async function testTurnStart(tx: OrgTx, turn: Pick<TestTurnRef, 'agentRun
   return row?.at ? { startedAt: new Date(row.at).toISOString() } : {}
 }
 
+/** Whether this turn recorded a result of its own already, which it may replace. */
+export async function turnRecorded(tx: OrgTx, turn: Pick<TestTurnRef, 'agentRunId' | 'executionId'>): Promise<boolean> {
+  const [row] = await tx.named('tests.agent_turn_recorded')<{ recorded: boolean }>`
+    select turn_recorded as recorded from test_agent_runs where org_id = ${tx.orgId} and id = ${turn.agentRunId} and current_execution_id = ${turn.executionId}`
+  return row?.recorded === true
+}
+
 export const testAgentSourceRef = (turn: Pick<TestTurnRef, 'agentRunId'>): string => `test-agent:${turn.agentRunId}`
 export const testTurnBugRef = (turn: Pick<TestTurnRef, 'agentRunId' | 'executionId'>): string => `test-agent:${turn.agentRunId}:${turn.executionId}`
 

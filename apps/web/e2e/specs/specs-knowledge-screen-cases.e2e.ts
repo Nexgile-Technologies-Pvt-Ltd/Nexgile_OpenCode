@@ -319,11 +319,12 @@ test('WLK-1: once the first documents of a new product are read the page says wh
   const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
   const next = page.locator('[data-knowledge-next]')
   const go = next.getByRole('button', { name: en('specs.agent.getStarted.planButton'), exact: true })
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await start(page, team, shop)
   await addFiles(page, [md('Before the switch.md')])
   await expect(next, 'without the switch the page is as it was').toHaveCount(0)
 
-  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--remove-deny-org', team.orgSlug, '--allow-org', team.orgSlug)
   await expect(async () => {
     await openShown(page, team, shop.path, homeOf(page))
     await expect(go).toBeVisible({ timeout: 5_000 })

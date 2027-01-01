@@ -92,7 +92,7 @@ A workspace whose runner is older than the feature says so, and gets the new run
 
 | Setting of platform-api | |
 |---|---|
-| `RUNNER_LAYERS_URL` | A mirror of the large programs that workspaces fetch, for an installation that does not reach GitHub: `<address>/<file name>`. The sums are checked all the same. Its host has to be reachable for runners |
+| `RUNNER_LAYERS_URL` | A mirror of the large programs that workspaces fetch, for an installation that does not reach GitHub, or Google for the Android tools of [phones](phone-apps.md): `<address>/<file name>`. The sums are checked all the same. Its host has to be reachable for runners |
 | `RUNNER_EXTENSION_STORE_URL` | Another store in the form of Open VSX, such as one of your own with only the extensions that you allow. Its host belongs on the organisation's list |
 
 ### On a developer's machine

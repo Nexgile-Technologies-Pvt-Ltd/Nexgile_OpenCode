@@ -23,7 +23,7 @@ import { EDIT_JOB, SPECS_SUBSCRIBER } from '../specs.ts'
 import { TICKETS_JOB } from '../tickets-queue.ts'
 
 export const ACTIVITY_JOB = specsActivityJobKind(SPECS_SUBSCRIBER)
-const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB, LOOK_JOB]
+export const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB, LOOK_JOB]
 type Who = 'owner' | 'admin' | 'editor' | 'viewer' | 'none'
 
 export interface Project {

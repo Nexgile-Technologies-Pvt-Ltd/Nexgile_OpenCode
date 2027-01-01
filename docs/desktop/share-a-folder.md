@@ -14,6 +14,8 @@ It is behind the switch `cloud.local_folder` (off by default) and a setting of t
    the usual.
 4. Write in a chat of yours in the cloud, in the web app, on the phone or in the desktop app: "read budget.xlsx on my computer".
 
+In the web app the computer stands in the list of a chat's sources, with whether it can be reached now.
+
 While it is open, the sign of the app in the bar of the system has a dot, and its menu says what was used last, with **Stop**.
 
 | What | Where it is asked |
@@ -22,8 +24,8 @@ While it is open, the sign of the app in the bar of the system has a dot, and it
 | To change a file | in the chat, as for any change; a rule of the chat can allow it for longer |
 | To run a command | at the computer, each time. The words of the command, the folder and the chat stand there. After five minutes without an answer it counts as a No |
 
-What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last 500
-entries, 30 days at most).
+What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last
+5,000 entries, 30 days at most) and can be searched.
 
 **Stop** is in the menu of the bar, in the settings, and in the web app under **Own computers**, also from a phone. What is under way ends
 at once: a command with everything that it started, and a file is the old one or the new one, never half. The folders are closed as well
@@ -48,6 +50,12 @@ mail, a program or another thread began it, the chat has no computer. It says wh
 - A command runs in the sandbox of the app: it sees the picked folders and the programs, not the rest of your home folder, and it gets no
   key of your environment. Where the system has no sandbox, the question says that the command can reach all that you can, and it is not run
   when the settings of the app allow commands in the sandbox only.
+
+### What stays in the cloud
+
+What a chat reads becomes part of the chat, as if you had pasted it. A file that it read whole has a copy in the folder of the chat in the
+workspace, so that programs there can open it. Who can open the chat can read both. They go when the chat is deleted; **Stop** does not
+delete them. The names of the folders stand nowhere on the platform itself, only in the chat.
 
 One file can be 25 MB for reading and 10 MB for writing. A folder on a network drive works while the drive is there.
 

@@ -35,7 +35,7 @@ import { GoesOn } from '../agent/chat/TodoCard'
 import { useApproveInBar } from '../approvals/left-to-approve'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { inOrder, isOpenFinding } from '../comments/kinds'
+import { allOf, countKinds, inOrder, isOpenFinding } from '../comments/kinds'
 import { useDocumentComments, useFindings } from '../comments/useFindings'
 import { useGoThrough } from '../comments/walk/useGoThrough'
 import { useOnlyReadWords } from '../components/only-read'
@@ -608,6 +608,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const [settling, setSettling] = useState<Settling | null>(null)
   /** When the last decision was through. */
   const settledAt = useRef(0)
+  /** What is said about a decision once the server has taken it: until then somebody else can have been first. */
+  const untold = useRef<{ of: Settling; tell(said: string | null): void } | null>(null)
   /** Decisions that the server has not answered yet: what Undo brings back is not known before. */
   const [unanswered, setUnanswered] = useState(0)
   const [returning, setReturning] = useState<{ ids: readonly string[]; from: From } | null>(null)
@@ -615,6 +617,21 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const [note, setNote] = useState<DockNote | null>(null)
   const [problem, setProblem] = useState<{ key: string; ids: readonly string[]; retry: (() => void) | null } | null>(null)
   const pathname = useShellPath()
+
+  const tellOf = (settles: Settling, said: string | null) => {
+    if (untold.current?.of !== settles) return
+    const { tell } = untold.current
+    untold.current = null
+    if (canRead.current) tell(said)
+  }
+  /** That nothing is left here. A flag that the last change answers is decided with it, so they are read again before their number is said. */
+  const tellEnd = async (said: string | null) => {
+    if (nextDocument) return announce([said, t('specs.suggestions.dock.allDecidedHere'), t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+    if (flags > 0) await comments.refresh()
+    if (!canRead.current) return
+    const left = allOf(countKinds(comments.list()))
+    announce([said, t('specs.suggestions.dock.allDecided'), left > 0 && `${t('specs.suggestions.dock.flags', { count: left })}.`].filter(Boolean).join(' '))
+  }
 
   const decideThese = (ids: readonly string[], decision: Decision, from: From, what: Exclude<DockBusy, 'undo' | null>, send: () => Promise<{ decided: readonly string[]; said?: string }>) => {
     if (!canDecide || isAtWork.current || ids.length === 0) return
@@ -637,11 +654,14 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
           settle(decided)
           // where the person has gone on already, there is nothing to do any more
           if (canRead.current) setSettling((now) => (now === settles ? { ...settles, gone: decided, said: said ?? settles.said } : now))
+          tellOf(settles, said ?? settles.said)
         },
         (error) => {
           settle([])
           if (!canRead.current) return
           const key = decisionErrorKey(error)
+          // its words are the ones about what went wrong; where the person is now is said all the same
+          tellOf(settles, null)
           setSettling((now) => (now === settles ? null : now))
           if (settledAt.current < at) {
             isAtWork.current = false
@@ -693,14 +713,19 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setBusy(null)
     void records.refresh()
     if (goesOn) lookAhead()
+    const tell = (words: (said: string | null) => void) => {
+      if (settling.gone === null) untold.current = { of: settling, tell: words }
+      else words(settling.said)
+    }
     const nextId = changeAfter(settling.order, new Set(gone), new Set(list.map((r) => r.id)))
     if (nextId === null) {
       if (settling.from !== 'text') focusNext.current = { until: Date.now() }
-      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+      tell(tellEnd)
       return
     }
     show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' && !wentOn.current })
-    announce(`${settling.said} ${describe(nextId)}`)
+    const next = describe(nextId)
+    tell((said) => announce(said === null ? next : `${said} ${next}`))
   })
 
   // ── undo ───────────────────────────────────────────────────────────────────

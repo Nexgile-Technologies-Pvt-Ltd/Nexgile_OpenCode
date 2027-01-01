@@ -4,7 +4,8 @@
  * - https://developers.google.com/workspace/docs/api/how-tos/comments
  * - https://developers.google.com/workspace/docs/api/how-tos/suggestions
  *
- * Docs takes no key for them. So what this account has written there before is written down first, and after a lost answer only something new is ours.
+ * Docs takes no key for them. So what this account has written there before is written down first, and after a lost answer only something new is ours, and
+ * only where this one was to stand: another run with the same account may have written something there meanwhile.
  */
 import { BadInput, NotDone } from '../../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../../json.ts'
@@ -13,15 +14,17 @@ import { isText } from '../../common.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../../index.ts'
 import { Draft, replaceIn, unitsOf, whereOf } from './edit.ts'
 import { documentIn, isTooOld, messageIn, readDocument, Seen } from './engine.ts'
-import { type Doc, type Post, type Thread, wordsOf } from './model.ts'
+import { type Doc, type Paragraph, type Piece, type Post, type Thread, wordsOf } from './model.ts'
 import { placeOfComment } from './read.ts'
-import { findOf, hitsOf, paragraphAt } from './text.ts'
+import { findOf, type Hit, hitsOf, paragraphAt } from './text.ts'
 import { rangeAt, typed } from './write.ts'
 
 interface Work {
   /** What this account has written there so far that looks like this one. */
-  ours(doc: Doc): string[]
-  /** What goes to Google. Null: it is so already, and `ours` has nothing to say about it. */
+  own(doc: Doc): string[]
+  /** Which of these new ones is this one, by its place. Without it, each of them is. */
+  ours?(seen: Seen, fresh: readonly string[]): string[]
+  /** What goes to Google. Null: it is so already, and `own` has nothing to say about it. */
   requests(seen: Seen): Json[] | null
   isProposal?: true
   /** Whether it stands where it should, for an account that Google tells no state to go out from. */
@@ -30,7 +33,7 @@ interface Work {
   away?(id: string): Json
 }
 /** Gives the numbers of what is new, and the document as it was read last. */
-async function writeBeside(parts: FunctionParts, { ours, requests, isProposal, isRight, away }: Work): Promise<{ made: string[]; seen: Seen }> {
+async function writeBeside(parts: FunctionParts, { own, ours, requests, isProposal, isRight, away }: Work): Promise<{ made: string[]; seen: Seen }> {
   const { known, input, turn, wait, writeDown } = parts
   const id = documentIn(input)
   await turn(`document/${id}`)
@@ -38,12 +41,13 @@ async function writeBeside(parts: FunctionParts, { ours, requests, isProposal, i
     const doc = await readDocument(parts, id, true)
     const seen = new Seen(doc, input)
     if (known !== null) {
-      const made = ours(doc).filter((one) => !(known.had as string[]).includes(one))
+      const fresh = own(doc).filter((one) => !(known.had as string[]).includes(one))
+      const made = ours && fresh.length > 0 ? ours(seen, fresh) : fresh
       if (made.length > 0) return { made, seen }
     }
     const all = requests(seen)
     if (all === null) return { made: [], seen }
-    if (time === 1 && known === null) await writeDown({ had: ours(doc) })
+    if (time === 1 && known === null) await writeDown({ had: own(doc) })
     const control = { ...(doc.revision !== null && (time < 3 || isProposal ? { requiredRevisionId: doc.revision } : { targetRevisionId: doc.revision })), ...(isProposal && { writeMode: 'SUGGEST' }) }
     const answer = await sent(parts, 'POST', '/documents/{document}:batchUpdate', { at: 'docs', values: { document: id }, body: { requests: all, ...(Object.keys(control).length > 0 && { writeControl: control }) }, how: { takes: [400] } })
     if (answer.status !== 400) {
@@ -88,26 +92,38 @@ const writeComment: AppFunction = async (parts) => {
   const text = wordsFor(input.text)
   const mail = isText(input.for) ? input.for.trim() : null
   if (mail !== null && !isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+  /** The words that it is about. */
+  const about = (now: Seen) => {
+    const spot = now.find(input.block)
+    let range: [number, number] = spot.row ? [spot.row.cells[0]!.blocks[0]!.at, spot.row.cells.at(-1)!.blocks.at(-1)!.end - 1] : [spot.block.at, spot.block.end - 1]
+    let quote = spot.block.kind === 'paragraph' ? wordsOf(spot.block) : ''
+    if (isText(input.words)) {
+      const words = findOf(input.words)
+      const { hits } = hitsOf(now, words, { spot })
+      if (hits.length === 0) throw new BadInput(`"${words.slice(0, 100)}" does not stand in block ${spot.name}. Nothing was written.`)
+      // the first of several: a comment has one place
+      const units = unitsOf(hits[0]!.paragraph)
+      range = [units[hits[0]!.from]!.at, units[hits[0]!.to - 1]!.end]
+      quote = wordsOf(hits[0]!.paragraph).slice(hits[0]!.from, hits[0]!.to)
+    }
+    if (range[1] <= range[0]) throw new BadInput(`Block ${spot.name} is empty, and a comment needs words beside which it stands.`)
+    return { spot, range, quote }
+  }
+  const isAbout = (doc: Doc, id: string, quote: string): boolean => quote === '' || isSaid(doc.comments.find((one) => one.id === id)?.quote ?? '', quote.replaceAll('\ufffc', ''))
   let quote = ''
   const { made, seen } = await writeBeside(parts, {
-    ours: (doc) => doc.comments.filter(({ posts: [head] }) => head!.isMine && isSaid(head!.text, text)).map(({ id }) => id),
+    own: (doc) => doc.comments.filter(({ posts: [head] }) => head!.isMine && isSaid(head!.text, text)).map(({ id }) => id),
+    ours: (now, fresh) => {
+      const { spot, quote: words } = about(now)
+      const block = now.marks.of(spot.row ?? spot.block)
+      return fresh.filter((id) => isAbout(now.doc, id, words) && [block, null].includes(placeOfComment(now.doc, now.marks, now.doc.comments.find((one) => one.id === id)!)))
+    },
     requests: (now) => {
-      const spot = now.find(input.block)
-      let range: [number, number] = spot.row ? [spot.row.cells[0]!.blocks[0]!.at, spot.row.cells.at(-1)!.blocks.at(-1)!.end - 1] : [spot.block.at, spot.block.end - 1]
-      quote = spot.block.kind === 'paragraph' ? wordsOf(spot.block) : ''
-      if (isText(input.words)) {
-        const words = findOf(input.words)
-        const { hits } = hitsOf(now, words, { spot })
-        if (hits.length === 0) throw new BadInput(`"${words.slice(0, 100)}" does not stand in block ${spot.name}. Nothing was written.`)
-        // the first of several: a comment has one place
-        const units = unitsOf(hits[0]!.paragraph)
-        range = [units[hits[0]!.from]!.at, units[hits[0]!.to - 1]!.end]
-        quote = wordsOf(hits[0]!.paragraph).slice(hits[0]!.from, hits[0]!.to)
-      }
-      if (range[1] <= range[0]) throw new BadInput(`Block ${spot.name} is empty, and a comment needs words beside which it stands.`)
+      const { spot, range, quote: words } = about(now)
+      quote = words
       return [{ insertComment: { content: text, range: rangeAt(whereOf(spot), ...range), ...(mail !== null && { assigneeEmailAddress: mail }) } }]
     },
-    isRight: (doc, id) => quote === '' || isSaid(doc.comments.find((one) => one.id === id)?.quote ?? '', quote.replaceAll('\ufffc', '')),
+    isRight: (doc, id) => isAbout(doc, id, quote),
     away: (commentId) => ({ deleteComment: { commentId } }),
   })
   const there = seen.doc.comments.find(({ id }) => id === made[0])
@@ -125,7 +141,7 @@ const answerComment: AppFunction = async (parts) => {
   const { input } = parts
   const text = wordsFor(input.text)
   const { made, seen } = await writeBeside(parts, {
-    ours: (doc) => threadIn({ doc }, input.comment).posts.slice(1).filter((post) => post.isMine && isSaid(post.text, text)).map(({ id }) => id),
+    own: (doc) => threadIn({ doc }, input.comment).posts.slice(1).filter((post) => post.isMine && isSaid(post.text, text)).map(({ id }) => id),
     requests: (now) => [{ addCommentReply: { ...threadIn(now, input.comment).of, post: { content: text } } }],
   })
   return { document: seen.doc.id, comment: String(input.comment).trim(), answer: made[0] ?? null }
@@ -136,7 +152,7 @@ const settled = (isDone: boolean): AppFunction => async (parts) => {
   const text = isText(input.text) ? wordsFor(input.text) : null
   let was = false
   const { seen } = await writeBeside(parts, {
-    ours: () => [],
+    own: () => [],
     requests: (now) => {
       const { comment, of } = threadIn(now, input.comment)
       if (!comment) throw new BadInput('This is a proposal. A person takes it over or refuses it.')
@@ -150,7 +166,7 @@ const settled = (isDone: boolean): AppFunction => async (parts) => {
 const takeCommentBack: AppFunction = async (parts) => {
   const { input } = parts
   const { seen } = await writeBeside(parts, {
-    ours: () => [],
+    own: () => [],
     requests: ({ doc }) => {
       const thread = doc.comments.find(({ id }) => id === String(input.comment).trim())
       if (!thread) return null
@@ -164,7 +180,7 @@ const takeCommentBack: AppFunction = async (parts) => {
 const takeAnswerBack: AppFunction = async (parts) => {
   const { input } = parts
   const { seen } = await writeBeside(parts, {
-    ours: () => [],
+    own: () => [],
     requests: ({ doc }) => {
       const thread = doc.comments.find(({ id }) => id === String(input.comment).trim()) ?? doc.proposals.find(({ id }) => id === String(input.comment).trim())
       const post = thread?.posts.slice(1).find(({ id }) => id === String(input.answer).trim())
@@ -179,24 +195,46 @@ const takeAnswerBack: AppFunction = async (parts) => {
 // ── Proposals ────────────────────────────────────────────────────────────────
 
 const ownOpen = (doc: Doc): string[] => doc.proposals.filter(({ status, posts: [head] }) => status === 'OPEN' && head!.isMine).map(({ id }) => id)
+/** The words of a paragraph as they would be when somebody takes these proposals over. */
+const takenOver = ({ pieces }: Paragraph, ids: ReadonlySet<string>): string => {
+  const isOne = ({ proposals }: Piece): boolean => proposals.some((id) => ids.has(id))
+  return wordsOf({ pieces: pieces.filter((piece) => !(piece.isGone && isOne(piece))).map((piece) => (piece.isNew && isOne(piece) ? { ...piece, isNew: false } : piece)) })
+}
+/** Those of the proposals that say `text` at each of these places. None, when one of the places says something else: all of them go to Google as one. */
+function thatSay(text: string, hits: ReadonlyArray<Pick<Hit, 'paragraph' | 'from' | 'to'>>, fresh: readonly string[]): string[] {
+  const all = new Set<string>()
+  for (const [paragraph, some] of Map.groupBy(hits, (hit) => hit.paragraph)) {
+    const units = unitsOf(paragraph)
+    const ranges = some.map(({ from, to }) => { const begin = units[from]?.at ?? paragraph.end - 1; return [begin, units[to - 1]?.end ?? begin] as const })
+    const here = new Set(paragraph.pieces.filter(({ at }) => ranges.some(([begin, end]) => at >= begin && at <= end)).flatMap(({ proposals }) => proposals).filter((id) => fresh.includes(id)))
+    const words = some.toSorted((a, b) => b.from - a.from).reduce((now, { from, to }) => now.slice(0, from) + text + now.slice(to), wordsOf(paragraph))
+    if (takenOver(paragraph, here) !== words) return []
+    for (const id of here) all.add(id)
+  }
+  return fresh.filter((id) => all.has(id))
+}
 const proposeChange: AppFunction = async (parts) => {
   const { input } = parts
   const text = typed(String(input.text ?? ''))
   let count = 0
+  /** The words for which there are other ones. */
+  const places = (now: Seen): Array<Pick<Hit, 'tab' | 'part' | 'paragraph' | 'from' | 'to'>> => {
+    if (!isText(input.find)) {
+      const { tab, part, block: paragraph } = paragraphAt(now, input.block)
+      return [{ tab, part, paragraph, from: 0, to: unitsOf(paragraph).length }]
+    }
+    const words = findOf(input.find)
+    const spot = isText(input.block) ? now.find(input.block) : undefined
+    const { hits } = hitsOf(now, words, { ...(spot && { spot }), anyCase: input.anyCase === true })
+    if (hits.length === 0) throw new BadInput(`"${words.slice(0, 120)}" does not stand ${spot ? `in block ${spot.name}` : 'in the document'}. Nothing was proposed.`)
+    return hits
+  }
   const { made, seen } = await writeBeside(parts, {
-    isProposal: true, ours: ownOpen,
+    isProposal: true, own: ownOpen,
+    ours: (now, fresh) => thatSay(text, places(now), fresh),
     requests: (now) => {
       const draft = new Draft(true)
-      if (isText(input.find)) {
-        const words = findOf(input.find)
-        const spot = isText(input.block) ? now.find(input.block) : undefined
-        const { hits } = hitsOf(now, words, { ...(spot && { spot }), anyCase: input.anyCase === true })
-        if (hits.length === 0) throw new BadInput(`"${words.slice(0, 120)}" does not stand ${spot ? `in block ${spot.name}` : 'in the document'}. Nothing was proposed.`)
-        count = hits.filter((hit) => replaceIn(draft, hit, hit.paragraph, hit.from, hit.to, text, { byWords: true })).length
-      } else {
-        const spot = paragraphAt(now, input.block)
-        count = replaceIn(draft, spot, spot.block, 0, unitsOf(spot.block).length, text, { byWords: true }) ? 1 : 0
-      }
+      count = places(now).filter((hit) => replaceIn(draft, hit, hit.paragraph, hit.from, hit.to, text, { byWords: true })).length
       if (count === 0) throw new BadInput('These words stand there already, so there is nothing to propose.')
       return draft.finish()
     },
@@ -207,7 +245,7 @@ const takeProposalBack: AppFunction = async (parts) => {
   const { input } = parts
   const wanted = (Array.isArray(input.proposals) ? input.proposals : []).filter(isText)
   const { seen } = await writeBeside(parts, {
-    ours: () => [],
+    own: () => [],
     requests: ({ doc }) => {
       const all = doc.proposals.filter(({ id }) => wanted.includes(id))
       const [other, over] = [all.find(({ posts: [head] }) => !head!.isMine), all.find(({ status }) => status !== 'OPEN')]

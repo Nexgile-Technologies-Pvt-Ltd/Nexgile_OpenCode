@@ -3121,9 +3121,9 @@ const ProposeWorkItemChangesInput = z.strictObject({
           .refine(oneLine, { message: 'must not contain control characters' })
           .nullable()
           .optional()
-          .describe("The phase it goes in, by name or id (list_work_items with project lists them); null: none"),
-        cancel: z.boolean().optional().describe('true cancels the item (it can be restored)'),
-        duplicateOf: ItemRef.optional().describe('With cancel: the item it duplicates, which is kept'),
+          .describe("The phase it goes in: name or id (list_work_items with project lists them) or one of newPhases; null: none"),
+        cancel: z.boolean().optional().describe('It can be restored'),
+        duplicateOf: ItemRef.optional().describe('With cancel: the item kept'),
         addDoneWhen: z
           .array(
             z
@@ -3136,19 +3136,32 @@ const ProposeWorkItemChangesInput = z.strictObject({
           .min(1)
           .max(SPECS_MCP_LIMITS.proposalAcceptanceLines)
           .optional()
-          .describe("Lines to add to its Done when, one check each; what stands there stays. Alone, without phase or cancel"),
+          .describe('Lines to add to its Done when, one check each. Without phase or cancel'),
         reason: z
           .string()
           .trim()
           .min(1)
           .max(SPECS_MCP_LIMITS.proposalItemChangeReasonChars)
           .refine(oneLine, { message: 'must not contain control characters' })
-          .describe('Why, in one sentence for the person'),
+          .describe('One sentence for the person'),
       }),
     )
     .min(1)
     .max(SPECS_MCP_LIMITS.proposalItemChanges)
     .describe('Each of one item'),
+  newPhases: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .refine(oneLine, { message: 'must not contain control characters' }),
+    )
+    .min(1)
+    .max(AGENT_CHAT_LIMITS.newPhasesPerProposal)
+    .optional()
+    .describe('Phases to make, in order, after those there are; each for an item in changes'),
   summary: ProposalSummary,
   requestId: RequestId.optional(),
 })
@@ -3411,7 +3424,7 @@ const ReadBusinessMapInput = z
   .strictObject({
     find: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words that stand in the id, the title or the description of an entry'),
     entries: z
-      .array(z.string().max(300).regex(/^(object|link|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
+      .array(z.string().max(300).regex(/^(object|link|thing|word|number|example|read|rule|variant|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
       .min(1)
       .max(30)
       .optional()
@@ -7392,7 +7405,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose work item changes',
     description:
-      "Propose changes of several work items of this chat's project at once, each with its reason: a phase (never earlier than that of an item it waits for), a cancel, a merge of a duplicate into the item it duplicates (canceled, never deleted), or lines for its Done when, the criteria. Nothing changes until the person presses Apply changes under your answer; then all change, or none.",
+      "Propose changes of work items of this chat's project, each with its reason: a phase (never before that of an item it waits for), a cancel, a duplicate merged into the one kept, or lines for its Done when. They are made, all or none, when the person presses Apply changes.",
     input: ProposeWorkItemChangesInput,
     output: ProposalOutput,
   }),

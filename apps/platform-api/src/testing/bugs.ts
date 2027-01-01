@@ -426,13 +426,18 @@ async function setStatus(tx: OrgTx, row: BugRow, to: TestBugStatus, at: Date): P
 /**
  * **Promote to work item**: link a work item of the project, or make one of type `bug` in its backlog (`mayCreate`:
  * the caller's `specs.workItem.write`). An Unresolved bug becomes Planned. Linking an item the bug has already changes
- * nothing.
+ * nothing, and two people who press **Create a work item** at one moment make one: `seen` holds what stood beside the
+ * button, so the second is told that there is one now.
  */
 export async function linkBugWorkItem(tx: OrgTx, env: TestsEnv, actor: TestsActor, bugId: string, body: LinkTestBugWorkItemBody, mayCreate: boolean): Promise<BugRow> {
   const row = await readBug(tx, bugId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (body.create && !mayCreate) throw new ApiError('forbidden', 'You cannot make work items in this project.')
   const links = await bugLinks(tx, row.id)
+  const seen = body.seen
+  if (seen && links.some((l) => !seen.includes(l.workItemId))) {
+    throw new ApiError('conflict', 'Somebody has made or linked a work item for this bug in the meantime.', { details: { reason: 'made_meanwhile' } })
+  }
   let item: { id: string; number: number; origin: TestBugLinkOrigin }
   if (body.workItem) {
     const found = await findItem(tx, body.workItem)

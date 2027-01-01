@@ -139,6 +139,7 @@ import { type ComposerDictation, useComposerDictation } from './useComposerDicta
 import { withDictation } from './voice-audio'
 import { withInserted } from '@/components/projects/threads/composer-inserts'
 import { ChatPromptHint } from './ChatPromptHint'
+import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
 
 
@@ -2396,6 +2397,8 @@ export function FreeFormInput({
             className={detachedToolbar ? 'px-1.5' : 'px-3.5'}
           />
         )}
+        {/* WIS-6: what this person wants to say in a first message */}
+        {isEmptySession && !hostComposer && <OwnAsks workspaceId={workspaceId} isWanted={!isProcessing && !disabled && (!compactMode || enableCompactModelPicker)} className={detachedToolbar ? 'px-1.5' : 'px-3.5'} />}
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
         <div className={cn("relative shrink-0", dictation.isOn && !detachedToolbar && "hidden")} data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>

@@ -198,6 +198,34 @@ test('the pages stand in groups, and somebody with one kind of pages sees no hea
   await expect(page.getByRole('navigation', { name: 'Seiten' }).getByRole('list', { name: 'Wissen und Dateien' })).toBeVisible()
 })
 
+test('beside a wide page the list of pages stays in sight, and shows the one that is open', async ({ page, context, bench }) => {
+  await page.setViewportSize({ width: 1280, height: 480 })
+  await bench.signInAs(context, 'Ada', { finance: ['administrator', 'operator', 'builder'] })
+  await page.goto(`${bench.address}/areas/finance`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+  const [first, last] = [pages.getByRole('link').first(), pages.getByRole('link').last()]
+  await expect(first).toBeInViewport()
+  await expect(last).not.toBeInViewport()
+
+  // opened by its address, the page begins at its top, and its entry far below stands in sight all the same (#2211)
+  await page.goto(new URL((await last.getAttribute('href'))!, bench.address).href)
+  await expect(last).toHaveAttribute('aria-current', 'page')
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeInViewport()
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await expectAccessible(page)
+
+  // at the end of a long page somebody goes on without scrolling back
+  await page.goto(`${bench.address}/areas/finance/access`)
+  const open = pages.getByRole('link', { name: 'People and keys' })
+  await expect(page.getByRole('heading', { level: 2 }).last()).toBeVisible()
+  await page.mouse.move(900, 300)
+  await page.mouse.wheel(0, 20_000)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200)
+  await expect(open).toBeInViewport({ ratio: 1 })
+})
+
 test('in a narrow window the pages stand behind one button, so that a page begins at its top', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
   await page.setViewportSize({ width: 390, height: 844 })

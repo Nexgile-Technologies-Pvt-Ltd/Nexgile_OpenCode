@@ -33,6 +33,10 @@ export const ROLE_ACTION_NAMES = [
   // WIS-4: the databases and warehouses that a chat can ask: connecting them (owners and admins), and asking the ones that are open for a person (editors and above).
   'data.manage',
   'data.ask',
+  // CMP-1: the company map: see what counts (every member), write (editors and above) and approve (owners and admins). Which entries is decided by the sources that somebody may ask (company-map/access.ts).
+  'company_map.read',
+  'company_map.write',
+  'company_map.approve',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',
@@ -54,6 +58,8 @@ export const ROLE_ACTION_NAMES = [
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // CTL-5: letting a person use a repository of a workspace that they may not read at its Git host (owners).
+  'workspace.repository.allow',
   // MCH-9: the machines that the organisation connects itself, with their names; pairing, pausing and removing one (owners and admins).
   'machine.read',
   'machine.manage',
@@ -100,6 +106,8 @@ export const ROLE_ACTION_NAMES = [
   'security.read',
   'security.write',
   'security.manage',
+  // SCN-6: what an attack test may reach, agreed by an owner alone with a fresh sign-in; whoever has security.manage proves addresses and starts a test
+  'security.attack.agree',
   // AUT-6: agents that look into alarms, and the incidents; of which Specs projects is decided by who may read them (incidents/access.ts)
   'incidents.read',
   'incidents.write',

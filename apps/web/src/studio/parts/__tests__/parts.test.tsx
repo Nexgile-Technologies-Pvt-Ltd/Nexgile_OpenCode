@@ -3,11 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
+import { COST_OF_ALL_PARTS, STUDIO_GROUPS, TESTS_IN_BOTH_MODES } from '@nexgile/agent-spec/parts'
 import { PlatformApiError, STUDIO_GAPS_GROUPS, STUDIO_PART_HOLDS, STUDIO_PART_STOPS, StudioPart, type StudioGapsGroup } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { partProblem, partsHere, partsOfRuntime, refusalOf, stateOf, WHAT } from '../part-words'
+import { Cost, Tests } from '../Measured'
 import { PartRow } from '../PartRow'
 
 setupI18n()
@@ -111,5 +112,25 @@ describe('the words', () => {
     expect(refusalOf(refused('something_new', part('cnx')))).toBeNull()
     expect(said(refused('something_new', part('cnx')))).toMatch(/^studio\.errors\.|^web\./)
     expect(refusalOf(new PlatformApiError({ status: 500, code: 'internal', message: 'x' }))).toBeNull()
+  })
+})
+
+describe('what was measured with every part on (RDY-2)', () => {
+  const four = (green: number, red = 0) => ({ none: { green: 1, red: 0 }, all: { green, red } })
+  test('the tests of both modes stand beside each other, and a red one is said', () => {
+    const shown = html(<Tests measured={{ on: '2026-12-31', suites: { runtime: four(1912), console: four(604), studio: four(729, 2), packages: four(1) } }} />)
+    expect(shown.match(/<tr/g)).toHaveLength(5)
+    for (const text of ['Tests with every part on', 'Dec 31, 2026', '1,912 green', '604 green', '729 green, 2 red', '1 green']) expect(words(shown)).toContain(text)
+    expect(shown.match(/destructive-text/g)).toHaveLength(1)
+  })
+  test('each number of the cost has its unit, and one that is more than allowed stands out', () => {
+    const one = (none: number, all: number, allowed: number) => ({ none, all, allowed })
+    const shown = html(<Cost measured={{ on: '2026-12-31', employees: 1000, agents: 100, lines: { memory: one(300, 320.5, 450), start: one(3.1, 4.4, 5.1), connections: one(17, 19, 40), queries: one(99000, 1234567, 297000), overview: one(0.4, 0.7, 1) } }} />)
+    for (const text of ['1,000 employees and 100 agents', '300.0 MB', '320.5 MB', '4.4 s', '19', '1,234,567', '0.7 s']) expect(words(shown)).toContain(text)
+    expect(shown.match(/font-semibold text-\[color:var\(--destructive-text\)\]/g)).toHaveLength(1)
+  })
+  test('the page shows the numbers of the guide', () => {
+    expect(words(html(<Tests />))).toContain(`${TESTS_IN_BOTH_MODES.suites.runtime.all.green.toLocaleString('en-US')} green`)
+    expect(words(html(<Cost />))).toContain(COST_OF_ALL_PARTS.lines.queries.all.toLocaleString('en-US'))
   })
 })

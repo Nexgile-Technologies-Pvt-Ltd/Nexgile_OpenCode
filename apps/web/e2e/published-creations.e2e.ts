@@ -18,6 +18,7 @@ import type { Browser, BrowserContext, Page, Route } from '@playwright/test'
 import {
   type ListedPublication, type Publication, type PublicationDetail, type PublicationLook, type PublicationMay, PUBLISHED_PAGE_TYPE, type PublishedPage, type PublishedRow,
 } from '@nexgile/platform-client'
+import { savedAt } from './support/downloads.ts'
 import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -355,7 +356,7 @@ test.describe('what a visitor sees', () => {
     const download = page.waitForEvent('download')
     await offer.locator('[data-published-save]').click()
     const file = await download
-    expect([file.suggestedFilename(), readFileSync((await file.path())!, 'utf8')]).toEqual(['notes.csv', 'note'])
+    expect([file.suggestedFilename(), readFileSync(await savedAt(file), 'utf8')]).toEqual(['notes.csv', 'note'])
     await expect(inside(page).locator('#said')).toHaveText('Saved')
 
     // What somebody types stays under their hands when the next version comes

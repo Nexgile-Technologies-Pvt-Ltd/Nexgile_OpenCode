@@ -61,9 +61,9 @@ export function AllParts(props: AllPartsProps) {
   useHeard(() => (shown.length === 0 ? t('newParts.nothing') : t('newParts.found', { count: shown.length })), { when: JSON.stringify([words, show]) })
 
   const columns: Column[] = [
-    { id: 'part', name: t('newParts.part'), className: '@4xl:w-[37%]' },
-    { id: 'tried', name: t('newParts.tried'), className: '@4xl:w-[19%]' },
-    { id: 'needs', name: t('newParts.needs'), className: '@4xl:w-[25%]' },
+    { id: 'part', name: t('newParts.part'), className: '@4xl:w-[33%]' },
+    { id: 'tried', name: t('newParts.tried'), className: '@4xl:w-[25%]' },
+    { id: 'needs', name: t('newParts.needs'), className: '@4xl:w-[23%]' },
     { id: 'state', name: t('newParts.state'), isUnseen: true },
   ]
   return (

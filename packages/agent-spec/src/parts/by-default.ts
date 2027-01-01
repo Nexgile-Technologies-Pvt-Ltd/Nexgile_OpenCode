@@ -8,7 +8,7 @@
  * - `first`: something comes before it. `decide`: the customer says yes, because of where texts go or what people may do then. `set_up`: it does nothing until
  *   somebody sets something up. `try`: it was only tried with made-up services, so somebody tries it with a real one first.
  */
-import type { NewPartsGroup } from '../new-parts/index.ts'
+import type { StudioPartsGroup } from '../new-parts/index.ts'
 import type { AreaPartName } from './area-parts.ts'
 import type { PartWords } from './index.ts'
 
@@ -63,7 +63,7 @@ export const PART_FROM_START: Readonly<Record<AreaPartName, StartStep | Before<P
 }
 
 /** The groups of Studio. */
-export const GROUP_FROM_START: Readonly<Record<NewPartsGroup, StartStep | Before<string>>> = {
+export const GROUP_FROM_START: Readonly<Record<StudioPartsGroup, StartStep | Before<string>>> = {
   org: 1,
   flw: 1,
   lib: 1,
@@ -91,4 +91,4 @@ const of = <Name extends string>(list: Readonly<Record<Name, StartStep | object>
 /** The parts that an area begins with when it is made. */
 export const partsFromStart = (on: StepsOn = ON_FROM_THE_START): AreaPartName[] => of(PART_FROM_START, on).sort()
 /** The groups that an organisation begins with when it is made. */
-export const groupsFromStart = (on: StepsOn = ON_FROM_THE_START): NewPartsGroup[] => of(GROUP_FROM_START, on).sort()
+export const groupsFromStart = (on: StepsOn = ON_FROM_THE_START): StudioPartsGroup[] => of(GROUP_FROM_START, on).sort()

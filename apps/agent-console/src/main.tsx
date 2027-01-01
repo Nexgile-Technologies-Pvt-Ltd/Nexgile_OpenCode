@@ -27,5 +27,5 @@ loadTexts(languageNow(console)).then(
       </ConsoleProvider>,
     ),
   // The Runtime went away, or got another version, since the first file. There is no text yet that could say it: the browser does
-  () => setTimeout(() => location.reload(), 2000),
+  () => setTimeout(() => console.leaving.whenHere(() => location.reload()), 2000),
 )

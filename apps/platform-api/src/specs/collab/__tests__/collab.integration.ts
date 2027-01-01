@@ -543,6 +543,17 @@ describe('storage', () => {
     expect(await opened).toMatchObject({ documentId: id, seeded: false })
   })
 
+  test('a page that goes for good in the moment in which somebody opens it is not there, and no error', async () => {
+    const { spec, documents } = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, ownerActor, projectId, { name: 'Taken back meanwhile', type: 'feature', description: 'Approve' }), { userId: P.owner.userId })
+    let opened: ReturnType<typeof loadDocument> | undefined
+    await w.t.admin.begin(async (sql) => {
+      await sql`delete from specs where id = ${spec.id}`
+      opened = loadDocument(w.t.db, A, documents[0]!.id)
+      await until(async () => (await scalar(w.t.admin`select count(*)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`)) > 0, 'the other one waits')
+    })
+    expect(await opened).toBeNull()
+  })
+
   test('an approved document stores nothing (locked); a deleted one is gone', async () => {
     const doc = docs[5]!
     await loadDocument(w.t.db, A, doc.id)
@@ -718,6 +729,25 @@ describe('the Markdown copy, versions and server changes', () => {
     await expect(applyServerChange(A, Bun.randomUUIDv7(), { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
     // RLS: organisation B cannot change A's document
     await expect(applyServerChange(B, doc.id, { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test('applyServerChange on a document that somebody deletes in this moment: it is not there, and "try again" is not the answer', async () => {
+    const { spec, documents } = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, ownerActor, projectId, { name: 'Deleted meanwhile', type: 'feature', description: 'Approve' }), { userId: P.owner.userId })
+    const { id } = documents[0]!
+    const a = provider(P.owner, id, 'requirements')
+    await until(() => a.status() === 'synced', 'synced')
+    let changed: Promise<unknown> | undefined
+    await w.t.admin.begin(async (sql) => {
+      await sql`update specs set deleted_at = now() where id = ${spec.id}`
+      await sql`update spec_documents set deleted_at = now() where id = ${id}`
+      // what somebody types is being stored, and waits for the deletion; the change comes after it
+      append(a.doc(), 'requirements', 'Typed.')
+      await until(async () => (await scalar(w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) > 0, 'the typed words wait')
+      changed = applyServerChange(A, id, { kind: 'import' }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nChanged.\n`, kind, 'server')).catch((err: unknown) => err)
+      await Bun.sleep(100)
+    })
+    expect(await changed).toMatchObject({ code: 'not_found' })
+    a.destroy()
   })
 
   test('a change that was stored by a process which ended before it wrote the copy: whoever opens the document next writes it (SOU-3)', async () => {

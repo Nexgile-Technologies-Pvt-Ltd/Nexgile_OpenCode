@@ -54,7 +54,8 @@ export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegEx
       child.stdin.end()
       await over
     },
-    { scope: 'worker', timeout: 60_000 },
+    // 15 seconds on a quiet machine. One that is busy takes longer, and each start that is given up makes the next one slower
+    { scope: 'worker', timeout: 180_000 },
   ],
   /** What a browser says when it refuses the page of an attack something. For all other tests there is none. */
   isRefusal: [null, { option: true }],

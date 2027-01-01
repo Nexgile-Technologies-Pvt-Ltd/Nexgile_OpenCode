@@ -34,7 +34,7 @@ export function budgetGoesOn(end: Pick<BudgetEndNotice, 'resetsAt' | 'timeZone'>
 }
 
 /** The kinds of work that a budget can be for alone, by the key of their name. */
-const WORKS = new Set(['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio', 'transcription', 'typing', 'other']);
+const WORKS = new Set(['chat', 'thread', 'automation', 'cloud_run', 'review', 'scan', 'specs', 'studio', 'transcription', 'talk', 'typing', 'other']);
 
 export interface BudgetEndWords {
   /** "Your 25 US dollars for today are used." */
@@ -111,6 +111,7 @@ export const BUDGET_END_ENGLISH: Record<string, string> = {
   'chat.budgetEnd.works.specs': 'Specs',
   'chat.budgetEnd.works.studio': 'Studio',
   'chat.budgetEnd.works.transcription': 'transcriptions',
+  'chat.budgetEnd.works.talk': 'talking with the agent',
   'chat.budgetEnd.works.typing': 'suggestions while typing',
   'chat.budgetEnd.works.other': 'other work',
   'chat.budgetEnd.stepFinished': 'The step was finished, and nothing is lost.',

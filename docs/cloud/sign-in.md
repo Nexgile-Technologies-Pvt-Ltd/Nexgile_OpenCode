@@ -80,7 +80,8 @@ A session ends at the first of:
 Every request looks the session up in the database (nothing is cached), so a revocation works on the very next
 request. A use moves `last_seen_at` and the idle limit at most once every 5 minutes. A request with an unknown,
 malformed, revoked or expired session cookie answers 401 `unauthenticated` with a `Set-Cookie` that clears it; one
-without a cookie answers 401 without it.
+without a cookie answers 401 without it. So does one with a session that the same browser replaced by signing in again:
+that request was on its way at that moment, and clearing the cookie would end the new session too.
 
 **What a person sees.** The page goes to the sign-in page, which says that their sign-in has ended, and after the next sign-in
 they are back on the page where they were. Their other tabs go along, both ways: they sign in once. On the pages of a project,
@@ -90,6 +91,10 @@ key (`PAGES` there), what somebody typed and did not send waits for them in the 
 words again when it is opened. The card with them can be made small when it lies over what is needed. The agent's box and a comment that was begun fill themselves. Texts shorter than 20 letters alone,
 searches, passwords and codes are not kept, and a file that was chosen has to be chosen again. Only the same person sees the
 words; signing out, or closing the tab, forgets them. When somebody else signs in instead, the page is loaded anew.
+
+The same card, on the same pages, has the words of a form that closed while its person still wrote in it, because a colleague answered the
+question first, ended it, or took away what it was about (`apps/web/src/shell/closed-typing.ts`). Whoever sent the form, or closed it themselves
+with a button, Escape or Back, gets no card; whoever sent it a moment too late, so that the server refused it, does.
 
 Revoking a session sends a `session_revoked` notification (`{ session_id, user_id, reason }`, through `pg_notify`
 when the change commits); PLT-08 listens for it and closes that session's gateway connections.

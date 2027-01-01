@@ -48,6 +48,7 @@ COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
+COPY packages/data-across/package.json packages/data-across/
 COPY packages/db/package.json packages/db/
 COPY packages/diagram-source/package.json packages/diagram-source/
 COPY packages/feedback-button/package.json packages/feedback-button/
@@ -75,6 +76,14 @@ COPY packages/ui/package.json packages/ui/
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/platform-api'
+
+# ACR-2: DuckDB puts the parts of a question over several sources together (packages/data-across, docs/agents/questions-across.md). Its library is a package
+# for each processor, 97 MB, which the install above leaves out with every optional one. This adds the one of the image's processor and nothing else.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    bun install --frozen-lockfile --production --ignore-scripts --filter '@nexgile/data-across'; \
+    test "$(ls -d node_modules/@duckdb/node-bindings-*)" = "$(ls -d node_modules/@duckdb/node-bindings-linux-x64 node_modules/@duckdb/node-bindings-linux-arm64 2>/dev/null)"
 
 # DRD-5: the packages of text recognition hold several builds of the same thing; only what packages/text-recognition
 # loads stays (44 MB less; infra/api/smoke-test.sh reads a page in the finished image). Cedar comes in three builds too (9 MB less).
@@ -225,6 +234,8 @@ COPY packages/agent-spec/src packages/agent-spec/src
 COPY packages/code-graph/src packages/code-graph/src
 COPY packages/core/src packages/core/src
 COPY packages/curry/src packages/curry/src
+COPY packages/data-across/src packages/data-across/src
+COPY packages/data-across/bench packages/data-across/bench
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
 COPY packages/feedback-button/src packages/feedback-button/src

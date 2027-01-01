@@ -13,11 +13,13 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { CloudThreadsAnswer } from '@nexgile/shared/cloud/threads'
 import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
+import { CloudThreads } from '../../cloud/cloud-threads'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
 import type { ChatsToCloud } from '../../chat-moves/to-cloud'
 import type { ChatsToComputer } from '../../chat-moves/to-computer'
@@ -42,6 +44,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+  RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
 ] as const
 
 /** As people call their system: the page on which they allow a program names it. */
@@ -208,6 +211,10 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
 
   server.handle(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE, async (_ctx, choice: unknown): Promise<Workspace> =>
     service.addCloudWorkspace(cloudWorkspaceChoiceOf(choice)))
+
+  // CLI-2: threads in the cloud from the terminal; the token stays here
+  const threads = new CloudThreads({ account: service.account, clientName: 'terminal-cloud' })
+  server.handle(RPC_CHANNELS.terminalProgram.CLOUD_THREADS, async (_ctx, call: unknown): Promise<CloudThreadsAnswer> => threads.call(call))
 
   // The routed client asks on every connect and reconnect to a cloud workspace; the token is never logged
   server.handle(RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN, async (_ctx, apiUrl: unknown, options?: unknown): Promise<CloudGatewayToken> =>

@@ -28,9 +28,11 @@ import { COWORK_RIGHTS, type CoworkRight, type MachineKind, mayThere, ownsIt, ty
 import type { RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
+import { isByPerson } from '../repository-rights/rule.ts'
 import { memberIdOf, registerResourceGrantResolver, type ResourceGrantResolver } from '../../authz/authorize.ts'
-import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingAcross, standingOfRow } from '../../authz/own-roles.ts'
+import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { WorkspaceRow } from './store.ts'
 
 /** The notification channel of access changes (PLT-08 listens with `Db.listen`). */
@@ -60,7 +62,7 @@ const isOpenToPeople = (kind: MachineKind): boolean => kind === 'interactive' ||
 
 async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<RoleRow | null> {
   const rows = await tx.named('runners.access_role')<RoleRow>`
-    select w.kind, a.role, ${standingAcross(tx)} as who,
+    select w.kind, a.role, case when m.user_id is not null then ${standingOfRow(tx)} end as who,
       w.state = 'deleted' or coalesce(p.state = 'deleted', false) as is_deleted,
       'deleted' in (w.desired_state, coalesce(p.desired_state, '')) or w.state in ('deleting', 'deleted') or coalesce(p.state in ('deleting', 'deleted'), false) as is_going
     from workspaces w
@@ -81,6 +83,15 @@ export async function placeFor(tx: OrgTx, workspaceId: string, userId: string): 
   return placeIn(r.role, r.who)
 }
 
+/**
+ * Why somebody with this place may not do this there. An editor lacks the right itself, which no place in a workspace gives: they are told that, and not to
+ * ask whoever the workspace belongs to. `words` are for whoever only looks on there, or has no place at all.
+ */
+export const mayNotThere = (place: PersonPlace | null, right: CoworkRight, words: string): ApiError =>
+  worksThere(place)
+    ? new ApiError('forbidden', `Your roles in the organisation do not have a right that this needs (${right}).`, { details: { right } })
+    : new ApiError('forbidden', words, { details: { workspaceRole: place?.role ?? null } })
+
 /** Who may do this in a workspace, of the people on its list: `cowork.approve` for those who may answer the agent. */
 export async function workspacePeopleWho(tx: OrgTx, workspaceId: string, right: CoworkRight): Promise<string[]> {
   const rows = await tx.named('runners.access_writers')<{ user_id: string; role: WorkspaceRole; who: Standing }>`
@@ -91,9 +102,12 @@ export async function workspacePeopleWho(tx: OrgTx, workspaceId: string, right: 
   return rows.filter((r) => mayThere(placeIn(r.role, r.who), right)).map((r) => r.user_id)
 }
 
-/** CTL-3: whoever may work in the workspace, as the heartbeat tells its runner; undefined where the organisation has no roles of its own. */
+/**
+ * CTL-3: whoever may work in the workspace, as the heartbeat tells its runner; undefined where the organisation has no roles of its own, and the rights at the
+ * Git host close no place either (CTL-5: a person whose place is closed is not on the list, so nothing is done for them any more).
+ */
 export async function peopleForRunner(tx: OrgTx, workspaceId: string): Promise<RunnerHeartbeatResponse['people']> {
-  if (!ownRolesOn(tx.orgId)) return undefined
+  if (!ownRolesOn(tx.orgId) && !(await isByPerson(tx))) return undefined
   const rows = await tx.named('runners.access_people')<{ user_id: string; role: WorkspaceRole; who: Standing }>`
     select a.user_id, a.role, ${standingOfRow(tx)} as who
     from workspace_access a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
@@ -189,8 +203,10 @@ export async function storedRole(tx: OrgTx, workspaceId: string, userId: string)
   return rows[0]?.role ?? null
 }
 
+/** The people on its list, with those whose place is closed (CTL-5). */
 export async function countAccess(tx: OrgTx, workspaceId: string): Promise<number> {
-  const rows = await tx.named('runners.access_count')<{ n: number }>`select count(*)::int as n from workspace_access where workspace_id = ${workspaceId}`
+  const rows = await tx.named('runners.access_count')<{ n: number }>`
+    select (select count(*) from workspace_access where workspace_id = ${workspaceId})::int + (select count(*) from workspace_access_held where org_id = ${tx.orgId} and workspace_id = ${workspaceId})::int as n`
   return rows[0]?.n ?? 0
 }
 
@@ -246,6 +262,7 @@ export async function accessOfUser(tx: OrgTx, userId: string): Promise<Array<{ w
 export async function setOwner(tx: OrgTx, workspaceId: string, toUserId: string, addedBy: string, at: Date): Promise<void> {
   await tx.named('runners.owner_set')`update workspaces set owner_user_id = ${toUserId} where org_id = ${tx.orgId} and (id = ${workspaceId} or (thread_of = ${workspaceId} and state <> 'deleted'))`
   await tx.named('runners.owner_rows_clear')`delete from workspace_access a where a.workspace_id = ${workspaceId} and (${isOwnerPlace(tx)} or a.user_id = ${toUserId})`
+  await tx.named('runners.owner_rows_clear_held')`delete from workspace_access_held a where a.org_id = ${tx.orgId} and a.workspace_id = ${workspaceId} and (${isOwnerPlace(tx)} or a.user_id = ${toUserId})`
   await tx.named('runners.owner_row_insert')`
     insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${tx.orgId}, ${toUserId}, 'owner', ${addedBy}, ${at})`
 }

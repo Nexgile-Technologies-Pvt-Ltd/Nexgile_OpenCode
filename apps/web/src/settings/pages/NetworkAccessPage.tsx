@@ -33,6 +33,7 @@ import {
   hostFault,
   hostsOf,
   hostsText,
+  ANDROID_PRESET,
   BUILD_PRESETS,
   CONTAINER_PRESETS,
   EDITOR_PRESET,
@@ -102,9 +103,9 @@ function HostsReadOnly({ hosts }: { hosts: string[] }) {
   )
 }
 
-const presetGroups = (hasEditor: boolean, hasContainers: boolean) => [
+const presetGroups = (hasEditor: boolean, hasContainers: boolean, hasPhones: boolean) => [
   { id: 'presets-sources', labelKey: 'web.settings.network.presetsLabel', presets: NETWORK_PRESETS },
-  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: hasEditor ? [...BUILD_PRESETS, EDITOR_PRESET] : BUILD_PRESETS },
+  { id: 'presets-build', labelKey: 'web.settings.network.presetsBuild', presets: [...BUILD_PRESETS, ...(hasPhones ? [ANDROID_PRESET] : []), ...(hasEditor ? [EDITOR_PRESET] : [])] },
   ...(hasContainers ? [{ id: 'presets-containers', labelKey: 'web.settings.network.presetsContainers', presets: CONTAINER_PRESETS }] : []),
 ]
 
@@ -113,7 +114,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
-  const groups = presetGroups(useFlag('cloud.web_editor', org.orgId), useSetFlag('cloud.containers', org.orgId))
+  const groups = presetGroups(useFlag('cloud.web_editor', org.orgId), useSetFlag('cloud.containers', org.orgId), useSetFlag('cloud.phone_emulator', org.orgId))
   const [text, setText] = useState(() => hostsText(saved))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)

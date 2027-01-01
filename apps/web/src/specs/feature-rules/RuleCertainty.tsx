@@ -35,13 +35,13 @@ export const confirmedWords = (c: NonNullable<FeatureRuleCertainty['confirmation
   : c.byName ? { key: 'specs.rules.confirm.byOn', values: { name: c.byName, date: date(c.at) } } : { key: 'specs.rules.confirm.on', values: { date: date(c.at) } }
 
 /** The state of one rule. `marked`: somebody said something of the feature's rules; else nothing is said of a rule without evidence. */
-export function RuleCertaintyState({ certainty, marked, isOther = false, date }: { certainty: FeatureRuleCertainty; marked: boolean; /** The code does something else today. */ isOther?: boolean; date(iso: string): string }) {
+export function RuleCertaintyState({ certainty, marked, isOther = false, withoutCode = false, date }: { certainty: FeatureRuleCertainty; marked: boolean; /** The code does something else today. */ isOther?: boolean; /** The project has no code. */ withoutCode?: boolean; date(iso: string): string }) {
   const { t } = useTranslation()
   const { state, confirmation } = certainty
   const why = reasonWords(certainty)
   const notes = evidenceNotes(certainty)
   if (!marked && state === 'without_evidence' && !confirmation && notes.length === 0) return null
-  const words = certaintyWordsOf(certainty, isOther)
+  const words = certaintyWordsOf(certainty, isOther, withoutCode)
   return (
     <div className="flex min-w-0 flex-col gap-1" data-rule-certainty={state}>
       <p className="font-medium">

@@ -1,0 +1,10 @@
+id: returned-parcel-customer
+title: came from
+description: DE0004711 becomes 4711.
+from: { object: returned-parcel, fields: [customer_key], key_rule: { only: digits, zeros: none } }
+to: { thing: customer }
+many: from
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.RETURNS.CUSTOMER_KEY }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

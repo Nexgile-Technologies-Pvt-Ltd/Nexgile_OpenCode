@@ -552,6 +552,8 @@ describe('limits', () => {
   test('more messages in a minute than a company sends are dropped, and Teams does not send them again', async () => {
     const id = thread(1)
     const other = JSON.parse(teams.action(BOT, S.editor, orders, id).body)
+    // The limit counts in whole minutes: all of these messages have to be in one of them
+    w.clock.now = Math.ceil(w.clock.now / 60_000) * 60_000
     for (let i = 0; i < KNOWLEDGE_THREAD_LIMITS.webhooksPerMinute; i++, w.clock.now += 20) await send(teams.signed({ ...other, type: 'message' }, BOT))
     expect(await send(teams.action(BOT, S.editor, orders, id))).toEqual({ status: 200, text: '{}', body: {} })
     w.clock.now += 61_000

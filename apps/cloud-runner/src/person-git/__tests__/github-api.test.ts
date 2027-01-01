@@ -69,6 +69,7 @@ describe.skipIf(process.platform === 'win32')('the socket', () => {
   let socket: GitHubApiSocket
   let path: string
   let got: Array<{ method: string; path: string; token: string | null; body: string }>
+  let botOpens: boolean
   let never: string | undefined
   let opened: PullToOpen[]
   const record = async (request: Request) => {
@@ -94,7 +95,8 @@ describe.skipIf(process.platform === 'win32')('the socket', () => {
     socket = startGitHubApiSocket({
       path,
       apiBase: `http://127.0.0.1:${server.port}/api/v3`,
-      token: async (use, repository) => `${use}-for-${repository ?? 'all'}`,
+      token: async (use, { repository, pull }) => `${use}-for-${repository ?? pull ?? 'all'}`,
+      botOpens: async () => botOpens,
       neverApproves: () => never,
       openPull: async (pull) => {
         opened.push(pull)
@@ -112,6 +114,7 @@ describe.skipIf(process.platform === 'win32')('the socket', () => {
   beforeEach(() => {
     got = []
     opened = []
+    botOpens = false
   })
 
   test('sends on with a token of the runner\'s, whatever came with it', async () => {
@@ -134,6 +137,32 @@ describe.skipIf(process.platform === 'win32')('the socket', () => {
     expect([refused.status, await refused.json()]).toEqual([200, { data: null, errors: [{ type: 'FORBIDDEN', message: 'Link your GitHub account (Account, Git accounts).' }] }])
     expect(opened).toHaveLength(2)
     expect(got).toEqual([])
+  })
+
+  test('where our bot opens pull requests, they go on as they came, with the access that only reads the files (CTL-5)', async () => {
+    botOpens = true
+    const post = (address: string, body: unknown) => call(`http://api.github.com${address}`, { method: 'POST', body: JSON.stringify(body) })
+    const question = { query: CREATE, variables: { input } }
+    const inAnotherWay = { query: CREATE.replace('url', 'url author { login }'), variables: { input } }
+    expect(await (await post('/graphql', question)).json()).toEqual({ ok: true })
+    await post('/graphql', inAnotherWay)
+    await post('/repos/acme/shop/pulls', { title: 'T', head: 'fix', base: 'main' })
+    expect(opened).toEqual([])
+    expect(got.map(({ path: at, token, body }) => [at, token, JSON.parse(body)])).toEqual([
+      ['/api/graphql', 'token talk-for-all', question],
+      ['/api/graphql', 'token talk-for-all', inAnotherWay],
+      ['/api/v3/repos/acme/shop/pulls', 'token talk-for-acme/shop', { title: 'T', head: 'fix', base: 'main' }],
+    ])
+    // what nobody can read is refused all the same
+    expect((await post('/repos/acme/shop/%70ulls', {})).status).toBe(403)
+    expect(got).toHaveLength(3)
+  })
+
+  test('a merge names the repository, or the pull request where the address names none (CTL-5)', async () => {
+    await call('http://api.github.com/graphql', { method: 'POST', body: JSON.stringify({ query: MERGE, variables: { input: { pullRequestId: 'PR_1' } } }) })
+    await call('http://api.github.com/graphql', { method: 'POST', body: JSON.stringify({ query: MERGE, variables: { input: {} } }) })
+    await call('http://api.github.com/repos/acme/shop/pulls/7/merge', { method: 'PUT', body: '{}' })
+    expect(got.map(({ token }) => token)).toEqual(['token merge-for-PR_1', 'token merge-for-all', 'token merge-for-acme/shop'])
   })
 
   test('refuses an approval while the organisation has them by rule only, however it is asked for (PRQ-9)', async () => {

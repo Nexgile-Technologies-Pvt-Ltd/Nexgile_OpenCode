@@ -1,0 +1,17 @@
+connections:
+  crm:
+    kind: sql
+    title: The CRM
+    access: itself
+  erp:
+    kind: sql
+    title: The ERP
+    access: itself
+  support:
+    kind: sql
+    title: The support system
+    access: itself
+  freight:
+    kind: sql
+    title: The system of the freight company
+    access: itself

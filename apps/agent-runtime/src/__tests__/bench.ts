@@ -137,6 +137,16 @@ import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 import { DELIVERIES, delivery } from './yardly-things.ts'
 import { shipment } from './freight-things.ts'
 
+/** The tests hold this pipe: it ends with them, however they end. */
+const theyAreGone = (async () => {
+  for await (const _ of Bun.stdin.stream()) {
+    // nothing is said over it
+  }
+})()
+let isUp = false
+// whoever could not wait for the start needs nothing of it any more, and it would slow down the next one that starts
+void theyAreGone.then(() => isUp || process.exit(1))
+
 /** What the package `bookings` of agent-things.ts needs outside. */
 const bookings = startOutsideOfBookings()
 let letAnswer = () => {}
@@ -1090,7 +1100,8 @@ const start = async (consoleFolder = CONSOLE_FOLDER) => {
   for (const one of settings.areas) if (pageReaders.has(one.id) || one.id === SCAN_AREA) one.files = { ...one.files, pictures: { ...one.files.pictures, readerFolder: pageReaders.has(one.id) ? one.id : null } }
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...placesBench.env, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...accounts.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...links.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', STOCK_KEY: STOCK_SECRET, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels: { ...channels, talks: talksThere }, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere, readingTests }, settings)
+  // As on a developer's machine: a test may leave work whose answer never comes, and the end would wait half a minute for it
+  program = await installation.start({ stopMs: 5_000, help: helpDoors, partsFromStart: (area) => (area === BEGINS_WITH_PARTS ? partsFromStart({ 1: '9.8.7', 2: null }) : []), env: { ...LEDGERLY_ENV, ...APPS_ENV, ...placesBench.env, ...CLOUDS_ENV, ...cloud.appEnv, ...figures.world.env, ...customers.env, ...accounts.env, ...wholeChecks.env, ...wholeProofs.env, ...suppliers.env, ...repairs?.env, ...links.env, ...memoryClouds.vertex.env, MADE_UP_MODELS: 'made-up', MEANING_KEY: 'made-up-key', STOCK_KEY: STOCK_SECRET, MEMBERS_PASSWORD: FAKE_SITE_PASSWORD }, connectionsIn: 'database', connectionChecks: { copyOf: wholeChecks.copy }, fetch: (url, init) => fetch(url, init), callsWith: programAt, release: () => release, computers: suppliers.computers, ...(deliveries && { benches: deliveries.benches }), channels: { ...channels, talks: talksThere }, consoleFolder, alertTimes: { roundMs: 1_000, sendMs: 500 }, parts: (base) => partsOf(base).filter((part) => part !== base.watch), readsHere, readingTests }, settings)
   for (const area of everyPart) turnIn(program, area)
 }
 await start()
@@ -1446,7 +1457,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { bases } = program!.runtime
     await bases.make(area, BASE_OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers, agents: ['*'], needsApproval, forTests: false, keepDays: 365, ...more })
     for (const put of changes) {
-      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, madeOn, ...one }) => ({ ...one, ...(madeOn !== undefined && { madeOn: new Date(madeOn) }), ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 20_000)
+      // Longer than it takes: a bench that has just begun has much else to do. A test that is red here ends the bench, and the next one would begin in the same way
+      const { endedAt } = await bases.whenRead(area, BASE_OWNER, id, await bases.change(area, BASE_OWNER, id, { put: put.map(({ changedOn, madeOn, ...one }) => ({ ...one, ...(madeOn !== undefined && { madeOn: new Date(madeOn) }), ...(changedOn !== undefined && { changedOn: new Date(changedOn) }) })) }), 40_000)
       if (!endedAt) throw new Error('Nobody has read the documents.')
     }
     return {}
@@ -2322,10 +2334,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async changedSource({ until = null, ...options }) {
     await changedSource(program!, { ...options, until: until && new Date(until) })
   },
-  /** A source that could not be read so many times, or that was read again with 0. */
-  async unseenSource({ kind, name, since, tries }) {
-    await installation.owner`insert into source_looks (area_id, kind, source, entries, started_at, next_at, unseen_since, failures, why) values ('finance', ${kind}, ${name}, 'x', now(), now(), ${new Date(since)}, ${tries}, 'No answer.')
-      on conflict (area_id, kind, source) do update set failures = excluded.failures`
+  /** A source that could not be read so many times, or that was read again with 0. With `isNotSetUp`, nobody has said where to look. */
+  async unseenSource({ area = 'finance', kind, name, since, tries, isNotSetUp = false }) {
+    await installation.owner`insert into source_looks (area_id, kind, source, entries, started_at, next_at, unseen_since, failures, why, not_set_up) values (${area}, ${kind}, ${name}, 'x', now(), now(), ${new Date(since)}, ${tries}, 'No answer.', ${isNotSetUp})
+      on conflict (area_id, kind, source) do update set failures = excluded.failures, not_set_up = excluded.not_set_up`
   },
   /** So many runs that are over, in one statement. */
   async manyRuns({ area, count }) {
@@ -3270,12 +3282,10 @@ const control = Bun.serve({
     }
   },
 })
+isUp = true
 process.stdout.write(`${JSON.stringify({ address, control: control.url.origin, signIn: service.issuer })}\n`)
 
-// The tests hold this pipe: it ends with them, however they end
-for await (const _ of Bun.stdin.stream()) {
-  // nothing is said over it
-}
+await theyAreGone
 await control.stop(true)
 await (await made.databases)?.close()
 await indexes.close()

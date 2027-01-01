@@ -1822,9 +1822,9 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
         case 'work_item_changes': {
           // WI-2: the phases, cancels and merges of the planning skills, as the person, all or none
           await env.checkSpecs(tx, person, 'workItem.write', { projectId: chat.projectId })
-          const { changed, before } = await applyItemChanges(tx, input.workItems, changer, chat.projectId, proposal)
+          const { changed, before, phases } = await applyItemChanges(tx, input.workItems, changer, chat.projectId, proposal)
           const applied: AgentChatApplied = { at, changed }
-          const row = await setApplied(tx, message, proposal.id, applied, before.length > 0 ? { doneAt: new Date(env.now()).toISOString(), items: before } : undefined)
+          const row = await setApplied(tx, message, proposal.id, applied, before.length > 0 ? { doneAt: new Date(env.now()).toISOString(), items: before, ...(phases.length > 0 ? { phases } : {}) } : undefined)
           await auditApplied(env, tx, input, chat, proposal, changed.length, 0, applied)
           return { kind: 'done', message: row }
         }

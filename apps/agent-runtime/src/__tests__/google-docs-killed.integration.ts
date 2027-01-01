@@ -152,7 +152,7 @@ async function yes(times: number): Promise<void> {
 const untilDone = (id: string, prefix: string, titles: readonly string[]) => untilSame(`the runs of ${id}`, async () => { await programs.approve(); return runsOf(programs.t, id, prefix) }, allDone([...titles]), AFTER_FALLS_MS)
 
 test(`two programs are killed ${KILLS} times while 53 runs work in three documents and one list of tasks: every change is there once`, async () => {
-  const soon = () => Bun.sleep(Math.random() * KILLS * 550)
+  const soon = () => programs.amongTheFalls(KILLS)
   const work = [['price', PRICES], ['clause', CLAUSES], ['row', ROWS], ['twin', TWINS], ['talk', TALKS], ['task', TASKS]] as const
   const falls = await programs.fallWhile(KILLS, () => Promise.all([yes(KILLS), ...work.flatMap(([id, titles]) => titles.map(async (title) => { await soon(); await order(id, title) }))]), { patienceMs: 8_000, lifeMs: 3_000 })
   for (const [id, titles] of work) await untilDone(id, titles[0]!.slice(0, 2), titles)

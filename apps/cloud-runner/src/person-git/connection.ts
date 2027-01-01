@@ -38,6 +38,8 @@ export interface PersonGitConnection {
   /** Each of these throws a `PersonGitRefusal`. */
   read(repositoryId: string): Promise<RunnerPersonPush>
   push(personId: string, repositoryId: string): Promise<RunnerPersonPush>
+  /** CTL-5: for a push in our bot's name; the Git server is asked first whether these people may push there. None: nobody known asked. */
+  bot(people: readonly string[], repositoryId: string): Promise<RunnerPersonPush>
   pull(pull: RunnerPersonPullRequest): Promise<RunnerPersonPull>
 }
 
@@ -59,7 +61,7 @@ export function createPersonGitConnection({ api, pullApi, token, now = Date.now,
     ask: (userId) => api.call({ method: 'POST', route: PERSON_GIT_ROUTE, token: token(), body: { userId }, schema: RunnerPersonGit }),
     schema: RunnerPersonGit,
     file: join(configDir, CHOICE_FILE),
-    choiceIn: ({ identity, required }) => `${identity} ${required}`,
+    choiceIn: ({ identity, required, servers }) => `${identity} ${required} ${servers.some((server) => server.checksPushes)}`,
     ofNobody: (answer) => ({ ...answer, isHere: false, servers: answer.servers.map((server) => ({ ...server, person: null, needs: null })) }),
     event: 'git.person_choice',
     now,
@@ -95,6 +97,7 @@ export function createPersonGitConnection({ api, pullApi, token, now = Date.now,
       return asked
     },
     push: (personId, repositoryId) => access('push', { userId: personId, repositoryId }),
+    bot: (people, repositoryId) => access('bot', { for: people, repositoryId }),
     async pull(pull) {
       try {
         return await pullApi.call({ method: 'POST', route: `${PERSON_GIT_ROUTE}/pull`, token: token(), body: pull, schema: RunnerPersonPull })

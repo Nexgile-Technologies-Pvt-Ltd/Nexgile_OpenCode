@@ -454,6 +454,8 @@
        "knowledge.erase",
        "data.ask",
        "data.manage",
+       "company_map.write",
+       "company_map.approve",
        "skills.publish",
        "skills.review",
        "studio.build",
@@ -482,9 +484,9 @@
        "budgets.manage"
       ]
      },
-     "maxItems": 51,
+     "maxItems": 53,
      "required": true,
-     "more": "Possible: `cowork.threads.start`, `cowork.comment`, `cowork.approve`, `cowork.merge`, `cowork.files.change`, `cowork.terminal`, `cowork.browser.use`, `cowork.browser.sign_ins`, `cowork.sources.use`, `cowork.settings`, `workspaces.create`, `workspaces.manage`, `environments.manage`, `machines.manage`, `git.manage`, `wiki.edit`, `wiki.manage`, `specs.work`, `specs.projects.create`, `specs.manage`, `automations.pause`, `knowledge.connect`, `knowledge.erase`, `data.ask`, `data.manage`, `skills.publish`, `skills.review`, `studio.build`, `studio.entries.approve`, `studio.releases.approve`, `studio.store.approve`, `studio.skills.approve`, `studio.runtimes.manage`, `studio.people.manage`, `people.invite`, `people.manage`, `guests.manage`, `roles.manage`, `organisation.change`, `organisation.export`, `secrets.names`, `secrets.manage`, `tokens.manage`, `audit.read`, `findings.work`, `findings.manage`, `incidents.work`, `incidents.manage`, `rules.manage`, `usage.read` and `budgets.manage`. At most 51."
+     "more": "Possible: `cowork.threads.start`, `cowork.comment`, `cowork.approve`, `cowork.merge`, `cowork.files.change`, `cowork.terminal`, `cowork.browser.use`, `cowork.browser.sign_ins`, `cowork.sources.use`, `cowork.settings`, `workspaces.create`, `workspaces.manage`, `environments.manage`, `machines.manage`, `git.manage`, `wiki.edit`, `wiki.manage`, `specs.work`, `specs.projects.create`, `specs.manage`, `automations.pause`, `knowledge.connect`, `knowledge.erase`, `data.ask`, `data.manage`, `company_map.write`, `company_map.approve`, `skills.publish`, `skills.review`, `studio.build`, `studio.entries.approve`, `studio.releases.approve`, `studio.store.approve`, `studio.skills.approve`, `studio.runtimes.manage`, `studio.people.manage`, `people.invite`, `people.manage`, `guests.manage`, `roles.manage`, `organisation.change`, `organisation.export`, `secrets.names`, `secrets.manage`, `tokens.manage`, `audit.read`, `findings.work`, `findings.manage`, `incidents.work`, `incidents.manage`, `rules.manage`, `usage.read` and `budgets.manage`. At most 53."
     }
    ]
   },
@@ -720,6 +722,27 @@
      "as": "approve_own",
      "words": "Whether people may approve a pull request of their own here, or one that an agent opened for them.",
      "type": "bool",
+     "required": true
+    },
+    {
+     "name": "repositories",
+     "as": "repositories",
+     "words": "Which repositories a person sees.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "by",
+       "as": "by",
+       "words": "The ones of the list for everybody, or for each person what they may read at the Git server.",
+       "type": "string",
+       "enum": [
+        "list",
+        "person"
+       ],
+       "required": true,
+       "more": "One of `list` or `person`."
+      }
+     ],
      "required": true
     }
    ]
@@ -2545,6 +2568,12 @@
      "required": true
     },
     {
+     "name": "allowLookBack",
+     "as": "allow_look_back",
+     "words": "Whether a chat can be looked back at: what it cost, what went well, and what to do better.",
+     "type": "bool"
+    },
+    {
      "name": "defaultConnectionSlug",
      "as": "default_connection_slug",
      "words": "The short name of the connection that is used when a workspace has none.",
@@ -2740,6 +2769,72 @@
       }
      ],
      "required": true
+    }
+   ]
+  },
+  {
+   "kind": "talk",
+   "name": "talk",
+   "title": "Who speaks in a talk with the agent, and for how long",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_tools:read",
+    "write": "settings_tools:write"
+   },
+   "fields": [
+    {
+     "name": "place",
+     "as": "place",
+     "words": "Who speaks the answers in a talk with the agent.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "kind",
+       "as": "kind",
+       "words": "Any connection that has a voice, one connection only, or the browser only.",
+       "type": "string",
+       "enum": [
+        "any",
+        "connection",
+        "browser"
+       ],
+       "required": true,
+       "more": "One of `any`, `connection` or `browser`."
+      },
+      {
+       "name": "connection",
+       "as": "connection",
+       "words": "With `connection`: its short name.",
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+       "when": {
+        "by": "kind",
+        "in": [
+         "connection"
+        ],
+        "needed": [
+         "connection"
+        ]
+       },
+       "more": "Only with `kind` = `connection`, and needed there."
+      }
+     ],
+     "required": true
+    },
+    {
+     "name": "minutesPerDay",
+     "as": "minutes_per_day",
+     "words": "How many minutes each person may talk in a day. Empty: no limit.",
+     "type": "int",
+     "min": 1,
+     "max": 1440,
+     "nullable": true,
+     "default": null,
+     "more": "From 1 to 1,440."
     }
    ]
   },
@@ -4319,12 +4414,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -4418,12 +4514,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -5585,6 +5682,56 @@
      "default": [],
      "ref": "rule-sets",
      "more": "Such as `nexgile_rule_set.x.id`. At most 200. Left out: `[]`."
+    }
+   ]
+  },
+  {
+   "kind": "personal-secrets",
+   "name": "personal_secrets",
+   "title": "Whether people may have secrets of their own, for which names, and whose value counts when both have the name",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_secrets:read",
+    "write": "settings_secrets:write"
+   },
+   "fields": [
+    {
+     "name": "allowed",
+     "as": "allowed",
+     "words": "Whether people may have secrets of their own.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "names",
+     "as": "names",
+     "words": "Only these names; `*` stands for any signs, `?` for one. Empty: every name.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Z0-9_*?]+$"
+     },
+     "maxItems": 50,
+     "required": true,
+     "more": "At most 50."
+    },
+    {
+     "name": "wins",
+     "as": "wins",
+     "words": "Whose value a command gets when a person and the organisation have the same name.",
+     "type": "string",
+     "enum": [
+      "person",
+      "organization"
+     ],
+     "required": true,
+     "more": "One of `person` or `organization`."
     }
    ]
   },

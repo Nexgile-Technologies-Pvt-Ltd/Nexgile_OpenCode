@@ -28,11 +28,13 @@ interface NewSourceProps extends OfBase {
 export function NewSource(of: NewSourceProps) {
   const { area, base, sources: { data } } = of
   const { t } = useTexts()
+  const { address } = useConsole()
   const id = useId()
-  /** The name of a connection. Null: a website. */
-  const [chosen, setChosen] = useState<string | null>(null)
+  /** The name of a connection. Null: a website. Whoever has just made a connection for this base begins with it (`goOnPath`). */
+  const [wanted, setWanted] = useState(() => address.query().get('with'))
   const connections = data?.systems?.toSorted((a, b) => placeOf(a.system) - placeOf(b.system)) ?? null
-  const connection = connections?.find((one) => one.connection === chosen) ?? null
+  const connection = connections?.find((one) => one.connection === wanted) ?? null
+  const chosen = connection?.connection ?? null
   const isFull = (data?.sources.length ?? 0) >= LIMITS.sources
   return (
     <section aria-labelledby={id} className="space-y-4 rounded-lg border bg-paper px-4 py-4">
@@ -46,7 +48,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setChosen} />
+          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} />
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />

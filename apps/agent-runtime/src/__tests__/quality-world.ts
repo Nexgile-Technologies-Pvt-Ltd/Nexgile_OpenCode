@@ -145,11 +145,8 @@ export async function answered(program: Program, caller: TestCaller, letters: re
   return runs
 }
 
-/** A quarter past midnight in the area `finance`, `days` days after the day of `at`. In summer it is an hour later. */
-export const morningAfter = (at: Date, days = 1): Date => {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(at)
-  return new Date(Date.parse(`${day}T23:15:00Z`) + (days - 1) * 86_400_000)
-}
+/** A quarter past midnight in the area `finance`, after the day of `at`. In summer it is an hour later. */
+export const morningAfter = (at: Date): Date => new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(at)}T23:15:00Z`)
 
 export interface People {
   ada: TestCaller

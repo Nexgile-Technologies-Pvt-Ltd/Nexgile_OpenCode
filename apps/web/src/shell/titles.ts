@@ -62,10 +62,12 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   security: 'web.titles.security',
   incidents: 'web.titles.incidents',
   searches: 'web.titles.searches',
+  attackTests: 'web.titles.attackTests',
   wiki: 'web.titles.wiki',
   dataAnswers: 'web.titles.dataPages',
   pullRequests: 'web.titles.pullRequests',
   allWork: 'web.titles.allWork',
+  talk: 'web.titles.talk',
   published: 'web.titles.published',
   sharedChats: 'web.titles.sharedChats',
   ownComputers: 'web.titles.ownComputers',
@@ -83,6 +85,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgSettingsHome: null,
   specs: 'web.titles.specs',
   studio: 'web.titles.studio',
+  companyMap: 'web.titles.companyMap',
   oauthConsent: 'web.titles.oauthConsent',
   oauthDevice: 'web.titles.oauthDevice',
   oauthError: 'web.titles.oauthError',
@@ -97,6 +100,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   devRunner: null,
   devRunnerCreation: null,
   devPieces: null,
+  devMap: null,
   notFound: 'web.titles.notFound',
 }
 

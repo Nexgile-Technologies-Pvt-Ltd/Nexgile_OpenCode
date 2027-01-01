@@ -3,7 +3,7 @@
  * server is the one of `TEST_MYSQL_URL` and so on, or a container that the test starts and stops, for which Docker has to run. PostgreSQL is
  * in `bun run test:platform`, and here is only one that wants to see a certificate. Several names run one after the other, because two servers and their tests do not fit into a small machine.
  */
-const FOLDERS = ['packages/agent-runtime/src', 'apps/agent-runtime/src', 'apps/platform-api/src/data-connections']
+const FOLDERS = ['packages/agent-runtime/src', 'apps/agent-runtime/src', 'apps/platform-api/src/data-connections', 'apps/platform-api/src/company-map']
 /** Files that are not called like their database. */
 const OTHERS: Record<string, string[]> = {
   sqlserver: ['command-line-map', 'sqlserver-identity'].map((name) => `apps/agent-runtime/src/__tests__/${name}.container.ts`).concat('packages/agent-runtime/src/connectors/sql/__tests__/sqlserver-access.container.ts'),

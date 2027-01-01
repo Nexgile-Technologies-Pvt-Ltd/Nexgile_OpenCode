@@ -20,9 +20,17 @@ export interface Pace {
   visit: number | null
   /** Seconds between two messages to a thread that works. */
   threadMessage: number | null
+  /** Seconds between two messages at the address of a real workspace, and between two threads there: its agent is a program that starts each time. */
+  real: number | null
 }
-const PACE: Pace = { page: 60, visit: 2_000, threadMessage: 60 }
+const PACE: Pace = { page: 60, visit: 2_000, threadMessage: 60, real: 20 }
 
+/** What can be raised for itself: people who open pages, messages at addresses, threads, pull requests, visitors of shared apps, calls that wait. */
+export const PARTS = ['people', 'messages', 'threads', 'pullRequests', 'previews', 'waitingCalls'] as const
+export type Part = (typeof PARTS)[number]
+
+/** Machines from which the alarms of one organisation come. */
+const SENDERS = 8
 const pick = <T>(all: readonly T[]): T => all[Math.floor(Math.random() * all.length)]!
 /** What a person's browser asks for when a page of Cowork opens. */
 const PAGES: ReadonlyArray<(org: string) => string[]> = [
@@ -47,8 +55,8 @@ export class Load {
   private isOver = false
   private readonly running: Array<Promise<void>> = []
   private readonly platform: Platform
-  /** The share of the full pace: the steps raise it. */
-  factor = 1
+  /** How many times of the full load each part makes now. */
+  private readonly factors = Object.fromEntries(PARTS.map(part => [part, 1])) as Record<Part, number>
   readonly pace: Pace = { ...PACE }
 
   constructor(private readonly world: CoworkWorld, private readonly log: (line: string) => void) {
@@ -69,6 +77,29 @@ export class Load {
     })())
   }
 
+  /** One part, or all of them, makes so many times its load from now on. */
+  raise(part: Part | 'all', factor: number): void {
+    for (const one of part === 'all' ? PARTS : [part]) this.factors[one] = factor
+  }
+
+  /** As many places as there are to be now, each of which goes on with the next thing when one is over; `n` is the place. */
+  private places(count: () => number, what: (n: number) => Promise<unknown>): void {
+    const taken = new Set<number>()
+    this.running.push((async () => {
+      while (!this.isOver) {
+        for (let n = 0; n < count(); n++) {
+          if (taken.has(n)) continue
+          taken.add(n)
+          this.running.push((async () => {
+            while (!this.isOver && n < count()) await what(n)
+            taken.delete(n)
+          })())
+        }
+        await Bun.sleep(500)
+      }
+    })())
+  }
+
   private forever(what: () => Promise<unknown>): void {
     this.running.push((async () => {
       while (!this.isOver) await what()
@@ -79,17 +110,25 @@ export class Load {
   private side = (): Side => (Math.random() < SHARE_OF_THE_LARGE ? this.world.sides[0]! : pick(this.world.sides.slice(1)))
 
   start(): this {
-    const { size, sides } = this.world
+    const { size, sides, real } = this.world
     const people = sides.flatMap(side => side.people.map(person => ({ side, person })))
     for (const asker of people) {
       this.forever(() => this.listen(asker))
-      this.each(() => ((this.pace.page ?? 60) * 1_000) / this.factor, () => this.pace.page !== null && this.page(asker))
+      this.each(() => ((this.pace.page ?? 60) * 1_000) / this.factors.people, () => this.pace.page !== null && this.page(asker))
     }
-    this.each(() => 1_000 / (size.messagesPerSecond * this.factor), () => this.message())
-    for (let n = 0; n < size.threads; n++) this.forever(() => this.thread(n))
-    for (let n = 0; n < size.waitingCalls; n++) this.forever(() => this.wait(n))
-    if (size.pullRequestsPerHour > 0) this.each(() => 3_600_000 / (size.pullRequestsPerHour * this.factor), () => this.pull())
-    for (const side of sides) for (const preview of side.previews) this.each(() => (this.pace.visit ?? 2_000) / this.factor, () => this.pace.visit !== null && this.visit(side, preview))
+    this.each(() => 1_000 / (size.messagesPerSecond * this.factors.messages), () => this.message())
+    this.places(() => size.threads * this.factors.threads, n => this.thread(n))
+    this.places(() => size.waitingCalls * this.factors.waitingCalls, n => this.wait(n))
+    if (size.pullRequestsPerHour > 0) this.each(() => 3_600_000 / (size.pullRequestsPerHour * this.factors.pullRequests), () => this.pull())
+    for (const side of sides) for (const preview of side.previews) this.each(() => (this.pace.visit ?? 2_000) / this.factors.previews, () => this.pace.visit !== null && this.visit(side, preview))
+    for (const address of real?.side.addresses ?? []) {
+      const space = real!.side.spaces.find(({ id }) => id === address.workspaceId)!
+      this.each(() => (this.pace.real ?? 20) * 1_000, () => this.pace.real !== null && this.message(real!.side, address))
+      this.forever(async () => {
+        await Bun.sleep((this.pace.real ?? 20) * 1_000 * (0.5 + Math.random()))
+        if (this.pace.real !== null && !this.isOver) await this.follow(real!.side, space)
+      })
+    }
     return this
   }
 
@@ -164,9 +203,10 @@ export class Load {
 
   async message(side = this.side(), address = pick(side.addresses)): Promise<void> {
     const id = crypto.randomUUID()
+    const machine = Math.floor(Math.random() * SENDERS)
     this.open.messages++
     try {
-      const got = await this.untilTaken('a message', () => this.platform.ask({ side }, 'POST', address.path, { as: 'a message at an address', headers: { 'idempotency-key': id }, body: { alarm: `The checkout is slow ${side.mark}`, id } }))
+      const got = await this.untilTaken('a message', () => this.platform.ask({ side, machine }, 'POST', address.path, { as: 'a message at an address', headers: { 'idempotency-key': id }, body: { alarm: `The checkout is slow ${side.mark}`, id } }))
       if (got) this.messages.set(id, { side, address, number: (got.body as { number: number }).number, at: Date.now() })
     } finally {
       this.open.messages--
@@ -177,10 +217,14 @@ export class Load {
 
   /** One place of a build: it starts a thread, writes to it, and starts the next one when this one is finished. */
   private async thread(place: number): Promise<void> {
-    const side = place < this.world.size.threads * SHARE_OF_THE_LARGE ? this.world.sides[0]! : this.world.sides[1 + (place % (this.world.sides.length - 1))]!
-    const [token, space, key] = [pick(side.tokens), pick(side.spaces), crypto.randomUUID()]
+    const side = place % this.world.size.threads < this.world.size.threads * SHARE_OF_THE_LARGE ? this.world.sides[0]! : this.world.sides[1 + (place % (this.world.sides.length - 1))]!
     if (Math.random() < 0.9) await Bun.sleep(Math.random() * 10_000)
-    if (this.isOver) return
+    if (!this.isOver) await this.follow(side, pick(side.spaces))
+  }
+
+  /** One thread, from its start to its end. */
+  private async follow(side: Side, space: Side['spaces'][number]): Promise<void> {
+    const [token, key] = [pick(side.tokens), crypto.randomUUID()]
     this.open.threads++
     const got = await this.untilTaken('a thread', () => this.platform.ask({ side, token }, 'POST', `/api/v1/orgs/${side.org.id}/threads`, {
       as: 'start a thread', headers: { 'idempotency-key': key }, body: { task: `Repair the build ${side.mark}`, workspaceId: space.id, repository: space.repository, budgetUsd: 5 },
@@ -209,7 +253,7 @@ export class Load {
 
   /** A program that waits for the next change of a thread. */
   private async wait(n: number): Promise<void> {
-    const large = n < this.world.size.waitingCalls * SHARE_OF_THE_LARGE
+    const large = n % this.world.size.waitingCalls < this.world.size.waitingCalls * SHARE_OF_THE_LARGE
     const all = [...this.threads.values()].filter(one => one.side.isLarge === large && !one.isEnded)
     if (all.length === 0) return void (await Bun.sleep(500))
     const one = pick(all)

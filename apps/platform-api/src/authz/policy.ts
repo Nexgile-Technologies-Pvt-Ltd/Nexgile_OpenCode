@@ -56,6 +56,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'directory.sync': ADMINS,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
+  'workspace.repository.allow': OWNER,
   'machine.read': ADMINS,
   'machine.manage': ADMINS,
   'environment.read': ALL,
@@ -74,6 +75,10 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'wiki.edit': WRITERS,
   'data.manage': ADMINS,
   'data.ask': WRITERS,
+  // CMP-1
+  'company_map.read': ALL,
+  'company_map.write': WRITERS,
+  'company_map.approve': ADMINS,
   // SAG-03: installing in a cloud workspace also needs access to the workspace (src/skills-library/routes.ts).
   'skills.read': ALL,
   'skills.publish': WRITERS,
@@ -107,6 +112,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'security.read': ALL,
   'security.write': WRITERS,
   'security.manage': ADMINS,
+  'security.attack.agree': OWNER,
   'incidents.read': ALL,
   'incidents.write': WRITERS,
   'incidents.manage': ADMINS,

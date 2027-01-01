@@ -39,6 +39,7 @@ import {
   type TestBugStatus,
   type TestComment,
 } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -58,6 +59,7 @@ import { useAskedField } from '../components/asked-field'
 import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -79,6 +81,7 @@ import { BUG_STATUS_KEYS, BUG_STATUS_TONES, bugFaults, bugHistoryLine, fieldMax 
 import { testsProblem, type TestsProblem } from './errors'
 import { draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
 import { faultOf, SOURCE_KEYS, testsRights, type CaseFault } from './model'
+import { NotStored, unstoredBug } from './NotStored'
 import { CaseStatusBadge, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
@@ -121,6 +124,8 @@ export interface TestBugViewProps {
   /** False when the bug does not take what was written (a key in it, for example): its form stays open with the words. */
   /** `version` when the change is to a text that was open while the page read itself again. */
   onChange(change: BugChange, version?: number): Promise<boolean>
+  /** What was not stored. */
+  unstored?: BugChange | null
   onRetry(): void
   onReloadAndApply(): void
   /** Gives up what was not stored; without it there is nothing to give up. */
@@ -481,7 +486,7 @@ export function TestBugView(props: TestBugViewProps) {
           {bug.workItems.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-bug-work-item={w.key} data-bug-work-item-status={w.status ?? 'deleted'}>
               {w.deleted ? <span className="font-mono line-through">{w.key}</span> : <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono underline-offset-2 hover:underline">{w.key}</ShellLink>}
-              {w.title !== null && <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />}
+              {w.title !== null && <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(w.title, 200)} />}
               {w.deleted ? (
                 <span className="text-foreground/70" data-bug-work-item-deleted="">{t('specs.tests.bugs.itemDeleted')}</span>
               ) : (
@@ -545,7 +550,7 @@ export function TestBugView(props: TestBugViewProps) {
             return (
               <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-bug-regression-case={c.key} data-bug-regression-origin={c.origin}>
                 {c.deleted || n === 0 ? <span className="font-mono line-through">{c.key}</span> : <ShellLink href={testCasePath(orgSlug, projectKey, n)} className="font-mono underline-offset-2 hover:underline">{c.key}</ShellLink>}
-                <span className="min-w-0 flex-1 break-words" {...nameProps(c.title, 200)} />
+                <span className="min-w-0 flex-1 basis-40 break-words" {...nameProps(c.title, 200)} />
                 {c.deleted ? <span className="text-foreground/70" data-bug-regression-deleted="">{t('specs.tests.bugs.itemDeleted')}</span> : <CaseStatusBadge status={c.status} />}
                 <span className="text-foreground/70">{c.origin === 'created' ? t('specs.tests.bugs.regression.made') : t('specs.tests.bugs.regression.byAgent')}</span>
               </li>
@@ -594,6 +599,7 @@ export function TestBugView(props: TestBugViewProps) {
       {rights.comment && (
         <form
           className="flex flex-col gap-2"
+          onKeyDown={sendWithKeys}
           onSubmit={(event) => {
             event.preventDefault()
             if (!comment.text.trim() || props.commentBusy) return
@@ -669,6 +675,7 @@ export function TestBugView(props: TestBugViewProps) {
       {problem && (
         <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-bug-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
+          {props.unstored && !problem.faults && <NotStored fields={unstoredBug(props.unstored, t)} />}
           <div className="flex flex-wrap gap-2">
             {problem.conflict ? (
               <PrimaryButton onClick={props.onReloadAndApply} data-bug-reload-apply="">{t('specs.tests.page.reloadAndApply')}</PrimaryButton>
@@ -815,10 +822,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   /** A failed change: a bug deleted meanwhile is gone; a work item gone meanwhile reads the bug again. */
   const failed = (error: unknown, set: (p: TestsProblem) => void) => {
     const p = testsProblem(error)
-    if (p.gone) {
-      void load()
-      return
-    }
+    if (p.gone || p.madeMeanwhile) void load()
+    if (p.gone) return
     set(p.conflict ? { ...p, key: 'specs.tests.bugs.errors.versionConflict' } : p)
   }
 
@@ -865,7 +870,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setFlash(null)
     try {
       const before = new Set(state.answer?.bug.workItems.map((w) => w.id) ?? [])
-      const answer = await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId }, body })
+      // somebody else may have pressed Create a work item meanwhile: one is enough, and this person is told
+      const answer = await client.call('specs.testBugs.linkWorkItem', { params: { orgId: org.orgId, bugId }, body: 'create' in body ? { create: true, seen: [...before] } : body })
       if (!alive.current) return true
       settled(answer)
       const made = 'create' in body ? answer.bug.workItems.find((w) => !before.has(w.id)) : undefined
@@ -887,8 +893,10 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setLinkProblem(null)
     setFlash(null)
     try {
-      const answer = await client.call('specs.testBugs.unlinkWorkItem', { params: { orgId: org.orgId, bugId, workItemId } })
-      if (alive.current) settled(answer)
+      const answer = await unlessGone(client.call('specs.testBugs.unlinkWorkItem', { params: { orgId: org.orgId, bugId, workItemId } }))
+      if (!alive.current) return
+      if (answer) settled(answer)
+      else await load()
     } catch (error) {
       if (alive.current) failed(error, setLinkProblem)
     } finally {
@@ -973,6 +981,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} panel canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
           onChange={(change, version = bug.version) => send(change, version)}
+          unstored={turns.unstored?.change ?? null}
           onRetry={() => {
             setProblem(null)
             if (turns.unstored) void send(turns.unstored.change, turns.unstored.version)
@@ -1034,7 +1043,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } })
+            await unlessGone(client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } }))
             navigateShell(testBugsPath(org.slug, project.key), { isGone: true })
           }}
         />

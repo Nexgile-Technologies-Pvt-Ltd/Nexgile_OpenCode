@@ -143,6 +143,8 @@ export interface AreaSettings {
   testsFromCases: boolean
   /** Whether Studio may know the name of whoever changed a setting that a rule of a ready set asks for (GRD-1). It happens where `studio` is there. */
   tellsWhoChanged: boolean
+  /** Whether Studio may know the databases of the area for the list of sources of the company (CMP-3): how they are called, whether they answer, and the names of their tables. It happens where `studio` is there. */
+  tellsSources: boolean
   /** What Studio hears of the use of its agents, for the reports over all Runtimes (SEE-4). Only with the part `usage`. */
   tellsUse: TellsUse
   /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
@@ -470,6 +472,7 @@ export const AREA_VALUES = {
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
   tellsWhoChanged: z.boolean(),
+  tellsSources: z.boolean(),
   tellsUse: z.enum(TELLS_USE, { error: `is one of ${TELLS_USE.join(', ')}` }),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
@@ -696,6 +699,7 @@ function schemas({ folder, env }: SettingsSource) {
     qualityRounds: AREA_VALUES.qualityRounds.nullish().transform((v): QualityRounds => v ?? USUAL_QUALITY_ROUNDS),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     tellsWhoChanged: AREA_VALUES.tellsWhoChanged.nullish().transform((v) => v ?? false),
+    tellsSources: AREA_VALUES.tellsSources.nullish().transform((v) => v ?? false),
     tellsUse: AREA_VALUES.tellsUse.nullish().transform((v) => v ?? 'no'),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),

@@ -29,7 +29,7 @@ import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
 import { cliEnvOverrides } from './cli-env.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
-import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { beforeToolChecks, forceHookPermissionPrompt, refusedMeanwhile, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { permissionArguments } from '../core/permission-arguments.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
 import { CLAUDE_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
@@ -674,6 +674,8 @@ export async function* chatTurn(
               canAsk: () => isAttended(this.guardedModeCheck),
               onDebug: (msg) => this.onDebug?.(msg),
             };
+            const rights = beforeToolChecks(preToolUseInput.toolName, preToolUseInput.input);
+            if (rights) await rights;
             let baseResult = runPreToolUseChecks(preToolUseInput);
             // A hooks.json PreToolUse hook answered `ask` (MSH-14): the call shows the approval card
             const hookAsk = this.hooksJsonAsks.get(input.tool_use_id);
@@ -838,6 +840,9 @@ export async function* chatTurn(
                     reason: 'User denied permission',
                   };
                 }
+
+                const meanwhile = await refusedMeanwhile(preToolUseInput);
+                if (meanwhile) return blockWithReason(meanwhile);
 
                 // User approved — return with modified input if transforms were applied
                 await captureCheckpoint(checkResult.modifiedInput ?? toolInput);

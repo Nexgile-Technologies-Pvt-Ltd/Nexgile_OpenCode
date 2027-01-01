@@ -8,6 +8,13 @@ export interface Failure { status: number; headers?: Record<string, string>; bod
 /** Nobody took the request: it did not begin. Bun says it in one of these ways. */
 export const isNotTaken = (error: unknown): boolean => ['ConnectionRefused', 'ECONNREFUSED', 'FailedToOpenSocket'].includes((error as { code?: string }).code ?? '')
 
+export interface WayOptions {
+  /** Where it listens; without it, on a free port that only this machine reaches. */
+  at?: { hostname: string; port: number }
+  /** A word in the JSON answers, and what stands there for the one who asks: a server has another address inside a container. */
+  instead?: readonly [string, string]
+}
+
 /** Hops that are of one connection only. */
 const OF_THE_HOP = ['connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade']
 
@@ -19,8 +26,8 @@ export class Way {
   private next = 0
   private readonly server: Bun.Server<undefined>
 
-  constructor(private readonly behind: readonly string[]) {
-    this.server = Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 0, maxRequestBodySize: 512 * 1024 * 1024, fetch: request => this.hand(request) })
+  constructor(private readonly behind: readonly string[], private readonly options: WayOptions = {}) {
+    this.server = Bun.serve({ hostname: '127.0.0.1', port: 0, ...options.at, idleTimeout: 0, maxRequestBodySize: 512 * 1024 * 1024, fetch: request => this.hand(request) })
   }
 
   get address(): string {
@@ -35,13 +42,18 @@ export class Way {
     this.handed++
     const { pathname, search } = new URL(request.url)
     const headers = new Headers(request.headers)
-    for (const name of OF_THE_HOP) headers.delete(name)
+    const { instead } = this.options
+    for (const name of instead ? [...OF_THE_HOP, 'accept-encoding'] : OF_THE_HOP) headers.delete(name)
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
     const from = this.next++
     for (let n = 0; n < this.behind.length; n++) {
       try {
         // what is packed stays packed, or its length would be a lie
-        return await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false })
+        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false })
+        if (!instead || !answer.headers.get('content-type')?.includes('json')) return answer
+        const own = new Headers(answer.headers)
+        own.delete('content-length')
+        return new Response((await answer.text()).replaceAll(...instead), { status: answer.status, headers: own })
       } catch (error) {
         if (!isNotTaken(error)) break
       }

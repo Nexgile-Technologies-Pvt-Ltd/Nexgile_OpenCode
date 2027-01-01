@@ -79,10 +79,11 @@ export const SPENDING: SpendingTable = {
   // CLI-5: a chat that arrives takes no step by itself
   'chat-moves': { 'chatMoves:prepare': null, 'chatMoves:take': null, 'chatMoves:drop': null, 'chatMoves:look': null, 'chatMoves:give': null, 'chatMoves:gone': null },
   publications: { 'publications:make': null, 'publications:piece': null },
-  // CLI-8: the answer of a person who sees the chat or thread that asks, which goes on with it as after an answer in the app
-  'all-work': { 'allWork:answer': 'thread' },
-  // SHW-4: a message or an answer of somebody with whom the chat was shared goes to it as a person's own does
-  'shared-chats': { 'sharedChats:follow': null, 'sharedChats:look': null, 'sharedChats:say': 'thread', 'sharedChats:answer': 'thread' },
+  // CLI-8, EVR-4: the answer or the message of a person who sees the chat or thread, which goes on with it as after one in the app
+  'all-work': { 'allWork:answer': 'thread', 'allWork:tell': 'thread' },
+  // SHW-4: a message or an answer of somebody with whom the chat was shared goes into it as words in the app do. The chat asks for their budget before its
+  // turn, keeps the words and says so. Refused here they would wait for a workspace that runs
+  'shared-chats': { 'sharedChats:follow': null, 'sharedChats:look': null, 'sharedChats:say': null, 'sharedChats:answer': null },
   // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it
   previews: { 'previews:describe': null, 'previews:apps': null, 'previews:start': null, 'previews:comment': 'thread', 'previews:link': null },
   // SHW-6: an editor is a person's own work, without a model
@@ -93,7 +94,7 @@ export const SPENDING: SpendingTable = {
     'threads:getWait': null,
     'threads:answerWait': 'thread',
   },
-  // DOR-4: a yes from a chat program lets the thread go on, which it does with its own budget
+  // DOR-4, CLI-2: a yes from a chat program or the terminal lets the thread go on, which it does with its own budget
   'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
   // AUT-8: words for the coordinator of a workstream, and a yes to the threads that it suggests
   'cowork-workstreams': { 'workspaces:get': null, 'threads:outsideWorkstream': 'thread' },

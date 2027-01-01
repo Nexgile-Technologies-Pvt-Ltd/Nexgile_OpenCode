@@ -1,5 +1,6 @@
 /** The findings of the files as they stand in the editor (STU-6): the check runs beside the page whenever a file is different. */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { watchPresses, type Presses } from './after-press'
@@ -46,8 +47,8 @@ export function useCheck(files: PackageFiles, first: readonly Finding[]): Check 
   useEffect(() => {
     let isOld = false
     client.current!.run(files, undefined).then(
-      // What is wrong stands above and between the fields, so it comes and goes when nobody presses anything
-      (answer) => { if (answer) presses.current?.after(() => { if (!isOld) setChecked({ ...answer, files, isStopped: false }) }) },
+      // What is wrong stands above and between the fields, so it comes and goes when nobody presses anything. At once: a press could begin before React's own turn, and lose its button
+      (answer) => { if (answer) presses.current?.after(() => { if (!isOld) flushSync(() => setChecked({ ...answer, files, isStopped: false })) }) },
       () => { if (!isOld) setChecked((last) => ({ ...last, isStopped: true })) },
     )
     return () => { isOld = true }

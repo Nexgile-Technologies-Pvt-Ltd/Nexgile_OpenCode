@@ -16,6 +16,9 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { takeInCowork } from '../company-map/sources/changes.ts'
+import { type SourcesEnv, sourcesEnv } from '../company-map/sources/env.ts'
+import { nameWay } from '../company-map/sources/store.ts'
 import { cut } from '../modules/identity/store.ts'
 import { packEncrypted } from '../notifications/email-data.ts'
 import { ask, estimate } from './ask.ts'
@@ -64,7 +67,7 @@ const once = <T>(list: readonly T[]): T[] => [...new Map(list.map((one) => [JSON
 const ruleOf = ({ schema, table, column, shown }: DataHidden): DataHidden => ({ schema, table, column, shown })
 const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other)
 
-export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id in DataRouteId]: HandlerDef<Routes[Id]> } {
+export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), sources: SourcesEnv = sourcesEnv(deps)): { [Id in DataRouteId]: HandlerDef<Routes[Id]> } {
   const now = () => new Date(deps.now())
   const mayBePlain = env.rules.allowPrivate.length > 0
 
@@ -129,6 +132,8 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
           })
           await beginCheck(env, tx, id)
           await noted(ctx, tx, 'data.connection_created', id, { connection: body.name, system: place.system, way: place.way, relay: relay !== null })
+          // CMP-3: it stands in the list of sources at once, or as something that seems to be there already
+          if (sources.isOn(tx.orgId)) await takeInCowork(sources, tx, { id: person(ctx), audit: { ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512), requestId: ctx.requestId } })
           return answer(ctx, tx, id)
         }))
       },
@@ -176,6 +181,8 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
         await inOrg(ctx, params.orgId, 'delete', async (tx) => {
           await store.lockConnection(tx, params.connectionId)
           const row = await connectionOf(ctx, tx, params.connectionId)
+          // CMP-3: a source whose database is gone says how it was called
+          await nameWay(tx, row.id, row.name)
           await store.deleteConnection(tx, row.id)
           await noted(ctx, tx, 'data.connection_deleted', row.id, { connection: row.name, system: row.system })
         })

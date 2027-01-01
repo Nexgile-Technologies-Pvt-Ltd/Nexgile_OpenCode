@@ -13,7 +13,7 @@ import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SecondaryButton } from '../pages/page-parts'
 import { wordsOfGone } from './kept-typing'
-import { WordsToCopy } from './WordsToCopy'
+import { TypedOnIt } from './WordsToCopy'
 import { usePageHeadingFocus } from './page-heading'
 import { PageHomeContext } from './page-home'
 import { platform } from './platform'
@@ -53,13 +53,7 @@ export default function NotFoundPage({ wasOpen = false, left }: { wasOpen?: bool
       <p className="max-w-md text-label-sm text-foreground/65 wrap-anywhere" data-was-open={wasOpen ? '' : undefined}>
         {left ? t('web.shell.notMember.description') : was ? t('web.shell.notFound.gone', { name: was }) : t(wasOpen ? 'web.shell.notFound.wasOpen' : 'web.shell.notFound.description')}
       </p>
-      {typed.length > 0 && (
-        <section aria-labelledby="typed-on-it" className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-border bg-background px-4 py-3 text-start" data-typed-on-it="">
-          <h2 id="typed-on-it" className="text-label font-semibold">{t('web.keptTyping.title')}</h2>
-          <p className="text-label-sm text-foreground/80">{t('web.keptTyping.gone')}</p>
-          <ul className="flex flex-col gap-3">{typed.map((field, at) => <WordsToCopy key={`${at}-${field.dialog}-${field.label}`} field={field} />)}</ul>
-        </section>
-      )}
+      <TypedOnIt typed={typed} why={t('web.keptTyping.gone')} />
       {home && <ShellLink href={home.href} className="max-w-md text-label text-accent underline-offset-4 wrap-anywhere hover:underline" data-page-home="">{t('web.shell.notFound.back', { name: home.name })}</ShellLink>}
       <a href="/" className="inline-flex items-center text-label text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11">{t('web.shell.notFound.home')}</a>
       {!left && !wasOpen && name === null && !home && <OtherAccount path={path} />}

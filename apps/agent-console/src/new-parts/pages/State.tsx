@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react'
 import type { Language } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { dateIn, dayOf, shortDayIn } from '../../ui/time.ts'
+import { dayOf, nearDayIn } from '../../ui/time.ts'
 import { type PartNow, titlesOf, type WaitingPart } from '../words.ts'
 import { BeforeOff, TurnOff, TurnOn, type TurnProps } from './Turn.tsx'
 
@@ -39,7 +39,7 @@ export function StateOfPart({ waiting, timeZone, mayChange, ...turn }: StateProp
 /** `5 Jan`, and of another year `5 Jan 2026`. */
 function sinceDay(language: Language, at: number, timeZone: string): string {
   const day = dayOf(at, timeZone)
-  return day.slice(0, 4) === dayOf(Date.now(), timeZone).slice(0, 4) ? shortDayIn(language, day) : dateIn(language, at, timeZone)
+  return nearDayIn(language, day, dayOf(Date.now(), timeZone))
 }
 
 function wordsOfState({ state, from }: PartNow, since: string | null, t: ReturnType<typeof useTexts>['t']): string {

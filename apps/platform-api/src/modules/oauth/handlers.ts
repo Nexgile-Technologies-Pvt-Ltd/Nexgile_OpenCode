@@ -117,7 +117,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
-        return protectedResourceMetadata(config.publicUrl, '/api')
+        return protectedResourceMetadata(config.publicUrl, '/api', coworkOpen(), deviceOpen())
       },
     },
     'oauth.resourceMetadataGateway': {

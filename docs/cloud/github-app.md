@@ -82,6 +82,10 @@ collaborators, secrets, webhooks, deploy keys), write checks or statuses (so the
 drift check or a CI result), merge past branch protection, or reach a repository the installation
 was not given.
 
+Our bot may push where the person who works in a session may not. An organisation that wants nobody to do more here than at
+GitHub chooses that under Settings, Git: then GitHub is asked about the people before each push
+([who sees which repository](repository-rights.md#pushes)).
+
 ### Optional permissions
 
 | Permission | Level | Why |

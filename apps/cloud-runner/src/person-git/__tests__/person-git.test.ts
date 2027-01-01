@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { RUNNER_EVENT_DATA_MAX_BYTES, RunnerEvent, runnerEventDataBytes, SessionCommittedData, type RunnerPersonGit, type RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
+import { BOT_PUSH_PEOPLE_MAX, RUNNER_EVENT_DATA_MAX_BYTES, RunnerEvent, runnerEventDataBytes, SessionCommittedData, type RunnerPersonGit, type RunnerPersonPullRequest } from '@nexgile/platform-client/internal'
 import { chatHooks, setPersonInHooks } from '@nexgile/server-core/threads/worktrees'
 import { NO_PERSON_STARTS, personGitNote, type AccountAsk, type GitTurnPerson, type PersonGitSession } from '@nexgile/shared/git/person-git'
 import { SESSION_GIT_ENV, sessionGitEnv, sessionGitName, sessionGitPlace } from '@nexgile/shared/sandbox'
@@ -31,6 +31,7 @@ const FULL = 'ghs_full0123456789abcdefghijklmnopqrstuv' // gitleaks:allow: a tes
 const READ = 'ghs_read0123456789abcdefghijklmnopqrstuv' // gitleaks:allow: a test value
 const TALK = 'ghs_talk0123456789abcdefghijklmnopqrstuv' // gitleaks:allow: a test value
 const PUSH_TOKEN = 'made-up-access-for-one-push-0123456789'
+const BOT_TOKEN = 'made-up-access-for-one-push-of-our-bot-0123456789'
 const READ_TOKEN = 'made-up-access-for-fetching-0123456789'
 const HOST_TOKEN = 'made-up-access-of-the-connection-0123456789'
 const person = (id: string): GitTurnPerson => ({ kind: 'person', id })
@@ -44,6 +45,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   const lines: string[] = []
 
   let clock: number
+  /** A GitHub of this test's own, in place of github.com. */
+  let gitHubBase: string | undefined
   let isOn: boolean
   let pushLookMs: number | undefined
   let away: boolean
@@ -60,6 +63,11 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   let asks: Array<[string, AccountAsk]>
   let told: RunnerEventEntry[]
   let mayMerge: PersonGitOptions['mergeRefusal']
+  /** CTL-5: GitHub is asked before our bot pushes; for whom it was, and what it says. */
+  let checks: boolean
+  let bots: Array<{ for: string[]; repositoryId: string }>
+  let botRefusal: PlatformApiError | null
+  let writers: PersonGitOptions['writersFor']
   /** Where the sessions work, and what their chats are called. */
   let places: Record<string, ReturnType<PersonGitSession['place']>>
 
@@ -80,9 +88,14 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
         pulls.push(body as RunnerPersonPullRequest)
         return schema!.parse({ number: 7, url: 'https://github.com/acme/shop/pull/7', nodeId: 'PR_7', draft: false, author: 'olivia-dev' })
       }
+      if (route === 'person-git/bot') {
+        bots.push(body as (typeof bots)[number])
+        if (botRefusal) throw botRefusal
+        return schema!.parse({ username: 'nexgile-person', token: BOT_TOKEN, expiresAt: new Date(Date.now() + 600_000).toISOString() })
+      }
       const { userId } = body as { userId: string | null }
       const account = userId ? accounts.get(userId) ?? { person: null, needs: 'not_linked' as const } : { person: null, needs: null }
-      return schema!.parse({ ...choice, isHere: userId !== null, pushBase: PUSH_BASE, accountsPage: PAGE, servers: choice.identity === 'bot' ? [] : [{ provider: 'github', host: 'github.com', repositories: [{ id: SHOP, fullName: 'acme/shop' }, { id: SHOP_WEB, fullName: 'acme/shop-web' }], ...account }, ...more.map((server) => (userId ? server : { ...server, person: null, needs: null }))] })
+      return schema!.parse({ ...choice, isHere: userId !== null, pushBase: PUSH_BASE, accountsPage: PAGE, servers: choice.identity === 'bot' && !checks ? [] : [{ provider: 'github', host: 'github.com', repositories: [{ id: SHOP, fullName: 'acme/shop' }, { id: SHOP_WEB, fullName: 'acme/shop-web' }], ...account, ...(checks && { checksPushes: true }) }, ...more.map((server) => (userId ? server : { ...server, person: null, needs: null }))] })
     },
   }
   const broker = (token: string) => ({ get: async () => ({ token, expiresAt: Date.now() + 3_600_000, repositories: ['acme/shop'], installations: [{ token, repositories: ['acme/shop'] }], botLogin: 'nexgile[bot]', commitIdentity: { name: 'nexgile[bot]', email: 'bot@users.noreply.github.com' } }), allows: (name: string) => name.toLowerCase() === 'acme/shop', refused: () => false }) as unknown as GitHubTokenBroker
@@ -97,7 +110,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       root: join(dir, 'git'),
       homeDir: home,
       helper: credentialHelperValue(HELPERS),
-      host: readGitHubHost(() => undefined, 'production', []).github,
+      host: { ...readGitHubHost(() => undefined, 'production', []).github, ...(gitHubBase && { apiBase: gitHubBase }) },
       allowHttp: false,
       hostTokens: { forGit: async (_protocol: string, host: string) => (host === 'platform.test' ? { kind: 'not_connected' as const, reason: 'host', repository: null } : { kind: 'ok' as const, repository: null, entry: { username: 'oauth2', token: HOST_TOKEN } }) } as never,
       brokers: { full: broker(FULL), read: broker(READ), talk: broker(TALK) },
@@ -107,7 +120,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       now: () => clock,
       lookMs: 20,
       pushLookMs,
-      mergeRefusal: (id, who) => mayMerge?.(id, who),
+      mergeRefusal: async (id, who) => mayMerge?.(id, who),
+      writersFor: (id, who) => writers(id, who),
     })
     asks = []
     git.onAsk((ask, state) => asks.push([state, ask]))
@@ -186,6 +200,10 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     firsts = 0
     told = []
     mayMerge = undefined
+    checks = false
+    bots = []
+    botRefusal = null
+    writers = (_id, who) => (who !== 'idle' && who.kind === 'person' ? [who.id] : null)
     places = {}
     for (const file of [COMMITS_FILE, CHOICE_FILE]) rmSync(join(dir, 'config', file), { force: true })
     start()
@@ -193,7 +211,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
   afterEach(() => {
     git.stop()
     restoreLog()
-    expect(lines.filter((line) => [FULL, READ, TALK, PUSH_TOKEN, READ_TOKEN, HOST_TOKEN].some((secret) => line.includes(secret)))).toEqual([])
+    expect(lines.filter((line) => [FULL, READ, TALK, PUSH_TOKEN, BOT_TOKEN, READ_TOKEN, HOST_TOKEN].some((secret) => line.includes(secret)))).toEqual([])
   })
 
   test('switched off, or with our bot, nothing is there and nothing is asked twice', async () => {
@@ -573,7 +591,7 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     await session('s1', person(OLIVIA))
     const socket = join(dir, 'git', sessionGitName('s1'), 'github.sock')
     const askedFor: unknown[] = []
-    mayMerge = (id, who) => { askedFor.push([id, who]); return 'You may not merge here.' }
+    mayMerge = async (id, who) => { askedFor.push([id, who]); return 'You may not merge here.' }
     // goes to the socket of the session on this machine, never over a network
     // nosemgrep: react-insecure-request
     const merge = () => fetch('http://api.github.com/repos/acme/shop/pulls/7/merge', { unix: socket, method: 'PUT', body: '{}' })
@@ -581,6 +599,178 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     expect(refused.ok).toBe(false)
     expect(await refused.text()).toContain('You may not merge here.')
     expect(askedFor).toEqual([['s1', person(OLIVIA)]])
+  })
+
+  describe('our bot, where people do only what they may at the Git host (CTL-5)', () => {
+    const PUSH = `${PUSH_BASE}/${SHOP}.git`
+    const merge = (id = 's1', address = 'http://api.github.com/repos/acme/shop/pulls/7/merge', init: RequestInit = { method: 'PUT', body: '{}' }) =>
+      // goes to the socket of the session on this machine, never over a network
+      // nosemgrep: react-insecure-request
+      fetch(address, { ...init, unix: join(dir, 'git', sessionGitName(id), 'github.sock') })
+    const refusedBy = (code: string, said: string) => new PlatformApiError('x', 409, code, 'x', said)
+    beforeEach(() => {
+      choice = { identity: 'bot', required: false }
+      checks = true
+    })
+
+    test('commits stay our bot\'s, and a push goes through the platform for whose work it is; no access that could push is given away', async () => {
+      expect(await session('s1', person(OLIVIA))).toEqual([{ as: 'bot', why: null, provider: 'github', host: 'github.com', hasAccount: true }])
+      const folder = checkout()
+      expect((await commit('s1', folder)).commit).toBe('nexgile[bot] <bot@users.noreply.github.com>\nFix the total')
+      expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe(PUSH)
+      expect(bots).toEqual([])
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+      expect(bots).toEqual([{ for: [OLIVIA], repositoryId: SHOP }])
+      expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(READ)
+      expect((await credential('s1', `${PUSH_BASE}/0193a000-0000-7000-8000-0000000000ff.git`)).err).toContain('not connected')
+      expect(asked).not.toContain('person-git/push')
+      const found = spawnSync('grep', ['-rlE', `${FULL}|${READ}|${TALK}|${BOT_TOKEN}`, dir], { encoding: 'utf8' }).stdout
+      expect(found).toBe('')
+    })
+
+    test.each(['bot_with_person', 'person'] as const)('the same with the person\'s name on the commits (%s): what is pushed as them is theirs, and the rest is asked about', async (identity) => {
+      choice = { identity, required: false }
+      accounts.set(EDDIE, { person: null, needs: 'not_linked' })
+      await Promise.all([session('s1', person(OLIVIA)), session('s2', person(EDDIE))])
+      expect((await credential('s1', PUSH)).password).toBe(identity === 'person' ? PUSH_TOKEN : BOT_TOKEN)
+      expect((await credential('s2', PUSH)).password).toBe(BOT_TOKEN)
+      expect(bots.map((one) => one.for)).toEqual(identity === 'person' ? [[EDDIE]] : [[OLIVIA], [EDDIE]])
+    })
+
+    test('the work of several asks for each of them; what a schedule started, for the owner; and of nobody known nothing goes out', async () => {
+      const several = { kind: 'several' } as GitTurnPerson
+      writers = (id) => (id === 's1' ? [OLIVIA, EDDIE] : id === 's2' ? [] : null)
+      await Promise.all([session('s1', several), session('s2', { kind: 'nobody', start: NO_PERSON_STARTS[0]! }), session('s3', NOBODY)])
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+      expect((await credential('s2', PUSH)).password).toBe(BOT_TOKEN)
+      expect(bots.map((one) => one.for)).toEqual([[OLIVIA, EDDIE], []])
+      const { password, err } = await credential('s3', PUSH)
+      expect([password, err]).toEqual([undefined, expect.stringContaining('Nobody can say for whom this is pushed')])
+      // more people than the platform takes are not cut off in silence
+      writers = () => Array.from({ length: BOT_PUSH_PEOPLE_MAX + 1 }, () => OLIVIA)
+      expect((await credential('s1', PUSH)).err).toContain('Nobody can say for whom this is pushed')
+      expect(bots).toHaveLength(2)
+    })
+
+    test('a command of no session, and one long after the turn, push nothing', async () => {
+      await session('s1', person(OLIVIA))
+      const env = { ...envOf('s1'), ...sessionGitEnv(sessionGitPlace('never seen')!.folder) }
+      const child = Bun.spawn(['git', 'credential', 'fill'], { cwd: dir, env, stdin: new Blob([`url=${PUSH}\n\n`]), stdout: 'pipe', stderr: 'pipe' })
+      expect(await new Response(child.stdout).text()).not.toContain('password=')
+      git.turnEnded('s1')
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+      clock += GRACE_MS + 1
+      expect((await credential('s1', PUSH)).password).toBeUndefined()
+      expect(bots).toHaveLength(1)
+    })
+
+    test('the words of the Git server\'s no reach the agent, and nothing is asked of anybody', async () => {
+      await session('s1', person(OLIVIA))
+      botRefusal = refusedBy('host_refused', 'GitHub lets Olivia Müller only read acme/shop. Nothing was pushed.')
+      const { password, err } = await credential('s1', PUSH)
+      expect([password, err]).toEqual([undefined, expect.stringContaining('GitHub lets Olivia Müller only read acme/shop')])
+      botRefusal = new PlatformApiError('x', null, undefined, 'away')
+      expect((await credential('s1', PUSH)).err).toContain('Try again in a minute')
+      expect(asks).toEqual([])
+    })
+
+    test('whoever has no account linked is asked for it once, and hears when it is there', async () => {
+      accounts.set(EDDIE, { person: null, needs: 'not_linked' })
+      expect((await session('s1', person(EDDIE)))[0]).not.toHaveProperty('hasAccount')
+      botRefusal = refusedBy('account_needed', 'Link your GitHub account (Account, Git accounts).')
+      for (const _ of [1, 2]) expect((await credential('s1', PUSH)).err).toContain('Link your GitHub account (Account, Git accounts).')
+      const ask: AccountAsk = { sessionId: 's1', personId: EDDIE, provider: 'github', host: 'github.com', needs: 'not_linked', page: PAGE, isBots: true }
+      expect(asks).toEqual([['needed', ask]])
+      // a platform that is away does not say that it is there
+      away = true
+      await Bun.sleep(80)
+      expect(asks).toHaveLength(1)
+      away = false
+      botRefusal = null
+      accounts.set(EDDIE, { person: { login: 'eddie', name: 'Eddie', email: 'eddie@acme.test' }, needs: null })
+      for (let i = 0; asks.length < 2 && i < 200; i++) await Bun.sleep(20)
+      expect(asks.at(-1)).toEqual(['there', ask])
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+    })
+
+    test('the organisation goes back to the list: what waited goes on, and our bot pushes straight to the Git server', async () => {
+      accounts.set(EDDIE, { person: null, needs: 'not_linked' })
+      await session('s1', person(EDDIE))
+      botRefusal = refusedBy('account_needed', 'Link your GitHub account (Account, Git accounts).')
+      await credential('s1', PUSH)
+      checks = false
+      for (let i = 0; asks.length < 2 && i < 200; i++) await Bun.sleep(20)
+      expect(asks.map(([state]) => state)).toEqual(['needed', 'there'])
+      clock += 60_000
+      await session('s1', person(EDDIE))
+      const folder = checkout()
+      expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe('https://github.com/acme/shop.git')
+      expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(FULL)
+    })
+
+    test('a merge through the socket of gh asks first, also where only the id of the pull request is known; refused, GitHub hears nothing', async () => {
+      const heard: Array<{ path: string; token: string | null }> = []
+      const gitHub = Bun.serve({
+        port: 0,
+        async fetch(request) {
+          const { pathname } = new URL(request.url)
+          const body = await request.text()
+          if (body.includes('nameWithOwner')) return Response.json({ data: { node: { repository: { nameWithOwner: 'acme/shop' } } } })
+          heard.push({ path: pathname, token: request.headers.get('authorization') })
+          return Response.json({ merged: true })
+        },
+      })
+      try {
+        gitHubBase = `http://127.0.0.1:${gitHub.port}`
+        await restart()
+        await session('s1', person(OLIVIA))
+        botRefusal = refusedBy('host_refused', 'GitHub lets Olivia Müller only read acme/shop.')
+        const refused = await merge()
+        expect([refused.ok, await refused.text()]).toEqual([false, expect.stringContaining('only read acme/shop')])
+        const byId = { query: 'mutation PullRequestMerge($input:MergePullRequestInput!){mergePullRequest(input: $input){clientMutationId}}', variables: { input: { pullRequestId: 'PR_7' } } }
+        const graphQl = { method: 'POST', body: JSON.stringify(byId) }
+        expect(await (await merge('s1', 'http://api.github.com/graphql', graphQl)).text()).toContain('only read acme/shop')
+        expect(heard).toEqual([])
+        expect(bots).toEqual([{ for: [OLIVIA], repositoryId: SHOP }, { for: [OLIVIA], repositoryId: SHOP }])
+        botRefusal = null
+        expect((await merge()).ok).toBe(true)
+        expect((await merge('s1', 'http://api.github.com/graphql', graphQl)).ok).toBe(true)
+        expect(heard.map(({ token }) => token)).toEqual([`token ${FULL}`, `token ${FULL}`])
+        // everything else has an access that only reads the files, and our bot opens pull requests as before
+        await merge('s1', 'http://api.github.com/repos/acme/shop/pulls', { method: 'POST', body: JSON.stringify({ title: 'T', head: 'fix', base: 'main' }) })
+        expect(heard.at(-1)?.token).toBe(`token ${TALK}`)
+        expect([pulls, bots.length]).toEqual([[], 4])
+      } finally {
+        gitHubBase = undefined
+        void gitHub.stop(true)
+      }
+    })
+
+    test('before the app itself merges, the same is asked for who pressed the button; not where nobody is asked', async () => {
+      await git.mayWrite([OLIVIA], 'git@github.com:Acme/Shop.git')
+      expect(bots).toEqual([{ for: [OLIVIA], repositoryId: SHOP }])
+      await expect(git.mayWrite([OLIVIA], 'https://github.com/acme/other.git')).rejects.toThrow('not connected')
+      botRefusal = refusedBy('host_refused', 'GitHub lets Olivia Müller only read acme/shop.')
+      await expect(git.mayWrite([OLIVIA], 'https://github.com/acme/shop.git')).rejects.toThrow('only read acme/shop')
+      // a server that cannot be asked
+      await git.mayWrite([OLIVIA], 'https://git.other.test/acme/shop.git')
+      checks = false
+      clock += 60_000
+      await git.mayWrite([OLIVIA], 'https://github.com/acme/shop.git')
+      expect(bots).toHaveLength(2)
+    })
+
+    test('after a restart while the platform is away nothing goes out, and nobody\'s access could push', async () => {
+      await session('s1', person(OLIVIA))
+      away = true
+      await restart()
+      await session('s1', person(OLIVIA))
+      const folder = checkout()
+      expect((await run('s1', folder, 'git', 'remote', 'get-url', '--push', 'origin')).out).toBe(PUSH)
+      expect((await credential('s1', PUSH)).err).toContain('Try again in a minute')
+      expect((await credential('s1', 'https://github.com/acme/shop.git')).password).toBe(READ)
+      await expect(git.mayWrite([OLIVIA], 'https://github.com/acme/shop.git')).rejects.toThrow('Try again in a minute')
+    })
   })
 
   describe('the platform hears of the commits of a chat, once they are at the Git server', () => {

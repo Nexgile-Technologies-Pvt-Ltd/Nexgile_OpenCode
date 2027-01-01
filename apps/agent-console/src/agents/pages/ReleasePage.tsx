@@ -133,7 +133,7 @@ function Head({ release }: { release: OneRelease }) {
         {rows.map(([name, value]) => (
           <div key={name} className="grid gap-x-4 px-4 py-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
             <dt className="text-secondary">{name}</dt>
-            <dd className="break-words">{value}</dd>
+            <dd className="min-w-0 wrap-anywhere">{value}</dd>
           </div>
         ))}
       </dl>
@@ -199,7 +199,7 @@ function Missing({ area, release }: { area: AreaOfMe; release: OneRelease }) {
           {area.roles.some((role) => role === 'administrator' || role === 'builder') &&
             missingBases.filter(({ why }) => why === 'not_there').map(({ base, roles }) => (
               <p key={base}>
-                <Link to={newBasePath(area.id, base, roles)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
+                <Link to={newBasePath(area.id, base, roles, release.id)} className="inline-flex min-h-6 items-center font-medium underline underline-offset-2 pointer-coarse:min-h-11">
                   {t('agents.release.missing.base.make', { base: visible(base) })}
                 </Link>
               </p>
@@ -306,7 +306,16 @@ function NoAccount({ area, release }: { area: AreaOfMe; release: OneRelease }) {
       <ul className="ms-4 list-disc break-words">
         {missingAccounts.flatMap(({ connection, system, state, rights, page, notAllowed = [], madeFor }) => [
           madeFor !== undefined && <li key={`${connection} other`}>{t('agents.release.accounts.other', { connection: visible(connection), system, madeFor: visible(madeFor) })}</li>,
-          state !== 'ready' && <li key={connection}>{t(ACCOUNT_IS[state], { connection: visible(connection), system })}</li>,
+          state !== 'ready' && (
+            <li key={connection}>
+              {t(ACCOUNT_IS[state], { connection: visible(connection), system })}{' '}
+              {isHere({ feature: 'connections' }, area) && (
+                <Link to={onePath(area.id, connection, '', `releases/${release.id}`)} className="font-medium underline underline-offset-2">
+                  {t('agents.release.accounts.open')}
+                </Link>
+              )}
+            </li>
+          ),
           rights.length > 0 && (
             <li key={`${connection} rights`}>
               {t('agents.release.accounts.rights', { connection: visible(connection), rights: list.format(rights.map(({ right, title }) => `${title[language]} (${right})`)), system })}{' '}

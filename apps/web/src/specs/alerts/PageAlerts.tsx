@@ -67,8 +67,13 @@ interface Answers {
   tell(kind: PageAlertKind): Promise<void>
 }
 
-function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { set, refresh }: OpenAlerts): Answers {
+function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { state, set, refresh }: OpenAlerts): Answers {
   const [problem, setProblem] = useState<AlertProblem | null>(null)
+  // once what it was about is settled, it is not said at the next one of its kind
+  const isOver = problem !== null && state.status === 'ready' && ![...state.data.items, ...state.data.hidden].some(({ kind }) => kind === problem.kind) && !state.data.missing.includes(problem.kind)
+  useEffect(() => {
+    if (isOver) setProblem(null)
+  }, [isOver])
   const params = (kind: PageAlertKind) => ({ orgId, documentId, kind })
   const press = async (kind: PageAlertKind, action: () => Promise<Alerts>) => {
     setProblem(null)

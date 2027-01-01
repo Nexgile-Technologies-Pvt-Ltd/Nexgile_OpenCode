@@ -563,7 +563,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           {!isPhone && <div ref={slotRefs.phases} className="frame-phases" />}
           <div className="frame-beside">
             <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="" data-keeps-place="page">
-              <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
+              <div className="frame-column" data-wide={isWide ? '' : undefined} data-at-edge={treeOf === 'files' ? undefined : ''}>{children}</div>
               <div ref={slotRefs.margin} className="frame-margin" />
             </div>
             {/* Beside the text, not above it: the first button stands on the line of the title */}

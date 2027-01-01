@@ -3,6 +3,7 @@ import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
 import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
+import { readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type ThingEntry } from './things.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
 import { conditionText, describing, expressionText, isExpr, ofRows, passedOn, pathOf, root, rowOf, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
@@ -16,9 +17,9 @@ export const MAP_FIELDS = {
   valueWord: ['word', 'values'],
   roleRows: ['who', 'where', 'all'],
   link: ['from', 'to', 'many', 'when', ...ENTRY_FIELDS],
-  linkEnd: ['object', 'fields'],
+  linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
-  number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
   read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
@@ -220,12 +221,23 @@ export interface LinkEnd<F extends Shape = Shape> {
   object: Ref<ObjectEntry<F>>
   /** Its fields that are equal to those of the other side, in the same order. */
   fields: readonly (keyof F & string)[]
+  thing?: never
+  /** How these fields become the common key, when the other side is a thing. */
+  keyRule?: KeyReading<keyof F & string>
+}
+/** A side that is a thing: the link goes across the sources in which it lies. */
+export interface ThingEnd {
+  thing: Ref<ThingEntry>
+  /** Its fields, by the names that the thing gives them. Without them, its common key is meant. */
+  fields?: readonly string[]
+  object?: never
+  keyRule?: KeyReading
 }
 export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFields {
   /** The object that holds the reference, such as the invoice with the number of its customer. */
-  from: LinkEnd<From>
+  from: LinkEnd<From> | ThingEnd
   /** The object that is meant, such as the customer. */
-  to: LinkEnd<To>
+  to: LinkEnd<To> | ThingEnd
   /** Which side can have several for one of the other: many invoices ("from") for one customer. */
   many: 'from' | 'to' | 'both' | 'none'
   /** The link holds only when this field of the side "from" has this value. */
@@ -240,6 +252,12 @@ export interface LinkSpec<From extends Shape, To extends Shape> extends EntryFie
  *   from: { object: invoice, fields: ['customerId'] }, to: { object: customer, fields: ['id'] }, many: 'from',
  *   state: 'draft', source: { kind: 'database', ref: 'finance', foundBy: { method: 'key' } }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
  * })
+ *
+ * @example
+ * export const invoiceOfCustomer = link('invoice-of-customer', {
+ *   from: { object: invoice, fields: ['customerId'], keyRule: { zeros: 'none' } }, to: { thing: oneCustomer }, many: 'from',
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+ * })
  */
 export function link<const From extends Shape, const To extends Shape>(id: string, spec: LinkSpec<From, To>): Entry<'links'> {
   return makeEntry('links', id, {}, (compiler) => {
@@ -247,8 +265,13 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
     only(spec, 'A link', MAP_FIELDS.link)
     const end = (side: 'from' | 'to') => {
       only(spec[side], `The side "${side}" of a link`, MAP_FIELDS.linkEnd)
+      const { object, thing, fields, keyRule } = spec[side]
+      if (object && thing) throw new DescriptionError(`The side "${side}" of a link names an object or a thing, and not both.`)
+      if (keyRule) only(keyRule, `"keyRule" of the side "${side}"`, THING_FIELDS.keyReading)
+      const key_rule = keyRule && readingOf(keyRule, `the side "${side}"`)
+      if (thing) return said({ thing: compiler.use(thing, `${side}.thing`, 'things').id, fields: fields && [...fields], key_rule })
       needs(spec[side], 'fields')
-      return { object: compiler.use(spec[side].object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...spec[side].fields] }
+      return said({ object: compiler.use(object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...fields!], key_rule })
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
     return { ...headOf(id, spec), from: end('from'), to: end('to'), many: spec.many, ...said({ when: spec.when && { ...spec.when } }), ...fieldsOf(spec) }
@@ -284,6 +307,7 @@ type RowCondition<F extends Shape> = Condition | ((values: { row: ObjectExpr<F> 
 export interface NumberSpec<F extends Shape> extends EntryFields {
   /** The object over whose rows it is worked out. It has "questions". */
   object: Ref<ObjectEntry<F>>
+  thing?: never
   /** How it is worked out: `({ row, sum }) => sum(row.net_amount)`, or the formula as a text. */
   formula: string | ((values: { row: ObjectExpr<F> } & FormulaWords) => Amount | string)
   /** Which rows count, always. Without it, every row counts. */
@@ -298,6 +322,28 @@ export interface NumberSpec<F extends Shape> extends EntryFields {
   known?: { from?: Day; to?: Day; where?: RowCondition<F>; is: DecimalText }
 }
 
+/** A row of a thing: its fields come from several sources, by the names that the thing gives them. */
+type ThingRow = { readonly [field: string]: any }
+type ThingCondition = Condition | ((values: { row: ThingRow }) => Condition)
+/** A number over a thing, whose rows lie in several sources. */
+export interface ThingNumberSpec extends Omit<NumberSpec<Shape>, 'object' | 'thing' | 'formula' | 'where' | 'day' | 'known'> {
+  /** The thing over which it is worked out. */
+  thing: Ref<ThingEntry>
+  object?: never
+  /** How it is worked out: `({ row, sum }) => sum(row.credit_limit)`, or the formula as a text. */
+  formula: string | ((values: { row: ThingRow } & FormulaWords) => Amount | string)
+  /** Which of them count, always. */
+  where?: ThingCondition
+  /** The field that says on which day one counts. */
+  day?: string
+  /** One answer that somebody knows to be right, of a time that is over. */
+  known?: { from?: Day; to?: Day; where?: ThingCondition; is: DecimalText }
+}
+export interface NumberEntry extends Entry<'numbers'> {
+  // named again and first, as in `ObjectEntry`
+  readonly part: 'numbers'
+}
+
 /**
  * A number that means one thing for the whole company, such as turnover.
  *
@@ -308,19 +354,23 @@ export interface NumberSpec<F extends Shape> extends EntryFields {
  *   state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
  * })
  */
-export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): Entry<'numbers'> {
+export function number(id: string, spec: ThingNumberSpec): NumberEntry
+export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): NumberEntry
+export function number<const F extends Shape>(id: string, spec: NumberSpec<F> | ThingNumberSpec): NumberEntry {
   return makeEntry('numbers', id, {}, (compiler) => {
-    needs(spec, 'object', 'formula')
+    needs(spec, 'formula')
     only(spec, 'A number', MAP_FIELDS.number)
-    const object = compiler.use(spec.object, 'object', 'objects')
-    const of = `the object "${object.id}"`
+    if ((spec.object === undefined) === (spec.thing === undefined)) throw new DescriptionError(spec.thing ? 'A number goes over the rows of an object or over a thing, and not both.' : '"object" is missing: the business object over whose rows the number is worked out. Or write "thing" for one that lies in several sources.')
+    const thing = spec.thing && compiler.use(spec.thing, 'thing', 'things')
+    const object = thing ? { id: undefined, fields: shapeOfThing(thing, compiler) } : compiler.use(spec.object!, 'object', 'objects')
+    const of = thing ? `the thing "${thing.id}"` : `the object "${object.id}"`
     const { formula, known } = spec
-    const text = typeof formula !== 'function' ? expressionText(formula, 'formula') : describing(() => expressionText(formula({ row: rowOf(object.fields, of), ...FORMULA_WORDS }), 'formula'), () => {})
+    const text = typeof formula !== 'function' ? expressionText(formula, 'formula') : describing(() => expressionText((formula as (values: object) => unknown)({ row: rowOf(object.fields, of), ...FORMULA_WORDS }), 'formula'), () => {})
     const where = (given: unknown, at: string) => (given === undefined ? undefined : ofRow(given, object.fields, of, at))
     if (known) only(known, '"known"', MAP_FIELDS.known)
     return {
       ...headOf(id, spec),
-      object: object.id,
+      ...said({ object: object.id, thing: thing?.id }),
       formula: text,
       ...said({ where: where(spec.where, 'where'), unit: spec.unit, day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),

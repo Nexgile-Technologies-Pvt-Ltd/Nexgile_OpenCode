@@ -62,6 +62,7 @@ export async function enter(deps: McpToolDeps, ctx: McpToolContext, org: McpOrga
   // from another address than the organisation listed (CTL-4)
   if (!decision.allow && decision.address) throw new OrganisationRefuses(...addressRefusedWords(org.slug, decision.address))
   if (!decision.allow) throw refused(decision.reason, org.slug)
+  await deps.app.rights.beforeShowing({ orgId: org.id, userId: ctx.principal.userId })
   const { principal, meta } = ctx
   const fromName = historyClientNameOf(principal)
   return {

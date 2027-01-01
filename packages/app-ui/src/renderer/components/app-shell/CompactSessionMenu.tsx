@@ -54,10 +54,12 @@ import {
   Tag,
   Trash2,
   UserPlus,
+  Footprints,
 } from 'lucide-react'
 
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
 import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
+import { useCanLookBack, useOpenLookBack } from '@/hooks/useLookBackPane'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { cn } from '@/lib/utils'
 import {
@@ -169,6 +171,8 @@ export function CompactSessionMenu({
   const askToComputer = useAskToComputer()
   const canShare = useCanShareChat(item)
   const openShare = useOpenChatShare()
+  const canLookBack = useCanLookBack(item)
+  const openLookBack = useOpenLookBack()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -276,6 +280,7 @@ export function CompactSessionMenu({
               onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
               onGoToComputer={toComputer ? closeAfter(() => askToComputer(toComputer)) : undefined}
               onShare={canShare ? closeAfter(() => openShare(item.id)) : undefined}
+              onLookBack={canLookBack ? closeAfter(() => openLookBack(item.id)) : undefined}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -343,6 +348,7 @@ interface RootPaneProps {
   onGoToCloud?: () => void
   onGoToComputer?: () => void
   onShare?: () => void
+  onLookBack?: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -381,6 +387,7 @@ function RootPane({
   onGoToCloud,
   onGoToComputer,
   onShare,
+  onLookBack,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -425,6 +432,7 @@ function RootPane({
       {onGoToCloud && <Row icon={<ArrowUpToLine className="h-4 w-4" />} label={t('chat.toCloud.title')} onTap={onGoToCloud} />}
       {onGoToComputer && <Row icon={<ArrowDownToLine className="h-4 w-4" />} label={t('chat.toComputer.title')} onTap={onGoToComputer} />}
       {onShare && <Row icon={<UserPlus className="h-4 w-4" />} label={t('chat.share.title')} onTap={onShare} />}
+      {onLookBack && <Row icon={<Footprints className="h-4 w-4" />} label={t('lookBack.title')} onTap={onLookBack} />}
 
       <Separator />
 

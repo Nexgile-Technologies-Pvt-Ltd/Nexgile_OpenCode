@@ -31,6 +31,7 @@ import {
   type ThemeDetail,
 } from '@nexgile/platform-client'
 import { Check, Copy, Scale } from 'lucide-react'
+import { unlessGone } from '../specs-errors'
 import { formatDate, formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
@@ -258,7 +259,7 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
                   {t('specs.cases.draftWithAgent')}
                 </SecondaryButton>
               )}
-              {canRemove && <RemoveCase busy={busy} onRemove={() => void send(async () => client.call('specs.themeCases.remove', { params }).then(() => null))} />}
+              {canRemove && <RemoveCase busy={busy} onRemove={() => void send(async () => unlessGone(client.call('specs.themeCases.remove', { params })).then(() => null))} />}
             </div>
           )}
           {write && mode === 'read' && c?.state === 'yes' && <p className="text-label-sm text-foreground/70">{t('specs.cases.createSpecHint')}</p>}

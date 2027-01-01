@@ -53,7 +53,7 @@ test('a letter in two versions: its pages stand there without a download, and wh
 
   const versions = view.getByRole('combobox', { name: 'Version' })
   await expect(versions).toHaveValue(files[3]!)
-  await expect(versions.getByRole('option')).toHaveText(['Version 2 of 2', /^Version 1, .*2026/])
+  await expect(versions.getByRole('option')).toHaveText(['Version 2 of 2', /^Version 1, .*20\d\d/])
   await view.getByRole('button', { name: 'Compare with 1' }).click()
   const compared = view.getByRole('region', { name: 'What has changed from version 1 to version 2' })
   await expect(compared).toContainText('1 place is different. What went is struck through, and what came is bold.')

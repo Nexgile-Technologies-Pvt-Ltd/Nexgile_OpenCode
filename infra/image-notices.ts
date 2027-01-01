@@ -114,9 +114,10 @@ export interface BuiltNotices {
 
 /**
  * The rules on a built image's notices. `repository` holds the repository's LICENSE, NOTICE and TRADEMARK.md;
- * `packages` names npm packages the list must hold (the runner's Claude Agent SDK).
+ * `packages` names npm packages the list must hold (the runner's Claude Agent SDK). An image that holds none of the packages that we
+ * install (a workbench) says what it holds `beside` the programs of Debian, and the list names each of these with its version.
  */
-export function builtNoticeProblems(image: BuiltNotices, repository: Record<string, string>, packages: string[] = []): string[] {
+export function builtNoticeProblems(image: BuiltNotices, repository: Record<string, string>, packages: readonly string[] | { beside: readonly string[] } = []): string[] {
   const problems: string[] = []
   for (const file of NOTICE_FILES) {
     const content = image.files[file]
@@ -126,8 +127,13 @@ export function builtNoticeProblems(image: BuiltNotices, repository: Record<stri
   const list = image.files['THIRD_PARTY_LICENSES.txt']
   if (list != null) {
     const listed = parseThirdPartyList(list)
-    if (!listed.length) problems.push(`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt lists no npm package`)
-    for (const name of packages) if (!listed.some(entry => entry.name === name)) problems.push(`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not list ${name}`)
+    if ('beside' in packages) {
+      const lines = list.split('\n')
+      for (const name of packages.beside) if (!lines.some(line => line.startsWith(`${name} `) && /^v?\d/.test(line.slice(name.length + 1)) && line.includes(': /'))) problems.push(`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not name ${name} with its version and the place of its licence`)
+    } else {
+      if (!listed.length) problems.push(`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt lists no npm package`)
+      for (const name of packages) if (!listed.some(entry => entry.name === name)) problems.push(`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not list ${name}`)
+    }
     const debian = /^Debian packages: (\d+)$/m.exec(list)
     if (!debian || Number(debian[1]) === 0) problems.push(`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not list the Debian packages (${DEBIAN_SCRIPT})`)
   }

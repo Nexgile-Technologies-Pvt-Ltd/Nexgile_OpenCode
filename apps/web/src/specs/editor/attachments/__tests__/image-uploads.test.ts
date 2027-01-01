@@ -180,8 +180,15 @@ function world(): World {
 
 const png = (name = 'shot.png') => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], name, { type: 'image/png' })
 
+/** What holds the page now, each with the key of its question. */
+const held: Array<string | undefined> = []
+const hold = (about?: string) => {
+  held.push(about)
+  return () => void held.splice(held.indexOf(about), 1)
+}
+
 function setupWith(w: World, messagesSeen: string[] = [], about: Array<string | undefined> = []): ImageUploadsSetup {
-  return { orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key, files) => void (messagesSeen.push(key), about.push(files)) }
+  return { orgId: ORG, projectId: PROJECT, documentId: DOC, t, deps: w.deps, onMessage: (key, files) => void (messagesSeen.push(key), about.push(files)), hold }
 }
 
 /** An editor state with the plugin, a view over it and the plugin's uploads. */
@@ -468,6 +475,84 @@ describe('the upload placeholders', () => {
     await flush()
     await flush()
     expect(serializeSpecDoc(view.state.doc)).not.toContain('/attachments/')
+  })
+
+  test('while a picture is on its way the page is not left without a question; one that failed, was removed or is there holds nothing', async () => {
+    const w = world()
+    const { view, uploads } = editor(w)
+    const at = () => endOf(view.state, 'login')
+    held.length = 0
+    uploads.start([png('a.png'), png('b.png')], at())
+    expect(held).toEqual(['specs.uploads.leaving'])
+    expect(messages[held[0]!]).toBe('The file is still on its way. If you go on, the upload stops.')
+    await flush()
+    await flush()
+    expect([held, uploads.states().size]).toEqual([[], 0])
+
+    w.failPut.error = new Error('no connection')
+    uploads.start([png('c.png')], at())
+    expect(held).toHaveLength(1)
+    await flush()
+    await flush()
+    // the person reads that it failed, and may go
+    expect([held, [...uploads.states().values()].map((s) => s.phase)]).toEqual([[], ['failed']])
+    const [failed] = uploads.states().keys()
+    uploads.retry(failed!)
+    expect(held).toHaveLength(1)
+    uploads.remove(failed!)
+    expect(held).toEqual([])
+
+    // the editor ends, and with it the page: nothing is held any more
+    uploads.start([png('d.png')], at())
+    expect(held).toHaveLength(1)
+    uploads.destroy()
+    expect(held).toEqual([])
+  })
+
+  test('a picture that is taken away while the server looks at it is deleted there', async () => {
+    const w = world()
+    const call = w.deps.client.call as unknown as (route: string, input: unknown) => Promise<unknown>
+    w.deps.client.call = ((route: string, input: unknown) => (route === 'specs.attachments.info' ? new Promise(() => {}) : call(route, input))) as unknown as AttachmentUploadDeps['client']['call']
+    const { view, uploads } = editor(w)
+    uploads.start([png()], endOf(view.state, 'login'))
+    await flush()
+    await flush()
+    expect([...uploads.states().values()]).toEqual([{ phase: 'checking' }])
+    uploads.remove([...uploads.states().keys()][0]!)
+    await flush()
+    expect(w.deleted).toEqual(['55555555-5555-4555-8555-555555555551'])
+  })
+
+  test('files that are added together stand in the order of the person, whichever is there first', async () => {
+    // (pictures and videos mixed: a video stands between paragraphs, so it goes behind the line that holds the pictures)
+    const orders = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+    const video = (name: string) => new File([new Uint8Array([1, 2, 3])], name, { type: 'video/mp4' })
+    const [line, heading] = [(s: EditorState) => endOf(s, 'login'), (s: EditorState) => s.doc.firstChild!.nodeSize - 1]
+    for (const [where, at, file] of [['pictures in a line', line, png], ['pictures in a heading', heading, png], ['videos in a line', line, video], ['videos in a heading', heading, video]] as const) {
+      for (const order of orders) {
+        const w = world()
+        const arrive = new Map<string, () => void>()
+        w.deps.put = (_url, _headers, file) => new Promise((resolve) => arrive.set(file.name[0]!, () => resolve()))
+        // the number of each file is the last figure of its address
+        const call = w.deps.client.call as unknown as (route: string, input: { body?: { name: string } }) => Promise<{ attachment: AttachmentSummary }>
+        w.deps.client.call = (async (route: string, input: { body?: { name: string } }) => {
+          const answer = await call(route, input)
+          if (route !== 'specs.attachments.create') return answer
+          const id = ATT.slice(0, -1) + input.body!.name[0]!
+          return { ...answer, attachment: { ...answer.attachment, id, url: url(ORG, id) } }
+        }) as unknown as AttachmentUploadDeps['client']['call']
+        const { view, uploads } = editor(w)
+        uploads.start([file('1.x'), file('2.x')], at(view.state))
+        uploads.start([file('3.x')], at(view.state))
+        await flush()
+        for (const n of order) {
+          arrive.get(String(n))!()
+          for (let i = 0; i < 4; i += 1) await flush()
+        }
+        const placed = [...serializeSpecDoc(view.state.doc).matchAll(/attachments\/[0-9a-f-]+(\d)\)/g)].map((m) => Number(m[1]))
+        expect([where, order, placed]).toEqual([where, order, [1, 2, 3]])
+      }
+    }
   })
 
   test('another plugin comes while a picture is on its way: the editor makes the plugins anew, and the picture arrives', async () => {

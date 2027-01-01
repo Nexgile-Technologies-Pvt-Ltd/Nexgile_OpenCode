@@ -430,6 +430,10 @@ export interface ISessionManager {
   tryOutScreen?(): TryOutScreen | undefined
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
+  /** WIS-6: a chat with its messages and what it cost, for its look back; null when there is no such chat. */
+  chatToLookAt?(sessionId: string): Promise<import('../sessions/session-manager/look-back').ChatToLookAt | null>
+  /** The chats of a workspace, the last one first. */
+  chatsOfWorkspace?(workspaceId: string): import('../sessions/session-manager/look-back').ChatInWorkspace[]
   /** Which model a chat and each of its sub-tasks work with, and what each has used until now. */
   modelsUsedBy?(sessionId: string): SessionModelUsed[]
   /** Whether the session waits for someone to answer a permission prompt. */

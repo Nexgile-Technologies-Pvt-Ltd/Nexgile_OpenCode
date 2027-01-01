@@ -56,6 +56,9 @@ export const RIGHTS = {
   'knowledge.erase': { group: 'knowledge', actions: ['knowledge.erase'] },
   'data.ask': { group: 'knowledge', actions: ['data.ask'] },
   'data.manage': { group: 'knowledge', actions: ['data.manage'], takes: ['data.ask'] },
+  // CMP-1: the company map. Every member sees it; nobody approves what they wrote
+  'company_map.write': { group: 'knowledge', actions: ['company_map.write'] },
+  'company_map.approve': { group: 'knowledge', actions: ['company_map.approve'] },
   'skills.publish': { group: 'knowledge', actions: ['skills.publish'] },
   'skills.review': { group: 'knowledge', actions: ['skills.review'] },
   // Studio
@@ -101,7 +104,7 @@ export const COWORK_RIGHTS = RIGHT_IDS.filter((id): id is CoworkRight => RIGHTS[
  * What stays with the built-in roles, and no own role can hold: closing, handing over and paying for the organisation, how its people sign
  * in and from where, and what an Owner alone decides; and the sync of the company's directory, whose token puts people into groups and so gives them roles.
  */
-export const BUILT_IN_ONLY_ACTIONS: readonly string[] = ['billing.manage', 'directory.sync', 'org.addresses.manage', 'org.delete', 'org.restore', 'org.sso.manage', 'org.transfer', 'review.approvals.unlock', 'studio.hosted.order', 'studio.store.give', 'test_data.real']
+export const BUILT_IN_ONLY_ACTIONS: readonly string[] = ['billing.manage', 'directory.sync', 'org.addresses.manage', 'org.delete', 'org.restore', 'org.sso.manage', 'org.transfer', 'review.approvals.unlock', 'security.attack.agree', 'studio.hosted.order', 'studio.store.give', 'test_data.real', 'workspace.repository.allow']
 
 const entryOf = (id: RightId): RightEntry => RIGHTS[id]
 const RIGHT_OF_ACTION: ReadonlyMap<string, RightId> = new Map(RIGHT_IDS.flatMap((id) => entryOf(id).actions.map((action) => [action, id] as const)))

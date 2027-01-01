@@ -46,6 +46,18 @@ export function databaseFrom(variable: string, name: string | undefined, { env }
   }
 }
 
+/** One database as always, or several with their names: `--from-sql crm=CRM_URL --from-sql erp=ERP_URL`. */
+export function databasesFrom(variables: readonly string[], name: string | undefined, around: Surroundings): NamedDatabase[] {
+  // an address has a "=" too, and never in front of its first sign
+  const all = variables.map((word) => { const [, called, variable] = /^([\w.-]+)=(.*)$/s.exec(word) ?? []; return called === undefined ? { called: name, variable: word } : { called, variable: variable! } })
+  if (name !== undefined && (all.length > 1 || all.some(({ called }) => called !== name))) throw wrongUse('--name is for one database. Write the name in front of each variable: --from-sql crm=CRM_URL.')
+  if (all.length > 1 && all.some(({ called }) => called === undefined)) throw wrongUse('Of several databases, each one needs the name that the entries have for it: --from-sql crm=CRM_URL --from-sql erp=ERP_URL.')
+  const found = all.map(({ called, variable }) => databaseFrom(variable, called, around))
+  const twice = found.find((one, index) => found.findIndex((other) => other.name === one.name) !== index)
+  if (twice) throw wrongUse(`"${twice.name}" stands there twice. Each database has a name of its own.`)
+  return found
+}
+
 /** What a person should know about the account, or nothing when it can only read. */
 export async function aboutAccount({ reader }: OpenedDatabase): Promise<string[]> {
   const { name, tooMuch } = await reader.account()

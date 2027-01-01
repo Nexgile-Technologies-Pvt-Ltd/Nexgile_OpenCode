@@ -41,23 +41,45 @@ function SourceList({ area }: { area: string }) {
   const { t, language } = useTexts()
   const stateText = useStateText()
   const known = useAnswer('sources.list_changes', { params: { area } })
-  const { changes = [], unseen = [], more } = known.data ?? {}
+  const { changes = [], unseen: all = [], more } = known.data ?? {}
+  const unseen = all.filter(({ isNotSetUp }) => !isNotSetUp)
+  const notSetUp = all.filter(({ isNotSetUp }) => isNotSetUp)
   return (
     <Page title={t('sources.title')} known={known}>
       {unseen.length > 0 && (
         <div className="mb-4 max-w-3xl">
           <Notice kind="bad" title={t('sources.unseen')}>
             <ul className="mt-1 list-disc ps-5">
-              {unseen.map(({ kind, name, since, tries }) => (
+              {unseen.map(({ kind, name, since, tries, why }) => (
                 <li key={`${kind} ${name}`} className="break-words">
                   {t('sources.unseen.one', { source: t(`sources.source.${kind}`, { name: visible(name) }), at: momentIn(language, Date.parse(since)), count: tries })}
+                  {why && <span lang="en" className="block">{visible(why)}</span>}
                 </li>
               ))}
             </ul>
           </Notice>
         </div>
       )}
-      {known.data && changes.length === 0 && <Notice>{t('sources.none')}</Notice>}
+      {notSetUp.length > 0 && (
+        <div className="mb-4 max-w-3xl">
+          <Notice title={t('sources.notSetUp')} data-not-set-up="">
+            <p>{t('sources.notSetUp.what')}</p>
+            <ul className="mt-1 list-disc ps-5">
+              {notSetUp.map(({ kind, name }) => (
+                <li key={`${kind} ${name}`} className="break-words">
+                  {t(`sources.source.${kind}`, { name: visible(name) })}: {t(kind === 'service' ? 'sources.notSetUp.service' : 'sources.notSetUp.document')}{' '}
+                  {kind === 'service' && (
+                    <Link to={areaPath(area, 'connections', 'all', name)} className="font-medium underline underline-offset-2">
+                      {t('sources.notSetUp.go')}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Notice>
+        </div>
+      )}
+      {known.data && changes.length === 0 && <Notice>{t(all.length === 0 ? 'sources.none' : 'sources.none.watched')}</Notice>}
       {changes.length > 0 && (
         <ul className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
           {changes.map(({ package: name, entry: { kind, id }, title, source, state, until, why, owner, foundAt }) => (

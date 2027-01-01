@@ -104,8 +104,8 @@ const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'n
 const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_device_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
-    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
+    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access workspace_access_held repository_rights repository_rights_looks restricted_finding_people spec_review_requests
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses personal_secrets personal_secret_rules settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `studio_ways studio_step_values meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
@@ -121,6 +121,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which comments of pull requests were taken as commands, by the numbers that the code host gave them, without their words': `comment_commands`,
   'the keys that sign commits, with the private halves encrypted': `commit_signing_keys`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
+  'the sign-ins of the browser at test environments that hold for the whole organisation, with the cookies and the test accounts encrypted, which workspace used them, and which addresses are production': `browser_sign_ins browser_sign_in_offers browser_production_places`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
   'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,
   'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
@@ -157,8 +158,17 @@ const HOLDS_NONE: Record<string, string> = {
       pull_request_repairs`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
     `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs`,
+  'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
+  'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
+    `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
+  'what the lists of known weaknesses say of packages that anybody can get, and no knowledge file': `advisories advisory_ranges advisory_reads`,
+  'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
+  'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
+  'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'which lists of two databases were compared, what came out in numbers, and the keys of the pairs, encrypted, and no knowledge file': `company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'other scanners that are read, their projects and entries, and which groups of findings are repaired: names of files and packages of the code, and no knowledge file': `security_sources security_source_projects security_source_pages security_source_entries security_batches security_batch_pieces`,
@@ -201,6 +211,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
   'the copy of a chat that people of a workspace share with others, encrypted, only for as long as they share it, and with whom: what a chat says is in its workspace, where the report names it':
     `shared_chats shared_chat_people shared_chat_entries shared_chat_files shared_chat_words shared_chat_rules`,
+  'the computers whose folders their people let their chats use: the name of each, never a folder or a file of it, and how far an organisation lets that go': `computers computer_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
@@ -607,6 +618,10 @@ describe('what the report reads', () => {
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
+    // the title, the owner, the names of the sources and the words for the search are in the content too
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     // TOL-3: the id of the call is in what it said before too

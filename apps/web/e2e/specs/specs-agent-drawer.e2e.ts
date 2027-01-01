@@ -443,6 +443,9 @@ test.describe('the agent drawer', () => {
         if (box.left < -1 || box.right > window.innerWidth + 1) return true
         const style = getComputedStyle(e)
         if (style.textOverflow === 'ellipsis' || style.overflowX === 'hidden' || style.overflowX === 'clip') return false
+        // the box at the lower end reaches the edges of the drawer with a margin of its own, past the column that it stands in: the drawer's
+        // body, which would scroll, is looked at itself
+        if (e.matches('[data-agent-chat], [data-chat-column]') && e.querySelector('[data-chat-dock]') !== null) return false
         // text in a line has no inner width (`clientWidth` is 0) and Firefox still gives its `scrollWidth`: its edges count
         if (style.display === 'inline') return false
         return e.scrollWidth > e.clientWidth + 1

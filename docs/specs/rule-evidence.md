@@ -37,7 +37,7 @@ or when the suggestion that brought it was rejected. The platform gives the numb
 | What an agent does | What happens |
 | --- | --- |
 | proposes a new feature whose text has ids that were given before | the document gets the next numbers, in its text and its evidence; the answer names them |
-| proposes a new feature in which more rules have no id than have one; while the switch `specs.full_depth` is off, headings with an id and a user story and criteria below them are such rules too | the call is refused (`invalid_input`) and says how a rule is written: without an id, no line of code can stand behind it |
+| proposes a new feature in which more rules have no id than have one | the call is refused (`invalid_input`) and says how a rule is written: without an id, no line of code can stand behind it |
 | suggests a change that begins a line with an id of another rule, or leaves out the id of a rule that stays | the call is refused (`invalid_input`) and says which id is free, or which one is missing |
 | answers with a feature's whole text (the update after a finished spec, a drift check, the draft of an urgent fix) | a rule that stays keeps its id, whatever the answer made of it; an id it made up is taken out; a new rule gets the next number when the feature's rules have ids. A rule that the spec **replaces** makes room for another one, with an id of its own |
 
@@ -259,13 +259,17 @@ A confirmed rule is confirmed whatever the code says. A rule the agent calls con
 beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
 people trust it too much.
 
-**A rule for which an agent names nothing is concluded too** while the switch `specs.full_depth` is on (DPH-4): the server marks it, on a page
+**A rule for which an agent names nothing is concluded too** (DPH-4): the server marks it, on a page
 that an agent proposes and in a suggestion that adds rules to one, with the reason "The agent named no source for it." in the language of the project. So
 a sentence that nobody asked for never reads like one that somebody did. The mark goes with the first source of any kind that is named for the
 rule, by a person or by a later part of the same page. An open point beside the rule is no source. A rule that a file, a ticket or an answer says
 and no code is **◆ source named** then, and not "no code named"; in the text the mark of its sources says that. A criterion can name a source and go
 further than it: the [check of the page](checks.md#is-it-complete) marks it as
 concluded, beside its source, and the section **Rules** says "Concluded: it goes further than its source".
+
+**In a project that has no code**, nothing says that a rule has none: a rule that a person wrote has no mark in the text, the section **Rules** says
+"Neither concluded nor confirmed, and no source is named for it", and the numbers are "11 rules: 8 concluded, 2 confirmed, 1 neither". The server says so in
+`withoutCode`, while no repository is connected and none of the rules was read or seen.
 
 **Nobody can claim a state.** The server works it out, in one place, from what is stored: an agent that says "read" and
 names no lines is refused; lines the host has not confirmed yet, lines that are wrong and lines named for other words
@@ -374,7 +378,7 @@ gets neither the answer nor the words of a source that was kept from it.
 ## Why the rules are as they are
 
 **Why?** asks for one rule after the other. The page **Why the rules are as they are** (under **All tools** in the project's menu) compares **every** rule of the project with every ticket and change
-request at once, and says how well they fit (SOU-5, with the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth)). Whoever may edit the documents
+request at once, and says how well they fit (SOU-5). Whoever may edit the documents
 starts it with **Compare**; everyone with a role on the project reads what was found. It works in the background, so nobody has to wait for it.
 
 **What is compared with the rules:**

@@ -11,6 +11,7 @@ import { VERSION } from './version'
 async function work(args: Args, env: Record<string, string>, output: Output): Promise<ExitCode> {
   if (args.command === 'help') { output.out(helpText()); return EXIT.done }
   if (args.command === 'version') { output.out(args.isJson ? JSON.stringify({ version: VERSION }) : VERSION); return EXIT.done }
+  if (args.command === 'cloud') return (await import('./cloud/cloud')).cloud(args.rest, env, output)
   // Without a terminal nobody can look at a screen: a task that came along is worked on as with -p
   const isWatched = process.stdin.isTTY === true && process.stdout.isTTY === true
   const isChat = args.command === 'chat' || args.command === 'resume'
@@ -29,6 +30,7 @@ async function work(args: Args, env: Record<string, string>, output: Output): Pr
   try {
     switch (args.command) {
       case 'print': return await (await import('./print/run')).runPrint(here, args, output)
+      case 'acp': return await (await import('./acp/run')).runAcp(here, args, output)
       case 'sessions': return await (await import('./commands/sessions')).sessions(here, args, output)
       case 'config': return await (await import('./commands/config')).config(here, args.rest, args.isJson, output)
       case 'mcp': return await (await import('./commands/mcp')).mcp(here, args.rest, args.isJson, output)

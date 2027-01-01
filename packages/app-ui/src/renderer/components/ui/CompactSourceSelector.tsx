@@ -19,6 +19,8 @@ export interface CompactSourceSelectorProps {
   sources: LoadedSource[]
   selectedSlugs: string[]
   onToggleSlug: (slug: string) => void
+  /** CLI-7: what the host adds below the sources */
+  below?: React.ReactNode
 }
 
 /**
@@ -35,6 +37,7 @@ export function CompactSourceSelector({
   sources,
   selectedSlugs,
   onToggleSlug,
+  below,
 }: CompactSourceSelectorProps) {
   const { t } = useTranslation()
   const [filter, setFilter] = React.useState('')
@@ -116,6 +119,7 @@ export function CompactSourceSelector({
               )
             })
           )}
+          {below}
         </div>
       </DrawerContent>
     </Drawer>

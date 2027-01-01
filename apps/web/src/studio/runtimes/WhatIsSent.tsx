@@ -5,7 +5,7 @@ import { SUMMARY } from '../layout'
 /** One sentence for each kind of thing. `__tests__/what-is-sent.test.tsx` says which field of which message belongs to which, and fails when a new one belongs to none. */
 export const SENT = {
   itself: 'studio.runtimes.sent.itself', areas: 'studio.runtimes.sent.areas', numbers: 'studio.runtimes.sent.numbers', use: 'studio.runtimes.sent.use', now: 'studio.runtimes.sent.now', console: 'studio.runtimes.sent.console', programs: 'studio.runtimes.sent.programs', rules: 'studio.runtimes.sent.rules', judges: 'studio.runtimes.sent.judges',
-  proofs: 'studio.runtimes.sent.proofs', asked: 'studio.runtimes.sent.asked', cases: 'studio.runtimes.sent.cases',
+  proofs: 'studio.runtimes.sent.proofs', asked: 'studio.runtimes.sent.asked', cases: 'studio.runtimes.sent.cases', sources: 'studio.runtimes.sent.sources',
 } as const
 
 export function WhatIsSent() {

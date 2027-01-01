@@ -14,6 +14,7 @@ import type { BudgetEnd, SpendWork } from '@nexgile/platform-client'
 import type { RunnerSpendAnswer, RunnerSpendPurse, RunnerSpendState } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import { peopleWho } from '../../authz/own-roles.ts'
+import { writesIn } from '../../cowork/shares/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -204,13 +205,16 @@ async function isHere(tx: OrgTx, userId: string): Promise<boolean> {
   return rows.length > 0
 }
 
+const worksIn = async (tx: OrgTx, workspaceId: string, userId: string, at: Date): Promise<boolean> =>
+  (await placeFor(tx, workspaceId, userId)) !== null || (await writesIn(tx, workspaceId, userId, at))
+
 /**
  * Whose budget work in a workspace counts in. A runner names the person who started the turn, a cloud run, whose requester answers for it, or an automation,
- * whose owner does; a workspace cannot
+ * whose owner does. Somebody without a place in the workspace pays for what they ask in a chat of it that is shared with them to write (SHW-4). A workspace cannot
  * name somebody who has nothing to do with it. What names nobody, or somebody it cannot, counts for the owner of the workspace, so that no name is a way
  * around a budget. Somebody who left costs the organisation, and nobody else.
  */
-export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | null): Promise<string | null> {
+export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | null, at: Date): Promise<string | null> {
   // The machine of a thread (MCH-1) works for the people of its workspace
   const [workspace] = await tx.named('spend.payer_workspace')<{ id: string; kind: string; ownerId: string }>`
     select home.id::text as id, home.kind, home.owner_user_id::text as "ownerId"
@@ -230,7 +234,7 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   }
   const isOwn = workspace?.kind === 'interactive'
   if (named && isUuid(named)) {
-    if (await (isOwn ? placeFor(tx, workspace.id, named) : isHere(tx, named))) return named
+    if (await (isOwn ? worksIn(tx, workspace.id, named, at) : isHere(tx, named))) return named
     const [was] = await tx.named('spend.payer_left')`select 1 from spend_entries where org_id = ${tx.orgId} and user_id = ${named} limit 1`
     if (was && !(await isHere(tx, named))) return null
   }
@@ -311,7 +315,7 @@ export function createBudgetService(o: BudgetServiceOptions): BudgetService {
       open.push(had)
       return had
     }
-    const purse: Purse = { id: asked.id, workspaceId: runner.workspaceId, userId: await payerIn(tx, runner.workspaceId, asked.payer), groupId: null, work: await workIn(tx, runner.workspaceId, asked.work), granted: 0, told: 0, measured: 0, most: 0, recorded: 0, gap: 0 }
+    const purse: Purse = { id: asked.id, workspaceId: runner.workspaceId, userId: await payerIn(tx, runner.workspaceId, asked.payer, now), groupId: null, work: await workIn(tx, runner.workspaceId, asked.work), granted: 0, told: 0, measured: 0, most: 0, recorded: 0, gap: 0 }
     const made = await tx.named('spend.purse_open')`
       insert into spend_purses (org_id, id, workspace_id, runner_instance_id, user_id, work, opened_at, seen_at)
       values (${tx.orgId}, ${purse.id}, ${purse.workspaceId}, ${runner.runnerInstanceId}, ${purse.userId}::uuid, ${purse.work}, ${now}, ${now}) on conflict (org_id, id) do nothing returning id`

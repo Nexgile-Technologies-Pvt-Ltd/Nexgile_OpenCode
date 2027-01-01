@@ -1,0 +1,13 @@
+id: turnover
+title: Turnover
+description: What we have invoiced without tax. An invoice that was cancelled does not count.
+object: invoice
+formula: sum(net_amount)
+where: state != "cancelled"
+unit: EUR
+day: day
+known: { from: 2026-10-01, to: 2026-12-31, is: "1240000.00" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

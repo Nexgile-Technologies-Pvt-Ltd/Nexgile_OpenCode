@@ -38,6 +38,21 @@
   "approval_signing_requests": {
     "optional": true
   },
+  "attack_test_agreements": {
+    "optional": true
+  },
+  "attack_test_findings": {
+    "optional": true
+  },
+  "attack_test_requests": {
+    "optional": true
+  },
+  "attack_test_targets": {
+    "optional": true
+  },
+  "attack_tests": {
+    "optional": true
+  },
   "audit_anchors": {
     "optional": true
   },
@@ -775,6 +790,18 @@
   "git_person_apps": {
     "optional": true
   },
+  "browser_sign_ins": {
+    "optional": true
+  },
+  "browser_sign_in_offers": {
+    "optional": true
+  },
+  "browser_sign_in_uses": {
+    "optional": true
+  },
+  "browser_production_places": {
+    "optional": true
+  },
   "person_sources": {
     "optional": true
   },
@@ -785,6 +812,15 @@
     "optional": true
   },
   "person_source_tries": {
+    "optional": true
+  },
+  "personal_secrets": {
+    "optional": true
+  },
+  "personal_secret_places": {
+    "optional": true
+  },
+  "personal_secret_rules": {
     "optional": true
   },
   "web_editor_profiles": {
@@ -1055,6 +1091,9 @@
     "optional": true
   },
   "computer_rules": {
+    "optional": true
+  },
+  "talk_days": {
     "optional": true
   },
   "shared_chat_entries": {
@@ -1486,6 +1525,9 @@
     "optional": true
   },
   "org_containers": {
+    "optional": true
+  },
+  "org_phone_licences": {
     "optional": true
   },
   "org_directory_groups": {
@@ -1972,6 +2014,15 @@
   "studio_runtime_areas": {
     "optional": true
   },
+  "studio_runtime_source_areas": {
+    "optional": true
+  },
+  "studio_runtime_source_tables": {
+    "optional": true
+  },
+  "studio_runtime_sources": {
+    "optional": true
+  },
   "studio_runtime_use": {
     "optional": true
   },
@@ -2315,6 +2366,18 @@
   "workspace_access": {
     "optional": true
   },
+  "workspace_access_held": {
+    "optional": true
+  },
+  "workspace_repository_allowances": {
+    "optional": true
+  },
+  "repository_rights": {
+    "optional": true
+  },
+  "repository_rights_looks": {
+    "optional": true
+  },
   "thread_machines": {
     "optional": true
   },
@@ -2594,6 +2657,27 @@
   "security_takes": {
     "optional": true
   },
+  "advisories": {
+    "optional": true
+  },
+  "advisory_ranges": {
+    "optional": true
+  },
+  "advisory_reads": {
+    "optional": true
+  },
+  "security_package_files": {
+    "optional": true
+  },
+  "security_package_notices": {
+    "optional": true
+  },
+  "security_package_places": {
+    "optional": true
+  },
+  "security_packages": {
+    "optional": true
+  },
   "security_batch_pieces": {
     "optional": true
   },
@@ -2654,7 +2738,55 @@
   "cowork_tasks": {
     "optional": true
   },
+  "company_map_decisions": {
+    "optional": true
+  },
+  "company_map_entries": {
+    "optional": true
+  },
+  "company_map_texts": {
+    "optional": true
+  },
+  "company_map_versions": {
+    "optional": true
+  },
+  "company_maps": {
+    "optional": true
+  },
+  "company_source_keys": {
+    "optional": true
+  },
+  "company_source_people": {
+    "optional": true
+  },
+  "company_source_secrets": {
+    "optional": true
+  },
+  "company_source_ways": {
+    "optional": true
+  },
+  "company_sources": {
+    "optional": true
+  },
+  "company_sources_apart": {
+    "optional": true
+  },
   "data_connection_people": {
+    "optional": true
+  },
+  "company_map_asked": {
+    "optional": true
+  },
+  "company_map_places": {
+    "optional": true
+  },
+  "company_match_keeps": {
+    "optional": true
+  },
+  "company_match_pairs": {
+    "optional": true
+  },
+  "company_match_runs": {
     "optional": true
   },
   "data_connections": {

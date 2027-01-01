@@ -63,6 +63,8 @@ export const RunnerAiPolicy = z.object({
   /** Sent only when it is false: nothing runs with Bypass permissions. */
   allowBypassPermissions: z.boolean().optional(),
   allowWorkspaceConnections: z.boolean(),
+  /** WIS-6: sent only when it is false: no look back at chats. */
+  allowLookBack: z.boolean().optional(),
   defaultConnectionSlug: OrgConnectionWorkspaceSlug.optional(),
   /** EVR-3: where speech may be turned into text; left out: at every connection. */
   dictation: z.discriminatedUnion('kind', [z.object({ kind: z.literal('connection'), connection: OrgConnectionWorkspaceSlug }), z.object({ kind: z.literal('browser') })]).optional(),

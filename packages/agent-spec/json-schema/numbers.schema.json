@@ -30,6 +30,12 @@
           "maxLength": 64,
           "description": "The business object over whose rows it is worked out: a file in ontology/objects/ with \"questions\"."
         },
+        "thing": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them."
+        },
         "formula": {
           "type": "string",
           "minLength": 1,
@@ -140,7 +146,6 @@
       "required": [
         "id",
         "title",
-        "object",
         "formula",
         "state",
         "source",

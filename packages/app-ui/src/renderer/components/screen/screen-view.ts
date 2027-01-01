@@ -1,4 +1,4 @@
-/** What the Screen panel makes of the runner's state (MCH-7): who drives, and how a person's keys reach the screen. */
+/** What the Screen and the Phone panel make of the runner's state (MCH-7, MCH-8): who drives, and how a person's keys get there. */
 import type { BrowserPanelInput, ScreenState } from '@nexgile/shared/protocol'
 import type { LiveViewSource } from '../browser/LiveBrowserView'
 
@@ -13,7 +13,7 @@ export type ScreenDriver =
   | { kind: 'other-agent'; sessionId: string }
   | { kind: 'nobody' }
 
-export function screenDriver(state: ScreenState, me: { sub: string | undefined; sessionId: string | undefined }): ScreenDriver {
+export function screenDriver(state: Pick<ScreenState, 'holder' | 'agentSessionId'>, me: { sub: string | undefined; sessionId: string | undefined }): ScreenDriver {
   if (state.holder) return state.holder.sub === me.sub ? { kind: 'you' } : { kind: 'member', name: state.holder.name.trim() }
   if (!state.agentSessionId) return { kind: 'nobody' }
   return state.agentSessionId === me.sessionId ? { kind: 'agent' } : { kind: 'other-agent', sessionId: state.agentSessionId }

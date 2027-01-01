@@ -9,6 +9,8 @@ export interface CaptureEvents {
   onSamples: (samples: Float32Array) => void
   /** The microphone went away: it was pulled out, or the computer took it. */
   onGone: () => void
+  /** The system keeps its sound back for a while, as a phone does during a call, or gives it again. */
+  onMuted?: (isMuted: boolean) => void
 }
 
 /** Why there is no microphone. `denied`: somebody, or the browser's settings, said no. */

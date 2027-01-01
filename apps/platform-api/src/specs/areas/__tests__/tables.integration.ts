@@ -103,6 +103,7 @@ const WITHOUT: Record<string, string> = {
   shared_chat_files: 'a file of a chat of a Cowork workspace that somebody has shared (SHW-4): whoever the chat is shared with reads it, and it belongs to no project of Specs (cowork/shares)',
   cowork_tasks: 'a scheduled task of a Cowork workspace (AUT-1); its project is a folder of the workspace and no project of Specs, and only the people of the workspace see it',
   cowork_task_messages: 'the same: what came in for such a task',
+  cowork_chat_homes: 'which workstream of a Cowork workspace lives in which channel (0766): its project is a number of the workspace and no project of Specs, and only the people of the workspace see it',
   ticket_agent_projects: 'which tickets of a tracker start work (DOR-7), without a word of a ticket; its page is no route in AREA_ROUTES',
   ticket_agent_news: 'what a webhook said of a ticket, by ids (DOR-7): read by the job that looks at the ticket',
   ticket_agent_runs: 'which thread of Cowork works on a ticket (DOR-7): read by the jobs that start it and write into the ticket, and by the question whether a proposal may be taken back',

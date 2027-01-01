@@ -1197,6 +1197,15 @@
  * of its limits, 7 KB) makes it 2,154 KB and 533 KB. Folders of people's own computers (CLI-7: seven routes, and what a computer can be asked, 5 KB)
  * make it 2,160 KB and 535 KB. Workstreams that live in a channel (AUT-8: five routes, when a summary comes and what holds one, 5 KB) make it 2,165 KB
  * and 537 KB.
+ * Secrets of one person (CTL-8: seven routes, what an organisation allows, and which names a shell needs itself, 4 KB) make it 2,169 KB and 538 KB.
+ * The browser's sign-ins for the whole organisation (SHW-9: six routes, one entry of the list, how an address is written, and the words of its limits,
+ * 6 KB) make it 2,184 KB and 536 KB.
+ * The company map (CMP-1: thirteen routes, an entry with what was decided about it, its drafts and its events, 11 KB) makes it 2,204 KB and 543 KB.
+ * Its sources (CMP-3: twelve routes, the ways to a source, what was found and what is in it, 6 KB) make it 2,212 KB and 545 KB.
+ * Attack tests (SCN-6: twelve routes, a target with its proof, the agreement, a run and the words of its ends, 6 KB) make it 2,218 KB and 547 KB.
+ * Are we affected by a weakness (SCN-4: nine routes, what an answer says of a package, and the lists as files, 6 KB) makes it 2,224 KB and 548 KB.
+ * Matches of the company map (ONE-3: five routes, what came out in numbers, why one found nothing, and how a pair came out, 4 KB) make it 2,228 KB and 549 KB.
+ * The company map as a graph (GRF-1: two routes, a box of it and where it stands, 3 KB) makes it 2,232 KB and 550 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1212,7 +1221,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2165 * 1024, gzipBytes: 537 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2232 * 1024, gzipBytes: 550 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

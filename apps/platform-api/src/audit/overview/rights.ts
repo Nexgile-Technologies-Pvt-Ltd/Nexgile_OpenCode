@@ -8,6 +8,7 @@ import { AUDIT_ACTIONS, type AuditAction } from '../catalogue.ts'
 export const GIVEN_RIGHTS = [
   'owner', 'admin', 'editor', 'approve', 'auditor', 'token_admin', 'program_more', 'support',
   'invited_admin', 'group',
+  'repository',
   'project_release', 'project_manage', 'project_everybody', 'unit_release', 'unit_people', 'unit_manage', 'spec_admin', 'spec_owner',
 ] as const
 export type GivenRightName = (typeof GIVEN_RIGHTS)[number]
@@ -68,6 +69,8 @@ const READ: Partial<Record<AuditAction, (details: Details, target: string | null
   },
   // What a group may do in projects and units, everybody in it may do.
   'studio.group.person_added': (d) => one('group', typeof d.userId === 'string' ? d.userId : null),
+  // CTL-5: the Git server says that they may not read it, and an owner let them use it in one workspace
+  'workspace.repositories_allowed': (d) => one(Array.isArray(d.added) && d.added.length > 0 ? 'repository' : null, typeof d.user_id === 'string' ? d.user_id : null),
   'specs.member.added': (d, target) => one(specRole(more(SPEC, null, d.role)), target),
   'specs.member.role_changed': (d, target) => one(specRole(more(SPEC, d.from, d.to)), target),
 }

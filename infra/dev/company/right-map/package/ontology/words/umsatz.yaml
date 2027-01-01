@@ -1,0 +1,10 @@
+id: umsatz
+title: Umsatz
+description: "Was Kunden für ihre Bestellungen zahlen, ohne Steuer, in Euro."
+also: [Erlöse]
+language: de
+stands_for: { number: turnover }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

@@ -16,7 +16,7 @@ import { noWikiByItself, setWikis, writeWiki } from './support/wikis.ts'
 
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setWikis(page.request, org, false)
   await deleteWorkspaces(org)
 })

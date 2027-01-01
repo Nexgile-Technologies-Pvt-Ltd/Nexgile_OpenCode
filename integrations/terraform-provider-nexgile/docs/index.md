@@ -74,6 +74,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 
 - [`nexgile_secret`](resources/secret.md) Variables and secrets of all workspaces. Values can be written and never read
 - [`nexgile_cloud_sign_in`](resources/cloud_sign_in.md) For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key
+- [`nexgile_personal_secrets`](resources/personal_secrets.md) Whether people may have secrets of their own, for which names, and whose value counts when both have the name
 
 ### Network
 
@@ -95,6 +96,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 - [`nexgile_ai_models`](resources/ai_models.md) Which model is used for “fast”, “standard” and “thorough”
 - [`nexgile_ai_hosted_model`](resources/ai_hosted_model.md) Whether the model that comes with the platform is offered
 - [`nexgile_dictation`](resources/dictation.md) Where spoken words become text
+- [`nexgile_talk`](resources/talk.md) Who speaks in a talk with the agent, and for how long
 - [`nexgile_helpers`](resources/helpers.md) Whether agents may have helpers, and how many
 - [`nexgile_cowork_specs`](resources/cowork_specs.md) Whether agents in a workspace see the specifications
 - [`nexgile_web_search`](resources/web_search.md) Whether agents search the web while they write specifications

@@ -1,9 +1,10 @@
 /**
- * What is read inside a thread for a caller outside (DOR-2): its messages, and the files that it changed. Both lie in the workspace, so its
+ * What is read inside a thread for a caller outside (DOR-2): its messages, the files that it changed, its patch, and what it asks (CLI-2). They lie in the workspace, so its
  * runner is asked (`threads:readOutsideThread`), with the caller's rights looked at first. A workspace that sleeps is not woken by that: the
  * answer is the thread as it is known last, and a sentence that says why there is no more.
  */
-import type { CoworkThread, CoworkThreadChanges, CoworkThreadMessage, CoworkThreadMessages, CoworkThreadReadState } from '@nexgile/platform-client'
+import type { CoworkThread, CoworkThreadAsk, CoworkThreadAsks, CoworkThreadChanges, CoworkThreadMessage, CoworkThreadMessages, CoworkThreadPatch, CoworkThreadPatchText, CoworkThreadReadState } from '@nexgile/platform-client'
+import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { OutsideThreadMessage, ReadOutsideThreadRequest, ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import { ApiError } from '../../../http/errors.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../../modules/runners/call-runner.ts'
@@ -43,7 +44,8 @@ async function ask(env: CoworkThreadsEnv, target: RunnerCallTarget, userId: stri
     const result = await env.runnerCalls.callRunner<ReadOutsideThreadResult>(target, 'threads:readOutsideThread', [ws.id, request], opts)
     if (result.ok) return { state: 'read', result }
     if (result.code === 'unknown_message') throw badPlace()
-    return nothing(result.code === 'thread_gone' ? 'gone' : 'unreachable')
+    // one of before CLI-2 does not know what is asked of it
+    return nothing(result.code === 'thread_gone' ? 'gone' : result.code === 'invalid_input' ? 'too_old' : 'unreachable')
   } catch (err) {
     const state = stateOf(err)
     if (state === null) throw err
@@ -53,7 +55,9 @@ async function ask(env: CoworkThreadsEnv, target: RunnerCallTarget, userId: stri
   }
 }
 
-async function readInside(caller: DoorCaller, threadId: string, request: { what: 'messages'; after?: string; limit: number } | { what: 'changes' }): Promise<{ thread: CoworkThread; inside: Inside }> {
+type Asked = { what: 'messages'; after?: string; limit: number; steps?: boolean } | { what: 'changes' } | { what: 'patch' } | { what: 'now'; edits: true }
+
+async function readInside(caller: DoorCaller, threadId: string, request: Asked): Promise<{ thread: CoworkThread; inside: Inside }> {
   const env = threadsEnv()
   const { thread, row } = await readThreadWithRow(caller, threadId)
   if (!row.runnerThreadId) return { thread, inside: nothing('not_started') }
@@ -61,11 +65,12 @@ async function readInside(caller: DoorCaller, threadId: string, request: { what:
 }
 
 const messageJson = (m: OutsideThreadMessage): CoworkThreadMessage => ({
-  id: m.id, from: m.from, name: m.name?.slice(0, 300) ?? null, door: m.door?.slice(0, 30) ?? null, text: m.text, cut: m.cut === true, interim: m.interim === true, at: m.at,
+  id: m.id, from: m.from, name: m.name?.slice(0, 300) ?? null, door: m.door?.slice(0, 30) ?? null, text: m.text, cut: m.cut === true, interim: m.interim === true,
+  ...(m.from === 'step' ? { tool: m.tool?.slice(0, 200) ?? '', step: m.step ?? 'done' } : {}), at: m.at,
 })
 
-export async function readMessages(caller: DoorCaller, threadId: string, { after, limit }: { after?: string; limit: number }): Promise<CoworkThreadMessages> {
-  const { thread, inside } = await readInside(caller, threadId, { what: 'messages', limit, ...(after === undefined ? {} : { after }) })
+export async function readMessages(caller: DoorCaller, threadId: string, { after, limit, steps }: { after?: string; limit: number; steps: boolean }): Promise<CoworkThreadMessages> {
+  const { thread, inside } = await readInside(caller, threadId, { what: 'messages', limit, ...(after === undefined ? {} : { after }), ...(steps ? { steps } : {}) })
   if (inside.state !== 'read' || inside.result.what !== 'messages') return { state: inside.state, notice: 'notice' in inside ? inside.notice : null, thread, items: [], nextCursor: null }
   const { messages, more } = inside.result
   return { state: 'read', notice: null, thread, items: messages.map(messageJson), nextCursor: more ? (messages.at(-1)?.id ?? null) : null }
@@ -83,4 +88,46 @@ export async function readChanges(caller: DoorCaller, threadId: string): Promise
     items: files.map(({ path, status, added, removed, binary }) => ({ path, status, added, removed, binary: binary === true })),
     more,
   }
+}
+
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+/** As text where it is text; a patch of a file in another encoding stays in base64, so that no byte of it changes. */
+function patchText(base64: string | undefined): CoworkThreadPatchText | null {
+  if (!base64) return null
+  try {
+    return { encoding: 'utf-8', text: UTF8.decode(Buffer.from(base64, 'base64')) }
+  } catch {
+    return { encoding: 'base64', text: base64 }
+  }
+}
+
+export async function readPatch(caller: DoorCaller, threadId: string): Promise<CoworkThreadPatch> {
+  const { thread, inside } = await readInside(caller, threadId, { what: 'patch' })
+  const none = { base: null, baseCommit: null, sent: null, patch: null, tooLarge: false }
+  if (inside.state !== 'read' || inside.result.what !== 'patch') return { state: inside.state, notice: 'notice' in inside ? inside.notice : null, thread, ...none }
+  const { base, baseCommit, sent, patch, tooLarge, gone } = inside.result
+  return {
+    state: 'read',
+    notice: gone
+      ? 'The branch of this thread is no longer in its workspace. When it opened a pull request, the changes are there.'
+      : tooLarge ? 'The changes are too large for one answer. They are on the branch of the thread.' : null,
+    thread,
+    ...none,
+    base: base ?? null,
+    baseCommit: baseCommit ?? null,
+    sent: patchText(sent),
+    patch: patchText(patch),
+    tooLarge: tooLarge === true,
+  }
+}
+
+const askJson = ({ id, action, what, reason, edit, inApp }: OutsideAsk): CoworkThreadAsk => ({
+  id, action, what, reason: reason ?? null, edit: edit ? { lines: edit.lines, replaces: edit.replaces ?? null } : null, inApp: inApp === true,
+})
+
+export async function readAsks(caller: DoorCaller, threadId: string, mayAnswer: (workspaceId: string) => Promise<boolean>): Promise<CoworkThreadAsks> {
+  const { thread, inside } = await readInside(caller, threadId, { what: 'now', edits: true })
+  const may = await mayAnswer(thread.workspace.id)
+  if (inside.state !== 'read' || inside.result.what !== 'now') return { state: inside.state, notice: 'notice' in inside ? inside.notice : null, thread, items: [], mayAnswer: may }
+  return { state: 'read', notice: null, thread, items: inside.result.asks.map(askJson), mayAnswer: may }
 }

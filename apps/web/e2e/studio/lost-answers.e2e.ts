@@ -67,7 +67,8 @@ test('while the service starts again, each page says so until it can be read', a
       await expect(toasts(page)).toHaveCount(0)
       await expect(page.locator(there)).toHaveCount(0)
       await service.back()
-      await page.locator('main').getByRole('button', { name: en('common.retry') }).click()
+      // the page asks again by itself as well, and can be faster than the press
+      await page.locator('main').getByRole('button', { name: en('common.retry') }).click({ timeout: 10_000 }).catch(async (error: unknown) => { if (!(await page.locator(there).first().isVisible())) throw error })
       await expect(page.locator(there).first()).toBeVisible()
       await expect(why).toHaveCount(0)
     })

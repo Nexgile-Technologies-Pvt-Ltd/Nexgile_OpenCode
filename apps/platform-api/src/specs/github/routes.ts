@@ -38,7 +38,7 @@ const iso = (d: Date | null) => (d ? d.toISOString() : null)
 /** The project's settings row (404 when it is archived or not this organisation's). */
 async function projectSettingsRow(tx: OrgTx, projectId: string, forUpdate = false): Promise<{ settings: unknown }> {
   const rows = forUpdate
-    ? await tx.named('specs.pr_sync.settings_lock')<{ settings: unknown }>`select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    ? await tx.named('specs.pr_sync.settings_lock')<{ settings: unknown }>`select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('specs.pr_sync.settings')<{ settings: unknown }>`select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   const row = rows[0]
   if (!row) throw new ApiError('not_found')

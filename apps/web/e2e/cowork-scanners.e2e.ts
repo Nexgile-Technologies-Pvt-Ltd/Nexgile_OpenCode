@@ -29,7 +29,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setFindings(page.request, org, false)
   for (const flag of FLAGS) await setFlag(flag, '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)
@@ -274,7 +274,7 @@ test('who sees what, and nothing of it while the switch is off', async ({ page, 
     await expect(page.locator('[data-read-scanner]')).toHaveCount(role === 'editor' ? 1 : 0)
     await expect(page.locator('[data-project]')).toContainText(words('scanners.project.of', { repository: `${workspace}/web` }))
   }
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setFindings(page.request, org, false)
   await page.goto(`/o/${org.slug}/agents/security/scanners`)
   await expect(page.locator('[data-scanners-page]')).toHaveCount(0)

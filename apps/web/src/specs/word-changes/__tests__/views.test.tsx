@@ -155,7 +155,7 @@ describe('one change', () => {
   })
 })
 
-const row = (over: Partial<WordChangeText> = {}, props: Partial<Parameters<typeof OneText>[0]> = {}) => render(<OneText {...{ client, params, at, change: change(), mayDecide: true, isNew: false }} text={text(over)} onText={nothing} onStale={nothing} {...props} />)
+const row = (over: Partial<WordChangeText> = {}, props: Partial<Parameters<typeof OneText>[0]> = {}) => render(<OneText {...{ client, params, at, change: change(), mayDecide: true, isNew: false }} text={text(over)} onText={nothing} onHold={nothing} onMeanwhile={nothing} onStale={nothing} {...props} />)
 describe('one text', () => {
   test('the old and the new words, those that are others marked, with the way to its feature', () => {
     const html = row()

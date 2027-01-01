@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { isMac } from '@/lib/platform'
+import { toast } from '@/lib/host-toast'
 import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
 import { FINDING_KINDS } from '@nexgile/platform-client'
 import { useNameFirst } from '../../guest/GuestName'
@@ -373,7 +374,11 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     setBusy(true)
     setError(null)
     const { ready, failed } = await attachFilesToComment({ client }, { orgId: ctx.orgId, projectId: ctx.projectId, commentId }, files)
-    if (!alive.current) return
+    if (!alive.current) {
+      // the person reads something else by now: what did not go through is said there
+      for (const { file, error } of failed) toast.error(t('specs.editor.attachments.ofFile', { name: file.name, reason: t(attachmentFailureKey(error.reason)) }))
+      return
+    }
     setBusy(false)
     const thread = store.get(threadId)
     if (thread && ready.length > 0) store.upsert(withAttachments(thread, commentId, ready))

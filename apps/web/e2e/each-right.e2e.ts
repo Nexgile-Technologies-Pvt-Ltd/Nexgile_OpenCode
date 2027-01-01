@@ -20,7 +20,9 @@ import { setWikis, shareWikiModel, writeWiki } from './support/wikis.ts'
 
 test.skip(!localStack(), 'needs the local stack: its scripts set the switches')
 
-type Outside = Exclude<RightId, CoworkRight | 'skills.publish'>
+/** The rights of the company map open routes so far. The page that brings their first buttons (CMP-4, #2436) takes them out of this list and puts them into `PLACES`. */
+const NO_BUTTON_YET = ['company_map.write', 'company_map.approve'] as const satisfies readonly RightId[]
+type Outside = Exclude<RightId, CoworkRight | 'skills.publish' | (typeof NO_BUTTON_YET)[number]>
 /** The page, below the organisation's address, and what is there with the right alone. */
 type Place = [path: string, there: string]
 const inStudio = (action: string): Place => ['studio', `[data-studio-right="${action}"][data-has="true"]`]
@@ -96,7 +98,7 @@ test('each right brings its button, and without it the button is not there', asy
   }
   const only = process.env.RIGHT_ONLY ? new RegExp(process.env.RIGHT_ONLY) : /./
   const rights = (Object.keys(PLACES) as Outside[]).filter(id => only.test(id))
-  expect(RIGHT_IDS.filter(id => RIGHTS[id].group !== 'cowork' && id !== 'skills.publish' && !(id in PLACES))).toEqual([])
+  expect(RIGHT_IDS.filter(id => RIGHTS[id].group !== 'cowork' && id !== 'skills.publish' && !(NO_BUTTON_YET as readonly string[]).includes(id) && !(id in PLACES))).toEqual([])
 
   const role = await makeRole(client, org, { name: 'One right', rights: [] })
   await giveRole(client, org, role.id, [victor])

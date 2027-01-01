@@ -35,7 +35,7 @@ import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { toldApart } from '../people-order'
 import { projectAllows } from '../permissions'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, unlessGone } from '../specs-errors'
 import { Submitter } from '../submission'
 import { draftWith } from '../tests/draft-with-agent'
 import { forgetProjectTerms } from './project-terms'
@@ -402,13 +402,9 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           }}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            try {
-              if (deleting.scope === 'organisation') await client.call('specs.orgTerms.delete', { params: { orgId, termId: deleting.id } })
-              else await client.call('specs.terms.delete', { params: { orgId, projectId, termId: deleting.id } })
-            } catch (error) {
-              // already gone: the list is read again
-              if (!specsProblem(error).gone) throw error
-            }
+            await unlessGone(deleting.scope === 'organisation'
+              ? client.call('specs.orgTerms.delete', { params: { orgId, termId: deleting.id } })
+              : client.call('specs.terms.delete', { params: { orgId, projectId, termId: deleting.id } }))
             setDeleting(null)
             await changed(t('specs.terms.deleted', { term: deleting.term }))
             setFocusOn(buttonsAfter(deleting, 'edit'))

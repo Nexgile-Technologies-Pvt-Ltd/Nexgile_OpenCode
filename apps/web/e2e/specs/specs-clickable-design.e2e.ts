@@ -430,6 +430,7 @@ test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB;
 
   await send.click()
   await expect(dialog).toContainText(en('specs.drawings.upload.missing'))
+  await expect(file).toBeFocused()
   for (const [name, content, fault] of [
     ['empty.html', '', 'empty'],
     ['spaces.html', '  \n ', 'empty'],

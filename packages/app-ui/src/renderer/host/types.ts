@@ -156,9 +156,9 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
  * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
- * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7) and `cloud.memory_tidy` (WIS-7) are off until somebody turns them on.
+ * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7), `cloud.memory_tidy` (WIS-7) and `cloud.look_back` (WIS-6) are off until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy' | 'cloud.look_back'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -311,6 +311,16 @@ export interface HostComputer {
 }
 
 /**
+ * SHW-9: a sign-in of the browser for the whole organisation. The browser of the workspace makes an offer of it (`browser-pane:sign-in` with `share`); here the
+ * person says for how long, and shares it as themselves.
+ */
+export interface HostBrowserSignIns {
+  /** Whether this person may: Owners and Admins, where it is turned on. */
+  useMayShare(): boolean
+  Question: ComponentType<{ offerId: string; onClose(isShared: boolean): void }>
+}
+
+/**
  * SHW-6: the editor that developers know, which runs in this workspace. The host shows it beside the app; the app only says what to open there.
  */
 export interface HostEditorPlace {
@@ -338,6 +348,15 @@ export interface HostSourceSignIns {
   /** On the page of a source: whose sign-in is used, the person's own, and for administrators all the others. Draws nothing where nobody has
    *  one. `onChanged`: what the source has for this person is not what it was. `onWhose`: whose sign-in is used, null while that is not known. */
   OfSource: ComponentType<{ slug: string; name: string; onChanged(): void; onWhose(mode: 'all' | 'own' | 'both' | null): void }>
+}
+
+/**
+ * CLI-7: the person's own computers whose folders their chats in the cloud may use (docs/desktop/share-a-folder.md), in the list of a chat's sources. Which there
+ * are only the platform knows, so the host draws them. On desktop a chat has the folders of the computer anyway.
+ */
+export interface HostOwnComputers {
+  /** Rows below the sources; draws nothing where there is no computer. `isTouch`: the rows of a phone. `onLeave`: the list closes, since a row leads away. */
+  Rows: ComponentType<{ isTouch: boolean; onLeave(): void }>
 }
 
 /**
@@ -378,6 +397,14 @@ export interface HostAllWork {
   useWaiting(): number | null
   /** `goesToNext`: to the next one that waits. */
   open(goesToNext: boolean): void
+}
+
+/** EVR-4: a talk with the agent by voice (docs/cloud/talk-with-the-agent.md), where the host has a page for it. */
+export interface HostTalk {
+  /** Whether this person may talk here now. */
+  useIsOffered(): boolean
+  /** Goes to the page, where the talk begins at once. It is about this chat or thread. */
+  open(about: { kind: 'chat' | 'thread'; id: string }): void
 }
 
 /** How far a file is on its way into the workspace (SHW-8). */
@@ -528,6 +555,8 @@ export interface AppHost {
   publishing?: HostPublishing
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
+  /** SHW-9: the browser's sign-ins for the whole organisation. Not set on desktop, whose sign-ins stay in the keychain of the computer. */
+  browserSignIns?: HostBrowserSignIns
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
   /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */
@@ -540,8 +569,12 @@ export interface AppHost {
   chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
+  /** CLI-7: the person's own computers in the list of a chat's sources. Not set on desktop. */
+  ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
+  /** EVR-4: a talk with the agent, by voice. Not set on desktop. */
+  talk?: HostTalk
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

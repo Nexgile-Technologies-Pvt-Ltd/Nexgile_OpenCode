@@ -136,9 +136,13 @@ test.describe('the tree beside a document', () => {
     await expect(heading(eddie, /Rule 9 of a saved basket/)).toBeInViewport()
     await openAt(eddie, team, url('card', 'requirements', '#AC-CAR-002.1'))
     await expect(editorContent(eddie).getByText('to try another card').last()).toBeInViewport()
-    // One that is not there: the document from its start
+    // One that is not there: the document from its start, and the page says why
+    const gone = (key: string, number: string) => eddie.getByText(en(`specs.editor.placeGone.${key}`, { number }), { exact: true }).first()
     await openAt(eddie, team, url('card', 'requirements', '#REQ-CAR-009'))
     await expect(heading(eddie, 'Card payment')).toBeInViewport()
+    await expect(gone('requirement', 'REQ-CAR-009')).toBeVisible()
+    await openAt(eddie, team, url('card', 'requirements', '#AC-CAR-002.9'))
+    await expect(gone('criterion', 'AC-CAR-002.9')).toBeVisible()
 
     // A new requirement is a new row soon after it was written
     await editorContent(page).getByText('Rule 12 of a saved basket').last().click()

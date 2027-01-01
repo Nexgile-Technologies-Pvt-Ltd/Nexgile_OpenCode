@@ -1,0 +1,19 @@
+id: parcel
+title: Parcels
+description: One row for each line of an order that the freight company brings to the customer.
+table: parcels
+key: [ref]
+fields:
+  ref: { type: string, title: Line of the order, description: 'Typed by hand, such as de/45000123-10 (urgent).', agents_may: [show, join] }
+  country: { type: string, title: Country, agents_may: [show, group] }
+  depot: { type: string, title: Depot, description: 'The depot from which it is sent, with its country, such as Depot DE/Hamburg (hall 3)*. The star means by night.', agents_may: [show, group, join] }
+  sent_on: { type: string, format: date, title: Sent on, agents_may: [show, group] }
+questions:
+  connection: freight
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: freight, place: parcels }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

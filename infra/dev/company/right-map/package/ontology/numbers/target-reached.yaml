@@ -1,0 +1,10 @@
+id: target-reached
+title: Share of the target that we reached
+description: "Turnover out of the target, for the same regions and months."
+thing: region
+formula: 100 * turnover / target
+unit: "%"
+state: approved
+source: { kind: person, ref: The lead of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

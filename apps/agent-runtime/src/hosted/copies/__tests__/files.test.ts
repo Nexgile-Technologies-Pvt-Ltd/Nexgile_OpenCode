@@ -136,6 +136,28 @@ test('of a file that was written again, each version is there, and a moment has 
   expect(await copies().compare(files(), new Date())).toMatchObject({ copied: 0 })
 })
 
+test('of a file that was written twice within a moment, the second one is copied too when the machine stopped between the two copies', async () => {
+  const one = copies()
+  const store = one.around(first)
+  await store.put('service/notes/n1', bytes('one'))
+  await settled(one)
+  await first.put('service/notes/n1', bytes('two'))
+  // the copy of the first one came to its end a second after the second one was written
+  const [copy] = await list('files/')
+  const later = new Date(Date.now() + 1_000)
+  await utimes(join(folder, 'second', copy!), later, later)
+  expect(await copies().compare(files(), new Date())).toMatchObject({ files: 1, copied: 1 })
+  expect(await copies().compare(files(), new Date())).toMatchObject({ files: 1, copied: 0 })
+  expect(await list('files/')).toHaveLength(2)
+  // one that is there since three days is not read again
+  const old = new Date(Date.now() - 3 * 86_400_000)
+  await utimes(join(folder, 'first', 'service/notes/n1'), old, old)
+  let asked = 0
+  const counted: ReturnType<typeof files> = { ...files(), list: async function* () { for await (const file of files().list()) yield { ...file, read: () => (asked++, file.read()) } } }
+  expect(await copies().compare(counted, new Date())).toMatchObject({ files: 1, copied: 0 })
+  expect(asked).toBe(0)
+})
+
 test('a copy beside the Runtime reads its files, and changes nothing there', async () => {
   const one = copies()
   await one.around(first).put('service/files/f1/original', bytes('one'))

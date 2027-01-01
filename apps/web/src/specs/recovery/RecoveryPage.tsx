@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Layers, ListChecks, Play, Plus } from 'lucide-react'
 import type { RecoveryRunList, RecoveryStartAnswer, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -23,7 +23,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/WithProject'
 import { designTextPath, recoveryPath, requirementsPath } from '../paths'
 import { CheckDialog, PlanDialog } from './dialogs'
-import { areasOf, isCheckRun, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isCheckRun, isOver, namesLostRun, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, useRunName } from './parts'
 import { asksForTree } from './product-tree'
 import { rulesChecked } from './rules-model'
@@ -147,6 +147,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
       </div>}
       {!data && !problem && <SkeletonRows rows={4} label={t('specs.recovery.loading')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
+      {data && namesLostRun(search) && <Notice tone="info">{t('specs.recovery.errors.gone')}</Notice>}
       {data && !data.enabled && !shown && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
       {begins && <SpecsProblemNotice problem={known?.problem ?? null} onRetry={readAgain} />}
       {begins && known?.answer && session && (start

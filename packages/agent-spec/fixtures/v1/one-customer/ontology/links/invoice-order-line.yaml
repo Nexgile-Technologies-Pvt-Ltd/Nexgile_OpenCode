@@ -1,0 +1,17 @@
+id: invoice-order-line
+title: is for
+description: so-0045000123/26 and 10.0 become 45000123-10.
+from:
+  object: invoice
+  fields: [order_ref, line_ref]
+  key_rule:
+    join: "-"
+    by_field:
+      order_ref: { capitals: true, strip: SO, after: "-", before: "/", zeros: none }
+      line_ref: { strip_end: ".0", only: letters_and_digits, values: [{ from: all, to: "10" }] }
+to: { thing: order-line }
+many: from
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

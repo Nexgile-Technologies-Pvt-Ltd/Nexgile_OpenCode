@@ -77,7 +77,7 @@ function WhoAskedWhom({ area, run }: { area: string; run: Run }) {
                 <th scope="row" className={`${CELL} min-w-48 font-normal`}>
                   <div className={indentOf(depthOf(place))}>
                     {place.askedBy !== null && <span className="sr-only">{t('runs.agents.askedBy', { who: nameOf(places.get(place.askedBy)!) })} </span>}
-                    <span className="font-medium break-words">{nameOf(place)}</span>
+                    <span className="font-medium wrap-anywhere">{nameOf(place)}</span>
                     <span className="text-secondary"> · {place.kind === 'agent' ? t('runs.agents.step', { step: stepIn(place) }) : t(`runs.agents.kind.${place.kind}`)}{packageOf(place) !== null && ` · ${visible(packageOf(place)!)}`}</span>
                   </div>
                 </th>

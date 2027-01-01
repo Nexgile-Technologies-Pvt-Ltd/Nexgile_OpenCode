@@ -23,6 +23,7 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
+import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FilterFold } from '../components/FilterFold'
@@ -1199,7 +1200,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           describe={(error) => testsProblem(error)}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } })
+            await unlessGone(client.call('specs.testRuns.delete', { params: { orgId: org.orgId, runId } }))
             navigateShell(testRunsPath(org.slug, project.key), { isGone: true })
           }}
         />

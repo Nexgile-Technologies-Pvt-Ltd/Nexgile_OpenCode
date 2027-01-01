@@ -114,6 +114,8 @@ export const TEST_HOST_ANSWERS: Record<string, TestAnswer> = {
   [RPC_CHANNELS.tools.GET_CODE_GRAPH_SETTINGS]: { available: true, enabled: true },
   // A workspace whose screen is switched off (MCH-7)
   [RPC_CHANNELS.screen.STATE]: { status: 'off', size: { width: 1440, height: 900 }, programs: [] },
+  // And whose phones are (MCH-8)
+  [RPC_CHANNELS.phone.STATE]: { status: 'off', phones: [] },
   [RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION]: undefined,
   [RPC_CHANNELS.deeplink.LISTENER_READY]: [],
   [RPC_CHANNELS.keybindings.GET]: { path: `${TEST_CONFIG_DIR}/keybindings.json`, overrides: {}, issues: [], editable: false },

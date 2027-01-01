@@ -70,7 +70,8 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(async () => {
   await w?.close()
-})
+  // beside other work, closing what thousands of calls used takes longer than the 5 seconds of a hook
+}, 60_000)
 
 const only = process.env.AREA_ONLY ? new RegExp(process.env.AREA_ONLY) : null
 const input = (): PassInput => ({

@@ -12,6 +12,7 @@ import { CHECK_JOB } from '../check.ts'
 import { DATA_FLAG, type DataEnv, dataEnv } from '../env.ts'
 import { dbAuthorizer, ResourceGrantRegistry } from '../../authz/authorize.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { workspaceGrantResolver } from '../../modules/runners/access.ts'
 import type { RunnerControl } from '../../modules/runners/control.ts'
@@ -80,7 +81,8 @@ const runnersAs = (control: RunnerControl): RunnerControl => new Proxy(control, 
   },
 })
 
-export async function dataWorld(config: Partial<PlatformConfig> = {}) {
+/** `more`: routes beside those of the databases, which a test of another part needs. */
+export async function dataWorld(config: Partial<PlatformConfig> = {}, more: (deps: AppDeps, env: DataEnv) => Record<string, unknown> = () => ({})) {
   // the clock stands still: limits of a minute would count the whole file
   const w = await orgsWorld({ config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE }, ...config } })
   const c = await twoOrgs(w, 'data')
@@ -101,7 +103,7 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}) {
     const env = Object.assign(dataEnv(deps), { seenEveryMs: 250 }, over)
     envs.push(env)
     const all = { ...deps, flags: w.deps.flags, runnerControl: runnersAs(deps.runnerControl), authorizer: dbAuthorizer(w.t.db, { grants }) }
-    return { env, app: w.app({ deps: all, handlers: { ...dataHandlers(all, env), ...dataRunnerHandlers(all, env) } }) }
+    return { env, app: w.app({ deps: all, handlers: { ...dataHandlers(all, env), ...dataRunnerHandlers(all, env), ...more(all, env) } }) }
   }
   const { app: api, env } = makeApp()
 

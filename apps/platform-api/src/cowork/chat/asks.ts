@@ -77,7 +77,7 @@ async function repository(d: Desk, { account, who }: Linked, id: string, n: numb
     const c = m?.conversationId ? await readConversation(tx, { id: m.conversationId }, { lock: true }) : null
     if (!content || !option || !c) return endIn(tx, d, 'unknown_button')
     if (content.chosen) return endIn(tx, d, 'over')
-    if (!memberAllows(who, 'cowork.threads.start') || !(await repositoriesFor(tx, account.userId, who)).some((r) => r.id === option.id)) {
+    if (!memberAllows(who, 'cowork.threads.start') || !(await repositoriesFor(d.env, tx, account.userId, who)).some((r) => r.id === option.id)) {
       await sayHourly(tx, d, 'not_answer', WORDS.repository_unknown(option.name))
       return endIn(tx, d, 'not_allowed')
     }

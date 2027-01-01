@@ -23,7 +23,7 @@ OPS-10 reads the last 10 runs there that were not replaced, and Main health open
 | `unit-runner` | `bun test apps/cloud-runner`: a job of its own, because its tests start real runners and wait for real minutes (18 of the 24 minutes that all took) | a unit test of the runner fails |
 | `stack (1/8)` to `stack (8/8)` | each `bun run cloud:dev --detach` (OPS-01: PostgreSQL, Mailpit and the S3-compatible server in Compose, the host services and the web dev server), `bun scripts/ci/stack-env.ts` (hands `TEST_DATABASE_URL` and `OBJECT_STORAGE_*` from `infra/.env.local` to the tests, secrets masked), `bun run test:platform --without=agent-runtime --shard=<n>/8` (an eighth of the integration files of the cloud product, about 75 minutes), then in the last OPS-12's `bun run test:isolation`; `bun run cloud:down` and the upload of `infra/.data/logs/` (kept 14 days) always run | the stack does not come up, or an integration test fails |
 | `runtime (1/12)` to `runtime (12/12)` | a twelfth of the integration files of the agent Runtime (`apps/agent-runtime` and `packages/agent-runtime`), about an hour: `bun run test:platform agent-runtime --shard=<n>/12` with a PostgreSQL 16 as a service, Chromium and the built Console, and no stack. `LONG_FILES` in `scripts/run-platform-integration-tests.ts` holds the files that take long, so that the parts take the same time; `scripts/__tests__/cloud-ci-workflow.test.ts` fails when the files no longer fit into the time of their jobs | an integration test fails |
-| `web-e2e` | WEB-11's `.github/workflows/web-e2e.yml` through `workflow_call` (`uses:`), so the suite and its bundle budgets are defined once, and run once for each pull request and push | a test of WEB-11's suite fails |
+| `web-e2e` | WEB-11's `.github/workflows/web-e2e.yml` through `workflow_call` (`uses:`), so the suite and its bundle budgets are defined once | a test of WEB-11's suite fails |
 | `images` | per image of `infra/images.json` (linux/amd64, no push, BuildKit cache): the release rules (`NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/`), the API image's smoke test (`infra/api/smoke-test.sh`), the reading of old Office files in the extract service's image (`infra/api/extract-smoke-test.sh`), a CycloneDX SBOM (`sbom-<image>.cdx.json`, kept 90 days), then Trivy | a rule fails, the API does not turn healthy, an old Office file is not read as it should be, or Trivy finds a CRITICAL vulnerability that has a fixed version (HIGH ones with a fix are listed in the job summary, to fix within OPS-05's SLA) |
 | `migrations` | on a PostgreSQL 16 service with pgvector (`pgvector/pgvector`, by digest): every migration on an empty database; on a second one the base commit's migrations (with the base commit's runner) and then only this change's new files; then `bun run --cwd packages/db migrate:check` with `--base-dir` and `--production-releases` | a migration fails on either database, or the check finds a problem |
 | `web` | `bun scripts/deploy/web-env.ts staging` (the values of `infra/deploy/web-env/staging.json` and `NEXGILE_WEB_PUBLIC_RELEASE` = the commit), then `bun run web:build` | the values break a rule, or the build fails |
@@ -66,13 +66,14 @@ image for staging). `infra/tests/image-rules.test.ts` checks each one:
   `NEXGILE_IMAGE_REVISION` is set), and no larger than its budget. It tests the images named by `NEXGILE_IMAGE_API`,
   `NEXGILE_IMAGE_EXTRACT` (default `nexgile/knowledge-extract:dev`), `NEXGILE_IMAGE_RUNNER`, `NEXGILE_IMAGE_AGENT_RUNTIME` (default `nexgile/agent-runtime:dev`) and `NEXGILE_IMAGE_BACKUP` (defaults `nexgile/platform-api:dev`, `nexgile/cloud-runner:dev`,
   `nexgile/backup:dev`); `NEXGILE_IMAGE_ONLY=<name>` limits it to one.
-- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 1,396 MB measured on 26 December 2026 plus 10
-  percent (1,536 MB). 347 MB of it are the model of the search by meaning (LNG-1.2), 750 MB the packages, most of which
+- **Budgets** are uncompressed sizes (the sum of the layers). platform-api: 1,618 MB measured on 1 January 2027 plus 10
+  percent (1,780 MB). 347 MB of it are the model of the search by meaning (LNG-1.2), 97 MB the library of DuckDB, which puts the parts of a question
+  over several sources together (ACR-2), 750 MB the other packages, most of which
   `@nexgile/shared` brings in, 107 MB Bun and 90 MB our sources. The issue proposed 400 MB; reaching that needs the packages
-  trimmed or the service bundled. `knowledge-extract`: 2,579 MB measured on 23 December 2026 plus 10 percent (2,837 MB), 733 MB of it the
+  trimmed or the service bundled. `knowledge-extract`: 2,856 MB measured on 1 January 2027 plus 10 percent (3,142 MB), 733 MB of it the
   speech models and 470 MB LibreOffice. The runner: RUN-02's record in
   `infra/runner/image-size.json` and its 10 percent budget. The backup image: 911 MB measured on 10 December 2026
-  plus 10 percent (1,002 MB). The agent Runtime: 392 MB measured on 25 December 2026 plus 10 percent (432 MB).
+  plus 10 percent (1,002 MB). The agent Runtime: 665 MB measured on 1 January 2027 plus 10 percent (731 MB), and with LibreOffice 1,273 MB (1,400 MB).
 - **The API smoke test** (`infra/api/smoke-test.sh`) starts PostgreSQL 16 (the image `infra/compose.yaml` pins, with a
   password made for the run), runs the migrations as a one-off task of the image from its `WORKDIR apps/platform-api`
   (`bun ../../packages/db/src/migrate.ts up`), the way deploys run them, then the service with development settings:

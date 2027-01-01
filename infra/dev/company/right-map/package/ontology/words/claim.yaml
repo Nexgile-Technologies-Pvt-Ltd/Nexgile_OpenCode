@@ -1,0 +1,11 @@
+id: claim
+title: Claim
+description: What a client is not happy with. Several letters about the same are one claim.
+also: [complaint]
+avoid: [ticket]
+language: en
+stands_for: { thing: claim }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: We count the claim and not the letters. }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

@@ -170,14 +170,17 @@ const FILE_TOOLS: Record<string, { field: 'file_path' | 'notebook_path' | 'path'
 };
 
 /** Tools that send the files they are given to a model or to another session, and the field that lists them. */
-const ATTACHING_TOOLS: Record<string, 'attachments'> = {
+const ATTACHING_TOOLS: Record<string, 'attachments' | 'from_file'> = {
+  // the file of the workspace that goes to the person's own computer (CLI-7)
+  mcp__session__computer_write: 'from_file',
   mcp__session__call_llm: 'attachments',
   mcp__session__spawn_session: 'attachments',
   mcp__session__send_agent_message: 'attachments',
 };
 
-/** The paths in a list of attachments: each a path, or `{ path }`. */
+/** The paths in a list of attachments, each a path or `{ path }`; or the one path. */
 function attachedPaths(value: unknown): string[] {
+  if (typeof value === 'string') return attachedPaths([value]);
   if (!Array.isArray(value)) return [];
   return value.flatMap(item => {
     const path = typeof item === 'string' ? item : (item as { path?: unknown } | null)?.path;

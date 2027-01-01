@@ -95,6 +95,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
   'git.peopleCallback': 'redirect route: test/person-git-servers.integration.ts',
+  'repositoryRights.mine': 'asks the Git server, which needs a fake one: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'repositoryRights.look': 'asks the Git server: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'repositoryRights.closed': 'behind cloud.repository_rights: test/repository-rights.integration.ts (every answer checked against its schema)',
+  'workspaces.access.allow': 'behind cloud.repository_rights: test/repository-rights.integration.ts (every answer checked against its schema)',
   'git.signIns.save': 'asks the Git server, which needs a fake one: test/person-git-servers.integration.ts (every answer checked against its schema)',
   'git.signing.check': 'pushes to the Git server, which needs a fake one: test/commit-signing.integration.ts (every answer checked against its schema)',
   // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS
@@ -115,6 +119,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.refresh': 'runner credential: test/runner-control.integration.ts',
   'runner.heartbeat': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
   'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
+  'runner.people': 'runner credential: test/runner-control.integration.ts',
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
   'runner.aiSettings': 'runner credential: test/ai-settings.integration.ts',
@@ -134,8 +139,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
   // DOR-2: the switch cloud.start_outside is off here, and a thread needs a runner
   ...Object.fromEntries(
-    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
-      .map((id) => [id, 'src/cowork/threads/api/__tests__/api.integration.ts (every answer parsed with its schema)']),
+    ['threads.list', 'threads.start', 'threads.read', 'threads.messages', 'threads.send', 'threads.changes', 'threads.calls', 'threads.stop', 'threads.patch', 'threads.asks', 'threads.answer', 'threads.places', 'orgs.apiTokens.workspaces.read', 'orgs.apiTokens.workspaces.set', 'callbackHosts.list', 'callbackHosts.add', 'callbackHosts.renew', 'callbackHosts.remove']
+      .map((id) => [id, 'src/cowork/threads/api/__tests__/{api,terminal}.integration.ts (every answer parsed with its schema)']),
   ),
   // MCH-1: cloud.thread_machines is off by default
   ...Object.fromEntries(
@@ -414,6 +419,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'push.arrived': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.containers.get': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.containers.set': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
+  'orgs.phones.get': 'src/phones/__tests__/phones.integration.ts (every answer parsed with its schema)',
+  'orgs.phones.setLicence': 'src/phones/__tests__/phones.integration.ts (every answer parsed with its schema)',
   'usage.containers': 'src/containers/__tests__/containers.integration.ts (every answer parsed with its schema)',
   'orgs.push.get': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',
   'orgs.push.set': 'src/notifications/push/__tests__/devices.integration.ts (every answer parsed with its schema)',

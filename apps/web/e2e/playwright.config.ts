@@ -10,7 +10,7 @@
  *   `NEXGILE_E2E_REUSE_STACK=1`, after `.github/workflows/web-e2e.yml` started it) and waits
  *   for the web app; `support/global-setup.ts` then waits for platform-api, the seeds and a healthy
  *   `cloud:status`. Stopping sends SIGTERM, so cloud:dev stops its host services.
- * - Tests isolate by organisation (the `org` fixture), so two workers in CI share one stack.
+ * - Tests isolate by organisation (the `org` fixture), so three workers in CI share one stack.
  * - Tags: `@smoke` (runs first), `@nightly` (real GitHub and a real model only), `@slow`,
  *   `@phase4` (SPC-18's journey), `@quarantine` (flaky, kept out of the required job), `@perf` (a runtime
  *   budget: CI runs these on the built app in Chromium, in the security job's built-app stack, not on the stack
@@ -20,7 +20,7 @@
  *   `mobile-chromium` (Pixel 7 at 390 × 844) and `mobile-webkit` (iPhone 13) run `accessibility.e2e.ts` and
  *   `touch.e2e.ts` (WEB-12); `edge` (Microsoft Edge) only with `NEXGILE_E2E_EDGE=1`, in the nightly run.
  * - WEB-01's development-runner suite (`dev-runner/`) has its own config; the two never run at once
- *   (the same ports). The tests that listen with a screen reader (`by-ear/`) have their own too.
+ *   (the same ports). The tests that listen with a screen reader (`by-ear/`) and the long walk (`walks/`) have their own too.
  * - Against staging (`E2E_STORAGE_STATE_DIR`, OPS-03) no stack is started.
  *
  * apps/web/e2e/README.md has the fixtures, the conventions for new journeys and the flake policy.
@@ -47,22 +47,23 @@ process.env.NEXGILE_E2E_RUN_ID ||= randomUUID()
 
 /** The files the phone projects run (WEB-12 step 11); touch gestures run only there. */
 const MOBILE_ONLY = ['**/accessibility.e2e.ts', '**/touch.e2e.ts', '**/cowork-phone.e2e.ts']
-const DESKTOP_IGNORE = ['dev-runner/**', 'by-ear/**', '**/touch.e2e.ts', '**/cowork-phone.e2e.ts']
+const DESKTOP_IGNORE = ['dev-runner/**', 'by-ear/**', 'walks/**', '**/touch.e2e.ts', '**/cowork-phone.e2e.ts']
 
 export default defineConfig({
   testDir: here,
   testMatch: '**/*.e2e.ts',
-  testIgnore: ['dev-runner/**', 'by-ear/**'],
+  testIgnore: ['dev-runner/**', 'by-ear/**', 'walks/**'],
   outputDir: results,
   globalSetup: join(here, 'support', 'global-setup.ts'),
   globalTeardown: join(here, 'support', 'global-teardown.ts'),
   timeout: 120_000,
   expect: { timeout: 15_000 },
   retries: isCI ? 1 : 0,
-  workers: isCI ? 2 : 1,
+  workers: isCI ? 3 : 1,
   forbidOnly: isCI,
   reporter: [
-    ['list'],
+    // In CI each failure is printed when it happens: a job that is cut off says why its tests failed, too
+    ['list', { printFailuresInline: isCI }],
     ['html', { open: 'never', outputFolder: join(here, 'playwright-report', step) }],
     // includeRetries: a test that passed on its retry keeps its failed attempt (`<flakyFailure>`), which
     // scripts/flaky-summary.ts counts; the project name tells the three browsers apart
@@ -71,8 +72,9 @@ export default defineConfig({
   ],
   use: {
     baseURL: stack.web,
-    trace: 'retain-on-failure',
-    video: 'retain-on-failure',
+    // In CI only the second try is recorded: the recording of every test takes a fifth of the processor's time there
+    trace: isCI ? 'on-first-retry' : 'retain-on-failure',
+    video: isCI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [

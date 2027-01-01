@@ -81,8 +81,10 @@ import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
 import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
 import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-history'
 import { answerRepositoryWiki } from './repository-wiki'
+import { answerComputers, sayInChat } from './computers'
 import { answerDatabases } from './databases'
 import { lookAt3dModel } from '../../services/model-pictures'
+import { usePhone } from './phone-tool'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -1415,6 +1417,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       },
       // read_repository_wiki (WIS-3): the pages about the workspace's repository, for the person the turn works for
       repositoryWikiFn: (args) => answerRepositoryWiki(this.repositoryWikiHost, managed, args),
+      // computer_* (CLI-7): folders of the own computer of the person whose chat it is, and who writes in it now
+      computersFn: (tool, args) => answerComputers(this.computersHost, managed, tool, args, { of: id => this.sessions.get(id), say: (words, notice) => sayInChat.call(this, managed, words, notice), keep: async () => { this.persistSession(managed); await this.flushSession(managed.id) } }),
       // database_* (WIS-4): the organisation's databases, asked by the platform for the person the turn works for
       databasesFn: (tool, args) => answerDatabases(this.databasesHost, managed, tool, args),
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
@@ -1430,6 +1434,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         workspaceRootPath: managed.workspace.rootPath,
         seesImages: getSessionScopedToolCallbacks(managed.id)?.browserModelVision?.()?.seesImages,
       }),
+      // phone_tool (MCH-8): the phones of this cloud workspace
+      phoneToolFn: args => usePhone(this.phoneToolHost, managed, args),
       // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
       // reports and traces go in the session's folder, never the project
       runJourneysFn: async (args) => {

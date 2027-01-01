@@ -85,6 +85,11 @@ describe('the tag of what was seen', () => {
     expect((await tryChange(who, 'groups', group.id, { description: 'several' }, `"another", ${weak.body.etag}`)).status).toBe(200)
     expect((await tryChange(who, 'groups', group.id, { description: 'star' }, '*')).status).toBe(200)
     expect((await tryChange(who, 'groups', group.id, { description: 'old' }, `W/${group.etag}`)).status).toBe(412)
+    // who asks for no change, such as to keep it in code from now on, says that it is as they read it
+    expect((await tryChange(who, 'groups', group.id, {}, group.etag)).status).toBe(412)
+    const { etag } = await read(who, 'groups', group.id)
+    expect((await tryChange(who, 'groups', group.id, {}, etag)).status).toBe(200)
+    expect((await tryChange(who, 'groups', group.id, {}, etag)).status).toBe(200)
     expect((await remove(who, 'groups', group.id, group.etag)).status).toBe(412)
     expect((await read(who, 'groups', group.id)).value.description).toBe('star')
   })

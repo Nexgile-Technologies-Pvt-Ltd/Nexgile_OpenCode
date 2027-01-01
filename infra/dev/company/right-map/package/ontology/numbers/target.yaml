@@ -1,0 +1,12 @@
+id: target
+title: Target
+description: "The turnover that was planned, in euros."
+object: target
+formula: sum(amount)
+unit: EUR
+day: month
+known: { from: 2026-11-01, to: 2026-11-30, is: "42186000" }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: "The turnover that was planned for a region and a month, in euros." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

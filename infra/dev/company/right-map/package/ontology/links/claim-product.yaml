@@ -1,0 +1,10 @@
+id: claim-product
+title: is about
+description: L-20 becomes 20.
+from: { object: claim-letter, fields: [item], key_rule: { only: digits, zeros: none } }
+to: { thing: product }
+many: from
+state: approved
+source: { kind: database, ref: support, place: claims.item }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

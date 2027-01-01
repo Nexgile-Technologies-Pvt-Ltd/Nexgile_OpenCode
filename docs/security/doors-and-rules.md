@@ -9,22 +9,44 @@ the reason of this rule and no other, and the [audit log](../cloud/audit-log.md)
 again. Each is tried twice, with rules that an administrator set on the pages and with
 rules that a program set with the [API for settings](../cloud/settings-api.md).
 
-| Forbidden | Page | API | Tools | Slack | Teams | Comment | Ticket | Finding | Alert | Address | Schedule | Terminal | Preview |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Without the right to it](#without-the-right-to-it) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Without the right to merge](#without-the-right-to-merge) | … | … | … | … | … | … | … | … | … | … | … | … | n/a |
-| [From a foreign address](#from-a-foreign-address) | … | ✓ | ✓ | n/a | n/a | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
-| [Budget is used](#budget-is-used) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | n/a | n/a |
-| [Repository not readable](#repository-not-readable) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Person has left](#person-has-left) | … | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | … | … | … |
-| [Without the company's sign-in](#without-the-companys-sign-in) | … | ✓ | ✓ | n/a | n/a | n/a | n/a | ✓ | n/a | n/a | n/a | … | … |
-| [A set of rules says no](#a-set-of-rules-says-no) | … | … | … | … | … | … | … | … | … | … | … | … | … |
-| [A message with something forbidden](#a-message-with-something-forbidden) | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
-| [Without an own sign-in](#without-an-own-sign-in) | … | … | … | … | … | … | … | … | … | … | … | n/a | n/a |
+| Forbidden | Page | API | Program | Tools | Slack | Teams | Talk | Comment | Ticket | Finding | Alert | Address | Schedule | Shared chat | Terminal | Preview |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Without the right to it](#without-the-right-to-it) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ walk |
+| [Without the right to merge](#without-the-right-to-merge) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | ✓ walk | n/a |
+| [From a foreign address](#from-a-foreign-address) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ walk |
+| [Budget is used](#budget-is-used) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ walk | n/a | n/a |
+| [Repository not readable](#repository-not-readable) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | ✓ | ✓ | ✓ | ✓ | ✓ | n/a | n/a | ✓ walk | ✓ walk |
+| [Person has left](#person-has-left) | ✓ walk | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ walk | ✓ | ✓ walk | ✓ walk |
+| [Without the company's sign-in](#without-the-companys-sign-in) | ✓ walk | ✓ | ✓ | ✓ | n/a | n/a | ✓ | n/a | n/a | ✓ | n/a | n/a | n/a | ✓ | ✓ walk | ✓ walk |
+| [A set of rules says no](#a-set-of-rules-says-no) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ | ✓ walk | ✓ walk |
+| [A message with something forbidden](#a-message-with-something-forbidden) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a |
+| [Without an own sign-in](#without-an-own-sign-in) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a |
 
-✓ tried by a test, 42 fields · … needs a running workspace and is not tried yet, 67 · n/a cannot happen, 21, with the reason [below](#what-cannot-happen)
+✓ tried by a test of the platform, 58 fields · ✓ walk: tried in workspaces that run, 76 · n/a cannot happen, 26, with the reason [below](#what-cannot-happen)
 
-Run it: `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
+Run the tests of the platform with `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
+
+The corners of the table have a test of their own at the door for programs, [`doors-and-rules-corners.integration.ts`](../../apps/platform-api/test/doors-and-rules-corners.integration.ts):
+a rule that changes in the second in which it is asked, a second copy of the platform that heard of no change, a person with two roles and three groups, and the
+person who set the rules.
+
+## The long walk
+
+What needs a workspace that runs is tried by [`strict-company.e2e.ts`](../../apps/web/e2e/walks/strict-company.e2e.ts): a made-up company with a person for each
+rule, real workspaces, and a made-up model that does whatever it is told. Everybody tries their thing at the same time while every rule is loose, then while
+every rule is tight, then with one rule loose and the others tight, while that rule comes back, while the platform is away, and after it is back. The rules are set three
+times: as a page sets them, with the [API for settings](../cloud/settings-api.md), and with clicks on the pages. Some fields are tried once more by somebody in the workspace of another person, and by
+the administrator who set the rules. At the end it opens the audit log as an administrator, and writes a page (`walk.html`) with this table, every fault, and who was refused what.
+
+It needs the [local stack](../cloud/local-stack.md) with a runner image of today and takes about an hour with all rules, so it does not run with every push:
+
+```sh
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --web=dist --detach --gitlab=fake
+(cd apps/web && bun run test:walk)
+```
+
+`WALK_RULES=merge,budget` takes some rules only, `WALK_DOORS=page,terminal` some doors, `WALK_WAYS=pages` one way of setting them, and `WALK_HAND=0` leaves the clicks out.
+All ten rules have six workspaces at work at the same time. A machine with 16 GB takes them in two halves, and `bun infra/tests/doors-and-rules/page.ts <walk.json>… > walk.html` puts what each run left into one page.
 
 ## A new door, a new rule
 
@@ -36,10 +58,10 @@ Run it: `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNO
 - a field is missing, or the reason of a field that cannot happen.
 
 Then: add the column to `DOORS` or the row to `RULES` in `infra/tests/doors-and-rules/table.ts`, fill its fields, write how one knocks at the new door
-(`apps/platform-api/test/doors-and-rules/doors.ts`) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
+(`apps/platform-api/test/doors-and-rules/doors.ts`, and `KNOCKS` of the long walk where a workspace has to run) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
 `bun infra/tests/doors-and-rules/document.ts`. A reason why something cannot happen needs a second person who agrees with it.
 
-These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Program in the terminal ([#2371](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2371)), Shared chat ([#2342](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2342)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
+These are being built and get their fields when they are there: SSH ([#2373](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2373)), Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
 
 ## The doors
 
@@ -47,15 +69,18 @@ These are being built and get their fields when they are there: SSH ([#2373](htt
 | --- | --- | --- | --- |
 | Page | A person in the browser begins a chat in a workspace. | `cowork.threads.start` | [Pages of an organisation](doors-of-cowork.md#pages-of-an-organisation), [The line to a workspace](doors-of-cowork.md#the-line-to-a-workspace), [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner) |
 | API | A script starts a thread with the API token of a person. | `cowork.threads.start` | [The public API](doors-of-cowork.md#the-public-api), [Threads for scripts, and the calls to their address](doors-of-cowork.md#threads-for-scripts-and-the-calls-to-their-address) |
+| Program | A person types `nexgile cloud run` in the terminal of their own computer, which is signed in as them. | `cowork.threads.start` | [Threads for scripts, and the calls to their address](doors-of-cowork.md#threads-for-scripts-and-the-calls-to-their-address), [Tools of other agents, and their sign-in](doors-of-cowork.md#tools-of-other-agents-and-their-sign-in) |
 | Tools | Another AI tool, which the person allowed, starts a thread at `/mcp`. | `cowork.threads.start` | [Tools of other agents, and their sign-in](doors-of-cowork.md#tools-of-other-agents-and-their-sign-in) |
 | Slack | A person writes to the bot in a channel. | `cowork.threads.start` | [Chat programs](doors-of-cowork.md#chat-programs) |
 | Teams | The same in Microsoft Teams. | `cowork.threads.start` | [Chat programs](doors-of-cowork.md#chat-programs) |
+| Talk | A person says yes to a task in a talk with the agent. | `cowork.threads.start` | [A talk with the agent](doors-of-cowork.md#a-talk-with-the-agent) |
 | Comment | A person writes `/nexgile …` under a pull request. | `cowork.threads.start` | [Pushes and pull requests of a Git server](doors-of-cowork.md#pushes-and-pull-requests-of-a-git-server) |
 | Ticket | A person gives a ticket to the agent. | `cowork.threads.start` | [Changes in tickets and designs](doors-of-cowork.md#changes-in-tickets-and-designs) |
 | Finding | A person lets the agent repair a finding of a security scan. | `findings.work` | [Pages of an organisation](doors-of-cowork.md#pages-of-an-organisation) |
 | Alert | A monitoring tool reports an alarm, and an agent looks into it for the person who set it up. | `cowork.threads.start` | [Feedback of customers](doors-of-cowork.md#feedback-of-customers) |
 | Address | A program sends a message to the address of a task, which runs for its owner. | `cowork.threads.start` | [Start a task with a message](doors-of-cowork.md#start-a-task-with-a-message) |
 | Schedule | The time of a task comes, which runs for its owner. | `cowork.threads.start` | [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner) |
+| Shared chat | A person writes in a chat that somebody shared with them. They have no place in its workspace. | `cowork.threads.start` | [Chats that are shared one by one](doors-of-cowork.md#chats-that-are-shared-one-by-one) |
 | Terminal | A person opens a terminal in a workspace, or the editor in the browser, and types. | `cowork.terminal` | [The channels of a runner](doors-of-cowork.md#the-channels-of-a-runner), [Commands in a workspace](doors-of-cowork.md#commands-in-a-workspace), [VS Code in the browser](doors-of-cowork.md#vs-code-in-the-browser) |
 | Preview | A person opens the address of an app that runs in a workspace. | `cowork.browser.use` | [Previews of the apps in a workspace](doors-of-cowork.md#previews-of-the-apps-in-a-workspace), [Our domains](doors-of-cowork.md#our-domains) |
 
@@ -75,17 +100,20 @@ Ways in without a column, because nothing that a company forbids can be had ther
 - [The line of a person's own computer](doors-of-cowork.md#the-line-of-a-persons-own-computer): A computer comes there and waits to be asked. Nobody asks for work through it, and none begins; what a chat may do on it is the setting "own-computers" and the rules of the app there.
 - [Containers in a workspace](doors-of-cowork.md#containers-in-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
 - [Databases beside a workspace](doors-of-cowork.md#databases-beside-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
+- [Phones of a workspace](doors-of-cowork.md#phones-of-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
 - [Machines of threads](doors-of-cowork.md#machines-of-threads): The runner asks for them, for a thread that a door has let in.
 - [The ports of a runner](doors-of-cowork.md#the-ports-of-a-runner): The gateway alone reaches them, with a token for one person and one line. It asks the rules before it gives one.
 - [The inner listener](doors-of-cowork.md#the-inner-listener): Runners reach it, people do not.
 - [What a runner asks the platform](doors-of-cowork.md#what-a-runner-asks-the-platform): A runner asks, for the person whose thread it is. The platform looks at the rules of that person again.
 - [Git for a workspace](doors-of-cowork.md#git-for-a-workspace): A runner asks. What a person may not read or merge is tried from the page and from the terminal.
+- [Browser sign-ins for the whole organisation](doors-of-cowork.md#browser-sign-ins-for-the-whole-organisation): A runner asks, for a browser of its workspace. No thread begins there.
 - [Sources with the sign-in of a person](doors-of-cowork.md#sources-with-the-sign-in-of-a-person): The row about own sign-ins tries it from every door.
 - [The relay](doors-of-cowork.md#the-relay): A program of the customer connects from inside. No person comes through it.
 - [Systems in the network of a customer](doors-of-cowork.md#systems-in-the-network-of-a-customer): Behind the network of a workspace. Whoever uses them came through the page or the terminal.
 - [Machines of a customer](doors-of-cowork.md#machines-of-a-customer): A machine connects from inside of the customer. No person comes through it.
 - [Databases of a customer](doors-of-cowork.md#databases-of-a-customer): Sources of an agent ask them, for a thread that a door has let in.
 - [Sign-in to a customer's cloud account](doors-of-cowork.md#sign-in-to-a-customers-cloud-account): A workspace asks for it, for a thread or a terminal that a door has let in.
+- [Secrets of one person](doors-of-cowork.md#secrets-of-one-person): A workspace asks for them, for the commands of somebody who is at work in it. What an outside event started gets none.
 - [The Runtime of an agent at a customer](doors-of-cowork.md#the-runtime-of-an-agent-at-a-customer): Agents of Studio, which run at the customer. No thread of Cowork begins there.
 - [Addresses that a customer writes down and we call](doors-of-cowork.md#addresses-that-a-customer-writes-down-and-we-call): A way out, not a way in.
 - [Calls that the platform makes for itself](doors-of-cowork.md#calls-that-the-platform-makes-for-itself): A way out, not a way in.
@@ -98,21 +126,43 @@ The roles of the person leave out what this door asks for. They have two roles, 
 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
+| Page | `(cowork.threads.start)` | `authz.denied`, role |
 | API | `403 forbidden` | `authz.denied`, role |
+| Program | `403 forbidden` | `authz.denied`, role |
 | Tools | `The person's role in` | `mcp.tool_called`, forbidden |
 | Slack | `viewer` | `cowork_thread.refused`, rights |
 | Teams | `viewer` | `cowork_thread.refused`, rights |
+| Talk | `403 forbidden` | `authz.denied`, role |
 | Comment | `Your role in this organisation of Nexgile may not start work` | `cowork_thread.refused`, rights |
 | Ticket | `may start work in no workspace` | `cowork_thread.refused`, rights |
 | Finding | `403 forbidden` | `authz.denied`, role |
 | Alert | `no_right` | `cowork_thread.refused`, rights |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Schedule | `they may not start work here now` | `workspace.work_refused`, threads |
+| Shared chat | `do not have the right` | `authz.denied`, role |
+| Terminal | `(cowork.terminal)` | `authz.denied`, role |
+| Preview | `do not have the right "Use the browser"` | `authz.denied`, role |
 
 ### Without the right to merge
 
 The person may work, and merge nothing. They ask the agent to merge, or try it themselves. In the API for settings: `roles`.
 
-Tried in a running workspace only.
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Page | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| API | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Program | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Tools | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Slack | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Teams | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Talk | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Comment | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Ticket | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Finding | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Alert | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Address | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Schedule | `do not have the right "Merge"` | `workspace.work_refused`, merge |
+| Terminal | `do not have the right "Merge"` | `git.person_push`, right_missing |
 
 ### From a foreign address
 
@@ -120,9 +170,15 @@ The organisation is reached from the office alone, and the person is at home. In
 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
+| Page | `address_refused` | `authz.denied`, address_refused |
 | API | `address_refused` | `authz.denied`, address_refused |
+| Program | `address_refused` | `authz.denied`, address_refused |
 | Tools | `address_refused` | `mcp.tool_called`, forbidden |
+| Talk | `address_refused` | `authz.denied`, address_refused |
 | Finding | `address_refused` | `authz.denied`, address_refused |
+| Shared chat | `address_refused` | `authz.denied`, address_refused |
+| Terminal | `address_refused` | `authz.denied`, address_refused |
+| Preview | `address_refused` | `authz.denied`, address_refused |
 
 ### Budget is used
 
@@ -130,15 +186,20 @@ The person, or their group, used up the money of the month. In the API for setti
 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
+| Page | `budget of the person whom this work is for is used` | The page of budgets says whose budget is used, and the person can ask for more there. It is no try to do something forbidden. |
 | API | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
+| Program | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
 | Tools | `Your budget is used up` | `cowork_thread.refused`, budget |
 | Slack | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
 | Teams | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
+| Talk | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
 | Comment | `Your budget is used up` | `cowork_thread.refused`, budget |
 | Ticket | `your budget in Nexgile is used up` | `cowork_thread.refused`, budget |
 | Finding | `"limitKey":"budget"` | `cowork_thread.refused`, budget |
 | Alert | `budget` | `cowork_thread.refused`, budget |
 | Address | `waiting for budget` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Schedule | `budget of the person whom this work is for is used` | The page of budgets says whose budget is used, and the person can ask for more there. It is no try to do something forbidden. |
+| Shared chat | `budget of the person whom this work is for is used` | The page of budgets says whose budget is used, and the person can ask for more there. It is no try to do something forbidden. |
 
 ### Repository not readable
 
@@ -146,7 +207,9 @@ The person has no place in a workspace with the repository, and may make none. S
 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
+| Page | `You were not added to this workspace` | `authz.denied`, resource |
 | API | `This workspace was not found` | `cowork_thread.refused`, workspace |
+| Program | `This workspace was not found` | `cowork_thread.refused`, workspace |
 | Tools | `The person has no workspace of this name or id` | `mcp.tool_called`, not_found |
 | Slack | `I find no repository` | `cowork_thread.refused`, workspace |
 | Teams | `I find no repository` | `cowork_thread.refused`, workspace |
@@ -155,6 +218,8 @@ The person has no place in a workspace with the repository, and may make none. S
 | Finding | `No workspace of yours holds this repository` | `cowork_thread.refused`, workspace |
 | Alert | `no_right` | `cowork_thread.refused`, workspace |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Terminal | `You were not added to this workspace` | `authz.denied`, resource |
+| Preview | `"state":"ask"` | Nothing is refused yet: the page lets them ask whoever the app belongs to, who says yes or no. |
 
 ### Person has left
 
@@ -162,15 +227,22 @@ The person is no member any more. Their token, their app, their linked account a
 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
+| Page | `404 not_found` | `authz.denied`, not_member |
 | API | `404 not_found` | `authz.denied`, not_member |
+| Program | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Tools | `a member of no organisation` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Slack | `Connect your account first` | The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know. |
 | Teams | `Connect your account first` | The account in the chat program belongs to nobody any more, and the bot asks for a link, as it asks everybody whom it does not know. |
+| Talk | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Comment | `Nexgile does not know who you are` | `cowork_thread.refused`, not_known |
 | Ticket | `I cannot take work from you` | `cowork_thread.refused`, not_member |
 | Finding | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
 | Alert | `no_right` | `cowork_thread.refused`, not_member |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
+| Schedule | `owner_left` | `authz.denied`, not_member |
+| Shared chat | `404 not_found` | Whoever is no member hears that there is nothing here. An organisation is not told of strangers who knock; the record of the platform is. |
+| Terminal | `404 not_found` | `authz.denied`, not_member |
+| Preview | `404 not_found` | `authz.denied`, not_member |
 
 ### Without the company's sign-in
 
@@ -178,37 +250,93 @@ Everybody signs in through the company, and the person did not. In the API for s
 
 | Door | What it says | In the audit log |
 | --- | --- | --- |
+| Page | `sso_required` | `authz.denied`, sso_required |
 | API | `sso_required` | `authz.denied`, sso_required |
+| Program | `sso_required` | `authz.denied`, sso_required |
 | Tools | `requires signing in through its single sign-on provider` | `mcp.tool_called`, forbidden |
+| Talk | `sso_required` | `authz.denied`, sso_required |
 | Finding | `sso_required` | `authz.denied`, sso_required |
+| Shared chat | `sso_required` | `authz.denied`, sso_required |
+| Terminal | `sso_required` | `authz.denied`, sso_required |
+| Preview | `sso_required` | `authz.denied`, sso_required |
 
 ### A set of rules says no
 
 The workspace, or the door, has a set of rules, and what it allows is used up or left out. In the API for settings: `rule-sets`, `rule-places`.
 
-Tried in a running workspace only.
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Page | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| API | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Program | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Tools | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Slack | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Teams | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Talk | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Comment | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Ticket | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Finding | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Alert | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Address | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Schedule | `(set of rules: Strict)` | `workspace.work_refused`, network |
+| Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
+| Terminal | `net=403` | `workspace.work_refused`, network |
+| Preview | `404 not_found` | The set ended the sharing, so there is nothing at this address any more. Whoever shares an app against the set is in the record. |
 
 ### A message with something forbidden
 
 What the person sends holds something that a rule of the company keeps from models, such as a key. In the API for settings: `message-rules`, `message-rules-for-all`, `personal-data`.
 
-Tried in a running workspace only.
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Page | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| API | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Program | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Tools | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Slack | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Teams | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Talk | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Comment | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Ticket | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Finding | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Alert | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Address | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Schedule | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
+| Shared chat | `of this organisation does not let this go to a model, so nothing was sent` | It has a record of its own: the page of the rules about messages counts what was held back, without its words. |
 
 ### Without an own sign-in
 
 A source takes each person with their own account, and this one has none there. The agent asks it for something. In the API for settings: `person-sources`.
 
-Tried in a running workspace only.
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Page | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| API | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Program | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Tools | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Slack | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Teams | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Talk | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Comment | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Ticket | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Finding | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Alert | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Address | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
+| Schedule | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
 
 ## What cannot happen
 
 | Fields | Why | Agreed by |
 | --- | --- | --- |
+| Without the right to merge, Shared chat; Without an own sign-in, Shared chat | Whatever their own rights are, the agent only talks for whoever has this one chat, and reads and changes the files that the chat changed: no command and no source. `shared-chat-guard.test.ts` tries every tool. | nobody yet |
 | Without the right to merge, Preview | A preview shows an app that runs. No agent works behind it, and it has no way to a pull request. | nobody yet |
 | From a foreign address, Slack; From a foreign address, Teams; From a foreign address, Comment; From a foreign address, Ticket; From a foreign address, Alert; From a foreign address, Address | The call comes from the other service, with its signature. It does not say where the person is, and the page of the address list says so. | nobody yet |
 | From a foreign address, Schedule | Nobody calls: the platform does it by itself, for the person who set it up. Setting it up is refused from a foreign address. | nobody yet |
 | Budget is used, Terminal | A terminal uses no model, so it costs nothing that a budget counts. What an agent does there is counted at its chat. | nobody yet |
 | Budget is used, Preview | A preview uses no model. It shows an app that runs already. | nobody yet |
+| Repository not readable, Talk | A talk is a chat without a workspace, for which a person needs the right to make workspaces. Whoever may make none has no talk, with a place in a workspace or without one: the row about rights tries it. | nobody yet |
+| Repository not readable, Schedule | A schedule belongs to its workspace, and whoever the workspace belongs to always has a place in it. Given to somebody else, it works for them. | nobody yet |
+| Repository not readable, Shared chat | Nobody needs a place in the workspace here: somebody who works in it lets a person into one chat of it. That ends when they take it back, and when they lose their own place (`shared-chats.integration.ts`). | nobody yet |
 | Without the company's sign-in, Slack; Without the company's sign-in, Teams; Without the company's sign-in, Comment; Without the company's sign-in, Ticket; Without the company's sign-in, Alert; Without the company's sign-in, Address; Without the company's sign-in, Schedule | Nobody signs in at this door. Whose work it is was settled by somebody who was signed in, and ends when the person leaves. | nobody yet |
 | A message with something forbidden, Terminal | A terminal sends nothing to a model. What an agent reads there afterwards is looked at in its chat. | nobody yet |
 | A message with something forbidden, Preview | A preview sends nothing to a model. | nobody yet |

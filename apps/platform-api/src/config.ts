@@ -287,6 +287,8 @@ export interface PlatformConfig {
   storage: StorageConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** ADVISORIES_URL (SCN-4): where the open database of weaknesses of packages lies as files, one folder for each system of packages (https://google.github.io/osv.dev/data/). Null: no weaknesses are read. */
+  advisoriesUrl: string | null
   /** SOURCES_FAKE_URL (CTL-7): where the made-up sources of a developer's machine answer for people who sign in to them themselves (`infra/dev/fake-oauth-mcp.ts`). */
   sourcesFakeUrl: string | null
   /** CHAT_PROGRAMS_FAKE_URL (DOR-5): where the made-up chat programs of a developer's machine answer (`infra/dev/fake-apps.ts`). */
@@ -679,6 +681,8 @@ export interface RunnersConfig {
   otlpEndpoint: string | null
   /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
   layersUrl: string | null
+  /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
+  phonesOnTrial: string | null
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -847,8 +851,12 @@ export interface DockerRunnerConfig {
    * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
    */
   securityDir: string
+  /** RUNNER_DOCKER_KVM (MCH-8): containers of the larger sizes get this machine's `/dev/kvm`, for phones; default off. */
+  passesKvm: boolean
 }
 
+/** ADVISORIES_URL's default: what the makers of the open database offer for this, without a key (https://google.github.io/osv.dev/data/#data-dumps). */
+export const ADVISORIES_URL_DEFAULT = 'https://osv-vulnerabilities.storage.googleapis.com'
 /** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
 export const DEFAULT_RUNNER_DOCKER_SECURITY_DIR = resolvePath(import.meta.dir, '../../../infra/runner/security')
 
@@ -1707,6 +1715,7 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -1763,6 +1772,7 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
   RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
+  RUNNER_DOCKER_KVM: bool.default(false),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
@@ -1790,6 +1800,7 @@ const EnvSchema = z.object({
   PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
+  ADVISORIES_URL: z.string().max(2048).optional(),
   SOURCES_FAKE_URL: z.string().max(200).optional(),
   CHAT_PROGRAMS_FAKE_URL: z.string().max(200).optional(),
   CLOUDS_FAKE_URL: z.string().max(200).optional(),
@@ -1942,6 +1953,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+  if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -2005,6 +2017,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
     layersUrl,
+    phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,
@@ -2020,6 +2033,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       devGhCaFile,
       devGitLabCaFile,
       securityDir,
+      passesKvm: e.RUNNER_DOCKER_KVM,
     },
   }
 }
@@ -2575,6 +2589,17 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
     else if (value.length < MIN_EDGE_SECRET_LENGTH) problems.push(`${name}: must be at least ${MIN_EDGE_SECRET_LENGTH} characters`)
   }
   return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
+}
+
+/** An empty text switches it off, and so do tests that say nothing. Over plain http only on a developer's machine, and never with a key in it. */
+function advisoriesUrlOf(said: string | undefined, env: string, problems: string[]): string | null {
+  const text = (said ?? (env === 'test' ? '' : ADVISORIES_URL_DEFAULT)).trim()
+  if (text === '') return null
+  const url = URL.parse(text)
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && (env === 'development' || env === 'test'))) || url.search || url.hash) problems.push('ADVISORIES_URL: must be an https address without a query (http only in development and test), or empty')
+  else if (url.username || url.password) problems.push('ADVISORIES_URL: must not contain a user name or password')
+  else return url.href.replace(/\/+$/, '')
+  return null
 }
 
 /** The address of a made-up service, for development and tests only; null: the real ones are called. */
@@ -3368,6 +3393,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
+  const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
   const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
   const cloudsFakeUrl = fakeUrlOf(e, 'CLOUDS_FAKE_URL', 'clouds', 4146, problems)
@@ -3439,6 +3465,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     github,
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
+    advisoriesUrl,
     sourcesFakeUrl,
     chatProgramsFakeUrl,
     cloudsFakeUrl,

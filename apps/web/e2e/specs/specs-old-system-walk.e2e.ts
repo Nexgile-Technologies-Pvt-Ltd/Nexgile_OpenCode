@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import type { OldSystemStepName } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { runnerContainers } from '../support/runners.ts'
@@ -324,7 +325,7 @@ test.describe('The whole way of an old system, with runner containers', () => {
         await expect(made).toBeVisible({ timeout: 120_000 })
         const download = page.waitForEvent('download')
         await press(made.locator('[data-publish-file="excel"]'))
-        const sheets = sheetsOf((await (await download).path())!)
+        const sheets = sheetsOf(await savedAt(await download))
         const now = await system()
         const stepOf = <S extends OldSystemStepName>(step: S) => now.steps.find((s): s is Extract<(typeof now.steps)[number], { step: S }> => s.step === step)!
         const rows = sheets.get('Rules')!

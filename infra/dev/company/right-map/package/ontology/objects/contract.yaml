@@ -1,0 +1,19 @@
+id: contract
+title: Contracts
+description: "Service, frame and rent contracts with a monthly fee."
+table: crm.contracts
+key: [contract_no]
+fields:
+  contract_no: { type: integer, title: Contract number, agents_may: [show] }
+  account_no: { type: string, title: Account, agents_may: [show, join] }
+  kind: { type: string, title: Kind, enum: [service, frame, rent], agents_may: [show, group] }
+  begins_on: { type: string, format: date, title: First day, agents_may: [show, group] }
+  ends_on: { type: string, nullable: true, format: date, title: Last day, description: "Empty: until somebody ends it.", agents_may: [show, group] }
+  monthly_fee: { type: string, format: decimal, currency: EUR, title: Monthly fee, agents_may: [show, add_up] }
+questions:
+  connection: crm
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: crm, place: crm.contracts }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

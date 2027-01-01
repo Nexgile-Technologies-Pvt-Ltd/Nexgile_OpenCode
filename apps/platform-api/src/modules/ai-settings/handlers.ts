@@ -35,6 +35,7 @@ import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { mayGoOn } from '../../cowork/code-questions/may-go-on.ts'
+import { mayAskMap } from '../../company-map/ask/offered.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
@@ -111,7 +112,8 @@ export function aiSettingsHandlers(
       async handle(ctx, { params, body }) {
         noStore(ctx)
         ctx.responseHeaders.set('X-Accel-Buffering', 'no')
-        return coworkResponse(deps, params.orgId, actorOf(ctx).userId, body, ctx.signal, () => mayGoOn(deps, ctx.principal, params.orgId, 'workspace.create'))
+        return coworkResponse(deps, params.orgId, actorOf(ctx).userId, body, ctx.signal, () => mayGoOn(deps, ctx.principal, params.orgId, 'workspace.create'),
+          () => mayAskMap(deps, params.orgId, { userId: actorOf(ctx).userId, standing: ctx.org!.standing }))
       },
     },
     'ai.connections.list': {

@@ -16,6 +16,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
@@ -1037,7 +1038,7 @@ test.describe('the map of a system', () => {
       await page.locator('[data-map-take="picture"]').click()
       const file = await saved
       expect(file.suggestedFilename()).toMatch(/^PAP-.*\.png$/)
-      const bytes = readFileSync(await file.path())
+      const bytes = readFileSync(await savedAt(file))
       expect(bytes.subarray(1, 4).toString()).toBe('PNG')
       expect(bytes.readUInt32BE(16)).toBeGreaterThan(1200)
     })

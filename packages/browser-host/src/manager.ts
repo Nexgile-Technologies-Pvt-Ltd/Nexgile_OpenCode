@@ -54,6 +54,7 @@ import {
 } from '@nexgile/server-core/browser/page-picker'
 import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
+import { environmentForUrl } from '@nexgile/shared/config/browser-test-accounts'
 import { loadFailure, loadGivenUp, loadStopped } from '@nexgile/shared/utils/load-failure'
 import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import {
@@ -61,6 +62,7 @@ import {
   type AccessibilitySnapshot,
   type BrowserPanelCaller,
   type BrowserPanelSignInAction,
+  type BrowserPanelSignInAnswer,
   type BrowserStepArtifactOpened,
   type CreateBrowserInstanceOptions,
   type DockRect,
@@ -171,7 +173,8 @@ import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
 import { redactingLog, TestAccounts, type BrowserSecretStore, type SecretTypedEvent } from './secrets'
 import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
-import { SignIns, type SignInStore } from './sign-ins'
+import { NOT_TO_SHARE, SharedSignIns, type SharedSignInsHost, type SharedSignInsPlatform } from './shared-sign-ins'
+import { SignIns, type SignInBrowser, type SignInStore } from './sign-ins'
 import { FilmCovers } from './film/cover'
 import { BrowserFilms } from './film/film'
 import { openFilmPage, type FilmPage } from './film/page'
@@ -302,6 +305,8 @@ export interface HeadlessBrowserPaneManagerOptions {
    * it; null for a person's own browser, whose `member` it is. A browser that is open keeps the sign-ins that it has.
    */
   signInsRefusal?: (of: { sessionId: string | null; member: string | null }) => string | undefined
+  /** SHW-9: the platform that keeps sign-ins for the whole organisation. */
+  sharedSignIns?: SharedSignInsPlatform
   /** Settings' site lists and the project files' rules (`storedSitePolicySource`; `NO_SITE_RULES` in tests). */
   sitePolicy: SitePolicySource
   /** Which files a page may be given; the workspace's folders under server-core's rules by default. */
@@ -409,6 +414,16 @@ export function normalizeNavigationUrl(url: string): string {
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
   if (hasScheme || trimmed.startsWith('about:') || /^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[\w-]+(?:\.[\w-]+)*:\d+/.test(trimmed)) return trimmed
   return typedHostAddress(trimmed) ?? typedSearchAddress(trimmed)
+}
+
+/** Whether a request is of a page of the host's own (SHW-9). One whose page is not known yet counts as one while there is any. */
+function isAside(live: LivePage | null, request: Request): boolean {
+  if (!live || live.asides.size === 0) return false
+  try {
+    return live.asides.has(request.frame().page())
+  } catch {
+    return true
+  }
 }
 
 /** Requests a route may answer: the page's own requests over http(s), not page or frame loads and not CORS preflights. */
@@ -561,6 +576,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly accounts: TestAccounts
   /** RUN-18: saved sign-ins of the project's test environments. */
   private readonly signIns: SignIns
+  /** SHW-9: the ones that hold for the whole organisation; null: this runner has no platform that keeps them. */
+  private readonly shared: SharedSignIns | null
   /** GIF and video recordings (RUN-18 step 5). */
   private readonly recordings: BrowserRecordings<HeadlessInstance>
   /** Films of what a chat's browsers show (CWK-5). */
@@ -634,7 +651,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       },
       noteStep: (instance, text) => { (instance as HeadlessInstance).steps.note(text, { url: this.stepUrl(instance as HeadlessInstance) }, this.now()) },
       viewersChanged: instance => this.liveView.refreshViewers(instance.id),
-      ended: instance => this.signIns.handedBack(instance as HeadlessInstance),
+      ended: (instance) => {
+        this.signIns.handedBack(instance as HeadlessInstance)
+        this.shared?.handedBack(instance as HeadlessInstance)
+      },
       metrics: options.metrics,
       idleMs: options.takeoverIdleMs,
     }
@@ -650,7 +670,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       showsPasswordField: browser => this.showsPasswordField(browser as HeadlessInstance),
       refusal: browser => this.signInsKept(browser as HeadlessInstance),
       context: browser => (browser as HeadlessInstance).live?.context ?? null,
+      signedIn: (browser, environment) => this.shared?.signedInItself(browser, environment),
     })
+    this.shared = options.sharedSignIns ? new SharedSignIns(this.sharedSignInsHost(), options.sharedSignIns) : null
     const recordingClock = options.recordingClock ?? {
       now: () => this.now(),
       every: (ms: number, run: () => void) => {
@@ -855,12 +877,72 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance), instance.boundSessionId ?? instance.ownerSessionId)
   }
 
+  private signInsRefusal({ ownerType, boundSessionId, ownerSessionId, member }: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
+    return this.options.signInsRefusal?.({ sessionId: ownerType === 'manual' ? null : boundSessionId ?? ownerSessionId, member })
+  }
   /** Why a saved sign-in that would be used now is not; the administrators read of it (LST-3). */
-  private signInsKept({ ownerType, boundSessionId, ownerSessionId, member }: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
+  private signInsKept(instance: Pick<HeadlessInstance, 'ownerType' | 'boundSessionId' | 'ownerSessionId' | 'member'>): string | undefined {
+    const { ownerType, boundSessionId, ownerSessionId, member } = instance
     const sessionId = ownerType === 'manual' ? null : boundSessionId ?? ownerSessionId
-    const refusal = this.options.signInsRefusal?.({ sessionId, member })
+    const refusal = this.signInsRefusal(instance)
     if (refusal) noteRefusedWork({ by: 'right', what: 'sign_ins', ...(sessionId ? { sessionId } : member ? { from: [`person:${member}`] } : {}) })
     return refusal
+  }
+
+  /** SHW-9: the browsers as the organisation's sign-ins need them. */
+  private sharedSignInsHost(): SharedSignInsHost {
+    const of = (browser: SignInBrowser) => browser as HeadlessInstance
+    return {
+      now: () => this.now(),
+      sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+      log: this.log,
+      project: browser => this.projectOf(of(browser)),
+      profileOf: browser => (of(browser).savedProfile ? of(browser).member : undefined),
+      context: browser => of(browser).live?.context ?? null,
+      page: browser => of(browser).live?.page ?? null,
+      openAside: async (browser) => {
+        const live = of(browser).live
+        if (!live) return null
+        live.opensAside = (live.opensAside ?? 0) + 1
+        try {
+          const page = await live.context.newPage()
+          live.asides.add(page)
+          page.once('close', () => live.asides.delete(page))
+          return page
+        } finally {
+          live.opensAside--
+        }
+      },
+      arrived: browser => of(browser).live?.arrived ?? null,
+      isWithPerson: browser => !!of(browser).takeover,
+      isMadeUp: browser => of(browser).offline || of(browser).mocks.length > 0,
+      refusal: browser => this.signInsRefusal(of(browser)),
+      hasOwn: (browser, environment) => this.signIns.isRestored(browser, environment),
+      isSigningIn: browser => this.signIns.isSigningIn(browser),
+      changed: browser => this.emitStateChange(of(browser)),
+      noteStep: (browser, text) => { of(browser).steps.note(text, { url: this.stepUrl(of(browser)) }, this.now()) },
+      hide: (value, name) => this.accounts.typedValues.remember(value, name),
+      browsers: () => [...this.instances.values()],
+      parked: browser => of(browser).memoryState,
+      setParked: (browser, state) => { of(browser).memoryState = state },
+      changeProfile: (member, change) => {
+        const file = mainProfileFile(this.options.configDir, member)
+        const state = loadStorageState(file, this.log)
+        if (state) writeStorageState(file, change(state))
+      },
+      saveProfile: async (browser) => {
+        const { live } = of(browser)
+        if (live) await this.saveProfile(of(browser), live, false)
+      },
+    }
+  }
+
+  /** SHW-9: the organisation's sign-ins that browsers here have, and those that somebody ended. */
+  sharedSignInIds(): string[] {
+    return this.shared?.ids() ?? []
+  }
+  async sharedSignInsEnded(ids: readonly string[]): Promise<void> {
+    await this.shared?.ended(ids)
   }
 
   /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */
@@ -1041,6 +1123,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         lastNetworkActivityAt: this.now(),
         loading: false,
         blockedRedirects: new Map(),
+        asides: new Set(),
       }
       this.watchPage(instance, live)
       await live.scripts.open()
@@ -1048,8 +1131,13 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       // A window the page opens: the cloud shows none, so it is closed and the next result says so
       context.on('page', (popup) => {
         if (popup === live.page) return
-        this.notePopup(instance, popup.url())
-        void popup.close().catch(() => {})
+        // SHW-9: a page of the host's own, where it signs in again; a window that a page opens has an opener
+        const isOwn = live.opensAside ? popup.opener().then(opener => opener === null, () => false) : Promise.resolve(false)
+        void isOwn.then((own) => {
+          if (own) return
+          this.notePopup(instance, popup.url())
+          void popup.close().catch(() => {})
+        })
       })
       if (instance.savedProfile) {
         live.saveTimer = setInterval(() => { void this.saveProfile(instance, live, false) }, PROFILE_SAVE_INTERVAL_MS)
@@ -1080,7 +1168,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private watchPage(instance: HeadlessInstance, live: LivePage): void {
     const { page } = live
-    const pendingNavigation: { origin: string; url: string; startedAt: number; request?: Request; failure?: string } = { origin: '', url: '', startedAt: 0 }
+    const pendingNavigation: { origin: string; url: string; startedAt: number; request?: Request; failure?: string; first?: { url: string; method: string } } = { origin: '', url: '', startedAt: 0 }
     // A navigation that ends without a page sends no load event: one that failed (Chromium asks for a failed page
     // again by itself, and keeps its error page when that fails too), a download, an answer without content
     const endedWithoutPage = (request: Request, failure?: string) => {
@@ -1113,6 +1201,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       live.inFlight++
       live.lastNetworkActivityAt = this.now()
       this.requestStartedAt.set(request, this.now())
+      this.shared?.pageAsked(instance, { url: request.url(), method: request.method(), navigates: request.isNavigationRequest() })
       // A redirect's next address never reaches the request handler: it is checked here, and the
       // network's own rule (the gateway, or test mode's name rules) keeps it from loading
       if (request.redirectedFrom()) {
@@ -1144,6 +1233,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         pendingNavigation.startedAt = this.now()
         pendingNavigation.request = request
         pendingNavigation.failure = undefined
+        if (!request.redirectedFrom()) pendingNavigation.first = { url: request.url(), method: request.method() }
         live.loading = true
         this.scheduleState(instance)
       }
@@ -1190,6 +1280,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       const origin = originOf(url)
       scopeLogsToPage(instance, origin, pendingNavigation.origin === origin ? pendingNavigation.startedAt : this.now())
       pendingNavigation.origin = ''
+      const before = instance.url
       instance.url = url
       // A page that could not load: Chromium's error page has no address of its own, and sends no load event
       const failed = url.startsWith('chrome-error:')
@@ -1200,6 +1291,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         if (why) void frame.evaluate(errorPageScript(why)).catch(() => {})
       }
       this.cards.drop(instance, 'navigated')
+      // A page that changes its own address asks for none: whoever wants to go back presses Back
+      live.arrived = { ...(pendingNavigation.first ?? { url: before, method: 'PUSH' }), typed: pendingNavigation.first?.url === live.typedAddress }
+      pendingNavigation.first = undefined
+      live.typedAddress = undefined
+      this.shared?.pageCommitted(instance)
       // RUN-18: the page's environment, and whether a sign-in went through
       this.signIns.pageCommitted(instance)
       // As the desktop's toolbar does for a refused site
@@ -1452,7 +1548,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       await route.abort('internetdisconnected').catch(() => {})
       return
     }
-    const mock = instance.mocks.length > 0 && mockMayAnswer(request) ? browserMockFor(instance.mocks, url) : undefined
+    // SHW-9: the host's own page, where it signs in again, sees the site and nothing that the agent put in its place
+    const mock = instance.mocks.length > 0 && mockMayAnswer(request) && !isAside(instance.live, request) ? browserMockFor(instance.mocks, url) : undefined
     if (mock) {
       this.mocked.set(request, mock.body)
       const headers: Record<string, string> = { 'cache-control': 'no-store' }
@@ -1712,6 +1809,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private forget(instance: HeadlessInstance): void {
     this.instances.delete(instance.id)
     this.signIns.drop(instance.id)
+    this.shared?.drop(instance.id)
     this.accounts.forget(instance.id)
     // Its recording is kept as it is (RUN-18); a trace not stopped is not
     this.recordings.instanceGone(instance)
@@ -1867,7 +1965,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private toInfo(instance: HeadlessInstance): BrowserInstanceInfo {
     const mocked = instance.mocks.length > 0 || instance.offline
     const card = this.cards.cardOf(instance)
-    const signIn = this.signIns.info(instance)
+    const signIn = this.signIns.info(instance, this.shared ? { possible: this.shared.isPossible(instance), forAll: this.shared.shown(instance) } : undefined)
     const recording = this.recordings.info(instance.id)
     return {
       id: instance.id,
@@ -1955,7 +2053,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
     const instance = this.find(sessionId, browserSession)
     if (!instance) return null
-    const events = instance.pageEvents.map(event => event.text)
+    // SHW-9: a page that asked for a sign-in opens signed in again before the agent goes on
+    const signedIn = await this.shared?.after(instance) ?? []
+    const events = [...instance.pageEvents.map(event => event.text), ...signedIn]
     instance.pageEvents = []
     const health = formatPageHealth(instance.pageHealth.take(), PAGE_HEALTH_LABEL, instance.pageSpeed.take())
     const mocked = browserMockedLine(instance.mocks, instance.offline)
@@ -2300,8 +2400,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   }
 
   /** The panel's sign-in bar: Save, Not now or Forget (RUN-18, `browser-pane:sign-in`). */
-  async signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
-    return this.signIns.action(this.require(id), action)
+  async signInAction(id: string, action: BrowserPanelSignInAction, caller?: BrowserPanelCaller): Promise<BrowserPanelSignInAnswer> {
+    const instance = this.require(id)
+    if (action !== 'share') return this.signIns.action(instance, action)
+    const project = this.projectOf(instance)
+    const environment = project?.approved ? environmentForUrl(project.parsed, instance.url) : null
+    const refusal = this.signInsRefusal(instance)
+    if (!this.shared || !caller || !project || !environment) return { ok: false, error: NOT_TO_SHARE }
+    if (refusal) return { ok: false, error: refusal }
+    return this.shared.offer(instance, caller.sub, { all: await this.accounts.accountsOf(project, environment), used: this.signIns.accountOf(instance, environment.name) })
   }
 
   /** Saved sign-ins were forgotten in Settings > Browser. */
@@ -2881,6 +2988,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     if (!instance) return
     this.instances.delete(id)
     this.signIns.drop(id)
+    this.shared?.drop(id)
     this.accounts.forget(id)
     // Its recording is kept as it is (RUN-18); a trace not stopped is not
     this.recordings.instanceGone(instance)
@@ -2952,6 +3060,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       live.refusedNavigation = undefined
       // RUN-18: the test accounts are told once, and a saved sign-in of the environment is handed over first
       const notes = await this.signIns.prepareNavigation(instance, normalized)
+      if (this.shared) notes.push(...await this.shared.before(instance, normalized))
+      live.typedAddress = normalized
       const withNotes = (result: { url: string; title: string; notes?: string[] }) => {
         const all = [...notes, ...(result.notes ?? [])]
         return all.length > 0 ? { ...result, notes: all } : result
@@ -3005,6 +3115,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         throw new Error(this.gatewaySaid(refusedUrl, headers['x-nexgile-egress-reason'] ?? null) ?? `The network gateway refused ${hostForLog(refusedUrl)}.`)
       }
       await this.afterLoad(instance, live)
+      if (this.shared) {
+        const again = await this.shared.after(instance)
+        if (again.length > 0) await this.afterLoad(instance, live)
+        notes.push(...again)
+      }
       return withNotes({ url: instance.url, title: instance.title })
     })
   }
@@ -3101,9 +3216,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
   private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
-    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url, () => this.signInsKept(instance))
+    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url, () => this.signInsKept(instance), target => this.shared?.account(instance, target.environment, target.account, live.page.url()) ?? Promise.resolve(null))
     if (typed.target?.field === 'password') {
-      this.signIns.noteTypedPassword(instance)
+      this.signIns.noteTypedPassword(instance, typed.target.account)
       await this.filmCovers.know(typed.text)
     }
     return typed

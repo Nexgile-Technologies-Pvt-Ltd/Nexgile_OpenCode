@@ -13,6 +13,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
 import type { BenefitBy, BenefitFilters, BenefitReport } from '@nexgile/platform-client'
+import { savedAt } from './support/downloads.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { benefitOn, manyPast, mergeBefore, ownTime, seedPast, SHOP, shopPast, yearPast, type MergedBefore } from './support/benefit.ts'
@@ -53,7 +54,7 @@ const linesOf = async (request: Parameters<typeof platformClient>[0], org: { id:
 /** What a press on "As a file" saves. */
 async function file(page: Page): Promise<{ name: string; text: string }> {
   const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-benefit-file]').click()])
-  return { name: saved.suggestedFilename(), text: await readFile(await saved.path(), 'utf8') }
+  return { name: saved.suggestedFilename(), text: await readFile(await savedAt(saved), 'utf8') }
 }
 /** The parts of each bar as the chart draws them, added up. */
 const drawn = (page: Page, series: 'agents' | 'people') => page.locator(`[data-benefit-weeks] [data-benefit-part="${series}"]`).evaluateAll((parts) => parts.reduce((sum, part) => sum + Number(part.getAttribute('data-value')), 0))

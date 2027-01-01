@@ -81,6 +81,7 @@ import { shrunkPicture } from '../../taken/shrink'
 import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
+import { unlessGone } from '../../specs-errors'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
@@ -867,6 +868,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
   // a stream that was open when the network went may never say that it ended
   const onOnline = () => {
+    deleteTakenOff()
     if (!stopped && state.chatId && state.connectingAgain && streamingAnswer(state.messages)) openAgain(state.chatId)
   }
   network?.addEventListener('offline', onOffline)
@@ -896,6 +898,15 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       () => undefined,
       () => undefined,
     )
+  /** Files that were taken off the question while there was no network, with their chats: they go when it is back, or they would come back with the chat. */
+  const takenOff = new Map<string, string>()
+  const deleteTakenOff = () => {
+    for (const [attachmentId, chatId] of takenOff)
+      void o.client.call('specs.agentChats.deleteAttachment', { params: { orgId: o.orgId, chatId, attachmentId } }).then(
+        () => takenOff.delete(attachmentId),
+        (error: unknown) => void (codeOf(error) !== 'network' && takenOff.delete(attachmentId)),
+      )
+  }
 
   /** The platform's state of a chat's files, over what the box knows of them. */
   const mergeFiles = (chatId: string, rows: readonly AgentChatAttachment[]) => {
@@ -1529,7 +1540,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (state.busy || stopped) return false
       set({ busy: true, problem: null })
       try {
-        await o.client.call('specs.agentChats.delete', { params: { orgId: o.orgId, chatId } })
+        await unlessGone(o.client.call('specs.agentChats.delete', { params: { orgId: o.orgId, chatId } }))
         if (stopped) return false
         // its files went with it (the platform deleted them)
         for (const f of filesOf(chatId)) aborts.get(f.key)?.abort()
@@ -1677,6 +1688,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         // gone already (refused, swept, or the chat deleted): nothing to undo; sent meanwhile: it stays with the chat
         if (stopped || codeOf(error) === 'not_found' || statusOf(error) === 404 || detailString(error, 'reason') === 'attachment_sent') return
+        if (codeOf(error) === 'network') return void takenOff.set(file.attachmentId, file.chatId)
         set({ problem: problemOf(error, chatProblem, 'question') })
       }
     },

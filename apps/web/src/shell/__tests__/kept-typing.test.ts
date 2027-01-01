@@ -1,6 +1,7 @@
 /** What waits in the tab for the person whose sign-in ended (`kept-typing.ts`). The fields of a page are in e2e/specs/specs-sign-in-ends.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
 import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
+import { keepClosed } from '../closed-typing'
 import { hasKeptTyping, keepAlso, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
 
 function storage(entries: Record<string, string> = {}, refuses = false) {
@@ -48,6 +49,15 @@ describe('the words', () => {
     expect(readKeptTyping('olivia', store)?.fields).toEqual([...KEPT.fields, sent])
     keepAlso('olivia', '/o/acme/agents/shared/1', sent, store)
     expect(readKeptTyping('olivia', store)).toEqual({ page: '/o/acme/agents/shared/1', fields: [sent] })
+  })
+
+  test('the words of a form that closed by itself stand on the card that says so, or beside those that wait already', () => {
+    const store = storage(), reason = { dialog: '', label: 'Why is it not a difference?', text: 'The voucher says ninety days.' }
+    expect(keepClosed('olivia', '/o/acme/specs/SHOP/differences/4', [reason], store)).toEqual({ page: '/o/acme/specs/SHOP/differences/4', fields: [reason], isClosed: true })
+    expect(readKeptTyping('olivia', store)).toMatchObject({ isClosed: true, fields: [reason] })
+    expect(taken(readKeptTyping('olivia', store)!, reason)).toBeNull()
+    writeKeptTyping('olivia', KEPT, store)
+    expect(keepClosed('olivia', '/o/acme/specs/SHOP/differences/4', [reason], store)).toEqual({ ...KEPT, fields: [...KEPT.fields, reason] })
   })
 
   test('what is not of this page is nothing, and a browser that keeps nothing stops nobody', () => {

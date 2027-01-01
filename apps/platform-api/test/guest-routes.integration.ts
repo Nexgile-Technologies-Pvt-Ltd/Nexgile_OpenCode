@@ -66,6 +66,7 @@ const ABOUT_THEMSELVES: Record<string, string> = {
   'me.notificationPreferences.put': 'which emails of the organisation they want: they get those about their documents',
   'me.notificationPreferences.reset': 'the same, back to the usual',
   'oauth.device.open': 'that signing in from a terminal is not turned on for them: said before the code is looked at, so it is the same for every code (CLI-1; the test below)',
+  'threads.places': 'that there is no place where they could start a thread (CLI-2; the test below)',
 }
 
 /**
@@ -185,6 +186,12 @@ describe('every route of the API as a guest', () => {
       await w.t.admin`delete from feature_flags where key = 'cloud.terminal_program'`
       await w.deps.flags.refresh()
     }
+  })
+
+  test('a guest hears of no place where threads start: not of the organisation, nor of a repository of it', async () => {
+    const [repository] = await w.t.admin<Array<{ full_name: string }>>`select full_name from repositories where org_id = ${ctx.orgA.id} and provider <> 'import' limit 1`
+    const { status, body } = await w.call(guest, 'GET', `/api/v1/threads/places?remote=${encodeURIComponent(repository?.full_name ?? 'secret/repository')}`)
+    expect([status, body]).toEqual([200, { items: [] }])
   })
 
   test('a guest who was given every document of the organisation gets 404 from every other route', async () => {

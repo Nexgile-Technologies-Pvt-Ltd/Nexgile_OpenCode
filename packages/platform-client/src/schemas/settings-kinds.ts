@@ -22,6 +22,7 @@ import { SetDomainJoinBody } from './company.ts'
 import { SetOrgContainersBody } from './containers.ts'
 import { DataConnectionBody, DataConnectionPatch } from './data-connections.ts'
 import { PutOrgDictationBody } from './dictation.ts'
+import { PutOrgTalkBody } from './talk.ts'
 import { CreateEnvironmentBody, UpdateEnvironmentBody } from './environments.ts'
 import { ChangeFindingSourceBody, FINDING_SOURCE_KINDS, SetFindingSourceProjectBody } from './finding-sources.ts'
 import { CommentCommandRepositoryBody } from './comment-commands.ts'
@@ -37,6 +38,7 @@ import { KnowledgeConnectionCredentialBody, KnowledgeConnectionUpdateBody, Knowl
 import { KnowledgeLabelCreateBody, KnowledgeLabelSettingsBody, KnowledgeLabelUpdateBody } from './knowledge-labels.ts'
 import { UpdateMemberBody } from './members.ts'
 import { CreateMessageRuleBody, SetMessageRulesForAllBody } from './message-rules.ts'
+import { SetPersonalSecretRulesBody } from './personal-secrets.ts'
 import { SetPublicCodeSettingsBody } from './public-code.ts'
 import { PutOrgModelWordsBody } from './model-words.ts'
 import {
@@ -163,6 +165,7 @@ export const SETTINGS_KINDS = {
   'ai-models': { area: 'tools', page: 'ai', one: true, may: change },
   'ai-hosted-model': { area: 'tools', page: 'ai', one: true, may: change },
   dictation: { area: 'tools', page: 'ai', one: true, may: change },
+  talk: { area: 'tools', page: 'ai', one: true, may: change },
   helpers: { area: 'tools', page: 'ai', one: true, may: change },
   'cowork-specs': { area: 'tools', page: 'ai', one: true, may: change },
   'web-search': { area: 'tools', page: 'ai', one: true, may: change },
@@ -188,6 +191,7 @@ export const SETTINGS_KINDS = {
   'message-rules': { area: 'rules', page: 'message-rules', may: all, key: 'name', refs: { setId: 'rule-sets' } },
   'message-rules-for-all': { area: 'rules', page: 'message-rules', one: true, may: change, sets: ['exceptions'] },
   'cloud-sign-ins': { area: 'secrets', page: 'cloud-sign-in', may: all, key: 'name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['repositoryIds', 'ruleSetIds'] },
+  'personal-secrets': { area: 'secrets', page: 'secrets', one: true, may: change, sets: ['names'] },
   'personal-data': { area: 'rules', page: 'knowledge', one: true, may: change },
   'secret-files': { area: 'rules', page: 'knowledge', one: true, may: change },
   recordings: { area: 'rules', page: 'knowledge', one: true, may: change },
@@ -262,7 +266,7 @@ export const SETTINGS_VALUES = {
   // everything it says is in `about`: nothing of it is set here
   'single-sign-on': z.strictObject({}),
   'company-domain': z.strictObject({ role: SetDomainJoinBody.shape.role, onlyHere: has(SetDomainJoinBody.shape.onlyHere) }),
-  git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn) }),
+  git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn), repositories: has(OrgGitSettingsBody.shape.repositories) }),
   'git-connections': z.strictObject({
     provider: z.enum(GIT_PROVIDERS),
     baseUrl: z.string().min(1).max(2048),
@@ -325,6 +329,7 @@ export const SETTINGS_VALUES = {
   'ai-models': z.strictObject({ models: PutOrgModelWordsBody.shape.models }),
   'ai-hosted-model': PutAiHostedModelBody,
   dictation: z.strictObject({ place: PutOrgDictationBody.shape.place }),
+  talk: z.strictObject({ place: PutOrgTalkBody.shape.place, minutesPerDay: PutOrgTalkBody.shape.minutesPerDay }),
   helpers: AgentHelpersSettings,
   'cowork-specs': CoworkSpecsSettings,
   'web-search': SpecsWebSearchSettings,
@@ -403,6 +408,7 @@ export const SETTINGS_VALUES = {
   'message-rules': z.strictObject(CreateMessageRuleBody.shape),
   'message-rules-for-all': SetMessageRulesForAllBody.omit({ expectedVersion: true }),
   'cloud-sign-ins': z.strictObject(CreateCloudSignInBody.shape),
+  'personal-secrets': SetPersonalSecretRulesBody.omit({ expectedVersion: true }),
   'rule-places': z.strictObject({ setId: Id, place: z.enum(RULE_PLACES), /** The id of the place; of a door, its name. */ placeId: z.string().min(1).max(100), workspaceId: Id.nullable().default(null) }),
   'personal-data': PersonalDataSettingsBody.shape.policy,
   'secret-files': RefuseSecretFilesSettings,

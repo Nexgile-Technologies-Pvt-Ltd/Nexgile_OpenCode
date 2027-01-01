@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalUrl, type WorkItemDetail, type WorkItemEvent, type WorkItemStatus, type WorkItemStatusList } from '@nexgile/platform-client'
+import { ExternalUrl, withoutBidiControls, type WorkItemDetail, type WorkItemEvent, type WorkItemStatus, type WorkItemStatusList } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -19,6 +19,7 @@ import { useKept } from './item-memory'
 import { ItemLink } from './ItemLink'
 import { historyWords, setInJira, shownEvents, SOURCE_KEYS, sourceWords, type ItemChange } from './model'
 import { statusChange, statusChoices, statusLabel, statusValue, type StatusChoice } from './statuses'
+import { addressOf } from './web-address'
 
 /** A field once what was sent from it is stored: empty, unless somebody has typed on in it meanwhile. */
 export const emptied = (sent: string) => (now: string) => (now === sent ? '' : now)
@@ -227,7 +228,8 @@ export function useWebLink(onAdd: (url: string, title: string | null, done: () =
   const [url, setUrl] = useKept('link', '')
   const [title, setTitle] = useKept('linkTitle', '')
   const [isTried, setTried] = useState(false)
-  const isFine = ExternalUrl.safeParse(url.trim()).success
+  const address = addressOf(url)
+  const isFine = ExternalUrl.safeParse(address).success
   return {
     url,
     setUrl,
@@ -239,7 +241,7 @@ export function useWebLink(onAdd: (url: string, title: string | null, done: () =
       event.preventDefault()
       setTried(!isFine)
       if (!isFine) return
-      onAdd(url.trim(), title.trim() || null, () => {
+      onAdd(address, withoutBidiControls(title).trim() || null, () => {
         setUrl(emptied(url))
         setTitle(emptied(title))
         added?.()

@@ -39,6 +39,7 @@ import { CodePicker } from './CodePicker'
 import { ChatSetForYou } from './ChatSetForYou'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { DirectChatHeader } from './DirectChatHeader'
+import { useTalkSwitch } from '../../talk/host'
 import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
 import { UseSign } from '../../budgets/OwnUse'
@@ -61,6 +62,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const transcript = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
   const readsCode = useSetFlag('cloud.platform_code_index', orgId)
+  const mayTalk = useTalkSwitch(orgId)
   const [opened, setOpened] = useState<{ place: CoworkCodePlace; from: HTMLElement | null } | null>(null)
   const both = useRef<HTMLDivElement>(null)
   const [hasCode, setHasCode] = useState(false)
@@ -139,7 +141,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   useEffect(() => { follow.current = true }, [active, busy])
   useEffect(() => {
     const pane = transcript.current
-    if (pane && follow.current) pane.scrollTop = pane.scrollHeight
+    if (!pane || !follow.current) return
+    // An answer about code is long, and what counts stands first: it is read from its question on
+    const question = last?.code && !pending ? [...pane.querySelectorAll('.home-chat-bubble')].at(-1) : undefined
+    pane.scrollTop = question ? pane.scrollTop + question.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16 : pane.scrollHeight
   }, [active, pending, last])
   useEffect(() => {
     if (!busy && !asks && workspaceVisibility.isActive()) input.current?.focus()
@@ -248,7 +253,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
       if (panel) { setPanel(null); input.current?.focus() } else if (opened) closePlace()
     }}>
       <DirectChatHeader slug={slug} thread={thread} model={model} repository={repository?.fullName}
-        busy={busy} mayConnect={mayConnect} onOpenWorkspace={async () => {
+        busy={busy} mayConnect={mayConnect} mayTalk={mayTalk} onOpenWorkspace={async () => {
           const workspace = await workspaceFor(draft, AbortSignal.timeout(CHAT_START_TIMEOUT_MS))
           if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
         }} />

@@ -1,0 +1,13 @@
+id: orders
+title: Number of orders
+description: "How many orders customers placed, without cancelled ones and without those of our test accounts."
+thing: order
+formula: count()
+where: state != "X"
+unit: orders
+day: ordered_on
+known: { from: 2026-12-01, to: 2026-12-31, is: "43361" }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

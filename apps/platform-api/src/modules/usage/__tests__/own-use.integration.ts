@@ -226,6 +226,34 @@ describe('corner cases', () => {
     expect((await placesOf(editor)).items).toMatchObject([{ title: 'Round the total', workspace: { id: shop, isGone: false }, opens: null, usedUsd: 4 }])
   })
 
+  test('a chat of somebody else that was shared to write in: the use is there under the name that its readers see, and nothing else of the workspace is', async () => {
+    const { admin, editor } = ctx.members.A
+    const shop = await workspace({ name: 'Secret till', owner: admin })
+    const chat = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+      values (${chat}, ${A()}, ${shop}, 's-1', '', '{"files":false,"until":null,"steps":[],"shown":[]}'::jsonb, ${admin.userId}, ${at}, ${at})`
+    await w.t.admin`insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (${Bun.randomUUIDv7()}, ${A()}, ${chat}, ${editor.userId}, 'write', ${admin.userId}, ${at})`
+    await use({ usd: 4, workspaceId: shop, sessionId: 's-1' })
+    // the turn is over, and the workspace says what the chat is called there: words of a message that was left out for readers
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Pay of Mr Huber', projectSlug: 'pay' })
+    await over({ workspaceId: shop, sessionId: 's-1', userId: null, title: 'Pay of Mr Huber' })
+    const there = { kind: 'chat', work: 'chat', coordinatorOf: null, workspace: { id: shop, name: null, isGone: false }, opens: null, usedUsd: 4 }
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: null }])
+    expect((await useOf(editor)).workspaces).toMatchObject([{ id: shop, name: null, isGone: false, usedUsd: 4 }])
+    for (const word of ['Huber', 'till', 'pay']) expect((await placesOf(editor, `?q=${word}`)).items).toEqual([])
+    expect(await w.t.admin`select title from spend_places where workspace_id = ${shop}`).toHaveLength(0)
+
+    await w.t.admin`update shared_chats set title = 'Bills' where id = ${chat}`
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: 'Bills' }])
+    expect((await placesOf(editor, '?q=bills')).items).toHaveLength(1)
+    // over: the use stays theirs, its name does not
+    await w.t.admin`delete from shared_chat_people where shared_chat_id = ${chat}`
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: null }])
+    await w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id = ${shop}`
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: null, workspace: { id: shop, name: null, isGone: true } }])
+  })
+
   test('use in a workspace that was deleted keeps its name and the name of its chat, and does not open any more', async () => {
     const { editor } = ctx.members.A
     const old = await workspace({ name: 'Old till' })

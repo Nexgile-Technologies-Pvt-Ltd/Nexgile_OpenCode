@@ -256,6 +256,7 @@ const DOORS: Readonly<Record<string, string>> = {
   security: 'from the page Security',
   preview: 'on the preview of its app',
   alert: 'because of an alarm',
+  voice: 'by voice, in a talk with the agent',
   ticket: 'from a ticket',
   [SHARED_CHAT_DOOR]: 'on the page of this chat, which is shared with them alone',
 }

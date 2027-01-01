@@ -1,0 +1,38 @@
+table 'Orders with customers'
+	lineageTag: 0
+
+	column id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column total
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: total
+
+		annotation SummarizationSetBy = Automatic
+
+	column segment
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Customers.segment
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Orders with customers' = m
+		mode: import
+		source =
+				let
+				    Source = Shop{[Schema="public",Item="orders"]}[Data],
+				    #"Merged Queries" = Table.NestedJoin(Source, {"customer_id"}, Customers, {"id"}, "Customers", JoinKind.LeftOuter),
+				    #"Expanded Customers" = Table.ExpandTableColumn(#"Merged Queries", "Customers", {"segment"}, {"Customers.segment"})
+				in
+				    #"Expanded Customers"
+
+	annotation PBI_ResultType = Table

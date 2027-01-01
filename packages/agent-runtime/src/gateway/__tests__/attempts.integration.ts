@@ -408,6 +408,23 @@ describe('a connector that leaves the number of the attempt beside the record', 
     expect(looks).toBeGreaterThan(2)
   })
 
+  test('one that says that a part may stand there: no check of the package takes it for the whole, and the look is made again', async () => {
+    let looks = 0
+    const partly = async (code: string): Promise<FoundWrite> => ({ kind: 'not_known', code, message: 'It may still be at work.', cannotTell: true, mayBeAPart: true })
+    // the check would show it at the first look
+    for (const code of ['too_many_calls', 'timeout']) {
+      looks = 0
+      Object.assign(w.finance, { findWrite: (call: ToolCall) => (looks++ < 3 ? partly(code) : finds(call)), next: ['loses_answer'] })
+      expect([code, codeOf(await act(book(scope, { invoiceId: `inv-part-${code}`, amount: '1.00' }))), looks]).toEqual([code, 'done', 4])
+    }
+    // the same call goes on where a part is done, and nobody has said "done" before
+    looks = 0
+    Object.assign(w.finance, { findWrite: (call: ToolCall) => (looks++ === 0 ? partly('timeout') : looks === 2 ? { kind: 'not_found', goesOn: true } : finds(call)), next: ['loses_answer'] })
+    const before = w.finance.writes.length
+    await act(book(scope, { invoiceId: 'inv-part-goes-on', amount: '1.00' }))
+    expect(w.finance.writes.length - before).toBe(2)
+  })
+
   test('a system that takes no more calls now says nothing about this one: the look is made again, also the last one', async () => {
     let looks = 0
     const busy = async (): Promise<FoundWrite> => ({ kind: 'not_known', code: 'too_many_calls', message: 'Too many calls.', cannotTell: true })

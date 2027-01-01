@@ -20,6 +20,7 @@ data "nexgile_ai_policy" "this" {}
 ### Read-Only
 
 - `allow_bypass_permissions` (Boolean) Whether an agent may work without asking for anything.
+- `allow_look_back` (Boolean) Whether a chat can be looked back at: what it cost, what went well, and what to do better.
 - `allow_workspace_connections` (Boolean) Whether members may add AI connections of their own in their workspaces.
 - `allowed_mcp_servers` (List of String) The MCP servers that workspaces may start, by name, `url:` or `command:`; `*` stands for any letters. Empty: not limited. An empty list: none.
 - `allowed_models` (List of String) The models that may be used; `*` stands for any letters. Empty: all.

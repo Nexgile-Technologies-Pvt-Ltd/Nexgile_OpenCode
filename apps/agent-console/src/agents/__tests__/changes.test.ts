@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
-import { CHANGE_KEYS, describeChanges } from '@nexgile/agent-spec/changes'
+import { CHANGE_KEYS, THING_KINDS, describeChanges } from '@nexgile/agent-spec/changes'
 import type { ChangeRefusal, InstallRefusal } from '@nexgile/agent-runtime/releases'
+import { PART_NAMES } from '@nexgile/agent-spec/schema'
 import { everyChange, largerChanges } from '@nexgile/agent-spec/changes/__tests__/every-change'
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { changeWords, refusalText, unclearText, valueText, type ReleaseChange } from '../changes.ts'
@@ -58,6 +59,19 @@ test('values in words, and signs that hide in a text are seen', () => {
     'nothing', 'nothing', 'nothing', 'yes', 'no', '1,234.5', '10 minutes', 'the role “finance lead”', 'EUR 0.20', 'a, b', 'a: 1, b: (c: x)', 'Pay [U+202E]back',
   ])
   expect(changeWords(en, { ...CHANGE, title: 'Pay \u202eback' }).where).toBe('Action “Pay [U+202E]back”')
+})
+
+test('every kind of file and everything that stands in one has a name, also a thing of the map, its sources and a word', () => {
+  // the notes are for the people who build: nothing of them is compared
+  for (const part of PART_NAMES.filter((one) => one !== 'notes')) for (const texts of [en, de]) expect(changeWords(texts, { ...CHANGE, key: 'x.y', part, id: 'a', title: 'A' }).where).not.toMatch(new RegExp(`^${part} `))
+  const named = THING_KINDS.filter((what) => !['field', 'input', 'output', 'items'].includes(what)).map((what) => changeWords(en, { ...CHANGE, key: 'x.y', inside: [{ what, id: 'a' }] }).where.split(' › ')[1]!)
+  expect(named.filter((name) => name.startsWith('Field “'))).toEqual([])
+  expect(new Set(named).size).toBe(named.length)
+
+  const customer = { ...CHANGE, part: 'things', id: 'customer', title: 'Customer', inside: [{ what: 'source', id: 'shop' }], before: undefined }
+  expect(changeWords(en, { ...customer, key: 'thing_part', kind: 'added', after: { object: 'buyer' } })).toEqual({ where: 'Thing in several sources “Customer”', what: 'New: Source of a thing “shop”', before: null, after: null })
+  expect(changeWords(de, { ...customer, key: 'key_rule.strip', kind: 'added', after: 'C-' })).toEqual({ where: 'Ding in mehreren Quellen „Customer“ › Quelle eines Dings „shop“', what: 'Neu: Was am Anfang seines Schlüssels wegfällt', before: null, after: 'C-' })
+  expect(changeWords(en, { ...CHANGE, key: 'map_word.stands_for', part: 'words', id: 'buyer', title: 'Buyer', before: { thing: 'customer' }, after: { number: 'buyers' } })).toMatchObject({ where: 'Word of the company “Buyer”', what: 'What it stands for in the map' })
 })
 
 test('fields that are called like a word of ours are fields of the package, and an empty value is no place', () => {

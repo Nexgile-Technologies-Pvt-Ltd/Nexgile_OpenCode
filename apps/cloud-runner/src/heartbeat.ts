@@ -8,6 +8,9 @@
  *
  * A failed beat never stops work: it is tried again with jittered backoff from 1 s up to the period, and the first
  * one that succeeds carries the state as it is then (the body is built when it is sent).
+ *
+ * The platform takes six beats of a runner in a minute. A workspace in which many small things begin and end has more changes than
+ * that, so only the first ones are told at once; the next beat of the clock carries the others.
  */
 import { RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
@@ -32,6 +35,8 @@ const NEUTRAL_REPORT: HeartbeatReport = {
 
 /** The first retry after a failed beat; each next one doubles, up to the period. */
 export const HEARTBEAT_RETRY_BASE_MS = 1_000
+/** Changes that are told at once, in two periods (a minute). */
+export const QUICK_BEATS = 3
 
 export interface HeartbeatOptions {
   api: PlatformApi
@@ -55,7 +60,7 @@ export interface HeartbeatOptions {
 export interface Heartbeat {
   /** Sends one beat now and handles its answer (a beat already on its way is followed by another). */
   beat(): Promise<RunnerHeartbeatResponse | null>
-  /** Sends a beat shortly (what it reports changed); several calls close together send one. */
+  /** Sends a beat shortly (what it reports changed); several calls close together send one, and after `QUICK_BEATS` the clock's next one tells it. */
   beatSoon(): void
   /** Beats that failed in a row. */
   failures(): number
@@ -77,6 +82,7 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
   let again = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let soon: ReturnType<typeof setTimeout> | null = null
+  let quick: number[] = []
 
   const body = (): RunnerHeartbeat => {
     const report = opts.report?.() ?? NEUTRAL_REPORT
@@ -104,6 +110,12 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
     try {
       answer = await opts.api.call({ method: 'POST', route: 'heartbeat', token: opts.token(), body: sent, schema: RunnerHeartbeatResponse })
     } catch (error) {
+      if (error instanceof PlatformApiError && error.status === 429) {
+        // it is there, and had enough for now: the next beat of the clock
+        failures = 0
+        logEvent('runner.heartbeat', { result: 'too_many' }, 'warn')
+        return null
+      }
       failures++
       const total = incrementCounter('runner_heartbeat_failures_total')
       // One line for the first failure and then every tenth, not one every second.
@@ -163,6 +175,10 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
     beat,
     beatSoon() {
       if (stopped || soon) return
+      const now = performance.now()
+      quick = quick.filter(at => now - at < 2 * opts.intervalMs)
+      if (quick.length >= QUICK_BEATS) return
+      quick.push(now)
       soon = setTimeout(() => { soon = null; void beat() }, 100)
       ;(soon as { unref?: () => void }).unref?.()
     },

@@ -5,7 +5,7 @@
 import { idFrom, type Command } from '@nexgile/agent-spec/edit'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { graphOf, maybeSame, nameOf, passageOf, type FactGraph } from '@nexgile/agent-spec/graph'
-import { filePath, type DocumentFacts, type Fact, type Json, type Thing } from '@nexgile/agent-spec/schema'
+import { filePath, type DocumentFacts, type Fact, type Json, type ObjectLink, type Thing } from '@nexgile/agent-spec/schema'
 
 /** A fact by its document, because two documents can use the same short name. */
 export interface FactAt { document: string; fact: Fact }
@@ -103,7 +103,8 @@ export const tellApart = (model: PackageModel, about: Readonly<Record<string, st
 export interface NewFact { document: string; link: string; from: string; to: string; words: string }
 /** A fact that a person writes: it is approved, because this person has read the words. A name that is known already means the thing that has it. */
 export function addFact(model: PackageModel, { document, link, from, to, words }: NewFact): Command[] {
-  const { from: { object: left }, to: { object: right } } = model.links[link]!
+  // a fact connects two things of its document, each of the kind of a business object
+  const { from: { object: left }, to: { object: right } } = model.links[link] as ObjectLink
   const { graph } = stateOf(model)
   const file = own(model.facts, document)
   const things: Record<string, Thing> = { ...file?.things }

@@ -8,6 +8,7 @@
  * People who may not write test cases see the rules alone. The page shows nothing of this while `specs.test_case_rules` is off,
  * and nothing to somebody with a part of the project.
  */
+import { unlessGone } from '../specs-errors'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -219,7 +220,8 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
     if (!sending.current) void read()
   })
 
-  async function change(send: () => Promise<CaseRulesAnswer>) {
+  /** Null: what was to be taken away is gone already, so the list is read as it is now. */
+  async function change(send: () => Promise<CaseRulesAnswer | null>) {
     if (sending.current) return
     sending.current = true
     setIsBusy(true)
@@ -227,7 +229,9 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
     // an answer that is older than the change must not come after it
     reads.current += 1
     try {
-      setItems((await send()).items)
+      const now = await send()
+      if (now) setItems(now.items)
+      else void read()
       onChanged()
     } catch (error) {
       // somebody took the link away, or declined it, in the meantime
@@ -265,7 +269,7 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
       onRetry={problem?.isOfList ? () => void read() : undefined}
       onSearch={(words) => void search(words)}
       onLink={(rule) => void change(() => client.call('specs.testCaseRules.link', { params: { orgId, caseId, ruleId: rule.id } }))}
-      onUnlink={(rule) => void change(() => client.call('specs.testCaseRules.unlink', { params: { orgId, caseId, ruleId: rule.id } }))}
+      onUnlink={(rule) => void change(() => unlessGone(client.call('specs.testCaseRules.unlink', { params: { orgId, caseId, ruleId: rule.id } })))}
       onSay={isSaying ? (rule, says) => void change(() => client.call('specs.testCaseRules.link', { params: { orgId, caseId, ruleId: rule.id }, body: says })) : null}
     />
   )

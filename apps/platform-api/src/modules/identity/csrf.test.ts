@@ -33,6 +33,7 @@ function fakeStore() {
       provedAt: null,
       signInWay: null,
       revokedAt: null,
+      isReplaced: false,
       lastSeenAt: new Date(NOW),
       userDisabledAt: null,
       userDeletedAt: null,
@@ -192,10 +193,20 @@ describe('the session cookie on a request', () => {
     for (const s of [revoked, disabled]) {
       const res = await t.request('/api/v1/csrf-test', { headers: { cookie: `nexgile_session=${s.token}` } })
       expect(res.status).toBe(401)
+      expect(res.headers.get('set-cookie')).toContain('nexgile_session=; Path=/; Max-Age=0')
     }
     expect(t.logs().filter((l) => l.event === 'session_refused').map((l) => l.reason)).toEqual(['revoked', 'user_disabled'])
     expect(t.lines.join('\n')).not.toContain(revoked.token)
     expect(t.lines.join('\n')).not.toContain(disabled.token)
+  })
+
+  test('a session that a new sign-in of the same browser replaced is refused, and the cookie of the new one stays', async () => {
+    const t = app()
+    const replaced = t.fake.add('alice')
+    Object.assign(replaced.row, { revokedAt: new Date(NOW - 20), isReplaced: true })
+    const res = await t.request('/api/v1/csrf-test', { headers: { cookie: `nexgile_session=${replaced.token}` } })
+    expect(res.status).toBe(401)
+    expect(res.headers.get('set-cookie')).toBeNull()
   })
 
   test('last_seen_at moves only after 5 minutes', async () => {

@@ -310,8 +310,10 @@ describe('the sign-in', () => {
     const again = await a.signIn(email, { prompt: 'login', returnTo: signInUrl.searchParams.get('returnTo')!, cookies: { nexgile_session: first.token } })
     expect(oidc.authorizeRequests.at(-1)!.get('prompt')).toBe('login')
     expect((await a.get('/api/v1/test/recent', again.cookie)).status).toBe(200)
-    // The old session was replaced (revoked as reauth) and gives 401.
-    expect((await a.get('/api/v1/me', first.cookie)).status).toBe(401)
+    // The old session was replaced (revoked as reauth) and gives 401. A tab may still ask with it at that moment: its answer leaves the new cookie alone.
+    const late = await a.get('/api/v1/me', first.cookie)
+    expect(late.status).toBe(401)
+    expect(late.headers.get('set-cookie')).toBeNull()
     const rows = await sessionsOf(first.userId)
     expect(rows.find((r) => r.id === first.sessionId)).toMatchObject({ revoked_reason: 'reauth' })
   })

@@ -70,8 +70,10 @@ test('a part can go on, lacks something, or is not for this page', () => {
 
 test('how it was tried has its day, except with a made-up service', () => {
   expect(AREA_PART_NAMES.flatMap((name) => [en, de].map((texts) => triedShort(texts, AREA_PARTS[name].tried))).filter((text) => !isWhole(text))).toEqual([])
-  expect(triedShort(en, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' })).toMatch(/^Real account · 28 Dec$/)
-  expect(triedShort(de, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' })).toMatch(/28\. Dez/)
+  expect(triedShort(en, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' }, '2026-12-31')).toMatch(/^Real account · 28\u00A0Dec$/)
+  expect(triedShort(de, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' }, '2026-12-31')).toMatch(/28\.\u00A0Dez\.$/)
+  // a day of last year is not taken for one that comes
+  expect([en, de].map((texts) => triedShort(texts, { ...AREA_PARTS.chat.tried, with: 'account', on: '2026-12-28' }, '2027-01-01'))).toEqual([expect.stringMatching(/ 28\u00A0Dec\u00A02026$/), expect.stringMatching(/ 28\.12\.2026$/)])
 })
 
 test('the sentences that name a part or this page by hand name them as they are called today, in both languages', () => {

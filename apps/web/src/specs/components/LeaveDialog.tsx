@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { focusFirst } from '../../settings/components/show-dialog'
 
 export function LeaveDialog({ name, about = 'specs.sheet.leave.about', onStay, onGo }: { name: string; about?: string; onStay(): void; onGo(): void }) {
   const { t } = useTranslation()
@@ -15,7 +16,7 @@ export function LeaveDialog({ name, about = 'specs.sheet.leave.about', onStay, o
       actions={
         <>
           <SecondaryButton onClick={onGo} data-sheet-leave="">{t('specs.sheet.leave.go')}</SecondaryButton>
-          <PrimaryButton type="submit">{t('specs.sheet.leave.stay')}</PrimaryButton>
+          <PrimaryButton type="submit" ref={focusFirst}>{t('specs.sheet.leave.stay')}</PrimaryButton>
         </>
       }
     />

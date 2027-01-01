@@ -108,6 +108,8 @@ const titleIn = (value: Json | undefined): string => {
 /** Clocks of two houses are never quite the same. */
 const SLACK = 10 * MINUTE
 
+/** A note without what a program may write in another way: the ends of its lines, and room around it. */
+const plain = (note: Json | undefined): string => (isText(note) ? note.replace(/\r\n?/g, '\n').trim() : '')
 /** The tasks of this list with this title that were changed just now. */
 async function justNow(parts: FunctionParts, list: string, title: string, since: number): Promise<Task[]> {
   const { all } = await listed<Task>(parts, TASKS, 'items', MOST_LOOKED, { at: AT, values: { list }, query: { ...EVERY, showDeleted: true, updatedMin: instant(since) } })
@@ -125,7 +127,9 @@ const makeTask: AppFunction = async (parts) => {
     await writeDown({ since: begun, had: (await justNow(parts, list.id, title, begun)).map(({ id }) => id) })
   } else {
     const had = known.had as string[]
-    const made = (await justNow(parts, list.id, title, Number(known.since))).find(({ id }) => !had.includes(id))
+    // another run may have made one with the same title since then: ours says the same in every field
+    const same = (one: Task): boolean => plain(one.notes) === plain(input.note) && (one.due ?? '').slice(0, 10) === (isText(input.due) ? input.due : '')
+    const made = (await justNow(parts, list.id, title, Number(known.since))).find((one) => !had.includes(one.id) && same(one))
     if (made) return shown(made, list)
   }
   const due = dueIn(input.due)

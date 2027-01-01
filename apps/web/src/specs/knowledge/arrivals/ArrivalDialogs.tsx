@@ -2,6 +2,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ArrivingMeetingPlace, MeetingChoice, MeetingsDisconnected } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { Choice } from '../../../settings/components/form-fields'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -95,7 +96,7 @@ export function StopChoiceDialog({ choice, orgId, projectId, client, onDone, onC
       busyLabel={t('specs.knowledge.arrivals.stop.busy')}
       danger
       onYes={async () => {
-        await client.call('specs.arrivals.stop', { params: { orgId, projectId, choiceId: choice.id } })
+        await unlessGone(client.call('specs.arrivals.stop', { params: { orgId, projectId, choiceId: choice.id } }))
         await onDone()
       }}
       onClose={onClose}
@@ -151,7 +152,9 @@ export function DisconnectMeetingsDialog({ place, orgId, client, onDone, onClose
       danger
       canSay={files !== null}
       onYes={async () => {
-        await onDone(await client.call('specs.arrivals.disconnect', { params: { orgId, connectionId: place.id }, query: { files: files ?? 'keep' } }))
+        const went = await unlessGone(client.call('specs.arrivals.disconnect', { params: { orgId, connectionId: place.id }, query: { files: files ?? 'keep' } }))
+        // ended in another window already: what became of the files was said there
+        await onDone(went ?? { deleted: 0, kept: 0 })
       }}
       onClose={onClose}
     >

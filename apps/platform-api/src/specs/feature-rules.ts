@@ -56,7 +56,7 @@ import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext
 import { movedToNewForm } from './new-form.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords, isCriterionOf } from './rule-change-rows.ts'
-import { certaintyOf, countsOf, keepReadWords, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
+import { certaintyOf, countsOf, isWithoutCode, keepReadWords, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
 import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
 import { handbookOfRules } from './old-specs/of-rules.ts'
@@ -651,6 +651,8 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
   // the title of a requirement that has criteria says nothing that holds by itself
   const holding = (list: FeatureRuleView[]) => list.filter((r) => !r.hasCriteria)
   const said = holding([...inText, ...left])
+  const counted = relied ? countsOf(relied) : null
+  const withoutCode = counted !== null && (await isWithoutCode(tx, doc.projectId, counted))
   const retired = all.filter((r) => r.state === 'retired').sort((a, b) => b.retired!.at.localeCompare(a.retired!.at) || a.id.localeCompare(b.id))
   return {
     projectId: doc.projectId,
@@ -663,7 +665,8 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
         retired: holding(retired).length,
         ...(inText.some((r) => r.kind) ? { requirements: inText.filter((r) => r.kind === 'requirement').length, criteria: inText.filter((r) => r.kind === 'criterion').length } : {}),
       },
-      certainty: relied ? countsOf(relied) : null,
+      certainty: counted,
+      ...(withoutCode ? { withoutCode } : {}),
     },
   }
 }

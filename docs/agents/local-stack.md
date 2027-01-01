@@ -221,7 +221,7 @@ The connector for [ServiceNow](servicenow.md) is tested with it. It is a REST AP
 
 `POST /_dev/accounts` with `{ "system": "servicely", "account": "mia.member" }` answers as `POST /oauth_token.do` does, without the page and without a password: a [test for a person](tests.md#for-a-person) asks there. A user that is not in the table below is refused with 400.
 
-The tables are `incident` and `sc_request` (both extend `task`), `sysapproval_approver`, `kb_knowledge`, `sys_user` and `sys_user_group`, and four that can only be read: `sys_db_object` (the tables), `sys_dictionary` (the fields of each table), `sys_choice` (the texts of the choices) and `sys_journal_field` (the comments and work notes). The files beside a record are in `sys_attachment`, and are read and put there over `/api/now/attachment`. It starts with 12 incidents, 5 requests, 5 approvals, 5 knowledge articles, 8 users and 3 groups, with the same ids after each start. Three incidents name an invoice of Ledgerly in `u_invoice_no`.
+The tables are `incident` and `sc_request` (both extend `task`), `sysapproval_approver`, `kb_knowledge`, `sys_user` and `sys_user_group`, and six that can only be read: `sys_db_object` (the tables), `sys_dictionary` (the fields of each table), `sys_choice` (the texts of the choices), `sys_journal_field` (the comments and work notes), `sys_user_role` (the roles) and `sys_user_has_role` (who has which). The files beside a record are in `sys_attachment`, and are read and put there over `/api/now/attachment`. It starts with 12 incidents, 5 requests, 5 approvals, 5 knowledge articles, 8 users and 3 groups, with the same ids after each start. Three incidents name an invoice of Ledgerly in `u_invoice_no`.
 
 A call signs in with a user name and a password (`Authorization: Basic`) or with a token. The users are made up, and so are their passwords, which `GET /_dev` lists. Five of them are the people of the area `finance`, to be found by their address:
 
@@ -244,6 +244,7 @@ Who may do what (`SERVICELY_RIGHTS` in `infra/dev/fake-business/servicely.ts`, w
 - An approval is changed by its approver alone (state and comments), and by an administrator.
 - Every user reads the users and the groups. A user without a role sees only active users, and not the field mobile_phone.
 - Every user reads sys_db_object, sys_dictionary and sys_choice. Nobody writes them.
+- sys_user_has_role: every user reads their own roles, and an administrator those of everybody.
 - sys_journal_field: admin and itil read every entry. Others read the comments of the records that they may read, never the work notes.
 
 It is quiet where a connector expects an error. Each row is what the documentation of the real system says, or what such a desk does, and each has its test in `infra/dev/__tests__/servicely.test.ts`:
@@ -255,6 +256,8 @@ It is quiet where a connector expects an error. Each row is what the documentati
 | A part of `sysparm_query` that is not valid is ignored: a field that does not exist, or a journal field | The query finds more than was meant. `categori=billing^state=1` finds every new incident |
 | To search a column is a right of its own beside the one to read it: `query_match` for exact values, `query_range` for everything else and for `ORDERBY`. Without it there is no error. In the made-up records every column is open, and a [world of its own](#a-world-for-each-test) closes one | A part of the query is ignored, or nothing comes back. An empty list does not say that there is no record |
 | A `^` ends a value | A text from a person that goes into a query has to be checked first: `^ORstate=7` in it is a condition |
+| A value that begins with `javascript:` is a program, and what it gives is the value. Servicely knows `javascript:gs.getUserID()` and `javascript:gs.getUserName()`, and lists every other one under `ignored` | A text from a person must not become one |
+| Capital letters and accents count for nothing: `zurich` finds `Zürich` | Who compares what comes back in another way gets other records |
 | A name in `sysparm_fields` that does not exist is ignored | The record comes without that field, with 200 |
 | A list has no order of its own | Pages need `ORDERBY` in the query |
 | There is no key against repeats, and the header `Idempotency-Key` means nothing | A `POST` that is sent twice makes two records. Write an id of the attempt into `correlation_id` and search for it before a second try |
@@ -372,6 +375,8 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
   ```
 
   `closed_columns` beside the records closes a column to everybody but an administrator: `{ "table": "incident", "column": "u_invoice_no", "right": "query_match", "gives": "none" }`. With `none` nothing comes back, and with `all` that part of the query is ignored. A start that names only this keeps the made-up records.
+
+  `own_tables` names tables that somebody has made in this instance, each with its fields and its records, beside the others: `{ "u_customer": { "label": "Customer", "extends": "task", "display": "u_name", "fields": { "u_name": { "type": "string", "label": "Name", "max": 80 }, "u_owner": { "type": "reference", "reference": "sys_user" }, "u_kind": { "choices": { "a": "Large" } } }, "records": [{ "u_name": "Lumina" }] } }`. A name begins with `u_` or `x_`, and the table has up to 20,000 records. Every user reads them. `times_in_queries` is `"user"` for an instance that reads a time in a query in the zone of the user who asks, or `"utc"`, which holds when a start does not say it.
 
 - All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`, `<url>/_dev/accounts`.
 - `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
@@ -565,6 +570,10 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 
 `bun infra/dev/fake-business/stockly.ts --install <address>` does the same from a shell, and `--print` prints the SQL.
 
+## Lumina Lamps, a made-up company in several systems
+
+Stockly is one database. For a question over several systems, `bun run company:dev` starts a whole [made-up company](made-up-company.md) beside this stack: a CRM and an ERP that do not agree with each other, and questions whose answers are known.
+
 ## Ports, and two clones on one machine
 
 | Port | Variable |
@@ -588,6 +597,8 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4180 | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
+| 5446 | `NEXGILE_DEV_COMPANY_PG_PORT` |
+| 5447 | `NEXGILE_DEV_COMPANY_ERP_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 

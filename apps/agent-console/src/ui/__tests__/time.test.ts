@@ -1,7 +1,11 @@
 /** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
 import { expect, test } from 'bun:test'
-import { timesIn } from '../../runs/times.ts'
-import { agoIn, aheadIn, changedDayIn, dayOf, endOfDay, momentIn, sinceIn } from '../time.ts'
+import { whenIn } from '../../alerts/words.ts'
+import { momentOfDay } from '../../budgets/words.ts'
+import { edgeIn } from '../../runs/find-words.ts'
+import { spanIn, timesIn } from '../../runs/times.ts'
+import { clockAt, dayTime } from '../../schedules/clock.ts'
+import { agoIn, aheadIn, changedDayIn, clockIn, dayOf, endOfDay, momentIn, nearDayIn, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -24,7 +28,7 @@ test('a day ends at midnight in the area, wherever the reader sits', () => {
 test('a day of 23 or 25 hours is one day', () => {
   // the clocks go forward in the night of 28 March 2027, and back in that of 31 October
   expect([since('2027-03-27T23:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-27T22:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-28T21:30:00Z', '2027-03-28T22:10:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Yesterday'])
-  expect([since('2027-10-30T22:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-30T21:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-31T01:30:00Z', '2027-10-31T22:30:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Today, 02:30'])
+  expect([since('2027-10-30T22:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-30T21:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-31T01:30:00Z', '2027-10-31T22:30:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Today, 02:30 (GMT+1)'])
 })
 
 test('the end that somebody chooses is the last minute of that day in the area, also when its clocks change', () => {
@@ -69,4 +73,29 @@ test('what happened this moment was a second ago, and never "0 seconds ago"', ()
   expect([-3000, 0, 400, 1600, 59_000, 61_000].map((ms) => agoIn('en', ms))).toEqual(['1 second ago', '1 second ago', '1 second ago', '2 seconds ago', '59 seconds ago', '1 minute ago'])
   expect(agoIn('de', 0)).toBe('vor 1 Sekunde')
   expect(aheadIn('en', 0)).toBe('in 1 second')
+})
+
+test('a day of another year has its year, before and after this one', () => {
+  const near = (day: string, today: string) => [nearDayIn('en', day, today), nearDayIn('de', day, today)]
+  expect(near('2026-12-31', '2026-12-31T23:59:59.999Z')).toEqual(['31 Dec', '31. Dez.'])
+  expect(near('2026-12-31', '2027-01-01')).toEqual(['31 Dec 2026', '31.12.2026'])
+  expect(near('2027-01-01', '2026-12-31')).toEqual(['1 Jan 2027', '01.01.2027'])
+  // without a day, it is the one of now
+  expect(nearDayIn('en', new Date().toISOString().slice(0, 10))).not.toMatch(/\d{4}/)
+})
+
+test('so do the short forms of a list, of a run, of an alert, of a budget and of a filter', () => {
+  const [first, second, after] = ['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T02:30:00Z'] as const
+  const now = Date.parse('2026-12-24T12:00:00Z')
+  const each: Array<(at: string) => string> = [
+    (at) => clockIn('en', Date.parse(at), BERLIN), (at) => clockAt({ language: 'en' }, at, BERLIN, true), (at) => dayTime({ language: 'en' }, at, now, BERLIN), (at) => whenIn({ language: 'en' }, at, now, BERLIN),
+    (at) => momentOfDay({ language: 'en' }, at, BERLIN), (at) => edgeIn('en', BERLIN, at), (at) => timesIn('en', BERLIN, at, at).moment(at), (at) => timesIn('en', BERLIN, at, at).time(at),
+  ]
+  for (const shown of each) expect([shown(first), shown(second), shown(after)]).toEqual([expect.stringMatching(/02:30(:00)? \(GMT\+2\)$/), expect.stringMatching(/02:30(:00)? \(GMT\+1\)$/), expect.stringMatching(/03:30(:00)?$/)])
+  // a part of a day, from one half past two to the other
+  expect(spanIn('en', BERLIN, first, second)).toBe('25 Oct 2026, 02:30 (GMT+2) – 25 Oct 2026, 02:30 (GMT+1)')
+  expect(spanIn('en', BERLIN, after, '2026-10-25T03:30:00Z')).toMatch(/^25 Oct 2026, 03:30\s?–\s?04:30$/)
+  // what goes on over the change says it at every time, as before
+  const over = timesIn('en', BERLIN, '2026-10-24T20:00:00Z', after)
+  expect([over.time('2026-10-24T20:00:00Z'), over.time(second), over.time(after)]).toEqual(['22:00 (GMT+2)', '02:30 (GMT+1)', '03:30 (GMT+1)'])
 })

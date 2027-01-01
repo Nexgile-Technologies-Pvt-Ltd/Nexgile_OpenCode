@@ -87,6 +87,8 @@ export interface TableStoreOptions {
   keepsPlace?: boolean
   /** The groups By phase of every item that is not filtered, when the page asked for them before it was drawn. Taken once, by the first read. */
   phaseGroups?: () => Promise<WorkItemGroups | null> | null
+  /** A write failed when nobody looks at the list any more: its person went to another page while it was on its way. */
+  onUnheard?: (failure: WriteFailure) => void
 }
 
 /** The most pages `readAll` reads of one section (10,000 items of 200). */
@@ -216,6 +218,7 @@ export class TableStore {
   private set(next: Partial<TableSnapshot>): void {
     this.state = { ...this.state, ...next }
     for (const l of [...this.listeners]) l()
+    if (next.failure && this.listeners.size === 0) this.opts.onUnheard?.(next.failure)
   }
 
   private setSections(change: (sections: readonly Section[]) => readonly Section[]): void {

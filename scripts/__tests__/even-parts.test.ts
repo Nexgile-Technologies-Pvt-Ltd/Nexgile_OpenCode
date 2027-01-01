@@ -33,11 +33,11 @@ describe('evenPart', () => {
     expect(partsOf(['a 1'], 3, seconds)).toEqual([['a 1'], [], []])
   })
 
-  test('the browser tests: each file is in exactly one of the 24 parts, and the parts take as long to a tenth', () => {
+  test('the browser tests: each file is in exactly one of the 16 parts, and the parts take as long to a tenth', () => {
     const files = stackFiles()
     expect(files.length).toBeGreaterThan(800)
     for (const file of ['beta.e2e.ts', 'specs/specs-every-page.e2e.ts', 'studio/laws.e2e.ts']) expect(files).toContain(file)
-    const parts = partsOf(files, 24, secondsOf)
+    const parts = partsOf(files, 16, secondsOf)
     expect(parts.flat().sort()).toEqual(files)
     const times = parts.map((part) => part.reduce((sum, file) => sum + secondsOf(file), 0))
     expect(Math.max(...times)).toBeLessThan(Math.min(...times) * 1.1)

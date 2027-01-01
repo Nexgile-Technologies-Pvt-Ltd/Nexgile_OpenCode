@@ -48,7 +48,11 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   }
   const asks = question.columns.map((column) => ('key' in column.from ? null : functions.formula(column.from.formula)))
   const having = question.having === null ? null : functions.condition(question.having, true)
-  const order = question.order.map(({ by: what, isDescending }) => ({ ...('key' in what ? { sql: `r.${sql.quoted(keys[what.key]!)}`, mayBeEmpty: true } : functions.written(what.formula)), isDescending }))
+  const ofKey = (at: number, isDescending: boolean): Array<Outer & { isDescending: boolean }> => {
+    const [key, own] = [question.keys[at]!, { sql: `r.${sql.quoted(keys[at]!)}`, mayBeEmpty: true, isDescending }]
+    return sql.inOrder && key.kind === 'field' && rows.isText(key.field) ? [{ ...own, sql: sql.inOrder(own.sql) }, own] : [own]
+  }
+  const order = question.order.flatMap(({ by: what, isDescending }) => ('key' in what ? ofKey(what.key, isDescending) : [{ ...functions.written(what.formula), isDescending }]))
   if (inner.length === 0) inner.push(`1 as ${sql.quoted(names.add('line'))}`)
 
   const from = question.tables.map(({ as, isOptional, on }) => {
@@ -90,7 +94,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   ]
   // one line has no order
   const isMany = !question.isGrouped || keys.length > 0
-  const ordered = [...order, ...(isMany && question.isGrouped ? keys.map((name) => ({ sql: `r.${sql.quoted(name)}`, mayBeEmpty: true, isDescending: false })) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
+  const ordered = [...order, ...(isMany && question.isGrouped ? keys.flatMap((_, at) => ofKey(at, false)) : [])].filter((one, at, all) => all.findIndex((other) => other.sql === one.sql) === at)
   if (isMany) {
     if (ordered.length > 0) lines.push(`order by ${ordered.map((one) => `${one.mayBeEmpty ? `case when ${one.sql} is null then 1 else 0 end, ` : ''}${one.sql}${one.isDescending ? ' desc' : ''}`).join(', ')}`)
     // one more, so that somebody notices that there are others

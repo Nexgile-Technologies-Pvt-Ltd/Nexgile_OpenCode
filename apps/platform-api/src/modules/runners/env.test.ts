@@ -162,6 +162,11 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_EXTENSION_STORE_URL')
   })
 
+  test('NEXGILE_RUNNER_PHONES_ON_TRIAL only when RUNNER_PHONES_ON_TRIAL is set', () => {
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNER_PHONES_ON_TRIAL: 'made-up' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_PHONES_ON_TRIAL).toBe('made-up')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_PHONES_ON_TRIAL')
+  })
+
   test('NEXGILE_RUNNER_LAYERS_URL only when RUNNER_LAYERS_URL is set', () => {
     expect(runnerEnv(loadConfig({ ...BASE, RUNNER_LAYERS_URL: 'https://mirror.example.com/layers' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_LAYERS_URL).toBe('https://mirror.example.com/layers')
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_LAYERS_URL')

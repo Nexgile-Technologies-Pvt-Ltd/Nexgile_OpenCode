@@ -27,7 +27,7 @@ import { changedFiles, copyRows, digestOf, lockMap, readEntries, readHead, readV
 
 export { contentOfFile } from './file-content.ts'
 
-const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples', thing: 'things', word: 'words' }
 const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as FileKind]))
 
 export const partOfKind = (kind: EntryKind): PartName => PARTS[kind === 'variant' ? 'rule' : kind]

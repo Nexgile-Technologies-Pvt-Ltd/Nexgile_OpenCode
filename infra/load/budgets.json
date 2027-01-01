@@ -285,7 +285,7 @@
         { "id": "cowork-wordless", "metric": "cowork.wordless", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "refusals and errors that are no sentence" },
         { "id": "cowork-given-up", "metric": "cowork.given_up", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "things that nobody took within ten minutes" }
       ],
-      "record": ["cowork.requests", "cowork.to_the_run.p95_ms", "cowork.messages_per_second", "cowork.slowest_repair_ms", "cowork.answers_read", "cowork.gave_way_at", "cowork.streams"]
+      "record": ["cowork.requests", "cowork.to_the_run.p95_ms", "cowork.messages_per_second", "cowork.slowest_repair_ms", "cowork.answers_read", "cowork.gave_way_at.all", "cowork.gave_way_at.people", "cowork.gave_way_at.messages", "cowork.gave_way_at.threads", "cowork.gave_way_at.pullRequests", "cowork.gave_way_at.previews", "cowork.gave_way_at.waitingCalls", "cowork.threads_at_work", "cowork.waited_for_a_connection", "cowork.streams"]
     }
   }
 }

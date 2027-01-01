@@ -785,6 +785,15 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'memory:undoTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above.' },
   'memory:setTidy': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above: the weekly look, the model, and lines of an index that lead to nothing.' },
   'memory:tidyChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
+  // WIS-6: the look back at a chat that ended
+  'lookBack:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Behind `cloud.look_back` and the setting of the organisation; the desktop app has it without a switch. Only a chat of this workspace.' },
+  'lookBack:make': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'As above. It may ask the small model, for the person who looks.' },
+  'lookBack:answer': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings', 'cowork.files.change'], kind: 'invoke', note: 'As above: takes a proposal over, or says no to it. What it needs depends on where the proposal goes to: a file needs the right to change files, the instructions, the memory and a skill the one for the settings, and a way to ask is a person\'s own.' },
+  'lookBack:undo': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings', 'cowork.files.change'], kind: 'invoke', note: 'As above: takes out what was taken over.' },
+  'lookBack:getWorkstream': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As above: the proposals of the chats of a workstream together.' },
+  'lookBack:getState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As above: whether every chat is looked back at, and the person\'s own better ways to ask.' },
+  'lookBack:set': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'As above: a look back at every chat that ended.' },
+  'lookBack:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // caching (4): Prompt caching and the 1M context window.
   'caching:getExtendedPromptCache': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A setting for every member.' },
@@ -900,17 +909,19 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sharedChats:say': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: a message of somebody with whom one chat was shared for writing, in their name, from platform-api\'s shared-chats service. The agent then works with the rights of that person for this one chat.' },
   'sharedChats:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: the answer of such a person to a question of the agent, from platform-api\'s shared-chats service. Commands, plans and everything else that asks for an approval are decided in the workspace only.' },
 
-  // allWork (6): the list of all work (CLI-8). A person's answer reaches the runner for platform-api only; the others are the desktop app's own.
+  // allWork (7): the list of all work (CLI-8). A person's answer and message reach the runner for platform-api only; the others are the desktop app's own.
   'allWork:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api\'s all-work service, which checked their rights. What is asked each time is answered in the chat only.' },
+  'allWork:tell': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'EVR-4: a person who talks with the agent gives one of these chats or threads a message; from platform-api\'s all-work service, which checked their rights. The same message again is one.' },
   'allWork:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:find': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:reply': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:again': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
   'allWork:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
-  // terminalProgram (3): the program for the terminal (CLI-1), which works with the engine of its own computer.
+  // terminalProgram (4): the program for the terminal (CLI-1), which works with the engine of its own computer.
   'terminalProgram:shell': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace.' },
   'terminalProgram:handOver': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1).' },
   'terminalProgram:folderParts': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1).' },
+  'terminalProgram:cloudThreads': { host: 'none', status: 'available', kind: 'invoke', note: 'The program for the terminal starts and follows threads in the cloud (CLI-2) with the sign-in of its computer; the web app asks the API itself.' },
   // chatMoves (6): Chats that move here from a person's computer (CLI-5) and to it (CLI-6), for platform-api only.
   'chatMoves:prepare': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: which commits and sources of a chat that a person wants to move here the workspace has already, from platform-api\'s chat-moves service (runner only).' },
   'chatMoves:take': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-5: makes the chat, its folder and its changes from what the person sent, once for each move, from platform-api\'s chat-moves service (runner only).' },
@@ -1030,6 +1041,18 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'screen:input': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
   'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
   'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
+  // phone (11): The phones of the workspace for the apps that it builds (MCH-8), behind the switch cloud.phone_emulator.
+  'phone:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace can have phones and why not, which run, and what each shows, has and is held by.' },
+  'phone:start': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Starts a phone with one of two Android versions; the first time, the Android tools are fetched. At most two at once, and only while enough memory is free.' },
+  'phone:stop': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Ends a phone; what is installed on it is there again at its next start. Not while another member has it.' },
+  'phone:takeover': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Take over and Give back: the member who has the phone is named, and the agent waits; the owner may take it from them.' },
+  'phone:do': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Turn, back, home, the open apps, the network, dark theme, the language or a place on the map; not while another member has the phone.' },
+  'phone:watch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'JPEG frames of a phone to the caller\'s client, one after each frame-ack, as with a browser.' },
+  'phone:unwatch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Stops the caller\'s frames of a phone.' },
+  'phone:frame-ack': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks for the next frame of a phone.' },
+  'phone:input': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.browser.use'], kind: 'invoke', note: 'Touches, the wheel, keys and text from the member who has the phone, in batches of up to 50.' },
+  'phone:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a phone started, ended, was set otherwise, or changed hands.' },
+  'phone:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of a phone.' },
   // containers (7): Docker and the system packages of the workspace (MCH-5), behind the switch cloud.containers.
   'containers:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added.' },
   'containers:set-on': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'The switch of this workspace; off ends Docker and its containers. The organisation\'s own switch stands above it.' },
@@ -1410,8 +1433,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'setupImport:letRun': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.terminal'], kind: 'invoke', note: 'The commands inside a command or a skill that was taken over may run, as the owner read them; each still asks as before. Paths only inside the workspace\'s folders (runner override).' },
   'setupImport:collectHome': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app picks up the setup of its computer for a cloud workspace that is open in it; in the web app a person picks the folders.' },
 
-  // localFolders (7): folders of the own computer for chats in the cloud (CLI-7).
+  // localFolders (8): folders of the own computer for chats in the cloud (CLI-7).
   'localFolders:getState': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:getCalls': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
   'localFolders:getPlaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
   'localFolders:look': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
   'localFolders:share': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },

@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { databasePath } from '../../databases/address.ts'
 import { NAME } from '../../http-services/form.ts'
-import { addPath, cameFrom, connectionsPath, onePath } from '../address.ts'
+import { addPath, cameFrom, connectionsPath, goOnPath, onePath } from '../address.ts'
 import { newPath } from '../new-path.ts'
 import { freeName, namesIn } from '../names.ts'
 
@@ -43,4 +43,7 @@ test('whoever comes from a page that wants a connection goes on there, and an ad
   }
   expect(from('?back=releases/01a2cd57-6ca9')?.path).toBe('areas/service/releases/01a2cd57-6ca9')
   for (const bad of ['', '?back=', '?back=releases', '?back=releases/', '?back=people/1', '?back=//evil.example/releases', '?back=releases/../people', '?back=releases/%2E%2E/x', '?back=releases/1%3Fa=b', '?back=https://evil.example/']) expect([bad, from(bad)]).toEqual([bad, null])
+  // the form of a new source begins with the account that was just connected
+  expect(goOnPath(from(`?back=${back}`)!, 'confluence')).toBe(`areas/service/${back}?with=confluence`)
+  expect(goOnPath(from('?back=releases/01a2cd57-6ca9')!, 'shop')).toBe('areas/service/releases/01a2cd57-6ca9')
 })

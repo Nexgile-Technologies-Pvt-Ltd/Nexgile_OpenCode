@@ -12,6 +12,8 @@ const RUNNING = 'Work of the moment, which ends by itself.'
 
 export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [MADE]: [
+    // ONE-3: who started a match of the company map
+    'company_match_runs.person_id',
     'agent_commits.user_id',
     'ai_test_results.created_by',
     'ai_test_set_versions.imported_by',
@@ -42,6 +44,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'change_requests.sent_by',
     'code_import_versions.created_by',
     'code_imports.created_by',
+    'company_map_decisions.person_id',
+    'company_map_versions.made_by',
     'config_table_versions.imported_by',
     'contract_scope_marks.marked_by',
     'control_proofs.created_by',
@@ -229,6 +233,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'benefit_orgs.updated_by',
     'benefit_requests.user_id',
     'benefit_threads.user_id',
+    'org_phone_licences.accepted_by',
     'spend_budgets.created_by',
     'spend_budgets.updated_by',
     'spend_entries.user_id',
@@ -247,6 +252,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_git_settings.updated_by',
     'git_person_apps.created_by',
     'person_sources.set_by',
+    'browser_sign_ins.saved_by',
+    'browser_sign_ins.ended_by',
     'org_group_members.added_by',
     'org_groups.created_by',
     'org_role_grants.given_by',
@@ -254,6 +261,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'org_roles.updated_by',
     'cloud_sign_ins.created_by',
     'cloud_sign_ins.updated_by',
+    'personal_secret_rules.updated_by',
     'org_message_rules.created_by',
     'org_message_rules.updated_by',
     'org_message_rules_for_all.updated_by',
@@ -279,6 +287,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'pull_request_repairs.asked_by',
     'repository_wiki_sections.written_by',
     'repository_wiki_runs.requested_by',
+    'company_sources.created_by',
+    'company_source_ways.created_by',
+    'company_sources_apart.said_by',
     'data_connections.created_by',
     'data_questions.user_id',
     'data_notes.person_id',
@@ -499,6 +510,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'incident_events.by_user',
     'security_batches.asked_by',
     'security_batches.stopped_by',
+    'security_package_places.marked_by',
     'code_searches.requested_by',
     'code_search_settings.changed_by',
     'public_code_settings.changed_by',
@@ -658,6 +670,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'work_items.blocked_by',
     'work_items.created_by',
     'workspace_access.added_by',
+    'workspace_access_held.added_by',
+    'workspace_repository_allowances.allowed_by',
     'question_asks.passed_to_user',
     'question_outcomes.created_by',
     'question_set_people.asked_by',
@@ -684,6 +698,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'library_skill_installs.user_id',
     'notification_preferences.user_id',
     'data_schedules.person_id',
+    // USE-10: their own questions to the company map
+    'company_map_asked.person_id',
     'studio_finding_choices.user_id',
     'notifications.user_id',
     'push_devices.user_id',
@@ -696,6 +712,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'preview_people.user_id',
     'publication_people.user_id',
     'computers.user_id',
+    // EVR-4: how long the account itself talked on a day
+    'talk_days.user_id',
     'publication_visitors.user_id',
     'connected_system_people.user_id',
     'meeting_arrivals.user_id',
@@ -725,6 +743,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'cowork_chat_accounts.user_id',
     'cowork_chat_installs.user_id',
     'person_source_tries.user_id',
+    'personal_secrets.user_id',
+    'browser_sign_in_offers.user_id',
     'org_address_refusals.user_id',
     'message_rule_hits.user_id',
     'org_address_ways_back.user_id',
@@ -735,6 +755,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   ],
   [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'studio_chat_documents.user_id', 'objects.owner_user_id', 'spec_projects.private_to', 'knowledge_files.only_opened_by'],
   [ACCESS]: [
+    'company_source_people.user_id',
+    // ONE-3: a match at night runs with their rights. When those end its pairs go, and the page asks somebody else to switch it on
+    'company_match_keeps.person_id',
     'data_connection_people.user_id',
     'demand_list_members.user_id',
     'knowledge_principals.user_id',
@@ -756,6 +779,11 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_project_people.user_id',
     'studio_unlock_asks.user_id',
     'workspace_access.user_id',
+    // CTL-5: what a Git server said that they may read, and their place in a workspace that is closed for it
+    'repository_rights.user_id',
+    'repository_rights_looks.user_id',
+    'workspace_access_held.user_id',
+    'workspace_repository_allowances.user_id',
   ],
   // AUT-6: begins nothing with their rights any more, and says so on its page, on the incident and in the channel, until an owner or an admin saves it and gives it theirs
   'An agent that looks into alarms: whoever saves it next is the one whose rights it has.': ['incident_agents.acts_for'],
@@ -780,6 +808,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   'Whom somebody asked to take over what a meeting decided (KNW-4): everybody who may can do it, and the next press asks somebody else.': ['spec_meeting_points.asked_user_id'],
   'Whom somebody asked about a finding (RVW-5): without them it is open for everybody again.': ['spec_review_passes.asked_user_id'],
   'Who decides about the budget of a group (CTL-2): without them whoever may manage budgets does, and is asked within a minute.': ['spend_group_budgets.owner_user_id', 'spend_requests.first_user_id'],
+  'Who looks after a workstream in a channel (AUT-8): without them its page says that nobody does, and whoever works in the workspace takes it over.': ['cowork_chat_homes.owner_id'],
   'Who looks after a finding of an agent (EVA-8): without them whoever answers for the agent does, and hears of it.': ['studio_findings.given_to'],
   'Whose words the answers are: nobody else can give them. Whoever asked passes the open questions on, one by one.': ['expert_interviews.expert_user_id'],
   'What they are asked (SCP-6): the set says that they cannot answer any more, and whoever sent it asks somebody else.': ['question_set_people.user_id'],
@@ -802,5 +831,6 @@ export const ENDED_BY: Record<string, string> = {
   'studio_runtimes.code_made_by': 'signed-link/pairing.ts',
   'memberships.user_id': 'It is the membership.',
   'org_guests.user_id': 'A guest has no membership; the stay has its own end (specs/guests/service.ts).',
+  'company_match_keeps.person_id': 'company-map/matches/work.ts: the next night deletes the pairs, and the page says that somebody else can switch it on.',
   'knowledge_principals.user_id': 'Who a source says that a person is, by their address: it is read again with the source.',
 }

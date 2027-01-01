@@ -330,6 +330,7 @@ export async function sendAdmittedMessage(
       sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
     }
     this.computerUseHost?.messageFrom?.(sessionId, options?.sender ? undefined : options?.author?.id)
+    this.phoneToolHost?.messageFrom(sessionId, options?.sender ? undefined : options?.author?.id)
   }
 
   // Clear any pending plan execution state when a new user message is sent.
@@ -1390,7 +1391,7 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed)])
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed), this.lookForComputers(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
   return { agent, sources }

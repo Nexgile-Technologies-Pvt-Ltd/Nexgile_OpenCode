@@ -1,13 +1,10 @@
 /** One entry of the map as a person reviews it (ONT-6): what it says, where it comes from, what is open, and why the reader cannot approve it. */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
-import { exampleProblems } from '@nexgile/agent-ontology/checks'
 import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, variantOfEntry, withKnown, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { namedIn } from '@nexgile/agent-spec/asked'
-import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
-import { checkRule, headsOf, partOfId, wholeRuleOf, withOnly } from '@nexgile/agent-spec/tables'
-import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type PackageNumber, type Rule, type Source } from '@nexgile/agent-spec/schema'
+import { checkRule, headsOf, partOfId, withOnly } from '@nexgile/agent-spec/tables'
+import { PACKAGE_PARTS, readPart, type Rule, type Source } from '@nexgile/agent-spec/schema'
 import {
   STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapDecides, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
@@ -16,7 +13,8 @@ import { type Standing } from '../../authz/policy.ts'
 import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
-import { fileOf, partOfKind } from './catch-up.ts'
+import { fileOf } from './catch-up.ts'
+import { asProblems, namedByQuery, problemsIn, type Look } from './problems.ts'
 import { approvalsOf, decisionsOf, linksAmong, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
 
 /** The person who looks at the map, or decides. */
@@ -76,32 +74,17 @@ export async function ownerPersonOf(tx: OrgTx, projectId: string, owner: string)
 export const earliestToday = (now: number): string => new Date(now - 12 * 3_600_000).toISOString().slice(0, 10)
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const sourcesIn = (content: EntryContent): Source[] => (Array.isArray(content.source) ? content.source : content.source === undefined ? [] : [content.source]).filter(isGroup)
+export const sourcesIn = (content: EntryContent): Source[] => (Array.isArray(content.source) ? content.source : content.source === undefined ? [] : [content.source]).filter(isGroup)
 
-const asProblems = (problems: readonly { path: readonly (string | number)[]; message: string }[]): StudioMapProblem[] => problems.slice(0, L.problems).map(({ path, message }) => ({ path: path.map(String), message }))
+/** What a project has of the entries that another one names. */
+const lookIn = (tx: OrgTx, projectId: string): Look => ({
+  entries: async (keys) => (await readEntries(tx, projectId, keys as StudioMapKey[])).filter(({ removed }) => !removed).map(({ entry }) => entry),
+  linksAmong: async (objects) => (await linksAmong(tx, projectId, objects)).map(({ entry }) => entry),
+})
 
-/**
- * What keeps an entry from being complete: by the format of its file, and for a number, the rows that a role sees and the query of an example by
- * the columns that they name, because a database would find that only when somebody asks. `project`: for the object of a number.
- */
+/** What keeps an entry of the project from being complete (`problems.ts`). */
 export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }: Pick<MapEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
-  if (kind === 'variant') return problemsOfVariant(tx, projectId, content)
-  // of a table with variants, what each of them says is looked at with it, and not with the basis
-  const whole = kind === 'rule' ? wholeRuleOf(content, () => null) : content
-  const read = readPart(PACKAGE_PARTS[partOfKind(kind)].schema, { ...whole, state: 'draft' })
-  if (!read.ok) return asProblems(read.problems)
-  if (kind === 'object') return asProblems(checkRowsOfRoles(read.value as BusinessObject).filter(({ severity }) => severity === 'error'))
-  if (kind === 'example') return asProblems(exampleProblems(read.value as PackageExample, await entriesNamedIn(tx, projectId, (read.value as PackageExample).query), new Date().toISOString().slice(0, 10)))
-  if (kind !== 'number') return []
-  const number = read.value as PackageNumber
-  const wrong = (message: string) => [{ path: ['object'], message }]
-  const [row] = await readEntries(tx, projectId, [{ kind: 'object', id: number.object }])
-  if (!row || row.removed) return wrong(`The map has no business object "${number.object}".`)
-  const object = readPart(PACKAGE_PARTS.objects.schema, { ...row.entry.content, state: 'draft' })
-  if (!object.ok) return wrong(`Something is missing in the business object "${number.object}", so nobody can work out a number over its rows.`)
-  const table = object.value as BusinessObject
-  if (!table.questions) return wrong(`Agents are not asked about the business object "${number.object}" yet. Say there in which database it lies, and which rows each role sees.`)
-  return asProblems(checkNumber(number, table).problems.filter(({ severity }) => severity === 'error'))
+  return kind === 'variant' ? problemsOfVariant(tx, projectId, content) : problemsIn(lookIn(tx, projectId), { kind, content })
 }
 
 /** What is wrong with a variant beside the basis as it is now, and nothing that is wrong with the basis or with another variant. */
@@ -117,17 +100,8 @@ async function problemsOfVariant(tx: OrgTx, projectId: string, content: EntryCon
   return asProblems(problems.filter(({ path }) => inIt.every((part, index) => String(path[index]) === part)).map((one) => ({ ...one, path: one.path.slice(inIt.length) })))
 }
 
-/** The tables and numbers that a query names, and the links between these tables. */
-export async function entriesNamedIn(tx: OrgTx, projectId: string, query: string): Promise<MapEntry[]> {
-  const ids = [...namedIn(query)].map((name) => name.replaceAll('_', '-'))
-  const named = (await readEntries(tx, projectId, ids.flatMap((id) => [{ kind: 'object', id }, { kind: 'number', id }] as const))).filter(({ removed }) => !removed)
-  // a number is worked out over the rows of a table that the query does not have to name
-  const others = named.flatMap(({ entry }) => (entry.kind === 'number' && typeof entry.content.object === 'string' && !ids.includes(entry.content.object) ? [entry.content.object] : []))
-  const tables = others.length === 0 ? [] : (await readEntries(tx, projectId, others.map((id) => ({ kind: 'object', id })))).filter(({ removed }) => !removed)
-  const all = [...named, ...tables].map(({ entry }) => entry)
-  const links = await linksAmong(tx, projectId, all.flatMap(({ kind, content }) => (kind === 'object' ? [content.id] : [])))
-  return [...all, ...links.map(({ entry }) => entry)]
-}
+/** The tables and numbers of the project that a query names, and the links between these tables. */
+export const entriesNamedIn = (tx: OrgTx, projectId: string, query: string): Promise<MapEntry[]> => namedByQuery(lookIn(tx, projectId), query)
 
 /** How many people have to approve this entry. */
 export const neededFor = (entry: Pick<MapEntry, 'kind' | 'content'>, peopleForFinal: number): number => (entry.kind === 'action' && entry.content.effect === 'final' ? peopleForFinal : 1)
@@ -201,7 +175,7 @@ export const rejectMeans = ({ entry }: Pick<MapRow, 'entry'>): 'back' | 'out' =>
  * The documents of these contents that the reader cannot open: deleted, or not theirs to read. Which of the two is not said, as nowhere in
  * Knowledge. A document that this project knows only by its name is none of them.
  */
-async function closedDocuments(tx: OrgTx, caller: Caller, row: MapRow, contents: readonly EntryContent[]): Promise<Set<string>> {
+export async function closedDocuments(tx: OrgTx, caller: Pick<Caller, 'userId'>, row: Pick<MapRow, 'documents'>, contents: readonly EntryContent[]): Promise<Set<string>> {
   const kept = row.documents ?? {}
   const refs = new Set(contents.flatMap(sourcesIn).filter((source) => source.kind === 'document' && Object.hasOwn(kept, source.ref)).map((source) => source.ref))
   if (refs.size === 0) return refs
@@ -210,7 +184,7 @@ async function closedDocuments(tx: OrgTx, caller: Caller, row: MapRow, contents:
 }
 
 /** The content without the words of documents that the reader cannot open. */
-function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>): EntryContent {
+export function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>): EntryContent {
   const { source } = content
   if (closed.size === 0 || source === undefined) return content
   const strip = (one: Source): Source => {
@@ -222,13 +196,13 @@ function withoutQuotes(content: EntryContent, closed: ReadonlySet<string>): Entr
 }
 
 export const changesJson = (changes: readonly FieldChange[]): StudioMapChange[] => changes.slice(0, L.changes).map(({ path, ...sides }) => ({ path: path.slice(), ...sides }))
-const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
+export const pointsJson = (points: readonly OpenPoint[] | undefined): StudioMapPoint[] => (points ?? []).map(({ kind, code, field, risk, text, value, reason }) => ({ kind, code, risk, text, ...(field !== undefined && { field }), ...(value !== undefined && { value }), ...(reason !== undefined && { reason }) }))
 
 /**
  * `source` comes without the words that the reader may not see (`withoutQuotes`). It is a draft, so any part of it can be anything: what is
  * no text is left out here, and stands among the problems of the entry.
  */
-function sourceJson(source: Source, row: MapRow, closed: ReadonlySet<string>): StudioMapSource {
+export function sourceJson(source: Source, row: Pick<MapRow, 'documents'>, closed: ReadonlySet<string>): StudioMapSource {
   const words = (value: unknown) => (typeof value === 'string' ? value : null)
   const found: Record<string, unknown> = isGroup(source.found_by) ? source.found_by : {}
   const method = words(found.method)

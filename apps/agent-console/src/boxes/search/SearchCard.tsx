@@ -143,7 +143,7 @@ export function SearchCard({ area, known, searches, isForTests, timeZone }: Sear
           {begun && <CameBack key={begun.finds?.id} area={area} begun={begun} timeZone={timeZone} />}
           {others.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-label">
-              <span className="text-secondary">{t('websearch.also', { service: search.name })}</span>
+              <span className="min-w-0 text-secondary">{t('websearch.also', { service: search.name })}</span>
               {others.map((one) =>
                 isForTests && search.forTests && mayTry ? (
                   <Button key={one} disabled={isOff} aria-label={t('websearch.also.try', { what: t(`websearch.finds.${one}`) })} onClick={() => tryIt(one)}>

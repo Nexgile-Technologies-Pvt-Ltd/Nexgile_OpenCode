@@ -201,6 +201,9 @@ describe('readGlobalTables', () => {
   test('reads the backticked names of the table', () => {
     const names = readGlobalTables(MIGRATIONS_DIR)
     expect([...names].sort()).toEqual([
+      'advisories',
+      'advisory_ranges',
+      'advisory_reads',
       'audit_anchors',
       'audit_chain_heads',
       'beta_allowlist',

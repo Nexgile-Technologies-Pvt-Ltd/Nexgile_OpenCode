@@ -136,7 +136,7 @@ export async function handOver(tx: OrgTx, env: DifferencesEnv, actor: SpecsChang
 export async function reopen(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number): Promise<void> {
   // the bug first: whoever deletes one holds it, and asks for its difference next
   const seen = await readDifference(tx, projectId, number)
-  if (seen?.workItemId) await tx.named('drift.differences.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${seen.workItemId} for update`
+  if (seen?.workItemId) await tx.named('drift.differences.item_lock')`select id from work_items where org_id = ${tx.orgId} and id = ${seen.workItemId} for no key update`
   const row = await lockFor(tx, actions, projectId, number, EITHER)
   if (row.state === 'open') return
   if (row.state === 'gone' && row.endedWhy !== 'agree') refuseGone(row)

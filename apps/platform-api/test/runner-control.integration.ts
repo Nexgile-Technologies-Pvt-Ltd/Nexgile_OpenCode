@@ -24,7 +24,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
-import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
+import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat, RunnerHeartbeatResponse, RunnerPeopleResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { changeFlag } from '../src/flags/store.ts'
@@ -726,6 +726,30 @@ describe('heartbeats', () => {
     }
   })
 
+  test('phones (MCH-8): with the switch on, the register answer and every heartbeat say whether the licence is accepted, and nothing without it', async () => {
+    const phones = async (r: { session: string }) => (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.phones
+    const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
+      await changeFlag(w.t.db, 'cloud.phone_emulator', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-8 test' })
+      await app.deps.flags.refresh()
+    }
+    const accept = (isAccepted: boolean) => app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/phones`, { isAccepted, licence: '2019-01-16' })
+    const before = await running()
+    expect([before.answer.phones, await phones(before)]).toEqual([undefined, undefined])
+    try {
+      await flag({ enabled: true, allowOrgs: [A()] })
+      expect(await phones(before)).toEqual({ licenceAccepted: false })
+      expect((await accept(true)).status).toBe(200)
+      const [ours, theirs] = [await running(), await running(B())]
+      expect([ours.answer.phones, await phones(ours)]).toEqual([{ licenceAccepted: true }, { licenceAccepted: true }])
+      expect([theirs.answer.phones, await phones(theirs)]).toEqual([undefined, undefined])
+      await accept(false)
+      expect(await phones(ours)).toEqual({ licenceAccepted: false })
+    } finally {
+      await flag({ enabled: false })
+    }
+    expect(await phones(before)).toBeUndefined()
+  })
+
   test('secretsVersion changes when a secret of the workspace changes', async () => {
     const r = await running()
     const v1 = (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.secretsVersion
@@ -912,6 +936,7 @@ describe('limits and listeners', () => {
       'runner.refresh': { key: 'runner', limit: 10, windowSeconds: 3600 },
       'runner.heartbeat': { key: 'runner', limit: 6, windowSeconds: 60 },
       'runner.gitCredentials': { key: 'runner', limit: 60, windowSeconds: 3600 },
+      'runner.people': { key: 'runner', limit: 120, windowSeconds: 60 },
       'runner.protectorKey': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.secrets': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.events': { key: 'runner', limit: 120, windowSeconds: 60 },
@@ -1339,7 +1364,15 @@ describe('events', () => {
       w.clock.now += 11_000
       const answer = await rc('POST', 'heartbeat', r.session, heartbeatBody())
       expect(answer.status).toBe(200)
-      return RunnerHeartbeatResponse.parse(answer.body).people
+      const beat = RunnerHeartbeatResponse.parse(answer.body).people
+      // the same list, asked for by itself: right before a merge (LST-3)
+      expect((await now()).people).toEqual(beat)
+      return beat
+    }
+    const now = async () => {
+      const answer = await rc('GET', 'people', r.session)
+      expect([answer.status, answer.headers.get('cache-control')]).toEqual([200, 'no-store'])
+      return RunnerPeopleResponse.parse(answer.body)
     }
     const byId = (list: ReadonlyArray<{ id: string }>) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1))
     expect(await people()).toBeUndefined()
@@ -1355,6 +1388,13 @@ describe('events', () => {
       expect(list.map((one) => ({ ...one, rights: one.rights && [...one.rights].sort() }))).toEqual(byId([
         { id: owner.userId, isOwner: true, rights: undefined }, { id: editor.userId, rights: undefined }, { id: viewer.userId, rights: ['cowork.sources.use', 'cowork.threads.start'] },
       ] as never) as never)
+      // what changes now is said now, without a heartbeat between
+      const support = `/api/v1/orgs/${A()}/roles/${made.body.id}`
+      const withMerge = await api.call(owner, 'PATCH', support, { expectedVersion: made.body.version, rights: ['cowork.threads.start', 'cowork.merge'] })
+      expect(withMerge.status).toBe(200)
+      expect((await now()).people!.find((one) => one.id === viewer.userId)!.rights).toContain('cowork.merge')
+      expect((await api.call(owner, 'PATCH', support, { expectedVersion: withMerge.body.version, rights: ['cowork.threads.start'] })).status).toBe(200)
+      expect((await now()).people!.find((one) => one.id === viewer.userId)!.rights).toEqual(['cowork.threads.start'])
       // taken away in the workspace: gone with the next answer
       expect((await api.call(owner, 'DELETE', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${viewer.userId}`)).status).toBeLessThan(300)
       expect((await people())!.map((one) => one.id)).toEqual([owner.userId, editor.userId].sort())

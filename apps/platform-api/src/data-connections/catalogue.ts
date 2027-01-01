@@ -43,6 +43,8 @@ export async function readContents(sessions: Pick<DataSessions, 'asking'>, open:
       schema: table.schema, name: table.name, kind: table.kind, about: cut(table.about, 2_000), rows: table.rows !== null && table.rows >= 0 ? table.rows : null,
       columns: table.columns.map(({ name, type, about, madeOf }) => ({ name, type: type.slice(0, 300), about: cut(about, 2_000), madeOf: madeOfOf(madeOf) })),
       others: table.others, definition: definitionOf(table.definition), uses: await usesIn(system, table), isPartOf: table.isPartOf,
+      // CMP-3: none at all, where the database did not say its keys. That is not the same as a table without one
+      primaryKey: found.hasKeys ? table.primaryKey : null, references: found.hasKeys ? table.references.slice(0, 200) : null,
     })
   }
   return { ...found, tables }

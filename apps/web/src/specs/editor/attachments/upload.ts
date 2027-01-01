@@ -11,7 +11,7 @@
  *
  * Every failure is an `AttachmentUploadError` whose `reason` names the sentence the person reads
  * (`attachmentFailureKey`); a failure worth trying again (storage or the network) says so with `retryable`. Names and
- * URLs are never reported.
+ * URLs are never reported. While a file is on its way the browser asks before the tab goes (`host/files/on-their-way.ts`).
  */
 import {
   ATTACHMENT_HTML_TYPE,
@@ -31,6 +31,7 @@ import {
 } from '@nexgile/platform-client'
 import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
+import { sendsFile } from '../../../host/files/on-their-way'
 import { SignedPutError, xhrPut, type UploadFile } from '../../../host/files/signed-request'
 
 /** What the person is told: `specs.editor.attachments.<reason>` (`attachmentFailureKey`). */
@@ -211,6 +212,8 @@ export interface UploadOptions {
   onProgress?: (event: UploadProgressEvent) => void
   /** Kept for the retries of one file, so a retried create answers the same attachment. */
   idempotencyKey?: string
+  /** The platform knows of it, by this id: from now on it can be deleted there. */
+  onStarted?: (attachmentId: string) => void
   /** EDT-3's **Replace**: only a prototype or a video is taken. */
   embedOnly?: boolean
 }
@@ -252,6 +255,7 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
   const sleep = deps.sleep ?? ((ms: number) => defaultSleep(ms, signal))
   const now = deps.now ?? Date.now
   let attachmentId: string | undefined
+  const over = sendsFile()
   try {
     onProgress?.({ phase: 'hashing' })
     const sha256 = await (deps.hash ?? ((f: UploadFile) => hashInWorker(f, signal ? { signal } : {})))(file)
@@ -264,6 +268,7 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
       { idempotencyKey: options.idempotencyKey ?? createIdempotencyKey(), ...(signal ? { signal } : {}) },
     )
     attachmentId = created.attachment.id
+    options.onStarted?.(attachmentId)
     onProgress?.({ phase: 'uploading', percent: 0 })
     await (deps.put ?? xhrPut)(created.upload.url, created.upload.headers, file, {
       ...(signal ? { signal } : {}),
@@ -275,6 +280,8 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
     const failure = attachmentFailure(error, signal)
     if (attachmentId && !failure.detail.attachmentId) failure.detail.attachmentId = attachmentId
     throw failure
+  } finally {
+    over()
   }
 }
 

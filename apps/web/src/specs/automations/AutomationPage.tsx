@@ -52,7 +52,7 @@ import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/WithProject'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { AutomationBar, AutomationInShort, DeleteAutomationDialog } from './AutomationBar'
 import { AutomationForm, type AutomationRepository, type FormPerson } from './AutomationForm'
 import {
@@ -508,7 +508,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       setSaved('specs.automations.detail.tookOver')
     })
   const remove = async (a: Automation) => {
-    await client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } })
+    await unlessGone(client.call('specs.automations.delete', { params: { orgId: org.orgId, automationId: a.id } }))
     navigateShell(automationsPath(org.slug, project.key), { isGone: true })
   }
 
@@ -624,6 +624,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const notes = automation && (
     <AutomationNotesPanel
       orgId={org.orgId}
+      projectId={project.id}
       orgSlug={org.slug}
       projectKey={project.key}
       automationId={automation.id}

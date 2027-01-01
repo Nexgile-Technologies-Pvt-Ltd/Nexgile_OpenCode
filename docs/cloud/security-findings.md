@@ -1,6 +1,7 @@
 # Security findings of the code
 
-What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, [other scanners](other-scanners.md). Cowork keeps
+What is weak in the code of an organisation comes from many places: our own [search of the whole repository](code-searches.md), the review of a pull request, [other scanners](other-scanners.md),
+and the [packages in the lock files](are-we-affected.md), which are compared with the known weaknesses every day. Cowork keeps
 one list of it (SCN-1), with one entry for each weakness however often it is found, a state, and the way to its repair.
 
 It is not the list of [Specs](../specs/security-findings.md): that one holds what the Specs agent comes across, for a few named people of a
@@ -104,7 +105,7 @@ spreadsheet of a German computer). At most 20,000 findings are in one file. Each
 
 Owners and Admins get one message for all that came at once, from the severity on that the settings say (High at the start; Nothing is a choice too).
 Whoever is given a finding to look after is told once. A message says how many and in which repository, never what the weakness is, and goes only to
-people who may open the repository. The job `security.tell` asks the Git host for that and tries again while it gives no answer. The job
+people who may open the repository. Of weaknesses of packages they get one message with the number of repositories, which leads to [Are we affected?](are-we-affected.md#new-weaknesses). The job `security.tell` asks the Git host for that and tries again while it gives no answer. The job
 `security.accepted_over` looks every hour for accepted findings whose last day is over, opens them again and tells it.
 
 ## Secrets

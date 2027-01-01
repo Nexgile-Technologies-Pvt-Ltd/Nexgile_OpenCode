@@ -1,0 +1,20 @@
+# Alerts as code for the work that comes to Cowork from outside (LST-4, apps/platform-api/src/cowork): messages to tasks, threads that a program
+# starts, and reviews of pull requests. Prometheus rule format, as slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts, its promtool
+# tests in tests/cowork.test.yaml, and apps/platform-api/src/cowork/__tests__/waiting.test.ts (every metric a rule reads is registered).
+#
+# Whoever sent such work sees "waiting" and no error, so nobody tells us when it was forgotten. `cowork_waiting_seconds` is the age of the oldest
+# piece that waits though nothing is known to hold it; what waits for a place, a budget or a person does not count. The longest that is
+# ordinary is a first clone of a large repository: 11 minutes.
+
+groups:
+  - name: cowork
+    rules:
+      - alert: CoworkWorkLiesStill
+        expr: max by (what) (cowork_waiting_seconds{job="nexgile-platform-api"}) > 900
+        for: 5m
+        labels: { severity: ticket, owner: LST-4, service: nexgile-platform-api }
+        annotations:
+          title: Work from outside lies still
+          summary: 'The oldest {{ $labels.what }} from outside has waited for more than 15 minutes, and nothing is known to hold it.'
+          description: 'It has waited for {{ $value | humanizeDuration }}. Whoever sent it sees that it waits, and no error.'
+          runbook_url: docs/runbooks/platform-tickets.md#work-from-outside-lies-still

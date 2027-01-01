@@ -96,6 +96,8 @@ const leftOut = (id: string, why: 'author' | 'personal_data'): SharedChatEntry =
 const digestOf = (entry: SharedChatEntry): string => createHash('sha256').update(JSON.stringify(entry)).digest('hex').slice(0, DIGEST)
 
 const TYPES: Partial<Record<Message['role'], Exclude<SharedChatEntry['type'], 'left_out'>>> = { user: 'user', assistant: 'assistant', tool: 'tool', error: 'error', plan: 'plan' }
+/** The end of a budget is the one notice of the app that a reader gets too: else a message of theirs would stand there without an answer and without a reason. */
+const typeOf = (message: Message): Exclude<SharedChatEntry['type'], 'left_out'> | undefined => (message.role === 'info' && message.budgetEnd ? 'error' : TYPES[message.role])
 const KINDS = { user: 'message', assistant: 'answer', error: 'answer', tool: 'step', plan: 'plan' } as const
 
 /** What of a message can change while the chat goes on. */
@@ -128,7 +130,7 @@ function holdsWords(text: string, name: string): boolean {
 
 /** What a chat says to a reader: not what the app tells whoever works there, and not what another agent writes to this one. */
 function isForReaders(message: Message): boolean {
-  if (!TYPES[message.role] || message.id.length > 200) return false
+  if (!typeOf(message) || message.id.length > 200) return false
   if (message.hidden && !message.shownAs) return false
   if (message.sender && message.sender !== 'github') return false
   return message.role === 'tool' || !!(message.shownAs ?? message.content).trim() || !!message.attachments?.length
@@ -248,7 +250,7 @@ export class SharedChatCopier {
     const mask = new Masker(this.o.known)
     const short = (text: string | undefined, max: number): string | undefined => (text ? oneLine(mask.text(text, max * 2).text, max) || undefined : undefined)
     const { role, id } = message
-    const type = TYPES[role]!
+    const type = typeOf(message)!
     const isGitHub = message.sender === 'github'
     const written = message.shownAs ?? message.content
     const content = mask.text(isGitHub ? senderNoticeText(written) : written, L.text)

@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { Archive, ArrowLeft, Check, CircleDashed, Download, Lock, MinusCircle, Snowflake } from 'lucide-react'
 import type { ProgrammeNumbers, ProgrammeReleaseProject, ProgrammeReleaseView, WorkItemStatus } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -342,12 +343,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
           describe={programmeProblem}
           onClose={close}
           onConfirm={async () => {
-            try {
-              await client.call('specs.programmeReleases.delete', { params })
-            } catch (error) {
-              // somebody else deleted it meanwhile, which is what was wanted
-              if (!programmeProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.programmeReleases.delete', { params }))
             navigateShell(back, { isGone: true })
           }}
         />

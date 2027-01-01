@@ -12,7 +12,6 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { LoadFailed } from '../../settings/components/LoadFailed'
 import { ListEmpty } from '../../settings/components/SettingsList'
 import { useLoaded } from '../../settings/components/use-loaded'
-import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -50,7 +49,7 @@ function Computers({ client }: { client: VisitClient }) {
     }
   }, [refresh])
   const list = state.status === 'ready' ? state.data : null
-  const toRules = list?.mayChangeRules ? <>{' '}<ShellLink href={computerRulePath(org.slug)} className="text-accent underline underline-offset-4" data-computer-rule-link="">{t('cloud.computers.toRule')}</ShellLink></> : null
+  const toRules = list?.mayChangeRules ? <>{' '}<ShellLink href={computerRulePath(org.slug)} className="text-accent underline underline-offset-4 max-sm:flex max-sm:min-h-11 max-sm:items-center" data-computer-rule-link="">{t('cloud.computers.toRule')}</ShellLink></> : null
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans text-foreground sm:px-8 sm:pt-6" data-own-computers={list?.computers.length ?? ''}>
       <ShellLink href={coworkPath(org.slug)} className={`${PROJECT_BACK} self-start max-sm:min-h-11`}><ArrowLeft aria-hidden="true" className="size-4" />{t('web.titles.cowork')}</ShellLink>
@@ -71,7 +70,7 @@ function Computers({ client }: { client: VisitClient }) {
               <div className="flex min-w-0 flex-wrap items-start gap-3">
                 <Laptop aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-secondary" />
                 <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-                  <h2 className="text-label font-medium wrap-anywhere">{shortName(one.name, 100)}</h2>
+                  <h2 className="text-label font-medium wrap-anywhere">{one.name}</h2>
                   <span className="text-label-sm text-secondary" data-computer-state="">{t(one.isThere ? 'cloud.computers.there' : 'cloud.computers.away', { system: t(SYSTEM_KEYS[one.system]) })}</span>
                 </div>
                 <SecondaryButton className="max-sm:min-h-11 max-sm:w-full" aria-label={t('cloud.computers.stop.of', { name: one.name })} onClick={() => { setNotice(''); setStopping(one) }} data-stop-computer={one.id}>
@@ -94,12 +93,12 @@ function Computers({ client }: { client: VisitClient }) {
       )}
       {stopping && (
         <ConfirmDialog
-          name="stop-computer" danger title={t('cloud.computers.stop.title', { name: shortName(stopping.name, 80) })} description={<p>{t('cloud.computers.stop.text')}</p>}
+          name="stop-computer" danger title={t('cloud.computers.stop.title', { name: stopping.name })} description={<p>{t('cloud.computers.stop.text')}</p>}
           confirmLabel={t('cloud.computers.stop.button')} busyLabel={t('cloud.computers.stop.busy')} onClose={() => setStopping(null)} describe={computersProblem}
           onConfirm={async () => {
             await client.call('computers.stop', { params: { orgId: org.orgId, computerId: stopping.id } })
             setStopping(null)
-            setNotice(t('cloud.computers.stop.done', { name: shortName(stopping.name, 80) }))
+            setNotice(t('cloud.computers.stop.done', { name: stopping.name }))
             refresh()
           }}
         />

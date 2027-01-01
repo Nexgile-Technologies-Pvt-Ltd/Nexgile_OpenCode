@@ -39,12 +39,13 @@ import { readFile } from 'node:fs/promises'
 import { cpus } from 'node:os'
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import type { WorkItemDetail, WorkItemListItem } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
 import { pressUntilFocused } from '../support/keys.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
-import { signInAs } from '../support/people.ts'
+import { orgsGoneElsewhere, signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
@@ -291,7 +292,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
 
   const context = await browser.newContext()
   const other = await context.newPage()
-  const guard = new ConsoleGuard().attach(other)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(other)
   allowCuts(context, guard)
   try {
     // signed in first, then the address, loaded again if a network change cut it short (CI: the shell's error page)
@@ -1391,7 +1392,7 @@ async function exported(page: Page): Promise<{ name: string; rows: string[][] }>
   const download = page.waitForEvent('download')
   await (await aboveList(page, '[data-export-csv]')).click()
   const file = await download
-  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile((await file.path())!, 'utf8')) }
+  return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile(await savedAt(file), 'utf8')) }
 }
 
 /** The text of each header cell of the table, in order. */

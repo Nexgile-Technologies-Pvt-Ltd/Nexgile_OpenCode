@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import type { ChatMoveMark } from '@nexgile/core/types'
 import type { ComingChat, PlaceHere, ToComputerLook } from '@nexgile/shared/chat-moves/to-computer'
 import type { MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
+import { savedAt } from './support/downloads.ts'
 import { autoModeVerdict, lastMessageRole, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
 import { onlyOf } from './support/all-work.ts'
@@ -220,7 +221,7 @@ test.describe('a chat of a workspace goes on at the computer', () => {
     }
     const [file] = await Promise.all([page.waitForEvent('download'), question(page).getByRole('button', { name: en('cloud.toComputer.saveFile') }).click()])
     expect(file.suggestedFilename()).toMatch(/\.md$/)
-    expect(readFileSync(await file.path(), 'utf8')).toContain('Cloud round one.')
+    expect(readFileSync(await savedAt(file), 'utf8')).toContain('Cloud round one.')
     await page.keyboard.press('Escape')
     await expect(button(page)).toBeFocused()
 

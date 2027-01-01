@@ -132,6 +132,18 @@ describe('what the app writes down of a workstream\'s threads (AUT-7)', () => {
     expect(check('Write', { file_path: join(repository, 'memory-tidy.json'), content: '{}' })).toBe('allow')
   })
 
+  it('nor what people decided about the proposals of a look back (WIS-6), and what a model said of a chat', () => {
+    const [ofAll, ofChat] = [join(workspace, 'look-back.json'), join(workspace, 'sessions', '261231-quick-otter', 'look-back.json')]
+    for (const fromOwner of [true, false, undefined]) {
+      setTurnFromOwner(SESSION, fromOwner)
+      for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask'] as const) {
+        expect([mode, check('Write', { file_path: ofChat, content: '{}' }, mode)]).toEqual([mode, 'the app\'s own'])
+        expect([mode, check('Write', { file_path: ofAll, content: '{}' }, mode)]).toEqual([mode, fromOwner ? 'the app\'s own' : 'refused'])
+      }
+    }
+    for (const path of [join(repository, 'look-back.json'), join(repository, 'sessions', 'a', 'look-back.json')]) expect([path, write(path)]).toEqual([path, 'allow'])
+  })
+
   it('leaves its notes, its files, and a folder of the same name in a repository to the agent', () => {
     setTurnFromOwner(SESSION, false)
     for (const path of [

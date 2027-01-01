@@ -110,6 +110,8 @@ export function emailCodeHash(binding: string, code: string): Uint8Array {
 
 export interface SessionRow extends SessionTimes {
   id: string
+  /** It ended because this browser brought it along to a new sign-in, so the browser has the cookie of the new one. */
+  isReplaced: boolean
   userId: string
   csrfTokenHash: Uint8Array
   createdAt: Date
@@ -528,6 +530,7 @@ export class IdentityStore {
         idle_expires_at: Date
         absolute_expires_at: Date
         revoked_at: Date | null
+        revoked_reason: RevokeReason | null
         authenticated_at: Date
         disabled_at: Date | null
         deleted_at: Date | null
@@ -536,7 +539,7 @@ export class IdentityStore {
         sign_in_method: SignInWay | null
         provider_org_slug: string | null
       }>`
-        select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
+        select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at, s.revoked_reason,
           s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at, s.identity_provider_id, s.proved_at, s.sign_in_method,
           (select o.slug from org_identity_providers p join organizations o on o.id = p.org_id where p.id = s.identity_provider_id and p.state = 'active') as provider_org_slug
         from user_sessions s join users u on u.id = s.user_id
@@ -554,6 +557,7 @@ export class IdentityStore {
       idleExpiresAt: r.idle_expires_at,
       absoluteExpiresAt: r.absolute_expires_at,
       revokedAt: r.revoked_at,
+      isReplaced: r.revoked_reason === 'reauth' || r.revoked_reason === 'replaced',
       authenticatedAt: r.authenticated_at,
       userDisabledAt: r.disabled_at,
       userDeletedAt: r.deleted_at,

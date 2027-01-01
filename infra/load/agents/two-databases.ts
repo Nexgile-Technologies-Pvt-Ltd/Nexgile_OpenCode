@@ -99,6 +99,13 @@ export class TwoDatabases {
     this.options.log?.(`the disk of the database: ${(await disk.inside('sh', '-c', `df -Ph ${DATA} | tail -1`)).split(/\s+/).slice(1, 5).join(' ')}`)
   }
 
+  /** Seconds of a processor that the one that answers used since it began. */
+  async processorSeconds(): Promise<number> {
+    // in billionths where the kernel counts per kind (cgroup 1), else in millionths
+    const said = await this.first.inside('sh', '-c', 'cat /sys/fs/cgroup/cpuacct/cpuacct.usage 2> /dev/null || sed -n "s/^usage_usec //p" /sys/fs/cgroup/cpu.stat | sed "s/$/000/"')
+    return Number(said) / 1e9
+  }
+
   private async asked<T>(port: number, work: (sql: SQL) => Promise<T>): Promise<T> {
     const sql = new SQL(this.urlAt(port), { max: 1, connectionTimeout: 5 })
     try {

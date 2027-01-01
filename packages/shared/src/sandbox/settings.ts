@@ -209,6 +209,22 @@ export function dockerCommandEnv(home: string | undefined): Record<string, strin
 }
 
 /**
+ * The folder of the workspace's phones (MCH-8), set by the cloud runner. A sandboxed command gets it read-only: in `ports/` it holds a file for each port of
+ * the phones (that of the Android Debug Bridge, and those that a test forwards), with the same socket as Docker's.
+ */
+export const SANDBOX_PHONES_ENV = 'NEXGILE_SANDBOX_PHONES';
+/** Tells the bridge where these ports are; set inside the sandbox only. */
+export const SANDBOX_PHONE_PORTS_ENV = 'NEXGILE_SANDBOX_PHONE_PORTS';
+
+/** Where the commands have the Android tools, below the home folder: they add to it what a build needs. */
+export const ANDROID_TOOLS_FOLDER = '.android/sdk';
+
+/** What Android's build tools look for, once the licence is accepted (`infra/runner/etc/commands.sh` sets the same). */
+export function phoneCommandEnv(home: string | undefined): Record<string, string> {
+  return home ? { ANDROID_HOME: `${home}/${ANDROID_TOOLS_FOLDER}` } : {};
+}
+
+/**
  * The folder of the databases beside the workspace (MCH-6), set by the cloud runner. A sandboxed command gets it read-only, and the bridge inside
  * reads from it on which ports the databases answer and which variables programs look for. The bridge takes both variables out of the command's environment.
  */

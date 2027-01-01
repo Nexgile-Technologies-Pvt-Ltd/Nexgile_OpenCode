@@ -13,6 +13,8 @@ import { Decisions } from '../Decisions'
 import { changeLines, withSide } from '../entry-changes'
 import { rowsOf } from '../entry-words'
 import { EntryView, type EntryViewProps } from '../EntryView'
+import { InFile, Uses } from '../InPackage'
+import { projectMap } from '../map-calls'
 import { mapProblem } from '../map-words'
 import { MapList } from '../MapList'
 import { keyText, NO_FILTERS, placeOf, queryOf } from '../place'
@@ -32,10 +34,10 @@ const FILE = 'countries/refund-by-country.yaml'
 const RULE = example(FILE)
 const variant = (id: string) => example(`${FILE}#${id}`)
 const variantEntry = (id: string, over: Partial<StudioMapEntry> = {}) => entry(over, `${FILE}#${id}`)
-const NO_CLIENT = { call: () => new Promise<never>(() => {}) }
+const NO_CALLS = projectMap({ call: () => new Promise<never>(() => {}) }, { orgId: 'o', projectId: 'p' })
 const EMPTY = readPackage(new Map()).package.model
-const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView client={NO_CLIENT} params={{ orgId: 'o', projectId: 'p' }} entry={one} was={null} refused={null} busy={false} mayDecide model={EMPTY} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
-const buttonsOf = (one: StudioMapEntry) => [...html(<Decisions entry={one} sending={null} client={platform} orgId={IDS.acme} projectId={IDS.created} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />).matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
+const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView calls={NO_CALLS} entry={one} was={null} refused={null} busy={false} mayDecide uses={<Uses model={EMPTY} entry={one} />} keptIn={<InFile entry={one} />} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
+const buttonsOf = (one: StudioMapEntry) => [...html(<Decisions entry={one} sending={null} calls={projectMap(platform, { orgId: IDS.acme, projectId: IDS.created })} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />).matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
 const linesOf = (kind: StudioMapEntry['kind'], content: Record<string, unknown>) => rowsOf(t, kind, content).map(({ field, label, lines }) => [field, label, ...lines])
 
 describe('what it says', () => {

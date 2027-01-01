@@ -223,6 +223,16 @@ describe('Start fresh', () => {
     await e.w.t.admin`insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, models, default_model, model_details, key_ciphertext, key_last4, workspace_scope)
       values (${connection}, ${A}, ${`own-${n}`}, 'Only there', 'pi', 'deepseek', '["deepseek-v4-flash"]'::jsonb, 'deepseek-v4-flash', '{}'::jsonb, ${Buffer.from('x')}, 'abcd', 'selected')`
     await e.w.t.admin`insert into org_ai_connection_workspaces (org_id, connection_id, workspace_id) values (${A}, ${connection}, ${id})`
+    // Own secrets for the old workspace (CTL-8): of the owner, of somebody who comes along, and one for that repository alone
+    const own = async (who: string, name: string, place: 'workspace_id' | 'repository_id', target: string) => {
+      const secretId = Bun.randomUUIDv7()
+      await e.w.t.admin`insert into personal_secrets (org_id, id, user_id, name, value_encrypted, value_bytes, everywhere, created_at, updated_at) values (${A}, ${secretId}, ${who}, ${name}, '\\x01'::bytea, 1, false, now(), now())`
+      await e.w.t.admin`insert into personal_secret_places (org_id, secret_id, ${e.w.t.admin(place)}) values (${A}, ${secretId}, ${target})`
+    }
+    await own(eddie().userId, `OF_EDDIE_${n}`, 'workspace_id', id)
+    await own(member, `OF_MIA_${n}`, 'workspace_id', id)
+    await own(people().admin.userId, `OF_ADAM_${n}`, 'workspace_id', id)
+    await own(eddie().userId, `OF_THE_REPOSITORY_${n}`, 'repository_id', other.id)
     e.w.clock.now += 60_000
     await build(env.id)
     expect((await of(id)).fresh).toEqual({ people: 2, secrets: 2, skills: 1, ruleSets: 1, connections: 1, removed: 0 })
@@ -242,6 +252,9 @@ describe('Start fresh', () => {
     expect(await count(e.w.t.admin`select count(*)::int as n from org_rule_set_places where workspace_id = ${made.id} and set_id = ${set} and task is null`)).toBe(1)
     expect(await count(e.w.t.admin`select count(*)::int as n from org_rule_set_places where workspace_id = ${made.id}`)).toBe(1)
     expect(await count(e.w.t.admin`select count(*)::int as n from org_ai_connection_workspaces where workspace_id = ${made.id}`)).toBe(0)
+
+    const ownNames = (await e.w.t.admin`select s.name from personal_secret_places p join personal_secrets s on s.org_id = p.org_id and s.id = p.secret_id where p.workspace_id = ${made.id} order by s.name`) as Array<{ name: string }>
+    expect(ownNames.map(({ name }) => name)).toEqual([`OF_EDDIE_${n}`, `OF_MIA_${n}`])
 
     // It begins with the newer version, and the old one is as it was
     await runs(made.id)

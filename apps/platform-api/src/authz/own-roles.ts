@@ -37,9 +37,12 @@ const rightsColumn = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m: SqlFragment) => 
 export const standingOfRow = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragment`m`) =>
   tx.fragment`jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', ${rightsColumn(tx, m)}))`
 
-/** The same in a statement over several organisations, or where the row may be missing: null then. `acrossOrganisations` first, for the own roles. */
+/**
+ * The same in a statement over several organisations, or where the row may be missing: null then. `acrossOrganisations` first, for the own roles. Where an
+ * organisation has none, `own_rights` is not asked: PostgreSQL makes the plan of such a function anew for each statement, which is 4 ms of a `me` of 6 (LST-4).
+ */
 export const standingAcross = (tx: Fragments, m = tx.fragment`m`) =>
-  tx.fragment`case when ${m}.user_id is null then null else jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', own_rights(${m}.org_id, ${m}.user_id))) end`
+  tx.fragment`case when ${m}.user_id is null then null else jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', case when own_roles_on(${m}.org_id) then own_rights(${m}.org_id, ${m}.user_id) end)) end`
 
 /** An action, or several of which one is enough. */
 type Actions = Action | readonly Action[]
@@ -63,7 +66,7 @@ export const hasNoOwnRole = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragm
 /** The same in a statement over several organisations; `acrossOrganisations` first, for the own roles. */
 export function memberMayAcross(tx: Fragments, actions: Actions, m = tx.fragment`m`): SqlFragment {
   const rights = rightsOf(actions)
-  const own = rights.length > 0 ? tx.fragment` or own_right_held(${m}.org_id, ${m}.user_id, ${names(tx, rights)})` : tx.fragment``
+  const own = rights.length > 0 ? tx.fragment` or (own_roles_on(${m}.org_id) and own_right_held(${m}.org_id, ${m}.user_id, ${names(tx, rights)}))` : tx.fragment``
   return tx.fragment`(${m}.role = any (${names(tx, rolesWithOne(actions))})${marks(tx, actions, m)}${own})`
 }
 

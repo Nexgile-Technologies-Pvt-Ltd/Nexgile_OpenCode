@@ -85,6 +85,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/browser-host/src/takeover.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/browser/live-status.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/screen/ScreenPanel.tsx': { count: 1, why: PLACE },
+  'packages/app-ui/src/renderer/components/screen/PhonePanel.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/projects/threads/ProjectChatMessage.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/apisetup/cloud-setup.ts': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/input/NoConnectionNotice.tsx': { count: 1, why: PLACE },
@@ -125,6 +126,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/RegistryPage.tsx': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
+  'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
 }
 
 test('no code asks for the name of a role where it means a right', async () => {

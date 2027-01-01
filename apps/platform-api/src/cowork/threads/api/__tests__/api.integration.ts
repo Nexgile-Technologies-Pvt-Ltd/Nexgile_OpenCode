@@ -323,6 +323,17 @@ describe('what is wrong with a call', () => {
     for (const query of ['?state=sleeping', '?door=window', '?limit=0', '?limit=101', '?since=yesterday', '?person=ravi', '?cursor=abc', '?workspaceId=1']) expect([query, (await T.api(ravi, 'GET', T.path(query))).status]).toEqual([query, 400])
   })
 
+  test('a build that asks too often stands in the way of nobody: not of another token, and not of whoever made it', async () => {
+    const [loud, calm] = [await T.token('service', T.P.owner, undefined, { name: 'loud' }), await T.token('service', T.P.owner, undefined, { name: 'calm' })]
+    const limit = 300 * (T.app.deps.rateLimitStore.factor ?? 1)
+    const all: number[] = []
+    for (let n = 0; n < limit + 10; n += 10) all.push(...(await Promise.all(Array.from({ length: 10 }, async () => (await T.api(loud, 'GET', T.path('?limit=1'))).status))))
+    expect([all.filter(status => status === 200).length, all.filter(status => status === 429).length]).toEqual([limit, 10])
+    const refusal = await T.api(loud, 'GET', T.path('?limit=1'))
+    expect([refusal.body.error.code, Number(refusal.headers.get('retry-after')) > 0]).toEqual(['rate_limited', true])
+    expect([(await T.api(calm, 'GET', T.path('?limit=1'))).status, (await T.api(T.P.owner, 'GET', T.path('?limit=1'))).status]).toEqual([200, 200])
+  })
+
   test('the limits of a token and of a thread say which, and until when', async () => {
     const busy = await T.token('personal', T.P.dana, undefined, { name: 'busy' })
     T.env.tokenLimits = { perHour: 2, perDay: 3 }
@@ -462,6 +473,29 @@ describe('waiting for a change', () => {
     const all = await Promise.all(waits)
     expect(new Set(all.map((t) => `${t.state} ${t.version}`))).toEqual(new Set([`finished ${thread.version + 1}`]))
     expect(T.app.deps.threadFollowers.count).toBe(before)
+  })
+
+  test('many starts at the same moment wait outside the database, and each thread is there once', async () => {
+    const boss = await T.w.signIn(`lst4-boss-${Date.now().toString(36)}@a.test`)
+    await addMember(T.w, T.A, boss, 'admin')
+    const ci = await T.token('service', boss, undefined, { name: 'matrix' })
+    const ws = await T.workspace(boss, [T.repos.app.id])
+    await T.name(ci, boss, [ws])
+    let isOver = false
+    let most = 0
+    const look = (async () => {
+      while (!isOver) {
+        const [row] = (await T.w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and wait_event = 'advisory'`) as unknown as [{ n: number }]
+        most = Math.max(most, row.n)
+        await Bun.sleep(2)
+      }
+    })()
+    const all = await Promise.all(Array.from({ length: 25 }, (_, n) => T.api(ci, 'POST', T.path(), { workspaceId: ws, task: `${TASK} ${n}` })))
+    isOver = true
+    await look
+    expect([new Set(all.map(({ status }) => status)), new Set(all.map(({ body }) => body.id)).size]).toEqual([new Set([202]), 25])
+    // one decides, and one more stands in front of the lock
+    expect(most).toBeLessThanOrEqual(1)
   })
 
   test('a caller that hangs up leaves its place; one caller has at most so many', async () => {

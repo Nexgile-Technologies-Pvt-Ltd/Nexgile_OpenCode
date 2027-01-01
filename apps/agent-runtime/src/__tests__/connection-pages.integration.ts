@@ -252,6 +252,13 @@ describe('a new secret, and the one before that goes on for a while', () => {
     expect([(await setEnd(null)).status, (await timesOf('dated')).endsAt]).toEqual([204, own])
     expect(await setEnd(inDays(-1))).toMatchObject({ status: 400, error: { fields: [{ field: 'endsAt', message: 'is over already' }] } })
     for (const wrong of ['tomorrow', 7, '2027-13-01T00:00:00Z', undefined]) expect([wrong, (await setEnd(wrong as string)).status]).toEqual([wrong, 400])
+    // two administrators at the same moment: one of them is told, and the same once more is not a change of somebody else (#2215)
+    const wishes = [inDays(5), inDays(6)]
+    const answers = await Promise.all(wishes.map((wish) => setEnd(wish, { was: own })))
+    expect(answers.map(({ status }) => status).toSorted()).toEqual([204, 409])
+    expect(answers.find(({ status }) => status === 409)).toMatchObject({ error: { reason: 'changed' } })
+    const first = wishes[answers.findIndex(({ status }) => status === 204)]!
+    expect([(await timesOf('dated')).endsAt, (await setEnd(first, { was: own })).status, (await setEnd(null, { was: first })).status, (await timesOf('dated')).endsAt]).toEqual([first, 204, 204, own])
     expect([(await setEnd(sooner, { part: 'other' })).status, (await setEnd(sooner, {}, 'nothing')).status]).toEqual([404, 404])
     expect(await save('dated-too', WAYS.body!.settings(), WAYS.body!.secret, { secretEndsAt: inDays(-1) })).toMatchObject({ status: 400, error: { fields: [{ field: 'secretEndsAt' }] } })
     expect((await get('dated-too')).status).toBe(404)

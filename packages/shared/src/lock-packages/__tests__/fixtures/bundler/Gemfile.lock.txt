@@ -1,0 +1,41 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    addressable (2.8.0)
+      public_suffix (>= 2.0.2, < 5.0)
+    mustermann (1.1.2)
+      ruby2_keywords (~> 0.0.1)
+    public_suffix (4.0.7)
+    rack (2.2.3)
+    rack-protection (2.1.0)
+      rack
+    ruby2_keywords (0.0.5)
+    sinatra (2.1.0)
+      mustermann (~> 1.0)
+      rack (~> 2.2)
+      rack-protection (= 2.1.0)
+      tilt (~> 2.0)
+    tilt (2.10.0)
+
+PLATFORMS
+  ruby
+  x86_64-linux
+
+DEPENDENCIES
+  addressable (= 2.8.0)
+  rack (= 2.2.3)
+  sinatra (= 2.1.0)
+
+CHECKSUMS
+  addressable (2.8.0) sha256=f76d29d2d1f54b6c6a49aec58f9583b08d97e088c227a3fcba92f6c6531d5908
+  bundler (4.0.18) sha256=02d9a17429de1847b4e0c9f27a9ee4b20c0a74c0a641b4e77195d6019e3618ac
+  mustermann (1.1.2) sha256=7b64de2f39ae6b623b6d4f7d2ced10d3442817ca9bb6200cf7bff3b9f6447b7e
+  public_suffix (4.0.7) sha256=8be161e2421f8d45b0098c042c06486789731ea93dc3a896d30554ee38b573b8
+  rack (2.2.3) sha256=2638e7eb6689a5725c7e16f30cc4aa4e31694dc3ca30d790952526781bd0bb44
+  rack-protection (2.1.0) sha256=1f523c16e5b32f139c8f6f1e3b3eb53aaa7a69bc79a30f3e80f8a93c89242a95
+  ruby2_keywords (0.0.5) sha256=ffd13740c573b7301cf7a2e61fc857b2a8e3d3aff32545d6f8300d8bae10e3ef
+  sinatra (2.1.0) sha256=f323e4446f3e2a132dcaaa134f89caddb29dd88370317f4f32faf5797f1ea535
+  tilt (2.10.0) sha256=b8c832e193e7e1c70a05d1c7154702499982d383c510c89d53127be468bba4f7
+
+BUNDLED WITH
+  4.0.18

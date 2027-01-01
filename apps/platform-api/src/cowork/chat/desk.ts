@@ -229,6 +229,7 @@ async function message(d: Desk): Promise<void> {
   if (!d.event.person) return inOrg(d, 'nobody', (tx) => endIn(tx, d, 'nobody'))
   const linked = await inOrg(d, 'who', (tx) => linkedOf(tx, d))
   if (!linked) return
+  await d.env.rights.beforeShowing({ orgId: d.orgId, userId: linked.account.userId })
   if (d.event.choice !== undefined) return pressed(d, linked)
   if (await toWorkstream(d, linked)) return
   const command = commandIn(d.event.text)
@@ -428,11 +429,13 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
   const { event, row, program } = d
   const { account, room, who } = linked
   const chosen = await inOrg(d, 'repository', async (tx): Promise<Extract<Chosen, { repository: WorkRepository }> | null> => {
-    const all = await repositoriesFor(tx, account.userId, who)
+    const all = await repositoriesFor(d.env, tx, account.userId, who)
     const found = chosenOf(all, linked)
     if (typeof found === 'object' && 'repository' in found) return found
     if (found !== 'ask') {
-      await say(tx, d, found === 'none' ? WORDS.no_repository : WORDS.repository_unknown(found.unknown))
+      // CTL-5: the channel's own repository has no name for somebody who may not read it
+      const isHidden = room?.repositoryId ? await d.env.rights.isUnread(tx, account.userId, [room.repositoryId]) : false
+      await say(tx, d, found === 'none' ? WORDS.no_repository : WORDS.repository_unknown(isHidden ? 'of this channel' : found.unknown))
       await noteRefused(tx, d, account.userId, 'start', 'workspace')
       await endIn(tx, d, 'no_repository')
       return null
@@ -537,7 +540,7 @@ async function commanded(d: Desk, linked: Linked, command: Command): Promise<voi
       return inOrg(d, 'repo', async (tx) => {
         const thread = c?.threadId ? await readThreadRow(tx, c.threadId) : null
         const name = thread?.repository && (await mayWork(tx, thread.workspaceId, account.userId)) ? thread.repository : null
-        const all = name ? [] : await repositoriesFor(tx, account.userId, who)
+        const all = name ? [] : await repositoriesFor(d.env, tx, account.userId, who)
         const found = name ? 'none' : chosenOf(all, linked)
         await say(tx, d, name ? WORDS.repository_works(name) : typeof found === 'object' && 'repository' in found ? WORDS.repository_now(found.repository.name) : WORDS.repository_none)
         await endIn(tx, d, 'command')
@@ -546,7 +549,7 @@ async function commanded(d: Desk, linked: Linked, command: Command): Promise<voi
       return setDefault(d, linked, command.repository)
     case 'repo_set':
       return inOrg(d, 'repo_set', async (tx) => {
-        const found = named(await repositoriesFor(tx, account.userId, who), command.repository)
+        const found = named(await repositoriesFor(d.env, tx, account.userId, who), command.repository)
         const [repository] = found
         const words = !repository ? WORDS.repository_unknown(command.repository) : found.length > 1 ? WORDS.repository_twice(command.repository) : null
         // an older word does not win over a newer one
@@ -580,7 +583,7 @@ export async function choose(tx: OrgTx, d: Desk, c: ConversationRow, repository:
 async function setDefault(d: Desk, { account, room, who }: Linked, name: string | null): Promise<void> {
   await inOrg(d, 'repo_default', async (tx) => {
     const words = !room ? WORDS.default_private : !memberAllows(who, 'cowork.settings') ? WORDS.default_right : null
-    const found = words || name === null ? [] : named(await repositoriesFor(tx, account.userId, who), name)
+    const found = words || name === null ? [] : named(await repositoriesFor(d.env, tx, account.userId, who), name)
     const problem = words ?? (name === null ? null : found.length === 0 ? WORDS.repository_unknown(name) : found.length > 1 ? WORDS.repository_twice(name) : null)
     if (problem) {
       await say(tx, d, problem)

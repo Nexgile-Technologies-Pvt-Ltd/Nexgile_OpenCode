@@ -19,7 +19,7 @@ import { factsPath } from '../address.ts'
 import type { FactsView } from '../facts.ts'
 import { aboutOf, type GraphNow, PREFIX, readsText, stateText } from '../graph.ts'
 import type { OneBase } from '../words.ts'
-import { NewestDifference } from './ChangedThere.tsx'
+import { NewestDifference, useHasChanged } from './ChangedThere.tsx'
 import { mayMoveFacts } from './fact-parts.tsx'
 import { MoveFacts } from './MoveFacts.tsx'
 import { Refused } from './Refused.tsx'
@@ -70,12 +70,13 @@ function ForOthers({ area, base, view, refresh }: WhereProps) {
   const texts = useTexts()
   const { t } = texts
   const { graph, theirs } = view
+  const hasChanged = useHasChanged(graph?.differences ?? 0)
   return (
     <Card pill={graph && <Pill tone={graph.differences > 0 ? 'info' : graph.state === 'ready' ? 'good' : 'none'}>{t(graph.differences > 0 ? 'bases.graph.state.changed' : graph.state === 'ready' ? 'bases.graph.state.ready' : graph.state === 'classed' ? 'bases.graph.state.classed' : 'bases.graph.state.moves')}</Pill>}>
       <dl className="divide-y divide-subtle">
         {graph && <Line name={t('bases.graph.ours')}>{t(graph.state === 'goes' ? 'bases.graph.goes' : graph.state === 'classed' ? 'bases.graph.classed' : 'bases.graph.lies', { title: graph.title })}</Line>}
         {theirs && <Line name={t('bases.graph.theirs')}>{theirs.kinds.map(({ title }) => visible(title)).join(', ')}</Line>}
-        {graph && graph.differences > 0 && (
+        {graph && hasChanged && (
           <Line name={t('bases.graph.changed')}>
             <NewestDifference area={area.id} base={base.id} view={view} count={graph.differences} onDecided={refresh} />
           </Line>
@@ -95,6 +96,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
   const lies = its.keeps !== null || (now?.state ?? null) !== null
   const [chosen, setChosen] = useState<'here' | 'there' | null>(null)
   const waitsText = useId()
+  const hasChanged = useHasChanged(now?.state?.differences ?? 0)
   if (!now) return null
   const { state } = now
   const waits = proposals.find(({ name }) => name === `connections.${now.connection}`)
@@ -167,7 +169,7 @@ function ForAdministrator({ area, base, me, view, refresh }: WhereProps) {
               </LinkButton>
             )}
           </Line>
-          {state && state.state !== 'goes' && state.state !== 'classed' && <Line name={t('bases.graph.changed')}>{state.differences === 0 ? <p>{t('bases.graph.changed.none')}</p> : <NewestDifference area={area.id} base={base.id} view={view} count={state.differences} onDecided={async () => again()} />}</Line>}
+          {state && state.state !== 'goes' && state.state !== 'classed' && <Line name={t('bases.graph.changed')}>{!hasChanged ? <p>{t('bases.graph.changed.none')}</p> : <NewestDifference area={area.id} base={base.id} view={view} count={state.differences} onDecided={async () => again()} />}</Line>}
         </dl>
       )}
       {lies && !isClosed && state?.state !== 'goes' && (

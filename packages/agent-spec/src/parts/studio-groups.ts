@@ -1,10 +1,10 @@
 /** The groups of new parts of Studio, in the words of a customer. What the fields mean stands in `index.ts`. */
-import type { NewPartsGroup } from '../new-parts/index.ts'
+import type { StudioPartsGroup } from '../new-parts/index.ts'
 import type { StudioGroup } from './index.ts'
 
 const A_RUNTIME = 'A Runtime that is connected with Studio'
 
-export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
+export const STUDIO_GROUPS: Readonly<Record<StudioPartsGroup, StudioGroup>> = {
   cht: {
     title: 'Talk with an agent',
     does: 'Write to an agent of a draft before it is released, with two models side by side, and say in the project who may talk with it, also people without an account.',

@@ -50,6 +50,7 @@
     "./terminal/*": "./src/terminal/*.ts",
     "./dev-servers/*": "./src/dev-servers/*.ts",
     "./all-work/*": "./src/all-work/*.ts",
+    "./look-back/*": "./src/look-back/*.ts",
     "./shared-chats/*": "./src/shared-chats/*.ts",
     "./chat-moves/*": "./src/chat-moves/*.ts",
     "./lsp": "./src/lsp/index.ts",

@@ -444,9 +444,10 @@ test('any two days, a year ago, by week: what is asked for is said in words, and
   // the first day is the first one, whichever somebody names first
   await expect(main(page).getByLabel('First day')).toHaveValue('2026-12-21')
   await expect(main(page).getByLabel('Last day')).toHaveValue('2026-12-28')
-  await expect(main(page).getByText('21 – 28 Dec 2026, beside 21 – 28 Dec 2025')).toBeVisible()
+  // Safari writes a span of days without room around its line
+  await expect(main(page).getByText(/^21\s?–\s?28 Dec 2026, beside 21\s?–\s?28 Dec 2025$/)).toBeVisible()
   await expect(table(page).getByRole('rowheader')).toHaveText(['▶Week 52 · from 21 Dec 2026', 'Wed, 23 Dec 2026', '▶Week 53 · from 28 Dec 2026', 'All together'])
-  await expect(cell(page, 'All together', 'runs')).toHaveText(/^4 \+100% \(2 in 21 – 28 Dec 2025\)$/)
+  await expect(cell(page, 'All together', 'runs')).toHaveText(/^4 \+100% \(2 in 21\s?–\s?28 Dec 2025\)$/)
   await expectAccessible(page)
   await main(page).getByLabel('First day').fill('2026-12-24')
   await main(page).getByRole('button', { name: 'Show', exact: true }).click()

@@ -88,6 +88,8 @@ export interface OpenOptions {
   key(): Promise<string>
   fetch: Fetch
   identities: ServiceIdentities
+  /** The clock of the program. */
+  now?(): number
 }
 
 const ofMem0 = ({ address }: MemoryServiceSettings): string => address ?? 'https://api.mem0.ai'
@@ -153,7 +155,7 @@ export const MEMORY_SERVICES = {
     promises: { owner: 'there', ends: 'there', area: 'there', foundAfter: null, ownFacts: 'memories:generate' },
     addressOf: ofVertex,
     open: (options) => vertexMemoryBank(engineIn(options)),
-    talks: { title: 'Vertex AI Sessions', open: (options) => vertexSessions(engineIn(options)) },
+    talks: { title: 'Vertex AI Sessions', open: (options) => vertexSessions(engineIn(options), options.now) },
   },
   supermemory: {
     title: 'Supermemory', vendor: 'Supermemory', address: 'https://api.supermemory.ai', addressExample: 'https://api.supermemory.ai', fields: [], signIn: ['key'], keyAt: 'https://console.supermemory.ai',

@@ -1,0 +1,117 @@
+# Attack tests on a running app
+
+A weakness that a search or a review finds in the code is only a *possible* way in. An **attack test** tries it against a
+running system, as an attacker would, to show whether it can really be used. Because that is dangerous, an attack test
+never touches a system that is not yours: the target is an address in a test environment, you prove that you own it, and
+an owner accepts an agreement before anything runs.
+
+Attack tests are part of Cowork's security work, beside the [list of findings](security-findings.md) and the
+[searches of repositories](code-searches.md). They are behind the switch `cloud.attack_tests`, off until the owner turns
+it on (together with `cloud.findings`); see [the list of switches](../runbooks/kill-switches.md#cloudattack_tests) and
+the [feature-flags guide](feature-flags.md).
+
+## In short
+
+1. **Add a target** — an address in a test environment (it must end in `.test`). Cowork gives you a token.
+2. **Prove you own it** — put the token where Cowork says (a file, or a DNS entry) and press **Verify**. Cowork looks
+   again before every run, so a target that stops proving it is owned cannot be run against.
+3. **Accept the agreement** — which addresses may be reached, on which days and hours, how many requests a second, which
+   test accounts to sign in with, and whom to call. An owner accepts it with a **fresh sign-in**.
+4. **Run** — pick which kinds of check to try and the money limit, and start. The run goes through a gateway of its own
+   that lets only the agreed addresses through and holds the pace. **Stop now** closes it within a second.
+5. **Read the result** — each hole with the request that shows it, as a finding in the list when the target has a
+   repository, a report for the people who decide, and every request the run made.
+
+## Who may do what
+
+| | Owner | Admin | Editor | Viewer |
+|---|---|---|---|---|
+| See targets, runs and reports | ✓ | ✓ | ✓ | ✓ |
+| Stop a run | ✓ | ✓ | ✓ | |
+| Add, verify and remove a target, choose its repository, start a run | ✓ | ✓ | | |
+| Accept or change the agreement, with a fresh sign-in | ✓ | | | |
+
+An API token can read and can stop a run. What lets an attack begin is done by a person who is signed in.
+
+## The target and the proof
+
+A target is an **address in a test environment**. It must be a name under the reserved `.test` top-level domain
+(for example `shop.acme.test`). Cowork refuses, and says why:
+
+- an address that is not under `.test` (`not_test_tld`);
+- a cloud's own metadata service (`cloud_metadata`), or any inner address — loopback, a private range, link-local
+  (`internal_address`) — so a test can never reach into the platform or the cloud it runs on;
+- an address whose proof is gone (`not_owned`) or now carries a different owner's token (`another_owner`).
+
+Write the name of the host alone, without `https://`, a port or a path. An organisation has one target for each address.
+
+**The repository** that the app at this address is built from can be chosen when the target is added, or later on its
+card. What a run gets in by then becomes a finding of that repository. Without one, the holes stand on the page of the run
+alone. Somebody who may not open the repository is told that there is one, without its name.
+
+You prove ownership one of two ways, chosen when you add the target:
+
+- **A file.** Put the token in a file at `https://<address>/.well-known/nexgile-attack-test.txt`.
+- **A DNS entry.** Put the token in a TXT record at `_nexgile-attack-test.<address>`.
+
+Cowork looks at the proof again when a run is asked for, and once more when it begins. If a proof is gone, nothing starts.
+
+## The agreement
+
+Nothing runs until an owner accepts an agreement for the target, and **signing in again** is asked for right then, so
+that a stolen session cannot start an attack. The agreement says:
+
+- **which addresses** the run may reach. The target's own address is always one of them. Each other one needs a proof of its
+  own: add it as a target and verify it first;
+- **the window** — the days of the week and the hours of the day, in a time zone you choose;
+- **the pace** — how many requests a second the run may make;
+- **which accounts** to sign in with (test addresses that end in `.test`);
+- **whom to call** if something goes wrong.
+
+One address has one run at a time, so the agreed pace is never doubled: while a run is waiting or at work, another one that
+may reach the same address is refused.
+
+A run takes a **copy** of the agreement when it begins, so changing the agreement later never widens a run that is
+already going. When the window closes, when the switch goes off, or when the person who started it may not start one any
+more, the run ends.
+
+## What a run does, and does not
+
+A run tries small, harmless steps against the agreed addresses only: rights between two accounts and two customers,
+sign-in, injection, addresses, files, and limits. It proves a hole with the **smallest harmless step** — its own row,
+its own file. It can send no `DELETE`. It is told **never** to delete or change other people's data, test for overload, or send messages.
+
+Every request the run makes is written down with its time and its purpose, allowed or refused and why, and you can
+download the whole list. A request to an address that is not in the agreement — including one reached through a redirect
+or a changed DNS entry — is refused by the gateway and shown in the list. A redirect is never followed. After five requests in a row
+without an answer the run ends.
+
+**Stop now** closes the gateway so the next request is refused at once (within a second). What was found so far stays, and
+goes into the list of findings too.
+
+## The result
+
+- **How it got in**: each hole with how bad it is, what it proves, and the request that shows it.
+- **A finding** in the [list of findings](security-findings.md) for each hole, when the target has a repository. It is taken in
+  when the run ends, however it ends. The same weakness at the same place of the app is one finding, in one run and from one
+  run to the next: `/orders/2` and `/orders/3` are one place. A run never closes a finding. That an agent found no way in
+  does not show that there is none, so somebody says it, or the repair of the code does.
+- **A report** for the people who decide: what was tried, what held, and what could not be looked at.
+- **Every request**, with its time, its purpose and the status of the answer, to download.
+
+Not there yet ([#2361](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2361)): a test in the
+repository that fails until the hole is repaired, and a run that goes on by itself after the platform was restarted in the
+middle of it.
+
+## What never happens
+
+- No request leaves without proof of ownership, an accepted agreement, and an open window.
+- No address outside the agreement is reached, whatever a redirect or a changed DNS entry says.
+- Everything goes through the same sign-in, rights, permission modes, approvals, limits and audit log as the rest of
+  Cowork. A run has the rights of the person who started it, and no more.
+- No secret, key, or chat text stands in a finding, the report, the request log, or the audit log.
+
+## For the person who runs the platform
+
+See [docs/security/attack-tests.md](../security/attack-tests.md) for how to turn the switch on for an organisation, what
+to watch, and how to stop everything at once.

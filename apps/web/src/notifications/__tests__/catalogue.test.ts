@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -268,6 +268,17 @@ describe('linesOf', () => {
     }
     // a reason of a newer server
     expect(words('moon')).toEqual({ subject: 'Our Claude', detail: null })
+  })
+
+  test('a shared sign-in of the browser that needs a person says where, and why', () => {
+    const at = { signInId: 'x', name: 'staging.shop.test', environment: 'staging' }
+    const words = (why: string) => linesOf({ type: 'browser.sign_in_stopped', payload: { ...at, why } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    expect(new Set(BROWSER_SIGN_IN_STOPS.map((why) => words(why).detail?.key)).size).toBe(5)
+    for (const why of BROWSER_SIGN_IN_STOPS) {
+      expect(words(why).subject).toBe('staging.shop.test')
+      expect(Object.hasOwn(en, words(why).detail!.key)).toBe(true)
+    }
+    expect(words('moon')).toEqual({ subject: 'staging.shop.test', detail: null })
   })
 
   test('a payload without its number, or from a newer server, shows the project', () => {

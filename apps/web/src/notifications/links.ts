@@ -136,7 +136,10 @@ registerNotificationLink('security.', (item, org) => {
   const [finding, repository] = [payloadString(item, 'findingId'), payloadString(item, 'repositoryId')]
   return orgPath(org, `/agents/security${finding ? `/${enc(finding)}` : repository ? `?repository=${enc(repository)}` : ''}`)
 })
+// SCN-4: every weakness that is new stands there
+registerNotificationLink('security.packages.hit', (_item, org) => orgPath(org, '/agents/security/packages'))
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
+registerNotificationLink('browser.sign_in_stopped', (_item, org) => orgPath(org, '/settings/browser-sign-ins'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {

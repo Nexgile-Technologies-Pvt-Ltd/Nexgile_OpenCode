@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { type TrySheet, trySheetKey } from '@nexgile/agent-spec/studio-link'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -96,7 +97,7 @@ async function writeText(sheet: Locator, text: string, version: number): Promise
 async function saved(sheet: Locator, as: string): Promise<{ name: string; text: string }> {
   await sheet.locator('[data-sheet-save] > summary').click()
   const [download] = await Promise.all([sheet.page().waitForEvent('download'), sheet.locator(`[data-sheet-as=${as}]`).click()])
-  return { name: download.suggestedFilename(), text: await readFile(await download.path(), 'utf8') }
+  return { name: download.suggestedFilename(), text: await readFile(await savedAt(download), 'utf8') }
 }
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {

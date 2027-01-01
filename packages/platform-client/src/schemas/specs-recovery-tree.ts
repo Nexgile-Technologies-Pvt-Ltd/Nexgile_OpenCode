@@ -436,6 +436,8 @@ export const AnswerRecoveryTreeBody = z
       .max(L.answerTextChars)
       .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), { message: 'must be text' })
       .optional(),
+    /** When the answer was given that the person had before them; null: there was none. Another one by now is `tree_question_answered`. */
+    seen: Timestamp.nullable().optional(),
   })
   .refine((b) => (b.option === undefined) !== (b.text === undefined), { message: 'needs an option or a text, and not both' })
 export type AnswerRecoveryTreeBody = z.infer<typeof AnswerRecoveryTreeBody>
@@ -482,6 +484,8 @@ export const RECOVERY_TREE_REFUSALS = [
   'tree_asked',
   /** The tree has no such question, or the question no such answer. */
   'tree_question_gone',
+  /** Somebody else answered it, and this person had not seen that answer. */
+  'tree_question_answered',
 ] as const
 export type RecoveryTreeRefusal = (typeof RECOVERY_TREE_REFUSALS)[number]
 
@@ -509,7 +513,7 @@ export const RecoveryStartRead = z.strictObject({ ...RecoveryTreeRead.shape, lea
 export type RecoveryStartRead = z.infer<typeof RecoveryStartRead>
 export const RecoveryStart = z.strictObject({
   /** The connected repositories, whose code is read; none: a product that nobody built yet (WHL-7). */
-  repositories: z.array(z.strictObject({ id: Id, fullName: z.string(), /** The old system of the project that it is a part of. */ oldSystem: z.strictObject({ id: Id, name: z.string() }).nullable() })),
+  repositories: z.array(z.strictObject({ id: Id, fullName: z.string(), /** The old system of the project that it is a part of. */ oldSystem: z.strictObject({ id: Id, name: z.string() }).nullable(), /** It is no longer in its Git connection, so nothing of it can be read. */ isGone: z.literal(true).optional() })),
   /** What people wrote, first what they wrote for the product and then Knowledge. */
   read: z.array(RecoveryStartRead).max(L.read),
   /** The tickets that are copied from each tracker of the project. Nothing is left out of them: an agent looks up those that belong to what it writes. */

@@ -4,10 +4,12 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
 import { keptIn, parseArgs, startFakeWarehouses } from '../fake-warehouses.ts'
+import { startSnowflake } from '../fake-warehouses/snowflake.ts'
 import { dropLeftStores } from '../fake-warehouses/store.ts'
 import { MADE_UP_NAMES, newKept, ORDERS, SYSTEM_NAMES } from '../fake-warehouses/world.ts'
 
@@ -106,6 +108,13 @@ test('what a killed program left behind is gone after the next start, and what a
   } finally {
     await admin.end()
   }
+})
+
+test('a port that is taken is said at once, and does not wait for ever', async () => {
+  const taken = createServer().listen(0, '127.0.0.1')
+  await new Promise((resolve) => taken.once('listening', resolve))
+  const { port } = taken.address() as AddressInfo
+  try { await expect(startSnowflake({ url: database, port })).rejects.toThrow(/in use/i) } finally { taken.close() }
 })
 
 test('it takes only a PostgreSQL of this machine', () => {

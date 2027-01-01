@@ -123,6 +123,8 @@ export interface OrgAiSettings {
   providerPolicy(): Pick<CloudProviderPolicy, 'allowWorkspaceConnections' | 'orgConnectionSlugs' | 'aiSettingsVersion'>
   /** EVR-3: where the organisation lets speech be turned into text. */
   dictationPlace(): DictationPlace
+  /** WIS-6: whether chats may be looked back at. */
+  allowsLookBack(): boolean
   /** Writes the policy file from what the last run applied (start, before the first fetch). */
   restore(): void
   /** Fetches and applies once; throws on a failure (what was applied stays). */
@@ -462,6 +464,7 @@ export function createOrgAiSettings(opts: OrgAiSettingsOptions): OrgAiSettings {
       aiSettingsVersion: applied?.version ?? 0,
     }),
     dictationPlace: () => applied?.policy.dictation ?? ANY_DICTATION_PLACE,
+    allowsLookBack: () => applied?.policy.allowLookBack !== false,
     restore() {
       const kept = readApplied(opts.stateFile)
       if (kept) {

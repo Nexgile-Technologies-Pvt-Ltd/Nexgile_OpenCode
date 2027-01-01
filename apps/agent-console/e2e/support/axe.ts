@@ -18,7 +18,8 @@ export async function expectAccessible(page: Page): Promise<void> {
   await page.evaluate(`${axeCore.source}\n;void 0`)
   const found = await page.evaluate(async (tags) => {
     const { axe } = window as unknown as { axe: { run(context: unknown, options: unknown): Promise<Found> } }
-    const { violations } = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], elementRef: true })
+    // it is in no frame of the page, so nothing there can answer it; WebKit writes down each question to a locked one as a mistake
+    const { violations } = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], elementRef: true, iframes: false })
     const said: string[] = []
     for (const { id, impact, nodes } of violations) {
       if (impact !== 'serious' && impact !== 'critical') continue
@@ -26,7 +27,7 @@ export async function expectAccessible(page: Page): Promise<void> {
         if (id === 'target-size' && element) {
           const before = [scrollX, scrollY] as const
           element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
-          const again = await axe.run(element, { runOnly: { type: 'rule', values: [id] }, resultTypes: ['violations'] })
+          const again = await axe.run(element, { runOnly: { type: 'rule', values: [id] }, resultTypes: ['violations'], iframes: false })
           scrollTo(...before)
           if (again.violations.length === 0) continue
         }

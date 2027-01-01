@@ -1196,6 +1196,18 @@ export interface ElectronAPI {
   setMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, settings: import('@nexgile/shared/memory/tidy/types').TidyChoices): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
   /** `memory`: the id of the project, or `account`. */
   onMemoryTidyChanged(callback: (workspaceId: string, memory: string) => void): () => void
+  /** WIS-6: the look back at a chat; null: there is none here. */
+  getLookBack(workspaceId: string, sessionId: string): Promise<import('@nexgile/shared/look-back/types').LookBackView | null>
+  /** Writes its words and proposals down, and asks a model where there is something to say. */
+  makeLookBack(workspaceId: string, sessionId: string, options?: { language?: string; isAgain?: boolean }): Promise<import('@nexgile/shared/look-back/types').LookBackView>
+  /** `target`: where the proposal goes to, as `targetOf` says it. `text`: the words that the person saw. */
+  answerLookBack(workspaceId: string, sessionId: string, target: import('@nexgile/shared/look-back/types').LookBackTarget, proposalId: string, answer: 'take' | 'no', text?: string): Promise<import('@nexgile/shared/look-back/types').LookBackView>
+  undoLookBack(workspaceId: string, target: import('@nexgile/shared/look-back/types').LookBackTarget, decisionId: string): Promise<void>
+  getWorkstreamLookBack(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/look-back/types').WorkstreamLookBack | null>
+  getLookBackState(workspaceId: string): Promise<import('@nexgile/shared/look-back/types').LookBackState | null>
+  setLookBackForAll(workspaceId: string, isForAll: boolean): Promise<import('@nexgile/shared/look-back/types').LookBackState>
+  /** `sessionId`: null: what holds for the whole workspace. */
+  onLookBackChanged(callback: (workspaceId: string, sessionId: string | null) => void): () => void
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>
@@ -1282,6 +1294,7 @@ export interface ElectronAPI {
   onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
   /** CLI-7: folders of this computer that the person's own chats in the cloud may use. The desktop app only */
   getLocalFolders(): Promise<import('@nexgile/shared/local-folders').LocalFoldersState>
+  getLocalFolderCalls(): Promise<import('@nexgile/shared/local-folders').FolderCall[]>
   getPlacesForLocalFolders(): Promise<import('@nexgile/shared/local-folders').FolderPlaces>
   lookAtLocalFolder(path: string): Promise<{ real: string } | { why: import('@nexgile/shared/local-folders').ShareFoldersNo }>
   shareLocalFolders(request: import('@nexgile/shared/local-folders').ShareFoldersRequest): Promise<import('@nexgile/shared/local-folders').ShareFoldersResult>
@@ -1469,7 +1482,7 @@ export interface ElectronAPI {
     /** Answer the page's dialog, file chooser or field picker card (BRW-11). `ok` false: the card had changed. */
     answerPageCard(id: string, answer: import('@nexgile/shared/protocol').BrowserPageCardAnswer): Promise<{ ok: boolean; result?: string }>
     /** The sign-in bar (BRW-12): Save (or Replace), Not now, or Forget the kept sign-in. */
-    signIn(id: string, action: 'save' | 'dismiss' | 'forget'): Promise<{ ok: boolean; error?: string }>
+    signIn(id: string, action: 'save' | 'dismiss' | 'forget' | 'share'): Promise<{ ok: boolean; error?: string; offer?: { id: string; until: string } }>
     /** The page's issues for the Browser panel's list, oldest first (BRW-06) */
     diagnostics(id: string): Promise<import('@nexgile/shared/protocol').BrowserDiagnostic[]>
     /** Clear all issues of a browser's list (BRW-06) */
@@ -1545,6 +1558,22 @@ export interface ElectronAPI {
     input(events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
     onStateChanged(callback: (state: import('@nexgile/shared/protocol').ScreenState) => void): () => void
     onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
+  }
+
+  /** The phones of a cloud workspace for the apps that it builds (MCH-8), by their id. The desktop's main process answers none of these. */
+  phone: {
+    state(): Promise<import('@nexgile/shared/protocol').PhonesState>
+    start(system: import('@nexgile/shared/protocol').PhoneSystem): Promise<import('@nexgile/shared/protocol').PhonesState>
+    stop(id: string): Promise<import('@nexgile/shared/protocol').PhonesState>
+    takeover(id: string, action: import('@nexgile/shared/protocol').PhoneTakeoverAction): Promise<void>
+    /** Turns it, goes back or home, or sets its network, theme, language or place */
+    do(id: string, action: import('@nexgile/shared/protocol').PhoneAction): Promise<import('@nexgile/shared/protocol').PhonesState>
+    watch(id: string, options: import('@nexgile/shared/protocol').BrowserPanelWatchOptions): Promise<import('@nexgile/shared/protocol').BrowserPanelWatchResult>
+    unwatch(id: string): Promise<void>
+    frameAck(id: string, seq: number): Promise<void>
+    input(id: string, events: import('@nexgile/shared/protocol').BrowserPanelInput | import('@nexgile/shared/protocol').BrowserPanelInput[]): Promise<import('@nexgile/shared/protocol').BrowserPanelInputResult>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').PhonesState) => void): () => void
+    onFrame(callback: (id: string, frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
   /** Docker and the system packages of a cloud workspace (MCH-5). The desktop's main process answers none of these. */

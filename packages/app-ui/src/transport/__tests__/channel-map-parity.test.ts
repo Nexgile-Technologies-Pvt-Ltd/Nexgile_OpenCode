@@ -16,6 +16,7 @@ type TerminalKeys = `terminal.${FunctionKeys<ElectronAPI['terminal']>}`
 type DebugKeys = `debug.${FunctionKeys<ElectronAPI['debug']>}`
 type LspKeys = `lsp.${FunctionKeys<ElectronAPI['lsp']>}`
 type ScreenKeys = `screen.${FunctionKeys<ElectronAPI['screen']>}`
+type PhoneKeys = `phone.${FunctionKeys<ElectronAPI['phone']>}`
 type ContainersKeys = `containers.${FunctionKeys<ElectronAPI['containers']>}`
 type SideServicesKeys = `sideServices.${FunctionKeys<ElectronAPI['sideServices']>}`
 type BrowserSettingsKeys = `browserSettings.${FunctionKeys<ElectronAPI['browserSettings']>}`
@@ -48,7 +49,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'onTransferProgress' // direct IPC listener — transfer progress
   | 'changeLanguage' // direct IPC to main process — syncs i18n language
   | 'getFilePath' // renderer-local — webUtils.getPathForFile, no IPC round-trip
-> | BrowserPaneKeys | BrowserCookiesKeys | ChromeBrowserKeys | BrowserWorkflowKeys | TerminalKeys | DebugKeys | LspKeys | ScreenKeys | ContainersKeys | SideServicesKeys | BrowserSettingsKeys | ThreadsKeys
+> | BrowserPaneKeys | BrowserCookiesKeys | ChromeBrowserKeys | BrowserWorkflowKeys | TerminalKeys | DebugKeys | LspKeys | ScreenKeys | PhoneKeys | ContainersKeys | SideServicesKeys | BrowserSettingsKeys | ThreadsKeys
 type ChannelMapKeys = keyof typeof CHANNEL_MAP & string
 
 type AssertNever<T extends never> = true

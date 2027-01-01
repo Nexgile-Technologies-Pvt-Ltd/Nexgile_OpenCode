@@ -80,6 +80,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   'ai-models': async () => ({ id: 'org', change: {} }),
   'ai-hosted-model': async () => ({ id: 'org', change: TURNED }),
   dictation: async () => ({ id: 'org', change: { place: { kind: 'browser' } } }),
+  talk: async () => ({ id: 'org', change: { minutesPerDay: 30 } }),
   helpers: async () => ({ id: 'org', change: { atOnce: 2 } }),
   'cowork-specs': async () => ({ id: 'org', change: TURNED }),
   'web-search': async () => ({ id: 'org', change: TURNED }),
@@ -97,6 +98,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   }),
   'message-rules-for-all': async () => ({ id: 'org', change: { contact: 'the data protection officer', exceptions: ['acme.test', 'support@acme.test'] } }),
   'rule-sets': async () => ({ create: { name: `Careful ${++made}`, description: '', ready: null, rules: { mode: 'ask' } }, change: { rules: { mode: 'safe' } } }),
+  'personal-secrets': async () => ({ id: 'org', change: { names: ['MY_*'], wins: 'organization' } }),
   'cloud-sign-ins': async () => ({
     create: { name: `our-amazon-${++made}`, settings: { cloud: 'aws', role: 'arn:aws:iam::111122223333:role/nexgile-readonly', region: 'eu-central-1' }, repositoryIds: [(await repository()).id] },
     change: { minutes: 5, outside: true },

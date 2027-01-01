@@ -42,6 +42,7 @@ import { rememberedEffortFor } from '@nexgile/shared/agent/thinking-levels'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
 import { isScheduled } from '../../artifacts/provenance'
+import { ofTheChatBefore } from '../../look-back/recorder'
 import { comesFrom, fromPerson, nobodySince, setWorksFor, spendingOf, worksForOf, type SessionWork } from './turn-persons'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { getLastSessionChoice, type LastSessionChoice } from '@nexgile/shared/config/storage'
@@ -497,7 +498,7 @@ export async function createSession(
       throw new Error(`Failed to load newly created session ${storedSession.id} for branch copy`)
     }
 
-    const sourceMessages = validatedBranch.sourceSession.messages.slice(0, validatedBranch.branchIdx + 1)
+    const sourceMessages = ofTheChatBefore(validatedBranch.sourceSession.messages.slice(0, validatedBranch.branchIdx + 1))
 
     // Re-map embedded paths: source messages were loaded with expandSessionPath(sourceDir),
     // so they contain absolute paths to the *source* session directory. When saved to the

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
-import { type FolderPlaces, type LocalFoldersState, NO_LOCAL_FOLDERS, type ShareFoldersResult } from '@nexgile/shared/local-folders'
+import { type FolderCall, type FolderPlaces, type LocalFoldersState, NO_LOCAL_FOLDERS, type ShareFoldersResult } from '@nexgile/shared/local-folders'
 import { getManagedSettings, onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { sensitivePaths } from '@nexgile/shared/sandbox'
@@ -21,6 +21,7 @@ import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.localFolders.GET_STATE,
+  RPC_CHANNELS.localFolders.GET_CALLS,
   RPC_CHANNELS.localFolders.GET_PLACES,
   RPC_CHANNELS.localFolders.LOOK,
   RPC_CHANNELS.localFolders.SHARE,
@@ -69,6 +70,7 @@ export function makeLocalFolders(server: RpcServer, deps: HandlerDeps, account: 
 
 export function registerLocalFoldersHandlers(server: RpcServer, folders: LocalFolders | null): void {
   server.handle(RPC_CHANNELS.localFolders.GET_STATE, async (): Promise<LocalFoldersState> => folders?.state() ?? NO_LOCAL_FOLDERS)
+  server.handle(RPC_CHANNELS.localFolders.GET_CALLS, async (): Promise<FolderCall[]> => folders?.allCalls() ?? [])
   server.handle(RPC_CHANNELS.localFolders.GET_PLACES, async (): Promise<FolderPlaces> => (await folders?.places()) ?? { state: 'signed_out' })
   server.handle(RPC_CHANNELS.localFolders.LOOK, async (_ctx, path: unknown) => (await folders?.look(Path.parse(path))) ?? { why: 'failed' as const })
   server.handle(RPC_CHANNELS.localFolders.SHARE, async (_ctx, request: unknown): Promise<ShareFoldersResult> => (await folders?.share(Request.parse(request))) ?? { ok: false, why: 'failed' })

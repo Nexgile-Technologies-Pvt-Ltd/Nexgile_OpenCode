@@ -106,11 +106,11 @@ def approved(by: Person, at: str | datetime, digest: str, *, tested: bool, note:
     return Approved(written(by=by, at=moment_text(at), digest=digest, tested=tested, note=note))
 
 
-def _head(id: str, what: str, title: str | None, description: str | None) -> dict[str, Json]:
+def head_of(id: str, what: str, title: str | None, description: str | None) -> dict[str, Json]:
     return written(id=checked_id(id, what), title=title_from(id, title), description=description)
 
 
-def _rest(
+def rest_of(
     state: State, source: Source | Sequence[Source], owner: Owner, valid_from: Day, valid_until: Day | None, approved: Approved | None
 ) -> dict[str, Json]:
     return {
@@ -162,9 +162,9 @@ def business_object(
     """
     used = Used()
     value = {
-        **_head(id, "an object", title, description),
+        **head_of(id, "an object", title, description),
         **written(table=used.id(table), key=key, fields=object_fields(fields), questions=None if questions is None else questions.value),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     if questions is not None and questions.connection is not None:
         used.parts.append(questions.connection)
@@ -178,7 +178,31 @@ class Link(Part):
     after: ClassVar[str] = ".yaml"
 
 
-Side: TypeAlias = tuple[BusinessObject | str, Sequence[str]]
+@dataclass(frozen=True, slots=True)
+class KeyRule:
+    """What ``key_rule`` of ``nexgile_adk.things`` gives."""
+
+    value: Mapping[str, Json]
+
+
+class Thing(Part):
+    """One thing that lies in several sources (``nexgile_adk.things``)."""
+
+    __slots__ = ()
+    kind: ClassVar[str] = "thing"
+    before: ClassVar[str] = "ontology/things/"
+    after: ClassVar[str] = ".yaml"
+
+
+Side: TypeAlias = Thing | tuple[BusinessObject | Thing | str, Sequence[str]] | tuple[BusinessObject | Thing | str, Sequence[str], KeyRule]
+
+
+def _side(side: Side, used: Used) -> dict[str, Json]:
+    """One side of a link. A thing alone is meant with its common key."""
+    if isinstance(side, Thing):
+        return {"thing": used.id(side)}
+    named = {"thing" if isinstance(side[0], Thing) else "object": used.id(side[0]), "fields": json_of(side[1])}
+    return {**named, "key_rule": dict(side[2].value)} if len(side) == 3 else named
 
 
 def link(
@@ -201,13 +225,16 @@ def link(
 
     ``from_`` is the side that holds the reference. ``many`` says which side can have several for one of the other. ``when`` is for a column
     that means two things: ``("type", 1)`` lets the link hold only where the field ``type`` is 1.
+
+    A side can be a thing that lies in several sources: ``from_=(invoice, ["kunnr"], key_rule(zeros="none")), to=customer``. The rule says how
+    the fields become the common key of the thing.
     """
     used = Used()
-    sides = {name: {"object": used.id(side[0]), "fields": side[1]} for name, side in (("from_", from_), ("to", to))}
+    sides = {"from_": _side(from_, used), "to": _side(to, used)}
     value = {
-        **_head(id, "a link", title, description),
+        **head_of(id, "a link", title, description),
         **written(**sides, many=many, when=None if when is None else {"field": when[0], "equals": when[1]}),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     return Link(id, value, place_of_caller(), tuple(used.parts))
 
@@ -238,7 +265,8 @@ def number(
     *,
     title: str | None = None,
     description: str | None = None,
-    object: BusinessObject | str,
+    object: BusinessObject | str | None = None,
+    thing: Thing | None = None,
     formula: Condition[Formula],
     where: Condition[Rows] | None = None,
     unit: str | None = None,
@@ -262,15 +290,20 @@ def number(
             source=source("person", "The head of finance"), owner=role("finance-head"), valid_from="2027-01-01",
         )
 
+    ``thing`` in place of ``object`` is for a number over a thing, whose rows lie in several sources.
     ``where`` says which rows count, always. ``day`` is the field that says on which day a row counts, for "in 2025" or "last month".
     The checks of the map work the number out and compare it with the ``known`` answer.
     """
+    if (object is None) == (thing is None):
+        raise WrongPackage(f'The number "{id}" goes over the rows of one object or over one thing: give "object" or "thing", and not both.')
     used = Used()
     value = {
-        **_head(id, "a number", title, description),
-        **written(object=used.id(object), formula=expression_text(formula, Formula()), where=maybe_expression(where, Rows())),
+        **head_of(id, "a number", title, description),
+        **written(
+            object=used.id(object), thing=used.id(thing), formula=expression_text(formula, Formula()), where=maybe_expression(where, Rows())
+        ),
         **written(unit=unit, day=day, also=also, known=None if known is None else known.value),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     return Number(id, value, place_of_caller(), tuple(used.parts))
 
@@ -313,9 +346,9 @@ def example(
     ``also`` has the same question in other words. Each of them helps to find the example.
     """
     value = {
-        **_head(id, "an example", title, description),
+        **head_of(id, "an example", title, description),
         **written(question=question, also=also, query=query),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     return Example(id, value, place_of_caller(), ())
 
@@ -366,7 +399,7 @@ def read(
     """
     used = Used()
     value = {
-        **_head(id, "a read", title, description),
+        **head_of(id, "a read", title, description),
         **written(
             object=used.id(object),
             connection=used.id(connection),
@@ -376,7 +409,7 @@ def read(
             input=shape_of(input),
             output=shape_of(output),
         ),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     return Read(id, value, place_of_caller(), tuple(used.parts))
 
@@ -419,9 +452,9 @@ def ask_tables(
         question=[used.id(one) for one in about], given_tables=given_tables, person=person, limit=limit, behind=maybe_duration(behind)
     )
     value = {
-        **_head(id, "questions about tables", title, description),
+        **head_of(id, "questions about tables", title, description),
         **written(connection=used.id(connection), call=asked, input=shape_of(_QUERY), output=shape_of(_ANSWER)),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     return Read(id, value, place_of_caller(), tuple(used.parts))
 
@@ -483,11 +516,11 @@ def rule(
         )
     """
     value = {
-        **_head(id, "a rule", title, description),
+        **head_of(id, "a rule", title, description),
         **written(input=shape_of(input), output=shape_of(output)),
         **decided.value,
         **written(version=version),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }
     return Rule(id, value, place_of_caller())
 
@@ -598,7 +631,7 @@ def action(
     used = Used()
     limits: builtins.object = [one.value for one in limit] if isinstance(limit, Sequence) else limit.value
     value = {
-        **_head(id, "an action", title, description),
+        **head_of(id, "an action", title, description),
         **written(object=used.id(object), connection=used.id(connection), call=call.value, input=shape_of(input), output=maybe_shape(output)),
         "effect": effect,
         "undo": used.id(undo),
@@ -606,7 +639,7 @@ def action(
             key=_key(key), key_sent_as=key_sent_as.value if isinstance(key_sent_as, SentAs) else key_sent_as, check=check.value, limit=limits,
             approval=approval.value, depends_on=depends_on,
         ),
-        **_rest(state, source, owner, valid_from, valid_until, approved),
+        **rest_of(state, source, owner, valid_from, valid_until, approved),
     }  # fmt: skip
     used.parts.extend(check.uses)
     return Action(id, value, place_of_caller(), tuple(used.parts))

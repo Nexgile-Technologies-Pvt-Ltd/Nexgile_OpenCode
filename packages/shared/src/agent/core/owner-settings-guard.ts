@@ -13,7 +13,8 @@
  * checked here: the config folder is read-only for them.
  *
  * What the app writes down of a workstream's threads (`projects/<name>/threads`: what each may spend, who answered what, the goal and its measured values,
- * AUT-7; what people decided about its notes, WIS-7) no file tool changes there, whoever asks: a person does it on a page, where their rights, the limits and the audit log are.
+ * AUT-7; what people decided about its notes, WIS-7) and what they decided about the proposals of a look back (`look-back.json`, WIS-6) no file tool changes,
+ * whoever asks: a person does it on a page, where their rights, the limits and the audit log are.
  */
 
 import { homedir } from 'node:os';
@@ -91,14 +92,14 @@ function writtenPaths(toolName: string, input: Record<string, unknown>, { cwd, e
 }
 
 export const APP_RECORDS_REFUSAL =
-  'The app writes down itself what the threads of a workstream do and may spend, its goal with the measured values, and what people decided about notes. No file tool changes that. '
-  + 'Do not try another way: a person changes the goal on the page Goal of the workstream, a budget on the card of its thread, and a note on the page of the memory.';
+  'The app writes down itself what the threads of a workstream do and may spend, its goal with the measured values, and what people decided about notes and about proposals for the next time. No file tool changes that. '
+  + 'Do not try another way: a person changes the goal on the page Goal of the workstream, a budget on the card of its thread, a note on the page of the memory, and a proposal in the look back at its chat.';
 
-/** Whether a file is one that the app keeps of the threads or the notes of a workstream. */
+/** Whether a file is one that the app keeps of the threads or the notes of a workstream, or of the look back at chats. */
 function isAppRecord(path: string, workspaceRootPath: string): boolean {
   return [workspaceRootPath, join(workspaceRootPath, '.nexgile')].some(given => [resolve(given), canonical(resolve(given))].some(root => {
     const [folder, , inside] = path.startsWith(root + sep) ? path.slice(root.length + 1).split(sep) : [];
-    return folder === 'projects' && inside === 'threads';
+    return (folder === 'projects' && inside === 'threads') || folder === 'look-back.json' || (folder === 'sessions' && inside === 'look-back.json');
   }));
 }
 

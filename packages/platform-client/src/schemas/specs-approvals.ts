@@ -207,7 +207,7 @@ const PolicyChange = ApprovalPolicy.partial().extend({
   signature: SignatureRule.nullable().optional(),
 })
 export const UpdateApprovalPolicyBody = PolicyChange.extend({ expected: PolicyChange.optional() })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
+  .refine((b) => Object.keys(b).some((field) => field !== 'expected'), { message: 'must change at least one field' })
 export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 
 /** `import`: read from the repository's `workflow.json` by an import (SPC-13), as the person who imported it. */

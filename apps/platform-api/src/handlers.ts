@@ -6,6 +6,7 @@ import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
 import { auditOverviewHandlers } from './audit/overview/handlers.ts'
 import { containersHandlers } from './containers/handlers.ts'
+import { phonesHandlers } from './phones/handlers.ts'
 import { environmentHandlers } from './environments/handlers.ts'
 import { codeIndexHandlers } from './code-index/handlers.ts'
 import { codeIndexReportHandlers } from './code-index/report.ts'
@@ -19,6 +20,7 @@ import { gitHandlers } from './modules/git/handlers.ts'
 import { gitIdentityHandlers } from './modules/git/identity-handlers.ts'
 import { gitCommitHandlers } from './modules/git/person/commits.ts'
 import { gitSignInHandlers } from './modules/git/person/sign-in-handlers.ts'
+import { repositoryRightsHandlers } from './modules/repository-rights/handlers.ts'
 import { gitSigningHandlers } from './modules/git/signing/handlers.ts'
 import { commitSigningRunnerHandlers } from './modules/git/signing/runner-routes.ts'
 import { reviewHandlers } from './review/handlers.ts'
@@ -43,6 +45,8 @@ import { storageHandlers } from './modules/storage/handlers.ts'
 import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
+import { mapAskHandlers } from './company-map/ask/handlers.ts'
+import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { computerHandlers } from './modules/computers/index.ts'
@@ -99,7 +103,9 @@ import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
 import { personGitRunnerHandlers } from './modules/git/person/runner-routes.ts'
 import { addressListHandlers } from './modules/address-lists/handlers.ts'
+import { browserSignInHandlers } from './modules/browser-sign-ins/handlers.ts'
 import { personSourceHandlers } from './modules/person-sources/handlers.ts'
+import { personalSecretHandlers } from './modules/personal-secrets/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
@@ -174,9 +180,11 @@ import { studioBuildersHandlers } from './studio/builders/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { codeFindingHandlers } from './security/findings/routes.ts'
 import { codeSearchHandlers } from './security/search/index.ts'
+import { attackTestHandlers } from './security/attack-tests/index.ts'
 import { incidentHandlers } from './incidents/index.ts'
 import { publicCodeHandlers, publicCodeRunnerHandlers } from './security/public-code/index.ts'
 import { findingSourceHandlers } from './security/sources/routes.ts'
+import { packageAnswerHandlers } from './security/packages/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioSkillHandlers } from './studio/skills/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
@@ -196,7 +204,9 @@ import { studioTestsHandlers } from './studio/tests/routes.ts'
 import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
+import { companyMapHandlers } from './company-map/routes.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
+import { sourceHandlers } from './company-map/sources/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
 import { hostedCodeHandlers } from './code-index/hosted/handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
@@ -223,6 +233,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitIdentityHandlers(deps),
     ...gitCommitHandlers(deps),
     ...gitSignInHandlers(deps),
+    ...repositoryRightsHandlers(deps),
     ...gitSigningHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...reviewHandlers(deps),
@@ -233,6 +244,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...codeIndexHandlers(deps),
     ...environmentHandlers(deps),
     ...containersHandlers(deps),
+    ...phonesHandlers(deps),
     ...codeIndexReportHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
@@ -281,6 +293,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...commitSigningRunnerHandlers(deps),
     ...publicCodeRunnerHandlers(deps),
     ...personSourceHandlers(deps),
+    ...personalSecretHandlers(deps),
+    ...browserSignInHandlers(deps),
     ...addressListHandlers(deps),
     ...taskStartHandlers(deps),
     ...taskTriggerHandlers(deps),
@@ -307,6 +321,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...chatMoveHandlers(deps),
     ...publicationHandlers(deps),
     ...allWorkHandlers(deps),
+    ...talkHandlers(deps),
+    ...mapAskHandlers(deps),
     ...sharedChatHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
@@ -341,6 +357,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...hostedCodeHandlers(deps),
     ...computerHandlers(deps),
     ...dataHandlers(deps),
+    ...sourceHandlers(deps),
+    ...companyMapHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
@@ -403,8 +421,10 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     }),
     ...codeFindingHandlers(deps),
     ...codeSearchHandlers(deps),
+    ...attackTestHandlers(deps),
     ...publicCodeHandlers(deps),
     ...findingSourceHandlers(deps),
+    ...packageAnswerHandlers(deps),
     ...incidentHandlers(deps),
     ...opsHandlers(deps),
   }

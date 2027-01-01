@@ -192,14 +192,14 @@ const chatsPath = (project = projectId) => `/api/v1/orgs/${A}/spec-projects/${pr
 const chatPath = (id: string) => `/api/v1/orgs/${A}/agent-chats/${id}`
 const choice = (connection: string, model: string): AgentChatModelChoice => ({ connection, model })
 
-async function connection(slug: string, name: string, models: string[], defaultModel: string, workspaceIds?: string[]): Promise<void> {
+async function connection(slug: string, name: string, models: string[], defaultModel: string | null, workspaceIds?: string[]): Promise<void> {
   const res = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/ai-connections`, {
     slug,
     name,
     presetId: 'deepseek',
     providerType: 'pi',
     models,
-    defaultModel,
+    ...(defaultModel ? { defaultModel } : {}),
     apiKey: guardedValue(),
     workspaceScope: workspaceIds ? 'selected' : 'all',
     ...(workspaceIds ? { workspaceIds } : {}),
@@ -309,6 +309,28 @@ describe('the models of a project', () => {
     await policy([])
     m = await models(P.editor)
     expect(m).toEqual({ default: { connection: MAIN, connectionName: 'Main', model: null }, models: [] })
+  })
+
+  test('a connection that was made with a key alone has the models that are known of its provider, as far as the policy allows them', async () => {
+    const before = await models(P.editor)
+    await connection('org-key-alone', 'Key alone', [], null)
+    try {
+      const all = await models(P.editor)
+      const own = all.models.filter((m) => m.connection === 'org-key-alone').map((m) => m.model)
+      expect(own.length).toBeGreaterThan(1)
+      for (const name of own) expect(name).toMatch(/^deepseek-/)
+      expect(all.models.filter((m) => m.connection !== 'org-key-alone')).toEqual(before.models)
+      expect(all.default).toEqual(before.default)
+      // a chat may name one of them, and one that the provider does not have is refused as before
+      expect((await newChat(P.editor, choice('org-key-alone', own[1]!))).model).toEqual(choice('org-key-alone', own[1]!))
+      await policy([own[0]!])
+      expect(listed(await models(P.editor))).toEqual([`org-key-alone/${own[0]}`])
+    } finally {
+      await policy(null)
+      const { id } = connections.get('org-key-alone')!
+      const gone = await api.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/ai-connections/${id}`)
+      if (gone.status >= 300) throw new Error(`deleting the connection answered ${gone.status} ${gone.text}`)
+    }
   })
 
   test('a project without an agent workspace yet lists no connection shared with selected workspaces', async () => {

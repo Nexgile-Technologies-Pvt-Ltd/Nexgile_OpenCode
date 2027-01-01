@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { UrgentFix } from '@nexgile/platform-client'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -234,7 +235,7 @@ test('IMP-5: who may do what, the date, the settings and their limit, a work ite
   await expect(viewer).toHaveURL(/\?show=done$/)
   const [file] = await Promise.all([viewer.waitForEvent('download'), viewer.locator('[data-urgent-export-run]').click()])
   expect(file.suggestedFilename()).toMatch(/^URG-urgent-fixes-20\d\d-Q[1-4]\.csv$/)
-  const csv = readFileSync(await file.path(), 'utf8')
+  const csv = readFileSync(await savedAt(file), 'utf8')
   expect(csv.trim().split('\r\n')).toHaveLength(2)
   expect(csv).toContain('The invoice shows no tax for Austria')
   await viewer.locator('[data-urgent-filter]').selectOption('')

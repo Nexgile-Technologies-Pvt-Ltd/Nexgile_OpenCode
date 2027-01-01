@@ -13,6 +13,8 @@
     "./page": "./src/page/index.ts",
     "./sheets": "./src/sheets/index.ts",
     "./sheets/card": "./src/sheets/card.ts",
+    "./stage": "./src/stage/index.ts",
+    "./map": "./src/map/index.ts",
     "./testing": "./src/__tests__/workflows.ts"
   },
   "scripts": {

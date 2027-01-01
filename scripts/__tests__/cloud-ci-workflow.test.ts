@@ -169,10 +169,14 @@ describe('cloud-ci.yml', () => {
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
     const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
-    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'development', 'security', 'phase4'])
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'phase4'])
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
-    expect([jobs['dev-runner']!.name, jobs.stack!.name, jobs.development!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
+    expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
+    // a budget that is passed ends the job, and so does its time: the scan does not wait for them
+    const security = jobs.security!.steps!.map((s) => s.name ?? '')
+    expect(security.indexOf('Decide on the ZAP alerts')).toBeGreaterThan(-1)
+    expect(security.indexOf('Performance budgets on the built app (@perf, @speed)')).toBeGreaterThan(security.indexOf('Decide on the ZAP alerts'))
     const { strategy } = jobs.stack!
     expect(strategy?.['fail-fast']).toBe(false)
     expect(strategy?.matrix?.browser).toEqual(['chromium', 'firefox', 'webkit'])
@@ -185,14 +189,8 @@ describe('cloud-ci.yml', () => {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
       expect(run, name).toStartWith(`bun apps/web/e2e/scripts/stack-part.ts \${{ matrix.shard }}/${shards.length} \${{ matrix.projects }} `)
     }
-    // The stack jobs serve the built app; the pages that only a development build has run on Vite's server, in the same
-    // three browsers, and nothing else does
-    const runs = (job: string) => jobs[job]!.steps!.map((s) => s.run ?? '')
-    expect(runs('stack')).toContain('bun run cloud:dev --detach --web=dist')
-    expect(runs('development')).toContain('bun run cloud:dev --detach')
-    for (const run of runs('stack').filter((r) => r.includes('stack-part.ts'))) expect(run).toMatch(/--grep-invert "[^"]*@development\b/)
-    const development = runs('development').filter((r) => r.includes('test:e2e:web'))
-    expect(development).toEqual(['bun run test:e2e:web -- --project=chromium --project=firefox --project=webkit --grep @development --grep-invert "@nightly|@quarantine"'])
+    // Vite's server takes twice as long for each test, and then the jobs reach their time limit
+    expect(jobs.stack!.steps!.find((s) => s.name === 'Start the local stack')?.run).toBe('bun run cloud:dev --detach --web=tests')
     const include = strategy?.matrix?.include ?? []
     expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
     const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)
@@ -225,7 +223,7 @@ describe('cloud-ci.yml', () => {
     expect(runOf('Load the AppArmor profile')).toBe('sudo infra/runner/security/load-apparmor.sh --require')
     expect(runOf('Start the local stack (runner containers)')).toBe('bun run cloud:dev --detach')
     expect(runOf('Phase 4 journey (@phase4)')).toBe('bun run test:e2e:web -- --project=chromium --grep @phase4')
-    expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4|@development" --pass-with-no-tests')
+    expect(jobs.stack!.steps!.find((s) => s.name === 'Stack suite')?.run).toContain('@phase4" --pass-with-no-tests')
     const names = steps.map((s) => s.name ?? '')
     const build = names.indexOf('Build the runner image')
     expect(build).toBeGreaterThan(-1)

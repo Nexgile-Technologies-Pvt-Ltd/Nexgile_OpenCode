@@ -148,6 +148,7 @@ import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
+import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { answersWithFileText, maskTexts, SECRET_ENV_NAMES_ENV, sessionSecretMask } from '../../shared/src/agent/secret-output.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
@@ -1102,6 +1103,10 @@ async function toolHookText(
 const secretMask = sessionSecretMask(process.env);
 delete process.env[SECRET_ENV_NAMES_ENV];
 
+/** A model may ask for hundreds of commands in one message; so many of them are at work at once (LST-4). */
+const COMMANDS_AT_ONCE = 16;
+const inTurn = turns(COMMANDS_AT_ONCE);
+
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
   return tools.map(tool => wrapSingleTool(tool));
 }
@@ -1156,7 +1161,8 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     let latest: typeof rawResult | undefined;
     const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
     try {
-      rawResult = await originalExecute(toolCallId, inputObj, signal, update, ctx);
+      const execute = () => originalExecute(toolCallId, inputObj, signal, update, ctx);
+      rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
       if (mask) rawResult = maskTexts(rawResult, mask);
     } catch (error) {
       if (mask && error instanceof Error) error.message = mask(error.message);

@@ -68,6 +68,8 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
 | `data.ask` | Ask databases | Ask the databases of the organisation that are open for one, in a chat |  | admin, editor |
 | `data.manage` | Connect databases | Connect databases and warehouses, and say what of them may be seen, by whom and how much | `data.ask` | admin |
+| `company_map.write` | Write in the company map | Add entries to the company map and change them. They count once somebody else has approved them |  | admin, editor |
+| `company_map.approve` | Approve in the company map | Say that an entry of the company map counts. Nobody approves what they wrote themselves |  | admin |
 | `skills.publish` | Publish skills | Put a skill or a new version into the library |  | admin, editor |
 | `skills.review` | Review skills | Approve or refuse skills, and change the rules of the library |  | admin |
 | `studio.build` | Build in Studio | Make projects, agents and tests in Studio, and share them |  | admin, editor |
@@ -133,10 +135,11 @@ An agent works for whoever wrote to it, often long after they did. It does these
 Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one
 without a person, with a record.
 
-The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds for
-running work within that time. If several people wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights
-of the owner of the workspace. Somebody who left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so;
-"Merge when ready" waits.
+The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds
+for running work within that time. A merge cannot be taken back, so right before each one the workspace asks who may do what now, and a right that was taken
+away a second ago holds; without an answer nothing is merged. What waited for somebody to press Allow is looked at once more after they did. If several people
+wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights of the owner of the workspace. Somebody who
+left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so; "Merge when ready" waits.
 
 **A workspace with an image of the runner from before own roles** does not know these three. The gateway refuses every call without its right there too, but
 an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image.

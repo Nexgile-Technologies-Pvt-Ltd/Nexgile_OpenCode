@@ -851,6 +851,38 @@ describe('odd cases', () => {
     expect(gone).toMatchObject({ title: 'Meeting of 3 March.md', state: 'deleted' })
   })
 
+  test('a file in the bin for 30 days: it is deleted at once and nothing that a person may not open; brought back, it is there again', async () => {
+    const s = await aShop()
+    const linked = await x.file(s.p.id, 'Letter of the carrier.md', 'The carrier pays for a lost parcel.')
+    const secret = await x.file(s.p.id, 'Price of the carrier.md', 'Four euros a parcel.', { only: [P.owner] })
+    for (const id of [linked, secret]) await x.w.t.db.withOrg(x.A, (tx) => tx.sql`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (${Bun.randomUUIDv7()}, ${x.A}, ${id}, 'work_item', ${s.accept.id})`, { userId: P.owner.userId })
+    const ofFile = async (ref: string, who = P.viewer) => (await x.connections(s.p, ref, 1, who)).nodes.filter((n) => 'hidden' in n || n.kind === 'knowledge').map((n) => ('hidden' in n ? 'hidden' : `${n.title}: ${n.state}`))
+    expect(await ofFile(s.names['1.1'])).toEqual(['Meeting of 3 March.md: here'])
+    // a page that names both in its text
+    const page = await x.document(s.p, { kind: 'product', name: 'carriers', title: 'Carriers' })
+    const at = (id: string) => `https://app.nexgile.test/o/${x.c.orgA.slug}/specs/${s.p.key}/knowledge?file=${id}`
+    await x.write(page.id, `# Carriers\n\nSee [the letter](${at(linked)}) and [the price](${at(secret)}).\n`)
+    const ofBoth = async () => [(await ofFile(`page:${page.id}`)).sort(), await ofFile(s.names.accept), (await ofFile(s.names.accept, P.owner)).sort()]
+    const bothHere = [['Letter of the carrier.md: here', 'hidden'], ['Letter of the carrier.md: here'], ['Letter of the carrier.md: here', 'Price of the carrier.md: here']]
+    expect(await ofBoth()).toEqual(bothHere)
+
+    const bin = `/knowledge-places/${s.p.id}/tree/deletions`
+    const gone: string[] = []
+    for (const id of [s.meeting, linked]) gone.push((await x.ok(P.owner, 'POST', bin, { item: { fileId: id }, counts: { pages: 0, files: 1, folders: 0 } })).deletion.id)
+    await x.w.t.admin`update knowledge_files set status = 'deleted' where id = ${secret}`
+    expect(await ofFile(s.names['1.1'])).toEqual(['Meeting of 3 March.md: deleted'])
+    // what is only linked or named leaves the map, as it will after the 30 days
+    expect(await ofBoth()).toEqual([[], [], []])
+    // the name of a file for other people is told to nobody: its source took it away
+    await x.w.t.admin`update knowledge_files set status = 'deleted', name = 'deleted:' || id where id = ${s.minutes}`
+    expect(await ofFile(s.names['1.2'])).toEqual(['hidden'])
+
+    await x.w.t.admin`update knowledge_files set status = 'ready' where id = ${secret}`
+    for (const id of gone) await x.ok(P.owner, 'POST', `${bin}/${id}/restore`, {})
+    expect(await ofFile(s.names['1.1'])).toEqual(['Meeting of 3 March.md: here'])
+    expect(await ofBoth()).toEqual(bothHere)
+  })
+
   test('a criterion that left the text: asked for itself it is not there, and what hung on it says so on its page', async () => {
     const s = await aShop()
     await x.source(s.returns.requirements, '2.1', { kind: 'work_item', workItemId: s.accept.id })

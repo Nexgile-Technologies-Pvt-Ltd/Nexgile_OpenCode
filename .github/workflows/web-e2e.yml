@@ -1,13 +1,10 @@
-# The web app's end-to-end suites (WEB-11, apps/web/e2e/README.md). Cloud CI (cloud-ci.yml) calls this workflow on every
-# change that can break the cloud and on every push to main; by itself it runs only by hand, since both together ran
-# each test twice for each commit. In parallel jobs: `dev-runner` runs WEB-01's development-runner suite (its own servers
-# on 9100, 9101 and 5180) in Chromium, Firefox and WebKit; `stack` starts the local stack (OPS-01's `cloud:dev`) with the
-# built app, the one that people get, and runs the stack suite, one job per browser and twenty-fourth (the files shared
-# out by the time they take, apps/web/e2e/scripts/stack-part.ts): the @smoke tests first, then the rest except @nightly,
-# @quarantine, @security and @development;
-# `development` runs the few tests of what only a development build has (@development) on Vite's server, in the three
-# browsers. Each job scans its report, traces and stack logs and fails when any of them holds a secret value, then
-# uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
+# The web app's end-to-end suites (WEB-11, apps/web/e2e/README.md) on every change that can break the cloud, in
+# parallel jobs so a run takes under an hour: `dev-runner` runs WEB-01's development-runner suite (its own servers
+# on 9100, 9101 and 5180) in Chromium, Firefox and WebKit; `stack` starts the local stack (OPS-01's `cloud:dev`) and
+# runs the stack suite, one job per browser and sixteenth (the files shared out by the
+# time they take, apps/web/e2e/scripts/stack-part.ts): the @smoke tests first, then the rest
+# except @nightly, @quarantine and @security. Each job scans its report, traces and stack logs and fails when any of
+# them holds a secret value, then uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
 # app (`--web=dist`, the headers production gets), the @security tests in the three browsers, and a ZAP baseline scan
 # that fails on a Medium or High alert not accepted in apps/web/security/zap-accepted.json. The `phase4` job (SPC-18)
 # runs the Phase 4 acceptance journey (@phase4, apps/web/e2e/specs/phase4-journey.e2e.ts) in Chromium on a stack whose
@@ -19,15 +16,16 @@
 name: Web end-to-end
 
 on:
+  # Only Cloud CI runs it for a pull request or a push to main: with triggers of its own the same jobs ran twice for each commit
   workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Called by Cloud CI, whose name and ref are in the group. A pull request's newer push cancels its older run. On main a
-# run is never cancelled: with many people pushing, cancelling meant no main run ever finished. One runs, the newest
-# push waits (an older waiting one is dropped), so the newest main commit is always tested in the end.
+# A pull request's newer push cancels its older run. On main a run is never cancelled: with many
+# people pushing, cancelling meant no main run ever finished. One runs, the newest push waits (an
+# older waiting one is dropped), so the newest main commit is always tested in the end.
 concurrency:
   group: web-e2e-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -122,19 +120,19 @@ jobs:
           retention-days: 14
 
   stack:
-    # One browser and a twenty-fourth of its tests per job. On 31 December 2026 (run 52878227243) about 3,200 tests in each
-    # browser took 13 to 95 minutes in a job, 43 on average, about 10 of them setup: Playwright's `--shard`
-    # counts tests, and the long ones stand beside each other. There are 4,080 now. Shared out by the time they take, a
-    # twenty-fourth takes about 50 to 65 minutes, by the browser and the machine
-    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/24)
+    # One browser and a sixteenth of its tests per job. The suite has about 4,080 tests in each browser (1 January 2027;
+    # 1,040 a week before). On 31 December 33 of the 36 jobs of a twelfth were cut off after their 80 minutes with half to
+    # three quarters of their tests done. Since then the tests open a build of the app and not Vite's server (half of
+    # the time per test), three run at a time, and only a second try is recorded
+    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/16)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         # WEB-12: the phone projects (Pixel 7 and iPhone 13 at 390 px; accessibility.e2e.ts and touch.e2e.ts only)
         # run in their engine's jobs
         include:
@@ -195,9 +193,10 @@ jobs:
       - name: Build the Console
         run: bun run --cwd apps/agent-console build
 
-      # `--web=dist`: the app is built (`web:build`, which reads the addresses below) and served as in production
-      - name: Start the local stack with the built app
-        run: bun run cloud:dev --detach --web=dist
+      # `--web=tests`: the development version of the app in a few files. Each test opens a browser that has nothing yet,
+      # and Vite's server gives it every module as a file of its own
+      - name: Start the local stack
+        run: bun run cloud:dev --detach --web=tests
         env:
           # The Help menu shows "Service status" only with a status page and "Report a problem" only with a support
           # address (apps/web/e2e/help-menu.e2e.ts), and "Send feedback" only with a feedback address (apps/web/e2e/beta.e2e.ts)
@@ -209,13 +208,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/24 ${{ matrix.projects }} --grep @smoke --grep-invert "@nightly|@quarantine|@perf|@development" --pass-with-no-tests
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/16 ${{ matrix.projects }} --grep @smoke --grep-invert "@nightly|@quarantine|@perf" --pass-with-no-tests
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/24 ${{ matrix.projects }} --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4|@development" --pass-with-no-tests
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/16 ${{ matrix.projects }} --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack
@@ -250,105 +249,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-e2e-stack-${{ matrix.browser }}-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: |
-            apps/web/e2e/playwright-report/
-            apps/web/e2e/test-results/
-            infra/.data/logs/
-          if-no-files-found: warn
-          retention-days: 14
-
-  development:
-    # What only a development build has: the page of all pieces, a text in the side sheet, and the hook that adds actions to
-    # the editor (@development), 14 tests in each browser, all three in one job
-    name: Web end-to-end, development server (Chromium, Firefox, WebKit)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-
-      # The Playwright test runner runs on Node (its request API does not work under Bun).
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-
-      # The spreadsheet and Word tools run with uv, as on the desktop and the cloud runner
-      # (files.e2e.ts compares a creation's XLSX export from the browser with the folder export)
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Cache Bun packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
-
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-web-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
-
-      - name: Build the Pi agent server
-        run: bun run server:build:subprocess
-
-      - name: Start the local stack
-        run: bun run cloud:dev --detach
-
-      - name: Development pages (@development)
-        env:
-          NEXGILE_E2E_REUSE_STACK: "1"
-          NEXGILE_E2E_STEP: development
-        run: bun run test:e2e:web -- --project=chromium --project=firefox --project=webkit --grep @development --grep-invert "@nightly|@quarantine"
-
-      # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
-      - name: Stop the local stack
-        if: always()
-        run: bun run cloud:down || true
-
-      - name: Stack status
-        if: failure()
-        run: bun run cloud:status || true
-
-      - name: Flaky summary
-        if: always()
-        run: bun apps/web/e2e/scripts/flaky-summary.ts apps/web/e2e/test-results
-
-      # Every value this job holds that must not reach an artifact: the token, and the stack's generated
-      # secrets (infra/.env.local; the published development values of infra/.env.example are not secrets).
-      - name: Scan the logs, traces and reports for secrets
-        id: secret-scan
-        if: always()
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
-          --env GITHUB_TOKEN
-          --env-file infra/.env.local --public-from infra/.env.example
-          apps/web/e2e/playwright-report apps/web/e2e/test-results
-          infra/.data/logs
-
-      # Not uploaded when the scan found a secret (its step names each file instead).
-      - name: Upload the report, traces and stack logs
-        if: always() && steps.secret-scan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-e2e-development-${{ github.run_attempt }}
           path: |
             apps/web/e2e/playwright-report/
             apps/web/e2e/test-results/
@@ -427,8 +327,9 @@ jobs:
         run: bun apps/web/security/check-zap.ts zap/zap-report.json
 
       # Runtime budgets (@perf, and @speed: tests that also run on the stack jobs, where their budget does not
-      # count) on the built app people get, in Chromium. The stack jobs run it too, but two tests at a time. One test at a
-      # time here: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
+      # count) on the built app people get, in Chromium. The stack jobs run the development version
+      # of the app, which is not what a budget is for (WEB-18's audit paging, #469). One test at a
+      # time: a budget is the page's alone on the runner's 4 CPUs (SPC-03's typing target, 20 remote carets, went
       # from p95 22-33 ms alone to 57 ms beside a second such test, #430).
       # They come last: on 31 December the job was stopped at 40 minutes in the middle of them, and a budget that is passed
       # ended it before, so that the scan above had not run.

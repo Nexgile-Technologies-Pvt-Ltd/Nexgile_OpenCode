@@ -8,6 +8,7 @@ import { ROUTES } from '../../src/routes.ts'
 import {
   RUNNER_AUTH_REFUSALS,
   RUNNER_MAX_BODY_BYTES,
+  RUNNER_BROWSER_SIGN_INS_LIMITS,
   RUNNER_MESSAGE_CHECK_LIMITS,
   RUNNER_PUBLIC_CODE_LIMITS,
   COMPUTER_CALL_BYTES,
@@ -162,14 +163,16 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's two),three and MCH-13's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-9's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's three, MCH-13's and CTL-8's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.webEditor.settings': 'POST /internal/v1/runner/editor-settings',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
+      'runner.people': 'GET /internal/v1/runner/people',
       'runner.identityTokens': 'POST /internal/v1/runner/identity-tokens',
+      'runner.personalSecrets': 'POST /internal/v1/runner/personal-secrets',
       'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',
       'runner.protectorKey': 'GET /internal/v1/runner/protector-key',
       'runner.publicCode': 'POST /internal/v1/runner/public-code',
@@ -194,6 +197,11 @@ describe('the routes', () => {
       'runner.computerCall': 'POST /internal/v1/runner/computers/call',
       'runner.sharedChats.taken': 'POST /internal/v1/runner/shared-chats/words/:wordsId/taken',
       'runner.chatMoves.content': 'GET /internal/v1/runner/chat-moves/:moveId/content',
+      'runner.browserSignIns.account': 'POST /internal/v1/runner/browser-sign-ins/account',
+      'runner.browserSignIns.held': 'POST /internal/v1/runner/browser-sign-ins/held',
+      'runner.browserSignIns.offer': 'POST /internal/v1/runner/browser-sign-ins/offer',
+      'runner.browserSignIns.open': 'POST /internal/v1/runner/browser-sign-ins/open',
+      'runner.browserSignIns.renewed': 'POST /internal/v1/runner/browser-sign-ins/renewed',
       'runner.chatMoves.begin': 'POST /internal/v1/runner/chat-moves/:moveId/begin',
       'runner.chatMoves.part': 'PUT /internal/v1/runner/chat-moves/:moveId/parts/:part',
       'runner.chatMoves.finish': 'POST /internal/v1/runner/chat-moves/:moveId/finish',
@@ -209,6 +217,7 @@ describe('the routes', () => {
       'runner.commitSigningSign': 'POST /internal/v1/runner/commit-signing/sign',
       'runner.personGitPull': 'POST /internal/v1/runner/person-git/pull',
       'runner.personGitRead': 'POST /internal/v1/runner/person-git/read',
+      'runner.personGitBot': 'POST /internal/v1/runner/person-git/bot',
       'runner.spend': 'POST /internal/v1/runner/spend',
       'runner.tasks': 'POST /internal/v1/runner/tasks',
       'runner.threadMachines': 'GET /internal/v1/runner/thread-machines',
@@ -240,11 +249,13 @@ describe('the routes', () => {
       const isSettings = r.id === 'runner.webEditor.settings'
       // The fingerprints of all new lines of a branch (SCN-7)
       const isPrints = r.id === 'runner.publicCodeCheck'
+      // The cookies and the storage of an environment, up to a megabyte of text (SHW-9)
+      const isSignIn = r.id === 'runner.browserSignIns.offer' || r.id === 'runner.browserSignIns.renewed'
       // A text of a megabyte, in signs of six bytes (CTL-13)
       const isText = r.id === 'runner.messageService' || r.id === 'runner.messageSubjects'
       // A file that a chat writes on its person's own computer (CLI-7)
       const isFile = r.id === 'runner.computerCall'
-      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isFile ? COMPUTER_CALL_BYTES : isLine ? THREAD_LINE_MAX_BYTES : isText ? RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes : isPrints ? RUNNER_PUBLIC_CODE_LIMITS.bodyBytes : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
+      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isFile ? COMPUTER_CALL_BYTES : isLine ? THREAD_LINE_MAX_BYTES : isSignIn ? RUNNER_BROWSER_SIGN_INS_LIMITS.bodyBytes : isText ? RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes : isPrints ? RUNNER_PUBLIC_CODE_LIMITS.bodyBytes : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
     }
     expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
     expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)

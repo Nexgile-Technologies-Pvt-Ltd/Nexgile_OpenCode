@@ -33,10 +33,10 @@ const originalWindow = g.window
 const originalConsoleError = console.error
 const originalConsoleWarn = console.warn
 
-function install(kind: HostKind) {
+function install(kind: HostKind, mayShare?: boolean) {
   const host = createTestHost({ logger: quiet })
   g.window = { electronAPI: host.api }
-  installAppHost({ ...host, capabilities: { ...host.capabilities, kind } })
+  installAppHost({ ...host, capabilities: { ...host.capabilities, kind }, ...(mayShare !== undefined && { browserSignIns: { useMayShare: () => mayShare, Question: () => null } }) })
 }
 
 function render(element: React.ReactElement): string {
@@ -88,6 +88,35 @@ describe('where a kept sign-in lives, as the sign-in bar and Settings say it', (
     expect(accounts).toContain('cloud.browser.testAccountSecret')
     expect(accounts).not.toContain('settings.browser.testAccounts.source.secret')
     expect(accounts).toContain('settings.browser.testAccounts.set')
+  })
+
+  test('for the whole organisation (SHW-9): offered to whoever may share, for an environment that may be shared, and nowhere on a computer', () => {
+    const shares = (signIn: BrowserSignInInfo) => render(<BrowserSignInBar signIn={signIn} onAction={noAction} />).includes('cloud.browser.signInForAll')
+    install('web', true)
+    for (const signIn of [OFFER, REPLACE, SAVED]) expect([shares(signIn), shares({ ...signIn, mayShare: true })]).toEqual([false, true])
+    resetAppHostForTests()
+    install('web', false)
+    for (const signIn of [OFFER, SAVED]) expect(shares({ ...signIn, mayShare: true })).toBe(false)
+    resetAppHostForTests()
+    install('desktop')
+    for (const signIn of [OFFER, SAVED]) expect(shares({ ...signIn, mayShare: true })).toBe(false)
+  })
+
+  test('a browser that opened it with the sign-in of the organisation says so, and what somebody keeps in the workspace goes first', () => {
+    install('web', true)
+    const forAll = { savedAt: 1_000, endsAt: 1_000 + 7 * DAY }
+    const opened: BrowserSignInInfo = { ...OFFER, offer: false, mayShare: true, forAll }
+    const bar = render(<BrowserSignInBar signIn={opened} onAction={noAction} />)
+    expect(bar).toContain('data-browser-sign-in="for-all"')
+    expect(bar).toContain('cloud.browser.signInOfAll')
+    expect(bar).toContain('browser.signIn.keptUntil')
+    // nothing to press: it is ended in the settings of the organisation
+    expect(bar).not.toContain('<button')
+    const own = render(<BrowserSignInBar signIn={{ ...opened, forAll: { ...forAll, endsAt: null } }} onAction={noAction} />)
+    expect(own).toContain('cloud.browser.signInOwnOfAll')
+    expect(own).not.toContain('browser.signIn.keptUntil')
+    expect(render(<BrowserSignInBar signIn={{ ...SAVED, forAll }} onAction={noAction} />)).toContain('data-browser-sign-in="saved"')
+    expect(render(<BrowserSignInBar signIn={{ ...opened, offer: true }} onAction={noAction} />)).toContain('data-browser-sign-in="offer"')
   })
 
   test('web app: a name with a slash is refused in its row, before a password is asked for (#1233); the desktop keeps it', () => {

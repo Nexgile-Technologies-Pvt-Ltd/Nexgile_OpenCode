@@ -42,6 +42,7 @@ on:
       - "packages/code-graph/**"
       - "packages/core/**"
       - "packages/curry/**"
+      - "packages/data-across/**"
       - "packages/db/**"
       - "packages/diagram-source/**"
       - "packages/document-systems/**"

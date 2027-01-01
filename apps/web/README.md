@@ -47,6 +47,8 @@ bun run web:build                           # production build into apps/web/dis
 bun run web:serve                           # the build as production serves it: dist and dist-frames with their _headers.json,
                                             # /api, /mcp and the OAuth metadata proxied to platform-api (WEB-10)
 bun run cloud:dev --web=dist                # the local stack with web:build then web:serve instead of the development server
+bun run cloud:dev --web=tests               # with a build for the browser tests: the development version in a few files, in
+                                            # apps/web/dist-tests (web:build:tests, e2e/README.md)
 bun run web:preview                         # Vite's preview server (the headers of _headers.json too)
 bun run typecheck:platform                  # this app and the other platform folders
 bun run lint:web

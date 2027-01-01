@@ -232,6 +232,19 @@ test.describe('with the switch on', () => {
     await expect(rows(page)).toHaveCount(1)
     await page.keyboard.press('Home')
     await expect(rows(page)).toHaveCount(3)
+    // Enter comes before the answer: it goes to the first result of these words, not to one of those before
+    await page.route(/\/api\/.*specs-search\/everywhere/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      await route.continue()
+    })
+    await field(page).fill('present is worth nothing')
+    await field(page).press('Enter')
+    await expect(field(page)).toBeFocused()
+    await expect(rows(page)).toHaveCount(1)
+    await expect(link(page, 'feedback')).toBeFocused()
+    await page.unroute(/\/api\/.*specs-search\/everywhere/)
+    await field(page).fill('voucher ends')
+    await expect(rows(page)).toHaveCount(3)
     await field(page).focus()
     await page.keyboard.press('ArrowDown')
     await expect(rows(page).nth(0).locator('a')).toBeFocused()
@@ -253,7 +266,7 @@ test.describe('with the switch on', () => {
     await expect(page).toHaveURL(new RegExp(`/specs/${KEY}/ask$`))
   })
 
-  test('a kind that does not answer is named; nothing found says what to try; a phone has the tabs scroll and nothing else', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test('a kind that does not answer is named; nothing found says what to try; a phone has the tabs scroll and nothing else', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
     test.setTimeout(180_000)
     // the failure that this test makes itself
     consoleGuard.allow(/status of 500/)
@@ -314,6 +327,18 @@ test.describe('with the switch on', () => {
       await page.keyboard.press('Home')
       await expect(rows(page)).toHaveCount(4)
       await page.screenshot({ path: test.info().outputPath(`search-${width}.png`) })
+    }
+    // with a finger the way back is 44 pixels high, and its arrow stands before its word, not above it
+    const touch = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: browserName !== 'firefox' })
+    try {
+      const phone = await touch.newPage()
+      await openShown(phone, {}, address(team, { q: 'voucher ends' }), rows(phone).first())
+      const back = phone.locator('#main nav a').first()
+      const [whole, arrow] = [(await back.boundingBox())!, (await back.locator('svg').boundingBox())!]
+      expect(whole.height).toBeGreaterThanOrEqual(44)
+      expect(Math.abs(whole.y + whole.height / 2 - arrow.y - arrow.height / 2), 'the arrow stands in the line of its word').toBeLessThan(3)
+    } finally {
+      await touch.close()
     }
     // on a phone a result opens at once
     await link(page, 'knowledge').click()

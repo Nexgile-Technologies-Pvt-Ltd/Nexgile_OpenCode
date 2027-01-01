@@ -1,0 +1,9 @@
+id: account-that-counts
+title: was typed in twice, and this one counts
+from: { object: account, fields: [merged_into] }
+to: { object: account, fields: [account_no] }
+many: from
+state: approved
+source: { kind: database, ref: crm, place: crm.accounts.merged_into }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

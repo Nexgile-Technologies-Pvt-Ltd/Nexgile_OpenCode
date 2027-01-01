@@ -168,6 +168,8 @@ export interface RunnerThreadGitHostOptions {
   run: CommandRunner
   /** PRQ-6: opens a pull request in the name of who asked, at the repository of a clone address; null: as without this. */
   openAsPerson?: (by: PullRequestBy, cloneUrl: string, pull: { title: string; body: string; head: string; base: string; draft: boolean }) => Promise<{ number: number; url: string } | null>
+  /** CTL-5: before our bot writes to the repository of a clone address for these people (none: nobody known asked); it throws in words when one of them may not. */
+  mayWrite?: (people: readonly string[], cloneUrl: string) => Promise<void>
   /** SCN-7: compares the new lines of a change with public code. */
   codeCheck?: ThreadGitHost['codeCheck']
 }
@@ -252,6 +254,8 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     return this.of(pr).mergeMethod(cwd, pr)
   }
   async prMerge(cwd: string, pr: PrAddress, options: Parameters<ThreadGitHost['prMerge']>[2]) {
+    // CTL-5: our bot merges it, for people who may do no more than they may at the Git host
+    if (this.o.mayWrite) await this.o.mayWrite(options.for ?? [], (await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })).stdout.trim())
     return this.of(pr).prMerge(cwd, pr, options)
   }
   async prJobs(cwd: string, pr: PrAddress): Promise<RequestJobs> {

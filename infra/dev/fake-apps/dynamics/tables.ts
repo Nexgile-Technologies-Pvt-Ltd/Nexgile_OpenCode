@@ -5,7 +5,7 @@
 import { uuidOf } from '../core.ts'
 
 /** As `AttributeType` says it. A list of choices calls itself `Virtual` there. */
-export type ColumnType = 'Uniqueidentifier' | 'String' | 'Memo' | 'Integer' | 'Money' | 'Boolean' | 'DateTime' | 'Picklist' | 'State' | 'Status' | 'MultiSelectPicklist' | 'Lookup' | 'Customer' | 'Owner' | 'PartyList'
+export type ColumnType = 'Uniqueidentifier' | 'String' | 'Memo' | 'Integer' | 'BigInt' | 'Decimal' | 'Double' | 'Money' | 'Boolean' | 'DateTime' | 'Picklist' | 'State' | 'Status' | 'MultiSelectPicklist' | 'Lookup' | 'Customer' | 'Owner' | 'PartyList'
 
 export interface Choice { value: number; label: string; /** For a status: the state that goes with it. */ state?: number }
 export interface Column {
@@ -24,6 +24,10 @@ export interface Column {
   /** Only a profile gives somebody the right to it. */
   isSecured?: true
   format?: 'Email' | 'Url' | 'DateOnly' | 'TextArea'
+  /** A time that is the same on each clock: nobody turns it into another zone. */
+  isWithoutZone?: true
+  /** Digits behind the point. */
+  digits?: number
   usual?: string | number | boolean
   about?: string
 }
@@ -39,6 +43,12 @@ export interface Table {
   isActivity?: true
   /** Not for people: it has no page of its own. */
   isInner?: true
+  /** As somebody has written it: `new_Machine`. */
+  schema?: string
+  /** `Virtual`: its rows lie in another system. */
+  kind?: 'Virtual' | 'Elastic'
+  /** Old rows of it go to a store for long times, and no question finds them there. */
+  isKept?: true
 }
 
 type More = Partial<Omit<Column, 'name' | 'label' | 'type'>>
@@ -57,6 +67,9 @@ const state = (states: Readonly<Record<number, string>>, statuses: ReadonlyArray
 const OWNER = to('ownerid', 'Owner', { systemuser: 'ownerid', team: 'ownerid' }, { needed: 'SystemRequired' }, 'Owner')
 const TIMES = [time('createdon', 'Created On', { written: 'fixed' }), to('createdby', 'Created By', { systemuser: 'createdby' }, { written: 'fixed' }), time('modifiedon', 'Modified On', { written: 'fixed' }), to('modifiedby', 'Modified By', { systemuser: 'modifiedby' }, { written: 'fixed' })]
 const id = (name: string, label: string): Column => column('Uniqueidentifier')(name, label, { needed: 'SystemRequired', written: 'once' })
+/** What each table has beside its own columns. */
+export const SYSTEM_COLUMNS: readonly Column[] = [...state({ 0: 'Active', 1: 'Inactive' }, [[1, 'Active', 0], [2, 'Inactive', 1]]), OWNER, ...TIMES]
+export const idColumn = id
 const PLACE = [text('address1_line1', 'Address 1: Street 1', 250), text('address1_city', 'Address 1: City', 80), text('address1_postalcode', 'Address 1: ZIP/Postal Code', 20), text('address1_country', 'Address 1: Country/Region', 80)]
 const ACTIVE = state({ 0: 'Active', 1: 'Inactive' }, [[1, 'Active', 0], [2, 'Inactive', 1]])
 /** What an activity or a note can be about. */
@@ -126,10 +139,17 @@ export const TABLES: readonly Table[] = [
   { name: 'incidentresolution', set: 'incidentresolutions', label: 'Case Resolution', id: 'activityid', title: 'subject', isActivity: true, columns: [id('activityid', 'Case Resolution'), text('subject', 'Subject', 200), memo('description', 'Description'), to('incidentid', 'Case', { incident: 'incidentid' }), ...TIMES] },
   { name: 'queue', set: 'queues', label: 'Queue', id: 'queueid', title: 'name', columns: [id('queueid', 'Queue'), text('name', 'Name', 200, { needed: 'ApplicationRequired' }), text('emailaddress', 'Incoming Email', 100, { format: 'Email' }), choice('queueviewtype', 'Type', { 0: 'Public', 1: 'Private' }, { usual: 0 }), ...ACTIVE, OWNER, ...TIMES] },
   { name: 'team', set: 'teams', label: 'Team', id: 'teamid', title: 'name', columns: [id('teamid', 'Team'), text('name', 'Team Name', 160, { needed: 'ApplicationRequired' }), text('emailaddress', 'Email', 100, { format: 'Email' }), ...TIMES] },
+  {
+    name: 'transactioncurrency', set: 'transactioncurrencies', label: 'Currency', id: 'transactioncurrencyid', title: 'currencyname',
+    columns: [id('transactioncurrencyid', 'Transaction Currency'), text('currencyname', 'Currency Name', 100, { needed: 'ApplicationRequired' }), text('isocurrencycode', 'Currency Code', 5), text('currencysymbol', 'Currency Symbol', 13), column('Decimal')('exchangerate', 'Exchange Rate', { digits: 10 }), ...TIMES],
+  },
   { name: 'systemuser', set: 'systemusers', label: 'User', id: 'systemuserid', title: 'fullname', columns: [id('systemuserid', 'User'), text('fullname', 'Full Name', 200, { written: 'fixed' }), text('internalemailaddress', 'Primary Email', 100, { format: 'Email' }), text('title', 'Title', 128), yes('isdisabled', 'Status', { usual: false }), choice('accessmode', 'Access Mode', { 0: 'Read-Write', 4: 'Non-interactive' }, { usual: 0 }), column('Uniqueidentifier')('applicationid', 'Application ID'), ...TIMES] },
 ]
 export const tableOf = (name: string): Table | null => TABLES.find((one) => one.name === name) ?? null
 export const tableIn = (set: string): Table | null => TABLES.find((one) => one.set === set) ?? null
+/** What a role can allow with the rows of a table. */
+export const RIGHTS = ['Read', 'Create', 'Write', 'Delete', 'Append', 'AppendTo', 'Assign', 'Share'] as const
+export const rightId = (right: string, table: string): string => uuidOf(`dynamics/right/${right}/${table}`)
 /** `_customerid_value`: how a lookup is called in an answer. */
 export const shownAs = ({ name, to: ways, type }: Column): string => (ways && type !== 'PartyList' ? `_${name}_value` : name)
 export const columnId = (table: string, name: string): string => uuidOf(`dynamics/column/${table}.${name}`)
@@ -140,18 +160,18 @@ const words = (label: string | undefined) => {
   const one = label === undefined ? null : { Label: label, LanguageCode: 1033, IsManaged: true, MetadataId: null, HasChanged: null }
   return { LocalizedLabels: one ? [one] : [], UserLocalizedLabel: one }
 }
-const OF_TYPE: Readonly<Record<ColumnType, string>> = { Uniqueidentifier: 'UniqueIdentifier', String: 'String', Memo: 'Memo', Integer: 'Integer', Money: 'Money', Boolean: 'Boolean', DateTime: 'DateTime', Picklist: 'Picklist', State: 'State', Status: 'Status', MultiSelectPicklist: 'MultiSelectPicklist', Lookup: 'Lookup', Customer: 'Lookup', Owner: 'Lookup', PartyList: 'Lookup' }
+const OF_TYPE: Readonly<Record<ColumnType, string>> = { Uniqueidentifier: 'UniqueIdentifier', String: 'String', Memo: 'Memo', Integer: 'Integer', BigInt: 'BigInt', Decimal: 'Decimal', Double: 'Double', Money: 'Money', Boolean: 'Boolean', DateTime: 'DateTime', Picklist: 'Picklist', State: 'State', Status: 'Status', MultiSelectPicklist: 'MultiSelectPicklist', Lookup: 'Lookup', Customer: 'Lookup', Owner: 'Lookup', PartyList: 'Lookup' }
 const TYPE_NAMES: Partial<Record<ColumnType, string>> = { MultiSelectPicklist: 'MultiSelectPicklistType' }
 
 /** One column with all that `AttributeMetadata` says about it. Whoever asks for less gets null in the other places. */
-function describedColumn(table: Table, { name, schema, label, type, most, choices, to: ways, needed, written, isSecured, format, usual, about: help }: Column): Record<string, unknown> {
+function describedColumn(table: Table, { name, schema, label, type, most, choices, to: ways, needed, written, isSecured, format, usual, about: help, digits, isWithoutZone }: Column): Record<string, unknown> {
   const options = choices?.map(({ value, label: title, state: of }) => ({ Value: value, Label: words(title), Description: words(undefined), Color: null, IsManaged: true, ExternalValue: null, ParentValues: [], ...(of !== undefined && { State: of, TransitionData: null }) }))
   return {
     '@odata.type': `#Microsoft.Dynamics.CRM.Complex${OF_TYPE[type]}AttributeMetadata`,
     LogicalName: name, SchemaName: schema, MetadataId: columnId(table.name, name), HasChanged: null, AttributeOf: null, EntityLogicalName: table.name,
     AttributeType: type === 'MultiSelectPicklist' ? 'Virtual' : type, AttributeTypeName: { Value: TYPE_NAMES[type] ?? `${type}Type` }, DisplayName: words(label), Description: words(help), IsCustomAttribute: name.startsWith('new_'), IsPrimaryId: name === table.id, IsPrimaryName: name === table.title,
     IsSecured: isSecured === true, IsValidForRead: true, IsValidForCreate: written !== 'fixed', IsValidForUpdate: written === undefined, IsValidODataAttribute: true, RequiredLevel: { Value: needed ?? 'None', CanBeChanged: true, ManagedPropertyLogicalName: 'canmodifyrequirementlevelsettings' },
-    ...(most !== undefined && { MaxLength: most }), ...(type === 'DateTime' && { Format: format === 'DateOnly' ? 'DateOnly' : 'DateAndTime', DateTimeBehavior: { Value: format === 'DateOnly' ? 'DateOnly' : 'UserLocal' } }), ...(type === 'Money' && { Precision: 2, MinValue: -922_337_203_685_477, MaxValue: 922_337_203_685_477 }),
+    ...(most !== undefined && { MaxLength: most }), ...(type === 'DateTime' && { Format: format === 'DateOnly' ? 'DateOnly' : 'DateAndTime', DateTimeBehavior: { Value: format === 'DateOnly' ? 'DateOnly' : isWithoutZone ? 'TimeZoneIndependent' : 'UserLocal' } }), ...((type === 'Decimal' || type === 'Double') && { Precision: digits ?? 2, MinValue: -100_000_000_000, MaxValue: 100_000_000_000 }), ...(type === 'Money' && { Precision: 2, MinValue: -922_337_203_685_477, MaxValue: 922_337_203_685_477 }),
     ...(ways && { Targets: ways.map(({ table: target }) => target) }), ...(type === 'Picklist' && { DefaultFormValue: typeof usual === 'number' ? usual : -1 }),
     ...(options && { OptionSet: { Options: options, IsGlobal: false, OptionSetType: type === 'MultiSelectPicklist' ? 'Picklist' : type } }),
     ...(type === 'Boolean' && { DefaultValue: usual === true, OptionSet: { TrueOption: { Value: 1, Label: words('Yes') }, FalseOption: { Value: 0, Label: words('No') }, OptionSetType: 'Boolean' } }),
@@ -163,11 +183,13 @@ const wordsBeside = (table: Table, { name, schema }: Column): Record<string, unk
   IsCustomAttribute: name.startsWith('new_'), IsPrimaryId: false, IsPrimaryName: false, IsSecured: false, IsValidForRead: true, IsValidForCreate: false, IsValidForUpdate: false, IsValidODataAttribute: false, RequiredLevel: { Value: 'None', CanBeChanged: true, ManagedPropertyLogicalName: 'canmodifyrequirementlevelsettings' },
 })
 
+const schemaOf = ({ name, schema }: Table): string => schema ?? (name.startsWith('new_') ? `new_${name[4]!.toUpperCase()}${name.slice(5)}` : name[0]!.toUpperCase() + name.slice(1))
 export function describedTable(table: Table, columns: readonly Column[]): Record<string, unknown> {
-  const { name, set, label, id: number, title, isActivity, isInner } = table
+  const { name, set, label, id: number, title, isActivity, isInner, kind, isKept } = table
   return {
-    LogicalName: name, SchemaName: name.startsWith('new_') ? 'new_Machine' : name[0]!.toUpperCase() + name.slice(1), MetadataId: uuidOf(`dynamics/table/${name}`), HasChanged: null, EntitySetName: set, PrimaryIdAttribute: number, PrimaryNameAttribute: title, DisplayName: words(label), DisplayCollectionName: words(`${label}s`),
-    IsCustomEntity: name.startsWith('new_'), IsActivity: isActivity === true, IsValidForAdvancedFind: { Value: isInner !== true, CanBeChanged: true, ManagedPropertyLogicalName: 'canmodifyadvancedfind' }, IsPrivate: isInner === true, IsIntersect: false, IsLogicalEntity: false,
+    LogicalName: name, SchemaName: schemaOf(table), MetadataId: uuidOf(`dynamics/table/${name}`), HasChanged: null, EntitySetName: set, PrimaryIdAttribute: number, PrimaryNameAttribute: title, DisplayName: words(label), DisplayCollectionName: words(`${label}s`),
+    IsCustomEntity: name.startsWith('new_'), IsActivity: isActivity === true, IsValidForAdvancedFind: { Value: isInner !== true, CanBeChanged: true, ManagedPropertyLogicalName: 'canmodifyadvancedfind' }, IsPrivate: isInner === true, IsIntersect: false, IsLogicalEntity: false, TableType: kind ?? 'Standard', IsRetentionEnabled: isKept === true,
+    Privileges: RIGHTS.map((right) => ({ CanBeBasic: true, CanBeDeep: true, CanBeGlobal: true, CanBeLocal: true, CanBeEntityReference: false, CanBeParentEntityReference: false, CanBeRecordFilter: true, Name: `prv${right}${schemaOf(table)}`, PrivilegeId: rightId(right, name), PrivilegeType: right })),
     Attributes: columns.flatMap((column) => [describedColumn(table, column), ...(column.choices || column.type === 'Boolean' || (column.to && column.type !== 'PartyList') ? [wordsBeside(table, column)] : [])]),
     ManyToOneRelationships: columns.filter(({ type }) => type !== 'PartyList').flatMap((column) => (column.type === 'Owner' ? [{ table: 'owner', as: column.name }] : (column.to ?? [])).map(({ table: target, as }) => ({
       SchemaName: `${name}_${target}_${column.name}`, MetadataId: uuidOf(`dynamics/way/${name}.${column.name}/${target}`), HasChanged: null, ReferencedEntity: target, ReferencedAttribute: `${target}id`, ReferencingEntity: name, ReferencingAttribute: column.name, ReferencingEntityNavigationPropertyName: as, ReferencedEntityNavigationPropertyName: `${name}_${column.name}`, RelationshipType: 'OneToManyRelationship',

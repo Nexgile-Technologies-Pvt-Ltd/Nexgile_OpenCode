@@ -29,7 +29,7 @@ import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { differencesOf, shown, sidesOfDifference, type Difference } from './differences.ts'
 import { said } from './events.ts'
-import { isSameDifference, isSettledThere, isWaiting } from './known.ts'
+import { isSameDifference, isSettledThere, isWaiting, type Sides } from './known.ts'
 import { readPlan, type PlanRow } from './store.ts'
 import { queueWork } from './work.ts'
 
@@ -150,6 +150,7 @@ async function decideOne(who: Who, d: Seen, outcome: 'code' | 'handbook', reason
     }
     if (isRight) bugId = await fileBug(who, d, reason)
   }
+  await endQuestions(who, d, await saidOf(tx, plan, d), 'It was decided meanwhile.')
   await write(who, d, { outcome, reason, pointId: point?.id ?? null, bugId, expertId: null })
   return { text: isRight ? old : cut(d.shown.today.text ?? '', OPEN_POINT_LIMITS.decisionChars), bugId }
 }
@@ -163,9 +164,10 @@ async function oldWords(tx: OrgTx, plan: PlanRow, d: Seen): Promise<string> {
 }
 
 /** The open point as it is at this moment, held until this is done. */
-async function pointNow(tx: OrgTx, id: string): Promise<{ state: OpenPointState; updatedAt: string } | null> {
-  const [row] = await tx.named('specs.old_specs.point_now')<{ state: OpenPointState; updatedAt: Date }>`select state, updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${id} for update`
-  return row ? { state: row.state, updatedAt: row.updatedAt.toISOString() } : null
+async function pointNow(tx: OrgTx, id: string): Promise<{ state: OpenPointState; ownerId: string | null; updatedAt: string } | null> {
+  const [row] = await tx.named('specs.old_specs.point_now')<{ state: OpenPointState; ownerId: string | null; updatedAt: Date }>`
+    select state, owner_user_id as "ownerId", updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${id} for update`
+  return row ? { ...row, updatedAt: row.updatedAt.toISOString() } : null
 }
 
 interface Written {
@@ -258,12 +260,14 @@ async function askExpert(who: Who, differences: readonly Seen[], personId: strin
 /** The open point that waits for the expert: the one of the difference, or a question of its own. */
 async function questionTo({ tx, env, actor, plan }: Who, d: Seen, personId: string): Promise<string> {
   const [reader, dueOn] = [{ userId: actor.userId }, dayOf(env.points.now() + EXPERT_DAYS * 86_400_000)]
-  const now = d.point && (await pointNow(tx, d.point.id))
-  if (d.point && now && isWaiting(now.state)) {
+  // asked of somebody else instead: the same point
+  for (const [id, number] of [...(d.point ? [[d.point.id, d.point.number] as const] : []), ...questionsOf(d, await saidOf(tx, plan, d))]) {
+    const now = await pointNow(tx, id)
+    if (!now || !isWaiting(now.state)) continue
     const to = { ownerId: personId, dueOn, updatedAt: now.updatedAt }
-    if (now.state === 'proposed') await decidePoint(tx, env.points, reader, actor, plan.projectId, d.point.number, { outcome: 'accepted', ...to })
-    else await updatePoint(tx, env.points, reader, actor, plan.projectId, d.point.number, to)
-    return d.point.id
+    if (now.state === 'proposed') await decidePoint(tx, env.points, reader, actor, plan.projectId, number, { outcome: 'accepted', ...to })
+    else await updatePoint(tx, env.points, reader, actor, plan.projectId, number, to)
+    return id
   }
   const { handbook, today } = d.shown
   const from = handbook?.files[0]
@@ -285,28 +289,56 @@ async function questionTo({ tx, env, actor, plan }: Who, d: Seen, personId: stri
   return point.id
 }
 
+interface SaidRow extends Sides {
+  id: string
+  outcome: OldSpecOutcome
+  expertId: string | null
+  pointId: string | null
+  pointNumber: number | null
+}
+
+/** All that was said of the difference, the newest first: of an expert who was asked before somebody else said something too. */
+async function saidOf(tx: OrgTx, plan: PlanRow, d: Seen): Promise<SaidRow[]> {
+  const rows = await tx.named('specs.old_specs.decisions_like')<SaidRow>`
+    select x.id, x.outcome, x.old_keys as "oldKeys", x.now_keys as "nowKeys", x.now_side as "nowSide", x.expert_user_id as "expertId", p.id as "pointId", p.number as "pointNumber"
+    from old_spec_decisions x left join open_points p on p.org_id = x.org_id and p.id = x.point_id
+    where x.org_id = ${tx.orgId} and x.project_id = ${plan.projectId} order by x.decided_at desc, x.id desc`
+  return rows.filter((r) => isSameDifference(r, d))
+}
+
+/** The questions that were made for experts, without the open point of the difference itself. */
+const questionsOf = (d: Seen, rows: readonly SaidRow[]): Map<string, number> =>
+  new Map(rows.flatMap((r) => (r.outcome === 'expert' && r.pointId !== null && r.pointNumber !== null && r.pointId !== d.point?.id ? [[r.pointId, r.pointNumber] as const] : [])))
+
+/** Nobody needs an answer to them any more. */
+async function endQuestions({ tx, env, actor, plan }: Who, d: Seen, rows: readonly SaidRow[], reason: string): Promise<void> {
+  for (const [id, number] of questionsOf(d, rows)) {
+    const now = await pointNow(tx, id)
+    if (now && isWaiting(now.state)) await decidePoint(tx, env.points, { userId: actor.userId }, actor, plan.projectId, number, { outcome: 'dismissed', reason, updatedAt: now.updatedAt })
+  }
+}
+
 /** The difference waits again: what was said of it goes, an open point that was decided for it is opened, and an expert who did not answer yet is not asked any more. */
-async function takeBack({ tx, env, ctx, actor, plan }: Who, d: Seen): Promise<void> {
+async function takeBack(who: Who, d: Seen): Promise<void> {
+  const { tx, env, ctx, actor, plan } = who
   const reader = { userId: actor.userId }
-  const own = d.decision
   const settled = d.point && isSettledThere(d, d.point) ? d.point : null
-  const asked = own?.outcome === 'expert' && own.pointId !== null && own.pointNumber !== null && own.pointId !== d.point?.id ? { id: own.pointId, number: own.pointNumber } : null
-  const point = settled ?? asked
-  const now = point && (await pointNow(tx, point.id))
-  if (point && now) {
-    // one that was taken back a moment ago can have opened the point of this one too
-    if (settled && !isWaiting(now.state)) await decidePoint(tx, env.points, reader, actor, plan.projectId, point.number, { outcome: 'reopened', reason: 'The decision was taken back.', updatedAt: now.updatedAt })
-    if (!settled && isWaiting(now.state)) await decidePoint(tx, env.points, reader, actor, plan.projectId, point.number, { outcome: 'dismissed', reason: 'The question was taken back.', updatedAt: now.updatedAt })
-  }
-  if (own?.outcome === 'expert' && own.ruleId && own.expertId && own.answer === 'waiting') {
-    const checks = await tx.named('specs.old_specs.asked_with_it')<{ id: string }>`
-      select id from rule_checks where org_id = ${tx.orgId} and rule_id = ${own.ruleId} and expert_user_id = ${own.expertId} and state = 'waiting' and sent_by is not distinct from ${own.by}::uuid and sent_at = ${own.at}`
-    await release(tx, plan.projectId, { checkIds: checks.map((c) => c.id) }, new Date(ctx.now()))
-  }
-  const rows = await tx.named('specs.old_specs.decisions_like')<{ id: string; oldKeys: string[]; nowKeys: string[]; nowSide: Difference['nowSide'] }>`
-    select id, old_keys as "oldKeys", now_keys as "nowKeys", now_side as "nowSide" from old_spec_decisions where org_id = ${tx.orgId} and project_id = ${plan.projectId}`
-  const mine = rows.filter((r) => isSameDifference(r, d)).map((r) => r.id)
-  await tx.named('specs.old_specs.decisions_delete')`delete from old_spec_decisions where org_id = ${tx.orgId} and id = any(${uuidArray(mine)}::uuid[])`
+  const now = settled && (await pointNow(tx, settled.id))
+  // one that was taken back a moment ago can have opened the point of this one too
+  if (settled && now && !isWaiting(now.state)) await decidePoint(tx, env.points, reader, actor, plan.projectId, settled.number, { outcome: 'reopened', reason: 'The decision was taken back.', updatedAt: now.updatedAt })
+  // all that were asked, also who was asked before somebody else was, or before a person decided it
+  const rows = await saidOf(tx, plan, d)
+  await endQuestions(who, d, rows, 'The question was taken back.')
+  // the point of the difference itself waits without the expert, unless somebody else has it by now
+  const left = d.point && (await pointNow(tx, d.point.id))
+  if (d.point && left && isWaiting(left.state) && left.ownerId !== null && rows.some((r) => r.pointId === d.point!.id && r.expertId === left.ownerId))
+    await updatePoint(tx, env.points, reader, actor, plan.projectId, d.point.number, { ownerId: null, dueOn: null, updatedAt: left.updatedAt })
+  const mine = uuidArray(rows.map((r) => r.id))
+  const checks = await tx.named('specs.old_specs.asked_with_it')<{ id: string }>`
+    select c.id from old_spec_decisions x join rule_checks c on c.org_id = x.org_id and c.rule_id = x.rule_id and c.expert_user_id = x.expert_user_id and c.sent_by is not distinct from x.decided_by and c.sent_at = x.decided_at
+    where x.org_id = ${tx.orgId} and x.id = any(${mine}::uuid[]) and x.outcome = 'expert' and c.state = 'waiting' order by c.id`
+  if (checks.length > 0) await release(tx, plan.projectId, { checkIds: checks.map((c) => c.id) }, new Date(ctx.now()))
+  await tx.named('specs.old_specs.decisions_delete')`delete from old_spec_decisions where org_id = ${tx.orgId} and id = any(${mine}::uuid[])`
   await tx.named('specs.old_specs.point_needed')`
     update old_spec_findings set point_state = 'waiting', point_error = null where org_id = ${tx.orgId} and same_id = ${d.id} and point_state = 'refused' and point_error = 'decided'`
 }

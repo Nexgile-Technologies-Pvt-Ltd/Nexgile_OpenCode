@@ -397,9 +397,10 @@ export const sources: Phrase = (value, say) =>
     const said = typeof kind === 'string' ? wordOf('source', kind, say, { name: kind === 'person' ? who(ref ?? MISSING, say) : raw(ref) }) : raw(source)
     return has(place) ? say.t('studio.changes.value.sourcePlace', { source: said, place: raw(place) }) : said
   }).join('; ') || say.t('studio.changes.value.none')
+const endOfLink = (value: Json | undefined): string => raw(fieldsOf(value).object ?? fieldsOf(value).thing)
 export const link: Phrase = (value, say) => {
   const { from, to } = fieldsOf(value)
-  return say.t('studio.changes.value.link', { from: raw(fieldsOf(from).object), to: raw(fieldsOf(to).object) })
+  return say.t('studio.changes.value.link', { from: endOfLink(from), to: endOfLink(to) })
 }
 export const linkWhen: Phrase = (value, say) => {
   const { field, equals } = fieldsOf(value)
@@ -409,6 +410,36 @@ export const ruleKind: Phrase = (value, say) => {
   const rule = fieldsOf(value)
   if (has(rule.decided_by)) return say.t('studio.changes.word.rule.decided_by', { name: who(rule.decided_by, say) })
   return 'table' in rule ? say.t('studio.changes.word.rule.table') : say.t('studio.changes.word.rule.expressions')
+}
+
+// --- Things and words ---------------------------------------------------------------------------------------------------------------------
+
+/** What is done with a key, step by step, so that it is the common one (docs/agents/package-format.md#key-rules). Empty: it counts as it stands there. */
+export function keyRuleLines(value: Json | undefined, say: Speaker): string[] {
+  const { capitals, strip, strip_end, after, before, only, zeros, values, join, by_field } = fieldsOf(value)
+  const text = (name: string, given: Json | undefined) => (given === undefined ? [] : [say.t(`studio.words.key.${name}`, { text: raw(given) })])
+  return [
+    ...(capitals === true ? [say.t('studio.words.key.capitals')] : []),
+    ...text('strip', strip), ...text('strip_end', strip_end), ...text('after', after), ...text('before', before),
+    ...(only === 'digits' || only === 'letters_and_digits' ? [say.t(`studio.words.key.only_${only}`)] : only === undefined ? [] : [raw(only)]),
+    ...(zeros === undefined ? [] : [zeros === 'none' ? say.t('studio.words.key.zeros_none') : say.t('studio.words.key.zeros_to', { number: any(zeros, say) })]),
+    ...(values === undefined ? [] : [say.t('studio.words.key.values', { values: keyValues(values, say) })]),
+    ...text('join', join),
+    ...Object.entries(fieldsOf(by_field)).map(([field, rule]) => say.t('studio.words.key.by_field', { field, rule: keyRule(rule, say) })),
+  ]
+}
+/** The rules for single fields of a key. */
+export const rulesOfFields: Phrase = (value, say) => keyRuleLines({ by_field: value ?? null }, say).join(' ')
+export const keyRule: Phrase = (value, say) => keyRuleLines(value, say).join(' ') || say.t('studio.map.say.keyAsItIs')
+export const keyValues: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t('studio.changes.value.countsAs', { from: raw(fieldsOf(one).from), to: raw(fieldsOf(one).to) })))
+export const keyZeros: Phrase = (value, say) => (value === 'none' ? say.t('studio.changes.value.zerosOff') : say.t('studio.changes.value.zerosTo', { number: any(value, say) }))
+export const keyOfFields: Phrase = (value, say) => names(Array.isArray(value) ? value : [value ?? null], say)
+export const thingPart: Phrase = (value, say) => say.t('studio.changes.value.thingPart', { object: raw(fieldsOf(value).object), key: keyOfFields(fieldsOf(value).key, say) })
+export const partsOfThing: Phrase = (value) => formatList(Object.keys(fieldsOf(fieldsOf(value).in)).map((name) => raw(name)))
+/** What a word stands for. */
+export const standsFor: Phrase = (value, say) => {
+  const { thing, number } = fieldsOf(value)
+  return thing === undefined ? say.t('studio.changes.value.theNumber', { name: raw(number) }) : say.t('studio.changes.value.theThing', { name: raw(thing) })
 }
 
 /** A condition of a row: a value, one of several, a range, or an expression. */

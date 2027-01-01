@@ -39,7 +39,7 @@ import { databasePassword } from '../packages/db/src/url.ts'
 import { evenPart, readPart } from './ci/even-parts.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/deploy']
 
 export const ROOT = resolve(import.meta.dir, '..')
 

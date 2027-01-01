@@ -9,8 +9,8 @@
 import { type Dirent, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** What every container has. */
-const USUAL = ['null', 'zero', 'full', 'random', 'urandom', 'tty', 'console', 'ptmx'] as const;
+/** What every container has, and the processor's virtualisation, which only a phone gets (MCH-8). */
+const USUAL = ['null', 'zero', 'full', 'random', 'urandom', 'tty', 'console', 'ptmx', 'kvm'] as const;
 /** Folders in which no device of a card is. */
 const NOT_IN = ['pts', 'shm', 'mqueue', 'hugepages', 'fd'] as const;
 

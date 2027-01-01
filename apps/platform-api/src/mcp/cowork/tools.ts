@@ -83,7 +83,7 @@ const list: Run<'list_code_workspaces'> = async (deps, input, ctx) => {
     try {
       const { userId } = await enter(deps, ctx, org, 'read')
       if (orgs.length === 1) noteThread(ctx, org)
-      const mine = await deps.app.db.withOrg(org.id, (tx) => workspacesOf(tx, userId), { userId, name: 'mcp.cowork.workspaces' })
+      const mine = await deps.app.db.withOrg(org.id, (tx) => deps.app.rights.shown(tx, userId, () => workspacesOf(tx, userId)), { userId, name: 'mcp.cowork.workspaces' })
       all.push(...mine.map((w) => ({ ...w, organisation: org.slug })))
     } catch (err) {
       if (!(err instanceof OrganisationRefuses)) throw err

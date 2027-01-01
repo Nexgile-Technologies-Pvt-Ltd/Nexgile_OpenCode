@@ -17,7 +17,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | People | Members, Guests, Roles, Single sign-on |
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
-| Security | Rule sets, Sign-in and data, Secrets, Cloud sign-in, Network access, API tokens, Audit log |
+| Security | Rule sets, Sign-in and data, Secrets, Cloud sign-in, Network access, Browser sign-ins, API tokens, Audit log |
 | Usage | Usage and plan, Benefit, Billing, Activity |
 
 A group without a page that your role can see is not shown.
@@ -51,13 +51,14 @@ A group without a page that your role can see is not shown.
 | Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
 | Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
-| Secrets | add, replace, delete | as owner | not shown | not shown |
+| Secrets | add, replace, delete; what people may have of their own, whose they are, and end one ([personal-secrets.md](personal-secrets.md), behind the switch `cloud.personal_secrets`) | as owner | not shown | not shown |
 | Cloud sign-in | which work gets a token for your own cloud account, the steps there, and a check ([cloud-sign-in.md](cloud-sign-in.md)); behind the switch `cloud.identity_tokens` | as owner | not shown | not shown |
 | Network access | the hosts workspaces may reach, and which [systems in the company's own network](inner-systems.md) (behind a switch) | as owner | not shown | not shown |
 | Previews | the apps of workspaces that are open to others, with who came; end them; who may share with whom, and for how long (behind the switch `cloud.previews`) | as owner | not shown | not shown |
 | Published pages | how far people may publish creations, for how long, and whether a page may ask an AI model (behind the switch `cloud.published_creations`) | as owner | not shown | not shown |
 | Shared chats | how far people may share a single chat with others of the organisation (behind the switch `cloud.shared_chats`) | as owner | not shown | not shown |
 | Own computers | how far people may let their own chats use folders of their computers (behind the switch `cloud.local_folder`) | as owner | not shown | not shown |
+| Browser sign-ins | the sign-ins at test environments that every workspace gets: who shared each, which workspaces used it, make one new, end one (behind the switch `cloud.org_sign_ins`) | as owner | not shown | not shown |
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |

@@ -61,6 +61,7 @@ import { isAbsolute, join } from 'node:path'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import { DockerVolumeCopies } from './docker-copies.ts'
+import { NoKvm, type kvmArgs } from './docker-kvm.ts'
 import { checkCopyRef, VolumeCopyError, type VolumeCopies } from '../volume-copies.ts'
 import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 
@@ -645,6 +646,8 @@ export interface DockerRunnerProviderOptions {
   hostPlatform?: NodeJS.Platform
   /** MCH-9: on a customer's own machine. */
   onMachine?: DockerOnMachine
+  /** MCH-8: what a workspace gets of this machine's virtualisation, for phones (`kvmArgs`); without it nothing. */
+  kvm?: typeof kvmArgs
 }
 
 export class DockerRunnerProvider implements RunnerProvider {
@@ -803,6 +806,7 @@ export class DockerRunnerProvider implements RunnerProvider {
       await this.ensureNetwork()
     }
     const beside = this.o.onMachine?.beside(spec)
+    const extraArgs = [...(beside?.args ?? []), ...this.kvmFor(spec)]
     const args = dockerCreateArgs(spec, {
       network,
       bootstrapFolder: this.writeBootstrap(spec, beside?.files),
@@ -811,7 +815,7 @@ export class DockerRunnerProvider implements RunnerProvider {
       // the machine of a customer has no name in a workspace
       hostPlatform: this.o.onMachine && this.o.env !== 'development' ? null : this.hostPlatform,
       extraEnv: { ...extraEnv, ...beside?.env },
-      ...(beside && { extraArgs: beside.args }),
+      extraArgs,
       viaEgress: egress !== null,
     })
     try {
@@ -822,6 +826,17 @@ export class DockerRunnerProvider implements RunnerProvider {
       throw err
     }
     return { providerRef: name }
+  }
+
+  /** A workspace starts all the same on a machine whose virtualisation is gone: only its phones do not. */
+  private kvmFor(spec: RunnerSpec): string[] {
+    try {
+      return this.o.kvm?.(spec.resourceClass) ?? []
+    } catch (err) {
+      if (!(err instanceof NoKvm)) throw err
+      this.o.logger?.warn(`No phones on this machine: ${err.message}`, { event: 'runner_docker_no_kvm' })
+      return []
+    }
   }
 
   async start(providerRef: string): Promise<void> {

@@ -4056,7 +4056,7 @@ export class ThreadRunner {
       const name = requestName(pr.url, pr.number)
       if (!head) throw new Error(`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be read, so it was not merged.`)
       const method = await this.github.mergeMethod(cwd, pr)
-      await this.github.prMerge(cwd, pr, { method, head })
+      await this.github.prMerge(cwd, pr, { method, head, ...(personId ? { for: [personId] } : {}) })
       this.host.log?.info(`[threads] ${project.config.slug}: merged ${name} of thread ${threadId} (${method})`)
       // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
       await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)

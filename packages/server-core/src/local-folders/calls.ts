@@ -12,7 +12,7 @@ import { type ComputerDo, ComputerNoSaid, ComputerSaid } from '@nexgile/platform
 import type { FolderCall } from '@nexgile/shared/local-folders'
 import type { BegunWrite } from './files'
 
-const KEPT = 500
+const KEPT = 5_000
 const KEPT_MS = 30 * 86_400_000
 
 const Noted = z.object({

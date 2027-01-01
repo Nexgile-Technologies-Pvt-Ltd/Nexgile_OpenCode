@@ -18,7 +18,7 @@ import type { FilesPlatform, HostCapabilities, HostMethodName } from '../types'
 
 /**
  * The client methods of RUN-14's live view, which the web app's Browser panel draws a runner's
- * browser with (`LiveBrowserView`), of a cloud workspace's screen (MCH-7, `ScreenPanel`), and of its Docker and system packages (MCH-5); unavailable on the desktop.
+ * browser with (`LiveBrowserView`), of a cloud workspace's screen (MCH-7, `ScreenPanel`), of its phones (MCH-8, `PhonePanel`), and of its Docker and system packages (MCH-5); unavailable on the desktop.
  */
 export const CLOUD_LIVE_VIEW_METHODS: ReadonlySet<HostMethodName> = new Set<HostMethodName>([
   'browserPane.watch',
@@ -27,6 +27,17 @@ export const CLOUD_LIVE_VIEW_METHODS: ReadonlySet<HostMethodName> = new Set<Host
   'browserPane.input',
   'browserPane.setViewSize',
   'browserPane.onFrame',
+  'phone.state',
+  'phone.start',
+  'phone.stop',
+  'phone.takeover',
+  'phone.do',
+  'phone.watch',
+  'phone.unwatch',
+  'phone.frameAck',
+  'phone.input',
+  'phone.onStateChanged',
+  'phone.onFrame',
   'screen.state',
   'screen.start',
   'screen.stop',

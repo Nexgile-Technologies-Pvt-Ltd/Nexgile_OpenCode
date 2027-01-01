@@ -127,6 +127,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.security.scanners.add.snykWrong': 'thirdParty',
   'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
+  'web.attackTests.noTargetsOthers': 'team',
   'web.incidents.setUp.onlyAdmins': 'team',
   'web.incidents.problem.notAllowed': 'team',
   'specs.automations.org.alerts.adminsOnly': 'team',
@@ -159,6 +160,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.account.gitAccounts.commits.sso': 'otherSpace',
   'web.notifications.inbox.gitAccount.sso': 'otherSpace',
   'gitAccountCard.linkForSso': 'otherSpace',
+  // CTL-5: the same
+  'cloud.rights.place.sso': 'otherSpace',
+  'cloud.rights.why.sso': 'otherSpace',
   'cloud.github.team.access': 'team',
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',
@@ -207,6 +211,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
@@ -371,6 +376,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
   'specs.members.peopleFailed': 'team',
+  'specs.members.peopleNotRead': 'team',
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',

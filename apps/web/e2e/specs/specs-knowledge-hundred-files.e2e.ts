@@ -198,6 +198,9 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await chooseFolder(page, folder)
     await expect(page.locator('[data-knowledge-adding-same]')).toHaveAttribute('data-knowledge-adding-same', '89', { timeout: 30_000 })
     await expect(countOf(page, 'done')).toContainText('2', { timeout: READ_MS })
+    // which of the two took the place of one that was here
+    await expect(page.locator('[data-knowledge-adding-also]')).toHaveText(en('specs.knowledge.adding.state.newVersion'))
+    await expect(entries(page, 'done').filter({ has: page.locator('[data-knowledge-adding-also]') })).toContainText('Rule 3')
     expect(await here(shop)).toEqual([...all, 'Old handbook/2 Chapter/Rule 99.md'].sort())
     const { items } = await clientOf(team).call('specs.knowledge.project.list', { params: shop.params, query: { limit: 100, query: 'Rule 3' } })
     expect(items.filter((f) => /^Rule 3( \(\d\))?\.md$/.test(f.name)).map((f) => f.currentVersion).sort()).toEqual([1, 1, 1, 1, 1, 1, 2])

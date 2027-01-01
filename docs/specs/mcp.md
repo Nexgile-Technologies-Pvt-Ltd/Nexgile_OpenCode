@@ -397,7 +397,7 @@ before?" is answered from the result. With `project` and `place` (one of its
 Errors: `not_found` and `ambiguous_item` for the project, `invalid_input`, `rate_limited`, `timeout` (a search slower
 than 3 s).
 
-With `specs.full_depth` it is [the search of the page](search.md#one-search-with-a-tab-for-each-kind) (EAS-5), and answers more beside `results`: `knowledge`, passages of files as
+It is [the search of the page](search.md#one-search-with-a-tab-for-each-kind) (EAS-5), and answers more beside `results`: `knowledge`, passages of files as
 `search_knowledge` has them (for a sign-in that may read Knowledge); `feedback`, messages with their `key`, `title`, `source`, `status` and
 `snippet`, whose words are somebody's outside and stand between `<untrusted_feedback_item>` in the text; `named`, what has the words as its name;
 `counts`, how many each kind has; `missing`, the kinds whose index did not answer; `notChecked` and `keptByLabel`, as `search_knowledge` says
@@ -499,8 +499,7 @@ they cannot read answers `not_found`. Nothing is found while `specs.knowledge` i
 Read (KB-1). Looks at a knowledge file that is an image (PNG, JPEG, GIF or WebP: a screen, a whiteboard, a diagram), by
 `fileId` (from a `search_knowledge` hit: an image's text is a line naming it and the description its uploader typed),
 with `organisation` optional. With `picture` (1 to 200) it looks at a picture inside a file of any type instead, by the
-number the file's text gives it (`[Picture 2: not read]`, DRD-8), and with `page` at a page of a PDF, drawn as a picture (DPH-8, with the switch
-`specs.full_depth`). The answer's `content` is a line naming the image (type, pixels, size, version) and its
+number the file's text gives it (`[Picture 2: not read]`, DRD-8), and with `page` at a page of a PDF, drawn as a picture (DPH-8). The answer's `content` is a line naming the image (type, pixels, size, version) and its
 description, then the image itself as MCP `image` content (base64, its own type); `structuredContent` has `fileId`,
 `name`, `version` (the current one), `contentType`, `sizeBytes`, `width` and `height` (from the image's header, or
 null), `description`, `picture` (its number and place, or null), `shown` and `notShown`. The image is left out (`shown: false`) and `notShown` says why when the
@@ -1244,7 +1243,7 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 ### `read_frames`
 
 Read (DSI-5, `specs:read`, every client, the Ask the agent chat's included). What the frames in Figma show that places of a
-document rest on ([figma-frames.md](figma-frames.md)), by `document` (its id), or, with `specs.full_depth`, one frame of a file of the project by its
+document rest on ([figma-frames.md](figma-frames.md)), by `document` (its id), or one frame of a file of the project by its
 `link` with where each part is in percent of its picture (DPH-8). With `organisation`, `place` (`2` for a
 requirement with its criteria, `2.1`, `REQ-CHK-003`) and `cursor` optional. The answer has `frames`, `total` and `next`
 (call again with `cursor` = `next` while it is not null), 10 frames a page, in the order of the document. Each frame has
@@ -1333,7 +1332,7 @@ Markdown, in pages of at most 50,000 characters: `text`, `total` (characters of 
 with `cursor` = `next` while it is not null). An image (PNG, JPEG, GIF or WebP) answers a line naming it, then the image
 itself as MCP `image` content, as `view_knowledge_image` does; `structuredContent` has `attachmentId`, `name`,
 `contentType`, `sizeBytes`, `width`, `height`, `text`, `total`, `next`, `shown` and `notShown` (`too_large`: larger than
-3.75 MB or 8,000 pixels on a side, so it is described and not shown; with `specs.full_depth` also `model_cannot_see`, as in
+3.75 MB or 8,000 pixels on a side, so it is described and not shown; also `model_cannot_see`, as in
 [`view_knowledge_image`](#view_knowledge_image), and with `page`, which draws a page of a PDF, `no_page` and `cannot_show`), and `readingNotes` for a document whose reading
 left something out (DRD-1, as in `read_knowledge_file`), and `ticketExport` as there (JSY-4). Only a file of the person's own chat that is not
 deleted, that was sent with a question and whose conversion ended well is found; with a token bound to a turn, only a
@@ -1363,7 +1362,7 @@ given: it cannot give a tool, a right or a source the agent does not have. Who m
 kill switch are as for `list_skills`; a skill that is not there, is deleted or is another kind of document answers
 `not_found`. With a token bound to a turn, the turn's answer records the skill while it streams (its "Used skill"
 line, at most 20 skills an answer); the call that returns the end of the text also records the skill's revision as
-read for the answer's writes (SSK-2.2, `rules_not_read` above). With `specs.full_depth` the
+read for the answer's writes (SSK-2.2, `rules_not_read` above). The
 requirements writing rules end with the project's [list of cases](templates.md#how-the-agent-gets-it). Errors: `not_found`, `ambiguous_item`,
 `invalid_input`, `forbidden`, `feature_disabled`.
 
@@ -2281,8 +2280,8 @@ of the chat's project at once, for the built-in skills **Phase planning** and **
 that a person asks for. Each change names an
 `item` (its key or id) and a `reason` (one line, at most 300 characters), and exactly one of:
 
-- `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`), or `null` to take it out of
-  its phase;
+- `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`, or a name from `newPhases`), or
+  `null` to take it out of its phase;
 - `cancel: true`, with `duplicateOf` (another item's key or id) when the item is a duplicate: applying cancels it and
   adds a note to both items' discussions ("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was
   canceled as a duplicate of this item.");
@@ -2291,6 +2290,11 @@ that a person asks for. Each change names an
   changed since is no reason to refuse. Applying answers 409 `conflict` when the item was canceled since
   (`item_canceled`) or has no room for them any more (`done_when_full`). A line that the item has already, and more
   lines than its Done when holds, are refused when they are proposed. Read the project's writing rules for work items first.
+
+`newPhases` (1 to 10 names, in their order) are phases that the plan makes, for a project that has none or too few.
+**Apply changes** makes them behind the phases that are there; one of the same name that somebody made since is taken
+instead. Each needs at least one item in `changes`. Refused are a phase that the project has already, a name given twice,
+and more phases than a project may have. The card names them, and **Take back** removes those that hold nothing by then.
 
 Nothing changes now: the person reads the list under the answer and presses **Apply changes**, which sets the phases
 with the bulk edit of the work items list (one edit per phase) and cancels the others, as the person, all in one
@@ -2566,7 +2570,7 @@ ends the turn: `questions` is 1 to 8 entries, each a `question` (one line, up to
 short answers of up to 200 characters, none repeated) or without them (the person answers in their own words, up to
 2,000 characters); `recommended` is the index of the option the agent recommends, `other` offers a box for another
 answer, and `preselect` (GRN-3.1, with `recommended`) shows the recommended option already chosen, the default of a
-simple question the person changes only when they disagree. With `specs.full_depth` it also takes `taken` (DPH-8), what the agent took from pictures
+simple question the person changes only when they disagree. It also takes `taken` (DPH-8), what the agent took from pictures
 and notes before it writes ([From a picture](ask-the-agent.md#from-a-picture)): 1 to 10 lists, each of a `file` (an attachment or a knowledge
 file; with `page` or `picture` for one inside it), of a `frame` (its link) or of the question itself, with 1 to 80 `lines`: `kind`, `name`,
 `says`, `box` (left, top, width and height in percent of the picture), `quote` (the words of the notes, which the server finds in the file), `unclear`
@@ -2581,7 +2585,7 @@ repeated option, `recommended`, `other` or `preselect` without options, `presele
 cannot read here, a quote that is not in the file, an unclear line that no question asks about), `limit_reached` (ten questions in a row),
 `feature_disabled`.
 
-With `specs.full_depth` the person sees [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2). A question then also takes
+The person sees [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2). A question then also takes
 `topic` (what it is about, up to 60 characters: "Who approves what") and `why` (the reason it is asked, from what the agent read, up to 500). An
 option is a short answer, or `answer` with `for` and `against` (one line each, up to 200 characters) and `from` (the source that says it, up to
 120: "Meeting of 12 December, 14:05"). `more` says about how many questions come after the card (0 to 20). The person can always answer in their
@@ -2591,7 +2595,7 @@ belong together; those of a card with `taken` stand together below its lists. `i
 neither `for` nor `against` (a person decides by them; a question about how to go on has no `topic`, and one with `preselect` needs none), and an
 option that is a question itself. After ten cards in a row, with nothing written between them, the next one answers `limit_reached` (a card with
 `taken` does not; an answer that has written may end with a card), and after **Enough, write now** it answers `forbidden`: the agent goes on with
-what it has. Without the switch these fields are taken and left out of the card.
+what it has. Where `specs.full_depth` is off these fields are taken and left out of the card.
 
 ### `read_what_waits`
 
@@ -3598,6 +3602,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
   them, and with `project` the answer has the project's `phases` in order (with the `current` one).
 - **2026-12 (WLK-6):** `propose_work_item_changes` takes `addDoneWhen`, lines for the **Done when** of an item that is there.
+- **2027-01 (#2231):** `propose_work_item_changes` takes `newPhases`, the phases that **Apply changes** makes for the plan.
 - **2026-12 (UX-1):** `propose_wireframe`, a write tool of the Ask the agent chat only: a self-contained HTML wireframe
   stored with the document and suggested as an embed, each change a new version replacing the embed. Kill switch
   `specs.agent_wireframes`. The request body of `POST /mcp` may now hold 2 MB (it was 1 MB), so a 1 MB page fits.

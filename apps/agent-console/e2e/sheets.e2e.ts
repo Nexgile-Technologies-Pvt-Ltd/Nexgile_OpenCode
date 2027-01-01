@@ -52,8 +52,10 @@ test('the normal way: a chart, changed in words, an older version changed again,
     'Call it The first quarter.': [shows({ sheet: 1, title: 'The first quarter' }), 'It has another name.'],
     'And now as bars.': [shows({ sheet: 1, chart: { form: 'bars' } }), 'Bars, made from version 2.'],
   })
-  const talk = await talking(bench, context, 'Make me a chart of the turnover by month.', { area: 'sheet-one' })
+  // the page is open before the chart is made: what was there before it came does not open by itself
+  const talk = await talking(bench, context, 'Good morning.', { area: 'sheet-one' })
   const { page, write } = talk
+  await write('Make me a chart of the turnover by month.')
   const sheet = pane(page)
   await expect(sheet.getByRole('heading', { name: 'Turnover by month' })).toBeVisible()
   await expect(sheet).toContainText('Version 1 of 1')
@@ -148,7 +150,7 @@ test('the normal way: a chart, changed in words, an older version changed again,
   await expect(sheet).toHaveCount(0)
   await expect(page).toHaveURL(/conversations\/[\w-]+$|\/chat\/[\w-]+$/)
   await expect(page.getByText('The agent sees')).toHaveCount(0)
-  await answerOf(talk, 5)
+  await answerOf(talk, 6)
   await context.close()
 })
 

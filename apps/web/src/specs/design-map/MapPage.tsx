@@ -134,7 +134,8 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const asked = place.show === 'features' ? 'state' : place.show
   const system = useMapLevel(client, org.orgId, project.id, SYSTEM, asked)
   const part = useMapLevel(client, org.orgId, project.id, place.part, asked)
-  const features = useMapFeatures(client, org.orgId, project.id, isFull)
+  // the view Text has its documents first: where the features live stands above them, and is asked when the map is there
+  const features = useMapFeatures(client, org.orgId, project.id, isFull && (view !== 'text' || system.map !== null))
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
@@ -147,13 +148,18 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const hasFeatures = index !== null && index.items.length > 0
   const about: MapShow = place.show === 'features' ? (index && !hasFeatures ? 'state' : 'features') : system.map && !system.map.shows.includes(place.show) ? 'state' : place.show
   // while they are on their way nothing is drawn that would move when they are there, unless they take long
-  const waitsForThem = isFull && about === 'features' && index === null && features.problem === null
+  const waitsForThem = isFull && view !== 'text' && about === 'features' && index === null && features.problem === null
   const isLate = useIsLate(waitsForThem && system.map !== null)
   const isWaiting = inDepth === 'wait' || (waitsForThem && !isLate)
+  // #2231: nor do the documents stand there before "What lives where", which would push them down under the eyes of who reads them
+  const textWaits = view === 'text' && hash === '' && place.part === null && inDepth !== 'off' && ((index === null && features.problem === null) || (system.map === null && system.problem === null))
+  const isTextLate = useIsLate(textWaits)
+  const holdsText = textWaits && !isTextLate
   const look = about === 'features' && place.feature !== null && index?.byId.has(place.feature) ? place.feature : null
   const shown = useMemo(() => (system.map && !isWaiting ? shownMap(system.map, part.map, place, about, isFull, index && { index, look }) : null), [system.map, part.map, place, about, isFull, index, look, isWaiting])
   const measure = useMeasure()
-  const scene = useMemo(() => shown && sceneOfMap(shown, (item) => boxWords(t, item, shown.about), measure), [shown, t, measure])
+  // the view Text has no picture, and no time to measure the words of one
+  const scene = useMemo(() => (shown && view !== 'text' ? sceneOfMap(shown, (item) => boxWords(t, item, shown.about), measure) : null), [shown, view, t, measure])
   const open = shown?.part ?? null
   const isEmpty = system.map !== null && system.map.boxes.length === 0
 
@@ -372,7 +378,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const tray = index && about === 'features' && !open && <FeatureTray features={index.nowhere} look={look} onLook={(id, from) => onFeature(id, null, from)} onGrab={mayPlace && view === 'map' ? (event, feature) => grab(event, { feature: feature.id, words: feature.title, from: null }) : null} />
   const inWords = index && system.map && <FeaturesText system={system.map} part={open} index={index} at={at} />
   let content: ReactNode
-  if (view === 'text') content = open && system.map ? <div className="map-text">{inWords}<BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{inWords}{documents}</>
+  if (view === 'text') content = open && system.map ? <div className="map-text">{inWords}<BoxText org={org} at={at} system={system.map} documents={open.documents} /></div> : <><PlaceTip />{roomNotice}{inWords}{holdsText && <SkeletonRows rows={6} label={t('specs.designMap.loading')} />}<div className="min-w-0" hidden={holdsText}>{documents}</div></>
   else if (!system.map || !shown || !scene) content = system.problem ? <SpecsProblemNotice problem={system.problem} onRetry={() => void system.reload()} retrying={system.isReading} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />
   else if (isEmpty) content = <EmptyMap at={at} waiting={system.map.waiting} org={org} project={project} client={client} onDraft={mayChange && ask ? () => ask('design') : null} onFromCode={onUpdate} isReading={reading.isRunning} onNewPart={mayChange ? () => setForm({ what: 'part' }) : null} hasAgent={hasAgent} onText={system.map.documents.length + system.map.others.length + system.map.decisions.length + system.map.features.length > 0 ? () => go({ view: 'text' }) : null} ofFeatures={system.map.features.length} />
   else if (view === 'list') content = (

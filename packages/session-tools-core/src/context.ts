@@ -441,6 +441,12 @@ export interface SessionToolContext {
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;
 
   /**
+   * What the person's own computer answers (`computer_folders`, `computer_list`, `computer_read`, `computer_search`, `computer_write`, `computer_run`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  computers?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
@@ -448,6 +454,9 @@ export interface SessionToolContext {
 
   /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
   lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
+
+  /** Uses the phones of a cloud workspace (`phone_tool`, MCH-8). Injected by backend (SessionManager). */
+  usePhone?(args: import('./handlers/phone.ts').PhoneToolArgs): Promise<ToolPictures>;
 
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the

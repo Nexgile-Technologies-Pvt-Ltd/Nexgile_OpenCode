@@ -11,7 +11,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
-import { dayIn, shortDayIn } from '../../ui/time.ts'
+import { dayIn, dayOf, nearDayIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { nounsOf, onlyIn, type WorkKind } from '../kinds.ts'
 import { type AgentScore, type CaseTestsAre, HIGHEST, problemText, type ScoreDays, scoreIn, warningText } from '../words.ts'
@@ -86,7 +86,7 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
           {data &&
             agent.warnings.map((warning) => (
               <li key={`${warning.why} ${warning.tool ?? ''}`} className="rounded-full bg-info-tint px-2.5 py-0.5 text-label font-medium text-info">
-                {warningText(texts, warning, data.days)}
+                {warningText(texts, warning, data.days, dayOf(Date.now(), data.timeZone))}
               </li>
             ))}
         </ul>
@@ -164,12 +164,12 @@ function Newest({ area, kind, agent: { newest } }: Pick<AgentPartProps, 'area' |
   const left = leftOut + noResult
   if (waits + left === 0) return null
   // the judges are at work, and that is no news
-  if (problem === null && left === 0) return <p className="mb-2 text-label text-secondary">{t('quality.newest.waits', { ...nounsOf(texts, kind, waits), count: waits, day: shortDayIn(language, day) })}</p>
+  if (problem === null && left === 0) return <p className="mb-2 text-label text-secondary">{t('quality.newest.waits', { ...nounsOf(texts, kind, waits), count: waits, day: nearDayIn(language, day) })}</p>
   const page = problem === 'no_judge' || problem === 'judge_away' || problem === 'no_price' ? { needs: 'models.list', feature: 'models', path: 'models', text: 'problems.to.models' } as const
     : problem === 'no_box' || problem === 'box_away' ? { needs: 'box.get', feature: 'sealed_box', path: 'sealed-box', text: 'problems.to.box' } as const : null
   return (
     <div className="mb-3">
-      <Notice title={t(waits > 0 ? 'quality.newest.stuck' : 'quality.newest.left', { ...nounsOf(texts, kind, waits > 0 ? waits : chosen), count: waits > 0 ? waits : left, chosen, day: shortDayIn(language, day) })}>
+      <Notice title={t(waits > 0 ? 'quality.newest.stuck' : 'quality.newest.left', { ...nounsOf(texts, kind, waits > 0 ? waits : chosen), count: waits > 0 ? waits : left, chosen, day: nearDayIn(language, day) })}>
         <p>
           {problemText(texts, problem)}{' '}
           {page && area.features?.includes(page.feature) && maySee(page, area.roles) && (

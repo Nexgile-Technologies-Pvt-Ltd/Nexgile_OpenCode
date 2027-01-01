@@ -1,0 +1,12 @@
+id: cancelled-orders
+title: Share of cancelled orders
+description: "Cancelled orders out of all orders, by their number. Orders of our test accounts do not count."
+thing: order
+formula: 100 * count(state == "X") / count()
+unit: "%"
+day: ordered_on
+known: { from: 2026-01-01, to: 2026-12-31, where: channel == "10", is: "6.16" }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: "Cancelled orders out of all orders, by the number of orders and not by their worth" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

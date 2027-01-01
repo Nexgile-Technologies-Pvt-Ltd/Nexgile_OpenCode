@@ -87,6 +87,8 @@ export const LESS_THAN_A_MINUTE = { copies: 3, patienceMs: 4_000, mostMs: 55_000
 export class ProgramsWithSystems extends FallingPrograms {
   private readonly ways: Array<Awaited<ReturnType<typeof cable>>> = []
   private front: { stop(isNow: boolean): unknown } | null = null
+  /** How many have fallen since `fallWhile` began. */
+  private falls = 0
   private constructor(readonly t: TestInstallation, settings: string, private readonly line: SlowLine, private readonly keys: readonly string[], private readonly otto: TestCaller, private readonly lea: TestCaller) {
     super(() => t, () => settings)
   }
@@ -184,7 +186,7 @@ export class ProgramsWithSystems extends FallingPrograms {
   async fallWhile(kills: number, work: () => Promise<unknown>, { patienceMs = 1_500, lifeMs = 300, mostMs = Infinity, copies = 2 } = {}): Promise<number> {
     // the last ones of a round before are still there. They would do the work, while the new ones fall beside it
     await this.stopAll()
-    let falls = 0
+    this.falls = 0
     let working = true
     const began = Date.now()
     const loops = Array.from({ length: copies }, async (_, copy) => {
@@ -194,14 +196,21 @@ export class ProgramsWithSystems extends FallingPrograms {
         // most of them fall while something is on its way
         for (const last = Date.now() + patienceMs; !this.line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
         await Bun.sleep(Math.random() * 100)
-        if (!working && (falls >= kills || Date.now() - began > mostMs)) return
-        await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
+        if (!working && (this.falls >= kills || Date.now() - began > mostMs)) return
+        await this.end(program, this.falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
     })
     await work()
     working = false
     await Promise.all(loops)
-    return falls
+    return this.falls
+  }
+
+  /** For the work of `fallWhile`: some moment between the first fall and the last one, also on a computer that needs ten times as long for each start. */
+  async amongTheFalls(kills: number): Promise<void> {
+    const at = Math.random() * kills
+    while (this.falls < Math.floor(at)) await Bun.sleep(20)
+    await Bun.sleep((at % 1) * 550)
   }
 
   /** One program does the work, and its database goes away for so long while something is on its way to a system. The program, which goes on with it afterwards. */

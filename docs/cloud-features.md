@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1091 channels.
+1113 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 849 | 0 |
+| Served by runner | 869 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 177 | |
+| Not offered | 179 | |
 
 ### Planned, by issue
 
@@ -1215,6 +1215,23 @@ Works in the cloud:
 | `memory:setTidy` | Served by runner | editor and up, with `cowork.settings` | As above: the weekly look, the model, and lines of an index that lead to nothing. |
 | `memory:tidyChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
+### lookBack
+
+8 channels: 8 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `lookBack:get` | Served by runner | viewer and up | Behind `cloud.look_back` and the setting of the organisation; the desktop app has it without a switch. Only a chat of this workspace. |
+| `lookBack:make` | Served by runner | editor and up, with `cowork.threads.start` | As above. It may ask the small model, for the person who looks. |
+| `lookBack:answer` | Served by runner | editor and up, with `cowork.settings` and `cowork.files.change` | As above: takes a proposal over, or says no to it. What it needs depends on where the proposal goes to: a file needs the right to change files, the instructions, the memory and a skill the one for the settings, and a way to ask is a person's own. |
+| `lookBack:undo` | Served by runner | editor and up, with `cowork.settings` and `cowork.files.change` | As above: takes out what was taken over. |
+| `lookBack:getWorkstream` | Served by runner | viewer and up | As above: the proposals of the chats of a workstream together. |
+| `lookBack:getState` | Served by runner | viewer and up | As above: whether every chat is looked back at, and the person's own better ways to ask. |
+| `lookBack:set` | Served by runner | editor and up, with `cowork.settings` | As above: a look back at every chat that ended. |
+| `lookBack:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
+
 ### caching
 
 4 channels: 4 work.
@@ -1630,6 +1647,26 @@ Works in the cloud:
 | `screen:input` | Served by runner | editor and up, with `cowork.browser.use` | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
+
+### phone
+
+11 channels: 11 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `phone:state` | Served by runner | viewer and up | Whether the workspace can have phones and why not, which run, and what each shows, has and is held by. |
+| `phone:start` | Served by runner | editor and up, with `cowork.browser.use` | Starts a phone with one of two Android versions; the first time, the Android tools are fetched. At most two at once, and only while enough memory is free. |
+| `phone:stop` | Served by runner | editor and up, with `cowork.browser.use` | Ends a phone; what is installed on it is there again at its next start. Not while another member has it. |
+| `phone:takeover` | Served by runner | editor and up, with `cowork.browser.use` | Take over and Give back: the member who has the phone is named, and the agent waits; the owner may take it from them. |
+| `phone:do` | Served by runner | editor and up, with `cowork.browser.use` | Turn, back, home, the open apps, the network, dark theme, the language or a place on the map; not while another member has the phone. |
+| `phone:watch` | Served by runner | viewer and up | JPEG frames of a phone to the caller's client, one after each frame-ack, as with a browser. |
+| `phone:unwatch` | Served by runner | viewer and up | Stops the caller's frames of a phone. |
+| `phone:frame-ack` | Served by runner | viewer and up | Asks for the next frame of a phone. |
+| `phone:input` | Served by runner | editor and up, with `cowork.browser.use` | Touches, the wheel, keys and text from the member who has the phone, in batches of up to 50. |
+| `phone:state-changed` | Served by runner | sent to clients | To every client of the runner: a phone started, ended, was set otherwise, or changed hands. |
+| `phone:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a phone. |
 
 ### containers
 
@@ -2235,13 +2272,14 @@ Not offered:
 
 ### localFolders
 
-7 channels: 0 work, 7 not offered.
+8 channels: 0 work, 8 not offered.
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `localFolders:getState` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
+| `localFolders:getCalls` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
 | `localFolders:getPlaces` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
 | `localFolders:look` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
 | `localFolders:share` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |
@@ -2251,13 +2289,14 @@ Not offered:
 
 ### allWork
 
-6 channels: 1 work, 5 not offered.
+7 channels: 2 work, 5 not offered.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `allWork:answer` | Served by runner | platform services only | CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api's all-work service, which checked their rights. What is asked each time is answered in the chat only. |
+| `allWork:tell` | Served by runner | platform services only | EVR-4: a person who talks with the agent gives one of these chats or threads a message; from platform-api's all-work service, which checked their rights. The same message again is one. |
 
 Not offered:
 
@@ -2284,7 +2323,7 @@ Works in the cloud:
 
 ### terminalProgram
 
-3 channels: 0 work, 3 not offered.
+4 channels: 0 work, 4 not offered.
 
 Not offered:
 
@@ -2293,6 +2332,7 @@ Not offered:
 | `terminalProgram:shell` | The program for the terminal gives the engine of its computer the environment of the shell it runs in (CLI-1). A cloud workspace has no shell of a person: its commands have the environment of the workspace. |
 | `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
 | `terminalProgram:folderParts` | The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1). |
+| `terminalProgram:cloudThreads` | The program for the terminal starts and follows threads in the cloud (CLI-2) with the sign-in of its computer; the web app asks the API itself. |
 
 ### chatToComputer
 

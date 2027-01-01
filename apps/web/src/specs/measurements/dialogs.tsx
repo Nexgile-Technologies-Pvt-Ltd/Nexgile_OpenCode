@@ -7,7 +7,7 @@ import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
-import { createIdempotencyKey, MEASUREMENT_LIMITS as L, type ImportedMeasurements, type Measurement, type Spec, type SuggestedMeasuredTargets } from '@nexgile/platform-client'
+import { MEASUREMENT_LIMITS as L, type ImportedMeasurements, type Measurement, type Spec, type SuggestedMeasuredTargets } from '@nexgile/platform-client'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { formatBytes, formatNumber } from '../../format'
@@ -16,6 +16,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { loadStandard } from '../checks/id-style'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { spreadsheetSeparator } from '../spreadsheet'
@@ -208,16 +209,6 @@ export function ImportDialog({ client, params, onClose, onStale, onImported }: D
 
 // ---- targets ----
 
-/** The same request keeps its key, so that one that got through although its answer was lost is not done twice; another gets a new one. */
-function useKey(): (body: unknown) => string {
-  const last = useRef<{ said: string; key: string } | null>(null)
-  return (body) => {
-    const said = JSON.stringify(body)
-    if (last.current?.said !== said) last.current = { said, key: createIdempotencyKey() }
-    return last.current.key
-  }
-}
-
 export interface TargetRowsProps {
   measurements: readonly Measurement[]
   rows: ReadonlyMap<string, TargetRow>
@@ -316,7 +307,7 @@ export function TargetsDialog({ client, params, measurements, specs, specsLoadin
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send, clear } = useSend(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const choices = specsWithRequirements(specs)
   const [chosen, setChosen] = useState('')
   const spec = choices.find((s) => s.id === chosen) ?? (choices.length === 1 ? choices[0]! : null)

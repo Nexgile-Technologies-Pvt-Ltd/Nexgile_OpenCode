@@ -200,7 +200,10 @@ test('everything with the keyboard alone, also moving a step', async ({ page, or
   await expect.poll(async () => (await steps(page)).slice(0, 3)).toEqual(['read-letter', 'invoice', 'decide'])
   await page.keyboard.press('Control+Shift+z')
   await expect.poll(async () => (await steps(page)).slice(0, 3)).toEqual(['invoice', 'read-letter', 'decide'])
+  // also when nothing has the focus, as after a press of a button with a mouse in Safari
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await steps(page)).slice(0, 3)).toEqual(['read-letter', 'invoice', 'decide'])
 
   // A step that would use a result before it is there stays, and the page says why
   await step(page, 'decide').focus()

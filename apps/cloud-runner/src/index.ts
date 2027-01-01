@@ -33,7 +33,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { totalmem } from 'node:os'
+import { availableParallelism, freemem, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -56,6 +56,7 @@ import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { keepOutputFilesSmall } from './output-files.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
+import { lookBackHost } from './look-back.ts'
 import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
@@ -86,7 +87,7 @@ import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUN
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
-import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR_ROUTE, RunnerPreviewResponse, RunnerWebEditorKept, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
+import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR_ROUTE, type RunnerPhones, RunnerPreviewResponse, RunnerWebEditorKept, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
@@ -587,9 +588,11 @@ const [
   { startPersonGit },
   { startPublicCodeCheck },
   { createPersonSources },
-  { createWorkspacePeople, STALE_MS },
+  { BrowserSignIns },
+  { createWorkspacePeople, peopleAsker, STALE_MS },
   { personRefusal, setPersonRights, stillMay },
   { createRepositoryWiki },
+  { createComputers },
   { createDatabases },
   { EnvironmentBuilds },
   { MovedFolders, RunnerChatMoves },
@@ -660,9 +663,11 @@ const [
   import('./person-git/start.ts'),
   import('./public-code/index.ts'),
   import('./person-sources/start.ts'),
+  import('./browser-sign-ins.ts'),
   import('./workspace-people.ts'),
   import('@nexgile/shared/agent/person-rights'),
   import('./repository-wiki.ts'),
+  import('./computers.ts'),
   import('./databases.ts'),
   import('./environment/channels.ts'),
   import('./chat-moves.ts'),
@@ -691,7 +696,13 @@ const specsConnection = platformApi && session
   ? createSpecsConnection({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 3_000, backoffMs: 250 * cfg.timeScale }), token: session.token, configDir: cfg.configDir })
   : null
 // CTL-3: what the agent does for somebody only with their right; the heartbeat says what each of them may do here
-const people = createWorkspacePeople({ hasPlatform: !!platformApi, staleMs: STALE_MS * cfg.timeScale })
+const people = createWorkspacePeople({
+  hasPlatform: !!platformApi,
+  staleMs: STALE_MS * cfg.timeScale,
+  ...(platformApi && session && { ask: peopleAsker(createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 4_000, backoffMs: 250 * cfg.timeScale }), session.token) }),
+})
+// Null until the engine runs. It stands before everything that asks it, because rules and commands of the start ask before the engine is there
+let browserSessions: SessionManagerT | null = null
 const askersOf = (sessionId: string): string[] => {
   const managed = browserSessions?.sessions.get(sessionId)
   return managed ? personsBehind(managed) : []
@@ -700,6 +711,7 @@ setPersonRights({
   behind: askersOf,
   refusal: (asked, act) => people.refusal(asked, act),
   known: () => people.known(),
+  askNow: () => people.askNow(),
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
@@ -750,13 +762,22 @@ if (platformApi && session) onRefusedWork(tellRefusedWork({
 }))
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
-  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
+  ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: async (id, who) => {
+      await people.askNow()
       const isPerson = who !== 'idle' && who.kind === 'person'
       const asked = isPerson ? [who.id] : askersOf(id)
       // a shell in which several people typed is no session: nobody knows whose command it is
       const refusal = people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
       if (refusal) noteRefusedWork(refusedMerge(id, asked))
       return refusal
+    }, writersFor: (id, who) => {
+      if (who === 'idle') return null
+      if (who.kind === 'person') return [who.id]
+      const asked = askersOf(id)
+      if (asked.length > 0) return asked
+      if (who.kind === 'several') return people.everybody()
+      // what a schedule or an event started is the work of the workspace's owner; without that nobody knows whose it is
+      return who.start ? [] : null
     } })
   : null
 /** Who sits at the terminals of a chat now, or has the editor in the browser open. */
@@ -799,6 +820,10 @@ const repositoryWiki = platformApi && session
 // WIS-4: the databases of the organisation, for the agent's tools; a turn waits until it is known whether there is one
 const databases = platformApi && session && !building
   ? createDatabases({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
+  : null
+// CLI-7: folders of people's own computers, for their own chats; a turn waits until it is known whether there is one
+const computers = platformApi && session && !building
+  ? createComputers({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 3_000 }), token: session.token })
   : null
 setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -1096,6 +1121,11 @@ let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComput
 let machine: import('./containers/index.ts').WorkspaceMachine | null = null
 // MCH-6: PostgreSQL, MySQL and Redis beside the workspace
 let sideServices: import('./side-services/service.ts').SideServices | null = null
+// MCH-8: phones for the apps that the workspace builds
+let phones: import('./phone/phones.ts').WorkspacePhones | null = null
+/** Undefined: the organisation has no phones, or its platform knows none. */
+let offerPhones: ((phones: RunnerPhones | undefined) => void) | null = null
+let offerPhoneTool: typeof import('./phone/tool.ts').offerPhoneTool
 // SHW-6: the editors in the browser, one for each person who opens it
 let webEditors: import('./web-editor/editors.ts').WebEditors | null = null
 const refusedDevServers = refusalLog()
@@ -1111,7 +1141,7 @@ if (sandboxForced) {
     { WorkspaceScreen },
     { SCREEN_SOCKET_DIR, ScreenServer },
     { SCREEN_FEATURE },
-    { cgroupLimitMb },
+    { cgroupFreeMb, cgroupLimitMb },
     { WITHOUT_PLATFORM, WorkspaceMachine },
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
     { systemFolder },
@@ -1122,6 +1152,7 @@ if (sandboxForced) {
     { scriptRunner },
     { hasContainers, SIDE_SERVICES_FEATURE },
     { setWorkspaceMachine },
+    { phoneFiles, phonesDataFolder, RUNNER_PHONES_FOLDER },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -1144,6 +1175,7 @@ if (sandboxForced) {
     import('./side-services/run-script.ts'),
     import('@nexgile/shared/protocol'),
     import('@nexgile/shared/agent/workspace-machine'),
+    import('./phone/folder.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -1169,6 +1201,7 @@ if (sandboxForced) {
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
     systemFolder: systemFolder(cfg.dataDir),
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
+    ...(building ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
   if (platformApi && session && !building) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
@@ -1178,6 +1211,7 @@ if (sandboxForced) {
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
       services: paths.servicesFolder,
       system: paths.systemFolder,
+      phonePorts: paths.phonesFolder && phoneFiles(RUNNER_PHONES_FOLDER).ports,
       card: card?.devices,
       api: platformApi,
       token: session.token,
@@ -1210,7 +1244,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
-    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -1266,10 +1300,31 @@ if (sandboxForced) {
   })
   await sideServices.prepare()
   onEnabledFeaturesChanged(() => sideServices?.look())
+  if (backend.kind === 'bwrap' && !building) {
+    const [{ WorkspacePhones }, { phonePlace }, { Layers }] = await Promise.all([
+      import('./phone/phones.ts'), import('./phone/place.ts'), import('./layers/layer.ts'),
+    ])
+    const folder = phonesDataFolder(cfg.dataDir)
+    const layersFolder = join(folder, 'layers')
+    const madeUp = cfg.phonesOnTrial === 'made-up' ? await (await import('./phone/trial.ts')).madeUpAndroid(cfg.layersUrl!).catch(() => null) : undefined
+    const workspacePhones = new WorkspacePhones({
+      launch: launcher.launch, files: phoneFiles(RUNNER_PHONES_FOLDER), dataFolder: folder, layersFolder,
+      layers: new Layers({ folder: layersFolder, ...(cfg.layersUrl && { mirror: cfg.layersUrl }) }),
+      homeDir: cfg.homeDir, place: phonePlace({ trial: madeUp === null ? null : cfg.phonesOnTrial ?? null }), ...(madeUp && { android: madeUp, freeDiskBytes: () => Infinity }), memoryMb: cgroupLimitMb(), freeMemoryMb: () => cgroupFreeMb() ?? freemem() / 1024 / 1024, cores: availableParallelism(),
+      runtime: bridgeRuntime.path ?? process.execPath, timeScale: cfg.timeScale,
+      toWorkspace: port => portRouter.connect(port), workspacePorts: async () => (await portRouter.ports()).map(({ port }) => port),
+      film: { dir: join(cfg.configDir, 'phones', 'film'), openPage: () => browserHost.manager.openFilmPage() },
+    })
+    offerPhones = (offered) => { workspacePhones.setOffer(offered !== undefined, offered?.licenceAccepted === true) }
+    offerPhones(session ? session.registration.phones : { licenceAccepted: true })
+    phones = workspacePhones
+    ;({ offerPhoneTool } = await import('./phone/tool.ts'))
+  }
   setWorkspaceMachine(() => {
     const { docker, packages } = machine!.state()
     return {
       docker: hasContainers(docker.status), packages: packages.status === 'ready' || packages.status === 'working',
+      phones: phones?.facts() ?? null,
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
     }
   })
@@ -1512,11 +1567,20 @@ const used = (): void => {
 // RUN-06: the agent's browser, headless Chromium behind the browser proxy (browser.ts). Chromium starts
 // on the first browser call, not here. Each chat's browser uses the main profile of the member who
 // started it (`startedBy`), and a project's .nexgile/browser.json applies, as on desktop (BRW-01).
-let browserSessions: SessionManagerT | null = null
 // RUN-17: the browser, thread apps and their port checks reach the workspace's dev servers through their sandboxes'
 // inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
 let devServerSockets: RunnerTerminalsT | null = null
 const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? []), ...(webEditors?.inboundSockets() ?? [])] })
+// SHW-9: the sign-ins of test environments that hold for the whole organisation, and what the browsers here have of them
+const sharedBrowserSignIns = platformApi && session && !building
+  ? new BrowserSignIns({
+    configDir: cfg.configDir,
+    api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000, logs: 'failures' }),
+    token: session.token,
+    browsers: () => browserManager,
+  })
+  : null
+let browserManager: Pick<import('@nexgile/browser-host').HeadlessBrowserPaneManager, 'sharedSignInIds' | 'sharedSignInsEnded'> | null = null
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
@@ -1526,6 +1590,7 @@ const browserHost = await createHeadlessBrowserHost({
   ...(secrets.browseSecret ? { browseSecret: secrets.browseSecret } : {}),
   memberOf: sessionId => browserSessions?.sessions.get(sessionId)?.startedBy ?? null,
   signInsRefusal: ({ sessionId, member }) => (sessionId ? personRefusal(sessionId, 'sign_ins') : people.refusal(member ? [member] : people.everybody(), 'sign_ins')),
+  ...(sharedBrowserSignIns ? { sharedSignIns: sharedBrowserSignIns } : {}),
   projectFolderOf: (sessionId, workspaceId) => {
     const sm = browserSessions
     const managed = sm?.sessions.get(sessionId)
@@ -1538,6 +1603,7 @@ const browserHost = await createHeadlessBrowserHost({
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
   ports: portRouter,
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+browserManager = browserHost.manager
 // AGT-8: a Specs agent workspace's web reader (`NEXGILE_SPECS_WEB_SEARCH=on`): a Chromium of its own, started on the
 // first page, through the gateway's browse listener; null in any other workspace (specs:agentWebOpen answers no_browser)
 const webReader = await createRunnerWebReader({
@@ -1740,7 +1806,7 @@ if (platformApi && session && orgPolicyFile) {
 
 /** The engine's RPC server, once the bootstrap binds it (before the runner is ready, so before any client connects). */
 let rpcServer: Pick<import('@nexgile/server-core/transport').RpcServer, 'push' | 'updateClientWorkspace'> | null = null
-const releaseClient = runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : []))
+const releaseClient = runnerClientCleanup(browserHost.manager, ...(screen ? [screen] : []), ...(phones ? [phones] : []))
 const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   bundledAssetsRoot: cfg.bundledAssetsRoot,
   serverVersion: version,
@@ -1841,6 +1907,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
       // WIS-7: the look through the notes of a memory
       memoryTidy: { isOn: () => isFeatureEnabled(MEMORY_TIDY_FEATURE), may: person => stillMay(person, 'threads') === 'yes' },
+      // WIS-6: the look back at chats
+      lookBack: lookBackHost({ workspaceId: cfg.workspaceId, emit: emitTaskEvents, may: person => stillMay(person, 'threads') === 'yes', isAllowed: () => orgAi?.allowsLookBack() ?? true, services: () => sideServices }),
       // AUT-1: how a run stands that something from outside started
       taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
       // AUT-5: the limits of the tasks
@@ -1874,6 +1942,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-15: the render check, the drawn exports and the posters of artifacts and pages, on the sealed pages
     const artifactHosts = installRunnerArtifactHosts(sm, sealedPages)
     if (screen) offerComputerUse(screen, sm)
+    if (phones) offerPhoneTool(phones, sm, cfg.timeScale)
     metrics?.gauge('runner_artifact_queue_length', () => artifactHosts.queueLengths())
     browserSessions = sm
     return sm
@@ -1962,6 +2031,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     browser: browserHost.manager,
     screen,
+    phones,
     machine,
     sideServices,
     terminals,
@@ -2075,11 +2145,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     messageRules?.start()
     // CTL-1: what the budgets have to know of a chat, and the chat that ends with one
     if (spending) {
-      const { before } = spending
+      const { before, beforeRun } = spending
       spending.setEngine({
         sessionIds: () => sessionManager.sessions.keys(),
         has: sessionId => sessionManager.sessions.has(sessionId),
         connectionOf: sessionId => sessionManager.sessions.get(sessionId)?.llmConnection ?? getDefaultLlmConnection() ?? undefined,
+        newChatConnection: () => getDefaultLlmConnection() ?? undefined,
         modelOf: sessionId => {
           const chat = sessionManager.sessions.get(sessionId)
           return chat && sessionModelNow(chat)
@@ -2096,7 +2167,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
         look: () => { void sessionManager.goOnAfterBudget() },
       })
-      setTurnBudgets(before)
+      setTurnBudgets(before, beforeRun)
       setVoiceMeter(spending.voice)
     }
     if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
@@ -2104,6 +2175,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     if (cloudSignIns) sessionManager.setCloudSignInHost(cloudSignIns)
     if (repositoryWiki) sessionManager.setRepositoryWikiHost(repositoryWiki)
     if (databases) sessionManager.setDatabasesHost(databases)
+    if (computers) sessionManager.setComputersHost(computers)
     if (personSources) {
       await personSources.begin()
       sessionManager.setOwnSignInsHost(personSources)
@@ -2147,6 +2219,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await browserHost.shutdown()
       // MCH-7: the screen, and with it the programs on it
       await screen?.shutdown()
+      // MCH-8: the phones write what they have
+      await phones?.shutdown()
       // AGT-8: the web reader's Chromium and proxy
       await webReader?.close()
       // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
@@ -2158,6 +2232,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       // RUN-13: every language server and debug session ends
       codeCompletion.stop()
       await (await import('@nexgile/server-core/handlers/rpc/memory-tidy')).stopMemoryTidy()
+      await (await import('@nexgile/server-core/handlers/rpc/look-back')).stopLookBack()
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
@@ -2394,10 +2469,12 @@ if (platformApi && session) {
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
       machine?.onHeartbeat(answer.containers)
+      offerPhones?.(answer.phones)
       // MCH-12: something was opened or closed for the workspace, or a relay offers something else
       await innerSystems?.onHeartbeat(answer.systemsVersion)
       await personSources?.onHeartbeat(answer.personSourcesVersion)
       cloudSignIns?.onHeartbeat(answer.cloudSignInsVersion)
+      void sharedBrowserSignIns?.onHeartbeat(answer.browserSignInsVersion)
       // WEB-17: the organisation changed its shared connections or policies
       await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector

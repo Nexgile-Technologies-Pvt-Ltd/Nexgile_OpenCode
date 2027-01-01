@@ -26,7 +26,7 @@
  * Logs, metrics and audit rows carry ids, doors, states, codes and amounts: never a task, a message, a report or a title.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { BranchName, COWORK_THREAD_DOORS, COWORK_THREAD_LIMITS as L, COWORK_THREAD_PERMISSION_MODES, type CoworkThread, type CoworkThreadDoor, type CoworkThreadError, type CoworkThreadPermissionMode, type CoworkThreadState, mayThere } from '@nexgile/platform-client'
+import { BranchName, COWORK_THREAD_API_LIMITS as APIS, COWORK_THREAD_DOORS, COWORK_THREAD_LIMITS as L, COWORK_THREAD_PERMISSION_MODES, type CoworkThread, type CoworkThreadDoor, type CoworkThreadError, type CoworkThreadPermissionMode, type CoworkThreadState, mayThere } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { outsideThreadTitle } from '@nexgile/shared/threads/outside'
 import { handoffConfigOf } from '../../agent-limits/limits.ts'
@@ -34,10 +34,12 @@ import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { HandoffConfig } from '../../config.ts'
 import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runsWaiting, type NoRoom } from '../../handoff/limits.ts'
+import { orgTurns } from '../../handoff/turns.ts'
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
-import { placeFor } from '../../modules/runners/access.ts'
+import { mayNotThere, placeFor } from '../../modules/runners/access.ts'
+import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.ts'
 import type { Line } from '../../modules/runners/line/line.ts'
@@ -49,7 +51,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
 import { recordRefused, type RefusedAtDoor, whatIsMissing, whyRefused } from './refused.ts'
-import { type AlarmRules, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
+import { type AlarmRules, type SentChanges, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -111,6 +113,8 @@ export interface CoworkThreadsEnv {
   line?: Line
   /** modules/runners/create.ts, with every check of the page New workspace. */
   createWorkspace: (tx: OrgTx, asker: WorkspaceAsker, input: NewWorkspace) => Promise<{ id: string }>
+  /** CTL-5: which repositories a person may read, asked at the Git hosts before a thread begins in their name. */
+  rights: Pick<RepositoryRights, 'beforeWork' | 'shown'>
   /** Has a workspace looked at now, after the commit. */
   kick: (orgId: string, workspaceId: string) => Promise<void>
 }
@@ -199,6 +203,8 @@ export interface StartThreadInput {
   alarmRules?: AlarmRules
   /** SCN-5: its repair is proved by numbers: it gets the tool `measure`, and the thread holds what was counted. */
   tellsMeasured?: boolean
+  /** CLI-2: what the person had not pushed. The thread's folder begins with it. */
+  changes?: SentChanges
 }
 
 export interface StartedThread {
@@ -283,6 +289,17 @@ function checkedContext(context: StartThreadInput['context']): Array<{ title: st
   return list
 }
 
+/** What `git diff --binary` wrote; whether it fits the commit is seen where the repository is. */
+function checkedChanges(changes: SentChanges | undefined): SentChanges | null {
+  if (!changes) return null
+  const { baseCommit, patch } = changes
+  if (patch.length > APIS.changesBytes) {
+    throw new ApiError('payload_too_large', `The changes are too large: they may have at most ${mb(APIS.changesBytes)}. Push them, and start from their branch.`, { details: { path: 'changes.patch', maxBytes: APIS.changesBytes } })
+  }
+  if (!Buffer.from(patch.subarray(0, 11)).equals(Buffer.from('diff --git '))) throw invalid('changes.patch', 'must be what `git diff --binary --full-index` writes, from its first line to its last')
+  return { baseCommit, patch }
+}
+
 function checkedUrl(url: string | undefined): string | null {
   if (!url || url.length > L.url) return null
   try {
@@ -295,7 +312,7 @@ function checkedUrl(url: string | undefined): string | null {
 
 const fromNameOf = (caller: DoorCaller): string | null => (caller.fromName ? oneLine(caller.fromName).slice(0, L.from) || null : null)
 
-function checkSwitch(env: CoworkThreadsEnv, caller: DoorCaller): void {
+export function checkSwitch(env: CoworkThreadsEnv, caller: DoorCaller): void {
   if (!COWORK_THREAD_DOORS.includes(caller.door)) throw new TypeError(`unknown door ${String(caller.door)}`)
   for (const flag of [START_OUTSIDE_FLAG, 'cloud.tasks.start'] as const) {
     if (!env.flagEnabled(flag, { orgId: caller.orgId, userId: caller.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag } })
@@ -317,7 +334,7 @@ export function auditDetails(row: ThreadRow): AuditDetailsOf<'cowork_thread.requ
   }
 }
 
-async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, action: 'cowork_thread.requested' | 'cowork_thread.message_sent' | 'cowork_thread.stop_requested', row: ThreadRow, extra: Partial<AuditDetailsOf<'cowork_thread.requested'>> = {}): Promise<void> {
+export async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, action: 'cowork_thread.requested' | 'cowork_thread.message_sent' | 'cowork_thread.stop_requested' | 'cowork_thread.approval_answered', row: ThreadRow, extra: Partial<AuditDetailsOf<'cowork_thread.requested'>> = {}): Promise<void> {
   await env.audit.record(
     {
       action,
@@ -338,7 +355,7 @@ async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, 
 export const refusedAtDoor = (tx: OrgTx, what: RefusedAtDoor): Promise<void> => recordRefused(threadsEnv().audit, tx, what)
 
 /** Whoever is refused is in the record too, in a transaction of its own: that of the refusal is rolled back. */
-async function orRecorded<T>(env: CoworkThreadsEnv, caller: DoorCaller, about: Pick<RefusedAtDoor, 'asked' | 'threadId' | 'workspaceId' | 'repositoryId'>, work: () => Promise<T>): Promise<T> {
+export async function orRecorded<T>(env: CoworkThreadsEnv, caller: DoorCaller, about: Pick<RefusedAtDoor, 'asked' | 'threadId' | 'workspaceId' | 'repositoryId'>, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
@@ -550,6 +567,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
   const task = checkedText('task', input.task, L.task)
   const title = outsideThreadTitle(input.title === undefined ? undefined : oneLine(input.title), task)
   const context = checkedContext(input.context)
+  const changes = checkedChanges(input.changes)
   const files = checkedFiles(input.files)
   const permissionMode = input.permissionMode ?? 'guarded'
   if (!COWORK_THREAD_PERMISSION_MODES.includes(permissionMode)) throw invalid('permissionMode', `must be one of ${COWORK_THREAD_PERMISSION_MODES.join(', ')}`)
@@ -561,7 +579,9 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
   const level = input.level ?? 1
   if (level > L.levels) throw tooDeep()
 
-  const made = await env.db.withOrg(
+  // the workspace, or the repository, is one that they may read (CTL-5): whichever door the thread comes through
+  await env.rights.beforeWork({ orgId: caller.orgId, userId: caller.userId }, { workspaceId: input.workspaceId, repository: input.repository })
+  const made = await orgTurns.take(caller.orgId, () => env.db.withOrg(
     caller.orgId,
     async (tx) => {
       await lockKey(tx, caller.door, key)
@@ -575,7 +595,7 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
       if (!caller.isService) await checkPersonRate(env, tx, caller.userId)
       if (caller.tokenId) await checkTokenRate(env, tx, caller.tokenId)
       const waitsFor = await roomOrWait(env, tx, config, budgetUsd)
-      const chosen = await chooseWorkspace(
+      const chosen = await env.rights.shown(tx, caller.userId, () => chooseWorkspace(
         tx,
         { userId: caller.userId, only: caller.workspaces?.map((id) => id.toLowerCase()) ?? null, readOnly: permissionMode === 'safe', ...(input.workspaceId === undefined ? {} : { workspaceId: input.workspaceId }), ...(input.repository === undefined ? {} : { repository: input.repository.trim() }) },
         async (repository, name) => {
@@ -583,13 +603,15 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
           const { id } = await env.createWorkspace(tx, askerOf(caller), { personal: false, name, repositoryIds: [repository.id], resourceClass: 'small', idleStopMinutes: 30, timeZone: input.timeZone ?? 'UTC' })
           return id
         },
-      )
+      ))
+      // the same as with a chat that moves here from a computer: files come into the workspace
+      if (changes && !mayThere(await placeFor(tx, chosen.id, caller.userId), 'cowork.files.change')) throw new ApiError('forbidden', 'You may not bring files into a workspace. Push the changes, and start from their branch.')
       const at = new Date(env.now())
       const row = await insertThread(
         tx,
         {
           id: Bun.randomUUIDv7(), workspaceId: chosen.id, repositoryId: chosen.repository.id, actsFor: caller.userId, door: caller.door, doorKey: key, isService: caller.isService === true, tokenId: caller.tokenId ?? null,
-          fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, workspaceChoice: chosen.choice, permissionMode,
+          fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, changes, workspaceChoice: chosen.choice, permissionMode,
           // one that only reads changes nothing that a pull request could hold
           openPullRequest: permissionMode === 'safe' ? false : (input.openPullRequest ?? true),
           baseBranch, ontoBase, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, measured: input.tellsMeasured ? [] : null, waitsFor,
@@ -599,13 +621,13 @@ async function start(env: CoworkThreadsEnv, caller: DoorCaller, input: StartThre
       await insertFiles(tx, row.id, null, files, at)
       if (waitsFor) await enqueueRoomLook(env, tx, row.id, 1)
       else await goOn(env, tx, row, 'start')
-      await recordCall(env, tx, caller, 'cowork_thread.requested', row, { repositoryId: chosen.repository.id, budgetUsd, permissionMode, workspaceChoice: chosen.choice })
+      await recordCall(env, tx, caller, 'cowork_thread.requested', row, { repositoryId: chosen.repository.id, budgetUsd, permissionMode, workspaceChoice: chosen.choice, ...(changes ? { changesBytes: changes.patch.length } : {}) })
       await within?.(tx, row)
       for (const listener of [...listeners.values()]) await listener(tx, { before: null, after: row })
       return { row, created: true as const, others: chosen.others }
     },
     { name: 'cowork.threads.start' },
-  )
+  ), () => refusedAt(env, caller.orgId, 'turns'))
   const { row } = made
   if (made.created) {
     env.logger.info('A thread was asked for from outside', { event: 'cowork_threads.requested', thread_id: row.id, org_id: row.orgId, workspace_id: row.workspaceId, workspace_choice: row.workspaceChoice, door: row.door, service: row.isService, budget_usd: row.budgetUsd, waits_for: row.waitsFor })
@@ -645,7 +667,7 @@ async function threadFor(tx: OrgTx, caller: DoorCaller, threadId: string, need: 
   const row = await readThreadRow(tx, threadId, { lock: need === 'change' })
   const place = row ? await placeOf(tx, caller, row) : null
   if (!row || !place) throw new ApiError('not_found', 'This thread was not found.')
-  if (need === 'change' && !mayThere(place, 'cowork.threads.start')) throw new ApiError('forbidden', "Only the workspace's owner and its editors can write in this thread or stop it.", { details: { workspaceRole: place.role } })
+  if (need === 'change' && !mayThere(place, 'cowork.threads.start')) throw mayNotThere(place, 'cowork.threads.start', "Only the workspace's owner and its editors can write in this thread or stop it.")
   return row
 }
 
@@ -673,7 +695,7 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
   const key = checkedKey(input.key)
   const text = checkedText('text', input.text, L.message)
   const files = checkedFiles(input.files)
-  return env.db.withOrg(
+  return orgTurns.take(caller.orgId, () => env.db.withOrg(
     caller.orgId,
     async (tx) => {
       await lockOrgHandoff(tx)
@@ -703,7 +725,7 @@ async function send(env: CoworkThreadsEnv, caller: DoorCaller, threadId: string,
       return sent(env, after, message, true)
     },
     { name: 'cowork.threads.send' },
-  )
+  ), () => refusedAt(env, caller.orgId, 'turns'))
 }
 
 const sent = (env: CoworkThreadsEnv, row: ThreadRow, m: MessageRow, created: boolean): SentMessage => ({ thread: threadJson(row, env.publicUrl), message: { id: m.id, state: m.state, createdAt: new Date(m.createdAt).toISOString() }, created })

@@ -10,6 +10,7 @@
  * - The goal pays for its threads in parts (`moneyFor`). Each stops at the end of a step when nothing is left, and goes on by itself with the next week.
  * - It works on behalf of whoever set the goal: once they may not start work here any more, it stops until somebody else takes it over.
  */
+import { randomUUID } from 'node:crypto'
 import { basename, relative, sep } from 'node:path'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { cardDecisions, suggestionsStatus } from '@nexgile/shared/threads/cards'
@@ -404,7 +405,7 @@ export class GoalRounds {
     let problem: NotMeasured | undefined
     const stop = new AbortController()
     try {
-      await this.host.measurer(workspaceId, project, by?.id).at({ ...place, goalId: `try${this.now().toString(36)}` }, words, commits, AbortSignal.any([signal, stop.signal]), (_commit, result) => {
+      await this.host.measurer(workspaceId, project, by?.id).at({ ...place, goalId: `try${randomUUID()}` }, words, commits, AbortSignal.any([signal, stop.signal]), (_commit, result) => {
         if (result instanceof NotMeasured) return void (problem ??= result)
         found = result
         stop.abort()

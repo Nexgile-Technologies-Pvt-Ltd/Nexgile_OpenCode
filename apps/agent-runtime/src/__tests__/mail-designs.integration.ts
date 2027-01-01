@@ -77,7 +77,8 @@ describe('the page of an area', () => {
     const frame = await shown('iframe')
     expect([frame.status, frame.headers.get('content-security-policy'), frame.headers.get('content-disposition')]).toEqual([200, expect.stringContaining("sandbox; default-src 'none'"), null])
     for (const part of ['Northwind Einkauf', 'Stimmt dieser Preis?', 'src="data:image/png;base64,']) expect(frame.body).toContain(part)
-    expect((await shown('document')).headers.get('content-disposition')).toContain('attachment')
+    const alone = (await shown('document')).headers
+    expect([alone.get('content-type'), alone.get('content-disposition')]).toEqual(['application/octet-stream', expect.stringContaining('attachment; filename="design.html"')])
   })
 
   test('who may what: only who administers every area brings a file, and the other area hears nothing of this one', async () => {

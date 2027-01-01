@@ -2,6 +2,7 @@
  * Browser fixture of ../phases-dialog.browser.test.ts: the phases of a project and their dialog, with a made-up API.
  * A change takes 50 ms and a read 300 ms; `window.slowReads` says how many milliseconds the next reads take.
  */
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { setupI18n } from '@nexgile/shared/i18n'
@@ -19,6 +20,8 @@ type Text = 'name' | 'startDate' | 'targetDate' | 'note'
 export interface PhasesPage {
   changes: Record<string, unknown>[]
   slowReads: number[]
+  /** How many of the next changes the service refuses. */
+  refused: number
   /** A colleague changes a phase, or deletes it (null): the page reads the phases again, unless it does not hear of it. */
   colleague(id: string, change: Partial<Phase> | null, isHeard?: boolean): void
   stored(): Phase[]
@@ -26,6 +29,7 @@ export interface PhasesPage {
 const page = window as unknown as PhasesPage
 page.changes = []
 page.slowReads = []
+page.refused = 0
 
 let stored: Phase[] = [
   { id: 'one', name: 'Sprint 1', position: 0, itemCount: 4, startDate: '2027-01-01', targetDate: '2027-01-09' },
@@ -38,6 +42,11 @@ const client = {
     // an answer holds what was stored when it was asked for
     if (name === 'specs.phases.list') return later({ items: stored }, page.slowReads.shift() ?? 300)
     page.changes.push(request.body!)
+    if (page.refused > 0) {
+      page.refused--
+      await later(null, 300)
+      throw new PlatformApiError({ status: 503, code: 'unavailable', message: 'away' })
+    }
     const { was = {}, ...change } = request.body!
     const phase = stored.find((one) => one.id === request.params.phaseId)!
     if ((Object.keys(was) as Text[]).some((field) => (was[field] ?? null) !== (phase[field] ?? null))) {
@@ -53,12 +62,13 @@ const client = {
 
 function Roadmap() {
   const [phases, reload] = usePhases(client, 'org', 'project')
+  const [isOpen, setOpen] = useState(true)
   page.colleague = (id, change, isHeard = true) => {
     stored = stored.flatMap((phase) => (phase.id !== id ? [phase] : change ? [{ ...phase, ...change }] : []))
     if (isHeard) void reload()
   }
   page.stored = () => stored
-  return <PhasesDialog client={client as never} orgId="org" projectId="project" phases={phases} onChanged={reload} onClose={() => {}} />
+  return isOpen && <PhasesDialog client={client as never} orgId="org" projectId="project" phases={phases} onChanged={reload} onClose={() => setOpen(false)} />
 }
 
 createRoot(document.getElementById('root')!).render(<Roadmap />)

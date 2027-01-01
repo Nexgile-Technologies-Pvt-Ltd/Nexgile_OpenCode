@@ -10,7 +10,7 @@ import { sameFolderName, type ContentsItem } from '@nexgile/spec-model/spec-cont
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FoundSaid } from '../components/FoundSaid'
-import { ListSearch } from '../components/ListSearch'
+import { ListSearch, SEARCH_IN_WINDOW } from '../components/ListSearch'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
 import { checkedMove, contentsKey, folderChoices, pathNames } from './model'
@@ -177,7 +177,11 @@ export function MoveDialog({ folders, items, entries, partial, actions, onClose,
         </>
       }
     >
-      {choices.length > 8 && <ListSearch aria-label={t('specs.contents.move.filter')} placeholder={t('specs.contents.move.filter')} value={filter} maxLength={120} onChange={(event) => setFilter(event.target.value)} />}
+      {choices.length > 8 && (
+        <div className={SEARCH_IN_WINDOW}>
+          <ListSearch aria-label={t('specs.contents.move.filter')} placeholder={t('specs.contents.move.filter')} value={filter} maxLength={120} onChange={(event) => setFilter(event.target.value)} />
+        </div>
+      )}
       <FoundSaid isFiltered={Boolean(words)} words={words && shown.length === 0 ? t('specs.contents.move.noMatch') : t('specs.contents.move.found', { count: shown.length })} />
       <fieldset className="flex min-w-0 flex-col gap-0.5" data-move-choices={shown.length}>
         <legend className="sr-only">{t('specs.contents.move.where')}</legend>

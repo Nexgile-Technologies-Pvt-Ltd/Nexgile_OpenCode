@@ -10,7 +10,7 @@
  * first, after the machines and their disks are gone, because some hosts give up a copy only then.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { PersonAccessDeps } from '../modules/git/person-access.ts'
+import type { PersonAccessDeps } from '../modules/repository-rights/person-access.ts'
 import { registerDeletionStep } from '../privacy/deletion-job.ts'
 import { TABLE_COUNT, type TableFile, writeTableFile } from '../privacy/export-tables.ts'
 import { type ExportPartContext, registerExportPart } from '../privacy/index.ts'

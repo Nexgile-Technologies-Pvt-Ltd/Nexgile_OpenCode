@@ -181,7 +181,7 @@ export function writingStandardOf(settings: unknown): SavedStandard {
 async function projectSettings(tx: OrgTx, projectId: string, forUpdate = false): Promise<{ settings: unknown } | null> {
   const rows = forUpdate
     ? await tx.named('specs.writing_standard.lock')<{ settings: unknown }>`
-        select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+        select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('specs.writing_standard.read')<{ settings: unknown }>`
         select settings from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   return rows[0] ?? null

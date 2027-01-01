@@ -1,0 +1,9 @@
+id: order-line-order
+title: belongs to
+from: { object: order-line, fields: [order_no] }
+to: { object: order, fields: [order_no] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBAP.VBELN }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

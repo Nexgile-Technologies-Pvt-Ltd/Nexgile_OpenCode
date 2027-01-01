@@ -1,0 +1,247 @@
+/**
+ * Tells open pages that the company map changed (CMP-1, `companyMap.events`), as Server-Sent Events.
+ *
+ * - An event names an entry only to somebody who sees it, and says nothing of what it says. Who lost an entry, or what they may ask, hears `map`: read everything again. To everybody
+ *   else an entry that they do not see changes silently.
+ * - Every write of the map notifies `company_map_changed` with the organisation, in its transaction. Each instance listens once and wakes the streams of that organisation, which read what was
+ *   written after the last write that they know (`company_maps.changes`, which is counted under the lock of the map, so nothing comes in late). Every stream also reads every few seconds,
+ *   because a notification can be lost.
+ * - Each read asks again who the person is, what they may ask, and whether the map is switched on for them. A stream whose person lost it ends, and a new one is refused by the route.
+ * - A page opens its stream first and reads the map when it is open: what changes from then on it is told. A stream that comes back (`Last-Event-ID`) hears `map` at once, since nobody
+ *   knows what its person was allowed to see when it broke off.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { COMPANY_MAP_LIMITS as L, type CompanyMapEvent } from '@nexgile/platform-client'
+import { memberNow } from '../authz/own-roles.ts'
+import { memberAllows, type Standing } from '../authz/policy.ts'
+import { ApiError } from '../http/errors.ts'
+import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../modules/orgs/store.ts'
+import type { Logger } from '../observability/logger.ts'
+import { EVENTS_HEARTBEAT_MS, EVENTS_POLL_MS, EVENTS_READS_AT_ONCE, retryMs, Turns } from '../specs/collab/events.ts'
+import { openSources, seesDrafts, type OpenSources } from './access.ts'
+import { changedSince, readHead, type ChangedRow } from './store.ts'
+
+export const COMPANY_MAP_CHANNEL = 'company_map_changed'
+/** More changes than this in one read are told as `map`. */
+export const EVENTS_AT_ONCE = 100
+
+const utf8 = new TextEncoder()
+const DECIDED: ReadonlySet<string> = new Set(['approve', 'reject', 'stop', 'outdated', 'take_out', 'bring_back'])
+
+export interface CompanyMapStreamsDeps {
+  db: Db
+  logger: Logger
+  /** Whether the map is switched on for this person. */
+  isOn: (orgId: string, userId: string) => boolean
+  pollMs?: number
+  heartbeatMs?: number
+  maxPerPerson?: number
+}
+
+/** 429: this person has the map open in `max` windows here. */
+export class TooManyMapStreams extends ApiError {
+  constructor(max: number) {
+    super('limit_reached', 'The company map is open in too many windows. Close one of them.', { details: { limit: 'company_map_streams', max } })
+    ;(this as { status: number }).status = 429
+  }
+}
+
+interface Stream {
+  orgId: string
+  userId: string
+  /** The last write that it knows, and what its person could see then. */
+  last: number
+  sight: string
+  send(text: string): void
+  end(): void
+  closed: boolean
+  reading: Promise<void> | null
+  again: boolean
+  timers: Array<ReturnType<typeof setInterval>>
+}
+
+interface Sight {
+  open: OpenSources
+  written: boolean
+  /** All of it as one text, to compare. */
+  text: string
+}
+
+/** What somebody sees of the map now, or null for nobody who may read it. */
+async function sightOf(tx: OrgTx, userId: string): Promise<Sight | null> {
+  const standing: Standing | null = await memberNow(tx, userId)
+  if (!standing || !memberAllows(standing, 'company_map.read')) return null
+  const viewer = { userId, standing, isPerson: true }
+  const open = await openSources(tx, viewer)
+  const rights = ['company_map.write', 'company_map.approve'] as const
+  return { open, written: seesDrafts(viewer), text: JSON.stringify([open.all, [...open.keys].sort(), rights.map((right) => memberAllows(standing, right))]) }
+}
+
+/** What a page is told of these rows. Two rows of one entry are one event. */
+export function eventsOf(rows: readonly ChangedRow[]): CompanyMapEvent[] {
+  const events = new Map<string, CompanyMapEvent>()
+  for (const { kind, id, revision, isVisible, wasVisible, isOver, decision, by } of rows) {
+    if (isVisible) events.set(`${kind}/${id}`, { type: 'entry', kind, id, change: isOver ? 'hidden' : decision !== null && DECIDED.has(decision) ? 'decided' : 'written', revision: isOver ? null : revision, by })
+    // it is gone for them, and naming it would tell that it is there
+    else if (wasVisible) return [{ type: 'map' }]
+  }
+  return [...events.values()]
+}
+
+export class CompanyMapStreams {
+  private readonly turns = new Turns(EVENTS_READS_AT_ONCE)
+  private readonly byOrg = new Map<string, Set<Stream>>()
+  private listening: Promise<void> | null = null
+  private unlisten: (() => Promise<void>) | null = null
+  private closed = false
+
+  constructor(private readonly deps: CompanyMapStreamsDeps) {}
+
+  /** Open streams of an organisation. */
+  openStreams(orgId: string): number {
+    return this.byOrg.get(orgId)?.size ?? 0
+  }
+
+  /** A new stream for somebody whom the route let in. */
+  async open(tx: OrgTx, { userId, isBack }: { userId: string; isBack: boolean }): Promise<ReadableStream<Uint8Array>> {
+    if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
+    const max = this.deps.maxPerPerson ?? L.streams
+    // counted before anything is waited for, so many requests at the same moment are counted too
+    const set = this.byOrg.get(tx.orgId) ?? new Set<Stream>()
+    if ([...set].filter((one) => one.userId === userId).length >= max) throw new TooManyMapStreams(max)
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null
+    const stream: Stream = {
+      orgId: tx.orgId, userId, last: 0, sight: '', closed: false, reading: null, again: false, timers: [],
+      send: (text) => {
+        if (stream.closed || !controller) return
+        try {
+          controller.enqueue(utf8.encode(text))
+        } catch {
+          this.drop(stream)
+        }
+      },
+      end: () => {
+        if (stream.closed) return
+        try {
+          controller?.close()
+        } catch {
+          // the page has closed it
+        }
+        this.drop(stream)
+      },
+    }
+    set.add(stream)
+    this.byOrg.set(tx.orgId, set)
+    try {
+      await this.listen()
+      const sight = await sightOf(tx, userId)
+      if (!sight) throw new ApiError('not_found')
+      stream.last = (await readHead(tx)).changes
+      stream.sight = sight.text
+    } catch (error) {
+      this.drop(stream)
+      throw error
+    }
+    stream.timers.push(setInterval(() => void this.read(stream), this.deps.pollMs ?? EVENTS_POLL_MS), setInterval(() => stream.send(': heartbeat\n\n'), this.deps.heartbeatMs ?? EVENTS_HEARTBEAT_MS))
+    return new ReadableStream<Uint8Array>({
+      start: (c) => {
+        controller = c
+        c.enqueue(utf8.encode(`retry: ${retryMs([...this.byOrg.values()].reduce((n, of) => n + of.size, 0))}\n: connected\n\n`))
+        if (isBack) stream.send(message({ type: 'map' }, stream.last))
+        // what was written while this one was opened
+        void this.read(stream)
+      },
+      cancel: () => this.drop(stream),
+    })
+  }
+
+  private drop(stream: Stream): void {
+    if (stream.closed) return
+    stream.closed = true
+    for (const timer of stream.timers) clearInterval(timer)
+    const set = this.byOrg.get(stream.orgId)
+    set?.delete(stream)
+    if (set?.size === 0) this.byOrg.delete(stream.orgId)
+  }
+
+  private listen(): Promise<void> {
+    this.listening ??= Promise.all([
+      this.deps.db.listen(COMPANY_MAP_CHANNEL, (orgId) => this.wake(orgId, null)),
+      this.deps.db.listen(MEMBERSHIP_CHANGED_CHANNEL, (payload) => {
+        const of = parseMembershipChange(payload)
+        if (of) this.wake(of.orgId, of.userId)
+      }),
+    ])
+      .then((subscriptions) => {
+        this.unlisten = async () => {
+          for (const one of subscriptions) await one.unlisten()
+        }
+      })
+      .catch((err: unknown) => {
+        this.deps.logger.warn('The streams of the company map cannot listen; they read every few seconds', { event: 'company_map.events.listen_failed', err })
+        // the next stream tries again
+        this.listening = null
+      })
+    return this.listening
+  }
+
+  private wake(orgId: string, userId: string | null): void {
+    for (const stream of this.byOrg.get(orgId) ?? []) if (userId === null || stream.userId === userId) void this.read(stream)
+  }
+
+  /** One read at a time for each stream. What comes while it reads is read right after it. */
+  private read(stream: Stream): Promise<void> {
+    if (stream.closed) return Promise.resolve()
+    if (stream.reading) {
+      stream.again = true
+      return stream.reading
+    }
+    stream.reading = (async () => {
+      try {
+        do {
+          await this.turns.run(async () => {
+            stream.again = false
+            if (!stream.closed) await this.readOnce(stream)
+          })
+        } while (stream.again && !stream.closed)
+      } catch (err) {
+        this.deps.logger.warn('A stream of the company map could not read; it reads again in a few seconds', { event: 'company_map.events.read_failed', err })
+      } finally {
+        stream.reading = null
+      }
+    })()
+    return stream.reading
+  }
+
+  private async readOnce(stream: Stream): Promise<void> {
+    const { orgId, userId, last } = stream
+    const now = !this.deps.isOn(orgId, userId) ? null : await this.deps.db.withOrg(orgId, async (tx) => {
+      const sight = await sightOf(tx, userId)
+      if (!sight) return null
+      // before the rows: what is written in between is read once more, and never left out
+      const { changes } = await readHead(tx)
+      const isSame = sight.text === stream.sight
+      const rows = isSame && changes > last ? await changedSince(tx, sight.open, { after: last, written: sight.written, limit: EVENTS_AT_ONCE + 1 }) : []
+      // somebody who writes sees the text that counts of an entry whose draft is not for them
+      const others = isSame && changes > last && sight.written && !sight.open.all ? await changedSince(tx, sight.open, { after: last, written: false, limit: EVENTS_AT_ONCE + 1 }) : []
+      return { sight: sight.text, changes, isSame, rows, others }
+    }, { userId, name: 'company_map.events.read' })
+    if (stream.closed) return
+    if (!now) return stream.end()
+    stream.sight = now.sight
+    stream.last = Math.max(stream.last, now.changes)
+    const shown = new Set(now.rows.filter(({ isVisible }) => isVisible).map(({ kind, id }) => `${kind}/${id}`))
+    const all = [...now.rows, ...now.others.filter(({ kind, id }) => !shown.has(`${kind}/${id}`))]
+    const events: CompanyMapEvent[] = !now.isSame || all.length > EVENTS_AT_ONCE ? [{ type: 'map' }] : eventsOf(all)
+    for (const event of events) stream.send(message(event, stream.last))
+  }
+
+  /** Ends every stream, when the server stops. */
+  async close(): Promise<void> {
+    this.closed = true
+    for (const set of [...this.byOrg.values()]) for (const stream of [...set]) stream.end()
+    await this.unlisten?.().catch(() => undefined)
+  }
+}
+
+const message = (event: CompanyMapEvent, last: number): string => `id: ${last}\ndata: ${JSON.stringify(event)}\n\n`

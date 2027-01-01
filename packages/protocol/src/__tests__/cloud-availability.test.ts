@@ -133,11 +133,17 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(CLOUD_CHANNELS['browser-cookies:list-sources']?.host).toBe('none')
   })
 
-  it("lets everybody look at the workspace's screen, an editor use it, and the owner alone say what agents may use on it (MCH-7)", () => {
+  it("lets everybody look at the workspace's screen and phones, an editor use them, and the owner alone say what agents may use (MCH-7, MCH-8)", () => {
     const calls = (part: string, role: string) => entries.filter(([channel, e]) => channel.includes(part) && e.kind === 'invoke' && e.minRole === role).map(([channel]) => channel.split(':')[1]!).sort()
     expect({ viewer: calls('screen:', 'viewer'), editor: calls('screen:', 'editor'), owner: calls('screen:', 'owner') }).toEqual({
       viewer: ['frame-ack', 'state', 'unwatch', 'watch'],
       editor: ['copy', 'input', 'set-size', 'start', 'stop', 'takeover'],
+      owner: [],
+    })
+    // MCH-8: the same for its phones
+    expect({ viewer: calls('phone:', 'viewer'), editor: calls('phone:', 'editor'), owner: calls('phone:', 'owner') }).toEqual({
+      viewer: ['frame-ack', 'state', 'unwatch', 'watch'],
+      editor: ['do', 'input', 'start', 'stop', 'takeover'],
       owner: [],
     })
     expect({ viewer: calls('ComputerUse', 'viewer'), editor: calls('ComputerUse', 'editor'), owner: calls('ComputerUse', 'owner') }).toEqual({

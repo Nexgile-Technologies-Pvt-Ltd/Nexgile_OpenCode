@@ -1,7 +1,7 @@
 /**
  * One part of the browser tests, for a job of GitHub (.github/workflows/web-e2e.yml, docs/ci.md).
  *
- *   bun apps/web/e2e/scripts/stack-part.ts 3/24 --project=chromium --grep @smoke
+ *   bun apps/web/e2e/scripts/stack-part.ts 3/16 --project=chromium --grep @smoke
  *
  * The files are shared out by how long they take, and what follows the part goes to `bun run test:e2e:web` as it is.
  * Playwright's own `--shard` counts tests and gives each job neighbours: on 31 December 2026 one of 24 jobs had 13
@@ -32,7 +32,7 @@ if (import.meta.main) {
   const [of, ...options] = process.argv.slice(2)
   const part = readPart(of)
   if (!part) {
-    console.error(`The first word is the part, such as 3/24; got ${JSON.stringify(of)}`)
+    console.error(`The first word is the part, such as 3/16; got ${JSON.stringify(of)}`)
     process.exit(2)
   }
   const files = evenPart(stackFiles(), part, secondsOf)

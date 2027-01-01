@@ -9,6 +9,7 @@ import { NETWORK_LIMITS, type NetworkSystem, type OpenFor, type Repository, type
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
+import { wholeList } from '../../shell/whole-list'
 import { repositoryChoices } from '../../shell/repository-choices'
 import { ChoiceCards } from '../components/ChoiceCards'
 import { LoadFailed } from '../components/LoadFailed'
@@ -29,7 +30,7 @@ async function allWorkspaces(orgId: string): Promise<Workspace[]> {
   const all: Workspace[] = []
   let cursor: string | undefined
   for (let page = 0; page < WORKSPACE_PAGES_MAX; page++) {
-    const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    const answer: { items: Workspace[]; nextCursor: string | null } = await platform.call('workspaces.list', { params: { orgId }, query: { ...wholeList(orgId), limit: 100, ...(cursor ? { cursor } : {}) } })
     all.push(...answer.items)
     if (!answer.nextCursor) break
     cursor = answer.nextCursor

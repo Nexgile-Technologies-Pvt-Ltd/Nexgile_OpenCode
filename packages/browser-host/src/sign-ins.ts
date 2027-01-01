@@ -68,6 +68,8 @@ export interface SignInHost {
   refusal(browser: SignInBrowser): string | undefined
   /** The browser's context, while its page is open. */
   context(browser: SignInBrowser): BrowserContext | null
+  /** A sign-in with a password that the agent typed went through (SHW-9). */
+  signedIn?(browser: SignInBrowser, environment: string): void
   store?: SignInStore
   /** How long after a page commits it is looked at for a password field (default 600 ms, as on desktop). */
   checkDelayMs?: number
@@ -85,6 +87,9 @@ interface SignInRecord {
 interface BrowserSignIns {
   /** A password was typed by name: a page without a password field next means the sign-in went through. */
   attempt: boolean
+  /** The test account whose password it was, by environment: the last one that signed in. */
+  accounts: Map<string, string>
+  typedAs: string | null
   /** The test accounts were told to the agent. */
   accountsNoted: boolean
   /** Environments whose saved sign-in this browser session already looked for. */
@@ -138,7 +143,7 @@ export function restoreStorageScript(origins: SavedSignInState['origins']): stri
 }
 
 /** The cookies of a saved state that `addCookies` takes. */
-function savedCookies(state: unknown): Cookie[] {
+export function savedCookies(state: unknown): Cookie[] {
   const cookies = (state as { cookies?: unknown } | null)?.cookies
   if (!Array.isArray(cookies)) return []
   return cookies.filter((cookie): cookie is Cookie => !!cookie && typeof cookie === 'object'
@@ -148,7 +153,7 @@ function savedCookies(state: unknown): Cookie[] {
     && typeof (cookie as Cookie).path === 'string')
 }
 
-function savedOrigins(state: unknown): SavedSignInState['origins'] {
+export function savedOrigins(state: unknown): SavedSignInState['origins'] {
   const origins = (state as { origins?: unknown } | null)?.origins
   if (!Array.isArray(origins)) return []
   return origins.flatMap((entry) => {
@@ -172,7 +177,7 @@ export class SignIns {
   private stateOf(browser: SignInBrowser): BrowserSignIns {
     let state = this.states.get(browser.id)
     if (!state) {
-      state = { attempt: false, accountsNoted: false, checked: new Set(), signIns: new Map(), currentEnvironment: null, checkTimer: null }
+      state = { attempt: false, accounts: new Map(), typedAs: null, accountsNoted: false, checked: new Set(), signIns: new Map(), currentEnvironment: null, checkTimer: null }
       this.states.set(browser.id, state)
     }
     return state
@@ -183,8 +188,22 @@ export class SignIns {
   }
 
   /** A password was typed by name: the next page of the environment without a password field is a sign-in. */
-  noteTypedPassword(browser: SignInBrowser): void {
-    this.stateOf(browser).attempt = true
+  noteTypedPassword(browser: SignInBrowser, account: string | null = null): void {
+    const state = this.stateOf(browser)
+    state.attempt = true
+    state.typedAs = account
+  }
+  /** Whether a password was typed and nobody knows yet whether the sign-in went through. */
+  isSigningIn(browser: SignInBrowser): boolean {
+    return this.states.get(browser.id)?.attempt ?? false
+  }
+  /** Whether the browser opened the environment with the workspace's own saved sign-in. */
+  isRestored(browser: SignInBrowser, environment: string): boolean {
+    return this.states.get(browser.id)?.signIns.get(environment)?.restored !== undefined
+  }
+  /** The test account that signed in there last. */
+  accountOf(browser: SignInBrowser, environment: string): string | null {
+    return this.states.get(browser.id)?.accounts.get(environment) ?? null
   }
 
   /**
@@ -284,6 +303,10 @@ export class SignIns {
         void this.host.showsPasswordField(browser).then((shows) => {
           if (shows !== false || !state.attempt) return
           state.attempt = false
+          if (state.currentEnvironment) {
+            if (state.typedAs) state.accounts.set(state.currentEnvironment, state.typedAs)
+            this.host.signedIn?.(browser, state.currentEnvironment)
+          }
           this.offer(browser, true)
         })
       }, this.host.checkDelayMs ?? 600)
@@ -310,11 +333,13 @@ export class SignIns {
   }
 
   /** The panel's sign-in bar for the page shown now. */
-  info(browser: SignInBrowser): BrowserSignInInfo | undefined {
+  info(browser: SignInBrowser, shared?: { possible: boolean; forAll: { savedAt: number; endsAt: number | null } | undefined }): BrowserSignInInfo | undefined {
     const state = this.states.get(browser.id)
     const record = state?.currentEnvironment ? state.signIns.get(state.currentEnvironment) : undefined
-    if (!record || (!record.offer && !record.saved)) return undefined
+    if (!record || (!record.offer && !record.saved && !shared?.forAll)) return undefined
     return {
+      ...(shared?.possible && !shared.forAll ? { mayShare: true as const } : {}),
+      ...(shared?.forAll ? { forAll: shared.forAll } : {}),
       environment: record.environment,
       kind: record.kind,
       session: browser.browserSession,

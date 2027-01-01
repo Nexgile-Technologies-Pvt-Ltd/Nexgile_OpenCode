@@ -18,9 +18,9 @@ describe('scope registry', () => {
     expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
-  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write; DOR-3 cowork:read and cowork:write', () => {
+  test('the OAuth scopes (HND-06): specs:read and specs:write, also API token scopes (HND-04) with the same spec actions; SAG-03 skills:read and skills:write; DOR-3 cowork:read and cowork:write; CLI-2 cowork:approve', () => {
     expect(Object.keys(OAUTH_SCOPE_ACTIONS)).toEqual([...OAUTH_SCOPES])
-    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write'])
+    expect(OAUTH_SCOPES).toEqual(['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write', 'cowork:read', 'cowork:write', 'cowork:approve'])
     for (const [name, actions] of Object.entries(OAUTH_SCOPE_ACTIONS)) {
       expect(name).toMatch(SCOPE_NAME)
       if (name === 'workspaces:connect' || name.startsWith('cowork:')) continue
@@ -61,11 +61,21 @@ describe('scope registry', () => {
     for (const action of actionsOfScopes(['cowork:read', 'cowork:write'])) expect(['workspace.list', 'cowork.threads.start']).toContain(action)
   })
 
+  test('cowork:approve (CLI-2) says yes or no to what a thread asks, for our own programs alone: no API token has it, and it starts and merges nothing', () => {
+    expect([...actionsOfScopes(['cowork:approve'])]).toEqual(['workspace.list', 'cowork.approve'])
+    expect([isOAuthScope('cowork:approve'), isScope('cowork:approve')]).toEqual([true, false])
+    expect(DEFAULT_OAUTH_SCOPES as readonly string[]).not.toContain('cowork:approve')
+    expect(ROUTES['threads.answer'].scopes).toEqual(['cowork:approve'])
+    // nothing else that a token or another program may have answers for a person
+    const others = [...API_TOKEN_SCOPE_NAMES, ...OAUTH_SCOPES].filter((scope) => scope !== 'cowork:approve')
+    for (const scope of others) expect([scope, scopesCover([scope], 'cowork.approve')]).toEqual([scope, false])
+  })
+
   test('workspaces:connect (HND-05) is an OAuth-only, first-party-only scope that lists and connects workspaces and nothing else', () => {
     expect(isOAuthScope('workspaces:connect')).toBe(true)
     expect(isScope('workspaces:connect')).toBe(false)
     // SAG-03: the Skills Library's scopes are the first-party desktop's only, as workspaces:connect is
-    expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect', 'skills:read', 'skills:write'])
+    expect(FIRST_PARTY_ONLY_OAUTH_SCOPES).toEqual(['workspaces:connect', 'skills:read', 'skills:write', 'cowork:approve'])
     expect(DEFAULT_OAUTH_SCOPES).toEqual(['specs:read', 'specs:write'])
     expect([...actionsOfScopes(['workspaces:connect'])]).toEqual(['workspace.list', 'workspace.connect'])
     expect(scopesCover(['workspaces:connect'], 'workspace.create')).toBe(false)

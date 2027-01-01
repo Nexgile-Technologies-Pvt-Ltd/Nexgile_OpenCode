@@ -11,6 +11,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { chooseForMember } from '../support/member-row.ts'
@@ -172,7 +173,7 @@ test('an administrator, finance and an auditor of a large company find what they
       const total = main(adam).getByRole('table').first()
       await expect(total).toBeVisible()
       const [file] = await Promise.all([adam.waitForEvent('download'), main(adam).getByRole('link', { name: 'Save as CSV' }).click()])
-      const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+      const rows = (await readFile(await savedAt(file), 'utf8')).trim().split(/\r?\n/)
       expect(rows.length).toBeGreaterThan(1)
       await shot(adam, 'cost')
     })

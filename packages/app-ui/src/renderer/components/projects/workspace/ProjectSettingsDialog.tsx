@@ -142,7 +142,7 @@ export function ProjectSettingsDialog({
             {current === 'memory' && (
               <>
                 <ProjectInstructionsSection workspaceId={workspaceId} projectSlug={project.config.slug} saved={project.config.details ?? ''} readOnly={archived} />
-                <ProjectMemorySection workspaceId={workspaceId} projectId={project.config.id} projectSlug={project.config.slug} projectName={project.config.name} />
+                <ProjectMemorySection workspaceId={workspaceId} projectId={project.config.id} projectSlug={project.config.slug} projectName={project.config.name} onLeave={() => onOpenChange(false)} />
               </>
             )}
             {current === 'environment' && (

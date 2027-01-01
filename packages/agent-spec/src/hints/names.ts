@@ -85,6 +85,23 @@ function fieldsOf(shape: unknown): Name[] {
 }
 /** The fields of a business object. */
 const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)), shape: value }))
+/** The fields of a thing that lies in several sources, each once: by the names that the thing has for them (`schema/things.ts`). */
+function fieldsOfThing(here: Here, thing: Fields): Name[] {
+  const fields = new Map<string, Name>()
+  for (const part of Object.values(fieldsAt(thing, ['in'])).filter(isFields)) {
+    const renamed = new Map(Object.entries(fieldsAt(part, ['fields'])).map(([name, own]) => [own, name]))
+    for (const one of fieldsOfObject(here, textAt(part, ['object']))) {
+      const name = renamed.get(one.name) ?? one.name
+      if (!fields.has(name)) fields.set(name, { ...one, name })
+    }
+  }
+  return [...fields.values()]
+}
+/** The fields of what a side of a link or a number names: an object, or a thing. */
+const fieldsOfNamed = (here: Here, path: ProblemPath): Name[] => {
+  const thing = textAt(here.file, [...path, 'thing'])
+  return thing === '' ? fieldsOfObject(here, textAt(here.file, [...path, 'object'])) : fieldsOfThing(here, here.value('things', thing))
+}
 /** What a step, a test or a person gives to it. A field that is the person (`from_person`) nobody gives. */
 const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input).filter(({ shape }) => part !== 'actions' || !isFields(shape) || shape.from_person === undefined))
 
@@ -271,7 +288,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
     case 'numbers':
       if (where === 'object') return askedAbout(here)
-      return where === 'day' ? fieldsOfObject(here, textAt(file, ['object'])).filter(({ shape }) => /^date(?:-time)?$/.test(textAt(shape, ['format']))) : null
+      if (where === 'thing') return things(here, 'things')
+      return where === 'day' ? fieldsOfNamed(here, []).filter(({ shape }) => /^date(?:-time)?$/.test(textAt(shape, ['format']))) : null
     case 'facts': {
       if (path.length === 3 && path[0] === 'things' && last === 'kind') return things(here, 'objects')
       if (where === 'facts.*.link') return things(here, 'links')
@@ -299,8 +317,18 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return callName(here, where)
     case 'links':
       if (where === 'from.object' || where === 'to.object') return things(here, 'objects')
-      if (where === 'from.fields.*' || where === 'to.fields.*') return fieldsOfObject(here, textAt(file, [path[0]!, 'object']))
-      return where === 'when.field' ? fieldsOfObject(here, textAt(file, ['from', 'object'])) : null
+      if (where === 'from.thing' || where === 'to.thing') return things(here, 'things')
+      if (where === 'from.fields.*' || where === 'to.fields.*') return fieldsOfNamed(here, [path[0]!])
+      return where === 'when.field' ? fieldsOfNamed(here, ['from']) : null
+    case 'things': {
+      if (where === 'leading' || (path.length === 2 && path[0] === 'leads')) return Object.keys(fieldsAt(file, ['in'])).map((name) => ({ name }))
+      if (path[0] !== 'in') return null
+      const own = (): Name[] => fieldsOfObject(here, textAt(file, [...path.slice(0, 2), 'object']))
+      if (path.length === 3) return last === 'source' ? connections(here) : last === 'object' ? things(here, 'objects') : last === 'key' ? own() : null
+      if (path.length !== 4) return null
+      return path[2] === 'fields' ? own() : path[2] === 'key' ? own().filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name)) : null
+    }
+    case 'words': return where === 'stands_for.thing' ? things(here, 'things') : where === 'stands_for.number' ? things(here, 'numbers') : null
     case 'rules':
       if (where === 'table.variants.by') return choosing(at(file, ['input']))
       // the rows of the basis, without those that the variant names already
@@ -355,7 +383,7 @@ export function columnsAt(here: Here, path: ProblemPath): { columns: Name[]; isF
   const where = patternOf(path)
   if (here.part === 'objects' && where === 'questions.rows.*.where') return { columns: Object.entries(fieldsAt(here.file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)), shape: value })), isFormula: false, hasPerson: true }
   if (here.part !== 'numbers' || !['formula', 'where', 'known.where'].includes(where)) return null
-  return { columns: fieldsOfObject(here, textAt(here.file, ['object'])), isFormula: where === 'formula', hasPerson: false }
+  return { columns: fieldsOfNamed(here, []), isFormula: where === 'formula', hasPerson: false }
 }
 
 /** What a call to a ready connection can say itself. A field of the input that has the same name goes in by itself, so it is not asked for here. */

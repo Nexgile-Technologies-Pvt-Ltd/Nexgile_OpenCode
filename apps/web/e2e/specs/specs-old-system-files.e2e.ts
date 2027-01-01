@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import type { OldSystemForm } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
@@ -65,7 +66,7 @@ async function saved(page: Page, number: number, which: Exclude<OldSystemForm, '
   const download = page.waitForEvent('download')
   await fileOf(page, number, which).click()
   const done = await download
-  const path = (await done.path())!
+  const path = await savedAt(done)
   return { name: done.suggestedFilename(), path, bytes: new Uint8Array(readFileSync(path)) }
 }
 const inZip = (bytes: Uint8Array) => new Map(Object.entries(unzipSync(bytes)).map(([name, file]) => [name, strFromU8(file)]))
@@ -357,7 +358,7 @@ test('QAL-2: the step makes the file of whole pages too, also in a project witho
     await page.keyboard.press('Enter')
     const saved = page.waitForEvent('download')
     await page.getByRole('menuitem', { name: en('specs.repo.combined.button'), exact: true }).press('Enter')
-    const text = readFileSync((await (await saved).path())!, 'utf8')
+    const text = readFileSync(await savedAt(await saved), 'utf8')
     for (const words of [...CLAIMS.rules, '## Claims', '## Policies']) expect(text).toContain(words)
     // Word and PDF: the dialog does not lead to the page that it stands on
     await button.click()

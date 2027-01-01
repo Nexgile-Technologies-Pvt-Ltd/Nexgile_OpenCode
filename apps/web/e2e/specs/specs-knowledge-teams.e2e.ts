@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
@@ -112,7 +113,7 @@ test('an Owner connects Teams with the app of its bot, which they download for t
   await expect(app.getByText(w('teams.downloadNoId'))).toHaveCount(0)
   const [saved] = await Promise.all([page.waitForEvent('download'), download.click()])
   expect(saved.suggestedFilename()).toBe('nexgile-specs-teams.zip')
-  const entries = unzipSync(new Uint8Array(readFileSync(await saved.path())))
+  const entries = unzipSync(new Uint8Array(readFileSync(await savedAt(saved))))
   expect(Object.keys(entries).sort()).toEqual(['color.png', 'manifest.json', 'outline.png'])
   expect(JSON.parse(strFromU8(entries['manifest.json']!))).toMatchObject({ id: teams.clientId, bots: [{ botId: teams.clientId }], developer: { websiteUrl: origin } })
   await expect(app.getByText(w('teams.downloaded', { file: 'nexgile-specs-teams.zip' }))).toBeVisible()
@@ -149,7 +150,7 @@ test('an Owner connects Teams with the app of its bot, which they download for t
     await card.locator('[data-connection-action="edit"]').click()
     const edit = page.locator('dialog[data-settings-dialog="edit-connection"]')
     const [again] = await Promise.all([page.waitForEvent('download'), edit.getByRole('button', { name: w('teams.download') }).click()])
-    expect(strFromU8(unzipSync(new Uint8Array(readFileSync(await again.path())))['manifest.json']!)).toContain(teams.clientId)
+    expect(strFromU8(unzipSync(new Uint8Array(readFileSync(await savedAt(again))))['manifest.json']!)).toContain(teams.clientId)
     await fits320(page)
     await edit.getByRole('button', { name: en('cloud.common.cancel') }).click()
   })

@@ -87,8 +87,14 @@ function checkText(texts: Texts, name: string, server: CompanyCheck | undefined,
 }
 const checkOf = ({ isAsked, places, away, found }: CompanyCheck): OneCheck | null => (isAsked ? { places, away, found: found ?? 'ask' } : null)
 
+/** Whether the details are open, where it has to stay as it is while the facts make place for the form. */
+interface Fold {
+  isOpen?: boolean
+  onOpen?(isOpen: boolean): void
+}
+
 /** For whoever reads it. */
-function Facts({ children, ...props }: CardProps & { children?: ReactNode }) {
+function Facts({ children, isOpen, onOpen, ...props }: CardProps & Fold & { children?: ReactNode }) {
   const { words, beside, details, note, from } = props
   const texts = useTexts()
   const { t } = texts
@@ -124,14 +130,14 @@ function Facts({ children, ...props }: CardProps & { children?: ReactNode }) {
       </dl>
       <p className="mt-2 text-label text-secondary">{t(words.about)}</p>
       {children}
-      <More words={words} note={note}>
+      <More words={words} note={note} {...(isOpen !== undefined && { isOpen })} {...(onOpen && { onOpen })}>
         {here.map((server) => details({ server, check: checkOf(server), file: null, change: null }))}
       </More>
     </>
   )
 }
 
-function More({ words, note, children, isOpen, onOpen }: Pick<CardProps, 'words' | 'note'> & { children: ReactNode[]; isOpen?: boolean; onOpen?(isOpen: boolean): void }) {
+function More({ words, note, children, isOpen, onOpen }: Pick<CardProps, 'words' | 'note'> & Fold & { children: ReactNode[] }) {
   const { t } = useTexts()
   if (children.every((child) => child === null)) return null
   return (
@@ -164,7 +170,8 @@ function Form(props: CardProps) {
   useEffect(() => {
     if (tries > 0) box.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled')?.focus()
   }, [tries])
-  if (form === null) return <Facts {...props}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</Facts>
+  const fold = { isOpen, onOpen: setOpen }
+  if (form === null) return <Facts {...props} {...fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</Facts>
 
   const { now, file, draft, change, setting } = form
   const shown = draft ?? now
@@ -173,7 +180,7 @@ function Form(props: CardProps) {
   // nothing can be saved until somebody has said yes or no to it, so nothing can be chosen either
   if (form.waiting) {
     return (
-      <Facts {...props}>
+      <Facts {...props} {...fold}>
         <WaitingChange form={form} isHere={([id]) => isOfCard(id!)} changes={changes} />
       </Facts>
     )
@@ -214,7 +221,7 @@ function Form(props: CardProps) {
       </ul>
       <p className="mt-2 text-label text-secondary">{t(words.about)}</p>
       {Object.keys(file).length > 0 && <p className="mt-1 text-label text-secondary">{t('content.checks.file')}</p>}
-      <More words={words} note={note} isOpen={isOpen} onOpen={setOpen}>
+      <More words={words} note={note} {...fold}>
         {here.map((server) => details(of(server)))}
       </More>
       <SaveDraft
@@ -261,7 +268,7 @@ export function Places({ server: { name }, check, file, change }: OfServer) {
   const isWrong = places.length === 0
   return (
     <fieldset className="min-w-0" aria-invalid={isWrong} aria-describedby={isWrong ? `${id}-problem` : undefined}>
-      <legend className="font-medium break-words">{t('content.checks.where', { name: visible(name) })}</legend>
+      <legend className="font-medium wrap-anywhere">{t('content.checks.where', { name: visible(name) })}</legend>
       <div className="flex flex-wrap gap-x-5">
         {PLACES.map((place: CheckPlace) => (
           <label key={place} className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">

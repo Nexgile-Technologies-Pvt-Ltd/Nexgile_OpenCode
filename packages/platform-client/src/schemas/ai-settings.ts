@@ -246,6 +246,8 @@ export const AiPolicy = z.strictObject({
   allowBypassPermissions: z.boolean(),
   /** Whether members may add their own AI connections in their workspaces. */
   allowWorkspaceConnections: z.boolean(),
+  /** Whether a chat can be looked back at (WIS-6, docs/cloud/look-back.md). Left out by a service of before it existed: it can. */
+  allowLookBack: z.boolean().optional(),
   /** The shared connection a workspace without a default connection uses (its slug, without `org-`). */
   defaultConnectionSlug: AiConnectionSlug.nullable(),
   /** 0 until the policy is saved the first time. */
@@ -262,6 +264,8 @@ export const PutAiPolicyBody = z.strictObject({
   /** Left out: it stays as it is (a client of before it existed does not undo it). */
   allowBypassPermissions: z.boolean().optional(),
   allowWorkspaceConnections: z.boolean(),
+  /** Left out: it stays as it is. */
+  allowLookBack: z.boolean().optional(),
   defaultConnectionSlug: AiConnectionSlug.nullable(),
 })
 export type PutAiPolicyBody = z.input<typeof PutAiPolicyBody>
@@ -455,6 +459,8 @@ export const AI_SETTINGS_ROUTES = {
       message: z.string().trim().min(1).max(64000),
       rules: CoworkRulesKnown.optional(),
       code: CoworkCodeAsk.optional(),
+      /** The browser can show an answer of the company map (USE-10). `{done: true, data: true}` then says: this is a question for `companyMap.ask`. */
+      data: z.literal(true).optional(),
     }),
     response: { kind: 'stream', contentTypes: ['application/x-ndjson'] },
     auth: 'session',

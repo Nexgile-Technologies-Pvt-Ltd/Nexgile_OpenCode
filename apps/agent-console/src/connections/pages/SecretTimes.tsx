@@ -41,6 +41,8 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
   const focusOn = useFocusAfterDrawing()
   const box = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
+  /** The end that stood there when the person began to change it. */
+  const [was, setWas] = useState(endsAt)
   const [wrong, setWrong] = useState(false)
   const [state, setState] = useState<'idle' | 'sends' | 'set' | 'ended' | Lost | ApiError>('idle')
   const wish = useRef<Wish | null>(null)
@@ -64,15 +66,18 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
       await refresh()
       done(asked.what)
     } catch (error) {
-      setState(failureOf(error))
-      void refresh()
+      const failure = failureOf(error)
+      setState(failure)
+      await refresh()
+      // somebody else was faster: the day that they have set stands there then, and whoever wants another one says so again
+      if (!(failure instanceof Lost) && failure.reason === 'changed') setDraft(null)
     }
   }
   const setEnd = (day: string): void => {
     const end = day === '' ? null : endOfDay(day, timeZone)
     if (day !== '' && (end === null || end <= Date.now())) return setWrong(true)
     const next = end === null ? null : new Date(end).toISOString()
-    void send({ what: 'set', isDone: (times) => times.endsAt === next }, () => client('connections.set_secret_end', { params, body: { endsAt: next, ...(part !== null && { part }) } }))
+    void send({ what: 'set', isDone: (times) => times.endsAt === next }, () => client('connections.set_secret_end', { params, body: { endsAt: next, was, ...(part !== null && { part }) } }))
   }
   const end = endsAt === null ? null : Date.parse(endsAt)
   const days = end === null ? null : daysUntil(end, now)
@@ -91,6 +96,7 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
               disabled={state === 'sends'}
               onClick={() => {
                 setDraft(end === null ? '' : dayOf(end, timeZone))
+                setWas(endsAt)
                 setWrong(false)
                 setState('idle')
                 focusOn(() => box.current?.querySelector<HTMLElement>('input'))

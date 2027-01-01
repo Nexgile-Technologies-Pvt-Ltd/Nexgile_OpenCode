@@ -8,7 +8,7 @@
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; AUT-4 `task_event.seen`;
- * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; AUT-8 `workstream.news`; MCH-5
+ * AUT-7 `workstream_goal.changed`; WIS-6 `look_back.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; AUT-8 `workstream.news`; MCH-5
  * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6);
  * LST-3 `work.refused`.
  *
@@ -514,6 +514,16 @@ export const WorkstreamNewsData = z.strictObject({
 export type WorkstreamNewsData = z.infer<typeof WorkstreamNewsData>
 
 /**
+ * WIS-6: a person took a proposal of a look back over, said no to it or took it back, or turned the look back at every chat on or off. `target`: where the
+ * proposal goes to. The event's `userId` is the person. No words of the proposal. Audit row `workspace.look_back_changed`.
+ */
+export const LookBackChangedData = z.strictObject({
+  change: z.enum(['taken', 'declined', 'undone', 'on_for_all', 'off_for_all']),
+  target: z.enum(['workstream', 'folder', 'memory', 'skill', 'rule', 'service', 'packages', 'ask']).optional(),
+  sessionId: z.string().min(1).max(200).optional(),
+})
+
+/**
  * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
  * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
  */
@@ -616,6 +626,7 @@ export const RUNNER_EVENT_TYPES = {
   'task_limits.changed': TaskLimitsChangedData,
   'workstream_goal.changed': WorkstreamGoalChangedData,
   'workstream.news': WorkstreamNewsData,
+  'look_back.changed': LookBackChangedData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,

@@ -9,7 +9,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IScreenHost, ISideServicesHost } from '@nexgile/server-core/handlers'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost, IContainersHost, IPhonesHost, IScreenHost, ISideServicesHost } from '@nexgile/server-core/handlers'
 import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
 import { registerCodeCompletionHandlers } from '@nexgile/server-core/handlers/rpc/code-completion'
 import { registerCodeGraphHandlers, type CodeUsesSource } from '@nexgile/server-core/handlers/rpc/code-graph'
@@ -22,6 +22,7 @@ import { registerSpecAgentWebHandlers, type SpecAgentWebReader } from '@nexgile/
 import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import { registerContainersHandlers } from '@nexgile/server-core/handlers/rpc/containers'
 import { registerSideServicesHandlers } from '@nexgile/server-core/handlers/rpc/side-services'
+import { registerPhoneHandlers } from '@nexgile/server-core/handlers/rpc/phone'
 import { registerScreenHandlers } from '@nexgile/server-core/handlers/rpc/screen'
 import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 import type { RpcServer } from '@nexgile/server-core/transport'
@@ -37,6 +38,7 @@ import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
 import { noMachine } from './containers/none.ts'
 import { noSideServices } from './side-services/none.ts'
+import { noPhones } from './phone/none.ts'
 import { noScreen } from './screen/none.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
@@ -84,6 +86,8 @@ export interface RunnerHandlerOptions {
   browser: RunnerBrowserPanelHost
   /** MCH-7: the workspace's screen; without one its state is `off` and every other call says so. */
   screen?: IScreenHost | null
+  /** MCH-8: the workspace's phones; as with the screen. */
+  phones?: IPhonesHost | null
   /** MCH-5: the workspace's Docker and system packages; without a sandbox for the commands there is neither. */
   machine?: IContainersHost | null
   /** MCH-6: the databases beside the workspace; without a sandbox for the commands there are none. */
@@ -190,6 +194,8 @@ export function registerRunnerHandlers(
   registerBrowserLiveViewHandlers(guarded, options.browser)
   // MCH-7: the workspace's screen, on the same guard (its state and picture need viewer, the rest editor)
   registerScreenHandlers(guarded, options.screen ?? noScreen())
+  // MCH-8: its phones, in the same way
+  registerPhoneHandlers(guarded, options.phones ?? noPhones())
   // MCH-5: Docker and the system packages, on the same guard (their state needs viewer, the rest editor)
   registerContainersHandlers(guarded, options.machine ?? noMachine())
   // MCH-6: the databases beside the workspace, on the same guard (their state needs viewer, the rest editor)
@@ -238,7 +244,7 @@ export function registerRunnerHandlers(
   registerChatMoveHandlers(guarded, options.chatMoves ?? null)
   // SHW-3: publications:make and piece (platform-api's publications service only)
   registerPublicationHandlers(guarded, options.publications ?? null)
-  // CLI-8: allWork:answer (platform-api's all-work service only)
+  // CLI-8, EVR-4: allWork:answer and tell (platform-api's all-work service only)
   registerAllWorkHandlers(guarded, options.workTeller ?? null)
   // SHW-4: sharedChats:follow, look, say and answer (platform-api's shared-chats service only)
   registerSharedChatHandlers(guarded, options.sharedChats ?? null)
@@ -250,7 +256,7 @@ export function registerRunnerHandlers(
 /**
  * What the runner drops when a client disconnects (bootstrap's `cleanupClientResources`): core's per-client
  * state, and the client's watches of every browser (RUN-14: removed from each watch list; a holder's
- * take-over is not ended at once, it ends after 10 minutes without input), and of the screen (MCH-7).
+ * take-over is not ended at once, it ends after 10 minutes without input), and of the screen (MCH-7) and the phones (MCH-8).
  */
 export function runnerClientCleanup(...views: Pick<IBrowserLiveViewHost, 'releaseClient'>[]): (clientId: string) => void {
   return (clientId) => {

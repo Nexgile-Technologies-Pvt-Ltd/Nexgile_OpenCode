@@ -12,6 +12,7 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioBuildersReport } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -111,7 +112,7 @@ test('what two people changed, by person and by project: columns, both files, on
   const file = async (as: 'csv' | 'xlsx') => {
     const [saved] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-use-file="${as}"]`).click()])
     expect(saved.suggestedFilename()).toMatch(new RegExp(`^[\\w.-]+\\.${as}$`))
-    return readFile(await saved.path())
+    return readFile(await savedAt(saved))
   }
   const rows = (await file('csv')).toString('utf8').replace(/^\uFEFF/, '').trim().split('\r\n').map((row) => row.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/))
   expect(rows[0]).toEqual(expect.arrayContaining(['Project', 'Person', 'People', 'Changes', 'Agents made', 'Agents changed']))

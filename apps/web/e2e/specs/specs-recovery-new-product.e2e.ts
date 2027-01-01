@@ -188,7 +188,17 @@ test('WHL-7: from the brief through one approval to every page of a product that
       await everybody(false)
     }
     await everybody(true)
+    // a colleague writes their own answer to the same question: it stays with them, beside the one that was given first
+    const ofEddie = eddie.locator('[data-tree-card="questions"]')
+    await ofEddie.locator('[data-tree-question-own]').fill('Only for the first year')
     await answers()
+    await expect(ofEddie.locator('[data-tree-question-meanwhile]')).toContainText('Take your answer, and it counts instead.', { timeout: 15_000 })
+    await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('Only for the first year')
+    await ofEddie.locator('[data-tree-question-pass]').click()
+    // the next question comes up with an empty line, and the first one stands below as the owner decided it
+    await expect(ofEddie.locator('[data-tree-question]')).not.toContainText(ABOUT_IDEA.ask)
+    await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('')
+    await expect(ofEddie.locator('[data-tree-question-of]', { hasText: ABOUT_IDEA.ask }).locator('[data-tree-question-answer="given"]')).toHaveText('Yes')
     await inBothThemes(owner)
     await fits(owner, 'the tree after an answer')
     await questions.locator('[data-tree-question-undo]').press('Enter')

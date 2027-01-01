@@ -59,7 +59,7 @@ function FormOfText({ org, project, client, spec, asked }: Place & { spec: ItemF
 }
 
 function ItemOfAddress({ org, project, client, itemKey }: Place & { itemKey: string | null }) {
-  const memories = useItemMemories()
+  const memories = useItemMemories(org)
   const { lookups, reload } = useItemLookups(client, org.orgId, project)
   return <ItemSheet itemKey={itemKey} memories={memories} org={org} project={project} client={client} lookups={lookups} row={null} before={null} after={null} onProjectChanged={reload} />
 }

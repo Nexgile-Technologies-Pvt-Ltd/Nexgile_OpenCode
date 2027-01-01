@@ -1,0 +1,609 @@
+{
+  "name": "Finance",
+  "compatibilityLevel": 1567,
+  "model": {
+    "culture": "en-US",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "tables": [
+      {
+        "name": "Orders",
+        "description": "All orders of the ERP.",
+        "columns": [
+          {
+            "name": "Order no",
+            "dataType": "string",
+            "isKey": true,
+            "sourceColumn": "VBELN",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Customer no",
+            "dataType": "string",
+            "isHidden": true,
+            "sourceColumn": "KUNNR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Ordered on",
+            "dataType": "dateTime",
+            "sourceColumn": "ERDAT",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Channel",
+            "dataType": "string",
+            "description": "10 web, 20 shop, 30 phone",
+            "sourceColumn": "VTWEG",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Sales office",
+            "dataType": "string",
+            "sourceColumn": "VKBUR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "State",
+            "dataType": "string",
+            "description": "A open, C done, X cancelled",
+            "sourceColumn": "GBSTK",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Currency",
+            "dataType": "string",
+            "sourceColumn": "WAERK",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Net",
+            "dataType": "decimal",
+            "description": "Net amount in the currency of the order.",
+            "sourceColumn": "NETWR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Promised on",
+            "dataType": "dateTime",
+            "sourceColumn": "VDATU",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Sent on",
+            "dataType": "dateTime",
+            "sourceColumn": "WADAT",
+            "summarizeBy": "none"
+          },
+          {
+            "type": "calculated",
+            "name": "Euros",
+            "dataType": "decimal",
+            "description": "With the rate of the month of the order.",
+            "expression": "'Orders'[Net] * IF('Orders'[Currency] = \"USD\", LOOKUPVALUE('Rates'[Rate], 'Rates'[Month], EOMONTH('Orders'[Ordered on], -1) + 1, 'Rates'[Currency], \"USD\"), 1)",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Orders",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"VBAK\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Number of orders",
+            "expression": "COUNTROWS('Orders')",
+            "description": "Also those that were cancelled.",
+            "formatString": "#,##0"
+          },
+          {
+            "name": "Orders that count",
+            "expression": "CALCULATE(COUNTROWS('Orders'), 'Orders'[State] <> \"X\")",
+            "formatString": "#,##0"
+          },
+          {
+            "name": "Turnover",
+            "expression": "CALCULATE(SUM('Orders'[Euros]), 'Orders'[State] <> \"X\")",
+            "description": "Net, in euros, without cancelled orders. Our test accounts are in it, because the ERP does not know them.",
+            "formatString": "#,##0.00 \"€\""
+          },
+          {
+            "name": "Turnover of the web",
+            "expression": "CALCULATE([Turnover], 'Orders'[Channel] = \"10\")",
+            "formatString": "#,##0.00 \"€\""
+          },
+          {
+            "name": "Average order",
+            "expression": "DIVIDE([Turnover], [Orders that count])",
+            "formatString": "#,##0.00 \"€\""
+          },
+          {
+            "name": "Share of cancelled orders",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS('Orders'), 'Orders'[State] = \"X\"), COUNTROWS('Orders'))",
+            "formatString": "0.0 %"
+          },
+          {
+            "name": "Customers who ordered",
+            "expression": "DISTINCTCOUNT('Orders'[Customer no])",
+            "formatString": "#,##0"
+          },
+          {
+            "name": "Turnover last year",
+            "expression": "CALCULATE([Turnover], SAMEPERIODLASTYEAR('Calendar'[Date]))",
+            "formatString": "#,##0.00 \"€\""
+          },
+          {
+            "name": "Turnover so far this year",
+            "expression": "TOTALYTD([Turnover], 'Calendar'[Date])",
+            "formatString": "#,##0.00 \"€\""
+          },
+          {
+            "name": "Share of all that is chosen",
+            "expression": "DIVIDE([Turnover], CALCULATE([Turnover], ALLSELECTED('Customers'[Country])))",
+            "formatString": "0.0 %"
+          }
+        ]
+      },
+      {
+        "name": "Order lines",
+        "columns": [
+          {
+            "name": "Order no",
+            "dataType": "string",
+            "isHidden": true,
+            "sourceColumn": "VBELN",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Line",
+            "dataType": "int64",
+            "sourceColumn": "POSNR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Product no",
+            "dataType": "string",
+            "isHidden": true,
+            "sourceColumn": "MATNR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Pieces",
+            "dataType": "int64",
+            "sourceColumn": "KWMENG",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Net",
+            "dataType": "decimal",
+            "description": "In the currency of the order.",
+            "sourceColumn": "NETWR",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Order lines",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"VBAP\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Pieces sold",
+            "expression": "SUM('Order lines'[Pieces])",
+            "description": "Also those of cancelled orders.",
+            "formatString": "#,##0"
+          },
+          {
+            "name": "Standard cost of what was sold",
+            "expression": "SUMX('Order lines', 'Order lines'[Pieces] * RELATED('Products'[Standard cost]))",
+            "formatString": "#,##0.00 \"€\""
+          },
+          {
+            "name": "Products in this choice",
+            "expression": "CONCATENATEX(VALUES('Products'[Group]), 'Products'[Group], \", \")"
+          }
+        ]
+      },
+      {
+        "name": "Customers",
+        "description": "The customers of the ERP. KONZS names the new number of somebody who was moved.",
+        "columns": [
+          {
+            "name": "Customer no",
+            "dataType": "string",
+            "isKey": true,
+            "sourceColumn": "KUNNR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Name",
+            "dataType": "string",
+            "sourceColumn": "NAME1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Country",
+            "dataType": "string",
+            "sourceColumn": "LAND1",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Sales office",
+            "dataType": "string",
+            "sourceColumn": "VKBUR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Credit limit",
+            "dataType": "decimal",
+            "description": "In euros.",
+            "sourceColumn": "KLIMK",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "New number",
+            "dataType": "string",
+            "sourceColumn": "KONZS",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Customers",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"KNA1\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Largest customer",
+            "expression": [
+              "var largest = TOPN(1, 'Customers', [Turnover])",
+              "return MAXX(largest, 'Customers'[Name])"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Products",
+        "columns": [
+          {
+            "name": "Product no",
+            "dataType": "string",
+            "isKey": true,
+            "sourceColumn": "MATNR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Group",
+            "dataType": "string",
+            "sourceColumn": "MATKL",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Price",
+            "dataType": "decimal",
+            "description": "In euros.",
+            "sourceColumn": "NETPR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Standard cost",
+            "dataType": "decimal",
+            "description": "In euros.",
+            "sourceColumn": "STPRS",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Last day of sale",
+            "dataType": "dateTime",
+            "sourceColumn": "AUSLAUF",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Products",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"MARA\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Invoices",
+        "columns": [
+          {
+            "name": "Invoice no",
+            "dataType": "string",
+            "isKey": true,
+            "sourceColumn": "VBELN",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Order no",
+            "dataType": "string",
+            "isHidden": true,
+            "sourceColumn": "AUBEL",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Written on",
+            "dataType": "dateTime",
+            "sourceColumn": "FKDAT",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Due on",
+            "dataType": "dateTime",
+            "sourceColumn": "ZFBDT",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Paid on",
+            "dataType": "dateTime",
+            "sourceColumn": "AUGDT",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Amount",
+            "dataType": "decimal",
+            "description": "In the currency of the order.",
+            "sourceColumn": "NETWR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Currency",
+            "dataType": "string",
+            "sourceColumn": "WAERK",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Cancelled",
+            "dataType": "string",
+            "description": "X: cancelled",
+            "sourceColumn": "FKSTO",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Invoices",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"VBRK\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Invoices that are open",
+            "expression": "CALCULATE(COUNTROWS('Invoices'), ISBLANK('Invoices'[Paid on]), ISBLANK('Invoices'[Cancelled]))",
+            "formatString": "#,##0"
+          },
+          {
+            "name": "Invoices that are overdue",
+            "expression": "CALCULATE(COUNTROWS('Invoices'), ISBLANK('Invoices'[Paid on]), ISBLANK('Invoices'[Cancelled]), 'Invoices'[Due on] < TODAY())",
+            "formatString": "#,##0"
+          },
+          {
+            "name": "Open amount",
+            "expression": "CALCULATE(SUM('Invoices'[Amount]), ISBLANK('Invoices'[Paid on]), ISBLANK('Invoices'[Cancelled]))",
+            "description": "It adds dollars and euros.",
+            "formatString": "#,##0.00"
+          }
+        ]
+      },
+      {
+        "name": "Rates",
+        "description": "So many euros for one of the currency, by month.",
+        "columns": [
+          {
+            "name": "Month",
+            "dataType": "dateTime",
+            "sourceColumn": "GDATU",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Currency",
+            "dataType": "string",
+            "sourceColumn": "FCURR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Rate",
+            "dataType": "decimal",
+            "sourceColumn": "UKURS",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Rates",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"TCURR\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Stock",
+        "columns": [
+          {
+            "name": "Product no",
+            "dataType": "string",
+            "isHidden": true,
+            "sourceColumn": "MATNR",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Site",
+            "dataType": "string",
+            "sourceColumn": "LGORT",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "Pieces",
+            "dataType": "int64",
+            "sourceColumn": "LABST",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Stock",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Source = Sql.Database(Server, Database),",
+                "    Rows = Source{[Schema=\"dbo\",Item=\"MARD\"]}[Data]",
+                "in",
+                "    Rows"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "Pieces in stock",
+            "expression": "SUM('Stock'[Pieces])",
+            "formatString": "#,##0"
+          }
+        ]
+      },
+      {
+        "name": "Calendar",
+        "columns": [
+          {
+            "name": "Date",
+            "dataType": "dateTime",
+            "isKey": true,
+            "sourceColumn": "[Date]",
+            "summarizeBy": "none"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Calendar",
+            "mode": "import",
+            "source": {
+              "type": "calculated",
+              "expression": "CALENDAR(DATE(2024, 1, 1), DATE(2026, 12, 31))"
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "name": "5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0001",
+        "fromTable": "Orders",
+        "fromColumn": "Customer no",
+        "toTable": "Customers",
+        "toColumn": "Customer no"
+      },
+      {
+        "name": "5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0002",
+        "fromTable": "Order lines",
+        "fromColumn": "Order no",
+        "toTable": "Orders",
+        "toColumn": "Order no"
+      },
+      {
+        "name": "5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0003",
+        "fromTable": "Order lines",
+        "fromColumn": "Product no",
+        "toTable": "Products",
+        "toColumn": "Product no"
+      },
+      {
+        "name": "5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0004",
+        "fromTable": "Invoices",
+        "fromColumn": "Order no",
+        "toTable": "Orders",
+        "toColumn": "Order no"
+      },
+      {
+        "name": "5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0005",
+        "fromTable": "Stock",
+        "fromColumn": "Product no",
+        "toTable": "Products",
+        "toColumn": "Product no"
+      },
+      {
+        "name": "5b0f6a52-3f0e-4a63-9c5e-0d6c2b1e0006",
+        "fromTable": "Orders",
+        "fromColumn": "Ordered on",
+        "toTable": "Calendar",
+        "toColumn": "Date"
+      }
+    ],
+    "expressions": [
+      {
+        "name": "Server",
+        "kind": "m",
+        "expression": "\"127.0.0.1,5447\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      },
+      {
+        "name": "Database",
+        "kind": "m",
+        "expression": "\"lumina_erp\" meta [IsParameterQuery=true, Type=\"Text\", IsParameterQueryRequired=true]"
+      }
+    ]
+  }
+}

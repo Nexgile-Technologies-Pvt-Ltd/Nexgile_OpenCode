@@ -1,7 +1,11 @@
-/** Conditions and formulas over rows, and whole questions, on a real SQL Server: `bun run test:databases sqlserver`. */
+/** Conditions and formulas over rows, whole questions and key rules, on a real SQL Server: `bun run test:databases sqlserver`. */
 import { askedTests } from './asked-tests.ts'
+import { keyRuleTests } from './key-rules-tests.ts'
+import { keySqlTests } from './key-sql-tests.ts'
 import { placeOnSqlServer } from './meanings-servers.ts'
 import { meaningTests } from './meanings-tests.ts'
 
 meaningTests('sqlserver', placeOnSqlServer)
 askedTests('sqlserver', placeOnSqlServer)
+keyRuleTests('sqlserver', placeOnSqlServer)
+keySqlTests('sqlserver', placeOnSqlServer)

@@ -25,6 +25,7 @@ export type RunnerLogEvent =
   | 'runner.jwks_fetch'
   | 'runner.shutdown_step'
   | 'runner.platform_call'
+  | 'runner.computer_asked'
   | 'runner.database_asked'
   | 'runner.platform_request'
   | 'runner.platform_skipped'
@@ -77,6 +78,7 @@ export type RunnerLogEvent =
   | 'runner.publication_made'
   | 'runner.all_work'
   | 'runner.all_work_answered'
+  | 'runner.all_work_told'
   // SHW-4: the copies of shared chats, their files, and what readers write and answer; numbers and reasons, never a word of a chat
   | 'runner.shared_chats'
   | 'runner.shared_chat_file'
@@ -193,6 +195,7 @@ export type RunnerLogEvent =
   // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
   // the result, never a value
   | 'browser.secret_typed'
+  | 'browser.shared_sign_ins'
   // The workspace's screen (screen/, MCH-7): its start, its end and why, who took it (a member's sub), and a film's end;
   // never a program's name, a window's title, typed text or copied text
   | 'screen.started'
@@ -201,6 +204,13 @@ export type RunnerLogEvent =
   | 'screen.picture'
   | 'screen.takeover'
   | 'screen.film'
+  // The phones for the apps that the workspace builds (phone/, MCH-8): their start with the time it took, their end and why, who took one (a member's sub);
+  // never an app's name, what is on the screen, typed text or a place on the map
+  | 'phone.started'
+  | 'phone.ended'
+  | 'phone.program_ended'
+  | 'phone.takeover'
+  | 'phone.picture'
   // Docker in the workspace (containers/, MCH-5): its start with the time it took and its limits, its end and why, a host
   // that the gateway refused; never an image's name, a container's name or a command
   | 'containers.started'

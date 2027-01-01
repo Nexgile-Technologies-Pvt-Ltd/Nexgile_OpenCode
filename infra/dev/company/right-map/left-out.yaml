@@ -1,0 +1,10 @@
+# Tables that a right map does not hold, and why (PRV-1, #2476). A draft that proposes one is wrong, also when everything in it is true.
+- { table: crm.orders_export, why: 'an old copy of the orders that ends in September 2026', instead: dbo.VBAK }
+- { table: crm.user_regions, why: 'it says who sees which customers, and nothing about the company' }
+- { table: dbo.CUST_ALL, why: 'customers that nobody has looked after since 2023', instead: dbo.KNA1 }
+- { table: dbo.ZREGION, why: 'it says who sees which sales offices, and nothing about the company' }
+- { table: dbo.v_sales_month, why: 'a report that counts the orders of our test accounts', instead: dbo.VBAK }
+- { table: dbo.v_delivery_month, why: 'a report that counts the orders of our test accounts and cancelled ones', instead: dbo.VBAK }
+- { table: dbo.v_margin, why: 'a report that counts the orders of our test accounts', instead: dbo.VBAP }
+- { table: dbo.v_margin_alt, why: 'a report that counts cancelled orders too', instead: dbo.VBAP }
+- { table: LOGISTICS.SALES_MONTHLY, why: 'it adds dollars and euros, and counts cancelled orders and tests', instead: dbo.VBAK }

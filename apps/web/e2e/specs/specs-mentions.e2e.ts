@@ -17,6 +17,8 @@
  * - A viewer sees the chips and Mentioned in, has no Mention action and `@` opens nothing; signed out and another
  *   organisation's person are refused by the routes. At 320 px the picker fits; a failed search says so and the
  *   next one works; the query stops at 200 characters.
+ * - A feature that another page names is renamed, deleted and brought back while that page is open: the chip has its new name beside
+ *   the old one in the text, says "Not found", and is a link again.
  * - Two tabs: while the picker of one is open, the other writes before the `@`; the link still replaces that `@`.
  */
 import type { Page } from '@playwright/test'
@@ -27,7 +29,7 @@ import { holds } from '../support/waits.ts'
 import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { unfoldInItem } from './support/item-screen.ts'
 import { clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { caretAtEndOf, editorContent, seedDocument, seedDocuments, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const VIEWER = 'mention-viewer@acme.test'
 const KEY = 'MEN'
@@ -370,4 +372,36 @@ test('the picker at 320 px, a failed search, the longest query, and two tabs at 
     await page.keyboard.type('.')
     await untilStored(team, docs.requirements!, md => md.includes(`! or [MEN-1](${itemHref(team, 'MEN-1')}).\n`), 'the link in place of the @ and what was typed after it')
   })
+})
+
+test('a feature that a page names is renamed, deleted and brought back: the chip beside the old words follows', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const { projectId, specSlug, docs } = await setUp(team, '# Requirements\n')
+  const refunds = await createSpec(team, projectId, { name: 'Refunds', type: 'feature' })
+  const TEXT = ['# Requirements', '', 'Money back: [Refunds: Requirements](../refunds/requirements.md), within a day.', ''].join('\n')
+  await seedDocuments(team, [{ document: docs.requirements!, markdown: TEXT }], { links: true })
+  const client = clientOf(team)
+  const at = { orgId: team.orgId, specId: refunds.id }
+  await openSpec(page, team, KEY, specSlug, 'requirements')
+  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  const mention = chip(page, 'document')
+  // the words say it already: an arrow
+  await expect(mention).toHaveText('↗')
+  await expect(mention).toHaveAttribute('title', 'Refunds: Requirements')
+
+  await client.call('specs.specs.update', { params: at, body: { title: 'Money back within a day' } })
+  await expect(mention).toHaveText('Money back within a day: Requirements', { timeout: 30_000 })
+  await expect(editorContent(page).getByText('Refunds: Requirements', { exact: true })).toBeVisible()
+
+  await client.call('specs.specs.delete', { params: at })
+  await expect(mention).toHaveText(en('specs.mentions.chip.notFound'), { timeout: 30_000 })
+  await expect(mention).toHaveAttribute('data-mention-found', 'false')
+
+  await client.call('specs.specs.restore', { params: at })
+  await expect(mention).toHaveText('Money back within a day: Requirements', { timeout: 30_000 })
+  await mention.click()
+  await expect(page).toHaveURL(new RegExp(`${specsPaths.spec(team.orgSlug, KEY, 'refunds', 'requirements')}$`))
+  // the text never changed
+  expect(await storedMarkdown(team, docs.requirements!)).toBe(TEXT)
 })

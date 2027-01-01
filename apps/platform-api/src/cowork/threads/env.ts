@@ -26,6 +26,7 @@ export function coworkThreadsEnvOf(deps: AppDeps): CoworkThreadsEnv {
     runnerCalls: deps.runnerCalls,
     line: deps.runners.line,
     createWorkspace: (tx, asker, input) => createWorkspace(deps, tx, asker, input),
+    rights: deps.rights,
     kick: (orgId, workspaceId) => deps.runners.kick(orgId, workspaceId),
   }
 }

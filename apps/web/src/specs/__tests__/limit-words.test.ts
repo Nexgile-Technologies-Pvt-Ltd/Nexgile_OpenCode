@@ -92,6 +92,11 @@ const NOT_FOR_PEOPLE: readonly string[] = [
   'attachments_per_message', 'automation_note_changes', 'automation_notes', 'bugs_per_turn', 'differences_per_run', 'event_streams_per_project', 'images_per_document', 'knowledge_links', 'learning_patterns', 'open_points_proposed', 'per_night',
   'proposals_per_message', 'run_reads', 'storage_quota', 'waiting', 'wireframe_versions',
 ]
+/** What the server can do before its page is there. As soon as the web app calls one of these routes, its limits need words. */
+const NO_PAGE_YET: Readonly<Record<string, readonly string[]>> = {
+  'companySources.': ['company_sources', 'company_source_ways'],
+  'me.secrets.': ['personal_secrets', 'personal_secrets_bytes'],
+}
 
 const full = (limit: string, max: unknown = 5000) => ({ status: 422, code: 'limit_reached', message: `The limit ${limit} is reached.`, details: { limit, max } })
 const words = (problem: { key: string; values?: Record<string, string | number> } | null) => (problem ? en(problem.key, problem.values) : null)
@@ -104,6 +109,7 @@ describe('the words of a limit', () => {
     expect(limits.size).toBeGreaterThan(100)
     const said = new Set([...Object.values(ONE_LIMIT).flat(), ...NOT_FOR_PEOPLE])
     const all = [...web.values()].join('\n')
+    for (const [routes, names] of Object.entries(NO_PAGE_YET)) if (!all.includes(`'${routes}`)) for (const name of names) said.add(name)
     const missing = [...limits].filter(([name]) => !said.has(name) && !new RegExp(`['\\s]${name}(?:'|:)`).test(all)).map(([name, path]) => `${name} (${path})`)
     expect(missing).toEqual([])
   })

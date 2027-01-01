@@ -97,7 +97,8 @@ With more than five files it opens **the list of the files that are being added*
 - **Before anything is sent** the page looks at every file. One that is empty, too large, of another type or here already is named, and is not sent.
   When there is not enough room for all of them, you decide once: the first ones that fit, or none.
 - **The list** says how many files are ready, being read, waiting, or need you, about how long it takes, and what was read of each file:
-  84 pages, 12 slides, 48 minutes. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
+  84 pages, 12 slides, 48 minutes. It also says which one is **a new version of the file with this name**; of two files added together with the same
+  name and folder, the first is **replaced by a later file with the same name**, and stays under its **versions**. Files that need you stand beside it, those with the same reason together: enter a password, decide about personal data for all
   of them at once, try them all again, or leave them out.
 - **Go on working** meanwhile. Other pages of the app can be opened in the same tab, and a message says when all files are read. Keep the tab
   open until everything is sent: your browser asks before it closes it. What was sent stays, and is read also when no page is open.
@@ -1166,10 +1167,12 @@ line stands below its text. For every other file the button is in its menu.
 - **A page that is not there** becomes a draft with its title in the folder that the card names, and what it says is a suggestion in it.
 - **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
   meeting, so that none of them keeps the old value.
+- **Something new** stands below the requirement that the card names. When it names none, it is a further criterion of the requirement that says
+  what happens on the same occasion ("when an invoice is changed after the first approval"), and else a requirement of its own. On a page whose rules are lines, it is one more line.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
-  which one holds ([comments.md](comments.md)). With `specs.full_depth` on, a decision whose people named the old rule, or said that it changes
+  which one holds ([comments.md](comments.md)). A decision whose people named the old rule, or said that it changes
   ("so far it gets one file each night"), is a change and no contradiction.
-- **What you agreed to leave out** ("not in the first version") goes, with `specs.full_depth` on, into the list **Not part of this** of its page, or of the
+- **What you agreed to leave out** ("not in the first version") goes into the list **Not part of this** of its page, or of the
   page about the whole product when its own has none.
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
 - **A requirement that shall go** is a suggestion to delete it, like any other.
@@ -1202,8 +1205,8 @@ line stands below its text. For every other file the button is in its menu.
 
 ### What a decision needs
 
-"Above 10,000 euros two different people approve" is one sentence in a meeting and several criteria in a product. With the rollout switch
-`specs.full_depth` on (SOU-4) an agent goes on by itself when a meeting was read: for each decision it goes through the
+"Above 10,000 euros two different people approve" is one sentence in a meeting and several criteria in a product. An agent goes on
+by itself when a meeting was read (SOU-4): for each decision it goes through the
 [13 cases](../../packages/spec-model/src/requirement-cases.ts) of a requirement, reads the pages that the decision is about, and writes below the card what else has to change there.
 
 A meeting about approving invoices, as the card shows it:

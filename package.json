@@ -32,6 +32,7 @@
     "cloud:dev": "bun run scripts/cloud-dev.ts",
     "local:dev": "bun scripts/local-dev.ts",
     "agents:dev": "bun --no-env-file scripts/agents-dev.ts",
+    "company:dev": "bun --no-env-file scripts/company-dev.ts",
     "agents:clients": "bun --no-env-file scripts/agent-clients.ts",
     "connection:prove": "bun --no-env-file scripts/connection-prove.ts",
     "connection:table": "bun scripts/connection-prove/kinds/table.ts",
@@ -51,7 +52,7 @@
     "server:dev": "bun run server:build:subprocess && NEXGILE_DEBUG=true NEXGILE_BUNDLED_ASSETS_ROOT=$PWD/packages/agent-resources bun run packages/server/src/index.ts",
     "typecheck:electron": "cd apps/electron && bun run typecheck",
     "typecheck:app-ui": "cd packages/app-ui && bun run typecheck",
-    "typecheck:platform": "cd apps/web && bun run typecheck && cd ../cloud-runner && bun run typecheck && cd ../platform-api && bun run typecheck && cd ../relay && bun run typecheck && cd ../own-machine && bun run typecheck && cd ../terminal && bun run typecheck && cd ../../packages/browser-host && bun run typecheck && cd ../platform-client && bun run typecheck && cd ../db && bun run typecheck && cd ../redaction && bun run typecheck && cd ../protect && bun run typecheck && cd ../sheet-cells && bun run typecheck && cd ../diagram-source && bun run typecheck && cd ../document-systems && bun run typecheck && cd ../file-readers && bun run typecheck && cd ../text-recognition && bun run typecheck && cd ../text-vectors && bun run typecheck && cd ../tunnel && bun run typecheck && cd ../spec-model && bun run typecheck && cd ../spec-editor && bun run typecheck && cd ../feedback-button && bun run typecheck && cd ../agent-resources && bun run typecheck && cd ../agent-spec && bun run typecheck && cd ../agent-ontology && bun run typecheck && cd ../agent-connectors && bun run typecheck && cd ../agent-picture && bun run typecheck && cd ../agent-runtime && bun run typecheck && cd ../adk && bun run typecheck && cd ../../apps/agent-runtime && bun run typecheck && cd ../agent-console && bun run typecheck && cd ../../scripts/connection-prove && bun ../../node_modules/typescript-7/bin/tsc --noEmit",
+    "typecheck:platform": "cd apps/web && bun run typecheck && cd ../cloud-runner && bun run typecheck && cd ../platform-api && bun run typecheck && cd ../relay && bun run typecheck && cd ../own-machine && bun run typecheck && cd ../terminal && bun run typecheck && cd ../../packages/browser-host && bun run typecheck && cd ../platform-client && bun run typecheck && cd ../db && bun run typecheck && cd ../redaction && bun run typecheck && cd ../protect && bun run typecheck && cd ../sheet-cells && bun run typecheck && cd ../diagram-source && bun run typecheck && cd ../document-systems && bun run typecheck && cd ../file-readers && bun run typecheck && cd ../text-recognition && bun run typecheck && cd ../text-vectors && bun run typecheck && cd ../tunnel && bun run typecheck && cd ../spec-model && bun run typecheck && cd ../spec-editor && bun run typecheck && cd ../feedback-button && bun run typecheck && cd ../agent-resources && bun run typecheck && cd ../agent-spec && bun run typecheck && cd ../agent-ontology && bun run typecheck && cd ../data-across && bun run typecheck && cd ../agent-connectors && bun run typecheck && cd ../agent-picture && bun run typecheck && cd ../agent-runtime && bun run typecheck && cd ../adk && bun run typecheck && cd ../../apps/agent-runtime && bun run typecheck && cd ../agent-console && bun run typecheck && cd ../../scripts/connection-prove && bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "typecheck:e2e": "bun node_modules/typescript-7/bin/tsc --noEmit -p apps/electron/e2e/tsconfig.json",
     "typecheck:pages-worker": "bun scripts/typecheck-pages-worker.ts",
     "test:shared:llm-connections": "cd packages/shared && bun test tests/llm-connections.test.ts",
@@ -86,6 +87,7 @@
     "validate:dev": "bun run typecheck:all && bun run test:shared:all && bun run test:doc-tools",
     "validate:ci": "bun run validate:dev && bun run lint:i18n:parity && bun run lint:i18n:sorted && bun run lint:i18n:coverage && bun run lint:i18n:prefixes && bun run lint:i18n:translations",
     "web:build": "cd apps/web && bun run build && bun run build:frames",
+    "web:build:tests": "cd apps/web && bun run build:tests && bun run build:frames",
     "web:preview": "cd apps/web && bun run preview",
     "web:serve": "bun run apps/web/scripts/serve-dist.ts",
     "test:e2e:web": "playwright test --config apps/web/e2e/playwright.config.ts",
@@ -100,7 +102,7 @@
     "lint:shared": "cd packages/shared && npx eslint .",
     "lint:protocol": "cd packages/protocol && npx eslint .",
     "lint:ui": "cd packages/ui && npx eslint .",
-    "lint:platform": "cd apps/web && bun run lint && cd ../cloud-runner && bun run lint && cd ../platform-api && bun run lint && cd ../relay && bun run lint && cd ../own-machine && bun run lint && cd ../terminal && bun run lint && cd ../../packages/browser-host && bun run lint && cd ../platform-client && bun run lint && cd ../db && bun run lint && cd ../redaction && bun run lint && cd ../protect && bun run lint && cd ../sheet-cells && bun run lint && cd ../diagram-source && bun run lint && cd ../document-systems && bun run lint && cd ../file-readers && bun run lint && cd ../text-recognition && bun run lint && cd ../text-vectors && bun run lint && cd ../tunnel && bun run lint && cd ../spec-model && bun run lint && cd ../spec-editor && bun run lint && cd ../feedback-button && bun run lint && cd ../agent-spec && bun run lint && cd ../agent-ontology && bun run lint && cd ../agent-connectors && bun run lint && cd ../agent-picture && bun run lint && cd ../agent-runtime && bun run lint && cd ../adk && bun run lint && cd ../../apps/agent-runtime && bun run lint && cd ../agent-console && bun run lint && cd ../../scripts/connection-prove && npx eslint .",
+    "lint:platform": "cd apps/web && bun run lint && cd ../cloud-runner && bun run lint && cd ../platform-api && bun run lint && cd ../relay && bun run lint && cd ../own-machine && bun run lint && cd ../terminal && bun run lint && cd ../../packages/browser-host && bun run lint && cd ../platform-client && bun run lint && cd ../db && bun run lint && cd ../redaction && bun run lint && cd ../protect && bun run lint && cd ../sheet-cells && bun run lint && cd ../diagram-source && bun run lint && cd ../document-systems && bun run lint && cd ../file-readers && bun run lint && cd ../text-recognition && bun run lint && cd ../text-vectors && bun run lint && cd ../tunnel && bun run lint && cd ../spec-model && bun run lint && cd ../spec-editor && bun run lint && cd ../feedback-button && bun run lint && cd ../agent-spec && bun run lint && cd ../agent-ontology && bun run lint && cd ../data-across && bun run lint && cd ../agent-connectors && bun run lint && cd ../agent-picture && bun run lint && cd ../agent-runtime && bun run lint && cd ../adk && bun run lint && cd ../../apps/agent-runtime && bun run lint && cd ../agent-console && bun run lint && cd ../../scripts/connection-prove && npx eslint .",
     "artifacts:theme": "bun run scripts/build-artifact-theme.ts",
     "artifacts:design-kit": "bun run scripts/build-design-kit.ts",
     "artifacts:app-kit": "bun run scripts/artifact-kit-app.ts",
@@ -278,6 +280,7 @@
     "@vscode/ripgrep@1.17.1": "patches/@vscode%2Fripgrep@1.17.1.patch",
     "playwright-core@1.63.0": "patches/playwright-core@1.63.0.patch",
     "oracledb@26.2.0": "patches/oracledb@26.2.0.patch",
-    "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch"
+    "prosemirror-view@1.44.3": "patches/prosemirror-view@1.44.3.patch",
+    "yjs@13.6.33": "patches/yjs@13.6.33.patch"
   }
 }

@@ -220,8 +220,8 @@ export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|ne
 
 /**
  * A project's event stream that the server refuses, because the project is archived, the person lost it or has too many
- * open, or that has no connection: Firefox says so in its own words, with the address in the sentence and without the
- * status (the others log the 403, the 404, the 429 or the network error). A test that allows one of these, or the
+ * open, or that has no connection or no server: Firefox says so in its own words, with the address in the sentence and without the
+ * status (the others log the 403, the 404, the 429, the 502 or the network error). A test that allows one of these, or the
  * address, allows this too.
  */
 const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at (https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(?:\?[^"\s]*)?)\." /
@@ -254,13 +254,16 @@ export interface RequestSource {
   on(event: 'request', listener: (request: RequestLike) => void): unknown
 }
 
-const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
+const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)', '502 (Bad Gateway)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
 
 /** What the other browsers would have logged for Firefox's sentence about a refused event stream, and its address. */
 function inOtherWords(text: string): string[] {
   const address = EVENTS_REFUSED.exec(text)?.[1]
   return address === undefined ? [] : [address, ...REFUSALS]
 }
+
+const NOT_FOUND = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/
+const ORG_OF_ADDRESS = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/([\w-]+)(?:[/?]|$)/
 
 const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
 
@@ -277,6 +280,13 @@ export class ConsoleGuard {
   private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined)
   /** Every problem seen, allowed or not, for the test's own checks. */
   readonly seen: ConsoleProblem[] = []
+
+  /**
+   * `orgsGone`: the organisations that other tests of the run have deleted. The tests sign in as the same few people, and a page
+   * such as the account or the home asks about every organisation of its person, or opens the one that the person used last. When another test
+   * deletes that one in this moment, the answer is 404, and nothing is wrong with the page.
+   */
+  constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set()) {}
 
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
@@ -300,9 +310,15 @@ export class ConsoleGuard {
 
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
+    let gone: ReadonlySet<string> | undefined
+    const isOfGoneOrg = (p: ConsoleProblem) => {
+      const orgId = NOT_FOUND.test(p.text) ? ORG_OF_ADDRESS.exec(p.where ?? '')?.[1] : undefined
+      return orgId !== undefined && (gone ??= this.orgsGone()).has(orgId)
+    }
     const isAllowed = (p: ConsoleProblem) =>
       [p.text, ...(p.where === undefined ? [] : [p.where]), ...inOtherWords(p.text)].some(text => this.allowed.some(a => matches(a, text)))
       || this.allowedAt.some(a => a.pattern.test(p.text) && (a.where ? p.where !== undefined && a.where.test(p.where) : p.where === undefined))
+      || isOfGoneOrg(p)
     const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
     // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note
     const errorAllowed = (i: number | undefined) => i !== undefined && i >= 0 && i < this.seen.length && isAllowed(this.seen[i]!)

@@ -1,5 +1,5 @@
 /**
- * Who drives the workspace's screen (MCH-7), as with a cloud browser (`packages/browser-host/src/takeover.ts`):
+ * Who drives the workspace's screen (MCH-7) or one of its phones (MCH-8), as with a cloud browser (`packages/browser-host/src/takeover.ts`):
  *
  * - A member takes it with Take over, and has it until they give it back, close the panel, write to the chat whose agent
  *   used it, or send no input for 10 minutes. Meanwhile the agent's actions wait, and everybody else only watches.
@@ -15,15 +15,18 @@ export type HandBack = 'given-back' | 'panel-closed' | 'message' | 'timeout' | '
 const nameOf = (holder: ScreenHolder): string => holder.name.trim() || 'Another member'
 const refused = (message: string) => new CodedError('FORBIDDEN_ROLE', message)
 
-export function assertMayDrive(caller: BrowserPanelCaller, what: string): void {
-  if (looksOnly(caller)) throw refused(`A viewer can watch the screen but not ${what}.`)
-  if (!hasCloudRight(caller, 'cowork.browser.use')) throw refused(`Your roles in the organisation do not let you use the browser and the screen of a workspace, so you can watch it but not ${what}.`)
+/** What is driven: the workspace's screen, or one of its phones (MCH-8). */
+export type Driven = 'screen' | 'phone'
+
+export function assertMayDrive(caller: BrowserPanelCaller, what: string, driven: Driven = 'screen'): void {
+  if (looksOnly(caller)) throw refused(`A viewer can watch the ${driven} but not ${what}.`)
+  if (!hasCloudRight(caller, 'cowork.browser.use')) throw refused(`Your roles in the organisation do not let you use the browser and the ${driven} of a workspace, so you can watch it but not ${what}.`)
 }
 
 export class ScreenTakeover {
   private held: { holder: ScreenHolder; lastInputAt: number } | null = null
 
-  constructor(private readonly options: { now(): number; changed(handBack: HandBack | null): void; idleMs?: number }) {}
+  constructor(private readonly options: { what: Driven; now(): number; changed(handBack: HandBack | null): void; idleMs?: number }) {}
 
   get holder(): ScreenHolder | null {
     return this.held?.holder ?? null
@@ -34,16 +37,16 @@ export class ScreenTakeover {
       if (this.held?.holder.sub === caller.sub) this.end('panel-closed')
       return
     }
-    assertMayDrive(caller, 'take it over')
+    assertMayDrive(caller, 'take it over', this.options.what)
     const holder = this.holder
     if (action === 'give-back') {
       if (!holder) return
-      if (holder.sub !== caller.sub && !isTheirWorkspace(caller)) throw refused(`${nameOf(holder)} has the screen: only they or the workspace's owner can give it back.`)
+      if (holder.sub !== caller.sub && !isTheirWorkspace(caller)) throw refused(`${nameOf(holder)} has the ${this.options.what}: only they or the workspace's owner can give it back.`)
       this.end('given-back')
       return
     }
     if (holder?.sub === caller.sub) return
-    if (holder && !isTheirWorkspace(caller)) throw refused(`${nameOf(holder)} has the screen. Only the workspace's owner can take it from them.`)
+    if (holder && !isTheirWorkspace(caller)) throw refused(`${nameOf(holder)} has the ${this.options.what}. Only the workspace's owner can take it from them.`)
     this.held = { holder: { sub: caller.sub, name: caller.name }, lastInputAt: this.options.now() }
     this.options.changed(null)
   }
@@ -57,9 +60,9 @@ export class ScreenTakeover {
 
   /** Refuses what only the one who drives may do; without a driver, any editor. */
   assertMayChange(caller: BrowserPanelCaller, what: string): void {
-    assertMayDrive(caller, what)
+    assertMayDrive(caller, what, this.options.what)
     const holder = this.holder
-    if (holder && holder.sub !== caller.sub) throw refused(`${nameOf(holder)} has the screen: only they can ${what} now.`)
+    if (holder && holder.sub !== caller.sub) throw refused(`${nameOf(holder)} has the ${this.options.what}: only they can ${what} now.`)
   }
 
   /** A member wrote to the chat whose agent used the screen. */

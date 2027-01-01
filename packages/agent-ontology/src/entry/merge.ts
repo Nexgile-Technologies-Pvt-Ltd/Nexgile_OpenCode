@@ -13,7 +13,7 @@ import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
 import { freeId, idFrom, sameNames, takenIds } from './map.ts'
 import { fieldOf, type OpenPoint } from './open.ts'
-import { followIds, followIdsInPoints, REFERENCES, type IdOf } from './references.ts'
+import { followIds, followIdsInPoints, referencesIn, type IdOf } from './references.ts'
 
 /**
  * One entry as a machine drafted it. Its id is a wish: the map gives it another one when it is taken, and what other finds of the same list
@@ -145,7 +145,7 @@ function newOnesNamedBy(placed: readonly Placed[]): (index: number) => number[] 
   return (index) => {
     const { find } = byIndex.get(index) ?? {}
     if (!find) return []
-    return [...new Set(REFERENCES[find.kind].flatMap(([field, to]) => {
+    return [...new Set(referencesIn(find.kind, find.content).flatMap(([field, to]) => {
       const named = fieldOf(find.content as EntryContent, field)
       const other = typeof named === 'string' ? byWish.get(entryKey(to, named)) : undefined
       return other && !other.place && other.index !== index ? [other.index] : []

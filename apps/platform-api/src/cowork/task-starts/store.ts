@@ -487,12 +487,18 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
   return { taken: out, isNew, toCheck: checking > 0, skipped }
 }
 
+/**
+ * Which ones first, then what is done with them by their ids, here and below. In one statement the table is joined with itself, and a plan that a connection made
+ * while the table was empty compares each row with each other one: with some thousand messages one start took eleven seconds (LST-4).
+ */
+const ids = (rows: ReadonlyArray<{ id: string }>): string => `{${rows.map(({ id }) => id).join(',')}}`
+
 /** Of the messages that a limit skipped only the latest stay in the list: a noisy sender fills no table. */
 export async function dropOldSkipped(tx: OrgTx, { workspaceId, taskId }: TaskKey): Promise<void> {
-  await tx.named('cowork.task_messages_skipped_old')`
-    delete from cowork_task_messages where org_id = ${tx.orgId} and id in (
-      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'skipped' and reason like 'limit%'
-      order by received_at desc, id desc offset ${TASK_START_LIMITS.skipped} for update skip locked)`
+  const old = await tx.named('cowork.task_messages_skipped_old')<{ id: string }>`
+    select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'skipped' and reason like 'limit%'
+    order by received_at desc, id desc offset ${TASK_START_LIMITS.skipped} for update skip locked`
+  if (old.length > 0) await tx.named('cowork.task_messages_skipped_drop')`delete from cowork_task_messages where org_id = ${tx.orgId} and id = any(${ids(old)}::uuid[])`
 }
 
 /** One that was not taken, for the list, with its reason; only the latest of them stay. */
@@ -504,10 +510,10 @@ export async function addRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey, re
 }
 
 async function dropOldRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey): Promise<void> {
-  await tx.named('cowork.task_messages_refused_old')`
-    delete from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null and id in (
-      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null
-      order by received_at desc, id desc offset ${TASK_START_LIMITS.refused})`
+  const old = await tx.named('cowork.task_messages_refused_old')<{ id: string }>`
+    select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null
+    order by received_at desc, id desc offset ${TASK_START_LIMITS.refused}`
+  if (old.length > 0) await tx.named('cowork.task_messages_refused_drop')`delete from cowork_task_messages where org_id = ${tx.orgId} and number is null and id = any(${ids(old)}::uuid[])`
 }
 
 /** The same thing within this time is one line of the list. */
@@ -563,15 +569,18 @@ const KEPT_BYTES = 8 * 1024 * 1024
  * `cleanUpTaskMessages`). Waits for nobody: whoever writes a message at this moment comes here next, or the message after it does.
  */
 export async function dropOldContents(tx: OrgTx, workspaceId: string, taskIds: readonly string[]): Promise<void> {
-  await tx.named('cowork.task_contents_old')`
-    with old as (
-      select id, by_check, row_number() over latest as place, sum(bytes) over latest as size
-      from (select id, task_id, received_at, bytes, ${BY_CHECK(tx)} as by_check from cowork_task_messages
+  const old = await tx.named('cowork.task_contents_old')<{ id: string }>`
+    select id from (
+      select id, state, by_check, row_number() over latest as place, sum(bytes) over latest as size
+      from (select id, state, task_id, received_at, bytes, ${BY_CHECK(tx)} as by_check from cowork_task_messages
         where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = any(${textArray(taskIds)}::text[]) and content is not null) one
-      window latest as (partition by task_id, by_check order by received_at desc, id desc)),
-    free as (
-      select m.id from cowork_task_messages m where m.org_id = ${tx.orgId} and m.state not in ('checking', 'asking', 'waiting')
-        and m.id in (select id from old where place > case when by_check then ${TASK_CHECK_LIMITS.kept} else ${TASK_START_LIMITS.contents} end or (by_check and size > ${KEPT_BYTES}))
+      window latest as (partition by task_id, by_check order by received_at desc, id desc)) m
+    where state not in ('checking', 'asking', 'waiting')
+      and (place > case when by_check then ${TASK_CHECK_LIMITS.kept} else ${TASK_START_LIMITS.contents} end or (by_check and size > ${KEPT_BYTES}))`
+  if (old.length === 0) return
+  await tx.named('cowork.task_contents_drop')`
+    with free as (
+      select id from cowork_task_messages where org_id = ${tx.orgId} and id = any(${ids(old)}::uuid[]) and state not in ('checking', 'asking', 'waiting')
       for update skip locked)
     update cowork_task_messages m set content = null from free where m.org_id = ${tx.orgId} and m.id = free.id`
 }

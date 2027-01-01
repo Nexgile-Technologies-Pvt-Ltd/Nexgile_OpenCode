@@ -215,7 +215,8 @@ describe('a page of HTML and a file for a program', () => {
     expect(html).toContain('src="data:image/png;base64,')
     expect(html).not.toMatch(/<script|https:\/\/|href/)
     // whoever opens the address by itself saves it
-    expect((await shown(olga, id, { 'sec-fetch-dest': 'document' })).headers.get('content-disposition')).toStartWith('attachment; filename="Shoe.html"')
+    const alone = (await shown(olga, id, { 'sec-fetch-dest': 'document' })).headers
+    expect([alone.get('content-type'), alone.get('content-disposition')]).toEqual(['application/octet-stream', expect.stringMatching(/^attachment; filename="Shoe\.html"/)])
     const { status, body } = await get(anna, `/files/${id}/text`)
     expect([status, body]).toEqual([200, { kind: 'html', isWhole: true, misfits: null, page: { title: 'Höhe & Weite', language: 'de', outside: 1 }, text: expect.stringContaining('src="data:image/png;base64,…"') }])
     for (const path of [`/files/${id}/text`, `/files/${id}/shown`]) expect((await get(lena, path)).status).toBe(404)

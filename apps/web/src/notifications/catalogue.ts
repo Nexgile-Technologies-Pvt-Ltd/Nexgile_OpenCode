@@ -487,10 +487,25 @@ const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['policy', 'web.settings.ai.lastErrorDataPolicy'],
 ])
 
+const BROWSER_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['no_form', 'web.notifications.inbox.browserSignIn.noForm'],
+  ['not_let_in', 'web.notifications.inbox.browserSignIn.notLetIn'],
+  ['asks_more', 'web.notifications.inbox.browserSignIn.asksMore'],
+  ['not_open', 'web.notifications.inbox.browserSignIn.notOpen'],
+  ['refused', 'web.notifications.inbox.browserSignIn.refused'],
+])
+
 const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['asked', 'web.notifications.inbox.gitAccount.asked'],
   ['several', 'web.notifications.inbox.gitAccount.several'],
   ['ended', 'web.notifications.inbox.gitAccount.ended'],
+  ['sso', 'web.notifications.inbox.gitAccount.sso'],
+])
+/** CTL-5: the account is needed to ask what they may read there. */
+const GIT_RIGHTS_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['asked', 'web.notifications.inbox.gitAccount.rightsAsked'],
+  ['several', 'web.notifications.inbox.gitAccount.rightsSeveral'],
+  ['ended', 'web.notifications.inbox.gitAccount.rightsEnded'],
   ['sso', 'web.notifications.inbox.gitAccount.sso'],
 ])
 const FINDING_KEYS: ReadonlyMap<unknown, string> = new Map(['critical', 'high', 'medium', 'low'].map(severity => [severity, `web.notifications.inbox.findings.${severity}`]))
@@ -580,8 +595,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
   },
-  'git.account_needed': ({ why, host, several }) => {
-    const key = GIT_ACCOUNT_KEYS.get(why === 'asked' && several === true ? 'several' : why)
+  'git.account_needed': ({ why, host, several, rights }) => {
+    const key = (rights === true ? GIT_RIGHTS_KEYS : GIT_ACCOUNT_KEYS).get(why === 'asked' && several === true ? 'several' : why)
     return key && typeof host === 'string' ? { key, values: { host } } : null
   },
   // The connection is the item's subject
@@ -589,11 +604,18 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const key = AI_STOP_KEYS.get(stop)
     return key ? { key, values: {} } : null
   },
+  // SHW-9: the address is the item's subject
+  'browser.sign_in_stopped': ({ why }) => {
+    const key = BROWSER_STOP_KEYS.get(why)
+    return key ? { key, values: {} } : null
+  },
   // SCN-1: the repository is the item's subject
   'security.findings.new': ({ worst, count }) => {
     const key = FINDING_KEYS.get(worst)
     return key && typeof count === 'number' ? { key, values: { count } } : null
   },
+  // SCN-4: which package it is stands on the page alone
+  'security.packages.hit': ({ repositories }) => (typeof repositories === 'number' ? { key: 'web.notifications.inbox.packagesHit', values: { count: repositories } } : null),
   // QAL-1: the automation is the item's subject
   'automations.paused': ({ reason }) => {
     const key = AUTOMATION_PAUSED_KEYS.get(reason)

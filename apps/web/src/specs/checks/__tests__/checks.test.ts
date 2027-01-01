@@ -18,7 +18,7 @@ import { runSpecChecks, type SpecChecksResult } from '@nexgile/spec-model/checks
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, setCheckMarks, visibleRange, windowFor, type CheckMark } from '../CheckDecorations'
+import { CHECK_WINDOW_MARGIN, checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, findingsAt, saidOnce, setCheckMarks, visibleRange, windowFor, type CheckMark } from '../CheckDecorations'
 import { ChecksPanel, checksGroups } from '../ChecksPanel'
 import { comparable, lineContent, placeFindings, placeLines } from '../placement'
 import { isWritten, startSpecChecks } from '../runner'
@@ -281,6 +281,28 @@ describe('the underlines', () => {
     view.state = base.apply(setCheckMarks(base.tr, marks, base.doc))
     view.editable = false
     expect(press(blank.from + 4)).toBe(false)
+  })
+
+  test('a vague word is said once under the text, though two checks find it, and all of them in one line', () => {
+    const criterion = 'WHEN a customer opens a parcel THEN THE shop SHALL show its status Quickly, often, appropriately and in a user-friendly way'
+    const { state: plain, placed } = checked(`# Requirements Document\n\n## Requirements\n\n### Requirement 1: Status\n\n#### Acceptance Criteria\n\n1. ${criterion}\n`)
+    const on = placed.filter((f) => f.code === 'EARS005' || f.code === 'ANALYZE_AMBIGUITY')
+    const marks: CheckMark[] = on.map((f, i) => ({ id: `${i}`, from: f.from!, to: f.to!, severity: f.severity, code: f.code, text: f.message }))
+    const state = EditorState.create({ schema, doc: plain.doc, plugins: [checkDecorationsPlugin()] })
+    const after = state.apply(setCheckMarks(state.tr, marks, state.doc))
+    const here = findingsAt(after, on[0]!.from! + 1)
+    for (const word of ['quickly', 'user-friendly', 'often', 'appropriate']) expect(here.filter((f) => f.text.toLowerCase().includes(word)).length, word).toBeGreaterThan(0)
+    const read = saidOnce(here)
+    expect(read.map((f) => f.text)).toEqual(['1.1: Vague terms: quickly, user-friendly, appropriately, often. Say what can be measured or checked instead.'])
+    // what is no vague word, and a line of another form, stay as they are
+    const other = { id: 'o', severity: 'warning' as const, code: 'ANALYZE_AMBIGUITY', text: 'Criterion 1.1 refers to "it/they/this" without saying what.' }
+    expect(saidOnce([other, ...here]).map((f) => f.text)).toEqual([other.text, read[0]!.text])
+    expect(saidOnce([other])).toEqual([other])
+    const [deco] = checkDecorationsKey.getState(after)!.decorations.find()
+    const { attrs } = (deco as unknown as { type: { attrs: Record<string, string> } }).type
+    expect(attrs.title).toBe(read.map((f) => f.text).join('\n'))
+    // the underline still names every check
+    expect(attrs['data-check-id']!.split(' ')).toHaveLength(marks.length)
   })
 
   test('findings on the same text are one underline naming them all, most severe first; one inside another is its own', () => {

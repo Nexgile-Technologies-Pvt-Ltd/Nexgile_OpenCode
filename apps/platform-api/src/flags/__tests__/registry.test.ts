@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.comment_commands (DOR-9, off until the owner turns it on) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.adoption_numbers (CTL-11, off until the owner turns it on) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.settings_api (CLI-10, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.dictation_languages (EVR-3, off until the release notes say it) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.incident_agent (AUT-6, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and cloud.published_creations (SHW-3, off until the test walk of its epic) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.side_services (MCH-6, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done) and cloud.identity_tokens (MCH-13, off until a real account was tried)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off, all but specs.full_depth: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.auto_approve (PRQ-9, off until the owner turns it on) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.comment_commands (DOR-9, off until the owner turns it on) and cloud.task_starts (#2299, off until its test walk) and cloud.ticket_agents (DOR-7, off until a real Jira was tried) and cloud.web_editor (SHW-6, off until the release notes say it) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.prompt_hints (EVR-6, off until the owner turns it on) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.personal_sign_ins (CTL-7, turned on for one organisation at a time) and cloud.adoption_numbers (CTL-11, off until the owner turns it on) and cloud.own_roles (CTL-3, off until #2293 is done) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.settings_api (CLI-10, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and cloud.repository_rights (CTL-5, the same) and cloud.dictation_languages (EVR-3, off until the release notes say it) and cloud.phone_emulator (MCH-8, off until the owner turns it on) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, on for everybody since WLK-5, until the way of before is removed) and specs.outside_actions (NXT-1, off until the owner turns it on) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.weakness_search (SCN-2, off until the owner turns it on) and cloud.incident_agent (AUT-6, off until the owner turns it on) and cloud.containers (MCH-5, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and cloud.published_creations (SHW-3, off until the test walk of its epic) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.side_services (MCH-6, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done) and cloud.identity_tokens (MCH-13, off until a real account was tried) and cloud.personal_secrets (CTL-8, off until the plan "Cowork without gaps" is done) and cloud.company_map (#2424, off until the owner turns it on)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
@@ -33,12 +33,16 @@ describe('the registry', () => {
       // SCN-2: the search of whole repositories, off until the owner turns it on
       ['cloud.weakness_search', false, '2027-06-27'],
       ['cloud.incident_agent', false, '2027-06-27'],
+      // SCN-6: attack tests on a running app, off until the owner turns it on
+      ['cloud.attack_tests', false, '2027-06-28'],
       // SCN-7: new code is compared with public code, off until the owner turns it on
       ['cloud.public_code_check', false, '2027-06-28'],
       // MCH-3: environments that are built ahead, off until the owner turns it on
       ['cloud.environments', false, '2027-06-27'],
       // MCH-5: Docker in a workspace, off until the owner turns it on
       ['cloud.containers', false, '2027-06-28'],
+      // MCH-8: phones for the apps that a workspace builds, off until the owner turns it on
+      ['cloud.phone_emulator', false, '2027-06-28'],
       ['cloud.start_outside', false, '2027-06-28'],
       // DOR-9: commands in the comments of pull requests, off until the owner turns it on
       ['cloud.comment_commands', false, '2027-06-28'],
@@ -62,6 +66,10 @@ describe('the registry', () => {
       ['cloud.ip_list', false, '2027-06-28'],
       // CTL-7: it changes with whose rights an agent reads and writes elsewhere, so it is turned on for one organisation at a time
       ['cloud.personal_sign_ins', false, '2027-06-28'],
+      // CTL-8: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.personal_secrets', false, '2027-06-28'],
+      // SHW-9: it gives every workspace an administrator's sign-in at a test environment, so it is turned on for one organisation at a time
+      ['cloud.org_sign_ins', false, '2027-06-28'],
       // MCH-9 (#2334): off until its steps on #2294 are done
       ['cloud.own_machines', false, '2027-06-27'],
       // MCH-10: a size that costs much, so it is turned on for one organisation at a time
@@ -72,6 +80,8 @@ describe('the registry', () => {
       ['cloud.auto_approve', false, '2027-06-28'],
       // EVR-3: dictation in the person's language, off until #2293 is done
       ['cloud.dictation_languages', false, '2027-06-28'],
+      // EVR-4: talk with the agent, off until #2293 is done
+      ['cloud.voice_talk', false, '2027-06-28'],
       // CTL-1: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.person_budgets', false, '2027-06-27'],
       // CTL-11: off until the owner turns it on
@@ -81,6 +91,7 @@ describe('the registry', () => {
       // AUT-7: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.workstream_goal', false, '2027-06-28'],
       ['cloud.memory_tidy', false, '2027-06-28'],
+      ['cloud.look_back', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
       // MCH-13: off until the owner has tried it with real accounts of the clouds
@@ -94,6 +105,8 @@ describe('the registry', () => {
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
       ['cloud.shared_chats', false, '2027-06-28'],
+      // CTL-5: it closes workspaces to people, so it is turned on for one organisation at a time
+      ['cloud.repository_rights', false, '2027-06-28'],
       ['cloud.web_editor', false, '2027-06-28'],
       // SHW-5: a page changed by hand, off until the owner turns it on
       ['cloud.page_edits', false, '2027-06-28'],
@@ -109,6 +122,8 @@ describe('the registry', () => {
       ['cloud.prompt_hints', false, '2027-06-28'],
       // WIS-4: databases that a chat can ask, off until the owner turns it on
       ['cloud.data_agent', false, '2027-06-28'],
+      // #2424: one company map, off until the owner turns it on
+      ['cloud.company_map', false, '2027-06-29'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
       // PRQ-4: the list and the page of pull requests, off until the owner turns it on
@@ -118,12 +133,10 @@ describe('the registry', () => {
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
       ['specs.arriving_meetings', false, '2027-06-25'],
-      // #2219: "Specs in full depth", off until WLK-5
-      ['specs.full_depth', false, '2027-06-25'],
+      // #2219: "Specs in full depth", on for everybody since WLK-5; goes away with the way of before
+      ['specs.full_depth', true, '2027-06-25'],
       // NXT-1: what to do in all connected systems, off until the owner turns it on
       ['specs.outside_actions', false, '2027-06-25'],
-      // NXT-2: several models answer one question, off until the owner turns it on
-      ['specs.several_answers', false, '2027-06-25'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_relay', false, '2027-06-20'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
@@ -171,6 +184,34 @@ describe('the registry', () => {
       'ai.dictation.transcribe': 'cloud.dictation_languages',
       'ai.dictation.model': 'cloud.dictation_languages',
       'ai.dictation.modelFile': 'cloud.dictation_languages',
+      // CMP-1: the company map
+      'companyMap.change': 'cloud.company_map',
+      'companyMap.compare': 'cloud.company_map',
+      'companyMap.create': 'cloud.company_map',
+      'companyMap.decide': 'cloud.company_map',
+      'companyMap.decideMany': 'cloud.company_map',
+      'companyMap.drafts': 'cloud.company_map',
+      'companyMap.events': 'cloud.company_map',
+      'companyMap.get': 'cloud.company_map',
+      'companyMap.history': 'cloud.company_map',
+      'companyMap.list': 'cloud.company_map',
+      'companyMap.settings': 'cloud.company_map',
+      'companyMap.try': 'cloud.company_map',
+      'companyMap.tryEntry': 'cloud.company_map',
+      // USE-10: questions to the company map
+      'companyMap.ask': 'cloud.company_map',
+      'companyMap.ask.forget': 'cloud.company_map',
+      'companyMap.ask.forgetAll': 'cloud.company_map',
+      'companyMap.ask.questions': 'cloud.company_map',
+      'companyMap.ask.start': 'cloud.company_map',
+      // EVR-4: a talk with the agent
+      'talk.get': 'cloud.voice_talk',
+      'talk.put': 'cloud.voice_talk',
+      'talk.begin': 'cloud.voice_talk',
+      'talk.beat': 'cloud.voice_talk',
+      'talk.turn': 'cloud.voice_talk',
+      'talk.speech': 'cloud.voice_talk',
+      'talk.do': 'cloud.voice_talk',
       // MCH-12: the systems in the company's network
       'network.systems.list': 'cloud.private_network',
       'network.systems.setAccess': 'cloud.private_network',
@@ -187,6 +228,21 @@ describe('the registry', () => {
       'personSources.ofWorkspace': 'cloud.personal_sign_ins',
       'personSources.people': 'cloud.personal_sign_ins',
       'personSources.update': 'cloud.personal_sign_ins',
+      // CTL-8: a person's own secrets
+      'me.secrets.delete': 'cloud.personal_secrets',
+      'me.secrets.list': 'cloud.personal_secrets',
+      'me.secrets.put': 'cloud.personal_secrets',
+      'personalSecrets.end': 'cloud.personal_secrets',
+      'personalSecrets.list': 'cloud.personal_secrets',
+      'personalSecrets.rules': 'cloud.personal_secrets',
+      'personalSecrets.setRules': 'cloud.personal_secrets',
+      // SHW-9: the browser's sign-ins for the whole organisation
+      'browserSignIns.list': 'cloud.org_sign_ins',
+      'browserSignIns.offer': 'cloud.org_sign_ins',
+      'browserSignIns.share': 'cloud.org_sign_ins',
+      'browserSignIns.uses': 'cloud.org_sign_ins',
+      'browserSignIns.renew': 'cloud.org_sign_ins',
+      'browserSignIns.end': 'cloud.org_sign_ins',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',
@@ -954,6 +1010,7 @@ describe('the registry', () => {
     // MCH-10: that one is open while either of two switches is on, which the handler asks
     expect(routes.has('workspaces.places')).toBe(false)
     // SAG-07: Rebuild index is behind the code index's kill switch
+    for (const id of ['repositoryRights.closed', 'repositoryRights.look', 'repositoryRights.mine', 'workspaces.access.allow']) expect(routes.get(id)).toEqual(['cloud.repository_rights'])
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
     // SGN-9: passing on, its lists too
     for (const id of ['handover.org.people', 'handover.org.things', 'handover.org.passOn', 'handover.project.people', 'handover.project.things', 'handover.project.passOn', 'handover.requests.list', 'handover.requests.answer']) {
@@ -969,6 +1026,8 @@ describe('the registry', () => {
     // SCN-2: every route of the page Searches
     for (const id of routes.keys()) if (id.startsWith('codeSearches.')) expect(routes.get(id)).toEqual(['cloud.weakness_search'])
     for (const id of routes.keys()) if (id.startsWith('incidents.')) expect(routes.get(id)).toEqual(['cloud.incident_agent'])
+    // SCN-6: every route of the page Attack test
+    for (const id of routes.keys()) if (id.startsWith('attackTests.')) expect(routes.get(id)).toEqual(['cloud.attack_tests'])
     // SCN-7: every route of "Copied from public code?" (what a runner asks answers "not on" by itself)
     for (const id of routes.keys()) if (id.startsWith('publicCode.')) expect(routes.get(id)).toEqual(['cloud.public_code_check'])
     // DOR-4: every route of the page Chat programs, and what a chat program tells
@@ -1004,6 +1063,21 @@ describe('the registry', () => {
       'allWork.answer',
       'allWork.list',
       'allWork.waiting',
+      // SCN-6: every route of the page Attack test
+      'attackTests.agreement.accept',
+      'attackTests.agreement.get',
+      'attackTests.get',
+      'attackTests.holes',
+      'attackTests.list',
+      'attackTests.requests',
+      'attackTests.start',
+      'attackTests.stop',
+      'attackTests.targets.add',
+      'attackTests.targets.get',
+      'attackTests.targets.list',
+      'attackTests.targets.place',
+      'attackTests.targets.remove',
+      'attackTests.targets.verify',
       // SEE-6: what stands above the audit log; the log itself, its export and following it are not gated
       'audit.look',
       'audit.look.see',
@@ -1019,6 +1093,13 @@ describe('the registry', () => {
       'benefit.lines.csv',
       'benefit.peopleShown',
       'benefit.settings.set',
+      // SHW-9: the browser's sign-ins for the whole organisation
+      'browserSignIns.end',
+      'browserSignIns.list',
+      'browserSignIns.offer',
+      'browserSignIns.renew',
+      'browserSignIns.share',
+      'browserSignIns.uses',
       // CTL-1: budgets in money (what a runner asks answers "not on" by itself)
       'budgets.answer',
       'budgets.ask',
@@ -1099,6 +1180,37 @@ describe('the registry', () => {
       // DOR-9: what comments on pull requests may start
       'commentCommands.repositories.list',
       'commentCommands.repositories.update',
+      'companyMap.ask',
+      'companyMap.ask.forget',
+      'companyMap.ask.forgetAll',
+      'companyMap.ask.questions',
+      'companyMap.ask.start',
+      'companyMap.change',
+      'companyMap.compare',
+      'companyMap.create',
+      'companyMap.decide',
+      'companyMap.decideMany',
+      'companyMap.drafts',
+      'companyMap.events',
+      'companyMap.get',
+      'companyMap.history',
+      'companyMap.list',
+      'companyMap.settings',
+      'companyMap.try',
+      'companyMap.tryEntry',
+      // CMP-3: the sources of the company map
+      'companySources.apart',
+      'companySources.create',
+      'companySources.delete',
+      'companySources.found',
+      'companySources.get',
+      'companySources.join',
+      'companySources.list',
+      'companySources.separate',
+      'companySources.table',
+      'companySources.tables',
+      'companySources.takeIn',
+      'companySources.update',
       // WIS-4: databases that a chat can ask
       'computers.list',
       'computers.rules',
@@ -1210,6 +1322,7 @@ describe('the registry', () => {
       'machines.pools.update',
       'machines.remove',
       'machines.update',
+      'me.secrets.delete', 'me.secrets.list', 'me.secrets.put',
       // CTL-13: the rules for messages
       'messageRules.create', 'messageRules.delete', 'messageRules.forAll', 'messageRules.get', 'messageRules.hits', 'messageRules.newSecret', 'messageRules.try', 'messageRules.update',
       // MCH-12: the systems in the company's network; a relay may tell what it offers whatever the switch says
@@ -1223,7 +1336,10 @@ describe('the registry', () => {
       'orgs.language.set',
       'orgs.members.rights',
       // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
-      'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',
+      'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown',
+      // MCH-8: the licence of the Android tools
+      'orgs.phones.get', 'orgs.phones.setLicence',
+      'orgs.push.get',
       'orgs.push.set',
       'orgs.pushMessages.answer',
       // CTL-7
@@ -1234,6 +1350,11 @@ describe('the registry', () => {
       'personSources.ofWorkspace',
       'personSources.people',
       'personSources.update',
+      // CTL-8
+      'personalSecrets.end',
+      'personalSecrets.list',
+      'personalSecrets.rules',
+      'personalSecrets.setRules',
       // SHW-1, SHW-2: preview addresses (opening one, also with a password, asks the flag of the organisation that the name leads to)
       'previews.apps',
       'previews.create',
@@ -1283,6 +1404,9 @@ describe('the registry', () => {
       'pullRequests.picture',
       'pullRequests.readFiles',
       'pullRequests.search',
+      'repositoryRights.closed',
+      'repositoryRights.look',
+      'repositoryRights.mine',
       // PRQ-1: the automatic review of pull requests
       'reviews.again',
       'reviews.approvals.lock',
@@ -1318,6 +1442,8 @@ describe('the registry', () => {
       'security.findings.state',
       'security.groups.list',
       'security.numbers.get',
+      // SCN-4: the packages of the repositories
+      'security.packages.ask', 'security.packages.file', 'security.packages.files', 'security.packages.get', 'security.packages.mark', 'security.packages.read', 'security.packages.repair', 'security.packages.repositories', 'security.packages.unmark',
       'security.repairs.start',
       'security.settings.get',
       'security.settings.set',
@@ -1329,6 +1455,13 @@ describe('the registry', () => {
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
       'skills.library.workspaceInstall',
+      'talk.beat',
+      'talk.begin',
+      'talk.do',
+      'talk.get',
+      'talk.put',
+      'talk.speech',
+      'talk.turn',
       // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
       'tasks.address.make', 'tasks.address.remove', 'tasks.address.update',
       // AUT-4: the check before a run
@@ -1355,6 +1488,7 @@ describe('the registry', () => {
       'wiki.settings.put',
       'wiki.stop',
       'wiki.write',
+      'workspaces.access.allow',
       'workspaces.codeIndex.rebuild',
       'workspaces.create',
       'workspaces.line',
@@ -1370,6 +1504,11 @@ describe('the registry', () => {
       'containers:reset': 'cloud.containers',
       'containers:reset-packages': 'cloud.containers',
       'containers:set-on': 'cloud.containers',
+      'phone:do': 'cloud.phone_emulator',
+      'phone:input': 'cloud.phone_emulator',
+      'phone:start': 'cloud.phone_emulator',
+      'phone:takeover': 'cloud.phone_emulator',
+      'phone:watch': 'cloud.phone_emulator',
       'screen:copy': 'cloud.desktop_screen',
       'screen:input': 'cloud.desktop_screen',
       'screen:set-size': 'cloud.desktop_screen',
@@ -1381,6 +1520,13 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'lookBack:answer': 'cloud.look_back',
+      'lookBack:get': 'cloud.look_back',
+      'lookBack:getState': 'cloud.look_back',
+      'lookBack:getWorkstream': 'cloud.look_back',
+      'lookBack:make': 'cloud.look_back',
+      'lookBack:set': 'cloud.look_back',
+      'lookBack:undo': 'cloud.look_back',
       'memory:answerTidy': 'cloud.memory_tidy',
       'memory:getTidy': 'cloud.memory_tidy',
       'memory:lookTidy': 'cloud.memory_tidy',

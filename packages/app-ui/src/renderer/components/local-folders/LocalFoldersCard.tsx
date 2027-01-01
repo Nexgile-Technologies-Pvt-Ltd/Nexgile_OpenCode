@@ -6,7 +6,7 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { lazyPart } from '@nexgile/ui/lazy-part'
-import type { FolderShare } from '@nexgile/shared/local-folders'
+import type { FolderOffer, FolderShare } from '@nexgile/shared/local-folders'
 import { localFoldersAtom } from '@/atoms/local-folders'
 import { messageOf } from '@/components/chat-to-cloud/parts'
 import { Button } from '@/components/ui/button'
@@ -39,8 +39,10 @@ export function LocalFoldersCard({ isQuiet = false, className }: { isQuiet?: boo
   const heading = React.useId()
   const title = React.useRef<HTMLHeadingElement>(null)
   useMinute()
+  // While the form is open it stays, also when the cloud cannot be asked for a moment or the sign-in ends: what was picked is not lost
+  const [atForm, setAtForm] = React.useState<FolderOffer[]>([])
+  const offers = places?.state === 'ready' ? places.organisations : open === 'form' ? atForm : []
   if (!isOffered) return null
-  const offers = places?.state === 'ready' ? places.organisations : []
   const isAllowed = offers.some(one => one.reach !== 'off')
   if (!share && (offers.length === 0 || (isQuiet && !isAllowed))) return null
 
@@ -76,12 +78,12 @@ export function LocalFoldersCard({ isQuiet = false, className }: { isQuiet?: boo
       )}
       {failed && <p role="alert" className="text-label-sm text-destructive">{failed}</p>}
       <div className="flex flex-wrap gap-2 empty:hidden">
-        {isAllowed && <Button type="button" variant="secondary" onClick={() => { again(); setOpen('form') }} data-testid="local-folders-choose">{t(share ? 'chat.localFolders.change' : 'chat.localFolders.allow')}</Button>}
+        {isAllowed && <Button type="button" variant="secondary" onClick={() => { again(); setAtForm(offers); setOpen('form') }} data-testid="local-folders-choose">{t(share ? 'chat.localFolders.change' : 'chat.localFolders.allow')}</Button>}
         {!isAllowed && !share && rulesUrl && <Button type="button" variant="secondary" onClick={() => void window.electronAPI.openUrl(rulesUrl)}>{t('chat.localFolders.toRule')}</Button>}
         {calls.length > 0 && <Button type="button" variant="ghost" onClick={() => setOpen('calls')} data-testid="local-folders-calls">{t('chat.localFolders.done')}</Button>}
       </div>
       <React.Suspense fallback={null}>
-        {open === 'form' && places?.state === 'ready' && <ShareFoldersDialog offers={offers} share={share} onClose={() => setOpen(null)} />}
+        {open === 'form' && <ShareFoldersDialog offers={offers} share={share} onClose={() => setOpen(null)} />}
         {open === 'calls' && <FolderCallsDialog onClose={() => setOpen(null)} />}
       </React.Suspense>
     </section>

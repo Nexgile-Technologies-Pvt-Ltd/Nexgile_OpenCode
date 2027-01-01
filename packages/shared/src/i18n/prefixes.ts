@@ -36,6 +36,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   adminApproval: 'shared',
   agents: 'shared',
   allWork: 'shared',
+  // A talk with the agent (EVR-4): the web app's page, and the button that the shared app shows there
+  talk: 'shared',
   apiSetup: 'shared',
   appNotices: 'shared',
   appShell: 'shared',
@@ -59,6 +61,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   commandPalette: 'shared',
   commands: 'shared',
   common: 'shared',
+  // The company map (apps/web/src/company-map): what the data of an organisation means (docs/cloud/company-map-words.md).
+  companyMap: 'web',
   crash: 'shared',
   credentialRequest: 'shared',
   cronBuilder: 'shared',
@@ -99,6 +103,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   mcpMarketplace: 'shared',
   mcpProject: 'shared',
   mcpServers: 'shared',
+  lookBack: 'shared',
   memoryTidy: 'shared',
   mentions: 'shared',
   menu: 'shared',
@@ -309,6 +314,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   views: 'specs',
   // QAL: what tells two things of one name apart
   sameName: 'specs',
+  // WLK-5: the link of a page of Specs to "What is new"
+  whatsNew: 'specs',
   // Specs product: the new screens (#1848). The side sheet (UIK-2)
   sheet: 'specs',
   // Specs product: SAG epic.
@@ -622,6 +629,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
   'web.security.batch.by.*': 'apps/web/src/cloud/security/group-words.ts',
+  // SCN-6: what each status, reason, check, ownership, proof and refusal of an attack test is called.
+  'web.attackTests.status.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.reason.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.checks.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.ownership.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.proof.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.refusal.*': 'apps/web/src/cloud/attack-tests/words.ts',
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
@@ -786,6 +800,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.canvas.computer.signIn.*': 'apps/web/src/studio/canvas/facts.ts',
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
+  'studio.words.key.*': 'apps/web/src/studio/changes/values.ts',
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.use.file.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
   'studio.builders.file.*': 'apps/platform-api/src/studio/builders/file.ts',
@@ -1024,6 +1039,27 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.mailDesigns.own.places.*': 'apps/web/src/studio/mail-designs/words.ts',
   'studio.mailDesigns.own.what.*': 'apps/web/src/studio/mail-designs/Look.tsx',
   'studio.mailDesigns.state.*': 'apps/web/src/studio/mail-designs/Versions.tsx',
+  'companyMap.graph.beside.*': 'apps/web/src/company-map/graph/Beside.tsx',
+  'companyMap.graph.legend.*': 'apps/web/src/company-map/graph/GraphView.tsx',
+  'companyMap.kind.*': 'apps/web/src/company-map/graph/words.ts',
+  'companyMap.kinds.*': 'apps/web/src/company-map/FiltersBar.tsx',
+  'companyMap.match.field.*': 'apps/web/src/company-map/matches/MatchParts.tsx',
+  'companyMap.match.kept.paused.*': 'apps/web/src/company-map/matches/MatchParts.tsx',
+  'companyMap.match.nearly.*': 'apps/web/src/company-map/matches/match-words.ts',
+  'companyMap.match.number.*': 'apps/web/src/company-map/matches/MatchParts.tsx',
+  'companyMap.match.of.*': 'apps/web/src/company-map/matches/match-words.ts',
+  'companyMap.match.pairs.*': 'apps/web/src/company-map/matches/MatchPairs.tsx',
+  'companyMap.match.refused.*': 'apps/web/src/company-map/matches/MatchParts.tsx',
+  'companyMap.match.step.*': 'apps/web/src/company-map/matches/match-words.ts',
+  'companyMap.match.why.*': 'apps/web/src/company-map/matches/match-words.ts',
+  'companyMap.match.write.*': 'apps/web/src/company-map/matches/MatchFields.tsx',
+  'companyMap.plain.link.*': 'apps/web/src/company-map/plain.ts',
+  'companyMap.risk.*': 'apps/web/src/company-map/EntryCard.tsx',
+  'companyMap.state.*': 'apps/web/src/company-map/graph/words.ts',
+  'companyMap.why.*': 'apps/web/src/company-map/EntryCard.tsx',
+  'companyMap.write.about.*': 'apps/web/src/company-map/write/NewEntry.tsx',
+  'companyMap.write.link.*': 'apps/web/src/company-map/write/LinkFields.tsx',
+  'companyMap.write.titleHint.*': 'apps/web/src/company-map/write/EntryForm.tsx',
   'studio.map.about.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.check.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.checked.*': 'apps/web/src/studio/ontology/entry-words.ts',
@@ -1090,6 +1126,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tables.variants.wrongValues.*': 'apps/web/src/studio/tables/variants/VariantDialog.tsx',
   'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tables.ways.*': 'apps/web/src/studio/tables/ways.ts',
+  // RDY-2: a line of what was measured with every part on, by its name.
+  'studio.parts.cost.line.*': 'apps/web/src/studio/parts/Measured.tsx',
+  'studio.parts.tests.suite.*': 'apps/web/src/studio/parts/Measured.tsx',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
   // EVA-6: sets out of real runs, and a set as a file.
   'studio.tests.runs.list.*': 'apps/web/src/studio/tests/SetPage.tsx',

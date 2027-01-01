@@ -91,7 +91,9 @@ const SettingsFile = z.strictObject({
       libraries: z.strictObject({ image: Image, folder: Path.refine((v) => !/[,:\s]/.test(v) && v !== '/', 'is not a folder of an image') }).optional(),
     })
     .prefault({}),
-})
+  /** MCH-8: workspaces from the size `large` on may use the virtualisation of the processor (`/dev/kvm`), without which no phone starts in them. */
+  phones: z.boolean().default(false),
+}).refine((s) => !s.phones || s.isolation === 'container', { path: ['phones'], error: 'is only for "isolation": "container": a small virtual machine does not pass the virtualisation of the processor on' })
 type SettingsFile = z.output<typeof SettingsFile>
 
 export interface Settings extends SettingsFile {

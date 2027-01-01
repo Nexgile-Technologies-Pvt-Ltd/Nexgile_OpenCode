@@ -1,0 +1,13 @@
+id: average-order
+title: Worth of an order
+description: "What an order is worth on average, in euros. The same orders count as in the turnover."
+thing: order
+formula: sum(net_amount) / count()
+where: state != "X"
+unit: EUR
+day: ordered_on
+known: { from: 2026-12-01, to: 2026-12-31, is: "1033.17" }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

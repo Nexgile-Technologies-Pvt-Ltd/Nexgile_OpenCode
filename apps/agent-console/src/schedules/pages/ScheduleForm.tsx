@@ -43,8 +43,6 @@ import { WhenFields } from './WhenFields.tsx'
 /** Loaded for a workflow that has something to choose: most have nothing. */
 const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseForLater }
 
-export const SCHEDULE_HEADING = 'schedule-heading'
-
 interface Edit {
   draft: ScheduleDraft
   /** The number of the change on which it was made. Null: there was none. */
@@ -58,7 +56,7 @@ const inputOfWorkflow = (all: readonly Workflow[], id: string): ObjectData => (a
 type Wrong = ReadonlyMap<string, ReactNode>
 const NONE: Wrong = new Map()
 
-interface ScheduleFormProps {
+export interface ScheduleFormProps {
   area: AreaOfMe
   me: { id: string }
   choices: Choices

@@ -1,0 +1,173 @@
+/** What lies in several sources, in code: things with their key rules, and the words of the company (`ontology/things` and `ontology/words`). */
+import type { Shape } from './data.ts'
+import { DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Ref } from './entry.ts'
+import type { NumberEntry, ObjectEntry } from './map.ts'
+
+const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
+const KEY_RULE = ['capitals', 'strip', 'stripEnd', 'after', 'before', 'only', 'zeros', 'values'] as const
+const KEY_READING = [...KEY_RULE, 'join', 'byField'] as const
+
+/** The names that the kit takes for each thing of the format, as in `MAP_FIELDS`. */
+export const THING_FIELDS = {
+  thing: ['in', 'leading', 'leads', ...ENTRY_FIELDS],
+  part: ['source', 'object', 'key', ...KEY_READING, 'fields'],
+  keyRule: KEY_RULE,
+  keyReading: KEY_READING,
+  value: ['from', 'to'],
+  word: ['also', 'avoid', 'language', 'standsFor', ...ENTRY_FIELDS],
+  standsFor: ['thing', 'number'],
+} as const
+
+/** How a key of a source becomes the common one. The steps are done in the order in which they stand here, whatever the order in the code. */
+export interface KeyRule {
+  /** Small letters count as capital ones: `c-4711` is `C-4711`. */
+  capitals?: true
+  /** What is taken off the beginning, where it stands there: `C-`. */
+  strip?: string
+  /** What is taken off the end, where it stands there: `.0`. */
+  stripEnd?: string
+  /** Only what stands behind the first of these signs. */
+  after?: string
+  /** Only what stands before the first of these signs. */
+  before?: string
+  /** Everything else goes. */
+  only?: 'digits' | 'letters_and_digits'
+  /** `none`: the zeros in front go. A number: zeros are put in front until the key is so long. */
+  zeros?: 'none' | number
+  /** A fixed table, for sources that name the same thing differently. */
+  values?: readonly { from: string; to: string }[]
+}
+/** The same for a key that can have several fields. */
+export interface KeyReading<Names extends string = string> extends KeyRule {
+  /** What stands between the fields in the common key. */
+  join?: string
+  /** A rule for one of the fields alone, in place of the one here. */
+  byField?: { readonly [Name in Names]?: KeyRule }
+}
+
+/** Where a thing lies in one source. */
+export interface ThingPart<F extends Shape = Shape> extends KeyReading<keyof F & string> {
+  /** The connection in which it lies, when the part has another name. */
+  source?: string
+  /** What it is there. */
+  object: Ref<ObjectEntry<F>>
+  /** Its field that holds the number or the code by which the other sources know it too, or several of them. */
+  key: (keyof F & string) | readonly (keyof F & string)[]
+  /** Fields that have another name here than in the thing: `{ name: 'account_name' }`. */
+  fields?: { readonly [common: string]: keyof F & string }
+}
+
+export interface ThingSpec<Parts extends { readonly [source: string]: Shape }> extends EntryFields {
+  /** Where it lies, by the name of the connection. */
+  in: { readonly [Name in keyof Parts]: ThingPart<Parts[Name]> }
+  /** The part that says which ones there are. Needed with two parts and more. */
+  leading?: keyof Parts & string
+  /** Which part counts for a field that several have. */
+  leads?: { readonly [field: string]: keyof Parts & string }
+}
+
+export interface ThingEntry extends Entry<'things'> {
+  // named again and first, as in `ObjectEntry`
+  readonly part: 'things'
+  /** The parts, for a number over this thing. */
+  readonly in: { readonly [source: string]: ThingPart<any> }
+}
+
+/** A key rule in the words of the format. */
+function ruleOf(rule: KeyRule) {
+  const { capitals, strip, stripEnd, after, before, only: keep, zeros, values } = rule
+  return said({ capitals, strip, strip_end: stripEnd, after, before, only: keep, zeros, values: values?.map((one, at) => { only(one, `values[${at}] of a key rule`, THING_FIELDS.value); return { ...one } }) })
+}
+
+/** The same with what is said for a key of several fields. */
+export function readingOf(reading: KeyReading, what: string) {
+  const { join, byField } = reading
+  const each = byField && Object.fromEntries(Object.entries(byField).flatMap(([name, rule]) => {
+    if (rule === undefined) return []
+    only(rule, `The rule for "${name}" of ${what}`, THING_FIELDS.keyRule)
+    return [[name, ruleOf(rule)]]
+  }))
+  return said({ ...ruleOf(reading), join, by_field: each })
+}
+
+/** The fields of a thing by the names that it gives them: those of its parts, one after the other. */
+export function shapeOfThing(thing: ThingEntry, compiler: Compiler): Shape {
+  const shape: Record<string, Shape[string]> = {}
+  for (const [name, part] of Object.entries(thing.in)) {
+    const { fields } = compiler.use(part.object as Ref<ObjectEntry>, `in.${name}.object`, 'objects')
+    const own = new Map(Object.entries(part.fields ?? {}).map(([common, field]) => [field, common]))
+    for (const [field, spec] of Object.entries(fields)) shape[own.get(field) ?? field] ??= spec
+  }
+  return shape
+}
+
+/**
+ * One thing that lies in several sources, such as the customer of the CRM and of the ERP. Each part says how its key becomes the common one.
+ *
+ * @example
+ * export const oneCustomer = thing('customer', {
+ *   in: {
+ *     crm: { object: account, key: 'account_no', strip: 'C-', zeros: 'none', fields: { name: 'account_name' } }, // C-004711 becomes 4711
+ *     erp: { object: kna1, key: 'kunnr', zeros: 'none' }, // 0000004711 becomes 4711
+ *   },
+ *   leading: 'crm', leads: { name: 'crm', country: 'erp' },
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+ * })
+ */
+export function thing<const Parts extends { readonly [source: string]: Shape }>(id: string, spec: ThingSpec<Parts>): ThingEntry {
+  return makeEntry('things', id, { in: spec?.in }, (compiler) => {
+    needs(spec, 'in')
+    only(spec, 'A thing', THING_FIELDS.thing)
+    if (!isGroup(spec.in)) throw new DescriptionError(`"in" says for each source what the thing is there: { crm: { object: account, key: 'account_no' } }. This is ${inWords(spec.in)}.`)
+    const parts = Object.entries(spec.in as unknown as Record<string, ThingPart>).map(([name, part]) => {
+      const what = `the part "${name}" of a thing`
+      only(part, `The part "${name}" of a thing`, THING_FIELDS.part)
+      needs(part, 'object', 'key')
+      const { source, object, key, fields } = part
+      const { id: of } = compiler.use(object as Ref<ObjectEntry>, `in.${name}.object`, 'objects')
+      return [name, said({ source, object: of, key: typeof key === 'string' ? key : [...key], ...readingOf(part, what), fields: fields && { ...fields } })] as const
+    })
+    return { ...headOf(id, spec), in: Object.fromEntries(parts), ...said({ leading: spec.leading, leads: spec.leads && { ...spec.leads } }), ...fieldsOf(spec) }
+  })
+}
+
+export interface WordSpec extends EntryFields {
+  /** The word, as people say it. */
+  title: string
+  /** What it means, in a few sentences. */
+  description: string
+  /** Other words that mean the same. */
+  also?: readonly string[]
+  /** Words that people should not use for it. */
+  avoid?: readonly string[]
+  /** The language of the word, such as "en" or "de". Without it, it holds in every language. */
+  language?: string
+  /** The thing or the number of the map that it stands for. */
+  standsFor?: { thing: Ref<ThingEntry>; number?: never } | { number: Ref<NumberEntry>; thing?: never }
+}
+
+/**
+ * A word of the company: what people say, what they mean by it, and which thing or number it stands for.
+ *
+ * @example
+ * export const customerWord = word('customer', {
+ *   title: 'Customer', description: 'A company that has ordered from us at least once.', also: ['client'], avoid: ['debtor'], language: 'en', standsFor: { thing: oneCustomer },
+ *   state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: role('sales-head'), valid: { from: '2027-01-01', until: null },
+ * })
+ */
+export function word(id: string, spec: WordSpec): Entry<'words'> {
+  return makeEntry('words', id, {}, (compiler) => {
+    needs(spec, 'title', 'description')
+    only(spec, 'A word', THING_FIELDS.word)
+    const { also, avoid, language, standsFor } = spec
+    if (standsFor) only(standsFor, '"standsFor"', THING_FIELDS.standsFor)
+    return {
+      ...headOf(id, spec),
+      ...said({
+        also: also && [...also], avoid: avoid && [...avoid], language,
+        stands_for: standsFor && said({ thing: standsFor.thing && compiler.use(standsFor.thing, 'standsFor.thing', 'things').id, number: standsFor.number && compiler.use(standsFor.number, 'standsFor.number', 'numbers').id }),
+      }),
+      ...fieldsOf(spec),
+    }
+  })
+}

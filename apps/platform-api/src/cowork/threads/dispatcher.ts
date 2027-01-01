@@ -167,6 +167,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       task: asked.task,
       ...(asked.context.length > 0 ? { context: asked.context } : {}),
       ...filesOf(files),
+      ...(asked.changes ? { changes: { baseCommit: asked.changes.baseCommit, patch: Buffer.from(asked.changes.patch).toString('base64') } } : {}),
       folder: `${REPOSITORY_MOUNT_ROOT}/${row.repository}`,
       repository: row.repository!,
       ...(row.baseBranch ? { baseBranch: row.baseBranch, ...(row.ontoBase ? { ontoBase: true } : {}) } : {}),
@@ -296,8 +297,8 @@ async function started(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<AtR
       return
     }
     await forgetTask(tx, row.id)
-    if (row.alarmRules && !answer.keepsLimits) {
-      // a runner of before AUT-6 gave it every secret of the workspace
+    // a runner of before AUT-6 gave it every secret of the workspace; one of before CLI-2 lets it work without the changes that came along
+    if ((row.alarmRules && !answer.keepsLimits) || (step.request.changes && !answer.hasChanges)) {
       const ended = await endThread(env, tx, current, { state: 'failed', code: 'workspace_too_old', message: 'Its workspace runs an older version. Restart the workspace, and start it again.' }, { runnerThreadId: now.threadId, runnerProjectId: now.projectId, runnerProjectSlug: now.projectSlug, stopAskedAt: new Date(env.now()) })
       return enqueueStop(env, tx, ended.id)
     }
@@ -569,7 +570,7 @@ async function room(payload: Record<string, unknown>, ctx: JobContext): Promise<
 }
 
 /** Reaching a runner may take minutes: these jobs leave half of the worker to the others. */
-const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)) }
+const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)), isInTurn: true }
 
 export function registerCoworkThreadJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
