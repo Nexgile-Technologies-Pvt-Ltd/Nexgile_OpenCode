@@ -41,13 +41,13 @@ const described = (id: keyof typeof OBJECTS, more: Partial<TableDescription> = {
     rows: { count: 5_000, how: 'statistics' }, readable: true, indexes: [['_id'], ['no']], ...(path && { list: { of, path, keys: [['_id'], ['no']], documents: 5_000 } }), ...more,
   }
 }
-const write = (text: string, { roles = ['all'], tables = {}, among = null, isPart = among !== null }: { roles?: string[]; tables?: Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>>; among?: Omit<Among, 'engine'> | null; isPart?: boolean } = {}): WrittenPipeline => {
+const write = (text: string, { roles = ['all'], tables = {}, among = null, isPart = among !== null, isPlain = false }: { isPlain?: boolean; roles?: string[]; tables?: Partial<Record<keyof typeof OBJECTS, Partial<TableDescription>>>; among?: Omit<Among, 'engine'> | null; isPart?: boolean } = {}): WrittenPipeline => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 1000 })
   if (!found.ok) throw new Error(found.problems[0]!.message)
   return writePipeline({ ...found.question, ...(isPart && { isPart, order: [] }) }, new Map(found.question.tables.map(({ as, id }): [string, QuestionTable] => {
     const own = id as keyof typeof OBJECTS
     return [as, { alias: as, fields: OBJECTS[own].fields as unknown as Columns, table: described(own, tables[own]), clocks: { from: 'UTC', to: ASKABLE.tables.find((one) => one.id === id)!.zone ?? 'UTC' }, seen: rowsFor((MAP as { objects: Record<string, never> }).objects[id]!, roles)!.where }]
-  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000, ...(among && { among: { ...among, engine: 'postgresql' } }) })
+  })), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' }, most: 1000, ...(among && { among: { ...among, engine: 'postgresql' } }) }, { isPlain })
 }
 const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
 
@@ -129,6 +129,27 @@ describe('the pipeline of a question', () => {
     expect(without(null)).toThrow('no index of that collection begins with "_id"')
     // a few of them are read faster than an index is made
     expect(without(1_000)().others).toEqual(['customers'])
+  })
+
+  test('does before the look into another collection what can be done there, and asks it only when the answer stays the same', () => {
+    const WITH = 'from order o join customer c on o.customer = c.no'
+    const steps = (text: string, isPlain = false) => { const { stages, early } = write(text, { isPlain }); return [stages.flatMap((stage) => Object.keys(stage)).filter((name) => ['$lookup', '$group', '$sort', '$limit'].includes(name)).join(' ').replaceAll('$', ''), early] }
+    // those of one customer are put together
+    const together = `select c.segment, count(*), sum(o.total), max(o.day) ${WITH} where o.country = 'AT' group by c.segment`
+    expect(steps(together)).toEqual(['group lookup group sort limit', { isWholeTo: null }])
+    expect(write(together).brief).toBe('$match  $group customer  $lookup customers  $group segment  $sort  $limit 1000')
+    expect(steps(together, true)).toEqual(['lookup group sort limit', null])
+    expect(steps(`select month(o.day), c.segment, avg(o.total) ${WITH} group by 1, 2`)[0]).toBe('group lookup group sort limit')
+    // what needs each of them: how many different ones, a condition over both, and a group for each order
+    expect(steps(`select c.segment, count(distinct o.country) ${WITH} group by c.segment`)).toEqual(['lookup group group sort limit', null])
+    for (const text of [`select c.segment, count(*) ${WITH} where o.country = 'AT' or c.segment = 'A' group by c.segment`, `select o.no, c.segment, sum(o.total) ${WITH} group by o.no, c.segment`]) expect(steps(text)).toEqual(['lookup group sort limit', null])
+    // in order first: every order stays, so there is one look for each line. Else 20,000 are enough, or all that a condition leaves
+    const newest = (from: string, where = '') => steps(`select o.no, c.segment ${from} ${where} order by o.at desc, o.no limit 20`)
+    expect(newest(WITH.replace('join', 'left join'))).toEqual(['sort limit lookup limit', { isWholeTo: null }])
+    expect(newest(WITH, "where c.segment = 'A'")).toEqual(['sort limit lookup limit', { isWholeTo: 20_000 }])
+    expect(newest(WITH, "where o.country = 'AT'")).toEqual(['sort lookup limit', { isWholeTo: null }])
+    expect(steps(`select o.no, c.segment ${WITH} order by c.segment limit 20`)).toEqual(['lookup sort limit', null])
+    expect(write(`select o.no, c.segment ${WITH} order by o.no limit 20`).stages.filter((stage) => '$limit' in stage)).toEqual([{ $limit: 20_000 }, { $limit: 21 }])
   })
 
   test('a field with a point or a dollar sign in its name is read as it is called, or refused, and never means something else', () => {

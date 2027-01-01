@@ -20,16 +20,18 @@ const MAP = {
     event: object('events', ['id'], { id: whole('_id'), kind: text(), at: time(), person: text(), size: whole() }),
     'late-event': object('late_events', ['id'], { id: whole('_id'), kind: text() }),
     person: object('people', ['no'], { no: text('_id'), team: text() }),
+    visit: object('visits', ['id'], { id: whole('_id'), person: text() }),
     odd: object('odd', ['id'], { id: text('_id'), n: decimal(), whole: whole(), at: time(), name: text('na me'), city: text('address.city') }, 'America/New_York'),
     'odd-berlin': object('odd', ['id'], { id: text('_id'), at: time() }, 'Europe/Berlin'),
     rare: object('rare', ['id'], { id: whole('_id'), city: text() }),
     'odd-part': object('odd.lists[].parts[]', ['id', 'no'], { id: text('_id'), list: text('lists[].name'), no: whole('lists[].parts[].no') }),
   },
-  links: { 'event-person': { title: 'Who did it', from: { object: 'event', fields: ['person'] }, to: { object: 'person', fields: ['no'] }, many: 'from' } },
+  links: { 'event-person': { title: 'Who did it', from: { object: 'event', fields: ['person'] }, to: { object: 'person', fields: ['no'] }, many: 'from' }, 'visit-person': { title: 'Who came', from: { object: 'visit', fields: ['person'] }, to: { object: 'person', fields: ['no'] }, many: 'from' } },
   numbers: {}, examples: {},
 }
 const IDS = Object.keys(MAP.objects)
 const EVENTS = 200_000
+const VISITS = 25_000
 
 export function askedLimitsTests(server: () => TestMongo): void {
   let shop: MongoShop
@@ -59,6 +61,9 @@ export function askedLimitsTests(server: () => TestMongo): void {
       ]).toArray()
       await shop.db.collection('events').createIndex({ kind: 1 })
       await shop.db.createCollection('late_events', { viewOn: 'events', pipeline: [{ $match: { _id: { $gte: EVENTS - 10 } } }] })
+      // somebody who came ten times, long ago
+      await shop.db.collection('events').aggregate([{ $match: { _id: { $lt: VISITS } } }, { $project: { person: { $cond: [{ $lt: ['$_id', 10] }, 'P-old', '$person'] } } }, { $out: 'visits' }]).toArray()
+      await shop.db.collection<Document>('people').insertOne({ _id: 'P-old', team: 'T-old', badge: -1 } as Document)
       await shop.db.collection<Document>('people').insertMany(Array.from({ length: 5_000 }, (_, at) => ({ _id: `P-${at}`, team: `T-${at % 3}`, badge: at })) as Document[])
       await shop.db.command({ profile: 2 })
       shop.connections.small = { settings: { ...shop.settings, most_megabytes: 1 }, password: shop.secret }
@@ -124,6 +129,33 @@ export function askedLimitsTests(server: () => TestMongo): void {
       }
     }, 60_000)
 
+    test('all 200,000 documents together with another collection: they are put together or in order first, and then it looks as often as it has to', async () => {
+      const ids = Array.from({ length: EVENTS }, (_, id) => id)
+      const team = (id: number) => `T-${(id % 5_000) % 3}`
+      const teams = ['T-0', 'T-1', 'T-2'].map((name) => { const own = ids.filter((id) => team(id) === name); return [name, String(own.length), String(own.reduce((sum, id) => sum + (id % 7), 0))] })
+      const newest = (own: (id: number) => boolean) => ids.filter(own).slice(-3).reverse().map((id) => [String(id), team(id)])
+      expect(await linesOf('select p.team, count(*), sum(e.size) from event e join person p on e.person = p.no group by p.team order by 1')).toEqual(teams)
+      expect(await linesOf('select e.id, p.team from event e left join person p on e.person = p.no order by e.at desc limit 3')).toEqual(newest(() => true))
+      expect(await linesOf("select e.id, p.team from event e join person p on e.person = p.no where p.team = 'T-1' order by e.at desc limit 3")).toEqual(newest((id) => team(id) === 'T-1'))
+    }, 60_000)
+
+    test('what is left away by that, or has no room in the memory, is asked for in the plain way, and the record has the question that was answered', async () => {
+      const old = await ask("select v.id from visit v join person p on v.person = p.no where p.team = 'T-old' order by v.id desc limit 20")
+      expect(old).toMatchObject({ kind: 'done', output: { rows: Array.from({ length: 10 }, (_, at) => [String(9 - at)]) } })
+      expect(old.asked!.sql).not.toContain('$limit: 20000')
+      const full = await ask("select v.id from visit v join person p on v.person = p.no where p.team = 'T-old' order by v.id desc limit 9")
+      expect(full).toMatchObject({ kind: 'done', output: { rows: { length: 9 } }, more: true })
+      const admin = server().admin.db('admin')
+      const name = 'internalDocumentSourceGroupMaxMemoryBytes'
+      const { [name]: before } = await admin.command({ getParameter: 1, [name]: 1 })
+      const teams = 'select p.team, count(*) from visit v join person p on v.person = p.no group by p.team order by 1'
+      const usual = await ask(teams)
+      await admin.command({ setParameter: 1, [name]: 400_000 })
+      const narrow = await ask(teams).finally(() => admin.command({ setParameter: 1, [name]: before }))
+      expect(narrow).toMatchObject({ kind: 'done', output: (usual as { output: unknown }).output })
+      expect([usual, narrow].map(({ asked }) => asked!.sql.split('$group').length - 1)).toEqual([2, 1])
+    }, 60_000)
+
     test('a view is asked like a collection, although nobody knows how large it is', async () => {
       const outcome = await ask('select count(*) from late_event')
       expect(outcome).toMatchObject({ kind: 'done', output: { rows: [['10']] }, used: { statedBytes: null } })
@@ -138,7 +170,7 @@ export function askedLimitsTests(server: () => TestMongo): void {
         expect([word, outcome.kind === 'done' ? (outcome.output as { rows: unknown[] }).rows : outcome.code]).toEqual([word, []])
       }
       expect(await shop.db.collection('people').countDocuments()).toBe(before)
-      expect((await shop.db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name).sort()).toEqual(['countries', 'events', 'hidden', 'late_events', 'orders', 'people', 'seeds', 'system.profile', 'system.views', 'tickets'])
+      expect((await shop.db.listCollections({}, { nameOnly: true }).toArray()).map(({ name }) => name).sort()).toEqual(['countries', 'events', 'hidden', 'late_events', 'orders', 'people', 'seeds', 'system.profile', 'system.views', 'tickets', 'visits'])
     }, 60_000)
   })
 
