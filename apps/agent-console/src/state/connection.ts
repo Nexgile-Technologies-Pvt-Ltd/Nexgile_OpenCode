@@ -22,7 +22,7 @@ export interface ConnectionOptions {
   /** Asks the Runtime for something small. Its answer comes in through `heard`. */
   probe(): Promise<unknown>
   now?(): number
-  /** The person is on the way to another page (`leaving.ts`). */
+  /** The person is on the way to another page (`@nexgile/ui/leaving`). */
   isLeaving?(): boolean
   /** The first wait between two questions; it doubles up to `longestMs`. */
   firstMs?: number

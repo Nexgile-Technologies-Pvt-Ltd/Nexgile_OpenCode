@@ -1,6 +1,6 @@
 /**
  * Whether a link leads the person to a page that is not ours: another system, a page to print. Until that page answers, this one stands there, and Firefox and
- * Safari have broken off at once what it still loads. For this page that looks as if the Runtime were away, and its next answer as if it were back. So nothing is
+ * Safari have broken off at once what it still loads. For this page that looks as if its server were away, and the next answer as if it were back. So nothing is
  * called away meanwhile, and above all nothing loads the page anew: that would cancel the way of the person and bring them back.
  */
 export const LEAVING_MS = 20_000

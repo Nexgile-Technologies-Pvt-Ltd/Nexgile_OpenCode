@@ -1,4 +1,5 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
+import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
@@ -6,7 +7,6 @@ import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } 
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
-import { Leaving, type LeavingWindow } from './leaving.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
 import { watchUse } from './last-use.ts'
