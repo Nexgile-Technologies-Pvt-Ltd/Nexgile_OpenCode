@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DEV_TODOIST } from '../../../../../../infra/dev/fake-apps.ts'
 import { AreaAccess } from '../index.ts'
 import { PersonAccess } from '../../person/index.ts'
+import { deleteConnection, holdArea } from '../../../store/index.ts'
 import { type AreaWorld, areaWorld, startOf } from './world.ts'
 
 const MINUTE = 60_000
@@ -61,6 +62,33 @@ test('the account of the area is not used in the name of a person, and that of a
   expect([await w.access.begin('finance', 'notes', asks), await persons.begin('finance', 'to-dos', asks), await w.access.begin('finance', 'nothing', asks), await w.access.begin('sales', 'to-dos', asks)]).toEqual([null, null, null, null])
   expect((await w.access.complete('finance', 'notes', 'olivia', { code: 'c', verifier: 'v' })).kind).toBe('gone')
 })
+
+/** Starts `what` while somebody takes the connection away, and lets that end only when `what` waits for it. As a change of the settings does it: the area first, and then what it changes. */
+async function whileGoing<T>(what: () => Promise<T>): Promise<T> {
+  const [reached, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const going = w.inArea(async (tx) => {
+    await holdArea(tx)
+    reached.resolve()
+    await goOn.promise
+    return deleteConnection(tx, 'to-dos')
+  })
+  await reached.promise
+  const answer = what()
+  while ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+  goOn.resolve()
+  expect(await going).toBe(true)
+  return answer
+}
+
+test('the connection is taken away at the moment in which an account is connected to it, or taken back: nobody waits for the other one, and the answer says that it is gone', async () => {
+  expect(await whileGoing(() => w.agree('nora'))).toBe('gone')
+  expect([await rowOf(), await w.events()]).toEqual([undefined, []])
+
+  await w.put('to-dos')
+  expect(await w.agree('nora')).toBe('connected')
+  expect(await whileGoing(() => w.access.takeBack('finance', 'to-dos', 'olivia'))).toBe(false)
+  expect([await rowOf(), (await w.events()).map(([type]) => type)]).toEqual([undefined, ['connection.account_connected']])
+}, 20_000)
 
 describe('lent to the program that runs the tests of a draft', () => {
   test('it signs in there without a question to the service, and the account goes on here as if nothing had been', async () => {

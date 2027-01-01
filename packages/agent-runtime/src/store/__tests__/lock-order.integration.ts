@@ -3,6 +3,9 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { PostgresLedger } from '../../ledger/ledger.ts'
 import { refund } from '../../ledger/__tests__/db.ts'
+import { readRuntimeKeys } from '../../record/index.ts'
+import { KeptSecrets } from '../../secrets/index.ts'
+import { ManualClock } from '../../testing/index.ts'
 import * as store from '../index.ts'
 import { addTestRelease, addTestRun, countDeadlocks, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -106,6 +109,121 @@ test('the data of a case is deleted at the moment in which somebody finds out th
   goOn.resolve()
   expect(await late).toMatchObject({ kind: 'contradiction' })
   expect(await deleted).toEqual({ runs: [runId], wasForgotten: false, erased: [] })
+}, 20_000)
+
+test('somebody gives a connection a new secret while the change that takes the connection away is being agreed to', async () => {
+  await inFinance((tx) => store.putConnection(tx, { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: 'ledger', by: 'settings', at }))
+  const kept = new KeptSecrets({ store: t.store, clock: new ManualClock(at), keys: readRuntimeKeys([{ id: 'k-2026', key: Buffer.alloc(32, 7).toString('base64') }]) })
+  await kept.put('finance', 'ledger', 'the-first-one', { kind: 'person', id: 'ada' })
+  const reached = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  // as a change of the settings does it
+  const taken = inFinance(async (tx) => {
+    await store.holdSettings(tx)
+    reached.resolve()
+    await goOn.promise
+    return store.deleteStoredSecret(tx, 'ledger')
+  })
+  await reached.promise
+  const given = kept.put('finance', 'ledger', 'the-second-one', { kind: 'person', id: 'ben' })
+  await untilOneWaits()
+  goOn.resolve()
+  expect(await Promise.all([taken, given])).toEqual([true, { kind: 'kept', wasCut: false }])
+}, 20_000)
+
+test('the sign-in service says another name of somebody at the moment in which a request of theirs comes', async () => {
+  await t.store.asAdministrator(async (tx) => {
+    await store.putPerson(tx, { id: 'dora', issuer: 'https://id.test', subject: 'dora', email: null, name: 'Dora', at })
+    await store.addSignIn(tx, { id: 'of-dora', personId: 'dora', tokenHash: 'd'.repeat(64), groups: [], refreshToken: null, at, endsAt: new Date('2026-12-06T09:00:00Z') })
+  })
+  const reached = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const later = new Date('2026-12-05T10:00:00Z')
+  const request = t.store.asAdministrator(async (tx) => {
+    // `touchSignIn` holds the person first
+    await store.renamePerson(tx, 'dora', { name: 'Dora E.', email: null })
+    reached.resolve()
+    await goOn.promise
+    return store.touchSignIn(tx, 'of-dora', { at: later })
+  })
+  await reached.promise
+  const checked = t.store.asAdministrator(async (tx) => {
+    const isThere = await store.touchSignIn(tx, 'of-dora', { at: later, checked: { groups: [], refreshToken: null } })
+    await store.renamePerson(tx, 'dora', { name: 'Dora Example', email: null })
+    return isThere
+  })
+  await untilOneWaits()
+  goOn.resolve()
+  expect(await Promise.all([request, checked])).toEqual([true, true])
+}, 20_000)
+
+test('the data of a case is deleted while an approval of its run, which has just ended, is taken back', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  const { caseId } = (await inFinance((tx) => store.getRun(tx, runId)))!
+  const request = await t.store.keep('finance', `runs/${runId}`, { amount: '12.00' })
+  const later = new Date('2026-12-07T09:00:00Z')
+  await inFinance((tx) => store.addApproval(tx, {
+    id: 'yes-1', runId, requestKey: 'yes-1', digest: 'c'.repeat(64), rule: 'refunds', title: 'Refund', effect: 'final', amount: null, request, role: 'approver', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0,
+    askedAt: at, remindAt: later, deadlineAt: later, remindStandInAt: later, endsAt: later, lastStep: null, standInAskedAt: null,
+  }))
+  await inFinance((tx) => store.moveRun(tx, runId, { to: 'done', from: ['running'], at }))
+  const reached = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  // as the inbox does it: what is open first, and then the record of the run
+  const withdrawn = inFinance(async (tx) => {
+    const { approvals } = await store.holdLiveInbox(tx, runId)
+    reached.resolve()
+    await goOn.promise
+    await store.holdRunRecord(tx, runId)
+    return approvals
+  })
+  await reached.promise
+  const deleted = inFinance((tx) => store.forgetCase(tx, caseId))
+  await untilOneWaits()
+  goOn.resolve()
+  expect(await Promise.all([withdrawn, deleted])).toEqual([['yes-1'], { runs: [runId], wasForgotten: false, erased: [] }])
+}, 20_000)
+
+test('the data of a case is to be deleted while a run of it works: the answer comes at once, and that run waits for nobody', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  const { caseId } = (await inFinance((tx) => store.getRun(tx, runId)))!
+  const reached = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const working = inFinance(async (tx) => {
+    await store.holdRunRecord(tx, runId)
+    reached.resolve()
+    await goOn.promise
+  })
+  await reached.promise
+  expect(await inFinance((tx) => store.forgetCase(tx, caseId))).toBe('open')
+  goOn.resolve()
+  await working
+}, 20_000)
+
+test('a set of tests is sent back with a reason while the run of one of them is deleted: nobody asks for the run', async () => {
+  await t.store.asAdministrator(async (tx) => {
+    for (const id of ['eva', 'finn']) await store.putPerson(tx, { id, issuer: 'https://id.test', subject: id, email: null, name: id, at })
+  })
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  await inFinance((tx) => store.moveRun(tx, runId, { to: 'done', from: ['running'], at }))
+  const [set, test] = ['01a2d000-0000-7000-8000-000000000001', '01a2d000-0000-7000-8000-000000000002']
+  await owner`insert into case_sets (area_id, id, name, package, made_by, made_at, changed_at, chosen, plan, found, able, runs, state, asked_by, asked_at) values ('finance', ${set}::uuid, 'Theirs', 'refunds', 'eva', ${at}, ${at}, '{}', 'lot', 1, 1, 1, 'asked', 'eva', ${at})`
+  await owner`insert into case_tests (area_id, id, run_id, set_id, package, version, release_digest, state, body, made_by, made_at, changed_at, asked_by, asked_at) values ('finance', ${test}::uuid, ${runId}, ${set}::uuid, 'refunds', '1.0.0', ${'a'.repeat(64)}, 'asked', ${new Uint8Array([1])}, 'eva', ${at}, ${at}, 'eva', ${at})`
+  const reached = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const deleted = inFinance(async (tx) => {
+    await store.holdRunRecord(tx, runId)
+    reached.resolve()
+    await goOn.promise
+    await store.deleteCaseTests(tx, [runId])
+  })
+  await reached.promise
+  const isBack = await inFinance((tx) => store.returnCaseSet(tx, { id: set, revision: 1 }, { by: 'finn', at, whyIn: test, body: new Uint8Array([2]) }))
+  const [row] = await owner`select state, returned_by as by, encode(body, 'hex') as body from case_tests where id = ${test}::uuid`
+  expect([isBack, row]).toEqual([true, { state: 'draft', by: 'finn', body: '02' }])
+  goOn.resolve()
+  await deleted
+  expect(await owner`select 1 from case_tests where id = ${test}::uuid`).toHaveLength(0)
 }, 20_000)
 
 test('a test in which two transactions waited for each other fails at its end, and says why', async () => {

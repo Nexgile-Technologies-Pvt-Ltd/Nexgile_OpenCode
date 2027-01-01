@@ -117,8 +117,9 @@ export async function hurryOwnIndexes(tx: AreaTx, base: string): Promise<void> {
 
 /** Nothing of it is over there any more, and its setting still is here. */
 export async function ownIndexIsGone(tx: AreaTx, id: string, at: Date): Promise<void> {
-  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
+  // the index before its documents, as whoever deletes it
   await sqlOf(tx)`update outside_indexes set whole_to = ${GONE}, changed_at = ${at}, failures = 0, problem = null, next_at = null where area_id = ${tx.area} and id = ${id}::uuid and state = 'goes'`
+  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
 }
 /** With what was known of its documents. */
 export async function deleteOwnIndex(tx: AreaTx, id: string): Promise<void> {

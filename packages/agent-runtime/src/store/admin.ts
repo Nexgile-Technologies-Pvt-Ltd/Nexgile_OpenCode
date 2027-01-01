@@ -313,7 +313,9 @@ export async function openSignIns(tx: AdminTx, ids: readonly string[], now: Date
 /** Notes that a session was used; or, with `checked`, what the sign-in service said when it was asked again. */
 export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
   const sql = sqlOf(tx)
-  if (!seen.checked) await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`
+  // the person before the session in both cases: an answer of the sign-in service changes the person afterwards, and a request of them comes at the same moment
+  if (seen.checked) await sql`select 1 from people where id = (select person_id from sign_ins where id = ${signInId}) for no key update`
+  else await sql`update people set last_seen_at = ${seen.at} from sign_ins s where s.id = ${signInId} and people.id = s.person_id and people.last_seen_at < ${seen.at}`
   const rows = seen.checked
     ? await sql`
         update sign_ins set checked_at = ${seen.at}, checking_until = null, groups = array(select jsonb_array_elements_text(${JSON.stringify(seen.checked.groups)}::text::jsonb)), refresh_token = ${seen.checked.refreshToken}

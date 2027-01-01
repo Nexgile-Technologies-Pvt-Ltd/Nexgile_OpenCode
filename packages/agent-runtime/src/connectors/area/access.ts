@@ -7,7 +7,7 @@
  * place where an administrator of that system gives it.
  */
 import { addAreaEvent } from '../../record/index.ts'
-import { type AreaAccessRow, type AreaTx, changeAreaAccess, forgetConnectionLook, getAreaAccess, listAreaAccess, listConnections, putAreaAccess } from '../../store/index.ts'
+import { type AreaAccessRow, type AreaTx, changeAreaAccess, forgetConnectionLook, getAreaAccess, getConnection, holdArea, listAreaAccess, listConnections, putAreaAccess } from '../../store/index.ts'
 import { CallFailure } from '../failure.ts'
 import { type AccessState, type Came, type ConsentDeps, Consents, type Exchanged, type GivenAccount, type Holder, type Kept, NoAccess } from '../consent.ts'
 import { areaSignInOf, otherScopesOf } from '../sign-in.ts'
@@ -67,11 +67,11 @@ export class AreaAccess {
   /** The administrator has agreed, and the browser brought this code back. The next call signs in with it. */
   async complete(areaId: string, connection: string, personId: string, came: Came): Promise<{ kind: 'connected' } | { kind: 'gone'; message: string } | Exclude<Exchanged, { kind: 'given' }>> {
     const found = await this.found(areaId, connection, 'complete')
-    if (!found) return { kind: 'gone', message: holderOf(connection).noSuch }
+    const gone = { kind: 'gone', message: holderOf(connection).noSuch } as const
+    if (!found) return gone
     const given = await this.consents.exchange(areaId, found, came)
     if (given.kind !== 'given') return given
-    await this.keep(areaId, connection, personId, given.kept)
-    return { kind: 'connected' }
+    return (await this.keep(areaId, connection, personId, given.kept)) ? { kind: 'connected' } : gone
   }
 
   /**
@@ -96,15 +96,18 @@ export class AreaAccess {
   /** For a test of a package: a made-up service has given it without a page, or another program has lent it. False: nobody connects an account of the area to this. */
   async give(areaId: string, connection: string, by: string, given: GivenAccount): Promise<boolean> {
     const found = await this.found(areaId, connection, 'give')
-    if (found) await this.keep(areaId, connection, by, this.consents.keptOf(found, given))
-    return found !== null
+    return found !== null && this.keep(areaId, connection, by, this.consents.keptOf(found, given))
   }
 
   /** From now on nothing leaves with this account. False: there was none. What the system itself keeps, an administrator ends there. */
   async takeBack(areaId: string, connection: string, personId: string): Promise<boolean> {
     const { store, clock } = this.deps
+    // a renewal that is on its way ends first, and nobody else of the area waits for it
+    await store.inArea(areaId, (tx) => getAreaAccess(tx, connection, { hold: true }), 'area_access.settled')
     return store.inArea(areaId, async (tx) => {
-      // it waits for a renewal that is on its way, so that no new token comes after this
+      // before the access, as whoever takes the connection away does
+      await holdArea(tx)
+      // it waits for a renewal that came in between, so that no new token comes after this
       if (!(await changeAreaAccess(tx, connection, { end: 'taken_back' }, clock.now()))) return false
       await forgetConnectionLook(tx, connection)
       await addAreaEvent(tx, clock, { type: 'connection.account_taken_back', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
@@ -123,13 +126,18 @@ export class AreaAccess {
     return this.deps.store.inArea(areaId, (tx) => this.consents.find(tx, { connection, signInOf: areaSignInOf }), `area_access.${why}`)
   }
 
-  private async keep(areaId: string, connection: string, personId: string, kept: Kept): Promise<void> {
+  /** False: somebody has taken the connection away since it was asked for. */
+  private async keep(areaId: string, connection: string, personId: string, kept: Kept): Promise<boolean> {
     const { store, clock } = this.deps
-    await store.inArea(areaId, async (tx) => {
+    return store.inArea(areaId, async (tx) => {
+      // before the connection, as whoever takes that one away does
+      await holdArea(tx)
+      if (!(await getConnection(tx, connection))) return false
       await putAreaAccess(tx, { connection, agreedBy: personId, sealed: this.consents.sealed(areaId, holderOf(connection), kept), at: clock.now() })
       // it was about the account of before
       await forgetConnectionLook(tx, connection)
       await addAreaEvent(tx, clock, { type: 'connection.account_connected', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
+      return true
     }, 'area_access.connected')
   }
 }

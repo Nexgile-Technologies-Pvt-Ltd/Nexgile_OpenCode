@@ -121,7 +121,12 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
+  // a run that goes on holds itself and then asks for others of its case, so nobody waits here for one that is not over
+  if ((await sql`select 1 from runs where area_id = ${tx.area} and case_id = ${caseId} and ended_at is null limit 1`).length > 0) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   await holdConversationOfCase(tx, caseId)
+  // who answers one of them, or takes it back at the end of a run, holds it before the run
+  await sql`select id from approvals where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  await sql`select id from questions where area_id = ${tx.area} and state = 'open' and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
   // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
   await sql`
     select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
