@@ -78,7 +78,7 @@ On 25 December 2026, and company C on 26 December, on one Linux machine with 4 p
 | Company E, on 29 December from the sources, through Studio | 1 of 1 (3.9 minutes) | | |
 | Company F, on 29 December from the sources, two ways without Studio | 6 of 6, each way three times (2.6 minutes for both) | 2 of 2 (5.1 minutes for both) | 2 of 2 (5.3 minutes for both) |
 | Company F, on 29 December from the sources, through Studio | 3 of 3 (2.5 minutes each) | | |
-| Company G, on 31 December from the sources | 7 of 7 (2.6 to 3.4 minutes): two of them at the same time in two organisations, one with the keyboard alone, one with only the parts that [the guide](guide/first-week.md#before-you-begin) names | | |
+| Company G, on 31 December from the sources | 7 of 7 (2.6 to 3.4 minutes): two of them at the same time in two organisations, one with the keyboard alone, one with only the parts that [the guide](guide/first-week.md#before-you-begin) names | 1 of 1 (2.9 minutes) | 1 of 1 (3.0 minutes), with the website of the shop over http: Safari shows no http window in an https page, and the Runtime of this test has no certificate |
 
 The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
 

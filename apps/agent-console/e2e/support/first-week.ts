@@ -226,6 +226,9 @@ export async function activates(walk: Walk, release: string): Promise<void> {
   })
 }
 
+/** Where customers see the window. Safari's engine shows nothing over http in a page with https, and this Runtime has no certificate. */
+const siteOf = ({ company, browser }: Walk): string => company.world.lampShop![browser.browserType().name() === 'webkit' ? 'plainWebsite' : 'website']
+
 /** Until the line of the window stands on the website, which is the work of whoever looks after that. */
 export async function opensForVisitors(walk: Walk): Promise<void> {
   const { company, step, adam: { page } } = walk
@@ -233,7 +236,7 @@ export async function opensForVisitors(walk: Walk): Promise<void> {
     await page.goto(at(walk, `${AREA}/public-agents`))
     await button(page, 'Open an agent …').click()
     const form = dialog(page)
-    await form.getByLabel('Websites that may show the window').fill(company.world.lampShop!.website)
+    await form.getByLabel('Websites that may show the window').fill(siteOf(walk))
     await form.getByLabel('Reason, for the record').fill('Customers ask about bulbs and orders')
     await settled(page)
     await form.getByRole('button', { name: 'Open it' }).click()
@@ -245,10 +248,11 @@ export async function opensForVisitors(walk: Walk): Promise<void> {
 }
 
 /** Nora has no account anywhere. They ask in German on a phone, prove whose order it is, and want a person. */
-export async function isAsked({ company, browser, step }: Walk): Promise<void> {
+export async function isAsked(walk: Walk): Promise<void> {
+  const { company, browser, step } = walk
   const page = await (await company.newContext(browser, PHONE)).newPage()
   const talk = await step('Nora, a customer', 'finds the window on the website, in the language of the page, and asks about a bulb', async () => {
-    await page.goto(`${company.world.lampShop!.website}/?lang=de`)
+    await page.goto(`${siteOf(walk)}/?lang=de`)
     await page.getByRole('button', { name: /Hilfe vom Lampenhaus/ }).tap()
     const frame: Frame = await (await page.waitForSelector('iframe')).contentFrame().then((one) => one!)
     await expect(frame.getByText('Ein Programm antwortet. Es kann sich irren.')).toBeVisible()
@@ -333,7 +337,8 @@ export async function worksWithTheAgent(walk: Walk, { page }: Person): Promise<v
     for (const [name, begins] of [['Lamps that came back.html', '<!'], ['Returns by month and lamp.json', '{'], ['Lamps that came back.xlsx', 'PK']] as const) {
       const link = messages.getByRole('link', { name })
       await expect(link).toBeVisible({ timeout: 60_000 })
-      const [file] = await Promise.all([page.waitForEvent('download'), link.click()])
+      // the link opens a tab, and in Safari's engine the file belongs to that one
+      const [file] = await Promise.all([page.context().waitForEvent('download'), link.click()])
       expect(file.suggestedFilename()).toBe(name)
       const bytes = await (await file.createReadStream()).toArray()
       expect(Buffer.concat(bytes).subarray(0, 20).toString('latin1').toLowerCase().startsWith(begins.toLowerCase())).toBe(true)
