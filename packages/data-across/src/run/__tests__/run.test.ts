@@ -228,6 +228,19 @@ describe('a thing with many rows of which the map says which one counts', () => 
     const nobody = await ask("country = 'IT'")
     expect([lines(nobody.result), nobody.sources.asked.length]).toEqual([[], 1])
   })
+  test('a row without a number stands for itself, and no key finds it, so it is asked for as the one that fits', async () => {
+    const nobodys = [{ country: 'DE', credit: '5' }, { country: 'DE', credit: '7' }, { country: 'IT', credit: '9' }]
+    const both = async (where: string) => {
+      const sources = await sourcesWith({ debtor: [...debtor, ...nobodys] }, MOVED)
+      const of = async (rows: number) => lines(await runPlan(plan(`select kunnr, country, credit from customer where ${where} order by 1, 3`, { rowsOf: () => rows }, MOVED), sources.source(), { asker }))
+      const small = await of(100)
+      sources.asked.length = 0
+      return { small, large: await of(5_200_000), asked: sources.asked.map(({ keys, rows: count }) => [keys, count]) }
+    }
+    // one with a number and two without, and then only those without
+    expect(await both("country = 'DE'")).toEqual({ small: [['2', 'DE', null], [null, 'DE', '5'], [null, 'DE', '7']], large: [['2', 'DE', null], [null, 'DE', '5'], [null, 'DE', '7']], asked: [[null, 3], [1, 3], [null, 3]] })
+    expect(await both("country = 'IT'")).toEqual({ small: [[null, 'IT', '9']], large: [[null, 'IT', '9']], asked: [[null, 1], [null, 1]] })
+  })
   test('when too many fit: all of its rows, or what to ask in its place where they are too many', async () => {
     const limits = { keys: 20 }
     const all = await ask("country = 'CH'", { limits, rowsOf: () => 2_000_000 })

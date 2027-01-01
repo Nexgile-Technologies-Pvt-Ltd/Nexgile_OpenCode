@@ -353,6 +353,7 @@ What is refused, each time with a sentence that says what to write instead:
 | `bad_query` | The query does not fit the map, or the database cannot do it. The sentence says what to write |
 | `no_person` | Nobody is named for whom it is asked. An agent that starts by a clock has no rows to see, so a question needs a person |
 | `too_expensive` | It would read more than the connection allows |
+| `no_partner` | Of several sources: so many rows of one have [no partner](questions-across.md#in-a-runtime) in another that a number would be wrong. The sentence says how many, and what has an answer |
 | `timeout` | The database needed longer than it may |
 | `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
 
@@ -527,6 +528,9 @@ is a text in 12, "shippedAt" is missing in 204." Without a model the names of th
   unique index.
 - **Another collection is found by an index.** When no index of it begins with the field that joins the two, and it has more than 1,000 documents, the question is refused with the field that needs
   one, because the database would read all of that collection again for each row.
+- **What can be done before the look into another collection is done there.** MongoDB looks there once for each row, which takes about five times as long as reading the row. So rows with the
+  same link are put together first, and an answer that has an order looks only until it has its lines: 200,000 orders with their customers take about one second on a small machine. When that
+  needs more memory than MongoDB gives, or the answer could need rows that were left away, the question is asked once more without it, and **How this was asked** shows that one.
 
 | Limit | What holds |
 | --- | --- |

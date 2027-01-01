@@ -17,7 +17,7 @@ beforeAll(async () => {
   await a.write('word/sales-year', { title: 'Sales year', description: 'It begins on the first of February.' })
   await a.approve('word/sales-year')
 }, 120_000)
-afterAll(() => a?.close())
+afterAll(() => a?.close(), 60_000)
 
 const SEARCH = { query: 'turnover' }
 const PROPOSAL = { proposals: [{ kind: 'word', content: { title: 'Made-up word', description: 'Something.' }, from: 'a test' }] }

@@ -631,6 +631,12 @@ export class BudgetDesk implements CallRoom {
     })
   }
 
+  /** What no page shows any more. `round` does it where the area has budgets; this is also for an area that had some once. */
+  async clean(areaId: string): Promise<void> {
+    const now = this.options.clock.now()
+    await this.options.store.inArea(areaId, async (tx) => deleteOldBudgetRows(tx, dayOf(now, (await getArea(tx))!.timeZone), now, this.fine.get(areaId)), 'budgets.clean')
+  }
+
   // --- What was reached ---------------------------------------------------------------------------------------------------------------------
 
   /** From time to time: says what was reached, once each, and gives what is new. */

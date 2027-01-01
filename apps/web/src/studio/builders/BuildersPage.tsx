@@ -128,7 +128,7 @@ function ShowsPeople({ client, orgId, report, disabled, onTurned }: { client: Bu
         name={t('studio.builders.people.switch')} about={t('studio.builders.people.switch.more')} isOn={isOn} disabled={disabled || busy !== null} problem={null} mark="shows-people" onTurn={turn} more={null} isOpen={false}
         onOpen={() => {}}
       >{null}</SwitchRow>
-      <SaidHere>{turned?.to === isOn && <p className="text-label-sm text-secondary" data-people-said="">{t(isOn ? 'studio.builders.people.isOn' : 'studio.builders.people.isOff')}</p>}</SaidHere>
+      <SaidHere isResult>{turned?.to === isOn && <p className="text-label-sm text-secondary" data-people-said="">{t(isOn ? 'studio.builders.people.isOn' : 'studio.builders.people.isOff')}</p>}</SaidHere>
       <Refused error={error} />
     </div>
   )

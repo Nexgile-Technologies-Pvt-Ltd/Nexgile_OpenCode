@@ -131,6 +131,14 @@ describe('the page of the long walk', () => {
   })
 })
 
+test('the walk of the night tries every rule, each in one of its parts', () => {
+  const workflow = readFileSync(join(ROOT, '.github/workflows/cowork-walks.yml'), 'utf8')
+  const parts = [...workflow.matchAll(/- walk: strict-company\n(?: {12}.*\n)*? {12}rules: (\S+)/g)].map(([, rules]) => rules!.split(','))
+  expect(parts.length).toBeGreaterThan(1)
+  expect(parts.flat().toSorted()).toEqual([...RULE_IDS].toSorted())
+  expect(workflow).toContain('WALK_RULES: ${{ matrix.rules }}')
+})
+
 test('the document says what the table says: bun infra/tests/doors-and-rules/document.ts', () => {
   expect(existsSync(join(ROOT, DOCUMENT))).toBe(true)
   expect(read(DOCUMENT)).toBe(documentOf())

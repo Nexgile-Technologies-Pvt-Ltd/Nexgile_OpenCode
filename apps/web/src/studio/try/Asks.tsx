@@ -81,7 +81,7 @@ function Told({ saying }: { saying: Saying }) {
   const { t } = useTranslation()
   return (
     <>
-      <p role="status" className="text-secondary empty:sr-only" data-said="">{saying.isWaiting && t('studio.try.ask.sent')}</p>
+      <p role="status" data-press-result="" className="text-secondary empty:sr-only" data-said="">{saying.isWaiting && t('studio.try.ask.sent')}</p>
       {!saying.isWaiting && saying.last?.problem != null && <Notice><span dir="auto" className="wrap-anywhere" data-said-problem="">{saying.last.problem}</span></Notice>}
       <Refused error={saying.error} />
     </>
@@ -255,7 +255,7 @@ function Question({ ask, about: { text, form, details }, model, step, said, onSa
           {fields.map((field) => (
             <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { write({ ...written, [field.name]: value }); setUnclear([]) }} files={given[field.name] ?? NO_FILES} onFiles={(files) => { give({ ...given, [field.name]: files }); setUnclear([]) }} />
           ))}
-          <p role="status" className="text-secondary empty:sr-only">{isTooEarly && isSending(kept) && t('studio.files.waits')}</p>
+          <p role="status" data-press-result="" className="text-secondary empty:sr-only">{isTooEarly && isSending(kept) && t('studio.files.waits')}</p>
           <PrimaryButton type="submit" aria-disabled={isWaiting || undefined} className={`w-fit ${OFF}`} data-send-answer="">{t('studio.try.ask.answer')}</PrimaryButton>
           <Told saying={{ ...saying, isWaiting }} />
         </form>

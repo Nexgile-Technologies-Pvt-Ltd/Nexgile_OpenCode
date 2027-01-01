@@ -55,6 +55,13 @@ describe('the agent ends early, and the programs write the rest', () => {
     expect((await w.entries()).find(({ key }) => key === 'object/account')!.content.title).toBe('Company')
   }, 60_000)
 
+  test('a new model that thinks until its answer is full gets more room, and the draft goes on', async () => {
+    const run = await ran((got, n) => (n === 1 ? { isCut: true } : steps([ACCOUNTS])(got, n - 1)))
+    expect(run).toMatchObject({ state: 'done', why: null })
+    expect(w.model.asked.slice(0, 2).map(({ room }) => room)).toEqual([12_000, 16_000])
+    expect((await w.entries()).find(({ key }) => key === 'object/account')!.content.title).toBe('Company')
+  }, 60_000)
+
   test('a model that only talks, and one whose answers are cut, are told so, and end after three times', async () => {
     const talks = await ran(() => ({ text: 'I would begin with the customers.' }))
     expect(talks).toMatchObject({ state: 'done', why: 'model', drafts: EVERYTHING, asked: { model: 3 } })
@@ -104,6 +111,27 @@ describe('a source', () => {
     expect(await w.work(run.id)).toBe('done')
     expect(await w.get(run.id)).toMatchObject({ pause: null, why: null, drafts: EVERYTHING })
   }, 90_000)
+
+  // #2507: what was not compared is no "nothing in common"
+  test('that does not answer in time about one table: the draft ends, and says for how many tables something can be missing', async () => {
+    await w.w.t.admin`update data_connections set max_seconds = 5 where id = ${w.erp.id}`
+    const said = async () => (await w.get((await runs.at(-1)!).id)).steps.find((step) => step.do === 'found')
+    const runs: Array<Promise<{ id: string }>> = []
+    try {
+      await w.erpShop.admin.query('begin; lock table sales."KNA1" in access exclusive mode')
+      runs.push(w.start())
+      expect(await w.work((await runs[0]!).id)).toBe('done')
+      expect(await said()).toMatchObject({ isDone: true, several: 0, unheard: 1 })
+    } finally {
+      await w.erpShop.admin.query('rollback')
+    }
+    // once more, when it answers: what both know is there, and nothing is missing
+    runs.push(w.start())
+    expect(await w.work((await runs[1]!).id)).toBe('done')
+    expect(await said()).toMatchObject({ isDone: true, several: 1 })
+    expect(await said()).not.toHaveProperty('unheard')
+    await w.w.t.admin`update data_connections set max_seconds = 60 where id = ${w.erp.id}`
+  }, 120_000)
 
   test('that stays away ends the draft after some hours, with its name', async () => {
     const run = await w.start()

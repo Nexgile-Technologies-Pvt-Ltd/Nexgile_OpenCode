@@ -194,7 +194,7 @@ export function SkillsHome({ org, project, items, numbers, onReadNumbers, shown,
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-skill-lists="" data-skills-home={numbers.status}>
-      <div ref={head} className="min-w-0 empty:not-data-kept-room:hidden">{numbers.uses && <Head uses={numbers.uses} org={org} project={project} />}</div>
+      <div ref={head} className="min-w-0 empty:not-data-kept-room:not-data-answer-waits:hidden" data-answer-waits={numbers.status === 'loading' ? '' : undefined}>{numbers.uses && <Head uses={numbers.uses} org={org} project={project} />}</div>
       <div ref={tools} className="flex min-w-0 flex-wrap items-center gap-2" data-skills-tools="">
         <SearchWords words={shown.words} onWords={(words) => onShow({ words })} />
         <label className="flex items-center gap-2">

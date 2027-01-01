@@ -154,4 +154,6 @@ test('what the service refuses about files is said with what to do', () => {
   const of = (code: string, details: object, status = 409) => { const problem = tryProblem(t, { status, code, details }); return 'text' in problem ? problem.text : '' }
   expect(of('conflict', { reason: 'files_not_taken' })).toContain('Whoever runs the Runtime can add “files” to “features” of the area.')
   expect(of('conflict', { reason: 'file_gone' })).toContain('A file is not here any more.')
+  expect(of('conflict', { reason: 'pin_twice' })).toContain('Choose one of them.')
+  expect(of('conflict', { reason: 'pin_elsewhere' })).toContain('is for another workflow')
 })

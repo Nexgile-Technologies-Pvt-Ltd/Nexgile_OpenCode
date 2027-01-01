@@ -1,0 +1,42 @@
+id: account
+title: Accounts of the CRM
+description: The companies that buy from us, with their addresses.
+table: accounts
+key: [account_no]
+fields:
+  account_no:
+    type: string
+    title: Customer number
+    description: Such as C-004711.
+    agents_may: [show, join]
+  account_name:
+    type: string
+    title: Name
+    agents_may: [show, group]
+  street:
+    type: string
+    title: Street
+    agents_may: [show]
+  town:
+    type: string
+    title: Town
+    agents_may: [show, group]
+  country:
+    type: string
+    title: Country
+    agents_may: [show, group]
+  credit_limit:
+    type: string
+    title: Credit limit
+    format: decimal
+    currency: EUR
+    agents_may: [show, add_up]
+questions:
+  connection: crm
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: crm, place: accounts }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

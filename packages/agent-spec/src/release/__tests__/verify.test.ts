@@ -276,6 +276,14 @@ describe('the statement of a trusted signer', () => {
     const archive = await changed(await saying({ digest: digest.ok && digest.digest }), (entries) => entries.set('models.yaml', files.get('models.yaml')!))
     expect(await check(archive)).toMatchObject({ ok: false, reason: 'package_invalid', problems: [{ file: 'models.yaml', line: 1 }], statement: { name: 'letter-reader' } })
   })
+
+  test('about files with a field that came later than this program: whoever signed them had checked them', async () => {
+    const [[path, agent]] = [...small()].filter(([name]) => name.startsWith('agents/')) as [[string, Uint8Array]]
+    const files = small().set(path, bytesOf(`${new TextDecoder().decode(agent)}\nsecond_sight: true\n`))
+    const digest = await digestPackage(files)
+    const archive = await changed(await saying({ digest: digest.ok && digest.digest }), (entries) => entries.set(path, files.get(path)!))
+    expect(await check(archive)).toMatchObject({ ok: false, reason: 'format_too_new', message: `${path} in this release has the field "second_sight", which this program does not know. Use a newer version of this program.`, problems: [{ file: path, code: 'unknown_field' }], statement: { name: 'letter-reader' } })
+  })
 })
 
 describe('no release', () => {

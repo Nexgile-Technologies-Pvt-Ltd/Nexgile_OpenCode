@@ -56,7 +56,8 @@ own (Settings > Editor), and the small pictures of a document on a card keep the
 
 Nexgile is in English. Chrome's and Edge's own "Translate to …" can be used on every page of the web app: what changes on
 the page is translated again, and the page goes on working (`packages/ui/src/lib/translated-page.ts`). Documents and code in an
-editor are left as they were written, so a translation never becomes part of them.
+editor are left as they were written, so a translation never becomes part of them. So is everything that a page shows in letters of
+one width (a command, a path, a key, the name of a field) and the name that somebody types before something is deleted.
 
 ## Japanese, Chinese, Korean
 

@@ -10,7 +10,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import {
-  addApproval, addConversation, addObservation, addOutside, addQuestion, addQuestionFile, addSheetVersion, addStart, addTurn, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, noteOutsideWord, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
+  addApproval, addConversation, addObservation, addOutside, addQuestion, addQuestionFile, addSheetVersion, addStart, addTurn, endQuestion, endStep, hideValues, type InboxTimes, type Kept, listNamedObjects, moveRun, noteOutsideWord, type ObjectsFrom, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
 } from '../../store/index.ts'
 import { until } from '../../testing/cases.ts'
 import { checkRestored, isWhole } from '../index.ts'
@@ -139,6 +139,23 @@ test('they stand in the order of their names, however long each look takes', asy
   const { objects: found } = await checkRestored({ store, databaseUrl: w.t.ownerUrl, keyIds: ['test'], most: 6 }, 'finance')
   expect(found.lost.filter((name) => name.startsWith('finance/'))).toEqual(names.slice(0, 3))
   expect(found.lostCount).toBe(3 + names.length)
+})
+
+test('page by page they are the same ones in the same order, however few files, releases and runs a page has', async () => {
+  const walk = async (limit: number): Promise<string[]> => {
+    const names: string[] = []
+    for (let from: ObjectsFrom | null = { of: 'files', after: '' }; from !== null; ) {
+      const at: ObjectsFrom = from
+      const { named, next } = await w.t.store.inArea('finance', (tx) => listNamedObjects(tx, at, limit))
+      names.push(...named.map(({ object }) => object))
+      from = next
+    }
+    return names
+  }
+  const whole = await walk(1000)
+  expect(whole).toHaveLength(14)
+  expect(whole).toEqual(whole.toSorted())
+  expect([await walk(1), await walk(2)]).toEqual([whole, whole])
 })
 
 test('every column that can name an object is asked for', async () => {

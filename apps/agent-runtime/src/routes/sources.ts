@@ -155,8 +155,8 @@ export const sourceRoutes = [
       const did = await confirmEntry(runtime, area, { package: name, entry: `${kind}/${entry}`, kind: source.kind, source: source.name, seen, personId })
       if (did === 'not_there') throw new HttpError('not_found', NOT_THERE)
       if (did === 'not_owner') throw new HttpError('forbidden', 'Only the owner of this entry can say that it is still right.')
-      if (did === 'changed_again') throw new HttpError('conflict', 'The source has changed again. Read what is different now first.')
-      if (did === 'needs_version') throw new HttpError('conflict', 'Nobody can confirm a last day. Only a new version of the package can name a later one.')
+      if (did === 'changed_again') throw new HttpError('conflict', 'The source has changed again. Read what is different now first.', { reason: 'changed_again' })
+      if (did === 'needs_version') throw new HttpError('conflict', 'Nobody can confirm a last day. Only a new version of the package can name a later one.', { reason: 'needs_version' })
       runtime.log.info('entry_confirmed', { area, package: name, entry: `${kind}/${entry}`, by: personId })
     },
   }),

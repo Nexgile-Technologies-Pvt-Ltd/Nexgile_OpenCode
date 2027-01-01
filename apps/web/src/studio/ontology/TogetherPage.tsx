@@ -41,6 +41,8 @@ export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
   /** `isBlocked`: they cannot go now, and nobody said that they should not. */
   onTakeOut(items: readonly Item[], isBlocked: boolean): void
   onApproved(answer: MapApproved): void
+  /** The one that the person has open, and has read: what speaks against it stands there. */
+  isLead?(key: MapKey): boolean
   /** In a dialog, whose title says what this is. */
   isInDialog?: boolean
   /** What an entry says field by field stands behind a press with these words. What `said` shows, and the sentence of a document, are there at once. */
@@ -49,7 +51,7 @@ export interface TogetherPageProps<Item extends TogetherItem = MapItem> {
   onBusy?(isBusy: boolean): void
 }
 
-export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls, hrefOf, called, said, sayProblem, onTakeOut, onApproved, isInDialog = false, allOfIt, onBusy }: TogetherPageProps<Item>) {
+export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls, hrefOf, called, said, sayProblem, isLead, onTakeOut, onApproved, isInDialog = false, allOfIt, onBusy }: TogetherPageProps<Item>) {
   const t = useMapText()
   const barRef = useKeptBar()
   const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
@@ -100,14 +102,17 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
   const entries = items.map((item) => read.get(keyText(item)))
   const isRead = entries.every((entry) => entry !== undefined)
   const refused = useMemo(() => new Map((conflictOf(error)?.entries ?? []).map((one) => [keyText(one), one.reason])), [error])
+  /** What the list did not know: another entry has its name, or something that it names is not as it needs it. That is decided with the entry open. */
+  const speaksAgainst = (entry: MapEntry): boolean => entry.keeps === 'against' && !isLead?.(entry)
   /** Why it was not or cannot be approved: the service said so for all of them, or for this entry when it was read. */
   const whyNot = (item: Item) => {
-    const [said, now] = [refused.get(keyText(item)), read.get(keyText(item))?.blocks[0]]
+    const entry = read.get(keyText(item))
+    const [said, now] = [refused.get(keyText(item)), entry?.blocks[0] ?? (entry !== undefined && speaksAgainst(entry) ? 'alone' as const : undefined)]
     // it was read again: what keeps it back now says more than that it is not the same any more
     return now !== undefined && (said === 'changed' || said === 'decided') ? now : said ?? now
   }
   // One that changed was read again, so the person can approve what it says now
-  const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(refused.get(keyText(item))))
+  const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(whyNot(item)))
   const takeOut = (some: readonly Item[]) => {
     onTakeOut(some, some.every((one) => blocked.includes(one)))
     // the button of the entry goes away with it
@@ -159,6 +164,7 @@ export function TogetherPage<Item extends TogetherItem = MapItem>({ items, calls
                 <SecondaryButton onClick={() => takeOut([item])} disabled={busy} aria-label={t('studio.map.together.takeOutNamed', { name })} className="shrink-0" data-together-out="">{t('studio.map.together.takeOut')}</SecondaryButton>
               </div>
               {why && <p className="text-destructive wrap-anywhere" data-together-why={why}>{t(`studio.map.refused.${why}`, { name: entry?.ownerPerson?.name ?? ownerWords(t, entry?.owner ?? null) })}</p>}
+              {why === 'alone' && entry && <ul role="list" className="flex min-w-0 flex-col gap-1 empty:hidden" data-together-against="">{entry.open.filter(({ kind }) => kind === 'warning').map(({ text }, at) => <li key={at} dir="auto" className="text-secondary wrap-anywhere">{text}</li>)}</ul>}
               {why === 'not_complete' && sayProblem && entry && <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5" data-together-problems={entry.problems.length}>{entry.problems.map((problem, at) => <li key={at} className="wrap-anywhere">{sayProblem(entry, problem)}</li>)}</ul>}
               {entry ? (
                 <>

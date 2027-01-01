@@ -10,7 +10,7 @@ Somebody who wants a number types a question and gets an answer with what it res
   tables behind it, and whether it was counted in two ways. It is the same card as in a chat ([questions about data](data-questions.md)), with the same buttons: keep it as a
   page, see the statement, say that it is wrong.
 - **A question back**, with two to four answers to choose from, when theirs can mean things that give different numbers and nobody has written down which one counts.
-- **Why there is no answer**, and what comes closest and can be answered: nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
+- **Why there is no answer**, and [what comes closest and can be answered](questions-over-several-sources.md#all-or-nothing): nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
   not be seen, it asks for a list or for a reason, it wants something changed, or it is no question about the company.
 - **The next question goes on from the last one**: "and in Berlin?", "by month".
 - **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. They can delete what they asked, one by one or all at once.
@@ -157,7 +157,7 @@ is refused while **Other AI tools may use the company map** is off (403, `closed
 | "Two ways of counting did not agree" again and again for one question | Write a note at the table that says how it is counted ([notes](data-questions.md#notes-on-tables-and-words)), or keep the right answer as a page under these words: then it is counted that way. |
 | A wrong number | **This is wrong** on the card. The agent [looks why](company-map-wrong-answers.md), and when the map is the reason it proposes a better one, which a person approves. What the database means by a word can be written down from the same window, as a note. |
 | "There is no source to ask yet" | No database is open for this person, or none is connected. Owners and Admins get a link to Settings, Databases; the others read who can do it. |
-| "The source is not ready yet" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
+| "No source can be asked now" | It is paused, it could not be reached, or nobody has chosen which tables may be seen. Its page under Settings, Databases says which. |
 | "No AI model answers here yet" | The quick chat of Cowork needs the same: a connection for all workspaces with a model that is allowed ([Home](home.md#cowork-begins-with-a-chat)). |
 | No answer, with the words of a limit | The day or the size of that database is used up: Settings, Databases. |
 | The budget is used up | Settings, Usage and plan. |

@@ -74,7 +74,11 @@ function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is:
       const done = t('companyMap.agent.step.read.done', { sources: of('sources', step.sources), tables: of('tables', step.tables), columns: of('columns', step.columns) })
       return step.partly ? `${done}. ${t('companyMap.agent.step.read.partly', { tables: of('tables', step.partly), name })}` : done
     }
-    case 'found': return !step.isDone ? t('companyMap.agent.step.found.later') : step.several === 0 ? t('companyMap.agent.step.found.done', { things: of('things', step.things) }) : t(sources === 2 ? 'companyMap.agent.step.found.both' : 'companyMap.agent.step.found.several', { things: of('things', step.things), count: step.several, number: formatNumber(step.several) })
+    case 'found': {
+      if (!step.isDone) return t('companyMap.agent.step.found.later')
+      const done = step.several === 0 ? t('companyMap.agent.step.found.done', { things: of('things', step.things) }) : t(sources === 2 ? 'companyMap.agent.step.found.both' : 'companyMap.agent.step.found.several', { things: of('things', step.things), count: step.several, number: formatNumber(step.several) })
+      return step.unheard ? `${done}. ${t('companyMap.agent.step.found.unheard', { tables: of('tables', step.unheard) })}` : done
+    }
     case 'tried': return step.isDone ? t('companyMap.agent.step.tried.done', { links: of('links', step.links), count: step.hold, hold: formatNumber(step.hold), dropped: formatNumber(step.dropped) }) : step.links > 0 ? t('companyMap.agent.step.tried.now', { links: of('links', step.links) }) : t('companyMap.agent.step.tried.later')
     case 'named': return step.isDone || is === 'later' ? t('companyMap.agent.step.named.done', { tables: of('tables', step.tables) }) : t('companyMap.agent.step.named.now', { done: formatNumber(step.tables), all: formatNumber(step.of) })
     case 'numbers': {
@@ -110,6 +114,8 @@ export function questionWords(t: TFunction, { asks, text, source, options, numbe
     const of = { like: written(rows.like), column: written(rows.column), table: written(rows.table), numbers: formatList(numbers.flatMap((id) => { const own = run.numbers.find((one) => one.id === id); return own ? [`“${written(own.title)}”`] : [] })) }
     return rows.values === null ? t('companyMap.agent.asks.marked', of) : t('companyMap.agent.asks.rows', { ...of, values: formatList(rows.values.map((value) => `“${written(value)}”`), { type: 'disjunction' }) })
   }
+  const limited = asks === 'limit' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
+  if (limited !== undefined) return t('companyMap.agent.asks.limit', { name: written(limited) })
   const title = asks === 'which_number' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
   if (title !== undefined) return t('companyMap.agent.asks.whichNumber', { source: nameOf(source ?? ''), name: written(title), count: numbers.length, number: formatNumber(numbers.length) })
   return asks === 'which_table' ? t('companyMap.agent.asks.which', { source: nameOf(source ?? ''), first: written(options[0]!.text), other: written(options[1]!.text) }) : written(text)

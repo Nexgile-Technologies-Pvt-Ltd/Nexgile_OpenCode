@@ -118,7 +118,7 @@ export async function holdOfGroup(tx: OrgTx, { projectId, runtimeId, area }: Fin
 export async function findingsOfGroups(tx: OrgTx, { projectId, runtimeId, area }: FindingPlace, groups: readonly string[]): Promise<Map<string, string>> {
   const rows = await tx.named('studio.findings.of_groups')<{ id: string; groupId: string }>`
     select id, group_id as "groupId" from studio_findings
-    where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id::text = any(${textArray([...groups])}::text[])`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id = any(${textArray([...groups])}::uuid[])`
   return new Map(rows.map(({ id, groupId }) => [groupId, id]))
 }
 
@@ -170,7 +170,7 @@ export function listFindings(tx: OrgTx, { severity, kind, needs, mine, proposal,
 /** In the order of `ids`. */
 export async function findFindings(tx: OrgTx, ids: readonly string[]): Promise<FindingRow[]> {
   if (ids.length === 0) return []
-  const rows = await tx.named('studio.findings.of_page')<FindingRow>`select ${columns(tx)} where f.org_id = ${tx.orgId} and f.id::text = any(${textArray([...ids])}::text[])`
+  const rows = await tx.named('studio.findings.of_page')<FindingRow>`select ${columns(tx)} where f.org_id = ${tx.orgId} and f.id = any(${textArray([...ids])}::uuid[])`
   const byId = new Map(rows.map((row) => [row.id, row]))
   return ids.flatMap((id) => byId.get(id) ?? [])
 }
@@ -180,7 +180,7 @@ export async function findFindings(tx: OrgTx, ids: readonly string[]): Promise<F
 /** Those of these groups, held, with their days, the first one first. */
 export async function holdFindings(tx: OrgTx, { projectId, runtimeId, area }: FindingPlace, groups: readonly string[]): Promise<Array<{ row: FindingRow; days: DayOfCases[] }>> {
   const held = await tx.named('studio.findings.hold_groups')<{ id: string }>`
-    select id from studio_findings where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id::text = any(${textArray([...groups])}::text[])
+    select id from studio_findings where org_id = ${tx.orgId} and project_id = ${projectId} and runtime_id = ${runtimeId} and area = ${area} and joined_into is null and group_id = any(${textArray([...groups])}::uuid[])
     order by id for update`
   const ids = held.map(({ id }) => id)
   const days = await daysOf(tx, ids)
@@ -192,7 +192,7 @@ export async function daysOf(tx: OrgTx, ids: readonly string[]): Promise<Map<str
   const days = new Map<string, DayOfCases[]>(ids.map((id) => [id, []]))
   if (ids.length === 0) return days
   const rows = await tx.named('studio.findings.days')<{ id: string; day: string; cases: number }>`
-    select finding_id as id, day::text as day, cases from studio_finding_days where org_id = ${tx.orgId} and finding_id::text = any(${textArray([...ids])}::text[]) order by day`
+    select finding_id as id, day::text as day, cases from studio_finding_days where org_id = ${tx.orgId} and finding_id = any(${textArray([...ids])}::uuid[]) order by day`
   for (const { id, day, cases } of rows) days.get(id)!.push({ day, cases })
   return days
 }
@@ -215,15 +215,15 @@ export async function runsOf(tx: OrgTx, { projectId, runtimeId, area }: FindingP
 export async function joinFindings(tx: OrgTx, into: string, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
   const those = textArray([...ids])
-  await tx.named('studio.findings.join_events')`update studio_finding_events set finding_id = ${into} where org_id = ${tx.orgId} and finding_id::text = any(${those}::text[])`
-  await tx.named('studio.findings.join_days')`delete from studio_finding_days where org_id = ${tx.orgId} and finding_id::text = any(${those}::text[])`
+  await tx.named('studio.findings.join_events')`update studio_finding_events set finding_id = ${into} where org_id = ${tx.orgId} and finding_id = any(${those}::uuid[])`
+  await tx.named('studio.findings.join_days')`delete from studio_finding_days where org_id = ${tx.orgId} and finding_id = any(${those}::uuid[])`
   // whoever looks after one of them looks after all of it, if nobody has this one
   await tx.named('studio.findings.join_given')`
     update studio_findings f set given_to = g.given_to, until = g.until from (
-      select given_to, until from studio_findings where org_id = ${tx.orgId} and id::text = any(${those}::text[]) and given_to is not null order by last_at desc, id limit 1) g
+      select given_to, until from studio_findings where org_id = ${tx.orgId} and id = any(${those}::uuid[]) and given_to is not null order by last_at desc, id limit 1) g
     where f.org_id = ${tx.orgId} and f.id = ${into} and f.given_to is null`
   // another finding can have its group now
-  await tx.named('studio.findings.join')`update studio_findings set joined_into = ${into}, group_id = id where org_id = ${tx.orgId} and id::text = any(${those}::text[])`
+  await tx.named('studio.findings.join')`update studio_findings set joined_into = ${into}, group_id = id where org_id = ${tx.orgId} and id = any(${those}::uuid[])`
 }
 
 export interface FindingToPut extends FindingPlace, Omit<Finding, 'name'> {

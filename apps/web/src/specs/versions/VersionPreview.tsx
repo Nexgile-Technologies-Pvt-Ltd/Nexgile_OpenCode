@@ -12,7 +12,9 @@ import type { DocumentVersion } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { placesNow } from '../design-docs/places-now'
 import { ReadOnlyLinks } from '../design-docs/ReadOnlyLinks'
+import { copiesOut } from '../editor/copy-out'
 import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
 import { DownloadLink } from '../restricted/DownloadLink'
 import { KindBadge, useVersionTimes, useVersionTitle, VersionBy } from './parts'
@@ -118,8 +120,9 @@ function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind
           : extension,
       ),
       VersionSourceMarks,
+      copiesOut(t, () => placesNow(documentId)),
     ],
-    [kind],
+    [kind, t, documentId],
   )
   const editor = useEditor(
     {

@@ -8,6 +8,7 @@ import { Dot } from '../../runs/pages/StateMark.tsx'
 import { workPath } from '../../state/address.ts'
 import type { Known } from '../../state/answers.ts'
 import { EVERY_MS, useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
@@ -43,8 +44,8 @@ export interface TalkListProps {
 export function TalkList({ area, agents, open, chosen, isWide, changes }: TalkListProps) {
   const { t } = useTexts()
   const id = useId()
-  const [text, setText] = useState('')
-  const [search, setSearch] = useState('')
+  const [text, setText] = useOpened('find a talk', '')
+  const [search, setSearch] = useState(text.trim().slice(0, 200))
   useEffect(() => {
     const timer = setTimeout(() => setSearch(text.trim().slice(0, 200)), REST_MS)
     return () => clearTimeout(timer)

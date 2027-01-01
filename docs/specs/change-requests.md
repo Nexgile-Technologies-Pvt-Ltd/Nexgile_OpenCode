@@ -66,7 +66,7 @@ turn it is end it at once. The people whose turn it is are told, and so are the 
 (notifications **Change request to decide** and **Change request decided**). Whom a deputy decided for is told that too.
 
 A decision is about the request as it was when you opened the dialog. When it was taken back, changed and sent again while you
-wrote your reason, nothing is decided yet: the dialog shows what is different now, your words stay, and the next press decides the
+wrote your reason, nothing is decided yet: the dialog shows what is different now and what it was before, your words stay, and the next press decides the
 request as it stands there. The same holds for the person from outside, and for **Send for decision** when a colleague changes the draft
 meanwhile. Somebody else's decision in between changes nothing about yours.
 

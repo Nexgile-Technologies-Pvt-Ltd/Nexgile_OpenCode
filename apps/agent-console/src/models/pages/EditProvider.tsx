@@ -182,7 +182,8 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
           at={at === null || known.at === null ? null : Math.min(at, known.at)}
           hasArrived={hasArrived}
           said={() => t(done.current?.state === 'waits' ? 'changes.said.waits' : sent.current.isOnlyKey ? 'models.provider.said.key' : 'models.provider.said.saved')}
-          onDone={() => void heard().then(close)}
+          onDone={close}
+          stays
           goesAway
         >
           <ul className="list-disc space-y-1 ps-5 text-label">

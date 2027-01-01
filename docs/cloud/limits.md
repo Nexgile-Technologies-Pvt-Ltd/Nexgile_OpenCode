@@ -280,6 +280,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapVersions.values` (POST /api/v1/orgs/:orgId/company-map/values) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapWatched.add` (POST /api/v1/orgs/:orgId/company-map/watched-numbers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.change` (PATCH /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.goals` (GET /api/v1/orgs/:orgId/company-map/numbers/:numberId/goals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.list` (GET /api/v1/orgs/:orgId/company-map/watched-numbers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.lookNow` (POST /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId/looks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWatched.one` (GET /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
@@ -353,6 +354,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.updateNote` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.updatePage` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.updateSchedule` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.useNumber` (POST /api/v1/orgs/:orgId/data-pages/:pageId/number) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.workspaceQuestions` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `environments.build` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.get` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
@@ -835,8 +837,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.dataAsk` (POST /internal/v1/runner/data/ask) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `runner.dataAskAcross` (POST /internal/v1/runner/data/ask-across) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | ACR-3 |
 | `runner.dataMap` (POST /internal/v1/runner/data/map) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | ACR-3 |
+| `runner.dataMapNumbers` (POST /internal/v1/runner/data/map-numbers) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.dataMapWords` (POST /internal/v1/runner/data/map-words) | runner instance | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After` | USE-1 |
 | `runner.dataNote` (POST /internal/v1/runner/data/note) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WIS-5 |
+| `runner.dataNumber` (POST /internal/v1/runner/data/number) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.fileTransfers.claimed` (POST /internal/v1/runner/file-transfers/:transferId/claimed) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.fileTransfers.complete` (POST /internal/v1/runner/file-transfers/:transferId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
@@ -3338,8 +3342,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.dataAsk` | request | 1 MiB | — | 413 `payload_too_large` | WIS-4 |
 | A request body of `runner.dataAskAcross` | request | 1 MiB | — | 413 `payload_too_large` | ACR-3 |
 | A request body of `runner.dataMap` | request | 1 MiB | — | 413 `payload_too_large` | ACR-3 |
+| A request body of `runner.dataMapNumbers` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.dataMapWords` | request | 1 MiB | — | 413 `payload_too_large` | USE-1 |
 | A request body of `runner.dataNote` | request | 1 MiB | — | 413 `payload_too_large` | WIS-5 |
+| A request body of `runner.dataNumber` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.fileTransfers.complete` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
@@ -4830,7 +4836,7 @@ CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes,
 | Entries of which the graph says at once what is in them | request | 2,000 | — | with more it comes short, and `…/graph/parts` says it of the ones that are asked for | GRF-5 |
 | Entries that are asked for in `…/graph/parts`, and those of one answer | request | 40 and 1,000 | — | 400 `validation_failed`; `more`: read the graph | GRF-5 |
 | People who look at the graph at the same time and are named, and entries that one of them has open | organisation | 50 and 5 | — | the rest is counted | GRF-5 |
-| Entries that somebody changed in the graph and saves at once | request | 300 | — | 400 `validation_failed` | GRF-2 |
+| Entries that somebody changed in the graph and saves at once | request | 1,000 | — | 400 `validation_failed` | GRF-2 |
 | What hangs on an entry that somebody changes in the graph | request | 3,000 entries and 16 MiB | — | 422 `limit_reached` (`details.limit`: `company_map_texts`) | GRF-2 |
 
 ## Models of other programs for the company map

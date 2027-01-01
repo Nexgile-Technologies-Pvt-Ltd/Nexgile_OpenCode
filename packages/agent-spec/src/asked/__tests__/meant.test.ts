@@ -1,7 +1,8 @@
 /** Which numbers a question names, and which of its words mean several things. */
 import { describe, expect, test } from 'bun:test'
 import type { BusinessObject, PackageNumber } from '../../schema/index.ts'
-import { aboutOf, type Askable, askableOf, fold, meaningKey, meaningOf, meantBy } from '../index.ts'
+import { fixture } from '../../schema/__tests__/fixtures.ts'
+import { aboutOf, type Askable, askableOf, fold, meaningKey, meaningOf, meantBy, tellTables } from '../index.ts'
 import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
 
 const turnover = FIGURES.numbers.turnover!
@@ -71,5 +72,18 @@ describe('a word that means several things', () => {
   test('of a number and a column of its name the number counts, and nobody is asked', () => {
     const askable = withNumbers({ amount: { title: 'Net amount' } })
     expect([several('the net amount of last month', askable), numbers('the net amount of last month', askable)]).toEqual([[], ['amount']])
+  })
+  test('the field of a part of a thing is the column of that thing, and nobody is asked which of both is meant', () => {
+    const papers = fixture('customer-papers')
+    const across = { connections: ['crm', 'erp'], things: ['customer'] }
+    const askable = askableOf(papers, ['account', 'invoice'], TODAY, ['role:finance-lead'], across)
+    expect(askable.tables.map(({ name }) => name)).toEqual(expect.arrayContaining(['account', 'customer']))
+    expect(several('What is the credit limit of Nordwerk?', askable)).toEqual([])
+    expect(tellTables(askable, ['What is the credit limit of Nordwerk?']).text).not.toContain('mean more than one thing')
+    // a second system has a credit limit of its own, and that one is asked about
+    const limit = papers.objects.account!.fields.credit_limit!
+    const two = askableOf({ ...papers, objects: { ...papers.objects, invoice: { ...papers.objects.invoice!, fields: { ...papers.objects.invoice!.fields, credit_limit: limit } } } }, ['account', 'invoice'], TODAY, ['role:finance-lead'], across)
+    expect(several('What is the credit limit of Nordwerk?', two)).toEqual(['Credit limit: invoice.credit_limit, customer.credit_limit'])
+    expect(tellTables(two, ['What is the credit limit of Nordwerk?']).text).toContain('"credit limit": the column invoice.credit_limit (Credit limit) or the column customer.credit_limit (Credit limit)')
   })
 })

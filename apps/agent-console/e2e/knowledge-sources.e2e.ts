@@ -171,7 +171,11 @@ test('a source is paused and goes on, and when it is deleted its pages stay or g
   await expect(card(page)).toContainText('Next time')
 
   const remove = async (): Promise<void> => {
-    await main(page).getByText('More settings').click()
+    // after the page was loaded again it can be open by itself, because it was before, and then a press would close it
+    await expect(async () => {
+      if ((await button(page, 'Delete this source').count()) === 0) await main(page).getByText('More settings').click()
+      await expect(button(page, 'Delete this source')).toBeVisible({ timeout: 1_000 })
+    }).toPass()
     await button(page, 'Delete this source').click()
     await expect(dialog(page)).toContainText('Delete the source')
   }

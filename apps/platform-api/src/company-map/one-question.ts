@@ -7,7 +7,7 @@ import { throughOutage } from '@nexgile/db'
 import { usageOf } from '../cowork/code-questions/answer.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { type chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
-import { type Asked, askOnce, ChatProblem, costOfChars, talkOf } from '../modules/ai-settings/cowork-models.ts'
+import { type Asked, askOnce, ChatProblem, costOfChars, MOST_TOKENS as ROOM_TO_THINK, talkOf } from '../modules/ai-settings/cowork-models.ts'
 import { scriptedModel } from '../modules/ai-settings/made-up-model.ts'
 
 const MOST_TOKENS = 12_000
@@ -50,7 +50,9 @@ export async function askCounted({ deps, orgId, userId, signal, source, workId, 
   const { chars, cost } = costOfQuestion(ready, question)
   const scripted = scriptedModel(deps.config.directModelFakeUrl, model)
   let passes = true
-  for (const wait of [0, ...againMs]) {
+  let room = maxTokens
+  const waits = [0, ...againMs]
+  for (let wait = waits.shift(); wait !== undefined; wait = waits.shift()) {
     if (wait > 0) await pause(wait, signal)
     const purse = await throughOutage(() => holdMoney(deps, { orgId, userId }, { ...cost, priced }, signal), { forMs: OUTAGE_MS })
     signal.throwIfAborted()
@@ -58,7 +60,7 @@ export async function askCounted({ deps, orgId, userId, signal, source, workId, 
     // a question that is asked again after a stop costs again, so it counts by itself
     const count = (usage: Usage) => recordTokens(deps, { orgId, userId, model: name, priced, turnId: `${workId}:${Bun.randomUUIDv7()}`, purseId: purse.purseId, source }, usage)
     try {
-      const answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, messages, tools), chars, { apiKey, signal, maxTokens, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
+      const answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, messages, tools), chars, { apiKey, signal, maxTokens: room, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
       await count(answer.usage)
       return answer
     } catch (error) {
@@ -69,6 +71,10 @@ export async function askCounted({ deps, orgId, userId, signal, source, workId, 
       if (usage) await onFailed(usage)
       passes = !problem || PASSES.has(problem.code) || (problem.status !== null && (problem.status === 429 || problem.status >= 500))
       if (!passes) break
+      if (problem?.isOnlyThought && room < ROOM_TO_THINK) {
+        room = ROOM_TO_THINK
+        waits.unshift(0)
+      }
     }
   }
   throw new NoModelAnswer(passes ? 'away' : 'model')

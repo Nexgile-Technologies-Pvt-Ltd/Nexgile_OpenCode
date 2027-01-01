@@ -16,16 +16,17 @@
  */
 import type { Message } from '@earendil-works/pi-ai'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
-import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
+import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
 import { askForAnswer, noAnswerNow } from '../../data-connections/answers.ts'
 import { ask, type RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { KeptNote } from '../../data-connections/notes.ts'
+import * as store from '../../data-connections/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
 import { usualModel } from '../quality/usual-model.ts'
-import { askOnce, ChatProblem, costOfChars, messagesOf, talkOf } from '../../modules/ai-settings/cowork-models.ts'
+import { askOnce, ChatProblem, costOfChars, messagesOf, MOST_TOKENS as ROOM_TO_THINK, talkOf } from '../../modules/ai-settings/cowork-models.ts'
 import { scriptedModel } from '../../modules/ai-settings/made-up-model.ts'
 import { ownTexts } from '../../modules/message-rules/own-texts.ts'
 import { ABOUT_SIGNS, lookAtChat } from '../../modules/message-rules/quick-chat.ts'
@@ -36,10 +37,10 @@ import type { ToldMap } from '../across/told.ts'
 import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
-import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
+import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForShare, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
+import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -127,6 +128,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   const until = () => new Date(deps.now() + HOLD_MS)
   const took: Took = { model: null, rounds: 0, usd: 0 }
   let isHeld = false
+  /** What can be asked, the closest to this question first. */
+  let offered: readonly Offer[] = []
+  let asks: readonly Source[] = []
 
   const beat = setInterval(() => {
     if (!isHeld) return
@@ -137,14 +141,22 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     // a number is given to whoever may have it at this moment
     if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
     isHeld = false
-    const ended = await inOrg('end', (tx) => asked.endAsked(tx, id, by, { state: ending.result, reasons: ending.reasons ?? [], ...took, at: now() }))
+    const { ended, open } = await inOrg('end', async (tx) => ({
+      ended: await asked.endAsked(tx, id, by, { state: ending.result, reasons: ending.reasons ?? [], ...took, at: now() }),
+      // what is offered in the place of a number names a source only to somebody who may ask it at this moment
+      open: ending.no || ending.closest ? new Set((await store.connectionsFor(tx, asker)).filter(isReady).map(({ name }) => name)) : new Set<string>(),
+    }))
     if (!ended) throw new Lost()
+    const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(ending.no, ending.connection?.name)) : [])).filter(({ connection }) => open.has(connection))
     deps.logger.info('A question to the company map was answered', { event: 'company_map.asked', org_id: orgId, question_id: id, result: ending.result, rounds: took.rounds, is_again: ending.isAgain === true, ms: Math.round(performance.now() - begun) })
-    q.emit({ answer: answerOf(row, ending) })
+    q.emit({ answer: answerOf(row, { ...ending, closest }) })
   }
+  /** What has an answer where this question has none: nothing of the source that is away. */
+  const besideNo = ({ why, source }: NonNullable<MapAnswer['no']>, asked: string | undefined) => (why === 'away' ? nearest(offered.filter(({ connection }) => connection !== (source ?? asked))) : nearest(offered))
   const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
     id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
   })
+  const closestOf = async (sources: readonly Source[], closest: MapAskExample[]): Promise<MapAskExample[]> => (closest.some(({ kind }) => kind === 'table') ? inOrg('closest', (tx) => inNamesOfMap(tx, asker, sources, closest, now())) : closest)
   /** The question stays in the list, to be asked once more. */
   async function fail(why: Failing): Promise<void> {
     if (isHeld) {
@@ -212,6 +224,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return { map: await toldOfMap(env, tx, askingMap, { words }, chosen), mark: await markOfMap(tx, sources, q.mapAt, chosen) }
     })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
+    ;[offered, asks] = [offers, sources]
 
     // CMP-8: what gives no answer now says why, and no model looks for another way to it
     const stopped = stoppedIn(sources, row.question)
@@ -237,7 +250,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (current.state === 'none') {
           const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, current.question, now(), q.mapAt))
           const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, current.question))
-          q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: nearest(offers), isAgain: true }) })
+          q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: await closestOf(sources, nearest(offers)), isAgain: true }) })
           return null
         }
         const plan = current.plan
@@ -358,6 +371,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfMore = false
     let isToldOfMuch = false
     let isCut = false
+    let room = MOST_TOKENS
     for (let round = 1; round <= ROUNDS; round++) {
       if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
       const purse = await throughOutage(() => holdMoney(deps, { orgId, userId }, { ...costOfChars(model, chars), priced }, signal), { forMs: OUTAGE_MS })
@@ -371,9 +385,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const isLast = round >= ROUNDS - 1 || performance.now() > lookUntil
       let answer: Awaited<ReturnType<typeof askOnce>>
       try {
-        answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, talk, desk.tools(isLast)), chars, { apiKey, signal, maxTokens: MOST_TOKENS, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
+        answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, talk, desk.tools(isLast)), chars, { apiKey, signal, maxTokens: room, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
       } catch (cause) {
         await count(usageOf(cause instanceof ChatProblem ? cause : null))
+        if (cause instanceof ChatProblem && cause.isOnlyThought && room < ROOM_TO_THINK) {
+          room = ROOM_TO_THINK
+          const briefly = 'You thought for so long that there was no room left for your answer, and nothing of it was read. Think briefly this time: take the usual meaning of the question and call one tool. When two meanings give different numbers and nothing settles which one is meant, use ask_back.'
+          talk.push({ role: 'user', content: briefly, timestamp: Date.now() })
+          chars += briefly.length
+          continue
+        }
         throw cause
       }
       await count(answer.usage)
@@ -392,7 +413,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       chars += JSON.stringify(said.content).length
       if (wanted.length === 0) {
         // what it says beside its tools is read by nobody
-        if (isToldOfTools) return finish(row, isUnsure ? { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) } : { result: 'none', reasons: [{ why: 'other', of: null }] })
+        if (isToldOfTools) return finish(row, isUnsure ? { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: await closestOf(sources, nearest(offers)) } : { result: 'none', reasons: [{ why: 'other', of: null }] })
         isToldOfTools = true
         const again = `Nobody sees what you write here. End the question with one of the tools: ${endsInWords}.`
         talk.push({ role: 'user', content: again, timestamp: Date.now() })
@@ -433,7 +454,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         talk.push({ role: 'toolResult', toolCallId: call.id, toolName: call.name, content: [{ type: 'text', text: text + last }], isError, timestamp: Date.now() })
       })
     }
-    return isUnsure ? finish(row, { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) }) : fail({ error: 'steps' })
+    return isUnsure ? finish(row, { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: await closestOf(sources, nearest(offers)) }) : fail({ error: 'steps' })
 
     /** `isLast`: nothing that it is told now is heard. A number that was counted in one way alone is given then, and the card says so. */
     async function endOf(tool: string, args: Record<string, unknown>, isLast: boolean): Promise<{ ending: Ending } | { tell: string }> {
@@ -447,7 +468,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
         if (stopped) return { ending: endingOf(stopped) }
         const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
-        return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers) } }
+        return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : await closestOf(sources, named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers)) } }
       }
       if (tool === 'ask_back') {
         const may = [chain, ...noteTexts].join('\n')
@@ -486,6 +507,18 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       // the question goes on from an earlier one, and names what is stopped only together with it
       const stopped = stoppedIn(sources, wholeOf(args, time))
       if (stopped) return { ending: endingOf(stopped) }
+      // "by month this year", on a day on which this year has nothing yet, came as every month that there ever was
+      const [meant, thisOne] = [timeIn(wholeOf(args, time)), thisOneIn(wholeOf(args, time), dayIn(now(), q.timeZone))]
+      const ofThisOne = thisOne === null ? '' : ` ${itIs(thisOne)} When there is nothing in it yet, 0 is the answer: count it as one number, with coalesce(…, 0).`
+      if (meant !== null && !isToldOfTime && !choosesDays(statement)) {
+        isToldOfTime = true
+        return { tell: `The question names a time ("${meant}"), and nothing in sql chooses these days: it would count everything that there ever was. Put the days into WHERE, in check_sql too. When what is counted has no day, or the number says how things are today, count again as it is.${ofThisOne}` }
+      }
+      // told each time: the numbers of the year before under "this year" are worse than none
+      if (thisOne !== null && missesThisOne(thisOne.is, statement)) {
+        isUnsure = true
+        return { tell: `sql counts other days than the question names.${ofThisOne}` }
+      }
       const column = (key: string): string | null => said(key)?.slice(0, 1_000) ?? null
       const look: DataAnswerLook = {
         question: wholeOf(args, time), unit: shown(args.unit, 40, 'none', known, chain), period: shown(args.period, 120, 'time', time, chain), dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: null,
@@ -501,7 +534,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (no.why === 'away' || no.why === 'stopped' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no: no.why === 'away' && sources.length > 1 ? { ...no, source: source.row.name } : no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
-        return { tell: told ?? 'It could not be counted.' }
+        // nothing yet in January is an answer, and no reason to count the year before
+        return { tell: `${told ?? 'It could not be counted.'}${no.why === 'no_rows' || no.why === 'no_value' ? ofThisOne : ''}` }
       }
       const { card } = counted
       const made = problemOf(card, statement)
@@ -534,6 +568,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if (meant !== null && !isOfSomeTime && !isToldOfTime) {
         isToldOfTime = true
         return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). When what is counted has no day, or the number says how things are today, count again as it is.` }
+      }
+      const thisOne = thisOneIn(look.question, dayIn(now(), q.timeZone))
+      if (thisOne !== null && missesThisOne(thisOne.is, query)) {
+        isUnsure = true
+        return { tell: `query counts other days than the question names. ${itIs(thisOne)} Write during('this ${thisOne.is.length === 4 ? 'year' : 'month'}').` }
       }
       const named = new Set((Array.isArray(args.notes) ? args.notes : []).flatMap((one) => (typeof one === 'string' ? [shortId(one)] : [])))
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
@@ -606,5 +645,6 @@ const endingOf = ({ note, source }: { note: KeptNote; source: Source }): Ending 
 /** Through the map no single source has the question: its card names all of them. */
 const placeOf = (source: Source | null) => source && { id: source.row.id, name: source.row.name }
 const nearest = (offers: readonly Offer[]) => offers.filter(({ score }) => score > 0).slice(0, MAP_ASK_LIMITS.closest).map(exampleOf)
+const itIs = ({ said, is }: { said: string; is: string }): string => `"${said}" is ${is} as far as it has come, and never the one before.`
 const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 const todayIn = (at: Date, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long' }).format(at)}, ${dayIn(at, timeZone)}`

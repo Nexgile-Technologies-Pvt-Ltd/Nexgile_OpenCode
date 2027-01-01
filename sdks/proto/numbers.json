@@ -97,7 +97,8 @@
       "facts": [34,".RunFacts"],
       "budget": [35,".LimitWait"],
       "through_key": [36,".Run.ThroughKey"],
-      "connections": [37,"list .Run.Connection"]
+      "connections": [37,"list .Run.Connection"],
+      "bases": [38,"map string"]
     },
     "Starter": {
       "kind": [1,"string"],

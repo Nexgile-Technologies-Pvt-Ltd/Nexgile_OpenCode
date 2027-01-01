@@ -49,7 +49,7 @@ export const LOST = OF_MODEL('parcels', { title: 'Lost parcels', unit: 'parcels'
 export const CHURN = OF_MODEL('churn', { title: 'Churn', unit: null, state: 'asks', entry: null, formula: 'count(days_between(last_order, today()) > {limit})', places: [PAPER] })
 export const PIECES = OF_MODEL('pieces', { title: 'Pieces sold', unit: 'pieces', state: 'asks', entry: null, formula: 'sum(pieces)' })
 export const LIMIT: CompanyMapDraftQuestion = {
-  ...QUESTION, id: '019c2b0a-0000-7000-8000-0000000000b3', asks: 'limit', text: 'After how many days without an order is a customer lost?', reasons: [], source: 'crm', numbers: [CHURN.id], options: ['30', '60', '90'].map((text, at) => ({ id: String(at + 1), text })),
+  ...QUESTION, id: '019c2b0a-0000-7000-8000-0000000000b3', asks: 'limit', text: 'Nobody has written down where the limit of "Churn" is. Which one counts?', because: 'After how many days without an order is a customer lost?', reasons: [], source: 'crm', numbers: [CHURN.id], options: ['30', '60', '90'].map((text, at) => ({ id: String(at + 1), text })),
 }
 export const ROWS: CompanyMapDraftQuestion = {
   ...QUESTION, id: '019c2b0a-0000-7000-8000-0000000000b4', asks: 'limit', text: '"Turnover" leaves out what has "X" as "State" in "Order". Does it count in "Pieces sold"?', reasons: [], source: 'crm', numbers: [PIECES.id],

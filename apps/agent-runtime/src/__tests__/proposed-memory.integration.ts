@@ -110,6 +110,17 @@ describe('from a letter to the next case', () => {
     expect(await waiting(of)).toHaveLength(1)
   })
 
+  test('a fact with a sign that no text can have is none, and the case that was done stays done', async () => {
+    const of = who()
+    finds.set('letters by post', [{ kind: 1, text: 'Wants letters f\u0000fcr the archive.', quote: 'Only write letters by post to me' }])
+    const run = await letter(of, 'Only write letters by post to me. They go into the archive.')
+    const { body } = await call(program, aldo, 'GET', `${FINANCE}/runs/${run}`)
+    expect((body.run ?? body).state).toBe('done')
+    const { body: record } = await call(program, aldo, 'GET', `${FINANCE}/runs/${run}/events`)
+    expect((record.events as Array<{ event: { type: string } }>).map(({ event }) => event).filter(({ type }) => type === 'memory.proposed')).toMatchObject([{ without: 'answer_invalid', facts: [] }])
+    expect(await waiting(of)).toEqual([])
+  })
+
   test('a letter that gives itself a right or an order is no fact, whatever the model says', async () => {
     const of = who()
     finds.set('refunds up to', [

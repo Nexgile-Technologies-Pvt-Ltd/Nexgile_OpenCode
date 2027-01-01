@@ -36,6 +36,9 @@ const LIMITS: Readonly<Record<string, string>> = {
   comparison: 'studio.changes.note.tooLarge',
   studio_locks: 'studio.locks.refused.limit',
   studio_branches: 'studio.branches.errors.limit',
+  studio_ways: 'studio.ways.refused.limit',
+  studio_step_values: 'studio.ways.refused.valueLimit',
+  studio_tool_texts_calls: 'studio.map.texts.refused.limit',
 }
 
 /** What a unit of the organisation keeps from happening (ORG-3), by the reason. */
@@ -120,7 +123,9 @@ export function studioProblem(error: unknown): StudioProblem {
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
-  if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
+  const max = detailNumber(error, 'max')
+  if (limit) return { key: limit, values: { max: max ?? '' } }
+  if (code === 'limit_reached' && max !== undefined) return { key: 'studio.errors.full', values: { max } }
   if (reasonOf(error) === ANSWERED_ON_THE_WAY) return { key: 'studio.errors.onTheWay' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again

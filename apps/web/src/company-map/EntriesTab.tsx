@@ -48,7 +48,7 @@ import { mapPath, notesPath, PROPOSALS } from './paths'
 import { problemWords } from './problem-words'
 import { type NumbersClient, SplitBy } from './SplitBy'
 import type { WatchClient } from './watched/tasks'
-import { WatchCard } from './watched/WatchCard'
+import { NumberAtWork } from './watched/NumberAtWork'
 import { Uses, placesIn } from './versions/Uses'
 import { useUses, type VersionsClient } from './versions/use-versions'
 import type { ValuesSeen } from './versions/Values'
@@ -202,7 +202,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
         </MapWords.Provider>
       </div>
       <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
-        <div role="status" className="empty:sr-only">
+        <div role="status" data-press-result="" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
               <span className="min-w-0 wrap-anywhere">{done.words}</span>{' '}
@@ -230,7 +230,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
               if (kind === 'thing' && leads && state !== 'removed') {
                 return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={change} /></>
               }
-              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <WatchCard key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
+              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <NumberAtWork key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} title={shown.entry!.title} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
             }}
             uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (
               <>

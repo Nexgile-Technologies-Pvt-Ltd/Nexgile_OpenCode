@@ -81,6 +81,8 @@ export async function saidById(tx: OrgTx, id: string): Promise<SaidRow | null> {
   const [row] = await tx.named('map_wrong.said')<SaidRow>`select ${ofSaid(tx)} from company_wrong_said s where s.org_id = ${tx.orgId} and s.id = ${id}`
   return row ? { ...row } : null
 }
+/** Everybody who said something of one answer, also where a whole company did. */
+export const ALL_VOICES = 20_000
 /** The newest first. */
 export async function saidOf(tx: OrgTx, wrongIds: readonly string[], most: number): Promise<SaidRow[]> {
   if (wrongIds.length === 0) return []

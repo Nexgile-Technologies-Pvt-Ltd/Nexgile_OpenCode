@@ -8,6 +8,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -40,7 +41,7 @@ export function PlannedCard({ area, me, asked, columns }: PlannedCardProps) {
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   /** The name of the one that is open. Null: none. */
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useOpened<string | null>('planned report', null)
   const known = useAnswer('usage.planned', { params: { area: area.id } }, { every: EVERY_MS })
   const { data } = known
   const isAnything = data ? data.canChange || data.reports.length > 0 : area.roles.includes('administrator') || known.error !== null

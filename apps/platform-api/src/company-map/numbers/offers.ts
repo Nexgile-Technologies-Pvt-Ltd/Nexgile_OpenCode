@@ -165,9 +165,13 @@ export interface Wanted {
   by: readonly string[]
   /** Also how many rows of its table are in these days, in a column of their own behind the value. Only for a number that has a table. */
   withRows?: boolean
+  /** In the place of `from` and `to`: days that are others each time it is asked, such as `last month`. */
+  during?: string | null
+  /** What its columns are called, one for each of `by`. */
+  called?: readonly string[]
 }
 /** The question, in the names of the map. Everything in it comes out of the map, but for the days, which are days by then. */
-export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 'splits'>, { from, to, by, withRows = false }: Wanted): string {
+export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 'splits'>, { from, to, by, withRows = false, during = from === null ? null : `${from} to ${to}`, called }: Wanted): string {
   const splits = by.map((one) => (isUnit(one) ? null : offer.splits.find((split) => split.by === one)!))
   const day = offer.table === null || offer.day === null ? '' : `, ${queryName(offer.table)}.${offer.day}`
   const keys = by.map((one, at) => splits[at]?.written ?? `date_trunc('${one}'${day})`)
@@ -175,10 +179,10 @@ export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 
   const across = [...new Set(splits.flatMap((split) => (split && offer.table === null ? [split.written.slice(0, split.written.indexOf('.'))] : [])))]
   const tables = offer.table === null ? across : [queryName(offer.table), ...joins]
   return [
-    `SELECT ${[...keys, `${offer.name}()`, ...(withRows ? ['count(*)'] : [])].join(', ')}`,
+    `SELECT ${[...keys.map((key, at) => (called ? `${key} AS ${called[at]}` : key)), `${offer.name}()`, ...(withRows ? ['count(*)'] : [])].join(', ')}`,
     // a row without a partner stays, so that the lines add up to the whole
     ...(tables.length > 0 ? [`FROM ${tables.join(' LEFT JOIN ')}`] : []),
-    ...(from !== null ? [`WHERE during('${from} to ${to}')`] : []),
+    ...(during !== null ? [`WHERE during('${during}')`] : []),
     ...(keys.length > 0 ? [`GROUP BY ${keys.map((_, at) => at + 1).join(', ')}`, `ORDER BY ${keys.map((_, at) => at + 1).join(', ')}`] : []),
   ].join(' ')
 }

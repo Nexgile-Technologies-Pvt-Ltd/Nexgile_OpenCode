@@ -14,7 +14,7 @@ import { personPushBase, type PersonRepository } from './workspace.ts'
 import { PERSON_PUSH_USER } from '@nexgile/platform-client/internal'
 import type { AppDeps } from '../../../http/deps.ts'
 import { signAccess, type AccessClaims } from './access.ts'
-import { askServer, ownAccess, type Job, type OwnAccess } from './at-server.ts'
+import { askServer, ownAccess, wholeAnswer, type Job, type OwnAccess } from './at-server.ts'
 import { basic, gitUrlOf } from './host-git.ts'
 import { HostAway } from './hosts.ts'
 import { PersonRefusal } from './words.ts'
@@ -67,8 +67,7 @@ export async function askAboutFiles(job: Job, pusher: Pusher, { method, below, s
     method, headers: { accept: LFS_TYPE, 'content-type': LFS_TYPE }, ...(method === 'POST' ? { body: body as Uint8Array<ArrayBuffer> } : {}), signal: AbortSignal.any([job.signal, AbortSignal.timeout(ANSWER_MS)]),
   })
   if (Number(res.headers.get('content-length') ?? 0) > ANSWER_BYTES) throw new HostAway('The Git server answered with too much.')
-  const text = await res.text().catch(() => { throw new HostAway('The Git server broke off its answer.') })
-  if (text.length > ANSWER_BYTES) throw new HostAway('The Git server answered with too much.')
+  const text = new TextDecoder().decode(await wholeAnswer(res, ANSWER_BYTES))
   const told = res.status === 200 && below === '/info/lfs/objects/batch' ? await withOurAddresses(job, pusher, text, own) : text
   // what it answers is for the workspace; an access of ours is not
   if (own.secrets.some((secret) => told.includes(secret))) throw new HostAway('The Git server answered with an access.')

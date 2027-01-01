@@ -192,9 +192,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** The query of this database for a question that a model asks. */
-  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
     const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings), isKept, notes: unseenIn(asks, unseen) }
+    return { ...madeFor(asks, tables, found.settings, isPlain), isKept, notes: unseenIn(asks, unseen) }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -246,12 +246,13 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const end = begin + withinMs
       const readMs = inCloud?.readMs(found.settings) ?? (asks?.part ? MAX_PART_MS : MAX_READ_MS)
       const label = { area: call.areaId, agent: call.from?.agentId ?? null, run: call.from?.runId ?? null }
+      let isPlain = false
       for (let attempt = 1; ; attempt++) {
         const at = now()
         let isIn = false
         let made: Awaited<ReturnType<typeof madeOf>> | null = null
         try {
-          made = asks && (await madeOf(asks, call.connection, found, over.signal))
+          made = asks && (await madeOf(asks, call.connection, found, isPlain, over.signal))
           const question = made ? made.question : written!.question
           const into = asks?.part && { mostBytes: call.rowsInto!.mostBytes, take: (rows: RawAnswer['rows']) => { hasGiven = true; return call.rowsInto!.take(made!.lines(rows)) } }
           const most = made ? { limit: made.limit, ...(made.question && made.allowed && { allowed: made.allowed }) } : { limit }
@@ -267,6 +268,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             return session.read({ question: question!, person, ...most, timeoutMs, withinMs: leftMs, label, ...(into && { into }) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - performance.now() - withinMs / 2), call.from?.runId)
+          const isWholeTo = made?.early?.isWholeTo ?? null
+          if (isWholeTo !== null && !answer.more && (answer.used?.documents ?? Infinity) > isWholeTo) {
+            isPlain = true
+            continue
+          }
           // who asked in plain language wants to know what it took, also from a database that says nothing about it
           const used = answer.used ?? (made && { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - began) })
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
@@ -284,6 +290,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
           if (error.kind === 'not_sent' || error.code === 'too_expensive') delete sent.asked
           // whoever puts the rows together has some of them, and they cannot be taken back
           if (attempt === TRIES || hasGiven) throw error
+          // the faster way needs more memory than the database gives to one step
+          if (made?.early && error.code === 'too_much') {
+            isPlain = true
+            continue
+          }
           // a column has another name or another sort since the database was asked what the table is like
           if (made?.isKept && GONE.has(error.code)) {
             found.tables.forget(asks!.tables)

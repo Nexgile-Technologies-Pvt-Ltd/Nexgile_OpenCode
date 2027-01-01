@@ -6,8 +6,9 @@
  *
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
-import type { ComponentType } from 'react'
+import { useLayoutEffect, useRef, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { useFlag } from '../shell/flags'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
@@ -170,11 +171,13 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   useKeptPlaces()
   const route = matchSpecsRoute(params['*'] ?? '')
+  const area = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => fillsFromAbove(area.current!), [])
   const hasOwnSearch = route.page === 'home' || route.page === 'start' || route.page === 'search' || route.page === 'knowledgeNote' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || route.page === 'orgResults' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
-      <div className="relative flex min-h-full min-w-0" data-specs-area="">
+      <div className="relative flex min-h-full min-w-0" data-specs-area="" ref={area}>
         {route.page !== 'search' && <HeaderSearch projectKey={'key' in route ? route.key : null} />}
         <SpecsPageContext.Provider value={route.page}>
           <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route} above={<>

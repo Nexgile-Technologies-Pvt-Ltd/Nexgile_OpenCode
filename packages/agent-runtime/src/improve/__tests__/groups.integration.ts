@@ -238,7 +238,7 @@ describe('what leaves the Runtime', () => {
 describe('when something breaks', () => {
   test('a model that is away, says something odd or forgets a case leaves the rest for the next look', async () => {
     await saidNo([...MAC, ...CODE])
-    for (const bad of [failed('server_error'), 'I am sorry.', { groups: [] }, { groups: [{ cases: [1], name: 'One' }] }, { groups: [{ cases: [1, 2, 3, 4, 5, 6], name: 'Too many' }] }, { groups: [{ cases: [1, 2, 3, 4, 5], group: 7 }] }, { groups: [{ cases: [1, 2, 3, 4, 5] }] }]) {
+    for (const bad of [failed('server_error'), 'I am sorry.', { groups: [] }, { groups: [{ cases: [2], name: 'One' }] }, { groups: [{ cases: [1, 2, 3, 4, 5, 6], name: 'Too many' }] }, { groups: [{ cases: [1, 2, 3, 4, 5], group: 7 }] }, { groups: [{ cases: [1, 2, 3, 4, 5] }] }]) {
       model = () => bad as Json
       expect(await look()).toMatchObject({ end: 'no_model', groups: [], waiting: 5, looked: { said_no: 5 } })
     }
@@ -247,6 +247,45 @@ describe('when something breaks', () => {
     asked.length = 0
     expect(await look()).toMatchObject({ end: 'all', waiting: 0, groups: [{ cases: 3 }, { cases: 2 }] })
     expect(asked[1]!.text).toContain('Name each number once')
+  })
+  test('a model that always forgets the last one of several cases is asked about fewer, until all of them are in a group', async () => {
+    await saidNo([...MAC, ...CODE])
+    model = (one) => {
+      const all = groups(one) as { groups: Array<{ cases: number[] }> }
+      const last = Math.max(...all.groups.flatMap(({ cases }) => cases))
+      return last === 1 ? (all as unknown as Json) : ({ groups: all.groups.map((each) => ({ ...each, cases: each.cases.filter((n) => n !== last) })).filter(({ cases }) => cases.length > 0) } as unknown as Json)
+    }
+    expect(short(await look())).toEqual([[TOPICS.device, 3], [TOPICS.code, 2]])
+  })
+  test('a case that the model does not take holds up nobody else: it stands alone, without a name', async () => {
+    const WORST = 'It is about the thing of which the model does not speak.'
+    for (const bad of ['I cannot help with that.', failed('filtered')]) {
+      await clear()
+      asked.length = 0
+      await saidNo([...Array.from({ length: 30 }, (_, at) => `${MAC[at % 3]} ${at}`), WORST, ...CODE])
+      model = (one) => (one.text.includes(WORST) ? bad : groups(one))
+      const seen = await look()
+      expect(seen).toMatchObject({ end: 'all', waiting: 0, alone: 1 })
+      expect(short(seen)).toEqual([[TOPICS.device, 30], [TOPICS.code, 2]])
+      expect((await owner`select name from wrong_groups order by name`).map(({ name }: { name: string }) => name)).toContain(PLAIN_NAME.said_no)
+      // once more when it cannot be read, and then always half of them
+      expect(asked.filter(({ text }) => text.includes(WORST)).length).toBeLessThanOrEqual(8)
+      const before = asked.length
+      await look()
+      expect(asked).toHaveLength(before)
+    }
+  })
+  test('a model that says nothing about anything is asked a few times, and nothing of it is kept', async () => {
+    await saidNo(Array.from({ length: 200 }, (_, at) => `${MAC[at % 3]} ${at}`))
+    model = () => 'I cannot help with that.'
+    expect(await look()).toMatchObject({ end: 'no_model', groups: [], waiting: 200 })
+    expect(asked.length).toBeLessThanOrEqual(10)
+  })
+  test('a name with a sign that no text can have is asked for again', async () => {
+    await saidNo(MAC)
+    model = (one, nth) => (nth === 1 ? { groups: [{ cases: [1, 2, 3], name: 'Steps for another ger\u0000e4t than the one of the person', cause: 'instructions' }] } : groups(one))
+    expect(await look()).toMatchObject({ end: 'all', groups: [{ name: TOPICS.device, cases: 3 }] })
+    expect(asked[1]!.text).toContain('groups.0.name: has the character 0')
   })
   test('the money ends in the middle: what is there is shown, and the rest is said to wait', async () => {
     model = (one) => answer(groups(one), '0.01')

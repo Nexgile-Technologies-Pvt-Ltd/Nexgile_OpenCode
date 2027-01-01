@@ -173,12 +173,12 @@ export class SlackChannel implements Channel {
         const now = objectIn(said.message)
         if (isOfBot(now) || said.hidden === false || isSame(now, objectIn(said.previous_message))) return { kind: 'nothing' }
         const about = `${channel}/${wordIn(now.ts)}`
-        return event({ kind: 'changed', key: `${about}:${ts || wordIn(said.event_ts)}`, about, user: wordIn(now.user), place: place(now.thread_ts), text: wordIn(now.text), files: filesIn(now) })
+        return event({ kind: 'changed', key: `${about}:${ts || wordIn(said.event_ts)}`, about, user: wordIn(now.user), place: place(now.thread_ts), text: wordIn(now.text), files: filesIn(now), ...timesOf(ts, wordIn(now.ts)) })
       }
       case 'message_deleted': {
         const before = objectIn(said.previous_message)
         const about = `${channel}/${wordIn(said.deleted_ts)}`
-        return isOfBot(before) ? { kind: 'nothing' } : event({ kind: 'deleted', key: `${about}:deleted`, about, user: wordIn(before.user), place: place(before.thread_ts) })
+        return isOfBot(before) ? { kind: 'nothing' } : event({ kind: 'deleted', key: `${about}:deleted`, about, user: wordIn(before.user), place: place(before.thread_ts), ...timesOf('', wordIn(said.deleted_ts)) })
       }
       default: return { kind: 'nothing' }
     }
@@ -571,6 +571,9 @@ export class SlackChannel implements Channel {
 }
 
 /** Why this can be nobody of the company. Null: a program, or somebody whom Slack shows to nobody here. */
+/** When a message was changed, and when it was written. The number of a message is its time. */
+const timesOf = (changed: string, said: string): Pick<ChannelEvent, 'writtenAt' | 'saidAt'> => ({ ...(Number(changed) > 0 && { writtenAt: timeOf(changed) }), ...(Number(said) > 0 && { saidAt: timeOf(said) }) })
+
 const strangerOf = (person: Known | null, own: Own): NonNullable<ChannelEvent['stranger']> | undefined =>
   person === null || person.isBot ? 'bot' : person.team !== own.team && (own.company === '' || person.company !== own.company) ? 'other_company' : person.isGuest ? 'guest' : undefined
 const oneLine = (text: string, most: number): string => {

@@ -57,6 +57,8 @@ export interface Network {
 
 /** Opens a line to an address with "wss:", by the same way as every call. */
 export type OpenSocket = (address: string) => WebSocket
+export { beginningOf, wholeText } from './beginning.ts'
+
 export interface OpenNetwork extends Network {
   socket: OpenSocket
   /** The proxy that finds this host. Null: the program goes there itself. */

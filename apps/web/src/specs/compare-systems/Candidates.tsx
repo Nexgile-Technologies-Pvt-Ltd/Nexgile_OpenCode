@@ -191,7 +191,7 @@ export function Candidates({ orgId, orgSlug, client, value, onChange, onAgain, o
       <h2 id="compare-pairs" tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{t('specs.compareSystems.look.heading')}</h2>
       <LookWords value={value} busy={busy} onLook={look} />
       {problem && <SpecsProblemNotice problem={problem} />}
-      <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-compare-said="">
+      <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-compare-said="">
         {said && <>{said.words}{said.comparisonId && <> <ShellLink href={comparisonPath(orgSlug, said.comparisonId)} className={LINK} data-compare-open="">{t('specs.compareSystems.pairs.open')}</ShellLink></>}</>}
       </p>
       {(value.look?.state === 'done' || value.pairs.length > 0) && <PairRows orgSlug={orgSlug} value={value} busy={busy} onAnswer={answer} />}

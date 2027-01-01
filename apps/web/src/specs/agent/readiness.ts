@@ -38,6 +38,11 @@ const IDLE: ReadinessState = { status: 'idle', readiness: null }
  */
 export type AgentUse = 'jobs' | 'chat'
 
+/** Nobody knows yet whether the agent can work. */
+export function isReadinessOnTheWay({ status, readiness }: ReadinessState): boolean {
+  return readiness === null && (status === 'idle' || status === 'loading')
+}
+
 /** The agent cannot work and says why: the setup card shows instead of the agent's buttons. */
 export function needsSetup(state: ReadinessState, use: AgentUse = 'jobs'): boolean {
   const r = state.readiness

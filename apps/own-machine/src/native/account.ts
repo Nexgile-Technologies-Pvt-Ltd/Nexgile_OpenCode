@@ -6,7 +6,8 @@
  * On macOS this program is root and starts the runner with the numbers of that account. On Windows it is the system's own account, and ../../windows/host.cs starts the
  * runner for it: no program but one in C# or C++ can ask Windows for that.
  */
-import { chmodSync, chownSync, mkdirSync, rmSync } from 'node:fs'
+import { chmodSync, chownSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Problem } from '../settings.ts'
 import { windowsHost, type WindowsHost } from './windows-host.ts'
 
@@ -32,10 +33,13 @@ export interface Account {
   ready(): Promise<void>
   /** Whether the account is there, for the other commands. Throws when it is one of an administrator. */
   isThere(): Promise<boolean>
-  /** A new folder that belongs to the account alone. */
+  /**
+   * A new, empty folder that belongs to the account alone. From then on this program does nothing in it: what it writes, reads or gives away there, a program of the
+   * account leads elsewhere with a link. Whatever has to be done in it is done as the account (`copyFolder` in ./disks.ts).
+   */
   give(folder: string): Promise<void>
-  /** Everything in a folder of the account is its own, too: what was copied there belongs to whoever copied it. */
-  take(folder: string): Promise<void>
+  /** The same with these files, which are there before the account can come in. */
+  put(folder: string, files: Readonly<Record<string, string>>): Promise<void>
   facts(): AccountFacts
   /** Whether somebody is signed in with it, which the Screen panel needs. */
   isSignedIn(): Promise<boolean>
@@ -50,10 +54,14 @@ export interface Ran {
   out: string
   err: string
 }
-export type Run = (argv: readonly string[], opts?: { input?: string; timeoutMs?: number }) => Promise<Ran>
+export interface RunOptions extends Partial<Pick<Started, 'env' | 'cwd' | 'uid' | 'gid'>> {
+  input?: string
+  timeoutMs?: number
+}
+export type Run = (argv: readonly string[], opts?: RunOptions) => Promise<Ran>
 
-export const run: Run = async (argv, { input, timeoutMs = 60_000 } = {}) => {
-  const child = Bun.spawn([...argv], { stdin: input === undefined ? 'ignore' : new Blob([input]), stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, windowsHide: true })
+export const run: Run = async (argv, { input, timeoutMs = 60_000, ...as } = {}) => {
+  const child = Bun.spawn([...argv], { ...as, stdin: input === undefined ? 'ignore' : new Blob([input]), stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, windowsHide: true })
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   return { code, out: out.trim(), err: err.trim() }
 }
@@ -63,19 +71,27 @@ const must = async (run: Run, argv: readonly string[], what: string, opts?: { in
   return r.out
 }
 
+function writeNew(folder: string, files: Readonly<Record<string, string>>, done: (path: string) => void = () => {}): void {
+  for (const [name, text] of Object.entries(files)) {
+    const path = join(folder, name)
+    writeFileSync(path, text, { mode: 0o600, flag: 'wx' })
+    done(path)
+  }
+}
+
 export class SameAccount implements Account {
   readonly name = null
   ready = async () => {}
   isThere = async () => true
   give = async (folder: string) => void mkdirSync(folder, { recursive: true, mode: 0o700 })
-  take = async () => {}
+  async put(folder: string, files: Readonly<Record<string, string>>): Promise<void> {
+    await this.give(folder)
+    writeNew(folder, files)
+  }
   facts = (): AccountFacts => ({ kind: 'same' })
   isSignedIn = async () => true
   remove = async () => {}
 }
-
-/** A disk with very many files. */
-const TAKE_MS = 10 * 60_000
 
 /** Above those that System Settings gives to people, and not shown at the sign-in. */
 const FIRST_UID = 560
@@ -137,8 +153,11 @@ export class MacAccount implements Account {
     chownSync(folder, this.known.uid, this.known.gid)
   }
 
-  async take(folder: string): Promise<void> {
-    await must(this.run_, ['/usr/sbin/chown', '-hR', `${this.known.uid}:${this.known.gid}`, folder], 'The files could not be given to the account', { timeoutMs: TAKE_MS })
+  async put(folder: string, files: Readonly<Record<string, string>>): Promise<void> {
+    const { uid, gid } = this.known
+    mkdirSync(folder, { mode: 0o700 })
+    writeNew(folder, files, (path) => chownSync(path, uid, gid))
+    chownSync(folder, uid, gid)
   }
 
   facts(): AccountFacts {
@@ -184,12 +203,15 @@ export class WindowsAccount implements Account {
   }
 
   /** Git works in no folder that belongs to somebody else. */
-  private own(folder: string, ...more: string[]): Promise<string> {
-    return must(run, [`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\icacls.exe`, folder, '/setowner', this.name, ...more, '/C', '/L', '/Q'], 'The files could not be given to the account', { timeoutMs: TAKE_MS })
+  private own(path: string): Promise<string> {
+    return must(run, [`${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\icacls.exe`, path, '/setowner', this.name, '/C', '/L', '/Q'], 'The files could not be given to the account')
   }
 
-  async take(folder: string): Promise<void> {
-    await this.own(folder, '/T')
+  /** The files get their rights from the folder. Its name has the id of a runner that nobody was told yet. */
+  async put(folder: string, files: Readonly<Record<string, string>>): Promise<void> {
+    await this.give(folder)
+    writeNew(folder, files)
+    await this.own(join(folder, '*'))
   }
 
   facts(): AccountFacts {
@@ -206,6 +228,10 @@ export class WindowsAccount implements Account {
     await this.host.ask(['remove-account', this.name])
   }
 }
+
+/** What every program of the system needs, from the environment of this program: none of its secrets. */
+const OF_THE_SYSTEM = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'DEVELOPER_DIR', 'JAVA_HOME', 'ANDROID_HOME']
+export const ofTheSystem = (): Record<string, string> => Object.fromEntries(OF_THE_SYSTEM.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])))
 
 /** How a keeper starts the gateway: as one of the system's own accounts, which may open connections and nothing else here. */
 export function guardedAs(account: AccountFacts, command: Command): Started {
@@ -224,6 +250,12 @@ export function startedAs(account: AccountFacts, command: Command, isSignedIn: b
     return { ...command, uid, gid }
   }
   return { ...command, argv: [account.host, 'start', account.name, command.cwd, ...command.argv], first: `${account.password}\n` }
+}
+
+/** Runs `command` as the account, to its end. */
+export async function runAs(account: AccountFacts, command: Command, { timeoutMs }: Pick<RunOptions, 'timeoutMs'> = {}): Promise<Ran> {
+  const { argv, first, ...how } = startedAs(account, command, false)
+  return run(argv, { ...how, ...(first !== undefined && { input: first }), ...(timeoutMs !== undefined && { timeoutMs }) })
 }
 
 export const accountHere = (system: 'windows' | 'macos', folder: string, isOwn: boolean): Account => (!isOwn ? new SameAccount() : system === 'macos' ? new MacAccount() : new WindowsAccount(folder))

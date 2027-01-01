@@ -604,9 +604,14 @@ export const CODES = codes({
     says: 'A read lets an agent ask about a thing of several sources, and does not ask the source that leads.',
     why: 'The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.',
   },
+  THING_NOT_IN_DOCUMENTS: {
+    group: 'things', severity: 'error',
+    says: 'A search says of a document about which thing it is, and the key of this thing has several fields.',
+    why: 'A document names a customer or an order by one number. What takes two of them, such as the line of an order, is found in no text for sure.',
+  },
   SOURCE_NOT_NEEDED: {
     group: 'things', severity: 'warning',
-    says: 'A read may ask a source in which nothing lies that its questions can be about.',
+    says: 'A read may ask a source in which nothing lies that it can be about.',
     why: 'The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.',
   },
   SOURCE_NOT_LINKED: {

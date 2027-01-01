@@ -593,6 +593,32 @@ describe('its end', () => {
     expect(events).toMatchObject([{ actor: { kind: 'system' } }])
     expect(await t.talks.deleteOld('finance')).toBe(0)
   })
+
+  test('comes also when more than a hundred older ones cannot go yet', async () => {
+    await t.activate((agent) => agent.replace('keep: 30d', 'keep: 2d'))
+    const open = await t.begin('Open')
+    await t.w.until(async () => (await t.answerNow(open)).state === 'works')
+    const { caseId } = await t.w.row(open.runId)
+    // a hundred and more like it, which somebody has deleted while a run of each goes on
+    const copies = async (table: string, id: string, more: string) => {
+      const [{ names }] = (await t.w.sql`select string_agg(quote_ident(column_name), ', ') as names from information_schema.columns where table_name = ${table} and is_generated = 'NEVER'`) as [{ names: string }]
+      await t.w.sql.unsafe(`insert into ${table} (${names}) select ${names} from (select (jsonb_populate_record(x, to_jsonb(x) || ${more})).* from ${table} x, generate_series(1, 101) n where id = '${id}') y`)
+    }
+    await copies('cases', caseId, `jsonb_build_object('id', id || '-' || n, 'key', 'copy-' || n)`)
+    await copies('runs', open.runId, `jsonb_build_object('id', id || '-' || n, 'case_id', case_id || '-' || n)`)
+    await copies('conversations', open.conversation, `jsonb_build_object('id', id || '-' || n, 'case_id', case_id || '-' || n, 'first_run_id', first_run_id || '-' || n, 'state', 'deleting', 'begin_key', null, 'until', now() - interval '9 years')`)
+    t.says(['Here it is.'])
+    const old = await t.begin('Old')
+    await t.answer(old)
+    t.w.clock.forward(3 * DAY_MS)
+    const { talks } = t.newProgram({ cancel: async () => false })
+    expect(await talks.deleteOld('finance')).toBeGreaterThan(0)
+    expect(await rowsOf('conversations', old.conversation)).toBe(0)
+    expect((await t.w.sql`select count(*)::int as n from conversations where state = 'deleting'`)[0]).toEqual({ n: 101 } as never)
+    // and these go when nothing of them is open any more
+    await t.w.sql`update runs set state = 'canceled', ended_at = now() where id like ${`${open.runId}-%`}`
+    expect(await talks.deleteOld('finance')).toBe(101)
+  })
 })
 
 describe('when the program stops', () => {

@@ -37,7 +37,7 @@ A value that is not there is never a fall: only **has no value** tells of it.
 | **Only when there are at least … rows** | the percentage of 2 orders on a Sunday says nothing. With fewer rows nothing is told, and the value is not compared with the next one |
 | **Then be silent for** | so many days nothing more is said, also when the value goes up and down over the limit in between. When it is still not good after that, you hear it once more, and the message says "still" |
 
-Another limit, other days or a break begin anew: what was told before is forgotten.
+Another limit, other days or a break begin anew: what was told before is forgotten. The looks of before stay in the list and are marked as looks with the limit of then.
 
 ## Who hears what
 
@@ -59,6 +59,13 @@ The run gets these words: `title`, `entry`, `rule`, `value`, `unit`, `limit`, `b
 One fall starts the task once, also when a server is stopped in the middle. The [limits of the task](task-limits.md) hold as always: a task without money left waits with its start, and you hear of the fall all the same. Who sees the workspace of the task reads the value in its run.
 
 When you take the watch out, the starts go with it that waited for it.
+
+## Goals that the number measures
+
+A [workstream](workstream-goals.md) can have a goal that a number of the map measures, such as "Returns paid on time over 95 % until the end of March". The page of the number shows each of them under your
+watches: the value of the last round beside the target, since when, and in whose name it is asked. You see the goals of workspaces that you may open. A goal is set, changed and ended on its own page: press **Open the goal**.
+
+The bar shows how much of the way is done, from the first value to the target.
 
 ## With whose rights it asks
 

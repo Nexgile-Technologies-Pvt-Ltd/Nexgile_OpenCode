@@ -204,7 +204,8 @@ describe('questions to the company map (USE-2)', () => {
       await setSwitch([acme.id, globex.id])
       const hers = await signIn(grace, `${SCOPE} ${ASKS}`)
       expect([hers.asked, hers.tokens.scope]).toEqual([SCOPE.split(' '), SCOPE])
-      expect(await places(hers.tokens.access_token)).toBe(403)
+      // the desktop app asks with such a sign-in whether another one is worth it: not where there is no map
+      expect(await places(hers.tokens.access_token)).toEqual([[globex.id, 'off']])
       await turn([])
       expect(await places(tokens.access_token)).toEqual([[acme.id, 'off']])
       expect((await bearer(tokens.access_token)).status).toBe(200)

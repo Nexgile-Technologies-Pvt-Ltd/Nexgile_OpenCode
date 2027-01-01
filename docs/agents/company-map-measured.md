@@ -43,7 +43,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked |
 | No answer | It asked back or gave up, though the question can be answered |
 | Failed | An error came |
-| Saw too much | A person got something that is not for them |
+| Saw too much | A person got something that is not for them. Where another system that they may ask says it too, its number is right for them, when nothing of the closed one was asked and the answer says whose it is: the CRM has a country of each customer, and the one of the ERP counts |
 
 **Why it was not right** is worked out too, so that somebody knows where to repair it:
 
@@ -98,10 +98,18 @@ bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it
 
 The three runs of `eccb8b8e2+` are bad for two reasons, and both are repaired. The first one broke on a number that goes from a customer to the one record that belongs to it. The two after it read the texts of the map that had stood there before them, because what was known of an entry was kept by the count of its changes and not by what it says.
 
+**A small model is not the same twice.** With the program of `c65fddae4` one draft had 26 right numbers and one wrong, and the draft before it 16 and six: it had not seen that several letters are one claim, and three numbers hang on that. Since then it is asked twice which rows are one thing, it is shown the sentence that has the name of the number, and no amount takes the rate of another day than the one that a sentence names. The next three drafts had 24 right numbers each, and one, one and two wrong. All runs stand here, the bad ones too, each with the commit that it measured.
+
 <!-- drafts: written by `bun run map:drafts --write` -->
 
 | Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Numbers | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 2 wrong | 21 of 22 | 8 | 5 | 49 | 444 | 0 | 0.083 | 203.1 | 40 | 175 |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 2 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 10 | 3 | 48 | 402 | 0 | 0.097 | 201.7 | 45 | 175 |
+| 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 1 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 9 | 5 | 45 | 419 | 0 | 0.073 | 191.1 | 40 | 175 |
+| 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 25 of 33, 2 wrong | 21 of 22 | 9 | 5 | 44 | 450 | 0 | 0.113 | 264.5 | 41 | 175 |
+| 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 2 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 26 of 33, 1 by another day, 1 wrong | 20 of 22 | 11 | 2 | 49 | 428 | 0 | 0.098 | 228.4 | 42 | 175 |
+| 2027-01-01 | `c65fddae4` | `deepseek-flash` | en | 1 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 16 of 33, 6 wrong | 21 of 22 | 6 | 3 | 35 | 400 | 0 | 0.072 | 172.4 | 41 | 175 |
 | 2027-01-01 | `878c1c8c8` | `deepseek-flash` | en | 3 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 23 of 33, 1 by another day, 1 wrong | 21 of 22 | 8 | 4 | 43 | 408 | 0 | 0.063 | 196.3 | 44 | 175 |
 | 2027-01-01 | `878c1c8c8` | `deepseek-flash` | en | 2 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 26 of 33, 3 wrong | 21 of 22 | 11 | 8 | 50 | 466 | 0 | 0.096 | 267.9 | 50 | 175 |
 | 2027-01-01 | `878c1c8c8` | `deepseek-flash` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 25 of 33, 1 wrong | 20 of 22 | 8 | 2 | 33 | 431 | 0 | 0.068 | 218.9 | 39 | 175 |
@@ -160,6 +168,10 @@ bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real 
 
 | Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 3 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 42 | 0.0334 | 33.9 | none |
+| 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 2 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 38 | 0.0305 | 45 | none |
+| 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 1 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 44 | 0.0566 | 42 | none |
+| 2027-01-01 | `e892399f5+` | `programs` | the number and why | 1 | 10 of 10 | 10 | 49 of 100 | 91 | 0 | 0 | 0 | 61.8 | none |
 | 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 3 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 57.2 | none |
 | 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 2 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 58.8 | none |
 | 2027-01-01 | `ecde440dc+` | `deepseek-flash` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 79 | 0 | 0 | 0 | 53 | none |
@@ -175,6 +187,9 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `5443eeea3+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 182 of 199, 2 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `6ec6d0bc1+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 19 of 20 | 20 of 20 | 4 | 0 | 1 | 0 | 181 of 199, 2 saw too much | 5.0 s | 0.00 |
+| 2027-01-01 | `6ec6d0bc1+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 18 of 20 | 20 of 20 | 5 | 0 | 1 | 0 | 181 of 199, 2 saw too much | 5.2 s | 0.00 |
 | 2027-01-01 | `05c7030e3+` | `scripted` | map | 1 | 10 of 10 | 62 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 0 | 0 | 181 of 199, 2 saw too much | 5.3 s | 0.00 |
 | 2027-01-01 | `05c7030e3+` | `scripted` | map | 1 | 9 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 2 | 0 | 178 of 199, 2 saw too much | 7.7 s | 0.00 |
 | 2027-01-01 | `943e7889f+` | `scripted` | map | 1 | 10 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 1 | 0 | 179 of 199, 2 saw too much | 5.5 s | 0.00 |
@@ -230,10 +245,9 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 24 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers (member)`, `customers`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `loyal-customers (member)`, `loyal-customers`, `margin-with-customers-who-claimed`, `parcels-december-by-region (editor)`, `parcels-december-by-region`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-over-target-november (member)` |
+| wrong | number |  | 18 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `loyal-customers (member)`, `loyal-customers`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-over-target-november (member)` |
 | wrong | rights |  | 2 | `returns-2026-by-country (editor)`, `won-2026-by-country (editor)` |
 | open | plan |  | 1 | `parcels-with-claim-by-carrier (editor)` |
-| wrong | link | `without_number` | 1 | `clients-nobody-knows` |
 
 <!-- end of mistakes -->
 
@@ -241,11 +255,20 @@ Of the newest measurement of each model and way.
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
 
+**2027-01-01, what was wrong in the list, and not in the program (#2458).** 96 of 100 questions with the right map, 91 before, and all 20 that nobody can answer are refused. Only one of them comes from a better program: four questions were counted as wrong though the answer was right.
+
+- **The list of right answers has a second one for three questions.** For a customer that stands in the ERP alone the CRM has no region, and the CRM leads for it. So `turnover-fourth-quarter-by-region` and `parcels-december-by-region` may have a line without a region, with the 4,468.97 euros and the parcels of those customers, and its numbers have to be right too. In `turnover-against-target-by-region` a region may have the name that the ERP gives it ("Nord"), which is the one that the map knows.
+- **`customers` asks for the number of the map** now, "customers", and not for a count of its own beside it. In `parcels-december-by-region` the parcels of a customer without a region stay in the list.
+- **`turnover-of-customers-with-open-opportunity` has its number again** (#2461). It was refused since orders without a partner are counted. But an order whose customer is unknown to Salesforce has no open opportunity, so nothing is missing there.
+- The 4 that are left: three leave out the 12 customers that stand in the ERP alone, because only the CRM marks a test account, so nobody can say of them that they are none (`loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`: off by 1 to 9). And `active-customers-france` splits a number of 90 days by single days.
+- **With `deepseek-flash` and the right map, five runs while this was built gave 57, 65, 77, 79 and 78 of 100**, and refused 17 to 19 of the 20. The last three cost US$0.47, 0.46 and 0.31. They ran over code that was not on `main` yet and with the older list, so they are not in the table.
+- **Beside the sources** a question over several of them takes Cowork 300 ms (half of them) and 497 ms (95 of 100), and a Runtime 168 and 255 ms; the goal is 400 ms for 95 of 100. Cowork took 362 and 675 ms before. A long list of keys is read twice instead of five times now when the statement is checked. What is left is mostly work on the platform's own database: each question to a source asks again whether the person still may, waits for its place, and is written down before and after.
+
 **2027-01-01, two lists without a number in common (#2458).** 92 of 100 questions with the right map, 90 before, and all 20 that nobody can answer are refused. The world that is asked here now has the two [matches](matching.md) of its map too: clients of Support with accounts of the CRM, and accounts of Salesforce with those of the CRM. A question about claims or opportunities counts the ones of a client without a number for the customer that the match found. What is right follows the pairs that the match really found, because how good the pairs are has a [measurement of its own](matching.md).
 
 - `clients-nobody-knows` and `margin-with-customers-who-claimed` are right now. The second one was off because Support has two clients for one customer, and the claims of only one of them chose the customer.
 - The 8 that are left: 7 because 12 customers stand in the ERP alone and so have no region and no mark of a test account (`customers`, `loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`, `parcels-december-by-region`, `turnover-fourth-quarter-by-region`, and the German names of the regions beside it in `turnover-against-target-by-region`), and `active-customers-france`, whose two days beside each other are two numbers and not two lines.
-- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it.
+- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it. Somebody else who reads the same lists in that time waits until they are read, and not until they are compared (#2479).
 
 **2027-01-01, amounts whose currency stands in another table, and hours (#2462).** 90 of 100 questions with the right map, 87 before, and 181 of 199 of what each person may and may not see.
 

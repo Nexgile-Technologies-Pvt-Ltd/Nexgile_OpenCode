@@ -10,6 +10,7 @@ import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'r
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -26,7 +27,7 @@ import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
 import { Leaves, LetIn, NotHere } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 
 /** With fewer, everybody sees all of them at once. */
 const MANY = 8
@@ -46,11 +47,11 @@ function WithUses(props: OfSystemProps & { chosen: NonNullable<OfSystemProps['ch
 function Listed({ area, app, connections, chosen: connection, uses, known, timeZone, isForTests }: OfSystemProps & { uses: readonly PackageUse[] | null }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
-  const [text, setText] = useState('')
+  const [text, setText] = useOpened('find an action', '')
   const search = useMemo(() => new CatalogueSearch([summaryOf(app)]), [app])
   const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity, inOne: true }).map(({ kind, id }) => `${kind}/${id}`))
-  const [kind, setKind] = useState<Kind>('all')
-  const [part, setPart] = useState('')
+  const [kind, setKind] = useOpened<Kind>('kind of action', 'all')
+  const [part, setPart] = useOpened('part of actions', '')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
   const now = serverNow()
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
@@ -178,7 +179,7 @@ const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
 function TryHere(props: Omit<TryItProps, 'examples'>) {
   const { id } = props.app
   const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
-    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts', 'starts.form')
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'inbox.values', 'sending', 'starts', 'starts.form')
     const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
     return (given) => <TryIt {...given} examples={examples} />
   } }), [id])

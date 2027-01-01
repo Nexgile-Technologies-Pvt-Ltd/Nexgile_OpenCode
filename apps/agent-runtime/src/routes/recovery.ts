@@ -1,6 +1,6 @@
 /** After a restore from a backup: what waits in an area, and the operator who opens it again. docs/agents/restore.md is the guide. */
 import { openArea, recoveryOf } from '@nexgile/agent-runtime/recovery'
-import { getPerson } from '@nexgile/agent-runtime/store'
+import { getPerson, readWhereabouts } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason } from '../http/fields.ts'
@@ -43,6 +43,8 @@ const AreaRecovery = z.object({
   timeZone: z.string(),
   /** This is a copy beside the Runtime, to look at. Nothing in it works, and nothing can be changed. */
   isLook: z.boolean(),
+  /** This Runtime was made from a copy of another one and set apart from it (docs/agents/copies.md). `from`: the address of that one. Null: it is none. */
+  copy: z.object({ from: z.string(), since: time }).nullable(),
 })
 
 const NOT_OPENED = {
@@ -62,7 +64,8 @@ export const recoveryRoutes = [
     handle: async ({ runtime: { store, installation, doneSince, isLook, settings }, area, caller }) => {
       const { last, waiting, actions, otherRuns } = await recoveryOf({ store, installation }, area, 50)
       const by = last?.openedBy ?? null
-      const person = by === null || by.startsWith('server:') ? null : await store.asAdministrator((tx) => getPerson(tx, by), 'recovery.person')
+      const { person, apart } = await store.asAdministrator(
+        async (tx) => ({ person: by === null || by.startsWith('server:') ? null : await getPerson(tx, by), apart: (await readWhereabouts(tx))?.apart ?? null }), 'recovery.person')
       return {
         recovery: last && {
           why: last.why,
@@ -80,6 +83,7 @@ export const recoveryRoutes = [
         since: last && !isLook && seesAllRuns(caller, area) ? await doneSince(area, last).then((since) => since && { count: since.count, actions: [...since.actions] }) : null,
         timeZone: settings.areas.find(({ id }) => id === area)!.timeZone,
         isLook,
+        copy: apart && { from: apart.from, since: apart.at.toISOString() },
       }
     },
   }),

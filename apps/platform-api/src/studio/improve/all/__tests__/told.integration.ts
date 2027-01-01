@@ -358,6 +358,33 @@ describe('chats and addresses of one’s own', () => {
     expect(await tell()).toMatchObject({ chats: 0, sent: 0 })
   })
 
+  test('an organisation that has Studio off keeps nobody else from hearing, however much is due in it', async () => {
+    network()
+    await add()
+    await w.look([w.group('One', [1], refunds)])
+    await until(8)
+    const other = w.j.m.c.orgB.id
+    await db().begin(async (tx) => {
+      // only what the questions read is there
+      await tx`set local session_replication_role = replica`
+      await tx`insert into studio_finding_choices (org_id, user_id, every, at_hour, time_zone) select ${other}, gen_random_uuid(), 'day', 0, 'UTC' from generate_series(1, 450)`
+      await tx`
+        insert into studio_finding_chats (org_id, id, kind, name, host, address_encrypted, tells, at_hour, time_zone, set_at)
+        select ${other}, gen_random_uuid(), 'teams', 'Chat ' || n, 'example.test', '\\x00', '{digest}', 0, 'UTC', now() from generate_series(1, 450) n`
+      await tx`
+        insert into studio_finding_sends (org_id, id, chat_id, what, dedupe_key, made_at, payload, next_at)
+        select ${other}, gen_random_uuid(), gen_random_uuid(), 'digest', 'left-' || n, now(), '{}', '2020-01-01' from generate_series(1, 450) n`
+    })
+    try {
+      const { deps, t } = w.j.m.w
+      const told = await tellOfFindings({ ...improveEnv(deps), db: t.db, publicUrl: 'https://studio.example.test', notifier: deps.notifier, logger: { warn: (message, fields) => void console.error(message, fields) }, enabled: (orgId) => orgId !== other })
+      expect([told.people > 0, told.chats, told.sent, told.failed]).toEqual([true, 1, 1, 0])
+      expect(calls).toHaveLength(1)
+    } finally {
+      for (const table of ['studio_finding_choices', 'studio_finding_sends', 'studio_finding_chats']) await db().unsafe(`delete from ${table} where org_id = '${other}'`)
+    }
+  })
+
   test('nobody takes it: it is tried again for some hours, and once it arrives nothing comes twice', async () => {
     network()
     await add()

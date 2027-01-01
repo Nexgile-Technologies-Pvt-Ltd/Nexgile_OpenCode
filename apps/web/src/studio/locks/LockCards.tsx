@@ -97,7 +97,7 @@ export function LockCards({ client, params, files, onReload }: LockCardsProps) {
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-locks={value.open.length} data-ready="">
-      <SaidHere>{said && <p className="rounded-xl border border-border bg-fill-selected px-4 py-3 text-label-sm wrap-anywhere" data-lock-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-xl border border-border bg-fill-selected px-4 py-3 text-label-sm wrap-anywhere" data-lock-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
       {(whole || mayLock) && (
         <section aria-labelledby={`${id}-whole`} className={CARD} data-lock-card={whole ? 'locked' : 'open'}>

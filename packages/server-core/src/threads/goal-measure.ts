@@ -4,7 +4,7 @@
  * - A command runs in a clean copy of the repository at that commit, which nobody works in: ignored files of the commit before are gone, the
  *   workstream's setup command ran, and it has the environment that the setup command has. In the cloud the runner's command launcher
  *   holds it in its sandbox.
- * - A check is read from the Git host. A source is asked with a tool that only reads.
+ * - A check is read from the Git host. A source is asked with a tool that only reads. A number of the company map is asked by the platform (#2470).
  * - Which files the measurement is made of (`measuringFiles`): those that the command names, what they load, the script of package.json that it
  *   runs, and what the person named. When one of them is another than when the person set the goal, the value does not count.
  */
@@ -14,7 +14,7 @@ import { basename, dirname, join, posix } from 'node:path'
 import { commandSecrets } from '@nexgile/shared/agent/secret-output'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
-import { CHECK_FILES, filesNamedBy, isNamedBy, middleOf, numberAt, printedNumber, scriptsNamedBy, type Goal, type GoalMeasure, type GoalValue } from '@nexgile/shared/threads/goals'
+import { CHECK_FILES, filesNamedBy, isAskedOnce, isNamedBy, middleOf, numberAt, printedNumber, scriptsNamedBy, type Goal, type GoalMeasure, type GoalValue } from '@nexgile/shared/threads/goals'
 import { outputTail } from '@nexgile/shared/threads/worktrees'
 import { gitReason } from '../services/coding-repos/worktree'
 import type { ThreadGitHost } from './git-host'
@@ -29,14 +29,25 @@ const FOLLOWED_BYTES = 200_000
 
 /** It could not be measured; the message is for people. */
 export class NotMeasured extends Error {}
+/** Who is asked does not answer now, and may soon. */
+export class AwayNow extends NotMeasured {}
 
 /** Asks a tool of a connected source that only reads, and answers with its text. */
 export type AskSource = (measure: Extract<GoalMeasure, { kind: 'source' }>, signal: AbortSignal) => Promise<string>
+
+/** A value of a number of the company map. `meaning`: a digest of what it, and everything that it rests on, means now. */
+export interface MapValue {
+  value: number
+  meaning: string
+}
+/** Asks for a number of the company map, with the rights of whoever set the goal. */
+export type AskNumber = (measure: Extract<GoalMeasure, { kind: 'map' }>, signal: AbortSignal) => Promise<MapValue>
 
 export interface GoalMeasurerOptions {
   worktrees: Pick<ThreadWorktrees, 'runSetup'>
   github: Pick<ThreadGitHost, 'checkAt'>
   askSource?: AskSource
+  askNumber?: AskNumber
   /** Where the clean copies go: `~/.nexgile-opencode/worktrees`. */
   base?: string
   commandMs?: number
@@ -55,7 +66,7 @@ export interface MeasureWhere {
   env: Record<string, string>
 }
 
-export type Measured = Pick<GoalValue, 'commit' | 'committedAt' | 'value' | 'all' | 'guards'>
+export type Measured = Pick<GoalValue, 'commit' | 'committedAt' | 'value' | 'all' | 'guards' | 'meanings'>
 type Wanted = Pick<Goal, 'measure' | 'runs' | 'guards'>
 
 export class GoalMeasurer {
@@ -85,22 +96,25 @@ export class GoalMeasurer {
   }
 
   private async one(where: MeasureWhere, { measure, runs, guards }: Wanted, commit: string, cwd: string, signal: AbortSignal): Promise<Measured> {
-    const times = measure.kind === 'check' ? 1 : runs
+    const times = isAskedOnce(measure) ? 1 : runs
     const all: number[] = []
-    for (let run = 0; run < times; run++) all.push(await this.number(measure, commit, cwd, where, signal))
+    const meanings: Record<string, string> = {}
+    for (let run = 0; run < times; run++) all.push(await this.number(measure, commit, cwd, where, signal, meanings))
     const held: NonNullable<Measured['guards']> = []
     for (const guard of guards) {
-      const value = await this.number(guard.measure, commit, cwd, where, signal).catch((error: unknown) => {
-        throw error instanceof NotMeasured ? new NotMeasured(`"${guard.name}" could not be measured. ${error.message}`) : error
+      const value = await this.number(guard.measure, commit, cwd, where, signal, meanings).catch((error: unknown) => {
+        if (!(error instanceof NotMeasured)) throw error
+        const why = `"${guard.name}" could not be measured. ${error.message}`
+        throw error instanceof AwayNow ? new AwayNow(why) : new NotMeasured(why)
       })
       const from = guard.from ?? value
       held.push({ name: guard.name, value, from, isKept: guard.way === 'not_below' ? value >= from : value <= from })
     }
     const committedAt = await git(where.repoRoot, ['show', '-s', '--format=%cI', commit])
-    return { commit, ...(committedAt.ok ? { committedAt: committedAt.stdout.trim() } : {}), value: middleOf(all), ...(all.length > 1 ? { all } : {}), ...(held.length ? { guards: held } : {}) }
+    return { commit, ...(committedAt.ok ? { committedAt: committedAt.stdout.trim() } : {}), value: middleOf(all), ...(all.length > 1 ? { all } : {}), ...(held.length ? { guards: held } : {}), ...(Object.keys(meanings).length ? { meanings } : {}) }
   }
 
-  private async number(measure: GoalMeasure, commit: string, cwd: string, { env, repoRoot, branch }: MeasureWhere, signal: AbortSignal): Promise<number> {
+  private async number(measure: GoalMeasure, commit: string, cwd: string, { env, repoRoot, branch }: MeasureWhere, signal: AbortSignal, meanings: Record<string, string>): Promise<number> {
     if (measure.kind === 'command') return this.command(measure.command, cwd, env, signal)
     if (measure.kind === 'check') {
       if (!this.o.github.checkAt) throw new NotMeasured('The checks of this Git host cannot be read here.')
@@ -108,6 +122,12 @@ export class GoalMeasurer {
       if (check.state !== 'done') throw new NotMeasured({ none: `There is no check "${measure.name}"`, running: `The check "${measure.name}" still runs`, failed: `The check "${measure.name}" failed` }[check.state] + ` at ${commit.slice(0, 8)}.`)
       const value = measure.what === 'minutes' ? check.minutes : check.texts.map(numberIn).find(found => found !== undefined)
       if (value === undefined) throw new NotMeasured(measure.what === 'minutes' ? `The Git host does not say how long the check "${measure.name}" took.` : `The result of the check "${measure.name}" holds no number, or more than one.`)
+      return value
+    }
+    if (measure.kind === 'map') {
+      if (!this.o.askNumber) throw new NotMeasured('Numbers of the company map cannot be asked here.')
+      const { value, meaning } = await this.o.askNumber(measure, signal)
+      meanings[measure.number] = meaning
       return value
     }
     if (!this.o.askSource) throw new NotMeasured('Sources cannot be asked here.')

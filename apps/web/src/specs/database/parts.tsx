@@ -4,10 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { CODE_IMPORT_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideImport } from '../inside'
 import { formatBytes, formatDateTime, formatNumber, formatPercent } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
 import { useUnsaved } from '../hooks/useUnsaved'
@@ -155,22 +155,23 @@ export function UploadExport({ to, client, label, name, waiting = false, onSendi
 }
 
 /** Asks before an import goes, with all that goes with it. */
-export function DeleteImportDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name' | 'fullName'>; client: ImportsClient; onClose(): void; onDeleted(): void }) {
+export function DeleteImportDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name' | 'fullName' | 'latest'>; client: ImportsClient; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
+  const params = { orgId, importId: item.id }
   return (
-    <ConfirmDialog
+    <DeleteForGood
       name="delete-database-import"
-      danger
+      row={item}
+      read={() => client.call('specs.codeImports.get', { params })}
+      inside={insideImport}
       title={t('specs.database.delete.title', { name: nameProps(item.name).children })}
-      description={<div className="flex flex-col gap-2"><ImportFullName item={item} /><p>{t('specs.database.delete.description')}</p></div>}
+      description={() => <div className="flex flex-col gap-2"><ImportFullName item={item} /><p>{t('specs.database.delete.description')}</p></div>}
       confirmLabel={t('specs.database.delete.confirm')}
       busyLabel={t('specs.database.delete.busy')}
       describe={importProblem}
       onClose={onClose}
-      onConfirm={async () => {
-        await unlessGone(client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }))
-        onDeleted()
-      }}
+      remove={() => client.call('specs.codeImports.delete', { params })}
+      onDeleted={onDeleted}
     />
   )
 }

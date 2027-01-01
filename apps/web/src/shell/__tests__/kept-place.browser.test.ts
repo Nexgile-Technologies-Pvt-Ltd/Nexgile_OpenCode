@@ -164,4 +164,26 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
       expect(await lines()).toEqual([20, 0, 20])
     })
   }, 60_000)
+
+  test('places that another version of the app has kept in another form: the page begins anew, and does not stop', async () => {
+    for (const values of [null, 7, { most: 'many', groups: 7, part: {} }, { groups: [7, null, [1]] }]) {
+      await fixture.open(async (page) => {
+        const errors: string[] = []
+        page.on('pageerror', ({ message }) => errors.push(message))
+        await page.evaluate(() => (window as unknown as { go(path: string): void }).go('/o/acme/specs/SHOP/grows'))
+        await page.getByRole('button', { name: 'More of most' }).click()
+        // the page writes what holds when it goes, so the other form is put in its place before the next one begins
+        await page.addInitScript((other) => {
+          const all = JSON.parse(sessionStorage.getItem('nexgile.studio.places') ?? '[]') as [string, { values: unknown }][]
+          for (const [, kept] of all) kept.values = other
+          sessionStorage.setItem('nexgile.studio.places', JSON.stringify(all))
+        }, values)
+        await page.reload()
+        await page.locator('#part li').first().waitFor()
+        await wait(page)
+        expect(await page.evaluate(() => document.querySelectorAll('#most li').length)).toBe(20)
+        expect(errors).toEqual([])
+      })
+    }
+  }, 60_000)
 })

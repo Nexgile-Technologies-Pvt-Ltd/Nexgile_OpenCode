@@ -5,7 +5,7 @@
  */
 import { mayMerge } from './git-data.ts'
 import type { FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
-import { git } from './repos.ts'
+import { branchMoves, git, isAncestor } from './repos.ts'
 import type { CheckRun, CommitStatus, FakeState, Pull } from './state.ts'
 
 export interface Bases { api: string; web: string }
@@ -234,6 +234,26 @@ export function checkRunJson(s: FakeState, c: CheckRun, b: Bases) {
 
 export function statusJson(c: CommitStatus, b: Bases) {
   return { id: c.id, node_id: nodeId('SC', c.id), url: `${b.api}/repos/${c.repo}/statuses/${c.sha}`, state: c.state, context: c.context, description: c.description, target_url: c.targetUrl, created_at: c.createdAt, updated_at: c.createdAt }
+}
+
+/**
+ * `GET /repos/:owner/:repo/activity?ref=` (PRQ-9): who moved a branch, the newest first. Its pages have a cursor, not a number.
+ * https://docs.github.com/en/rest/repos/repos#list-repository-activities
+ */
+export function activityJson(s: FakeState, repo: string, url: URL, b: Bases): { page: unknown[]; link: string | null } {
+  const ref = (url.searchParams.get('ref') ?? '').replace(/^refs\/heads\//, '')
+  const dir = s.gitDir(repo)
+  const all = branchMoves(dir, ref).map((m, i, moves) => ({
+    id: moves.length - i, node_id: nodeId('PSH', moves.length - i), before: m.before ?? '0'.repeat(40), after: m.after, ref: `refs/heads/${ref}`, timestamp: m.at.toISOString(),
+    activity_type: m.before === null ? 'branch_creation' : isAncestor(dir, m.before, m.after) ? 'push' : 'force_push', actor: m.by === null ? null : authorJson(s, m.by, b),
+  }))
+  const most = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page')) || 30))
+  const cursor = /^C(\d+)$/.exec(url.searchParams.get('after') ?? '')
+  const from = cursor ? all.findIndex((m) => m.id < Number(cursor[1])) : 0
+  const page = from < 0 ? [] : all.slice(from, from + most)
+  const next = new URL(url)
+  next.searchParams.set('after', `C${page.at(-1)?.id ?? 0}`)
+  return { page, link: from >= 0 && from + most < all.length ? `<${next}>; rel="next"` : null }
 }
 
 /** GitHub's pagination: `per_page` (default 30, at most 100) and `page`, with a `Link` header. */

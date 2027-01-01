@@ -5,6 +5,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
 import { type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
+import { partInWords } from '../../../cowork/chat/data/words.ts'
+import type { RowsPart } from '../../../data-connections/ask.ts'
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
@@ -26,7 +28,8 @@ const turnoverOf = (region: string): string => euros(INVOICES.filter(({ customer
 const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
-  w = await acrossWorld()
+  // two tables that the map left out: an old copy of one of its things, and something else
+  w = await acrossWorld(async ({ erpShop }) => { await erpShop.admin.query(`create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); grant select on sales.old_customers, sales.carriers to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = dataEnv(app.deps)
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -63,7 +66,9 @@ describe('a question over two systems', () => {
       : Reflect.get(target, key)) }) }
     model.reset(first([withMap({ unit: 'EUR' })]))
     const { answer, id } = await ask(QUESTION, { by: away })
-    expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'away', source: 'ERP' } })
+    expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'away', source: 'ERP', instead: { alone: [{ of: 'Complaint', in: 'CRM' }, { of: 'Account', in: 'CRM' }] } } })
+    // what it offers in its place has an answer now
+    expect([answer!.closest.length > 0, answer!.closest.filter(({ connection }) => connection === 'ERP')]).toEqual([true, []])
     await w.x.halfAMinute()
     expect((await ask(QUESTION, { id })).answer).toMatchObject({ result: 'card', card: { value: openTurnover() } })
   })
@@ -76,13 +81,35 @@ describe('a question over two systems', () => {
       expect((await app.call(w.admin, 'POST', at, { decision: 'stop', revision: (await entry()).revision, note: 'Made up' })).status).toBe(200)
       onTestFinished(async () => { const { digest: seen, revision } = await entry(); expect((await app.call(w.admin, 'POST', at, { decision: 'approve', seen, revision })).status).toBe(200) })
     }
-    expect(await offered()).toEqual(['term Turnover', 'table sales.accounts', 'table sales.complaints', 'table sales.debtors'])
+    // each by the name that the map has for it, and not by that of the source
+    expect(await offered()).toEqual(['term Turnover', 'table Account', 'table Complaint', 'table Debtor'])
     // a table that the map does not have may be an old copy, and comes last
     await stops('object/account')
-    expect(await offered()).toEqual(['term Turnover', 'table sales.complaints', 'table sales.debtors', 'table sales.invoices'])
+    expect(await offered()).toEqual(['term Turnover', 'table Complaint', 'table Debtor', 'table Invoice'])
     // whoever presses on a number that is stopped would hear that there is none
     await stops('number/turnover')
-    expect(await offered()).toEqual(['table sales.complaints', 'table sales.debtors', 'table sales.invoices', 'table sales.accounts'])
+    expect(await offered()).toEqual(['table Complaint', 'table Debtor', 'table Invoice', 'table sales.accounts'])
+  })
+  test('what comes closest to a question without an answer has the names of the map too, and nothing twice', async () => {
+    const closest = async (...numbers: number[]) => {
+      model.reset(first([['cannot_answer', { reasons: [{ why: 'future' }], closest: numbers }]]))
+      return (await ask('How many customers will leave us next year?')).answer!.closest.map(({ kind, text }) => `${kind} ${text}`)
+    }
+    const offers = /WHAT CAN BE ANSWERED[\s\S]*/.exec((await closest(1), model.asked[0]!.instructions))![0]
+    const at = (table: string) => Number(new RegExp(`(\\d+)\\. the table ${table.replace('.', '\\.')} `).exec(offers)![1])
+    expect(await closest(at('sales.debtors'), at('sales.complaints'))).toEqual(['table Debtor', 'table Complaint'])
+    expect(await closest(at('sales.debtors'), at('sales.debtors'))).toEqual(['table Debtor'])
+    // nobody asks for the old copy of a thing, and what the map has no word for stays what it is called
+    expect(await closest(at('sales.old_customers'), at('sales.carriers'))).toEqual(['table Customer', 'table sales.carriers'])
+  })
+  test('two numbers in one question: the card has one of them, and says which one and what is not on it', async () => {
+    const query = 'SELECT c.region, turnover, count(DISTINCT i.customer_no) AS buyers FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region'
+    model.reset(first([withMap({ query, row: 'all', value_column: 'turnover' })]))
+    const { card } = (await ask('How much did each region buy, and how many customers were it?')).answer!
+    expect(card).toMatchObject({ kind: 'rows', checkedNumber: 'turnover', says: ['Only "Turnover" stands here. Ask for this by itself: "buyers".'] })
+    // one number says nothing of it, and neither does a name beside it
+    model.reset(first([withMap({ query: query.replace(/, count.*AS buyers/, ''), row: 'all' })]))
+    expect((await ask('How much did each region buy?')).answer!.card!.says).toBeUndefined()
   })
   test('uses the number of the company as it is, asks both with the rights of the person, and the card says both', async () => {
     model.reset(first([withMap({ unit: 'euros and more', notes: [] })]))
@@ -246,6 +273,17 @@ describe('a question over two systems', () => {
     expect((await ask('What was our whole turnover, seen in 2026?')).answer!.card).toMatchObject({ value: ALL, period: null })
   })
 
+  test('"this year" is never answered with the year before', async () => {
+    const year = new Date(w.x.w.clock.now).getUTCFullYear()
+    const of = (during: string) => withMap({ query: `SELECT turnover FROM invoice WHERE during('${during}')`, period: null })
+    model.reset(first([of(String(year - 1))], [of('this year')]))
+    const { answer } = await ask('What is our turnover of this year?')
+    expect(told()).toContain(`"this year" is ${year} as far as it has come, and never the one before. Write during('this year').`)
+    expect(answer!.card!.statement).toContain("during('this year')")
+    model.reset(first([of(String(year - 1))], [of(`${year - 1}-Q4`)]))
+    expect((await ask('What is our turnover, so far this year?')).answer).toMatchObject({ result: 'none', card: null })
+  })
+
   test('a share was asked for and an amount is counted: the model is told once, and is free to stay with it', async () => {
     const [amount, share] = [withMap({ query: 'SELECT turnover FROM invoice' }), withMap({ query: 'SELECT 100 * turnover FILTER (WHERE turnover.amount > 0) / turnover AS share FROM invoice'.replace('turnover.amount', 'amount') })]
     model.reset(first([amount], [share]))
@@ -344,6 +382,8 @@ describe('what the map does not have', () => {
     expect(told(model.asked[1]!)).toContain('No number of the company stands in query')
     expect(answer!.card).toMatchObject({ value: ALL, check: { state: 'same', value: ALL, how: 'As the sum of the regions' } })
     expect(answer!.card).not.toHaveProperty('checkedNumber')
+    // what the program says beside the rows stands on the card, and not only in front of the model (ACR-6)
+    expect(answer!.card!.says).toEqual(['The company has a number of its own for this: turnover (Turnover).'])
     model.reset(first([withMap({ ...mine, check_query: "SELECT sum(amount) AS total FROM invoice WHERE customer_no <> '0000000001'" })], ['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as never))
     const differs = await ask('The sum of all invoices, please')
     expect(differs.answer!.result).not.toBe('card')
@@ -433,6 +473,24 @@ describe('whose answer it is', () => {
     const withMate = await ask(QUESTION, { readers: [w.editor.userId, mate.userId] })
     expect(withMate.answer!.card).toBeNull()
     expect(model.asked[0]!.instructions).not.toContain('ERP')
+  })
+
+  test('of which rows it is, in each source that gives everybody their own', async () => {
+    const sees = (name: string, column: string | null, field: string | null) => ({ schema: 'sales', name, sees: column ? 'own' as const : 'all' as const, column, is: column ? 'field' as const : null, field })
+    await w.fields(w.editor, { region: ['North'], customers: ['0000000013', '0000000026', '0000000039'] })
+    await w.fields(w.owner, { region: ['North', "South's"], customers: ['0000000026', '0000000039', '0000000052'] })
+    await w.set(w.crm, { rows: { by: 'column', tables: [sees('accounts', 'region', 'region'), sees('complaints', null, null)] } })
+    const partFor = async (readers: string[]): Promise<readonly RowsPart[]> => {
+      let part: readonly RowsPart[] = []
+      model.reset(first([withMap()]))
+      expect((await ask(QUESTION, { readers, onPart: (of) => { part = of } })).answer!.card).toMatchObject({ ownRows: true })
+      return part
+    }
+    // what both may see, and nothing of a source that shows everybody the same
+    expect(await partFor([w.editor.userId, w.owner.userId])).toEqual([{ table: 'sales.accounts', column: 'region', values: ['North'] }])
+    expect(partInWords(await partFor([w.owner.userId]))).toBe("region North and South's")
+    await w.set(w.erp, { rows: { by: 'column', tables: [sees('invoices', 'customer_no', 'customers'), sees('debtors', null, null)] } })
+    expect(partInWords(await partFor([w.editor.userId, w.owner.userId]))).toBe('region North and customer no 0000000026 and 0000000039')
   })
 
   test('a right that ends, another word of the map, and another choice in the middle: no number', async () => {

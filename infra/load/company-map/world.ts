@@ -35,15 +35,18 @@ export interface Size {
   drafts: number
   /** Programs with a token that ask the numbers of the map. */
   programs: number
-  /** The made-up company with 1,200,000 orders, or with 60,000. */
-  company: 'full' | 'small'
+  /**
+   * The made-up company with 60,000 orders, or with 1,200,000. Its customers, contracts and products are the same. With the million one question keeps a processor of the ERP busy for ten seconds and
+   * longer, so 50 people who ask all the time need a larger machine for the databases alone than the one on which all of this runs (docs/agents/sizing.md).
+   */
+  company: 'small' | 'full'
   /** Another company, with other names and amounts than the one in the repository. */
   seed?: number
 }
-export const FULL: Size = { people: 50, schedules: 200, drafts: 5, programs: 10, company: 'full' }
-export function sizeAt(scale: number): Size {
+export const FULL: Size = { people: 50, schedules: 200, drafts: 5, programs: 10, company: 'small' }
+export function sizeAt(scale: number, company: Size['company'] = FULL.company): Size {
   const of = (n: number, least: number) => Math.max(least, Math.round(n * scale))
-  return { people: of(FULL.people, 6), schedules: of(FULL.schedules, 12), drafts: of(FULL.drafts, 1), programs: of(FULL.programs, 2), company: scale >= 1 ? 'full' : 'small' }
+  return { people: of(FULL.people, 6), schedules: of(FULL.schedules, 12), drafts: of(FULL.drafts, 1), programs: of(FULL.programs, 2), company }
 }
 
 /** What somebody may ask, as the three people of the company: everything; the customers of the North, without Support; those of the South and the West, without the ERP. */

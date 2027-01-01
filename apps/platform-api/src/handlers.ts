@@ -239,6 +239,7 @@ import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
 import { acrossHandlers } from './company-map/across/handlers.ts'
 import { companyMapWordHandlers } from './company-map/across/words-routes.ts'
 import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
+import { goalRunnerHandlers } from './company-map/watched-numbers/goal-runner.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
@@ -336,6 +337,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...wikiRunnerHandlers(deps),
     ...dataRunnerHandlers(deps),
     ...acrossRunnerHandlers(deps),
+    ...goalRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),

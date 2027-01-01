@@ -74,7 +74,7 @@ export function TryHostedView({ offer, orgSlug, isPersonal, busy, refused, onSen
     <Part title={t('studio.trial.title')} name="trial">
       <p>{t('studio.trial.try.about')}</p>
       <Finds plan={plan} orgSlug={orgSlug} />
-      <SaidHere>
+      <SaidHere isResult>
         {isSent && (
           <p data-try-sent={sent.state}>
             {t(sent.state === 'active' ? 'studio.trial.try.sent.active' : sent.state === 'waiting' ? 'studio.trial.try.sent.waiting' : 'studio.trial.try.sent.failed')}{problem && <span dir="auto" className="wrap-anywhere" data-try-problem={sent.problem}> {problem}</span>}

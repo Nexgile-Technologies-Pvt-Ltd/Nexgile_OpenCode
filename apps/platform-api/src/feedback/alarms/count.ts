@@ -8,6 +8,8 @@
  *   a theme, a link or a quoted word. What is over and was never heard of stores nothing.
  * - **Back again** within the seven days, the same item opens again, also when a person had closed it as Done; Declined and
  *   Duplicate stay, and count on. Later than that it is a new item that names the old one.
+ * - **Later than its own end** (ends.ts): what the sender tells of a moment before an "over" that is already here does not open the
+ *   item again. One that nobody had heard of yet is stored as it would have been in time, and is over at once.
  * - **Many at once**: the 51st different alarm within an hour, and every one after it, stands in one item "Many alarms at once" with
  *   its list, for as long as the storm goes on (an hour without one ends it).
  *
@@ -21,6 +23,7 @@ import { alarmsChanged } from '../../incidents/queue.ts'
 import { createFeedbackItem, type FeedbackEnv, type Intake } from '../service.ts'
 import { writeItemTriage } from '../store.ts'
 import { queueVerdictsOfReport } from '../verdict-queue.ts'
+import { endsHeard, keepEnds } from './ends.ts'
 import { queueAlarmLook } from './look-queue.ts'
 import { countOne } from './minutes.ts'
 import type { Alarm } from './read.ts'
@@ -68,6 +71,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
   for (const [mark, row] of await alarmsOfMarks(tx, projectId, marked.map((m) => m.mark))) known.set(mark, { row, changed: false, isBack: false })
   const quietSince = now.getTime() - L.sameWithinDays * DAY_MS
   const isFresh = (w: Working): boolean => w.row.lastAt.getTime() > quietSince
+  const ends = await endsHeard(tx, projectId, coming)
   let isNew = 0
   /** What tasks of Cowork may wait for (AUT-2). */
   const told: ToldAlarm[] = []
@@ -111,9 +115,9 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     await status(w, 'done')
   }
   /** It fires: counted, and opened again when it was over or somebody had closed it. */
-  const again = async (w: Working, a: Alarm): Promise<boolean> => {
+  const again = async (w: Working, a: Alarm, isPast = false): Promise<boolean> => {
     const { row } = w
-    const wasOver = row.state === 'resolved' || row.status === 'done'
+    const wasOver = !isPast && (row.state === 'resolved' || row.status === 'done')
     row.times += 1
     row.lastAt = now
     row.minutes = countOne(row.minutes, now.getTime())
@@ -130,7 +134,14 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     return wasOver
   }
 
-  const one = async ({ tool, alarm, mark }: (typeof marked)[number]): Promise<AlarmOutcome> => {
+  /** Whether it goes on, as far as is known here. */
+  const fires = async (mark: string): Promise<boolean> => {
+    const own = known.get(mark)
+    if (own && isFresh(own)) return own.row.state === 'firing'
+    return (await manyNow())?.row.others!.alarms.find((o) => o.f === mark)?.s === 'firing'
+  }
+
+  const one = async ({ tool, alarm, mark }: (typeof marked)[number], endedAt: Date | null = null): Promise<AlarmOutcome> => {
     const own = known.get(mark)
     const messageId = alarm.messageId && digest(alarm.messageId)
     if (alarm.state === 'resolved') {
@@ -154,6 +165,11 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
     if (own && isFresh(own)) {
       const { row } = own
       remember(row)
+      // it is from before the end that the item has: one more of a time that is over
+      if (endedAt && row.state === 'resolved' && row.resolvedAt && alarm.saidAt! < row.resolvedAt) {
+        await again(own, alarm, true)
+        return 'again'
+      }
       Object.assign(row, { title: words.title, severity: words.severity ?? row.severity, latestText: words.text ?? row.latestText, link: words.link ?? row.link })
       const isBack = await again(own, alarm)
       if (isBack) told.push({ itemId: row.itemId, mark: null, isBack })
@@ -179,7 +195,10 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
         return 'many'
       }
       const { others } = all.row
-      if (listed) {
+      // its end is here already: counted, and not open again
+      const isPast = endedAt !== null && listed?.s === 'resolved'
+      if (isPast) listed!.n += 1
+      else if (listed) {
         if (listed.s === 'resolved') told.push({ itemId: all.row.itemId, mark, isBack: true })
         Object.assign(listed, { t: entry.t, s: 'firing', n: listed.n + 1, a: entry.a, ...about })
       } else if (others!.alarms.length < L.listed) {
@@ -187,7 +206,7 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
         told.push({ itemId: all.row.itemId, mark, isBack: false })
       } else if (!others!.more.includes(mark) && others!.more.length < MARKS_BEYOND) others!.more.push(mark)
       remember(all.row)
-      await again(all, alarm)
+      await again(all, alarm, isPast)
       return 'many'
     }
 
@@ -209,7 +228,15 @@ export async function countAlarms(tx: OrgTx, env: FeedbackEnv, projectId: string
   }
 
   const outcomes: AlarmOutcome[] = []
-  for (const m of marked) outcomes.push(await one(m))
+  for (const m of marked) {
+    if (m.alarm.state === 'resolved') ends.add(m.tool, m.alarm)
+    const endedAt = m.alarm.state === 'firing' ? ends.after(m.tool, m.alarm) : null
+    const fired = endedAt !== null && (await fires(m.mark))
+    outcomes.push(await one(m, endedAt))
+    // what it opened is over: its end came first
+    if (endedAt && !fired && (await fires(m.mark))) await one({ ...m, alarm: { ...m.alarm, state: 'resolved', endedAt } })
+  }
+  await keepEnds(tx, projectId, ends, now.getTime())
 
   const touched = [...known.values(), ...(many ? [many] : [])].filter((w) => w.changed)
   for (const w of touched) {

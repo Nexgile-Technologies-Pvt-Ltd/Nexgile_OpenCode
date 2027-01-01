@@ -8,7 +8,7 @@
  * The model gets what the agent gets: names, words and sentences, and no row. Without a model, or when its money is spent, the numbers of views and answers are there all the same.
  */
 import {
-  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows,
+  againAbout, checkQuestion, type Measure, type ModelNumber, moreBeside, type NumberGroup, type NumbersGiven, type NumbersQuestion, numbersQuestions, readCheck, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, sayPlace, shownSaid, withRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { type DraftModelRequest, listOf } from '@nexgile/agent-ontology/from-sql'
 import type { SaidNumber } from '@nexgile/agent-ontology/from-queries'
@@ -88,7 +88,9 @@ export class SaidNumbers {
     if (kept.about !== about && kept.rounds < MOST_ROUNDS && !(await this.isNothingNew(kept))) {
       const said = await this.orNothing(async () => this.answer(question.request, ready, await wordsOf(work)))
       const withKeys = (all: unknown): Raw[] => listOf(all).slice(0, MOST_TABLES).map((one) => ({ ...one, is: '', sentences: (Array.isArray(one.sentences) ? one.sentences : []).flatMap((id) => lines[Number(String(id).slice(1)) - 1]?.key ?? []) }))
-      const now: KeptRows = { about, rounds: kept.rounds + 1, moved: [...kept.moved, ...withKeys(said?.moved)], first: [...kept.first, ...withKeys(said?.first)] }
+      const more = said && await this.orNothing(async () => this.answer(rowsBeside(question, said), ready, await wordsOf(work)))
+      const of = (kind: 'moved' | 'first'): Raw[] => [...kept[kind], ...withKeys(said?.[kind]), ...withKeys(more?.[kind])]
+      const now: KeptRows = { about, rounds: kept.rounds + 1, moved: of('moved'), first: of('first') }
       await work.save('numbers_rows', async (tx) => { await store.putWork(tx, work.run.id, KEPT_ROWS, now); await this.saysWhy(tx) })
       kept = now
     }

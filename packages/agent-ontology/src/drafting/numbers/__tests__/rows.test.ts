@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import { measureIn, numbersQuestions, readNumbers, readRows, type RowsGiven, rowsQuestion, rowsToFind, shownNames, withRows } from '../index.ts'
+import { measureIn, numbersQuestions, readNumbers, readRows, type RowsGiven, rowsBeside, rowsQuestion, rowsToFind, shownNames, withRows } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'library', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -39,6 +39,12 @@ describe('the question', () => {
     expect(rowsQuestion({ ...given, map: { ...map, links: {} }, sentences: [] })).toBeNull()
     expect(rowsQuestion({ ...given, map: { ...map, links: {} } })).not.toBeNull()
     expect(rowsQuestion({ ...given, isOpen: () => false })).toBeNull()
+  })
+  test('it is asked once more for what it did not see, and hears what it found', () => {
+    const more = rowsBeside(question, { moved: [MOVED], first: 'nonsense' })
+    expect(more.instructions).toBe(question.request.instructions)
+    expect(more.text.slice(question.request.text.length)).toContain('found:\nmoved: "reader_row" by "new_number"\n\nLook once more')
+    expect(rowsBeside(question, {}).text).toContain('found:\nnothing\n')
   })
   test('a table has another name than the thing that is made of it', () => { expect([shownNames(map).table('reader'), shownNames(map).object('reader_row')?.id, shownNames(map).thing('reader')?.id]).toEqual(['reader_row', 'reader', 'reader']) })
 })
@@ -93,7 +99,7 @@ describe('what the map knows then', () => {
     const finds = [rowsToFind(reader!, { id: 'reader', title: 'Reader', description: 'Who reads.', in: {}, source: ENTRY.source } as never, map.objects.reader!, { model: 'm', at: '2027-01-01T00:00:00Z' }), rowsToFind(one!, null, map.objects.complaint!, { model: 'm', at: '2027-01-01T00:00:00Z' })]
     expect(finds.map(({ content }) => content)).toEqual([
       { id: 'reader', title: 'Reader', description: 'Who reads.', in: { library: { object: 'reader', key: 'no', moved_to: 'NEU' } }, source: ENTRY.source },
-      { id: 'case', title: 'Case', in: { library: { object: 'complaint', key: 'case_no', first_by: 'sent_on' } }, source: { kind: 'database', ref: 'library', place: 'lib.complaint', read_at: '2027-01-01T00:00:00Z', found_by: { method: 'model', model: 'm', prompt: 'rows/1' } } },
+      { id: 'case', title: 'Case', in: { library: { object: 'complaint', key: 'case_no', first_by: 'sent_on' } }, source: { kind: 'database', ref: 'library', place: 'lib.complaint', read_at: '2027-01-01T00:00:00Z', found_by: { method: 'model', model: 'm', prompt: 'rows/2' } } },
     ] as never)
     expect(finds.map(({ open }) => open!.map(({ code, text: said }) => [code, said]))).toEqual([
       [['guessed_rows', 'When "New number" of "Reader" is filled, is this row the same Reader as the one that it names? Then it counts once. A column that names a parent or a manager is something else.']],

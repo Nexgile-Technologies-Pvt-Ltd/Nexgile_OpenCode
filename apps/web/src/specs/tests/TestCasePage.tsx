@@ -985,7 +985,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
   const own = caseInBar(t, { testCase: tc, rights: testsRights(state.allowed), path: testCasePath(org.slug, project.key, number), backPath: testsPath(org.slug, project.key), saving, onDelete: () => setDeleting(true) })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={title} connections={tc ? `test:${tc.key}` : null} own={{ ...own, waits: state.status === 'loading' }}>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.page.loading')} />}
       {state.status === 'error' && (
         <div className="flex flex-col items-start gap-2">

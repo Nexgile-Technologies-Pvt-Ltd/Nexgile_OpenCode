@@ -84,7 +84,7 @@ export interface EntityListInteractions<T> {
     buttonProps: Record<string, unknown>
     isSelected: boolean
     isInMultiSelect: boolean
-    onMouseDown: (e: React.MouseEvent) => void
+    onPress: (e: React.MouseEvent) => void
   }
 
   /** Keyboard state */
@@ -215,7 +215,7 @@ export function useEntityListInteractions<T>({
   // because activeIndex follows keyboard, this follows clicks.
   const lastClickIndexRef = useRef<number>(-1)
 
-  const getRowMouseDown = useCallback((item: T, index: number) => {
+  const pressRow = useCallback((item: T, index: number) => {
     return (e: React.MouseEvent) => {
       const id = getId(item)
 
@@ -309,9 +309,9 @@ export function useEntityListInteractions<T>({
       } as Record<string, unknown>,
       isSelected,
       isInMultiSelect,
-      onMouseDown: getRowMouseDown(item, index),
+      onPress: pressRow(item, index),
     }
-  }, [getId, getItemProps, multiSelectEnabled, selectionState, activeIndex, isMultiSelectActive, getRowMouseDown, selectedIdOverride])
+  }, [getId, getItemProps, multiSelectEnabled, selectionState, activeIndex, isMultiSelectActive, pressRow, selectedIdOverride])
 
   return {
     items,

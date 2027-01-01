@@ -15,7 +15,7 @@ import { drawn, icon, type Inside, make, typed } from './draw.ts'
 import './page.css'
 import { put } from './put.ts'
 import { VisitorSecret } from './visitor.ts'
-import { wordsIn } from './words.ts'
+import { hasWord, wordsIn } from './words.ts'
 
 const settings = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="talk"]')!.content) as TalkSettings<Face>
 const isWindow = settings.door === 'window'
@@ -140,7 +140,7 @@ function write(turn: Turn, text: string): void {
 }
 function showState({ state, message, text }: Turn, isSlow = false): void {
   const { state: now } = message
-  const said = now === 'works' ? (isSlow && text === '' ? words('state.slow') : null) : now === 'answered' || now === 'waits' ? null : words(`state.${now}`)
+  const said = now === 'works' ? (isSlow && text === '' ? words('state.slow') : null) : now === 'answered' || now === 'waits' || !hasWord(`state.${now}`) ? null : words(`state.${now}`)
   state.replaceChildren(...[
     said === null ? null : make('p', {}, said),
     now === 'failed' && message.canTryAgain ? make('button', { type: 'button', className: 'plain', onclick: () => void sayAgain() }, words('again')) : null,
@@ -466,7 +466,7 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
         // the agent hears that it can look now, without a word more from the visitor
         return void send(words(isCode ? 'code.typed' : 'number.typed'))
       }
-      says.textContent = words(`proof.${result}`, { left: left ?? 0 })
+      says.textContent = words(hasWord(`proof.${result}`) ? `proof.${result}` : 'proof.over', { left: left ?? 0 })
       if (result === 'wrong') input.select()
       else {
         go.hidden = true

@@ -261,9 +261,9 @@ export class DraftNumbers {
       if (!number || work.questions.some(({ question }) => question.numbers?.includes(row.id))) return []
       if (asked++ >= MOST_LIMITS) { Object.assign(row, { state: 'left', why: { code: 'nobody_knows', name: null } }); return [] }
       const { question: own, choices, formula, where } = number.limit!
-      // whoever sees the draft may not open the document out of which the model has these words
-      const text = number.sentences.length === 0 ? own : `"${number.title}" has a limit that nobody has written down. Which one counts?`
-      const question: store.AskedQuestion = { text, because: '', ...(row.source !== null && { source: row.source }), numbers: [row.id], options: choices.map((choice, at) => ({ id: String(at + 1), text: String(choice) })), limit: { number: number.id, formula, where } }
+      const text = `Nobody has written down where the limit of "${number.title}" is. Which one counts?`
+      // the words of the model stand below it. Whoever sees the draft may not open the document out of which it has them
+      const question: store.AskedQuestion = { text, because: number.sentences.length === 0 ? own : '', ...(row.source !== null && { source: row.source }), numbers: [row.id], options: choices.map((choice, at) => ({ id: String(at + 1), text: String(choice) })), limit: { number: number.id, formula, where } }
       return [{ id: Bun.randomUUIDv7(), asks: 'limit' as const, question, at: new Date(work.env.now()) }]
     })
   }

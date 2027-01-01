@@ -118,7 +118,7 @@ function Loaded() {
       {isFull && <p id={`${id}-full`} className="text-label-sm text-secondary">{t('web.settings.ruleSets.full', { max: list.limit })}</p>}
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="rule-sets" />}
-      <p ref={sentence} tabIndex={-1} role="status" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
+      <p ref={sentence} tabIndex={-1} role="status" data-press-result="" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
       {list && (
         <div className="@container min-w-0">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_24rem]" data-rule-sets={list.items.length}>

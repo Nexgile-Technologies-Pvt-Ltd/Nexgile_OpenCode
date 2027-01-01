@@ -4,6 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftNumber, CompanyMapDraftRun } from '@nexgile/platform-client'
+import { answersOf, questionsOf } from '../numbers/places.ts'
 import { type DraftWorld, draftWorld } from './draft-world.ts'
 import { CRM, ERP, KNOWN, LAST, orders } from './numbers-world.ts'
 
@@ -111,6 +112,16 @@ describe('kept answers and questions in chats', () => {
     const run = await drafted(w.P.admin)
     expect(byPlace(run).get('question.LOST_EUR')).toMatchObject({ places: [{ times: 3 }] })
     expect(JSON.stringify(run) + JSON.stringify(await w.entries())).not.toContain(w.P.owner.userId)
+  }, 90_000)
+
+  test('once a system is not for them any more, neither what they asked it nor a kept answer is there', async () => {
+    for (let n = 0; n < 3; n++) await asks(w.P.editor.userId, LOST)
+    await page(CANCELLED)
+    const source = { connectionId: w.erp.id }
+    const found = (who: { userId: string }, role: 'editor' | 'admin' = 'editor') => { const viewer = { userId: who.userId, standing: { role }, isPerson: true }; return w.env.db.withOrg(w.A, async (tx) => [(await questionsOf(tx, viewer, source)).length, (await answersOf(tx, viewer, source)).length]) }
+    expect(await found(w.P.editor)).toEqual([1, 1])
+    await w.change(w.erp.id, { audience: { of: 'people', people: [w.P.admin.userId] } })
+    try { expect([await found(w.P.editor), await found(w.P.admin, 'admin')]).toEqual([[0, 0], [1, 1]]) } finally { await w.change(w.erp.id, { audience: { of: 'everyone', people: [] } }) }
   }, 90_000)
 })
 

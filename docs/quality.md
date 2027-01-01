@@ -77,12 +77,14 @@ when a screen changes a lot.
 `id`, its budget's name in `budgets.json` (`rendererInitialCssKb`, ...) or
 `lazyOnly:<marker>`, which the trend report matches between runs.
 
-Measured on `main` (Linux, 30 Dec 2026): renderer JS 7,065 KB (72%), gzipped
-2,076 KB (74%), renderer CSS 297 KB (**99%**), main process 43,773 KB (84%),
-preload 424 KB (61%). The CSS is above 90%, so every run's report warns about
-it until it is reduced or its budget is raised with a reason (see "Changing a
-budget"). `packages/app-ui/src/renderer/index.css` names the parts whose classes
-are not in it (`@source not`), because no window of the desktop app shows them.
+Measured on `main` (Linux, 1 Jan 2027): renderer JS 7,937 KB (81%), gzipped
+2,310 KB (83%), renderer CSS 296 KB (**99%**), main process 50,690 KB (**97%**),
+preload 519 KB (74%). The CSS and the main process are above 90%, so every run's
+report warns about them until they are reduced or their budget is raised with a
+reason (see "Changing a budget"). `packages/app-ui/src/renderer/index.css` names
+the files whose classes are in it, and with `@source not` the parts that no
+window of the desktop app shows. The playground, a page for developers, has a
+stylesheet of its own (`playground/playground.css`).
 
 ### Runtime (`apps/electron/e2e/performance.e2e.ts`, all three OSes)
 
@@ -305,7 +307,7 @@ manual checks run before each release.
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
 | No bar that stays in the window lies over what the keyboard is on (2.4.11): the page moves it clear by itself (`packages/ui/src/lib/focus-clear.ts`) | Tab and Shift+Tab through a page, `expectNoBarOver` | `packages/ui/src/lib/__tests__/focus-clear.browser.test.ts`, `apps/web/e2e/studio/members-use.e2e.ts`, `judged-rules.e2e.ts` |
 | Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`), and once more when the keyboard goes back to the button, as after a new sign-in | a press on a button at the lower edge of the window, in a page of its own and with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
-| What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`, and in the Console `<Said isResult>`. It also holds for whoever presses a slow button again, and nothing moves for whoever has gone on to write in a field | what stands in the window before and after the press, with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
+| What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`: `<Said isResult>` in the Console, `<SaidHere isResult>` in Studio. It also holds for whoever presses a slow button again. Nothing moves for whoever has gone on to write in a field, nor away from the button: a sentence far above a long list leaves the person where they are | what stands in the window before and after the press, with every button of the Console that changes something; in the web app with `NEXGILE_E2E_SEEN_AFTER` and the tests of Studio | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts`, `apps/web/e2e/support/seen-after.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
@@ -348,7 +350,7 @@ invalid field.
 
 Conventions for web pages, on top of the desktop's above:
 
-- **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). `aria-live` is only for what comes
+- **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). With `data-press-result` it is brought into the window as well. `aria-live` is only for what comes
   sentence by sentence.
 - **A button of `page-parts.tsx` keeps the focus when its press locks it.** A page that has something better gives the focus to that.
 - **The second click of a double click presses only what the first one pressed.** Many people double click everything.
@@ -363,7 +365,8 @@ Conventions for web pages, on top of the desktop's above:
 - **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
   with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
   were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
-  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`. A `<details>` is open again without more.
+  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`, for what somebody looks for in a list and ticks there too. A `<details>` is
+  open again without more.
 - **The first files of a page may get lost**: a laptop changes the network, or a proxy restarts, while a page begins. A few lines in the document
   itself (`firstFiles()` of `@nexgile/ui/first-files`, a plugin of each Vite config) then load the page again once its address answers, with longer and
   longer waits, and say what is wrong from the third time on. A style sheet alone is asked for without that. The Runtime lets these lines in by their
@@ -459,11 +462,12 @@ hundreds of files of its own is better asked for from a file of its area.
 
 Each part of a page asks for its own answer, and one that comes late would push down what
 stands below it: the button that somebody is about to press would be somewhere else. In
-Studio and in the Console, what comes together with a part that waits and stands below it
+Studio, in Specs and in the Console, what comes together with a part that waits and stands below it
 is therefore not seen yet, for two seconds at the most and until the person does something
 (`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
 A part that shows with a switch has nothing in its place before the switches have come: give
-that place `data-answer-waits` while `useFlagOffByDefault` says `wait`. `studio/jumps.e2e.ts` and the
+that place `data-answer-waits` while `useFlagOffByDefault` says `wait`, and the same while nobody knows yet
+whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts` and the
 Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
 that nothing moves. [What jumps](../apps/web/e2e/README.md#what-jumps) tells it for any other page.
 
@@ -487,6 +491,9 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
   the account, and the shared app's mount modules. A key counts as named when a
   string in the code equals it, or starts it in a template or a concatenation;
   then every key under that prefix goes in.
+  A list that the whole app loads with the client and that only areas show, such
+  as what a token may do, does not count here (`LISTS_OF_AREAS`): its texts come
+  with each area that reaches it.
 - `locale-en-specs-<hash>.js`, the other keys the Specs area names. It loads
   together with the area's page (`apps/web/src/shell/routes.tsx`).
 - `locale-en-studio-<hash>.js`, the same for the Studio area. The build fails
@@ -517,8 +524,9 @@ with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
 The rules for paper are a stylesheet for `print` alone, those for a contrast
 theme of the system one for `(forced-colors: active)`, and how an open list to
-choose from looks is one of its own (`shell/select-list.css`): the browser loads
-them behind the first page (`apps/web/src/seldom-styles.ts`).
+choose from and a notice look are two of their own (`shell/select-list.css`,
+`notifications/notices.css`): the browser loads them behind the first page
+(`apps/web/src/seldom-styles.ts`).
 
 Tailwind writes every colour with `color-mix()` behind an `@supports` of its
 own. The page asks for a browser that has it, so the build takes these

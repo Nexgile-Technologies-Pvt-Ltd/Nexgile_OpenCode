@@ -58,7 +58,7 @@ export function SentLine({ said }: { said: Sent | null }) {
   }, [said])
   const n = said && { count: said.count, n: formatNumber(said.count) }
   return (
-    <div role="status" className="contents">
+    <div role="status" data-press-result="" className="contents">
       {said && <p ref={box} tabIndex={-1} className="min-w-0 rounded-lg border border-border bg-raised px-3 py-2 text-label-sm wrap-anywhere outline-none" data-take-over-sent={said.count}>{said.to === null ? t('specs.takeOver.send.back', n!) : t('specs.takeOver.send.done', { ...n!, name: said.to })}</p>}
     </div>
   )

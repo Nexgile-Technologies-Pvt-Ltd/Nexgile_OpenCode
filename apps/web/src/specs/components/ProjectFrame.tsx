@@ -135,7 +135,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
     <div className="project-page-list" data-project-page={project.key} data-project-home={current === 'home' ? '' : undefined} data-spec-details={specDetails ? '' : undefined}>
       <header className="specs-project-header" data-bar="">
         {!loading && bar}
-        {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} />}
+        {org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} isHome={current === 'home'} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} own={loading ? null : (own ?? null)} loading={loading} />}
       </header>
       <ScrollPlace>
         <div className={SPECS_PAGE}>

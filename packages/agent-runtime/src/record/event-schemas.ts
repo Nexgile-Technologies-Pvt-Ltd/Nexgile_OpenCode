@@ -189,6 +189,15 @@ const databasePutTogether = z.strictObject({
   together: z.strictObject({ ms: count, memoryBytes: count }).nullable(),
   code: name.nullable(),
 })
+const partnersFound = z.strictObject({
+  kind: z.enum(['lost', 'empty']), of: z.strictObject({ connection: name, object: name, title: name }), partner: z.strictObject({ connection: name, object: name, title: name }), link: name.nullable(),
+  rows: count.nullable(), without: count.nullable(), share: z.number().min(0).max(100).nullable(), level: z.enum(['none', 'below', 'beside', 'no_number', 'not_counted']),
+})
+const databasePutTogetherOverMap = databasePutTogether.extend({
+  v: v2,
+  map: z.array(z.strictObject({ entry: name, title: name, from: name.nullable() })).max(10_000),
+  partners: z.array(partnersFound).max(1_000).nullable(),
+})
 const caseGivenOut = z.strictObject({
   type: z.literal('case.given_out'),
   v: v1,
@@ -1001,13 +1010,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   },
   'database.put_together': {
     1: databasePutTogether,
-    2: databasePutTogether.extend({
-      v: v2,
-      map: z.array(z.strictObject({ entry: name, title: name, from: name.nullable() })).max(10_000),
-      partners: z.array(z.strictObject({
-        kind: z.enum(['lost', 'empty']), of: z.strictObject({ connection: name, object: name, title: name }), partner: z.strictObject({ connection: name, object: name, title: name }), link: name.nullable(),
-        rows: count.nullable(), without: count.nullable(), share: z.number().min(0).max(100).nullable(), level: z.enum(['none', 'below', 'beside', 'no_number', 'not_counted']),
-      })).max(1_000).nullable(),
+    2: databasePutTogetherOverMap,
+    3: databasePutTogetherOverMap.extend({
+      v: v3, partners: z.array(partnersFound.extend({ keys: count.nullable(), why: z.enum(['rights', 'too_large', 'not_possible', 'failed']).nullable() })).max(1_000),
     }),
   },
   'other_agent.told': {

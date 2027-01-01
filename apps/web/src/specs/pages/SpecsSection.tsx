@@ -289,6 +289,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const hasSpecs = snapshot.status === 'ready' && snapshot.items.length > 0
   const own: OwnInBar = {
     fact: t('specs.project.specs.fact'),
+    waits: mayCreate && snapshot.status === 'loading',
     action: newChangeInBar(t, { mayCreate, hasSpecs, href: startChangePath(org.slug, project.key) }),
     entries: part ? [] : [
       urgent && { id: 'urgent', label: t('specs.urgentFixes.record.title'), icon: Siren, data: { 'data-urgent-fix-open': '' }, onSelect: urgent.start },

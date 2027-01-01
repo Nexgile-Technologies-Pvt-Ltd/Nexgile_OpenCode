@@ -151,7 +151,9 @@ order_line = business_object(
         "country": data.field(data.text(title="Country"), column="LAND1", agents_may=GROUP),
         "plant": data.field(data.text(title="Plant"), column="WERKS", agents_may=GROUP),
         "customs_duty": data.field(
-            data.decimal(currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."),
+            data.decimal(
+                currency_field="parcel.currency", title="Customs duty", description="In the currency in which its parcel is paid."
+            ),
             column="ZOLLB",
             agents_may=ADD_UP,
         ),

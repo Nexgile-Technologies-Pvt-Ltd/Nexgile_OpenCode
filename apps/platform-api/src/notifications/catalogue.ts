@@ -1961,12 +1961,15 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** A number that the company map has approved: it is not counted in a second way (USE-3). */
+      isChecked: z.literal(true).optional(),
       /** Only the rows that this person may see were counted (ACR-5). */
       ownRows: z.literal(true).optional(),
       /** ACR-6: the sources with their times and rows, and which rows found no partner in another one. */
       from: z.array(AnswerFrom).max(20).optional(),
       missing: z.array(AnswerMissing).max(20).optional(),
       notCounted: z.array(AnswerNotCounted).max(20).optional(),
+      says: z.array(z.string().max(2_000)).max(20).optional(),
       /** USE-3: the first and the last of the rows that the sources do not have whole any more, and from when those numbers are. */
       older: z.strictObject({ labels: z.array(Display).min(1).max(2), at: Moment }).optional(),
       /** It was asked over the company map (USE-3): the subject of its email has no number. */

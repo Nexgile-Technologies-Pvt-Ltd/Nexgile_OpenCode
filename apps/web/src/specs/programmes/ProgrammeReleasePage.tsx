@@ -13,10 +13,10 @@ import { useTranslation } from 'react-i18next'
 import { Archive, ArrowLeft, Check, CircleDashed, Download, Lock, MinusCircle, Snowflake } from 'lucide-react'
 import type { ProgrammeNumbers, ProgrammeReleaseProject, ProgrammeReleaseView, WorkItemStatus } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { unlessGone } from '../specs-errors'
+import { DeleteForGood } from '../components/DeleteForGood'
+import { insideProgrammeRelease } from '../inside'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
-import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
 import { wayFromHere } from '../../shell/router'
@@ -304,7 +304,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
           )}
         </div>
       </div>
-      <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-programme-release-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-programme-release-said="">{said}</p>
       <SpecsProblemNotice problem={problem} />
       {view.projects.length === 0 ? (
         <ProjectEmpty icon={Archive} data-programme-release-empty=""><p>{t('specs.programmes.release.empty')}</p></ProjectEmpty>
@@ -333,20 +333,19 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
       {dialog === 'change' && <ProgrammeReleaseForm orgId={org.orgId} programmeId={project.id} client={client} release={release} onClose={close} onSaved={r => void done(t('specs.releases.said.changed', { name: r.name }))} />}
       {dialog === 'freeze' && <FreezeProgrammeDialog orgId={org.orgId} client={client} view={view} onClose={close} onFrozen={({ release: r }) => void done(t('specs.releases.said.frozen', { name: r.name }))} />}
       {dialog === 'delete' && (
-        <ConfirmDialog
+        <DeleteForGood
           name="delete-programme-release"
-          danger
+          row={view}
+          read={read}
+          inside={insideProgrammeRelease}
           title={t('specs.releases.delete.title', { name: release.name })}
-          description={<p>{t('specs.programmes.releases.deleteIntro')}</p>}
+          description={() => <p>{t('specs.programmes.releases.deleteIntro')}</p>}
           confirmLabel={t('specs.releases.delete.button')}
           busyLabel={t('specs.releases.delete.busy')}
           describe={programmeProblem}
           onClose={close}
-          onConfirm={async () => {
-            const leadOn = wayFromHere()
-            await unlessGone(client.call('specs.programmeReleases.delete', { params }))
-            leadOn(back, { isGone: true })
-          }}
+          remove={() => client.call('specs.programmeReleases.delete', { params })}
+          onDeleted={(leadOn) => leadOn(back, { isGone: true })}
         />
       )}
     </section>

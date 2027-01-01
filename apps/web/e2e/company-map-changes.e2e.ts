@@ -121,14 +121,14 @@ test('a column with a new name, a table that is gone and a new one: what each hi
   await expect(page.locator('[data-one-source="erp"]')).toBeVisible()
   await expect(box(page)).toBeVisible()
   await shot(page, 'changed-one-source')
-  // the count above the tabs goes down with it, and nobody has to load the page again
-  const waiting = async () => Number(await page.locator('[data-map-waiting]').getAttribute('data-map-waiting'))
-  const waited = await waiting()
+  // of the four entries two wait now: the customer, and the number that asks for the country. The count above the tabs goes with them, and nobody has to load the page again
+  const waiting = page.locator('[data-map-waiting]')
+  await expect(waiting).toHaveAttribute('data-map-waiting', '2')
   await answer(page, 'KNA1.LAND1', 'same').dblclick()
   await expect(said(page)).toBeFocused()
   await expect(said(page)).toContainText('ERP')
   await expect(line(page, 'KNA1.LAND1')).toHaveCount(0)
-  await expect.poll(waiting).toBe(waited - 3)
+  await expect(waiting).toHaveCount(0)
   await shot(page, 'answered')
   for (const key of ['object/customer', 'number/customers', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
   const customer = await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'object', entryId: 'customer' } })

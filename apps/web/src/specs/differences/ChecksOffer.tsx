@@ -140,7 +140,7 @@ export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswere
   }
 
   const outcome = said !== null && (
-    <div ref={saidBox} role="status" tabIndex={-1} className="min-w-0 rounded-xl border border-border bg-raised px-4 py-3 text-label-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" data-checks-said={said}>
+    <div ref={saidBox} role="status" data-press-result="" tabIndex={-1} className="min-w-0 rounded-xl border border-border bg-raised px-4 py-3 text-label-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-accent" data-checks-said={said}>
       {said === 'on' ? (
         <>
           {t(checks.merges && checks.pullRequests ? 'specs.differences.offer.on' : checks.merges ? 'specs.differences.offer.onMerges' : 'specs.differences.offer.onPulls')}{' '}

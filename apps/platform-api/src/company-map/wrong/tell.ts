@@ -11,7 +11,7 @@ import * as store from './store.ts'
 /** A change waits for somebody, or the agent found nothing and somebody has to look. */
 export async function tellKeepers(env: Pick<WrongEnv, 'deps'>, tx: OrgTx, { id, needs, state }: Pick<store.WrongRow, 'id' | 'needs' | 'state'>): Promise<void> {
   if (state !== 'found' && state !== 'unsure') return
-  const said = new Set((await store.saidOf(tx, [id], 1_000)).map(({ person }) => person.id))
+  const said = new Set((await store.saidOf(tx, [id], store.ALL_VOICES)).map(({ person }) => person.id))
   const keepers: string[] = []
   for (const userId of await peopleWho(tx, 'company_map.approve')) {
     const standing = await standingIn(tx, userId)
@@ -29,7 +29,7 @@ export async function tellPeople(env: Pick<WrongEnv, 'deps'>, tx: OrgTx, id: str
   const row = await store.wrongById(tx, id)
   if (!row || (row.state !== 'better' && row.state !== 'refused' && row.state !== 'right')) return
   const { state } = row
-  const waiting = (await store.saidOf(tx, [id], 1_000)).filter((one) => one.toldState !== state)
+  const waiting = (await store.saidOf(tx, [id], store.ALL_VOICES)).filter((one) => one.toldState !== state)
   for (const { person } of waiting) {
     // whoever may not ask any more hears nothing of its sources
     const standing = await standingIn(tx, person.id)

@@ -80,7 +80,7 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-name`} className="text-label-sm font-medium">
-          {t('cloud.workspace.delete.typeName')} <span className="break-all font-mono">{workspace.name}</span>
+          {t('cloud.workspace.delete.typeName')} <span translate="no" className="break-all font-mono">{workspace.name}</span>
         </label>
         <input
           id={`${id}-name`}

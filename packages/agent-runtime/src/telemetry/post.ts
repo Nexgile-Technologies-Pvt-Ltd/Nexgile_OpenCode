@@ -1,4 +1,5 @@
 /** Sends something to a system of the customer. What went wrong has a code for the log, never the text of the other side. */
+import { beginningOf } from '../http/beginning.ts'
 
 export interface Target {
   url: string
@@ -42,7 +43,7 @@ export async function post(send: Post, { url, headers, tls }: Target, contentTyp
     signal?.throwIfAborted()
     throw new NotSent(time.aborted ? 'timeout' : codeOf(err), false)
   }
-  if (response.status >= 200 && response.status < 300) return (await response.text().catch(() => '')).slice(0, MAX_ANSWER_BYTES)
+  if (response.status >= 200 && response.status < 300) return await beginningOf(response, MAX_ANSWER_BYTES).then(({ bytes }) => new TextDecoder().decode(bytes), () => '')
   await response.body?.cancel().catch(() => {})
   // 400: it cannot read it. 413: too much at once. 422: it does not want it. Everything else can be another tomorrow
   throw new NotSent(`http_${response.status}`, [400, 413, 422].includes(response.status))

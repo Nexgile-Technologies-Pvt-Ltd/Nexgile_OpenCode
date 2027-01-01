@@ -47,8 +47,8 @@ export const COMPANY_MAP_LIMITS = {
   page: 100,
   /** Entries that one click may decide together. */
   together: STUDIO_MAP_LIMITS.together,
-  /** Entries that one save of the graph changes (GRF-2). */
-  saved: 300,
+  /** Entries that one save of the graph changes (GRF-2). Two things that are joined can have hundreds of numbers and links, and all of them change with one step. */
+  saved: 1_000,
   /** Bytes of one entry, and of everything that a program sends at once. */
   entryBytes: STUDIO_MAP_LIMITS.entryBytes,
   draftBytes: STUDIO_MAP_LIMITS.draftBytes,

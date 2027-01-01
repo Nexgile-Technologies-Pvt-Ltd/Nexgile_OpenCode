@@ -41,6 +41,17 @@ things behind it. When one of these entries is changed while the question runs, 
 One part without an answer, and there is no number. The sentence names the source and its reason: "ERP" gave no answer, so there is none to the whole question. What the other sources gave
 is gone. There is never a part of a sum, and never a 0 in place of a reason.
 
+A refusal says what has an answer in its place, and a program finds it, not a model:
+
+- **A source is away, its day is used up or it would be too large**: what each of the other sources holds of the question. "ERP does not answer now. Without it you can ask about Complaint
+  (Support) and Account (CRM)."
+- **Too many rows have no partner**: how many, and that the same about the one thing alone has a number. "40 of 100 rows of Complaint in Support (40 %) have no Customer in ERP. That is too many for a
+  number: it would look right and be wrong. What can be answered is the same about Complaint (Support) alone."
+- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them.
+
+Only somebody who may still ask all of these sources hears their names. In a channel of Slack or Teams the reason stands without the name of a source, because others read it too. A program gets the
+same in words in the message of the refusal, and the pages get it as fields (`instead` and `closest`).
+
 ## In a chat
 
 An agent of Cowork has three more tools while the person it works for may ask something of the company map, next to those for [single databases](data-connections.md):
@@ -74,6 +85,26 @@ before the switch was turned on gets the tools with its next message.
 [Ask](company-map-ask.md#with-the-company-map-over-several-sources) needs no workspace: the page, Home, the chat without a workspace, chat programs, and the questions of the page
 [Quality](company-map-quality.md). Its model writes the question with the names of the map, twice where it knows a second way, and everything on this page holds for both. What was counted so is
 counted again the same way, without a model, as long as the map says the same and nobody changed a note.
+
+## What stands with each answer
+
+A program counts all of this, and no model has a say in it. It is the same on a card in a chat, in Ask, in Slack and Teams, in an email, in the terminal and in the answer of a tool.
+
+- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. Of a copy, how far it is behind.
+- **What found no partner**: "3 of 1,204 rows of Complaint in Support (0.2 %) have no Customer in ERP, so they are not in this answer." Up to 2 % it stands below the answer, above that
+  beside the number. Above 20 % there is no number. Each link of the map can have [other borders](../agents/package-format.md).
+- **Who was chosen and has no partner.** "Claims of customers with a service contract": most customers with a contract never had a claim, so that Support does not know them says nothing. A claim is
+  missing only when its customer has no partner in either of the two lists. So when more than the first border of those that were chosen have none, the claims are counted from their own side too:
+  of 366 customers with a contract whom Support does not know, and 12 clients whom the CRM does not know, at most 12 can be missing, and these 12 decide whether there is a number. The card names
+  both. That second count is asked only then.
+- **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
+- **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
+  the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
+- **What only looks as if it were not there.** "Customers without an open order", or the day of an order that is empty at a return: where somebody sees only some of the orders, there can be one that
+  they may not see, and the card says so. It tells nobody whether there is one.
+- **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
+  the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
+  (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.
 
 ## How it was worked out
 

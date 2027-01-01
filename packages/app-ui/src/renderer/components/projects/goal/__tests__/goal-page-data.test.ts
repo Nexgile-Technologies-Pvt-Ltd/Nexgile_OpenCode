@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { goalFileSchema, withUnit, type GoalFile, type GoalRound, type GoalTry, type GoalValue } from '@nexgile/shared/threads/goals'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
-import { axisOf, changedMeasure, changeWords, isUnderWay, lastProblem, nearestPoint, plannedRows, plotOf, pointsOf, searchedRows, sofar, stepsOf, triedRows } from '../goal-page-data'
+import { axisOf, changedMeaning, changedMeasure, changeWords, isUnderWay, lastProblem, nearestPoint, plannedRows, plotOf, pointsOf, searchedRows, sofar, stepsOf, triedRows } from '../goal-page-data'
 
 const WEEK = 7 * 86_400_000
 /** Monday, 5 January 2026, 08:00 in Berlin. */
@@ -189,6 +189,14 @@ describe('where it stands', () => {
     expect(changedMeasure(file({ rounds: [round(1), round(2)], values }))).toEqual(['ci/duration.sh'])
     expect(changedMeasure(file({ rounds: [round(1), round(2), round(3)], values: [...values, head(3, 17)] }))).toBeNull()
     expect(changedMeasure(file({ goal: { state: 'over' }, rounds: [round(1), round(2)], values }))).toBeNull()
+    expect(changedMeaning(file({ rounds: [round(1), round(2)], values }))).toBeNull()
+  })
+  test('a number of the company map means something else, until a value counts again (#2470)', () => {
+    const values = [head(1, 90), head(2, 99, undefined, { not: { why: 'changed_meaning', numbers: ['On time'] } })]
+    const now = file({ rounds: [round(1), round(2)], values })
+    expect([changedMeaning(now), changedMeasure(now)]).toEqual([['On time'], null])
+    expect(changedMeaning(file({ rounds: [round(1), round(2), round(3)], values: [...values, head(3, 98)] }))).toBeNull()
+    expect(triedRows(file({ rounds: [round(1)], values, tries: [work(1, { verdict: 'unknown', before: 90, after: 99 })] })).map(({ effect }) => effect)).toEqual([{ kind: 'unknown' }])
   })
   test('the last round measured nothing, or one is under way', () => {
     expect(lastProblem(file({ rounds: [round(1), round(2, undefined, { state: 'failed', value: undefined, problem: 'It printed words.' })] }))).toBe('It printed words.')

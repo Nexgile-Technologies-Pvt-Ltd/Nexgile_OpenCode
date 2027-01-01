@@ -41,7 +41,7 @@ const AZURE = 'azure-openai-responses'
 const AZURE_HOSTS = ['.openai.azure.com', '.cognitiveservices.azure.com', '.services.ai.azure.com']
 
 /** An answer in the chat, with what a model thinks before it. The browser keeps answers of 64,000 characters. */
-const MOST_TOKENS = 16_000
+export const MOST_TOKENS = 16_000
 const MOST_CHARACTERS = 60_000
 /** A provider that says nothing for so long is given up. */
 const SILENCE_MS = 90_000
@@ -161,6 +161,8 @@ export class ChatProblem extends Error {
     readonly status: number | null,
     /** What the provider counted before it failed. */
     readonly usage: AssistantMessage['usage'] | null,
+    /** It thought until its answer was full and said nothing: with more room it may answer. Nobody here can tell a model that is new how much it should think (`chatModelNamed`). */
+    readonly isOnlyThought = false,
   ) {
     super(`The model did not answer: ${code}${status === null ? '' : ` (${status})`}`)
   }
@@ -324,7 +326,7 @@ export async function askOnce(model: ChatModel, talk: ReturnType<typeof talkOf>,
   if (isFull) return { said: last ?? nothingSaid(model), usage: usage ?? NOTHING_USED, size, cut: true, refused }
   if (isSilent || opts.signal.aborted) throw refused('timeout')
   if (!last || last.stopReason === 'error' || last.stopReason === 'aborted') throw refused(failureOf(status, last))
-  if (size === 0 && !last.content.some(part => part.type === 'toolCall')) throw refused('provider')
+  if (size === 0 && !last.content.some(part => part.type === 'toolCall')) throw new ChatProblem('provider', status, usage, last.stopReason === 'length')
   return { said: last, usage: last.usage, size, cut: last.stopReason === 'length', refused }
 }
 

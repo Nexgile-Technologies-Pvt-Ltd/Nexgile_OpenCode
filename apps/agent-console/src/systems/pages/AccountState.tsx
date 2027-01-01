@@ -17,7 +17,7 @@ import { connectHref } from '../address.ts'
 import { type Connected, stateOf } from '../state.ts'
 import { problemWords } from '../TestConnection.tsx'
 import { Lacks } from './Lacks.tsx'
-import type { OfSystemProps } from './SystemPage.tsx'
+import type { OfSystemProps } from './OneSystem.tsx'
 import { Whose } from './Whose.tsx'
 
 export interface AccountProps {

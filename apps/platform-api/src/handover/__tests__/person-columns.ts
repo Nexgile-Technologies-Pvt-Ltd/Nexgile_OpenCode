@@ -531,6 +531,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'cowork_chat_programs.updated_by',
     'cowork_chat_rooms.updated_by',
     'cowork_chat_homes.updated_by',
+    // USE-6: who set the goal of a workstream that a number of the company map measures; the goal is their workspace's
+    'company_map_number_goals.person_id',
     'attack_test_agreements.accepted_by',
     'attack_test_targets.created_by',
     'attack_tests.created_by',

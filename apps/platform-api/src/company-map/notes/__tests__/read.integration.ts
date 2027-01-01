@@ -10,7 +10,7 @@ beforeAll(async () => {
   sales = (await n.connect('Sales')).id
 }, 60_000)
 beforeEach(() => n.clear())
-afterAll(() => n?.close())
+afterAll(() => n?.close(), 60_000)
 
 test('a note becomes a draft with its sentence and who wrote it, and stays what it is', async () => {
   const active = await n.note(sales, 'active customer', ACTIVE)
@@ -45,6 +45,20 @@ test('a term that says something else about the same word is found, with its wor
   expect([await n.became(active), await n.became(term)]).toEqual(['taken_over word/active-customer', 'differs word/active-customer 12 months'])
   expect(await n.keys()).toEqual(['word/active-customer'])
   expect((await n.row(term)).isCompared).toBe(true)
+})
+
+test('what somebody wrote about a thing of the map is held against the thing, and no word of the same name stands beside it', async () => {
+  await n.write('object/erp-customer', { title: 'ERP customer', table: 'sales.customers', key: ['id'], fields: { id: { type: 'integer', title: 'Id' } } })
+  await n.write('thing/customer', { title: 'Customer', description: 'A company that buys from us.', also: ['client'], in: { sales: { object: 'erp-customer', key: 'id' } }, leading: 'sales' })
+  const [other, same, german] = [await n.term('Customers', 'Somebody with an order in the last 12 months.'), await n.note(sales, 'client', 'A company that buys from us.'), await n.note(sales, 'Kunde', 'Eine Firma, die bei uns kauft.')]
+  await n.read(modelThat({ compares: { 'Eine Firma, die bei uns kauft.': 'same', 'Somebody with an order in the last 12 months.': 'other' }, same: { Kunde: 'Customer' } }))
+  expect(await Promise.all([other, same, german].map((one) => n.became(one)))).toEqual(['differs thing/customer', 'proposed thing/customer', 'proposed thing/customer'])
+  expect(await n.keys()).toEqual(['object/erp-customer', 'thing/customer'])
+  // whoever writes one more is told that the map knows it
+  expect(await n.known('Customer')).toMatchObject({ kind: 'thing', id: 'customer', text: 'A company that buys from us.' })
+  // the term is right: its words become a change of the thing, which somebody else approves
+  await n.decide(await n.row(other), 'this')
+  expect((await n.entry('thing/customer')).content.description).toBe('Somebody with an order in the last 12 months.')
 })
 
 test('two at once that say something else: the older one becomes the entry, and the other one is found beside it', async () => {

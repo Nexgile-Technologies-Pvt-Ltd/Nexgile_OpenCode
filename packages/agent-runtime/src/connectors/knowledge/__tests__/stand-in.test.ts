@@ -40,6 +40,17 @@ describe('A stand-in', () => {
     expect((await asked({ half_after_days: 730, field: 'Valid from' })).pages).toEqual(['40', '42', '45'])
   })
 
+  test('knows no customers of the map: it says so, names none, and does not answer for one (USE-11)', async () => {
+    const title = { type: 'string' as const }
+    const outputSchema = { type: 'array', items: { type: 'object', properties: { text: title, about: { type: 'array', items: { type: 'object', properties: { key: title }, required: ['key'] } } }, required: ['text', 'about'] } } as unknown as ToolCall['outputSchema']
+    const operation = { search: '${input.question}', limit: 5, things: ['customer'], across: ['crm'], about: '${input.about}' } as unknown as ToolCall['operation']
+    const ask = (about?: string) => standIn.read(call('refund for a night', { operation, outputSchema, input: { question: 'refund for a night', ...(about && { about }) } }))
+    const note = 'Whose documents these are cannot be looked up here.'
+    expect(await ask()).toMatchObject({ kind: 'done', output: [{ text: expect.stringContaining('80 euros'), about: [] }], notes: expect.arrayContaining([note]) })
+    expect(await ask('4711')).toMatchObject({ kind: 'refused', code: 'no_records', message: `${note} Nothing was searched.` })
+    expect(((await standIn.read(call('refund for a night'))) as { notes: string[] }).notes).not.toContain(note)
+  })
+
   test('says that nothing was found, and refuses a question without a word', async () => {
     expect(await standIn.read(call('zebra'))).toMatchObject({ kind: 'done', output: [], documents: [], notes: expect.arrayContaining([expect.stringContaining('Nothing was found in the documents that stand in')]) })
     expect(await standIn.read(call('?!'))).toMatchObject({ kind: 'refused', code: 'bad_input' })

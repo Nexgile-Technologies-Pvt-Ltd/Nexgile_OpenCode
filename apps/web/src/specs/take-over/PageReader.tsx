@@ -447,7 +447,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
                 {t('specs.takeOver.thrown')} <button type="button" className={`${SPECS_LINK_ACTION} text-accent`} onClick={bringBack} data-page-bring-back="">{t('specs.takeOver.bringBack')}</button>
               </p>
             )}
-            <p role="status" className="text-label-sm empty:sr-only" data-page-said="">{said}</p>
+            <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-page-said="">{said}</p>
           </div>
         }
       >

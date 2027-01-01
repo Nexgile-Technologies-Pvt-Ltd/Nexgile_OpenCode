@@ -250,6 +250,21 @@ describe('what the API says of them', () => {
 })
 
 describe('a settings file that is changed while the program works', () => {
+  test('is not told while it is being written, when each look finds another part of it', async () => {
+    const lines: string[] = []
+    const parts = ['', SOUND.slice(0, 20), SOUND.slice(0, 60), SOUND, SOUND, '', withLine('features: [chat]').slice(0, 40), withLine('features: [chat]')]
+    let looks = 0
+    const part = settingsFilePart(
+      { settings: { file: 'settings.yaml', fileDigest: digestOfSettings(SOUND), folder: '.' }, log: jsonLog((line) => lines.push(JSON.parse(line).event)), env: ENV },
+      1,
+      async () => parts[Math.min(looks++, parts.length - 1)]!,
+    )
+    await part.start()
+    for (const until = Date.now() + 4_000; looks < 20 && Date.now() < until; ) await Bun.sleep(1)
+    await part.stop(new Date())
+    expect(lines).toEqual(['settings_file_changed'])
+  })
+
   test('is told once for each change, without a word of what stands in it, and changes nothing', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-features-'))
     const file = join(folder, 'settings.yaml')

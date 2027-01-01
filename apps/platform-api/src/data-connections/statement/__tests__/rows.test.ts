@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import { checkStatement, type Shown, type ShownTable, type Shows, StatementRefused } from '../check.ts'
 import { canSayWhose, familyOf, type OnlyRows, sameAddress } from '../rows.ts'
@@ -172,4 +172,30 @@ test('an address that only looks like another one is another one', () => {
   expect(sameAddress('Mia@Acme.test')).toBe('mia@acme.test')
   // the sign for kelvin, which JavaScript turns into a "k"
   expect(sameAddress('\u212Aim@acme.test')).toBe('\u212Aim@acme.test')
+})
+
+/** PRV-4 (#2479): the keys of another source, as a question over several sources writes them. Fifty people who ask have the check read thousands of such lists. */
+test.each([...SYSTEM_KINDS])('%s: two thousand texts of one list go there as they are, in the list of the rows too, and are read no more than they have to be', async (system) => {
+  const odd = ["it''s", 'x -- y', '/* x */', 'nx_text_0', 'Köln', '', ');', 'NULL', '"', '`']
+  const keys = [...odd, ...Array.from({ length: 2_000 - odd.length }, (_, n) => `C-${n}`)]
+  const statement = `select id from orders where note in (${keys.map((key, n) => `${n === 7 ? '/* one of them */ ' : ''}'${key}'`).join(',')}) and region <> 'South'`
+  const read = spyOn(Parser, 'parseToJson')
+  try {
+    const sql = await ask(system, statement)
+    const lists = JSON.stringify(parsed(system, sql)).match(/"List":\[.*?\](?=,?\})/g)!.map((list) => [...list.matchAll(/"(?:SingleQuotedString|NationalStringLiteral)":"((?:[^"\\]|\\.)*)"/g)].map(([, text]) => JSON.parse(`"${text}"`) as string))
+    const wanted = keys.map((key) => key.replaceAll("''", "'"))
+    // beside the rows that whoever asks may see, and where the statement has it
+    expect(lists.filter(({ length }) => length > 2)).toEqual([wanted, wanted])
+    // once as it came, and once as it goes there
+    const letters = read.mock.calls.slice(0, -1).reduce((all, [text]) => all + text.length, 0)
+    expect(letters).toBeLessThan(statement.length + sql.length + 5_000)
+  } finally {
+    read.mockRestore()
+  }
+})
+
+test('a list with something else than texts stays what it is', async () => {
+  expect(await ask('postgresql', "select id from orders where note in ('a', null, 'b') and id in (1, 2)")).toContain("WHERE note IN ('a', NULL, 'b') AND id IN (1, 2)")
+  expect(await ask('sqlserver', "select id from orders where note in ('a', N'Köln', 'b')")).toContain("WHERE note IN ('a', N'Köln', 'b')")
+  expect(await ask('postgresql', "select id from orders where (case when note = 'x' then note else 'y' end) not in ('a', 'b')")).toContain("WHERE (CASE WHEN note = 'x' THEN note ELSE 'y' END) NOT IN ('a', 'b')")
 })

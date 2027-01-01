@@ -16,7 +16,7 @@ beforeAll(async () => {
   await m.source('ERP', [m.owner, m.admin])
 }, 120_000)
 beforeEach(async () => { for (const table of ['company_map_entries', 'company_map_texts', 'company_map_versions', 'company_map_decisions', 'company_maps', 'data_tables']) await m.w.t.admin.unsafe(`delete from ${table} where org_id = '${m.c.orgA.id}'`) })
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 /** These tables of a database were read. */
 async function read(name: 'CRM' | 'ERP', tables: Record<string, string[]>, { system = 'postgresql', isCut = false, state = 'seen' } = {}): Promise<void> {
@@ -106,6 +106,24 @@ test('one name with two meanings is said to whoever writes it and to whoever dec
   await m.decide('word/turnover', { decision: 'change', revision, content: { ...content, stands_for: { number: 'turnover' } } } as never, m.editor)
   for (const key of ['number/turnover', 'word/turnover']) expect([key, (await m.entry(key)).open]).toEqual([key, []])
   expect(outcome(await attempt('number', number, { id: 'turnover' }), 'one name')).toBeNull()
+})
+
+test('what only the whole map says against an entry is approved by itself and not among others, and the one that somebody has open takes the others along', async () => {
+  await m.add('object/invoice', asks('crm'))
+  await m.approve('object/invoice')
+  await m.add('number/turnover', { title: 'Turnover', description: 'All orders.' })
+  await m.add('word/turnover', { title: 'Turnover', description: 'All invoices that were not cancelled.', stands_for: undefined })
+  await m.add('word/return', { title: 'Return', description: 'Goods that come back to us.', stands_for: undefined })
+  const entry = async (key: string) => { const { kind, id, digest, revision } = await m.entry(key); return { kind, id, seen: digest!, revision } }
+  const together = async (keys: readonly string[], lead?: string) => m.w.call(m.owner, 'POST', m.url('/decisions'), { decision: 'approve', note: '', entries: await Promise.all(keys.map(entry)), ...(lead !== undefined && { lead: keyOf(lead) }) })
+  expect(await Promise.all(['word/turnover', 'word/return'].map(async (key) => (await m.entry(key)).keeps))).toEqual(['against', null])
+  const no = await together(['word/return', 'word/turnover'])
+  expect([no.status, (no.body as { error: { details: unknown } }).error.details]).toEqual([409, { reason: 'some', entries: [{ kind: 'word', id: 'turnover', reason: 'alone' }] }])
+  // all of them or none
+  expect((await m.entry('word/return')).state).toBe('draft')
+  // whoever has it open has read what speaks against it
+  expect((await together(['word/turnover', 'word/return'], 'word/turnover')).status).toBe(200)
+  expect(await Promise.all(['word/turnover', 'word/return'].map(async (key) => (await m.entry(key)).state))).toEqual(['approved', 'approved'])
 })
 
 test('another word for it and another ending are the same name, and a description, another kind or an entry that is out are not', async () => {

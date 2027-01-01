@@ -65,6 +65,9 @@ test('a number: its functions in one row, over the rows that always count, those
 test('numbers are fractions: nothing is lost, and what somebody wrote is compared up to its last digit', () => {
   expect(['.5', '-.5', '1.2E+3', '12e-2', '007', '4812330.10'].map((text) => written(exactOf(text)!, 6))).toEqual(['0.5', '-0.5', '1200', '0.12', '7', '4812330.1'])
   expect(['', '.', 'NaN', '1,5', '1.2.3', 'Infinity'].map(exactOf)).toEqual([null, null, null, null, null, null])
+  // whole numbers and amounts go a shorter way, to the same text
+  const plain = (text: string, most: number): string => { const all = writtenWith(exactOf(text)!, most); return most === 0 ? all : all.replace(/\.?0+$/, '') }
+  for (const text of ['0', '-0', '7', '-100', '100', '1e3', '0.10', '-0.05', '4812330.10', '12.345678', '-12.5', '0.999', '-0.004', '99999999999999999999999999999999999.99', '1.50e-2', '10.000']) for (const most of [0, 1, 2, 3, 6, 10, 38]) expect([text, most, written(exactOf(text)!, most)]).toEqual([text, most, plain(text, most)])
   const third = { over: 1n, under: 3n }
   expect([writtenWith(third, 2), writtenWith({ over: -2n, under: 3n }, 0), writtenWith({ over: -1n, under: 1000n }, 2)]).toEqual(['0.33', '-1', '0.00'])
   expect([isAsWritten(third, '0.33'), isAsWritten(third, '0.34'), isAsWritten(third, '0'), isAsWritten(exactOf('2.5')!, '3'), isAsWritten(exactOf('2.5')!, '2'), isAsWritten(exactOf('2.51')!, '2')]).toEqual([true, false, true, true, true, false])

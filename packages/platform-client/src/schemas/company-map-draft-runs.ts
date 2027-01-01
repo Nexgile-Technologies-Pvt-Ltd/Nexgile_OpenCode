@@ -61,7 +61,8 @@ const Count = z.number().int().min(0)
 export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   /** `partly`: tables of which the person who started it may see only some rows. Everything was tried with those. */
   z.strictObject({ do: z.literal('read'), isDone: z.boolean(), sources: Count, tables: Count, columns: Count, partly: Count.optional() }),
-  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count }),
+  /** `unheard`: tables about which a source gave no answer in time. What they have in common with the other sources can be missing. */
+  z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count, unheard: Count.optional() }),
   z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
   z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),
   z.strictObject({ do: z.literal('papers'), isDone: z.boolean(), papers: Count, of: Count, sentences: Count, dropped: Count }),
@@ -115,12 +116,12 @@ export type CompanyMapDraftQuote = z.infer<typeof CompanyMapDraftQuote>
 export const CompanyMapDraftQuestion = z.strictObject({
   id: Id,
   /**
-   * `which_table`: two tables of one source hold the same things. `which_number`: several places count something of the same name in different ways. The page has the sentence for both.
-   * `limit`: a number has a limit that nobody has written down, or nobody has said whether some rows count in it. `agent`: in words of the agent.
+   * `which_table`: two tables of one source hold the same things. `which_number`: several places count something of the same name in different ways.
+   * `limit`: a number has a limit that nobody has written down, or nobody has said whether some rows count in it. The page has the sentence for these three. `agent`: in words of the agent.
    */
   asks: z.enum(['which_table', 'which_number', 'limit', 'agent']),
   text: z.string(),
-  /** Why the agent asks. Empty for `which_table`. */
+  /** Why the agent asks, or for a `limit` what it asks in its own words. Empty for `which_table`, and for a limit that comes out of a document. */
   because: z.string(),
   /**
    * For `which_table`, why the first option looks better: `named_by` so many `tables`, `most_keys` it has more of them, `most_fields` it says more about each, `looked_after` rows of it still

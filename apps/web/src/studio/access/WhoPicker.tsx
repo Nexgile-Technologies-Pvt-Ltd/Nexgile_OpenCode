@@ -113,7 +113,7 @@ export function WhoPicker({ label, chosen, onChoose, find, disabled = false, fie
               <li
                 key={`${who.kind} ${who.id}`} id={`${id}-${index}`} role="option" aria-selected={index === active} aria-disabled={there !== null || undefined} data-who-option={who.id}
                 // the field keeps the focus
-                onMouseDown={(event) => { event.preventDefault(); choose(one) }} onMouseMove={() => setActive(index)}
+                onMouseDown={(event) => event.preventDefault()} onClick={() => choose(one)} onMouseMove={() => setActive(index)}
                 className={`flex min-w-0 cursor-pointer items-start gap-2 px-3 py-2 text-label-sm aria-disabled:cursor-default aria-disabled:text-secondary ${index === active ? 'bg-fill-hover' : ''}`}
               >
                 <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />

@@ -242,7 +242,8 @@ function bwrapMounts(input: SandboxPlanInput, mapPath: (p: string) => string, re
   // `leads`: where a link leads, as an older version follows it: what is hidden in there is hidden after it
   const mounts: { path: string; leads: string; rank: number; args: string[] }[] = [];
   for (const [path, isDirectory] of empty) if (!isInEmpty(path)) mounts.push({ path, leads: path, rank: 0, args: isDirectory ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path] });
-  for (const [path, leads] of readable) mounts.push({ path, leads, rank: 1, args: ['--ro-bind', path, path] });
+  // Each of them was there a moment ago. What is taken away meanwhile (the worktree of another thread that is over) is not shown, and the command runs
+  for (const [path, leads] of readable) mounts.push({ path, leads, rank: 1, args: ['--ro-bind-try', path, path] });
   for (const [path, leads] of writable) mounts.push({ path, leads, rank: 2, args: ['--bind', path, path] });
   mounts.sort((a, b) => depth(a.leads) - depth(b.leads) || a.rank - b.rank || a.path.localeCompare(b.path));
   return mounts.flatMap(mount => mount.args);

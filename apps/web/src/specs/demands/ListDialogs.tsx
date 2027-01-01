@@ -11,11 +11,13 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { formatDate } from '../../format'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { officialFault } from '../controls/model'
+import { useLastLook } from '../components/last-look'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged } from '../components/SavedMeanwhile'
 import { useLiveForm } from '../edit-version'
 import { useOneAction } from '../hooks/useOneAction'
+import { insideDemandList } from '../inside'
 import { Submitter } from '../submission'
 import { FilePicker, type ChosenFile } from './FilePicker'
 import { PeopleField, toldOf, type ListPerson } from './ListPeople'
@@ -241,19 +243,24 @@ export function NewEditionDialog({ client, orgId, projectId, filesOf, list, onCl
 export function DeleteListDialog({ client, orgId, projectId, list, isOrganisations, onClose, onDeleted }: DialogProps & { list: DemandList; isOrganisations: boolean; onDeleted(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(demandsProblem)
-  const answered = list.counts.listed - list.counts.open
+  const params = { orgId, projectId, listId: list.id }
+  const read = async () =>
+    isOrganisations ? ((await client.call('specs.controlLists.list', { params: { orgId } })).items.find((l) => l.list.id === list.id)?.list ?? null) : client.call('specs.demandLists.get', { params })
+  const { seen, look, since } = useLastLook(list, read, insideDemandList)
+  const { listed, open } = seen.counts
   return (
     <SettingsDialog
       name="delete-demand-list"
       title={t('specs.demands.delete.title', { name: list.name })}
-      description={<p>{isOrganisations ? t('specs.controls.org.deleteIntro', { count: list.counts.listed }) : t('specs.demands.delete.intro', { count: list.counts.listed, answered })}{list.people !== null && ` ${t('specs.demands.delete.opens')}`}</p>}
+      description={<p>{isOrganisations ? t('specs.controls.org.deleteIntro', { count: listed }) : t('specs.demands.delete.intro', { count: listed, answered: listed - open })}{list.people !== null && ` ${t('specs.demands.delete.opens')}`}</p>}
       busy={busy}
       wide
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
+          await look()
           if (isOrganisations) await unlessGone(client.call('specs.controlLists.delete', { params: { orgId, listId: list.id } }))
-          else await unlessGone(client.call('specs.demandLists.delete', { params: { orgId, projectId, listId: list.id } }))
+          else await unlessGone(client.call('specs.demandLists.delete', { params }))
           onDeleted()
         })
       }
@@ -264,6 +271,7 @@ export function DeleteListDialog({ client, orgId, projectId, list, isOrganisatio
         </>
       }
     >
+      {since}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

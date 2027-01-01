@@ -142,16 +142,17 @@ const REASONS_OF = new Set(['meaning', 'missing', 'hidden'])
 
 /** The answer, or why there is no number, as the app says it. */
 function given(answer: MapAnswer, at: { organisation: string; as: string }): Shown {
-  const { card, no, reasons, closest } = answer
+  const { card, no, reasons } = answer
+  const closest = answer.closest.map(({ kind, text }) => clean(kind === 'page' ? text : t(`companyMap.ask.example.${kind}`, { what: text })))
   if (answer.result === 'card' && card) {
     if (card.kind !== 'nothing') return ofCard(answer, at)
     throw new NoAnswer('refused', 'nothing', [`${t('dataAnswer.doesNotSay')}.`, ...(card.why === null ? [] : [clean(card.why)])].join(' '))
   }
-  if (no) throw new NoAnswer(no.why === 'away' ? 'away' : no.why === 'closed' ? 'noRight' : 'refused', no.why, clean(no.message))
+  if (no) throw new NoAnswer(no.why === 'away' ? 'away' : no.why === 'closed' ? 'noRight' : 'refused', no.why, clean(no.message), closest)
   throw new NoAnswer(
     reasons.some(({ why }) => why === 'hidden') ? 'noRight' : 'refused', reasons[0]?.why ?? 'other',
     [t('companyMap.ask.cannot'), ...reasons.map(({ why, of }) => (of !== null && REASONS_OF.has(why) ? t(`companyMap.ask.why.${why}Of`, { of: clean(of) }) : t(`companyMap.ask.why.${why}`)))].join(' '),
-    closest.map(({ kind, text }) => clean(kind === 'page' ? text : t(`companyMap.ask.example.${kind}`, { what: text }))),
+    closest,
   )
 }
 

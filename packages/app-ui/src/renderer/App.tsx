@@ -1084,7 +1084,7 @@ export default function App() {
             break
           }
           case 'toast_error': {
-            toast.error(effect.message, { duration: 5000 })
+            toast.error(effect.message)
             break
           }
           case 'refresh_session': {

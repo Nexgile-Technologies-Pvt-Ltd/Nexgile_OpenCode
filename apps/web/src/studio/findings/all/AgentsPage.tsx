@@ -134,7 +134,7 @@ function AgentsView({ client, asked, onAsked, list }: AgentsViewProps) {
           </div>
         </div>
       </header>
-      <SaidHere>{done && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-many-done="">{done}</p>}</SaidHere>
+      <SaidHere isResult>{done && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-many-done="">{done}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!said && error === null && <LoadingRows label={t('studio.findings.reading')} />}
       {isNever && <p className="max-w-3xl rounded-xl border border-border bg-raised px-4 py-6 text-secondary" data-findings-never="">{t('studio.findings.all.neverAny')}</p>}

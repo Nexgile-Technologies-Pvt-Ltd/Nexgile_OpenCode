@@ -137,6 +137,7 @@ Nobody has to wait for an answer: a person approves an entry and opens the next 
 | Types into a field, or goes to another button | leaves the focus there. Only when nobody uses it, the focus goes to what the answer brought |
 | Presses twice out of habit, and the button is another one by then, such as **Open it again** in place of **Close the note** | the first thing only. The second click of a double click, and Enter held down, do nothing on a button that the first press brought (`packages/ui/src/lib/second-click.ts`, for every page of the web app and of the Console) |
 | Filters or searches the list of the map | leaves the filters alone, and the next entry is one of those that they leave |
+| Goes on in a form that stays open after it was saved | the form stays locked and shows what was sent until the page has read what holds now, for three seconds at most (`useHolds` in `apps/web/src/studio/seen.ts`). Otherwise it would show for a moment what was there before |
 | Goes on, and it did not work | a notice says so on whatever page they are, with the reason and **Go there**. It stays until the person closes it. What they had written is still in its form |
 | Goes on, and no answer comes | the same notice says that nobody knows whether it worked, and to look there first |
 

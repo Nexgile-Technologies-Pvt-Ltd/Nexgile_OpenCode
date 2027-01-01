@@ -90,7 +90,7 @@ function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: st
         </fieldset>
       )}
       <Refused error={refused} />
-      <SaidHere>{isSaved && <p className="text-label-sm" data-access-saved="">{t('studio.access.newProjects.saved')}</p>}</SaidHere>
+      <SaidHere isResult>{isSaved && <p className="text-label-sm" data-access-saved="">{t('studio.access.newProjects.saved')}</p>}</SaidHere>
     </section>
   )
 }

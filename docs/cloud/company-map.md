@@ -58,6 +58,7 @@ They put in drafts, and nothing else. A file that says "approved" gives a draft.
 - What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.
 - The documents of Specs [mark its words](../specs/terms.md#words-of-the-company-map), say what a number should be, and are checked against it.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
+- A table has many numbers and many links. Another number of the same table is an entry of its own. Only the same formula over the same rows, or a link of the same columns, is the entry that is there, also under a new name.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
 - What somebody took out stays out. The entry says that it was found again.
 - Without a source, with values that no entry can have, or about a source that the sender may not ask, and everything that names such a find: it is not taken, and the answer says how many and why.

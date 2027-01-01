@@ -98,7 +98,7 @@ export function DomainPeople() {
         </div>
       ) : undefined}
     >
-      <p role="status" className="text-label-sm empty:hidden">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden">{said}</p>
       <ProblemNotice problem={problem} />
       {people.status === 'loading' && people.items.length === 0 && <SettingsLoading />}
       {people.status === 'error' && people.items.length === 0 && <LoadFailed error={people.error} onRetry={() => void list.refresh()} />}

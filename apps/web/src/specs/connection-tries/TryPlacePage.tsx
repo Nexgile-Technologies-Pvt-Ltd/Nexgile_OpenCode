@@ -439,7 +439,7 @@ function Switch({ client, one, actions }: { client: SpecsClient; one: Connection
   return (
     <Section title={t('specs.tries.switch.title')} data-try-part="switch">
       {!mayOpen && !one.isOffByHand && <p data-switch-waits="">{t(one.proof ? 'specs.tries.problem.old_proof' : 'specs.tries.switch.needsProof')}</p>}
-      <div role="status" className="empty:-mb-3" data-switch-said="">{said && <p className="flex items-start gap-1.5 font-medium text-success wrap-anywhere"><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{t(said.key, { organization: said.organization })}</p>}</div>
+      <div role="status" data-press-result="" className="empty:-mb-3" data-switch-said="">{said && <p className="flex items-start gap-1.5 font-medium text-success wrap-anywhere"><Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{t(said.key, { organization: said.organization })}</p>}</div>
       <ProblemAt at="switch" actions={actions} />
       {mayOpen && (
         <form onSubmit={submit} noValidate className="flex min-w-0 flex-col items-start gap-2" data-switch-one="">

@@ -141,6 +141,7 @@ import { ThreadPrWatcher, type PrWatcherTimers } from './pr-watcher'
 import { ThreadNotifier, type NotifierTimers, type ThreadNotification, type ThreadWaitOver } from './notifier'
 import { GoalMeasurer, type AskSource } from './goal-measure'
 import { ChannelWorkstreams, type WorkstreamTold } from './channel-workstreams'
+import { askNumbers, type GoalNumbersHost } from './goal-numbers'
 import { GoalRounds, type GoalActed, type GoalRoundsHost } from './goal-rounds'
 import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
@@ -290,10 +291,12 @@ export interface ThreadsServiceHost {
     may(personId: string | undefined, act: 'threads' | 'commands'): 'yes' | 'no' | 'later'
     /** Asks a tool of a connected source that only reads, for this person. */
     askSource?(project: LoadedProject, personId: string | undefined): AskSource
+    /** #2470: numbers of the company map. Absent: none can measure a goal here. */
+    numbers?: GoalNumbersHost
     /** What a person did with a goal, for the audit log. */
     acted?(done: GoalActed): void
     /** The clock (tests). */
-    clock?: Partial<Pick<GoalRoundsHost, 'now' | 'timers' | 'askAgainMs' | 'settleMs'>>
+    clock?: Partial<Pick<GoalRoundsHost, 'now' | 'timers' | 'askAgainMs' | 'awayAgainMs' | 'settleMs'>>
   }
   /** MCH-2: threads of this workspace may work on machines of their own (only the cloud runner has them). */
   far?: FarOptions
@@ -617,7 +620,11 @@ export class ThreadsService {
     this.goalsInstance ??= new GoalRounds({
       resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
       isOn: goals.isOn,
-      measurer: (workspaceId, project, personId) => new GoalMeasurer({ worktrees: this.goalWorktrees, github: this.githubCli, ...(goals.askSource ? { askSource: goals.askSource(project, personId) } : {}), ...(this.host.log ? { log: this.host.log } : {}) }),
+      measurer: (_workspaceId, project, personId, goal, timeZone) => new GoalMeasurer({
+        worktrees: this.goalWorktrees, github: this.githubCli, ...(goals.askSource ? { askSource: goals.askSource(project, personId) } : {}),
+        ...(goals.numbers ? { askNumber: askNumbers(goals.numbers, project, personId, goal ?? undefined, timeZone) } : {}),
+        ...(this.host.log ? { log: this.host.log } : {}),
+      }),
       worktrees: this.goalWorktrees,
       env: setupEnvOf,
       isFolderTrusted,
@@ -629,6 +636,7 @@ export class ThreadsService {
       giveMoney: (workspaceId, project, threadId, goal) => { this.runner.giveGoalMoney(workspaceId, project, threadId, goal) },
       changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
       ...(goals.acted ? { acted: goals.acted } : {}),
+      ...(goals.numbers ? { stands: goals.numbers.stands, hasNumbers: goals.numbers.isOn } : {}),
       ...goals.clock,
       ...(this.host.log ? { log: this.host.log } : {}),
     })

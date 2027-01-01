@@ -34,6 +34,17 @@ const sorted = (lines: unknown): unknown => (Array.isArray(lines) ? lines.map((l
 const BY_SEGMENT = 'select c.segment, turnover from order o join customer c on o.customer = c.customer_no group by c.segment'
 const LATE = "select c.name, count(*) from complaint k join order o on k.about_no = o.order_no join customer c on o.customer = c.customer_no where k.about = 'order' and k.reason = 'late' group by c.name order by 2 desc, 1"
 
+/** As long as `work` lasts, the first orders are from a customer whom the other system does not have. */
+const without = async (many: number, work: () => Promise<void>) => {
+  const [table, numbers] = [w.place('order'), w.rows.order.slice(0, many).map(({ order_no }) => `'${order_no}'`).join(', ')]
+  const [name, number] = ['customer', 'order_no'].map((field) => columnOf('order', field)) as [string, string]
+  await w.shop.unsafe(`create table kept_orders as select ${number} as n, ${name} as c from ${table} where ${number} in (${numbers}); update ${table} set ${name} = 'C-9999' where ${number} in (${numbers})`)
+  try { await work() } finally { await w.shop.unsafe(`update ${table} set ${name} = k.c from kept_orders k where ${number} = k.n; drop table kept_orders`) }
+}
+const columnOf = (object: FigureTable, field: string): string => (w.package.objects[object]!.fields[field] as { column?: string }).column ?? field
+const partnersIn = async (scope: RunScope) => (await w.together(scope)).flatMap((one) => (one.v === 3 ? one.partners : []))
+const notesOf = (result: ActionResult): string => ((result as { notes?: string[] }).notes ?? []).join(' ')
+
 /** So many questions of the figures, and some that only make sense over several systems. */
 const MORE = [
   LATE, BY_SEGMENT,
@@ -91,7 +102,7 @@ test('the record says on which entries of the map the answer rests, and from whe
   try {
     const { result, scope } = await w.ask('olivia', BY_SEGMENT)
     expect(result.kind).toBe('done')
-    const [told] = (await w.together(scope)).flatMap((one) => (one.v === 2 ? [one] : []))
+    const [told] = (await w.together(scope)).flatMap((one) => (one.v === 1 ? [] : [one]))
     expect(told!.map).toEqual(expect.arrayContaining([{ entry: 'object/order', title: 'Orders', from: null }, { entry: 'object/customer', title: 'Customers', from: at }, { entry: 'number/turnover', title: before.numbers['turnover']!.title, from: at }]))
     // nothing of the map that the question did not use
     expect(told!.map.filter(({ entry }) => entry.startsWith('object/')).map(({ entry }) => entry).sort()).toEqual(['object/customer', 'object/order'])
@@ -190,7 +201,9 @@ describe('what holds a question back holds it back for each of its systems', () 
         expect((await w.ask('olivia', LATE)).result).toMatchObject({ kind: 'refused', code: 'no_row_rules', message: expect.stringContaining('"Customers" in the connection "crm": ') })
         await w.crm.unsafe(`alter table ${customers} enable row level security; create policy own on ${customers} using (current_setting('nexgile.person', true) = 'olivia' and cust_id like '%1')`)
         const calls = spied()
-        const { result } = await w.ask('olivia', LATE)
+        const { result, scope } = await w.ask('olivia', LATE)
+        // somebody with an account of their own sees what it sees, so nobody says that a customer is missing (#2461)
+        expect((await partnersIn(scope)).map(({ partner, level, why, without: none }) => [partner.object, level, why, none])).toEqual([['customer', 'not_counted', 'rights', null], ['order', 'none', null, 0]])
         const own = new Set(w.rows.customer.filter(({ customer_no }) => String(customer_no).endsWith('1')).map(({ name }) => name))
         expect((result as unknown as { output: { rows: string[][] } }).output.rows).toEqual((byHand('olivia', LATE) as string[][]).filter(([name]) => own.has(name!)))
         // nobody else's account, and none for a system that has its own
@@ -311,6 +324,15 @@ describe('a number that is made of several systems (#2462)', () => {
     }
   }))
 
+  test('of all complaints and of some orders alone says that the two are not about the same (#2461)', () => has(async () => {
+    w.package = structuredClone(w.package)
+    w.package.objects['complaint']!.questions!.rows!.push({ who: 'role:sales-de', all: true })
+    w.restart()
+    const told = async (person: string, query: string) => { const { result } = await w.ask(person, query); expect([query, result.kind]).toEqual([query, 'done']); return notesOf(result).includes('So they are not about the same') }
+    expect(notesOf((await w.ask('mia', 'select complaints_per_1000')).result)).toContain('"Number of complaints" counts all rows, and "Orders placed" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong. Say this right beside the number.')
+    expect([await told('mia', 'select complaints_per_1000'), await told('mia', 'select placed from order'), await told('olivia', 'select complaints_per_1000')]).toEqual([true, false, false])
+  }))
+
   test('is refused with the name of the part when it is off', () => has(async () => {
     const may = w.parts.mayAskAcross!
     w.parts.mayAskAcross = undefined
@@ -324,6 +346,18 @@ describe('a number that is made of several systems (#2462)', () => {
     } finally { w.parts.mayAskAcross = may; w.restart() }
   }))
 
+  test('has its rows without a partner in a line of their own, and they are said once for all of its sums (#2461)', () => has(() => without(300, async () => {
+    const { result, scope } = await w.ask('olivia', 'select b.segment, turnover, placed from buyer b group by 1')
+    const { rows } = (result as unknown as { output: { rows: Array<Array<string | null>> } }).output
+    const lost = w.rows.order.slice(0, 300).filter(({ state }) => state !== 'cancelled')
+    const line = rows.find(([segment]) => segment === null)!
+    expect([Number(line[1]).toFixed(2), line[2]]).toEqual([sum(lost, 'net_amount').toFixed(2), '300'])
+    // one sum is over 1,200 orders, the other one over those that nobody has cancelled
+    expect((await w.together(scope))[0]!.sources.filter(({ tables }) => tables.includes('order'))).toHaveLength(2)
+    expect(await partnersIn(scope)).toMatchObject([{ kind: 'empty', of: { object: 'order' }, level: 'beside' }])
+    expect(notesOf(result).split('have no "Customers"')).toHaveLength(2)
+  })))
+
   test('has no answer at all when one system does not answer', () => has(async () => {
     const { crm } = w.connections
     w.connections.crm = { ...crm!, settings: { ...crm!.settings, port: 1 } as never }
@@ -333,6 +367,110 @@ describe('a number that is made of several systems (#2462)', () => {
       expect(result).not.toHaveProperty('output')
     } finally { w.connections.crm = crm! }
   }))
+})
+
+describe('rows that have no partner in another system (#2461)', () => {
+  const BY_CUSTOMER = 'select c.name, count(*), sum(o.net_amount) from order o left join customer c on o.customer = c.customer_no group by c.name'
+  const ORDERS = '"Orders" in the connection "warehouse"'
+  const CUSTOMERS = '"Customers" in the connection "crm"'
+  const changed = async (change: (pkg: AskedWorld['package']) => void, work: () => Promise<void>) => {
+    const before = w.package
+    w.package = structuredClone(before)
+    change(w.package)
+    w.restart()
+    try { await work() } finally { w.package = before; w.restart() }
+  }
+
+  test('a few are said in the notes, more than 2 % beside the number, and above 20 % there is no number', async () => {
+    const orders = w.rows.order.length
+    const all = (await w.linesOf('olivia', BY_SEGMENT)) as string[][]
+    for (const [many, level] of [[1, 'below'], [24, 'below'], [25, 'beside'], [240, 'beside'], [241, 'no_number']] as const) {
+      await without(many, async () => {
+        const { result, scope } = await w.ask('olivia', 'select c.segment, count(*) from order o join customer c on o.customer = c.customer_no group by c.segment')
+        const share = (100 * many) / orders
+        expect([many, await partnersIn(scope)]).toEqual([many, [{
+          kind: 'lost', of: { connection: 'warehouse', object: 'order', title: 'Orders' }, partner: { connection: 'crm', object: 'customer', title: 'Customers' }, link: 'order-customer', rows: orders, without: many, keys: 1, share, level, why: null,
+        }]])
+        if (level === 'no_number') {
+          expect(result).toMatchObject({ kind: 'refused', code: 'no_partner', message: expect.stringContaining(`Only 959 of 1,200 rows of ${ORDERS} have a ${CUSTOMERS}. 20.1 % would be missing, and the map allows 20 % at most`) })
+          expect(await w.together(scope)).toMatchObject([{ v: 3, rows: null, together: null, code: 'no_partner' }])
+          expect((await w.typesOf(scope)).at(-1)).toBe('action.refused')
+          return
+        }
+        expect(result.kind).toBe('done')
+        expect((result as unknown as { output: { rows: string[][] } }).output.rows.reduce((sum, [, count]) => sum + Number(count), 0)).toBe(orders - many)
+        expect(notesOf(result)).toContain(many === 1 ? `1 of 1,200 rows of ${ORDERS} (< 0.1 %) has no ${CUSTOMERS}, so it is not in this answer.` : `${many} of 1,200 rows of ${ORDERS} (${share.toFixed(share === 2 || share === 20 ? 0 : 1)} %) have no ${CUSTOMERS}, so they are not in this answer. They ask for 1 that is not there.`)
+        expect(notesOf(result).includes('Say this right beside the number.')).toBe(level === 'beside')
+      })
+    }
+    // and nothing is said when everything has its partner
+    const { result, scope } = await w.ask('olivia', BY_SEGMENT)
+    expect([(result as unknown as { output: { rows: string[][] } }).output.rows.length, notesOf(result), (await partnersIn(scope)).map(({ level, without: none }) => [level, none])]).toEqual([all.length, '', [['none', 0]]])
+  }, 120_000)
+
+  test('what is there with an empty place gives a number, however many they are, and so does a list', () => without(400, async () => {
+    const { result, scope } = await w.ask('olivia', BY_CUSTOMER)
+    expect([result.kind, await partnersIn(scope)]).toMatchObject(['done', [{ kind: 'empty', without: 400, level: 'beside' }]])
+    expect(notesOf(result)).toContain(`400 of 1,200 rows of ${ORDERS} (33 %) have no ${CUSTOMERS}, so what comes from there is empty for them.`)
+    const list = await w.ask('olivia', 'select o.order_no, c.name from order o join customer c on o.customer = c.customer_no order by 1 limit 5')
+    expect([list.result.kind, await partnersIn(list.scope)]).toMatchObject(['done', [{ kind: 'lost', without: 400, level: 'beside' }]])
+  }))
+
+  test('the map says for a link how many may be missing', () => without(300, async () => {
+    const withBorders = (missing: object) => (pkg: AskedWorld['package']) => { Object.assign(pkg.links!['order-customer']!, { missing }) }
+    await changed(withBorders({ beside: 30, no_number: 50 }), async () => {
+      const { result, scope } = await w.ask('olivia', BY_SEGMENT)
+      expect([result.kind, (await partnersIn(scope))[0]!.level]).toEqual(['done', 'below'])
+    })
+    await changed(withBorders({ no_number: 5 }), async () => expect((await w.ask('olivia', BY_SEGMENT)).result).toMatchObject({ kind: 'refused', code: 'no_partner', message: expect.stringContaining('the map allows 5 % at most') }))
+  }))
+
+  test('a key without a value has no partner, and is none that somebody asks for', async () => {
+    const [table, name, number] = [w.place('order'), columnOf('order', 'customer'), columnOf('order', 'order_no')]
+    await w.shop.unsafe(`alter table ${table} alter column ${name} drop not null`)
+    await without(30, async () => {
+      await w.shop.unsafe(`update ${table} set ${name} = null where ${number} in (${w.rows.order.slice(0, 10).map(({ order_no }) => `'${order_no}'`).join(', ')})`)
+      const { result, scope } = await w.ask('olivia', BY_SEGMENT)
+      expect([result.kind, (await partnersIn(scope)).map(({ keys }) => keys)]).toEqual(['done', [1]])
+      expect(notesOf(result)).toContain('They ask for 1 that is not there.')
+    })
+  })
+
+  test('nobody is told that a row is missing where they may see only some of them, and the answer stays', async () => {
+    const query = "select count(*) from complaint k join order o on k.about_no = o.order_no where k.about = 'order'"
+    await changed((pkg) => pkg.objects['complaint']!.questions!.rows!.push({ who: 'role:sales-de', all: true }), async () => {
+      const { result, scope } = await w.ask('mia', query)
+      expect([result.kind, await partnersIn(scope)]).toMatchObject(['done', [{ of: { object: 'complaint' }, partner: { object: 'order' }, rows: null, without: null, keys: null, share: null, level: 'not_counted', why: 'rights' }]])
+      expect(notesOf(result)).toContain(`Nobody counted how many rows of "Complaints" in the connection "files" have no ${ORDERS}, because the person who asks may see only some rows there.`)
+      expect(JSON.stringify(await w.together(scope))).not.toContain('"share":0')
+    })
+  })
+
+  test('what is asked only to count them has a name of its own in the record, and when its source says no, the answer stays', async () => {
+    const query = "select count(*) from order o join customer c on o.customer = c.customer_no where c.segment = 'trade'"
+    const wanted = byHand('olivia', query)!
+    await without(30, async () => {
+      const { scope } = await w.ask('olivia', query)
+      const [told] = await w.together(scope)
+      expect(told!.sources.map(({ id }) => id)).toEqual(['p0', 'p1', 'x2', 'x3'])
+      expect((await w.asked(scope)).map(({ part }) => part).sort()).toEqual(['p0', 'p1', 'x2', 'x3'])
+      expect(await partnersIn(scope)).toMatchObject([{ rows: w.rows.order.length, without: 30 }])
+    })
+    const own = Object.assign(Object.create(w.connector) as ToolConnector, {
+      read: (call: ToolCall, signal?: AbortSignal) => ((call.operation as unknown as { asks: { where: unknown } }).asks.where === null && call.connection === 'crm' ? Promise.resolve({ kind: 'failed', code: 'not_reachable', message: 'Away.' }) : w.connector.read(call, signal)),
+    })
+    w.parts.connectors = { of: async () => own }
+    w.restart()
+    try {
+      const { result, scope } = await w.ask('olivia', query)
+      expect((result as unknown as { output: { rows: unknown } }).output.rows).toEqual(wanted)
+      expect(await partnersIn(scope)).toMatchObject([{ level: 'not_counted', why: 'failed' }])
+      expect(notesOf(result)).toContain('because a source gave no answer to it in time.')
+    } finally {
+      w.parts.connectors = { of: async () => w.connector }
+      w.restart()
+    }
+  })
 })
 
 describe('when a system does not answer, nobody gets half an answer', () => {
@@ -391,9 +529,11 @@ describe('when a system does not answer, nobody gets half an answer', () => {
       const scope = await w.newRun('olivia')
       const stop = new AbortController()
       const asked = w.gateway.act({ scope, requestKey: 'ask/ended', tool: { kind: 'read', id: 'ask-figures' }, input: { query: LATE }, agentId: 'figures', forPerson: 'olivia', observationIds: [] }, stop.signal).catch((error: unknown) => error)
-      const active = async () => (await w.crm.unsafe("select count(*)::int as n from pg_stat_activity where state = 'active' and usename like 'asked_reader_%'") as unknown as [{ n: number }])[0].n
-      for (let at = 0; at < 100 && (await active()) === 0; at++) await Bun.sleep(50)
-      expect(await active()).toBe(1)
+      const active = async (and = '') => (await w.crm.unsafe(`select count(*)::int as n from pg_stat_activity where state = 'active' and usename like 'asked_reader_%'${and}`) as unknown as [{ n: number }])[0].n
+      // a look at how large the table is comes before and is over at once
+      const waiting = () => active(" and wait_event_type = 'Lock'")
+      for (let at = 0; at < 100 && (await waiting()) === 0; at++) await Bun.sleep(50)
+      expect(await waiting()).toBe(1)
       stop.abort()
       await asked
       for (let at = 0; at < 100 && (await active()) > 0; at++) await Bun.sleep(50)

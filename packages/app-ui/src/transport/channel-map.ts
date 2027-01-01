@@ -1070,6 +1070,7 @@ export const CHANNEL_MAP = {
   'threads.setGoal': invoke(RPC_CHANNELS.threads.SET_GOAL),
   'threads.actOnGoal': invoke(RPC_CHANNELS.threads.ACT_ON_GOAL),
   'threads.tryGoal': invoke(RPC_CHANNELS.threads.TRY_GOAL),
+  'threads.findGoalNumbers': invoke(RPC_CHANNELS.threads.FIND_GOAL_NUMBERS),
   'threads.runInsights': invoke(RPC_CHANNELS.threads.RUN_INSIGHTS),
   'threads.useInsightsChange': invoke(RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE),
   'threads.rememberInsights': invoke(RPC_CHANNELS.threads.REMEMBER_INSIGHTS),

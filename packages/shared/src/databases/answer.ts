@@ -4,6 +4,7 @@
  * kept, which asks again. Browser-safe: no Node imports.
  */
 
+import { notesForReaders } from './answer-notes.ts';
 import { type AnswerFrom, type AnswerMissing, type AnswerNotCounted, isFrom, isMissing, isNotCounted, MISSING_LIMITS } from './missing.ts';
 
 export const ANSWER_LIMITS = { questionChars: 300, unitChars: 40, periodChars: 120, whyChars: 1_000, howChars: 300, points: 500, series: 8, labelChars: 200, notes: 20, counted: 40 } as const;
@@ -61,7 +62,9 @@ export interface AnswerLook {
 }
 /** With these words begins the note beside rows that are only those of whoever asks (ACR-5): the card says it too. */
 export const OWN_ROWS = 'Only the rows that you may see';
-const hasOwnRows = (...sources: ReadonlyArray<AnswerSource | null>): { ownRows?: true } => (sources.some((one) => one?.rows.notes?.some((note) => note.startsWith(OWN_ROWS))) ? { ownRows: true } : {});
+/** Of several sources, each says it with its name before it, and the map says it of a table whose rows it shows to some people only. */
+const IS_OWN_ROWS = new RegExp(`^(?:(?:.{1,200}?: )?${OWN_ROWS}|The person who asks may see only some rows of ")`);
+const hasOwnRows = (...sources: ReadonlyArray<AnswerSource | null>): { ownRows?: true } => (sources.some((one) => one?.rows.notes?.some((note) => IS_OWN_ROWS.test(note))) ? { ownRows: true } : {});
 
 /** An entry of the company map on which a number rests (USE-1), by its name there: `number`, `turnover`. */
 export interface CountedEntry {
@@ -85,8 +88,10 @@ export interface AnswerRests {
   from?: AnswerFrom[] | undefined;
   missing?: AnswerMissing[] | undefined;
   notCounted?: AnswerNotCounted[] | undefined;
+  /** What else the answer says beside its rows, in English as the program says it (`answer-notes.ts`). */
+  says?: string[] | undefined;
 }
-export const restsOf = (rests: AnswerRests | undefined): AnswerRests => ({ ...(rests?.from?.length && { from: rests.from }), ...(rests?.missing?.length && { missing: rests.missing }), ...(rests?.notCounted?.length && { notCounted: rests.notCounted }) });
+export const restsOf = (rests: AnswerRests | undefined): AnswerRests => ({ ...(rests?.says?.length && { says: rests.says }), ...(rests?.from?.length && { from: rests.from }), ...(rests?.missing?.length && { missing: rests.missing }), ...(rests?.notCounted?.length && { notCounted: rests.notCounted }) });
 
 export interface AnswerSource {
   id: string;
@@ -363,7 +368,7 @@ export function makeAnswer({ look, asked, checked, notes, isAgain = false, notTa
       check: { state, statement: checked?.statement ?? null, value: check?.value ?? null, how: look.checkedHow, because: state === 'same' ? null : look.because }, notes: notes.slice(0, ANSWER_LIMITS.notes), asked: asked.id, checked: checked?.id ?? null,
       // by its name from now on: a page that finds NULL there says so
       look: { ...look, unit, valueColumn: asked.rows.columns[columnAt(asked, look)]?.name ?? look.valueColumn },
-      ...hasOwnRows(asked, checked), ...(asked.rows.differs?.length ? { differs: asked.rows.differs.slice(0, ANSWER_LIMITS.notes) } : {}), ...restsOf(asked.outsideMap ? { from: [fromOne(asked)] } : asked.rows), ...wayOf(asked), ...countedOf(asked, notes), ...(isApproved && { checkedNumber: approvedIn(asked, look)! }), ...(notTaken && { notTaken }),
+      ...hasOwnRows(asked, checked), ...(asked.rows.differs?.length ? { differs: asked.rows.differs.slice(0, ANSWER_LIMITS.notes) } : {}), ...restsOf(asked.outsideMap ? { from: [fromOne(asked)] } : { ...asked.rows, ...(asked.across && { says: notesForReaders(asked.rows.notes, asked.rows.differs) }) }), ...wayOf(asked), ...countedOf(asked, notes), ...(isApproved && { checkedNumber: approvedIn(asked, look)! }), ...(notTaken && { notTaken }),
     },
     words: `${check?.words ?? (isApproved ? 'it is an approved number of the company map' : 'it was counted in one way only')}${value === null ? '. It has rows and no number of its own: when the person asked for one number, such as that of a whole year, ask for that one and make the card of it' : ''}`,
   };
@@ -413,7 +418,7 @@ export function cardOf(value: unknown): AnswerCard | null {
   if (value.look !== null && !isLook(value.look)) return null;
   if (value.ownRows !== undefined && value.ownRows !== true) return null;
   if (value.differs !== undefined && !(Array.isArray(value.differs) && value.differs.every(isText))) return null;
-  if ((value.from !== undefined && !isFrom(value.from)) || (value.missing !== undefined && !isMissing(value.missing)) || (value.notCounted !== undefined && !isNotCounted(value.notCounted))) return null;
+  if ((value.from !== undefined && !isFrom(value.from)) || (value.missing !== undefined && !isMissing(value.missing)) || (value.notCounted !== undefined && !isNotCounted(value.notCounted)) || (value.says !== undefined && !(Array.isArray(value.says) && value.says.every(isText)))) return null;
   if ((value.outsideMap !== undefined && value.outsideMap !== true) || (value.notOurs !== undefined && value.notOurs !== true)) return null;
   if ((value.checkedNumber !== undefined && !isText(value.checkedNumber)) || (value.mapAt !== undefined && !isText(value.mapAt))) return null;
   if (value.counted !== undefined && !(Array.isArray(value.counted) && value.counted.every((one) => isObject(one) && isText(one.kind) && isText(one.id) && isText(one.title) && (one.approvedAt === undefined || isText(one.approvedAt)) && (one.sources === undefined || typeof one.sources === 'number') && (one.isNew === undefined || one.isNew === true)))) return null;

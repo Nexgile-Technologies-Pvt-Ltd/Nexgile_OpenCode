@@ -157,9 +157,17 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     return { width: this.size.width - left - right, height: this.size.height - top - bottom }
   }
   /** This place is in the middle of what is free. */
-  private lookAt({ x, y }: Point, zoom: number): void {
+  protected override around({ x, y }: Point, zoom: number): Camera {
     const { top, right, bottom, left } = this.over()
-    this.goTo({ x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom })
+    return { x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom }
+  }
+  private lookAt(spot: Point, zoom: number): void {
+    this.goTo(this.around(spot, zoom))
+  }
+  /** Closer to this box, or to the middle of this line. */
+  zoomToMark(factor: number, key: string | null): void {
+    const line = key === null ? undefined : this.scene.lines.find((one) => one.key === key)
+    this.zoomTo(factor, line ? { x: (line.a.x + line.b.x) / 2, y: (line.a.y + line.b.y) / 2 } : key === null ? null : (this.scene.box.get(key) ?? this.shown().box.get(key) ?? null))
   }
   /** Goes there when it is not on the screen with all of it: of what is seen in part, no farther than is needed for the rest. */
   bringBox(key: string): void {

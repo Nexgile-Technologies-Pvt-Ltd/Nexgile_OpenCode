@@ -7,7 +7,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { BadgeCheck, ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
+import { separatorOf } from '@nexgile/shared/audit/csv'
 import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
+import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
 import { isBeside } from '@nexgile/shared/databases/missing'
 import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
@@ -55,9 +57,12 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const beside = unitBeside(unit)
+  // rows without a name are numbers of nobody knows what: an approved one is called what the company calls it
+  const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
+  const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`
   const older = card.older && olderInWords(card.older, language)
   const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
-  const many = card.missing?.filter(isBeside) ?? []
+  const [many, apart] = [card.missing?.filter(isBeside) ?? [], card.says?.filter(isBesideNote) ?? []]
   // the sources say by themselves which tables they were asked about, and when
   const hasSources = (card.from?.length ?? 0) > 0
   const facts = [
@@ -73,7 +78,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
           <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
             {kind === 'number' && value !== null
               ? <div className="text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}>{numberInWords(value, unit, language)}{beside !== null && ` ${beside}`}</div>
-              : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (beside ?? t('dataAnswer.rows')) : card.question}</div>}
+              : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (ofRows ?? t('dataAnswer.rows')) : card.question}</div>}
             {(time !== '' || change !== null) && <div className="text-label text-secondary wrap-anywhere" data-answer-time="">{[time, change && t(change.key, change.values)].filter(Boolean).join(' · ')}</div>}
           </div>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -83,7 +88,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
           </span>
         </div>
         {card.notOurs && <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-ours="">{t('dataAnswer.notOurs')}</div>}
-        {many.length > 0 && <Missing missing={many} isTinted />}
+        {many.length + apart.length > 0 && <Missing missing={many} says={apart} isTinted />}
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
@@ -198,7 +203,7 @@ function AsFile({ card }: { card: AnswerCard }) {
   const save = (kind: 'xlsx' | 'csv') => {
     const { columns, rows } = rowsForFile(card)
     if (kind === 'xlsx') downloadBytes(tableXlsxBytes(columns, rows), `${stem}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    else downloadBytes(csvFileText(tableToCsv(columns, rows)), `${stem}.csv`, 'text/csv')
+    else downloadBytes(csvFileText(tableToCsv(columns, rows, separatorOf(navigator.language))), `${stem}.csv`, 'text/csv')
   }
   return (
     <DropdownMenu>

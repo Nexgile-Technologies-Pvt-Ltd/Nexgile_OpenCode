@@ -269,9 +269,18 @@ WRITTEN: list[tuple[str, Expr | Operand]] = [
         "minutes_between(2027-03-28T01:30:00+01:00, 2027-03-28T03:30:00+02:00)",
         minutes_between(moment("2027-03-28T01:30:00+01:00"), moment("2027-03-28T03:30:00+02:00")),
     ),
-    ("minutes_between(2027-03-28T10:00:59Z, 2027-03-28T10:01:00Z)", minutes_between(moment("2027-03-28T10:00:59Z"), moment("2027-03-28T10:01:00Z"))),
-    ("minutes_between(2027-03-28T10:01:00Z, 2027-03-28T10:00:59Z)", minutes_between(moment("2027-03-28T10:01:00Z"), moment("2027-03-28T10:00:59Z"))),
-    ("minutes_between(1969-12-31T23:59:30Z, 1970-01-01T00:00:30Z)", minutes_between(moment("1969-12-31T23:59:30Z"), moment("1970-01-01T00:00:30Z"))),
+    (
+        "minutes_between(2027-03-28T10:00:59Z, 2027-03-28T10:01:00Z)",
+        minutes_between(moment("2027-03-28T10:00:59Z"), moment("2027-03-28T10:01:00Z")),
+    ),
+    (
+        "minutes_between(2027-03-28T10:01:00Z, 2027-03-28T10:00:59Z)",
+        minutes_between(moment("2027-03-28T10:01:00Z"), moment("2027-03-28T10:00:59Z")),
+    ),
+    (
+        "minutes_between(1969-12-31T23:59:30Z, 1970-01-01T00:00:30Z)",
+        minutes_between(moment("1969-12-31T23:59:30Z"), moment("1970-01-01T00:00:30Z")),
+    ),
     (
         "round(minutes_between(0001-01-01T00:00:00Z, 9999-12-31T23:59:00Z) / 60, 2)",
         round_to(minutes_between(moment("0001-01-01T00:00:00Z"), moment("9999-12-31T23:59:00Z")) / 60, 2),

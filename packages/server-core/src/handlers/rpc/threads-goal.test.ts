@@ -17,10 +17,12 @@ import { readProjectChat } from '@nexgile/shared/threads'
 import type { GoalInput, GoalTried, GoalView } from '@nexgile/shared/threads/goals'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import type { GoalNumbersHost, GoalStands } from '../../threads/goal-numbers'
 import type { GoalActed } from '../../threads/goal-rounds'
 import { setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { madeUpRules } from '../../message-rules/made-up-rules.test-support'
 import { getThreadsService, resetThreadsServiceForTests } from '../../threads/service'
+import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers } from './threads'
 import { goalsSwitched, threadsActivity, threadsProjects, threadsWatchSummary } from './threads-background'
 
@@ -41,8 +43,9 @@ function harness() {
   const noop = () => {}
   const server = { handle: (channel: string, handler: HandlerFn) => void handlers.set(channel, handler), push: noop, invokeClient: async () => undefined, hasClientCapability: () => false, findClientsWithCapability: () => [] } as unknown as RpcServer
   const listeners = new Set<(event: unknown) => void>()
-  registerThreadsHandlers(server, {
+  const deps = {
     sessionManager: {
+      waitForSessionsLoaded: async () => {}, getSessions: () => [], deleteSession: async () => {}, setSessionProjectId: async () => {},
       createSession: async () => ({ id: 'coordinator' }), getSession: async () => ({ id: 'coordinator' }),
       sendMessage: async (sessionId: string, message: string) => {
         wakes.push(message)
@@ -53,7 +56,9 @@ function harness() {
     },
     oauthFlowStore: {},
     platform: { appRootPath: '/', resourcesPath: '/', isPackaged: false, appVersion: '0.0.0-test', isDebugMode: true, logger: { info: noop, warn: noop, error: noop, debug: noop }, imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') } },
-  } as unknown as HandlerDeps)
+  } as unknown as HandlerDeps
+  registerThreadsHandlers(server, deps)
+  registerProjectsHandlers(server, deps)
   return <T,>(person: string, channel: string, ...args: unknown[]): Promise<T> => {
     const context = { clientId: person, workspaceId, webContentsId: 1, principal: { kind: 'person', sub: person, name: `${person[0]!.toUpperCase()}${person.slice(1)}` } } as unknown as RequestContext
     return Promise.resolve().then(() => handlers.get(channel)!(context, ...args)) as Promise<T>
@@ -191,6 +196,65 @@ describe('the goal of a workstream over the channel', () => {
     call = harness()
     expect(await view()).toBeNull()
     expect(call('mia', C.SET_GOAL, workspaceId, slug, GOAL, null)).rejects.toThrow('no goals here')
+  })
+})
+
+describe('a number of the company map (#2470)', () => {
+  const MEASURE = { kind: 'map', number: 'on-time', title: 'On time', days: 7 } as const
+  const FOUND = { numbers: [{ id: 'on-time', title: 'On time', unit: '%', noDays: null }], isMore: false }
+  let stands: GoalStands[]
+  let found: Awaited<ReturnType<GoalNumbersHost['find']>>
+  const looked: Array<[string, string]> = []
+  let hasMap: boolean
+  beforeEach(() => {
+    ;[stands, found, hasMap] = [[], FOUND, true]
+    looked.length = 0
+    resetThreadsServiceForTests()
+    setSessionRuntimeHooks({ workstreamGoals: {
+      isOn: () => isOn, may: () => 'yes',
+      numbers: {
+        isOn: () => hasMap, ask: async () => ({ value: 90, meaning: 'm1' }), stands: (goal) => { stands.push(goal) },
+        find: async (personId, words) => { looked.push([personId, words]); return found },
+      },
+    } })
+    call = harness()
+  })
+  const find = (words: unknown, person = 'mia') => call(person, C.FIND_GOAL_NUMBERS, workspaceId, slug, words)
+
+  test('the list has those that the person may ask for, and says when there is nothing to ask', async () => {
+    expect((await view())!.hasNumbers).toBe(true)
+    expect(await find('  on time ')).toEqual(FOUND)
+    await find('x'.repeat(900))
+    await find({ no: 'text' }, 'eddie')
+    expect(looked).toEqual([['mia', 'on time'], ['mia', 'x'.repeat(200)], ['eddie', '']])
+    found = 'unreachable'
+    await expect(find('')).rejects.toThrow('does not answer just now')
+    hasMap = false
+    await expect(find('')).rejects.toThrow('switched off')
+    expect((await view())!.hasNumbers).toBeUndefined()
+    await expect(call('mia', C.FIND_GOAL_NUMBERS, workspaceId, 'nowhere', '')).rejects.toThrow('Project not found')
+  })
+
+  test('its title is looked at as every word that the coordinator reads', async () => {
+    const { rules } = madeUpRules()
+    setMessageRules(() => rules)
+    try {
+      await expect(call('mia', C.SET_GOAL, workspaceId, slug, { ...GOAL, measure: { ...MEASURE, title: 'STONE' } }, null)).rejects.toThrow('Stones')
+      const set = await call<GoalView>('mia', C.SET_GOAL, workspaceId, slug, { ...GOAL, measure: { ...MEASURE, title: 'Each BIRD' }, guards: [{ name: 'B', measure: { ...MEASURE, title: 'A BIRD' }, way: 'not_below' }] }, null)
+      expect(set.file!.goal).toMatchObject({ measure: { ...MEASURE, title: 'Each [bird 1]' }, guards: [{ name: 'B', measure: { title: 'A [bird 1]' } }] })
+    } finally {
+      setMessageRules(null)
+    }
+  })
+
+  test('the page of the number hears of another name of the workstream, and that it is deleted', async () => {
+    await call('mia', C.SET_GOAL, workspaceId, slug, { ...GOAL, measure: MEASURE }, null)
+    expect(stands.at(-1)).toMatchObject({ by: 'mia', now: { workstream: 'Faster tests', numbers: [{ id: 'on-time' }] } })
+    await until(async () => !!(await view())?.file?.rounds[0]?.doneAt, 'the first round')
+    await call('mia', RPC_CHANNELS.projects.UPDATE, workspaceId, slug, { name: 'Fewer returns' })
+    expect(stands.at(-1)).toMatchObject({ now: { workstream: 'Fewer returns' } })
+    await call('mia', RPC_CHANNELS.projects.DELETE, workspaceId, slug)
+    expect(stands.at(-1)).toMatchObject({ now: null })
   })
 })
 

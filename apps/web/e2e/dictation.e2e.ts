@@ -155,9 +155,14 @@ test('the quick chat: words appear while somebody speaks, a pause does not end i
   await expect(quickChat(page)).toHaveText('')
 })
 
-test('only in the browser: the owner chooses it, a model is fetched when somebody says so and its size is known before, and no sound leaves the computer', async ({ page, org, consoleGuard }) => {
+test('only in the browser: the owner chooses it, a model is fetched when somebody says so and its size is known before, and no sound leaves the computer', async ({ page, org, browserName, consoleGuard, cspGuard }) => {
   test.setTimeout(120_000)
   consoleGuard.allow(/409 \(Conflict\)/)
+  if (browserName === 'webkit') {
+    // A screenshot (`shot`) puts a style of its own into every frame here, and the one of the engine takes none
+    cspGuard.allow('style-src-elem inline')
+    consoleGuard.allow(/^Refused to apply a stylesheet because/)
+  }
   await switchOn(org.slug)
   await shareSpeech(org)
   await madeUpMicrophone(page)

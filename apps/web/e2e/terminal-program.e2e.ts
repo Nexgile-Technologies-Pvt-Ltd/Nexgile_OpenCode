@@ -27,8 +27,9 @@ test.use({ orgOwner: freshOwner('terminal') })
 test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS, TUNNELS]) await setFlag(key, '--remove-allow-org', org.slug) })
 
 test('switched off: no tab, no page, and no sign-in with a code', async ({ page, signInAs, org, consoleGuard }) => {
-  // The sign-in with a code belongs to no organisation: with every part on it is there for everybody, and only this person's page is not
-  const isOnElsewhere = partsOn().length > 0
+  // The sign-in with a code belongs to no organisation: it is there for everybody when one organisation has it (every part on, or a test beside this one),
+  // and only this person's page is not
+  const isOnElsewhere = partsOn().length > 0 || /on for \d+ allowed/.test(await setFlag(SWITCH, '--remove-allow-org', org.slug))
   if (!isOnElsewhere) {
     const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
     expect(server).not.toHaveProperty('device_authorization_endpoint')

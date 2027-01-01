@@ -2233,6 +2233,9 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
 | `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
+| `things` |  | list: text | Only for a connection of the kind "knowledge": the things of the business map whose numbers and names the base has found in its documents, such as [customer]. The answer says about which of them a document is, when whoever asks may see them in their own system too. |
+| `across` |  | list: text | Only beside "things": the connections in which their leading parts lie. Each of them is asked whether a record is there, and whether this person may see it. |
+| `about` |  | text | Only beside "things": the number or the name of one of them: "${input.customer}". Then only its documents are searched. Empty, or left out by whoever asks: all of them. |
 | `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
 | `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
 | `until` |  | text | Only for the web, and only with a day in "since": the last day that counts, such as "2027-03-31". |

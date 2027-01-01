@@ -39,6 +39,9 @@ test('the page on which it is repaired is one of the Console', () => {
   // what a rule for texts found stands in the runs, and where only texts of other programs were not let in there is no run
   expect(pageOf({ code: 'content.rule', about: { what: 'own', rule: 'Discounts & more' } })).toEqual({ parts: ['runs'], query: 'rule=own%2FDiscounts+%26+more', text: 'problems.to.runs' })
   // one with a name of its own has a page of its own
+  // what ends by itself, and no connection to a system has
+  expect([page('channel.certificate_ends', { channel: 'teams' }), page('model.certificate_ends', { connection: 'azure' }), pageOf({ code: 'settings.ends_soon', about: { setting: 'signIn.clientSecret' } })]).toEqual([['channels'], ['models'], null])
+  expect(pageOf({ code: 'event_address.certificate_ends', about: { trigger: 'loans.orders', certificate: 'shop.example' } })).toMatchObject({ parts: ['starts', 'systems'], open: 'loans.orders' })
   expect(page('secret.renew_soon', { named: 'shop-key', days: '7' })).toEqual(['secrets', 'shop-key'])
   expect([pageOf({ code: 'connection.refused', about: { connection: 'crm' } })?.feature, pageOf({ code: 'tools.changed', about: { connection: 'crm' } })?.feature]).toEqual(['connections', undefined])
   expect([page('alert.not_sent', { alert: 'runs-fail' }), pageOf({ code: 'alert.not_sent', about: {} })?.feature]).toEqual([['alerts'], 'alerts'])

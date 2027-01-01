@@ -35,6 +35,7 @@ import { isPermissionModeAllowed } from '../../managed-settings/match.ts';
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
+import { commandShellOf } from '../command-shell.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { isDecidedForComputer } from './computer-approval.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
@@ -171,9 +172,9 @@ function isTempFile(target: string, workspaceRootPath: string): boolean {
 export function getGuardedModeCall(
   toolName: string,
   input: Record<string, unknown>,
-  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory' | 'additionalDirectories'>,
+  ctx: Pick<PreToolUseInput, 'workspaceRootPath' | 'activeSourceSlugs' | 'plansFolderPath' | 'dataFolderPath' | 'workingDirectory' | 'additionalDirectories' | 'shellProfile'>,
 ): GuardedModeCall | null {
-  const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs };
+  const permissionsContext: PermissionsContext = { workspaceRootPath: ctx.workspaceRootPath, activeSourceSlugs: ctx.activeSourceSlugs, shell: commandShellOf(ctx.shellProfile) };
   // Without a session working directory the agent runs in the workspace root.
   const workingDirectory = ctx.workingDirectory ?? ctx.workspaceRootPath;
 

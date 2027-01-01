@@ -47,6 +47,7 @@ function packageOfLamps(): PackageModel {
 
 /** When a source had work: a question over several of them is no faster than they are. */
 const busy: Array<[from: number, until: number]> = []
+const timed = async <T>(work: () => Promise<T>): Promise<T> => { const from = performance.now(); try { return await work() } finally { busy.push([from, performance.now()]) } }
 const sent: ToolCall[] = []
 async function runtimeOfLamps(reader: { host: string; port: number }): Promise<{ w: GatewayWorld } & ReturnType<typeof talksIn>> {
   const w = await gatewayWorld()
@@ -55,7 +56,6 @@ async function runtimeOfLamps(reader: { host: string; port: number }): Promise<{
     connectionOf: (areaId, name) => Promise.resolve(areaId === 'finance' && isSystem(name) ? { settings: { system: 'postgresql', ...reader, database, user: LOGINS.reader.name, tls: 'off' }, password: LOGINS.reader.password } : null),
     now: () => w.people.clock.now(),
   })
-  const timed = async <T>(work: () => Promise<T>): Promise<T> => { const from = performance.now(); try { return await work() } finally { busy.push([from, performance.now()]) } }
   const watched: ToolConnector = Object.assign(Object.create(connector) as ToolConnector, {
     read: (call: ToolCall, signal?: AbortSignal) => { sent.push(call); return timed(() => connector.read(call, signal)) },
     forParts: (...given: Parameters<NonNullable<ToolConnector['forParts']>>) => timed(() => connector.forParts!(...given)),
@@ -75,6 +75,14 @@ async function runtimeOfLamps(reader: { host: string; port: number }): Promise<{
 }
 
 // ── Cowork ──
+
+/** Everything that goes to a source of Cowork goes through these. */
+const watched = <T extends object>(sessions: T): T => new Proxy(sessions, {
+  get: (all, name) => {
+    const own: unknown = Reflect.get(all, name)
+    return typeof own === 'function' ? (...given: unknown[]): unknown => { const came = Reflect.apply(own, all, given) as unknown; return came instanceof Promise ? timed(() => came) : came } : own
+  },
+})
 
 const HEAD = { source: { kind: 'person', ref: 'Adam' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } }
 async function coworkOfLamps(reader: { host: string; port: number }) {
@@ -103,11 +111,11 @@ async function coworkOfLamps(reader: { host: string; port: number }) {
   }
   return {
     x,
-    ask: (question: string) => askInCowork(x.env, { orgId: x.A, id: Bun.randomUUIDv7(), userId: x.P.editor.userId, workspaceId: null, sessionId: null, title: 'A question of the hundred', question, lines: LAMPS_LINES }, new AbortController().signal),
+    ask: (question: string) => askInCowork({ ...x.env, sessions: watched(x.env.sessions) }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: x.P.editor.userId, workspaceId: null, sessionId: null, title: 'A question of the hundred', question, lines: LAMPS_LINES }, new AbortController().signal),
   }
 }
 
-interface Both { id: string; text: string; cowork: unknown; runtime: unknown; oneDatabase: unknown; isOrdered: boolean; isWhole: boolean; over: number | null; record: string; sources: number }
+interface Both { id: string; text: string; cowork: unknown; runtime: unknown; oneDatabase: unknown; isOrdered: boolean; isWhole: boolean; over: number | null; overCowork: number | null; record: string; sources: number }
 let client: pg.Client
 let way: Way
 let runtime: Awaited<ReturnType<typeof runtimeOfLamps>>
@@ -141,12 +149,14 @@ beforeAll(async () => {
       const from = performance.now()
       const { result, scope } = await runtime.ask('ina', text)
       const until = performance.now()
+      const asked = performance.now()
       const there = await cowork.ask(text)
+      const answered = performance.now()
       const { rows, more } = await way.run(checked.question)
       const output = result.kind === 'done' ? (result.output as { rows: Array<Array<string | null>>; more: boolean }) : null
       const [together] = await runtime.together(scope)
       all.push({
-        id, text, isOrdered, isWhole: !more, over: together ? until - from - busyBetween(from, until) : null, sources: new Set(together?.sources.map(({ connection }) => connection)).size,
+        id, text, isOrdered, isWhole: !more, overCowork: there.question.parts.length > 1 ? answered - asked - busyBetween(asked, answered) : null, over: together ? until - from - busyBetween(from, until) : null, sources: new Set(together?.sources.map(({ connection }) => connection)).size,
         runtime: output ? told(output.rows, isOrdered) : result, cowork: there.answer ? told(there.answer.rows, isOrdered) : there.question, oneDatabase: told(rows, isOrdered),
         record: JSON.stringify([await runtime.asked(scope), together]),
       })
@@ -177,10 +187,10 @@ test('the record of the Runtime holds no name of a customer and no number of one
   expect(found.map(({ id, record }) => [id, record.slice(0, 2_000)])).toEqual([])
 })
 
-test('what the Runtime does beside the sources takes little time', () => {
-  const over = all.flatMap(({ over: ms }) => (ms === null ? [] : [ms])).sort((a, b) => a - b)
+test.each([['the Runtime', 'over'], ['Cowork', 'overCowork']] as const)('what %s does beside the sources takes little time', (name, which) => {
+  const over = all.flatMap(({ [which]: ms }) => (ms === null ? [] : [ms])).sort((a, b) => a - b)
   const p95 = over[Math.floor(over.length * 0.95)]!
-  console.log(`beside the sources: ${over.length} questions, half of them under ${Math.round(over[Math.floor(over.length / 2)]!)} ms, 95 of 100 under ${Math.round(p95)} ms`)
-  // the target is 400 ms (#2459). A machine that runs other tests beside this one gets some more
+  console.log(`${name} beside the sources: ${over.length} questions, half of them under ${Math.round(over[Math.floor(over.length / 2)]!)} ms, 95 of 100 under ${Math.round(p95)} ms`)
+  // the target is 400 ms (#2458, #2459). A machine that runs other tests beside this one gets some more
   expect(p95).toBeLessThan(1_500)
 })

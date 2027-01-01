@@ -9,7 +9,7 @@ import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherAnswer, type TogetherWhy } from '../join/index.ts'
 import { GIVES_KEY, type Plan, type PlanKey, type PlanPairs, type PlanPart } from '../plan/types.ts'
-import { partnersFound, type PartnersFound } from './partners.ts'
+import { bothSides, isMany, partnersFound, type PartnersFound } from './partners.ts'
 export { inPortions, type Portioned } from './portions.ts'
 export type { PartnersFound, PartnersLevel } from './partners.ts'
 
@@ -152,8 +152,12 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   let extraRows = 0
   /** Parts that are asked only to count who has no partner. What becomes of them is nobody's matter but of that count. */
   const gone = new Set<string>()
+  /** The parts that are asked for their keys alone and in which a row has none. */
+  const withoutKey = new Set<string>()
   const lateEnds = new AbortController()
   const late = AbortSignal.any([signal, lateEnds.signal])
+  /** Those that are asked when the answer is there, because many of the others have no partner. */
+  let later: AbortSignal | null = null
   /** What none of the rows is of that are put together. */
   const isBefore = ({ isForPairs, isForKeys }: PlanPart): boolean => (isForPairs ?? isForKeys) === true
   let open = parts.filter((part) => !part.isExtra && !isBefore(part)).length
@@ -244,17 +248,20 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       const { records, ...byKeys } = among ?? { records: undefined }
       const most = source.mostKeys(part.connection)
       // where no field holds a number of the others, the records of the pairs are all that can be asked for
-      const portions: Array<{ among: AmongKeys | null; isByRecord: boolean }> = among === null ? [{ among: null, isByRecord: false }] : [
+      const portions: Array<{ among: AmongKeys | null; isByRecord: boolean; isWithoutKey?: true }> = among === null ? [{ among: null, isByRecord: false }] : [
         ...(among.columns.length === 0 ? [] : portionsOf(among.keys, most).map((keys) => ({ among: { ...(byKeys as AmongKeys), keys }, isByRecord: false }))),
         ...(records ? portionsOf([...records.keys], most).map((keys) => ({ among: { columns: [records.column], rule: null, keys }, isByRecord: true })) : []),
+        // a row without a key stands for itself, and no key finds it. It fits, so it is asked for by what it fits
+        ...(withoutKey.has(part.keys!.part) ? [{ among: null, isByRecord: false, isWithoutKey: true as const }] : []),
       ]
-      use.keys = among && portions.reduce((sum, { among }) => sum + among!.keys.length, 0)
+      use.keys = among && portions.reduce((sum, { among }) => sum + (among?.keys.length ?? 0), 0)
       const isThere = new Set<string>()
-      for (const { among: portion, isByRecord } of portions) {
+      const keyOf = part.once === null ? null : readerOf(part, part.once, partners)
+      for (const { among: portion, isByRecord, isWithoutKey } of portions) {
         use.times++
-        for await (const all of source.ask(part, portion, part.isExtra ? late : signal)) {
+        for await (const all of source.ask(isWithoutKey ? { ...part, asks: { ...part.asks, where: byId.get(part.keys!.part)!.asks.where } } : part, portion, part.isIfNeeded ? later! : part.isExtra ? late : signal)) {
           // a row that came with its own number does not come a second time with that of its partner
-          const piece = isByRecord ? all.filter((row) => records!.keys.has(row[records!.at] ?? '') && !isThere.has(row[records!.at]!)) : all
+          const piece = isByRecord ? all.filter((row) => records!.keys.has(row[records!.at] ?? '') && !isThere.has(row[records!.at]!)) : isWithoutKey ? all.filter((row) => keyOf!(row) === null) : all
           if (records && !isByRecord) for (const row of piece) if (records.keys.has(row[records.at] ?? '')) isThere.add(row[records.at]!)
           use.rows += piece.length
           if (part.isExtra) extraRows += piece.length
@@ -262,7 +269,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
           if (extraRows > EXTRA_ROWS) throw new Error(`"${part.title}" has too many rows to look for those without a partner.`)
           if (part.isForKeys && use.rows > part.asks.limit) { use.ms = performance.now() - began; gives!.resolve(null); return }
           if (rows > limits.rows || (!part.isFirstLines && use.rows > part.asks.limit)) throw new Ended('too_many_rows', `The sources gave more than ${limits.rows.toLocaleString('en-US')} rows, and "${part.title}" ${use.rows.toLocaleString('en-US')} of them. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
-          for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key) }
+          for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key); else if (part.isForKeys) withoutKey.add(part.id) }
           // nobody keeps more of them than one question may have
           if (!isTooMany && collects.length > 0 && collects.every(({ values }) => values.size > limits.keys)) { isTooMany = true; gives!.resolve(null) }
           if (isTooMany) for (const { values } of collects) values.clear()
@@ -289,14 +296,15 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     await Promise.all((plan.pairs ?? []).map(partnersOf))
     // what goes wrong here ends the whole question, and whoever waits for these keys says why
     for (const part of parts) if (part.isForKeys) void (async () => { for await (const _ of rowsOf(part)); })().catch(() => {})
-    const answer = await putTogether({
-      // which rows of a part the one who asks may see, its source has looked at already
-      parts: parts.filter((part) => !isBefore(part)).map((part) => ({
+    // which rows of a part the one who asks may see, its source has looked at already
+    const together = (some: readonly PlanPart[]): Parameters<typeof putTogether>[0]['parts'] => some.map((part) => ({
         id: part.id, name: `"${part.title}"`, zone: 'UTC', seen: null, rows: part.isExtra ? extraOf(part) : rowsOf(part), fields: { ...part.fields, ...Object.fromEntries(part.made.flatMap(({ paired }) => (paired ? [[paired.with, { type: 'string' as const }]] : []))) },
         keys: part.made.map(({ paired, ...one }) => ({ ...one, ...(paired && { known: paired.with }) })), ...anyCapitals(part), ...(part.once !== null && { once: part.once }), ...(part.first && { first: part.first }),
-      })),
-      needs: plan.needs, asks: [last], ...(plan.also && { also: plan.also }), asker, ...(letters && { letters }),
-    }, { signal, ...(closed && { ask: closed }) })
+      }))
+    const closedBy = { ...(closed && { ask: closed }) }
+    const answer = await putTogether({
+      parts: together(parts.filter((part) => !isBefore(part) && !part.isIfNeeded)), needs: plan.needs, asks: [last], ...(plan.also && { also: plan.also }), asker, ...(letters && { letters }),
+    }, { signal, ...closedBy })
     if (!answer.ok) return { ok: false, why: answer.why, message: answer.message, ...(answer.part !== undefined && { part: answer.part }), parts: say() }
     const { twice, rows: _rows, ...used } = answer.used
     // where the map says which row counts, nobody has to be told
@@ -305,7 +313,22 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       const many = byMatch.get(id)!.size
       if (many > 0) notes.push(`For ${many.toLocaleString('en-US')} ${many === 1 ? 'record' : 'records'} without a number in common, or with a wrong one, the match "${title}" says which one of the other source it is.`)
     }
-    return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes: [...notes, ...pairNotes], partners: partnersFound(plan, answer.also, { isGone: (part) => gone.has(part), seesAll: (part) => source.seesAll?.(byId.get(part)!) ?? true }) }
+    const isAs = { isGone: (part: string) => gone.has(part), seesAll: (part: string) => source.seesAll?.(byId.get(part)!) ?? true }
+    const first = partnersFound(plan, answer.also, isAs)
+    const partners = first.map((one) => [one])
+    const unsure = (plan.instead ?? []).filter(({ of }) => isMany(first[of]!))
+    if (unsure.length > 0) {
+      later = AbortSignal.any([signal, AbortSignal.timeout(EXTRA_MS)])
+      // when this cannot be counted, what was counted first stays as it is
+      const other = await putTogether({ parts: together(unsure.flatMap(({ partners: { extra } }) => extra.map((id) => byId.get(id)!))), needs: [], asks: unsure.flatMap(({ also }) => also), asker, ...(letters && { letters }) }, { signal: later, ...closedBy }).catch(() => null)
+      if (signal.aborted) return { ok: false, why: 'stopped', message: 'The question was stopped.', parts: say() }
+      let begin = 0
+      for (const one of unsure) {
+        if (other?.ok) partners[one.of] = bothSides(first[one.of]!, one, other.answers.slice(begin, begin + one.also.length), { ...isAs, isList: !last.isGrouped })
+        begin += one.also.length
+      }
+    }
+    return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes: [...notes, ...pairNotes], partners: partners.flat() }
   } catch (error) {
     if (error instanceof Ended) return { ok: false, why: error.why, message: error.message, part: error.part, parts: say() }
     throw error

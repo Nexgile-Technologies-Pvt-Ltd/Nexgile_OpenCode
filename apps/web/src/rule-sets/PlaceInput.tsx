@@ -88,7 +88,8 @@ export function PlaceInput({ orgId, words, value, onChange }: { orgId: string; w
                 id={`${id}-${place.id}`}
                 role="option"
                 aria-selected={at === active}
-                onMouseDown={(event) => { event.preventDefault(); choose(place) }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(place)}
                 className={`flex min-h-9 cursor-pointer items-center gap-2 px-3 py-1.5 text-label-sm max-sm:min-h-11 ${at === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-rule-here-option={`${place.kind}:${place.id}`}
               >

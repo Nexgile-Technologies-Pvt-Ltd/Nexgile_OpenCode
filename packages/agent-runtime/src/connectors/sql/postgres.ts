@@ -9,6 +9,7 @@ import pg from 'pg'
 import { MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { ownCertificateFailure, SqlFailure } from './failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
+import { lengthsOf } from './lengths.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { nameOf, postgresBytes, tablesIn, type Allowed, type PostgresPlan } from './stated.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
@@ -170,8 +171,10 @@ export async function connect(settings: Pick<Settings, 'host' | 'port' | 'databa
   const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
   // an error of a connection that nobody uses at the moment must not end the program
   client.on('error', () => {})
-  readsWithCare(client)
+  let isIn = false
+  readsWithCare(client, () => isIn)
   await openedInTime(signal, () => client.connect(), destroy, connectFailure)
+  isIn = true
   return { client, destroy }
 }
 
@@ -184,15 +187,20 @@ function opened(line: Socket): Socket {
   return line
 }
 
-/** What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. */
-function readsWithCare(client: pg.Client): void {
+/**
+ * What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. And it waits for the end of each
+ * message, however long its beginning says that it is: whoever sends without an end would fill the memory. `isIn`: whether the account was let in.
+ */
+function readsWithCare(client: pg.Client, isIn: () => boolean): void {
   const { connection } = client as unknown as { connection: { attachListeners(stream: unknown): void } }
   const attach = connection.attachListeners
   connection.attachListeners = (stream) => {
     const real = stream as Socket
+    const look = lengthsOf(isIn)
     const on = (event: string, listener: (data: Buffer) => void) =>
       real.on(event, event !== 'data' ? listener : (data: Buffer) => {
         try {
+          look(data)
           listener(data)
         } catch (error) {
           real.destroy(error as Error)
@@ -251,7 +259,7 @@ class PostgresSession implements Session {
       const rows = new Rows(limit, request.into)
       let columns: Column[] = []
       for (let isMore = true; isMore; ) {
-        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.count)} from nexgile_read`)
+        const batch = await this.batch(Math.min(BATCH_ROWS, limit + 1 - rows.count), rows)
         columns = await this.columnsOf(batch.fields)
         isMore = batch.rows.length > 0
         for (const row of batch.rows) isMore = rows.add(row)
@@ -422,6 +430,23 @@ class PostgresSession implements Session {
 
   private async run(text: string, values: Array<string | null> = []): Promise<Array<Array<string | null>>> {
     return (await this.query(text, values)).rows
+  }
+
+  /** The next rows of the cursor. Each can hold a whole file, so they are counted as they come: with the first that is too much, the line ends. */
+  private batch(count: number, rows: Rows): Promise<{ fields: pg.FieldDef[]; rows: Array<Array<string | null>> }> {
+    return new Promise((resolve, reject) => {
+      const all: Array<Array<string | null>> = []
+      let bytes = 0
+      const query = new pg.Query({ text: `fetch ${count} from nexgile_read`, rowMode: 'array', types: AS_TEXT, queryMode: 'extended' } as pg.QueryArrayConfig)
+      // what is thrown here ends the line (`readsWithCare`), and comes back as the error of the question
+      query.on('row', (row: unknown) => {
+        bytes = rows.bytesWith(row as Array<string | null>, bytes)
+        all.push(row as Array<string | null>)
+      })
+      query.on('end', (result: unknown) => resolve({ fields: (result as { fields: pg.FieldDef[] }).fields, rows: all }))
+      query.on('error', reject)
+      this.client.query(query)
+    })
   }
 
   /** `extended`: PostgreSQL takes one statement and no second one behind a ";", also when there are no values. */

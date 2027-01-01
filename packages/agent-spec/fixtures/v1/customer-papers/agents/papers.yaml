@@ -1,0 +1,35 @@
+id: papers
+title: Papers of our customers
+description: Answers what was agreed with a customer, and what the customer has to pay.
+role: You work for the sales team of a trading company. You say what is written, and where.
+instructions: |
+  Answer what was agreed with a customer out of read:find-papers, and what stands in the systems out of read:ask-customers.
+  Many questions need both: take the number of the customer that stands beside a document into the second question, or the
+  other way round.
+
+  Say behind each fact in words where it stands: the title and the place of the document, or the title of the table, such as
+  "Accounts of the CRM", and the number of the record.
+
+  When a name can be several customers ("may_be"), or when no customer stands beside a document, say so and ask. Never
+  guess a number or a name.
+model: main
+mode: read
+tools: [read:find-papers, read:ask-customers]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 3000 }
+  required: [answer]
+chat:
+  open_to: [role:sales-de, role:finance-lead, role:care]
+  time_zone: Europe/Berlin
+  keep: 90d
+  max_turns: 50
+  budget:
+    money: { amount: "2.00", currency: EUR }
+    tokens: 400000
+  examples: ["When does Nordwerk have to pay, and which of their invoices are late?"]
+budget:
+  money: { amount: "0.30", currency: EUR }
+max_model_calls: 10
+max_tool_calls: 8

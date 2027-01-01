@@ -247,3 +247,18 @@ test('TypeScript refuses a third button', () => {
   const lengths: number[] = [two.length, three.length, many.length]
   expect(lengths).toEqual([2, 3, 1])
 })
+
+describe('while an answer may bring another button (#2500)', () => {
+  const PLACE = '<span aria-hidden="true" class="absolute size-0" data-answer-waits="beside"></span><div class="page-bar-end"'
+  const actions: PageBarActions = [{ id: 'agent', label: 'Ask the agent', icon: Bot, onSelect: () => undefined }]
+  const bar = (more: Partial<PageBarProps> = {}) => render(<PageBar title="Tests" actions={actions} {...more} />)
+
+  test('the buttons are there, for the keyboard and for whoever listens, and come into sight together with it', () => {
+    expect(bar({ waits: true })).toContain(PLACE)
+    expect(bar({ waits: true })).toContain('Ask the agent')
+  })
+
+  test('otherwise nothing waits', () => {
+    expect(bar()).not.toContain('data-answer-waits')
+  })
+})

@@ -301,6 +301,8 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `knowledge`: the reads of its release that search a knowledge base in which the caller can test a search, with the id of the base, or with `#service` or `+shops+travel` for several that are searched as one. `knowledge_bases.search_of_run` says what one of them has asked. */
       searches: z.record(z.string(), z.string()).optional(),
+      /** Only in an area with the part `knowledge`: the titles of the knowledge bases in `searches`, by their ids. */
+      bases: z.record(z.string(), z.string()).optional(),
       /** Only in an area with the part `knowledge`: what its steps have put into knowledge bases and taken out of them, the first one first. */
       knowledge: z.array(KeptInBase).optional(),
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
@@ -353,7 +355,7 @@ export const runRoutes = [
         ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: isOwnOf(stop, caller.kind === 'person' ? { personId: caller.id } : null) }) }),
         ...others,
         names: { ...(pack ? namesOfPackage(pack, run.workflow) : NO_NAMES), ...othersNames },
-        ...(hasFeature(runtime.settings, area, 'knowledge') && { searches: await searchesFor(runtime, area, caller, pack), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
+        ...(hasFeature(runtime.settings, area, 'knowledge') && { ...(await searchesFor(runtime, area, caller, pack)), knowledge: await keptByRun(runtime, area, caller, run.id, values === 'shown') }),
       }
     },
   }),

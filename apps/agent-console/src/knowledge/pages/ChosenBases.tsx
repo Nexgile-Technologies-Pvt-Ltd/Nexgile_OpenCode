@@ -1,6 +1,7 @@
 /** Which of several knowledge bases that are searched as one were asked for a question, why, and what each of them gave (KNW-8). */
 import { type ReactNode, useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -66,7 +67,7 @@ function Names({ label, bases, children }: { label: string; bases: readonly Base
 function EachBase({ area, bases, all }: { area: string; bases: readonly BaseInGroups[]; all: readonly BaseAsked[] }) {
   const texts = useTexts()
   const { t } = texts
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('each base', false)
   const repaired = new Set(bases.filter(({ maySet }) => maySet).map(({ id }) => id))
   const isScored = all.some(({ score }) => score !== null)
   return (

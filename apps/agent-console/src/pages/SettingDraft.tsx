@@ -164,6 +164,7 @@ export function SaveDraft<Value>({ form, valueWith, needsSecond, title, children
             form.sent(outcome.current === 'waits')
             onDone?.()
           }}
+          stays
         >
           {children}
           <p className="text-label text-secondary">{words?.then ?? t(needsSecond ? 'content.change.save.second' : 'content.change.save.atOnce')}</p>

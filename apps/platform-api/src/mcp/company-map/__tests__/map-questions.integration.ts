@@ -10,7 +10,7 @@ import { call, mapWorld, messagesIn, type MapWorld, type SignIn } from './map-wo
 let a: MapWorld
 let eddie: SignIn
 beforeAll(async () => { a = await mapWorld(); eddie = await a.signIn(a.editor) }, 120_000)
-afterAll(() => a?.close())
+afterAll(() => a?.close(), 60_000)
 afterEach(async () => a.reset())
 
 const newest = async (): Promise<string> => ((await a.sql`select id from data_questions_across order by asked_at desc, id desc limit 1`) as unknown as Array<{ id: string }>)[0]!.id

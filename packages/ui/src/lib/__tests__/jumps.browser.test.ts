@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
-import { type Jump, withJumps } from '../jumps'
+import { type Jump, noteJumps, withJumps } from '../jumps'
 
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
@@ -91,6 +91,51 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_JUMPS', () => {
       await put(page, 60, 'Shall it be deleted?')
     })
     expect(jumps).toEqual([])
+  })
+
+  test('nothing is written of what comes into the window from below it: nobody saw it before', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await put(page, 900, 'A long list')
+      await page.waitForTimeout(600)
+      await page.evaluate(() => document.querySelectorAll('p')[0]!.style.setProperty('height', '300px'))
+    })
+    expect(jumps.filter(({ what }) => what.startsWith('button'))).toEqual([])
+  })
+
+  test('nothing is written of a box that waited and has its content now, and of what is beside it there is', async () => {
+    const jumps = await jumpsOf(async (page) => {
+      await page.evaluate(() => document.querySelector('button')!.insertAdjacentHTML('afterend', '<section id="list"><p>Loading</p></section><section id="other"><p>Stays</p></section>'))
+      await page.waitForTimeout(600)
+      await page.evaluate(() => {
+        (window as never as { put(height: number, words: string): void }).put(60, 'Two people wait for you')
+        document.querySelector('#list')!.innerHTML = '<h2 style="margin:0">Runs</h2><p>No run yet</p>'
+      })
+    })
+    const moved = jumps.map(({ what }) => what.split(' ')[0])
+    expect(moved).toContain('button')
+    expect(moved).not.toContain('section#list')
+  })
+
+  test('what moves to the side is written down only for the part of the page that was asked for', async () => {
+    const aside = async (how: Parameters<typeof noteJumps>[0]): Promise<Jump[]> => {
+      const page = await (browser as Browser).newPage({ viewport: { width: 800, height: 600 } })
+      const jumps: Jump[] = []
+      page.on('console', (message) => { if (message.text().startsWith('[aside] ')) jumps.push(JSON.parse(message.text().slice(8)) as Jump) })
+      await page.addInitScript(noteJumps, how)
+      const line = (name: string) => `<div style="display:flex"><h1 style="flex:1">${name}</h1><button>Ask in ${name}</button></div>`
+      await page.route('http://jumps.test/', (route) => route.fulfill({ contentType: 'text/html', body: `<header>${line('the top')}</header><main>${line('the page')}</main>` }))
+      await page.goto('http://jumps.test/')
+      await page.waitForTimeout(600)
+      await page.evaluate(() => { for (const button of document.querySelectorAll('button')) button.insertAdjacentHTML('afterend', '<button style="width:150px">New</button>') })
+      await page.waitForTimeout(200)
+      await page.close()
+      return jumps
+    }
+    expect(await aside('[aside] ')).toEqual([])
+    const [jump, ...more] = await aside({ mark: '[aside] ', asideIn: 'main' })
+    expect(more).toEqual([])
+    expect(jump).toMatchObject({ what: 'button "Ask in the page"', aside: true })
+    expect(jump!.from - jump!.to!).toBe(150)
   })
 
   test('without a file the browser stays as it is', () => {

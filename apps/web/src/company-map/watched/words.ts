@@ -1,6 +1,6 @@
 /** The words of a number that somebody watches (USE-6): its rule, its times, who hears it, and what came of a look. */
 import type { TFunction } from 'i18next'
-import type { NumberWatch, NumberWatchLook, NumberWatchRule, NumberWatchTried } from '@nexgile/platform-client'
+import type { NumberGoal, NumberWatch, NumberWatchLook, NumberWatchRule, NumberWatchTried } from '@nexgile/platform-client'
 import { exactInWords, heldInWords, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { whenWords as scheduleWords, zoneWords } from '../../cloud/data/kept'
 import { dataProblem, type DataProblem, type Said } from '../../cloud/data/words'
@@ -77,6 +77,22 @@ export function triedWords(t: TFunction, tried: NumberWatchTried, rule: NumberWa
   if (isFew) return { value: says, would: t('companyMap.watched.tried.few', { count: rows ?? 0, number: formatNumber(rows ?? 0) }) }
   if (rule.is === 'changes') return { value: says, would: t('companyMap.watched.tried.change') }
   return { value: says, would: t(holds ? 'companyMap.watched.tried.told' : 'companyMap.watched.tried.fine', { rule: ruleWords(t, rule, unit) }) }
+}
+
+/** How a goal stands that the number measures: its value, what it is to be, and how far it has come from where it began, from 0 to 1. */
+export function goalWords(t: TFunction, { way, target, until, unit, first, value }: Pick<NumberGoal, 'way' | 'target' | 'until' | 'unit' | 'first' | 'value'>): { value: string | null; target: string; began: string | null; share: number | null; isReached: boolean } {
+  const of = unit || null
+  const [now, begun] = [Number(value), Number(first)]
+  const isReached = value !== null && (way === 'over' ? now > target : now < target)
+  const held = (one: string) => heldWords(one, { is: way, limit: String(target) }, of)
+  const words = besideUnit(exactInWords(String(target), of, activeLanguage()), of)
+  return {
+    value: value === null ? null : held(value), began: first === null ? null : held(first), isReached,
+    target: until === null
+      ? t(way === 'over' ? 'companyMap.watched.goal.over' : 'companyMap.watched.goal.under', { value: words })
+      : t(way === 'over' ? 'companyMap.watched.goal.overUntil' : 'companyMap.watched.goal.underUntil', { value: words, day: formatDay(until) }),
+    share: value === null || first === null ? null : isReached ? 1 : begun === target ? 0 : Math.min(1, Math.max(0, (now - begun) / (target - begun))),
+  }
 }
 
 /** Why it was not saved, and what to do. */

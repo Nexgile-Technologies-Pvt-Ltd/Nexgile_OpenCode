@@ -1,6 +1,6 @@
 /** `checks-of-everything`: everything of the area that can be checked, and when that was done the last time with the settings of today. */
 import { lookedFor } from '@nexgile/agent-spec/signs'
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { AreaOfMe } from '../pages/index.ts'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { useOpened } from '../state/use-opened.ts'
@@ -37,7 +37,7 @@ export function AllProofsPage({ area }: { area: AreaOfMe }) {
 
 function Here({ area, known: { here, timeZone } }: { area: string; known: AllProofs }) {
   const { t, language } = useTexts()
-  const [words, setWords] = useState('')
+  const [words, setWords] = useOpened('find a proof', '')
   const [shown, setShown] = useOpened('proofs', AT_ONCE)
   const id = useId()
   const order = (kind: AllProofs['here'][number]['kind']): number => PROOF_KINDS.indexOf(kind)

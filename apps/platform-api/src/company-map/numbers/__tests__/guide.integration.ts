@@ -10,7 +10,7 @@ const moments = (value: unknown): unknown => JSON.parse(JSON.stringify(value), (
 
 let m: NumbersWorld
 beforeAll(async () => { m = await numbersWorld() }, 60_000)
-afterAll(() => m?.close())
+afterAll(() => m?.close(), 60_000)
 
 test('each request of the guide about numbers gets the answer that stands below it', async () => {
   const token = await m.token(m.editor, { numbers: [{ id: 'turnover', by: ['customer.region'] }] })

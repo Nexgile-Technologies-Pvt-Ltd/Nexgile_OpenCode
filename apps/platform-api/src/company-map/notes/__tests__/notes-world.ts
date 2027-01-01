@@ -14,8 +14,8 @@ export function modelThat({ compares = {}, same = {} }: { compares?: Compared; s
     asked,
     async ask({ text }) {
       asked.push(text)
-      const { said, pairs, words = [] } = JSON.parse(text) as { said?: { id: string; word?: string; table?: string }[]; pairs?: { id: string; second: string }[]; words?: { id: string; words: string[] }[] }
-      const idOf = (word: string | undefined) => (word === undefined ? '' : ([...words, ...(said ?? []).map(({ id, word: own }) => ({ id, words: [own ?? ''] }))].find((one) => one.words.includes(word))?.id ?? ''))
+      const { said, pairs, words = [] } = JSON.parse(text) as { said?: { id: string; word?: string; table?: string }[]; pairs?: { id: string; second: string }[]; words?: { id: string; word: string; also?: string[] }[] }
+      const idOf = (word: string | undefined) => (word === undefined ? '' : ([...words.map(({ id, word: own, also = [] }) => ({ id, words: [own, ...also] })), ...(said ?? []).map(({ id, word: own }) => ({ id, words: [own ?? ''] }))].find((one) => one.words.includes(word))?.id ?? ''))
       const answer = said ? { said: said.map(({ id, word, table }) => ({ id, is: table ? 'rule' : 'word', same_as: idOf(same[word ?? '']) })) } : { pairs: pairs!.map(({ id, second }) => ({ id, by: '', says: compares[second] ?? 'not_sure' })) }
       return { text: JSON.stringify(answer), model: 'made-up', usage: { input: 10, output: 5 } }
     },

@@ -244,6 +244,15 @@ describe('Questions that a model drafts', () => {
     expect((await list('draft')).drafting).toMatchObject({ written: 1, why: 'no_text' })
   })
 
+  test('go on after a text about which the model says nothing, or that its vendor does not take', async () => {
+    await make(Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`rule-${i}`, LONG(`rule ${i}`)])))
+    let times = 0
+    const model = new ScriptedModel(() => (++times === 1 ? '' : times === 2 ? { fails: 'filtered' } : `What is there, number ${times}?`))
+    await w.questions.draft(AREA, EDDIE, base, 3)
+    await w.measurer({ drafts: draftsWith(model) }).draftAll(AREA, signal)
+    expect((await list('draft')).drafting).toMatchObject({ written: 3, why: null })
+  })
+
   test('end with the reason when there is no model, no price, no money or no answer, and what is written stays', async () => {
     await make(Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`rule-${i}`, LONG(`rule ${i}`)])))
     const why = async (drafts?: Drafts) => {

@@ -67,7 +67,7 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
     const id = 'b'.repeat(40)
     for (const [method, rest] of [['POST', '/merge_requests/7/discussions'], ['PUT', `/merge_requests/7/discussions/${id}`], ['POST', `/merge_requests/7/discussions/${id}/notes`], ['POST', '/merge_requests/7/notes/9/award_emoji']] as const)
       expect([rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: true, path: `/api/v4/projects/42${rest}` })])
-    for (const rest of ['/members/all/31', '/merge_requests?state=opened&per_page=100', '/merge_requests/7/versions', '/merge_requests/7/versions/3', '/merge_requests/7/discussions?per_page=100&page=2']) expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: false })])
+    for (const rest of ['/members/all/31', '/events?action=pushed&sort=desc&per_page=100&page=1', '/merge_requests?state=opened&per_page=100', '/merge_requests/7/versions', '/merge_requests/7/versions/3', '/merge_requests/7/discussions?per_page=100&page=2']) expect([rest, read('gitlab', 'GET', `/api/v4/projects/42${rest}`)]).toEqual([rest, expect.objectContaining({ writes: false })])
     // an approval says that it is one: only a rule of the organisation gives it (PRQ-9), and a workspace is refused by this sign
     for (const what of ['approve', 'unapprove']) expect(readGitRequest('gitlab', 'POST', `/api/v4/projects/42/merge_requests/7/${what}`)).toMatchObject({ writes: true, approves: true })
     expect(readGitRequest('gitlab', 'POST', '/api/v4/projects/42/merge_requests/7/notes')).not.toHaveProperty('approves')
@@ -86,6 +86,8 @@ describe('RPO-9: the REST API of GitLab through a relay', () => {
       ['GET', '/members/all?query=ada'],
       ['GET', '/members/31'],
       ['POST', '/members/all/31'],
+      ['POST', '/events'],
+      ['GET', '/events/31'],
       ['PUT', '/members/all/31'],
     ] as const)
       expect([method, rest, read('gitlab', method, `/api/v4/projects/42${rest}`)]).toEqual([method, rest, null])

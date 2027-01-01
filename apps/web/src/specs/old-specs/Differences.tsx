@@ -192,7 +192,7 @@ export function Differences({ client, params, at, kind, state, numbers, read, hr
           ))}
         </ul>
         {(counts[state] >= FILTER_FROM || isFiltered) && <DifferencesFilter filter={filter} documents={numbers.documents} found={isFiltered ? (list?.found ?? null) : null} />}
-        <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-differences-said="">{said ?? ''}</p>
+        <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-differences-said="">{said ?? ''}</p>
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : () => void load(null)} />
       </div>
       {!list && !problem && <div className="border-t border-border p-4"><SkeletonRows rows={4} label={t('specs.oldSpecs.loading')} /></div>}

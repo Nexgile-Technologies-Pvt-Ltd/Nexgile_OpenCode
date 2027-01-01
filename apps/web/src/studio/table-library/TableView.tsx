@@ -160,7 +160,7 @@ export function TableView({ client, tableId, stamp, version, pathOf, heading, on
         {rule.description && <p dir="auto" className="text-label whitespace-pre-line wrap-anywhere">{written(rule.description)}</p>}
         <p className="text-label-sm text-secondary wrap-anywhere" data-library-about="">{t('studio.tableLibrary.about', { name: table.name, owner: ownerWords(t, table) })}</p>
         {table.version !== null && shown.version !== table.version && <p className="text-label-sm" data-library-other-version="">{t(shown.state === 'waits' ? 'studio.skills.version.projectsHave' : 'studio.skills.version.notNewest', { version: formatNumber(table.version) })}</p>}
-        <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-library-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-library-said="">{said}</p>}</SaidHere>
         <Rows rule={rule} />
       </section>
       {before && <News key={`${before.version} ${shown.version}`} client={client} tableId={tableId} before={before} shown={shown} />}

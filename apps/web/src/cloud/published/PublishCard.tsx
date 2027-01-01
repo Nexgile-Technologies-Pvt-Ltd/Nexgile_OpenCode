@@ -234,7 +234,7 @@ export function PublishCard({ client, org, userId, workspaceId, creationId, deta
         {creation.state.status === 'problem' && !creation.state.isGone && mayPublish && <SecondaryButton className={SMALL} onClick={() => creation.ask(true)} data-publish-again="">{t('web.shell.retry')}</SecondaryButton>}
         {publication && may.end && <SecondaryButton className={SMALL} disabled={isBusy !== null} aria-haspopup="dialog" onClick={() => setEnding(true)} data-unpublish="">{t('cloud.published.end.button')}</SecondaryButton>}
       </div>
-      <p role="status" className="min-h-5 text-secondary wrap-anywhere" data-publish-said="">{said}</p>
+      <p role="status" data-press-result="" className="min-h-5 text-secondary wrap-anywhere" data-publish-said="">{said}</p>
       {problem && <p role="alert" className="text-destructive wrap-anywhere" data-publish-problem="">{t(problem.key, problem.values)}</p>}
       {isAsking && look && (
         <PersonalDialog

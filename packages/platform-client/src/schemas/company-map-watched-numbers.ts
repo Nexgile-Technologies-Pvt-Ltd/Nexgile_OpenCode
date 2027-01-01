@@ -33,6 +33,8 @@ export const NUMBER_WATCH_LIMITS = {
   /** The looks that the page shows, and for how long they are kept. */
   looks: 30, looksKeptDays: 180,
   page: 50, peopleFound: 10,
+  /** Of one number that its page shows. */
+  goals: 20,
 } as const
 const L = NUMBER_WATCH_LIMITS
 const titleChars = API_TOKEN_NUMBER_LIMITS.titleChars
@@ -146,6 +148,21 @@ export const NumberWatchTried = z.strictObject({
 })
 export type NumberWatchTried = z.infer<typeof NumberWatchTried>
 
+/** A goal of a workstream that this number is. Who sees it may be in its workspace and may ask for the number. */
+export const NumberGoal = z.strictObject({
+  id: Id, workspaceId: Id, workstream: z.string().max(300), /** In this app, behind `/o/<slug>`. */ path: z.string().max(2_000),
+  way: z.enum(['under', 'over']), target: z.number(), until: z.iso.date().nullable(), unit: z.string().max(100), days: fields.days, isPaused: z.boolean(),
+  /** Of the first measurement, and of the last one that had an answer. Null: there was none yet. */
+  first: Value, value: Value, from: z.iso.date().nullable(), to: z.iso.date().nullable(), measuredAt: Timestamp.nullable(),
+  /** Why the last measurement brought no value. */
+  message: z.string().max(2_000).nullable(),
+  /** In whose name it is asked. Null: they have left. */
+  person: z.string().max(300).nullable(),
+  /** The number means something else than when its values began to count, so they do not count until somebody looks at it on the page of the goal. */
+  isOther: z.boolean(),
+})
+export type NumberGoal = z.infer<typeof NumberGoal>
+
 const OfOrg = z.strictObject({ orgId: Id })
 const OfWatch = OfOrg.extend({ watchId: Id })
 const at = '/api/v1/orgs/:orgId/company-map/watched-numbers' as const
@@ -164,6 +181,10 @@ export const COMPANY_MAP_WATCHED_ROUTES = {
   'companyMapWatched.try': defineRoute({
     id: 'companyMapWatched.try', answerSeconds: 110, method: 'POST', path: `${at}/try`, params: OfOrg, body: NumberWatchTryBody, response: NumberWatchTried, ...people,
     idempotency: { refuse: 'It changes nothing, and its answer is about the sources of now.' },
+  }),
+  'companyMapWatched.goals': defineRoute({
+    id: 'companyMapWatched.goals', method: 'GET', path: '/api/v1/orgs/:orgId/company-map/numbers/:numberId/goals', params: OfOrg.extend({ numberId: NumberId }),
+    response: z.strictObject({ goals: z.array(NumberGoal).max(L.goals) }), ...people,
   }),
   'companyMapWatched.add': defineRoute({ id: 'companyMapWatched.add', method: 'POST', path: at, params: OfOrg, body: NumberWatchBody, response: One, status: 201, idempotency: 'supported', ...people }),
   'companyMapWatched.one': defineRoute({ id: 'companyMapWatched.one', method: 'GET', path: `${at}/:watchId`, params: OfWatch, response: One, ...people }),

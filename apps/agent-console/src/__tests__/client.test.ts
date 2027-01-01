@@ -120,12 +120,20 @@ describe('no answer of the Runtime', () => {
     expect(await errorOf(client('me.get'))).toMatchObject({ code: 'too_large', requestId: 'r-1' })
     expect(heard).toEqual([{ reached: true, signedOut: false, build: 'b1' }])
   })
-  test.each([['index_away', 'Qdrant is away.'], ['system_away', 'Confluence does not answer.'], ['check_away', 'The company wants "Export control" to look at this first.'], ['names_not_possible', 'Nobody could look.'], ['not_looked_at', 'Nobody could look.'], ['no_changes', 'The database takes no changes now.']])('a system of the company that is away, or a database that only lets read (%s), is no lost answer: the Runtime is there and says which one it is', async (reason, message) => {
+  test.each([['index_away', 'Qdrant is away.'], ['system_away', 'Confluence does not answer.'], ['check_away', 'The company wants "Export control" to look at this first.'], ['names_not_possible', 'Nobody could look.'], ['not_looked_at', 'Nobody could look.'], ['no_changes', 'The database takes no changes now.'], ['studio_away', 'Studio does not answer.'], ['key_missing', 'A key is missing.'], ['not_known_to_this_page', 'Something of its own.']])('whatever is away behind the Runtime (%s), its answer is not lost: the Runtime is there and says what it is', async (reason, message) => {
     const { client, heard } = clientWith(() => Response.json({ error: { code: 'unavailable', reason, message, requestId: 'r-1' } }, { status: 503, headers: { 'x-runtime-build': 'b1' } }))
     const error = await errorOf(client('me.get'))
     expect(error).toBeInstanceOf(ApiError)
     expect(error).toMatchObject({ code: 'unavailable', reason, message })
     expect(heard).toEqual([{ reached: true, signedOut: false, build: 'b1' }])
+    // the same for a file
+    const file = createFetchFile({ base: BASE, fetch: async () => Response.json({ error: { code: 'unavailable', reason, message, requestId: 'r-1' } }, { status: 503 }) })
+    expect(await errorOf(file('conversations.sheet_file', { params: { area: 'finance', conversation: 'c1', sheet: 1, version: 1 }, query: { as: 'pdf' } }))).toMatchObject({ code: 'unavailable', reason, message })
+  })
+  test('without a reason it is the Runtime itself that is away, or its database', async () => {
+    const answer = () => Response.json({ error: { code: 'unavailable', message: 'The Runtime cannot reach its database.', requestId: 'r-1' } }, { status: 503 })
+    expect(await errorOf(clientWith(answer).client('me.get'))).toBeInstanceOf(Unreachable)
+    expect(await errorOf(createFetchFile({ base: BASE, fetch: async () => answer() })('conversations.sheet_file', { params: { area: 'finance', conversation: 'c1', sheet: 1, version: 1 }, query: { as: 'pdf' } }))).toBeInstanceOf(Unreachable)
   })
   test('after a change, nobody knows whether it was done', async () => {
     const { client } = clientWith(() => Promise.reject(new TypeError('Failed to fetch')))

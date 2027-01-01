@@ -107314,6 +107314,8 @@
                                   "author_program",
                                   "author_unknown",
                                   "author_left",
+                                  "pusher",
+                                  "pushers_unknown",
                                   "changes_requested",
                                   "no_files",
                                   "many_files",

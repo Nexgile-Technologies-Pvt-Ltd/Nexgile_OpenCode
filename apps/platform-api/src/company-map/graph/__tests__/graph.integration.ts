@@ -19,7 +19,7 @@ beforeAll(async () => {
   await m.addApproved('thing/customer', { title: 'Customer', in: { crm: { object: 'customer', key: 'number' }, 'hr-vault': { object: 'wages', key: 'number' } }, leading: 'crm', source: from('crm') }, m.owner)
   await m.add('number/count', { title: 'Customers', object: 'customer', formula: 'count()', unit: undefined, day: undefined, source: from('crm') }, m.editor)
 }, 120_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 
 const graph = async (who: Person): Promise<CompanyMapGraph> => {
   const answer = await m.w.call(who, 'GET', m.url('/graph'))

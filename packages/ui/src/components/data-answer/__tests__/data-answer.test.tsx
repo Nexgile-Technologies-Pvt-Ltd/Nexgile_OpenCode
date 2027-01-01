@@ -137,6 +137,14 @@ describe('the card', () => {
       expect([checked, plain].map((text) => [text.includes('dataAnswer.checkedNumber'), text.includes('data-answer-check="none"')])).toEqual([[true, false], [false, true]])
       expect(html({ ...made(), checkedNumber: 'turnover' })).toContain('data-answer-check="same"')
     })
+    it('says above its rows which number they are, when the page has the question already', () => {
+      const title = (more: Partial<AnswerCard>) => /data-answer-title="">([^<]*)</.exec(renderToStaticMarkup(<DataAnswerCard card={{ ...ofMap(), kind: 'rows', value: null, unit: 'EUR', checkedNumber: 'turnover', ...more }} hasTitle />))![1]
+      expect(title({})).toBe('Turnover &lt;b&gt;net&lt;/b&gt;')
+      expect(title({ unit: 'invoices' })).toBe('Turnover &lt;b&gt;net&lt;/b&gt; (invoices)')
+      expect(title({ unit: 'turnover' })).toBe('Turnover &lt;b&gt;net&lt;/b&gt;')
+      const { checkedNumber: _, ...own } = ofMap()
+      expect([title({ ...own, kind: 'rows', value: null, checkedNumber: undefined as never, unit: 'parcels' }), title({ checkedNumber: undefined as never })]).toEqual(['parcels', 'dataAnswer.rows'])
+    })
     it('a card that the app did not write says so, and nothing about how it was counted', () => {
       const text = html({ ...made(), notOurs: true })
       expect(['data-answer-not-ours', 'dataAnswer.notOurs', 'data-answer-check='].map((part) => text.includes(part))).toEqual([true, true, false])
@@ -204,6 +212,20 @@ describe('where an answer comes from (ACR-6)', () => {
     expect(html(card({ notCounted: [not] }))).toContain('data-not-counted="rights"')
     const worked = { show: () => undefined, isShown: () => true }
     expect([html(card({})).includes('data-worked-out-of'), html(card({}), worked).includes('aria-expanded="true"'), html(card({ from: undefined }), worked).includes('data-worked-out-of="q-1"'), html(made(), worked).includes('data-worked-out-of')]).toEqual([false, true, true, false])
+  })
+  it('says what else the program says beside the rows, in the language of the app and below the sources', () => {
+    const text = html(card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', 'Something new, <b>as it is</b>.'] }))
+    expect([text.match(/data-answer-says=/g)?.length, text.includes('dataAnswer.says.changed'), text.includes('Something new, &lt;b&gt;as it is&lt;/b&gt;.')]).toEqual([2, true, true])
+    expect(text.indexOf('data-answer-says')).toBeGreaterThan(text.indexOf('data-source-of-answer'))
+    // one that has nothing else to say beside its rows keeps its place for it
+    expect([html(card({ from: undefined, says: ['Something new.'] })).includes('data-answer-says'), html(card({})).includes('data-answer-says')]).toEqual([true, false])
+  })
+  it('says beside the number that two things in it do not count the same rows, with the signs of what is missing, and not once more below', () => {
+    const apart = '"Claims" counts all rows, and "Orders" only those that the person who asks may see. So they are not about the same, and what is worked out of both can be wrong.'
+    const text = html(card({ says: [apart, 'Something new.'] }))
+    expect([text.match(/dataAnswer\.says\.notTheSame/g)?.length, text.match(/data-answer-says=/g)?.length, text.includes('data-answer-missing="beside"')]).toEqual([1, 2, true])
+    expect(text.indexOf('data-answer-says="beside"')).toBeGreaterThan(text.indexOf('data-answer-number'))
+    expect(text.indexOf('data-answer-says="beside"')).toBeLessThan(text.indexOf('dataAnswer.from.title'))
   })
   it('writes a time of today without its day, and how far behind a copy is without making it newer', () => {
     const t = (key: string, { time }: Record<string, string>) => `${key} ${time}`

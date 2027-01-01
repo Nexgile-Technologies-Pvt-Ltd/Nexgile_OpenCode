@@ -1,0 +1,16 @@
+diff --git a/lib/cmap/connection.js b/lib/cmap/connection.js
+index ec324c6199fc20d72b5358a5b062970ceca2d09a..e1190fdedeb361e682b7b0411f1a4d0b325eab24 100644
+--- a/lib/cmap/connection.js
++++ b/lib/cmap/connection.js
+@@ -504,6 +504,11 @@ class SizedMessageTransform extends stream_1.Transform {
+                 // The size in the message has a negative value, this is probably corruption, throw:
+                 return callback(new error_1.MongoParseError(`Message size cannot be negative: ${sizeOfMessage}`));
+             }
++            // Nexgile: with a size of 0 this loop never ends, and the whole program stands still. A message has 16 bytes at least. Before the first answer
++            // it is some KB long, and later at most what the server has named. Anything else is no MongoDB, and would be kept until the memory is full
++            if (sizeOfMessage < 16 || sizeOfMessage > (this.connection.hello == null ? 1048576 : Math.max(48000000, this.connection.description.maxMessageSizeBytes ?? 0))) {
++                return callback(new error_1.MongoParseError(`Message size is not one of MongoDB: ${sizeOfMessage}`));
++            }
+             if (sizeOfMessage > this.bufferPool.length) {
+                 // We do not have enough bytes to make a sizeOfMessage chunk
+                 break;

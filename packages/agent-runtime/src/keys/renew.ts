@@ -10,13 +10,14 @@ import { createSealer } from '../content-checks/seal.ts'
 import { sameValueKey } from '../content-checks/find.ts'
 import { aboutHiddenValue, NOT_KEPT, openKeptValue } from '../content-checks/stored-hidden-values.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../record/case-keys.ts'
+import { RecordSeals } from '../document-records/seals.ts'
 import { aboutMarker } from '../knowledge-sources/there.ts'
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { checkTrustSeal, sealTrust } from '../studio-trust/seal.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putOutsideLink, putQuestionKey, putRequestSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
-  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedAlertSecret, type EncryptedCallBack, type EncryptedChannelSecret, type EncryptedChannelText, type EncryptedEventSecret, type EncryptedMarker, type EncryptedSecret, type EncryptedValue, type EncryptedWebhookSecret, type FindSeal, getStudioLink, holdStudioTrust, type KeyUse, listAreas, listStudioTrust, putAlertSecretKey, putCallBackKey, putAccount, putAreaAccount, putCaseKeys, putChannelSecretKey, putChannelText, putCheckKey, putEncryptedCall, putEncryptedSessions, putEventMessageKey, putEventSecretKey, putGuardMapKey, putFileKey, putFindSeal, putHiddenValues, putMarker, putNamed, putOutsideLink, putQuestionKey, putRequestSeal, putRunFileKey, putSettingSeal, putStoredSecret, putTrustSeal, putWebhookSecretKey, renewStudioKey, type Store,
+  takeAccounts, takeAlertSecrets, takeAreaAccounts, takeCallBackSecrets, takeCaseKeys, takeChannelSecrets, takeChannelTexts, takeEncryptedCalls, takeEncryptedChecks, takeEncryptedQuestions, takeEncryptedSessions, takeEventMessageKeys, takeEventSecrets, takeGuardMaps, takeFileKeys, takeFindSeals, takeHiddenValues, takeMarkers, takeNamed, takeOutsideLinks, takeRequestSeals, takeRunFileKeys, takeSealedSettings, takeStoredSecrets, takeWebhookSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -78,6 +79,7 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
 
   const from = { keys: others, limit: AT_ONCE }
   const sealer = createSealer(keys)
+  const records = new RecordSeals(sealer)
   const anew = (place: SealedPlace, sealed: SealedSecret): SealedSecret => (sealed.keyId === keys.current ? sealed : sealSecret(keys, place, openSecret(keys, place, sealed)))
   const each = <Row>(put: (tx: AreaTx, row: Row) => Promise<void>) => async (tx: AreaTx, rows: Row[]) => {
     for (const row of rows) await put(tx, row)
@@ -185,6 +187,15 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       anew(row) {
         const { bytes, keyId } = sealer.seal(sealer.open({ bytes: row.ciphertext, keyId: row.keyId }, aboutMarker(areaId, row.source)), aboutMarker(areaId, row.source))
         return { ...row, ciphertext: bytes, keyId }
+      },
+    })
+    await inArea(areaId, 'document_record', (tx, after: string | null) => takeNamed(tx, { ...from, after: after ?? '0' }), {
+      cursor: ({ id }) => id, id: ({ id, kind }) => `the record ${id} of ${kind}`, put: each(putNamed),
+      anew(row) {
+        const said = records.open(areaId, row.kind, row)
+        const { bytes, keyId } = records.seal(areaId, row.kind, said)
+        // while a base is compared for the first time nobody finds anything by its marks, and it begins anew when the program does
+        return { ...row, ciphertext: bytes, keyId, mark: row.isSure && row.space !== null ? records.markOf(areaId, row.space, said.keys[0]!) : row.mark, saidMark: records.saidMarkOf(areaId, row.kind, said.said) }
       },
     })
     await inArea(areaId, 'outside_link', (tx, after: string | null) => takeOutsideLinks(tx, { ...from, after: after ?? '' }), {

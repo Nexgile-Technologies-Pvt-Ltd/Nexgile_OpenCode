@@ -115,6 +115,15 @@ async function ends(env: WrongEnv, tx: OrgTx, { id, holder, needs }: { id: strin
 
 // ── by the clock ─────────────────────────────────────────────────────────────
 
+/** Brings every change of an organisation up to what the map says now: each minute, and as soon as a measurement is done, so that whoever said it hears at once that it is better. */
+export async function settleAll(env: WrongEnv, orgId: string): Promise<number> {
+  let settled = 0
+  for (const { id, state } of await env.db.withOrg(orgId, (tx) => store.withChange(tx, 500), { name: 'map_wrong.with_change' })) {
+    if ((await env.db.withOrg(orgId, (tx) => settle(env, tx, id), { name: 'map_wrong.settle' })) !== state) settled += 1
+  }
+  return settled
+}
+
 export async function lookForWrong(env: WrongEnv): Promise<{ again: number; settled: number; dropped: number }> {
   const at = new Date(env.now())
   const { waiting, orgs, dropped } = await env.db.system('company_map.wrong_due', async (tx) => ({
@@ -124,10 +133,6 @@ export async function lookForWrong(env: WrongEnv): Promise<{ again: number; sett
   const due = waiting.filter(({ orgId }) => isOn(orgId))
   for (const { orgId, id } of due) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_wrong.again' })
   let settled = 0
-  for (const orgId of orgs.filter(isOn)) {
-    for (const { id, state } of await env.db.withOrg(orgId, (tx) => store.withChange(tx, 500), { name: 'map_wrong.with_change' })) {
-      if ((await env.db.withOrg(orgId, (tx) => settle(env, tx, id), { name: 'map_wrong.settle' })) !== state) settled += 1
-    }
-  }
+  for (const orgId of orgs.filter(isOn)) settled += await settleAll(env, orgId)
   return { again: due.length, settled, dropped }
 }

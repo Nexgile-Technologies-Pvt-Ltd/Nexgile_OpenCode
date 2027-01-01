@@ -189,6 +189,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
   const waiting = past ? toTakeOver(past) : 0
   const hasRead = past !== null && past.reading !== null
   const own: OwnInBar = {
+    waits: state.status === 'loading',
     fact: hasRead && past.works.all > 0 ? t('specs.pastWork.fact', { count: past.works.all, number: formatNumber(past.works.all, { locale }) }) : null,
     action: waiting > 0 && may('takeOver') && {
       id: 'take-over',

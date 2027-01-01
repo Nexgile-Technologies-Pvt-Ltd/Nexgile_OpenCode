@@ -4,6 +4,7 @@
  */
 import { expect } from 'bun:test'
 import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
+import { isKnownNote } from '@nexgile/shared/databases/answer-notes'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { dataWorld, openShop } from '../../../data-connections/__tests__/data-world.ts'
 import type { DataEnv } from '../../../data-connections/env.ts'
@@ -132,8 +133,12 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       await map(editor, 'PUT', `/entries/${key}`, { revision: now.revision, content: { ...now.content, ...content } })
       await approve(key)
     },
-    ask: (question: string, { who = editor, env = {}, signal = new AbortController().signal, ...more }: Partial<AskingAcross> & { who?: Person; env?: Partial<DataEnv>; signal?: AbortSignal } = {}): Promise<AskedAcross> =>
-      askAcross({ ...x.env, ...env }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title: 'A question over two sources', question, ...more }, signal),
+    async ask(question: string, { who = editor, env = {}, signal = new AbortController().signal, ...more }: Partial<AskingAcross> & { who?: Person; env?: Partial<DataEnv>; signal?: AbortSignal } = {}): Promise<AskedAcross> {
+      const asked = await askAcross({ ...x.env, ...env }, { orgId: x.A, id: Bun.randomUUIDv7(), userId: who.userId, workspaceId: null, sessionId: null, title: 'A question over two sources', question, ...more }, signal)
+      // whoever reads the card gets each of them in their language (ACR-6)
+      expect((asked.answer?.notes ?? []).filter((note) => !isKnownNote(note))).toEqual([])
+      return asked
+    },
     /** The questions that went to the sources for this one, in their order. */
     sent: async (id: string) => ((await sql`
       select part, connection_name as name, state, reason, row_count as rows, statement, title, user_id as "userId" from data_questions where across_id = ${id} order by asked_at, id`) as unknown as Array<{ part: string; name: string; state: string; reason: string | null; rows: number | null; statement: string; title: string; userId: string }>).map((row) => ({ ...row })),

@@ -44,9 +44,10 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
   return (await sqlOf(tx)`update areas set closed_at = ${at} where id = ${areaId} and closed_at is null returning id`).length > 0
 }
 
+/** Without those that were deleted (`closed-areas.ts`). */
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
-    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+    select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas where deleted_at is null order by id`).map(toArea)
 }
 
 /** The parts that each area began with when it was made. Those that began with none are not named. */
@@ -995,6 +996,11 @@ export async function beginRecoveries(tx: AdminTx, recovery: { id: string; why: 
       case when w.id is null then ${recovery.backTo}::timestamptz when w.back_to is not null then least(w.back_to, ${recovery.backTo}::timestamptz) end
     from areas a left join recoveries w on w.area_id = a.id and w.opened_at = ${recovery.at} and w.opened_by = ${RESTORED_AGAIN} returning area_id as area`
   return rows.map(({ area }) => area).sort()
+}
+
+/** Nobody waits for an operator any more: what the copy was made for is another thing. */
+export async function endOpenRecoveries(tx: AdminTx, { at, by }: { at: Date; by: string }): Promise<void> {
+  await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = ${by}, reason = 'The copy was set apart.', look_until = ${at}, told_at = coalesce(told_at, ${at}) where opened_at is null`
 }
 
 /** Everybody signs in again. After a restore, a session that was ended since the backup would be there again. */

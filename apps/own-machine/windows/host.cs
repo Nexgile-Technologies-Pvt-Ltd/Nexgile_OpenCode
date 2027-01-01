@@ -10,7 +10,7 @@
 //   host give <name> <folder>                    the folder belongs to the account, the system and the administrators, and to nobody else
 //   host lock <folder>                           the folder is for the system and the administrators
 //   host share <folder>                          as lock, and every user may read it
-//   host network <name> on|off                   on: the account reaches nothing outside of this machine
+//   host network <name> on <addresses> | off     on: the account reaches nothing outside of this machine, and Windows itself opens nothing for it at those addresses
 //   host remove-account <name>
 //
 // It answers on its output, and a mistake is one line on the error output with exit code 1.
@@ -48,7 +48,7 @@ static class Host
                 case "give": Give(args[2], SidOf(args[1]), FileSystemRights.FullControl); return 0;
                 case "lock": MustKeepRights(args[1]); Give(args[1], null, FileSystemRights.Read); return 0;
                 case "share": Give(args[1], new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute); return 0;
-                case "network": Network(args[1], args[2] == "on"); return 0;
+                case "network": Network(args[1], args[2] == "on" ? args[3] : null); return 0;
                 case "remove-account": RemoveAccount(args[1]); return 0;
                 default: Console.Error.WriteLine("unknown work"); return 2;
             }
@@ -159,7 +159,7 @@ static class Host
 
     static void RemoveAccount(string name)
     {
-        Network(name, false);
+        Network(name, null);
         using (DirectoryEntry computer = Computer())
         {
             DirectoryEntry user = Find(computer, name);
@@ -224,31 +224,71 @@ static class Host
         Directory.SetAccessControl(folder, security);
     }
 
-    // The firewall of Windows does not look at what stays on the machine, so the account still reaches the gateway of its workspace.
-    static void Network(string name, bool on)
+    // The firewall of Windows does not look at what stays on the machine, so the account still reaches the gateway of its workspace. It knows a connection by the
+    // process that made it, and some are made by Windows itself for whoever asks: the kernel opens the folders that other computers share, on any port that somebody
+    // names, and services print, open folders of the web and read how to find a proxy. So these get rules of their own, for everybody on this machine; `others` are the addresses that they
+    // are kept from. Null: all rules go.
+    static void Network(string name, string others)
     {
         dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2"));
-        List<string> there = new List<string>();
-        foreach (dynamic rule in policy.Rules) if (rule.Name != null && ((string)rule.Name) == RulePrefix + name) there.Add((string)rule.Name);
-        if (on && there.Count == 1)
+        string first = RulePrefix + name;
+        string system = Environment.SystemDirectory;
+        Dictionary<string, Action<dynamic>> wanted = new Dictionary<string, Action<dynamic>>();
+        string mark = "";
+        if (others != null)
         {
+            string sid = SidOf(name).Value;
             // one of an account that was made anew has another number in it
-            dynamic known = policy.Rules.Item(RulePrefix + name);
-            if (((string)known.LocalUserAuthorizedList ?? "").IndexOf(SidOf(name).Value, StringComparison.OrdinalIgnoreCase) >= 0 && known.Enabled) return;
+            mark = " (" + sid + ", " + Short(others) + ")";
+            wanted.Add(first, delegate(dynamic rule) { rule.LocalUserAuthorizedList = "O:LSD:(A;;CC;;;" + sid + ")"; });
+            wanted.Add(first + ", shared folders", delegate(dynamic rule) { rule.ApplicationName = "System"; rule.Protocol = 6; rule.RemoteAddresses = others; });
+            wanted.Add(first + ", shared folders (QUIC)", delegate(dynamic rule) { rule.ApplicationName = "System"; rule.Protocol = 17; rule.RemoteAddresses = others; });
+            wanted.Add(first + ", printers", delegate(dynamic rule) { rule.ApplicationName = Path.Combine(system, "spoolsv.exe"); rule.RemoteAddresses = others; });
+            // a service asks for the file that says which proxy to take, wherever a program says that it is; Windows Server comes without the one for folders of the web
+            foreach (string[] one in new string[][] { new string[] { "WebClient", "web folders" }, new string[] { "WinHttpAutoProxySvc", "proxy files" } })
+            {
+                string service = one[0];
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\" + service))
+                    if (key != null) wanted.Add(first + ", " + one[1], delegate(dynamic rule) { rule.ApplicationName = Path.Combine(system, "svchost.exe"); rule.ServiceName = service; rule.RemoteAddresses = others; });
+            }
         }
-        foreach (string one in there) policy.Rules.Remove(one);
-        if (!on) return;
-        dynamic made = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwRule"));
-        made.Name = RulePrefix + name;
-        made.Description = "Workspaces reach the network only through the gateway of nexgile-machine, which lets through what the organisation allows.";
-        made.Direction = 2; // out
-        made.Action = 0; // block
-        made.Profiles = 0x7FFFFFFF;
-        made.LocalUserAuthorizedList = "O:LSD:(A;;CC;;;" + SidOf(name).Value + ")";
-        made.Enabled = true;
-        policy.Rules.Add(made);
+        List<string> there = new List<string>();
+        bool asWanted = true;
+        foreach (dynamic rule in policy.Rules)
+        {
+            string called = rule.Name as string;
+            if (called == null || (called != first && !called.StartsWith(first + ", ", StringComparison.Ordinal))) continue;
+            there.Add(called);
+            string description = rule.Description as string;
+            if (!wanted.ContainsKey(called) || description == null || !description.EndsWith(mark, StringComparison.Ordinal) || !(bool)rule.Enabled) asWanted = false;
+        }
+        if (!asWanted || there.Count != wanted.Count)
+        {
+            foreach (string one in there) policy.Rules.Remove(one);
+            foreach (KeyValuePair<string, Action<dynamic>> one in wanted)
+            {
+                dynamic made = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwRule"));
+                made.Name = one.Key;
+                made.Description = (one.Key == first
+                    ? "Workspaces reach the network only through the gateway of nexgile-machine, which lets through what the organisation allows."
+                    : "Windows opens this for every program that asks, also for those of workspaces. network.windows in the settings of nexgile-machine names the addresses that it still reaches.") + mark;
+                made.Direction = 2; // out
+                made.Action = 0; // block
+                made.Profiles = 0x7FFFFFFF;
+                one.Value(made);
+                made.Enabled = true;
+                policy.Rules.Add(made);
+            }
+        }
+        if (others == null) return;
         foreach (int profile in new int[] { 1, 2, 4 }) if (((int)policy.CurrentProfileTypes & profile) != 0 && !(bool)policy.FirewallEnabled[profile]) { Console.Out.WriteLine("off"); return; }
         Console.Out.WriteLine("on");
+    }
+
+    static string Short(string text)
+    {
+        using (System.Security.Cryptography.SHA256 hash = System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(text)), 0, 6).Replace("-", "").ToLowerInvariant();
     }
 }
 

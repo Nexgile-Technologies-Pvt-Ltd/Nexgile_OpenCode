@@ -127,8 +127,6 @@ export const DISK_FULL = 'disk_full'
 export const NO_CHANGES = 'no_changes'
 /** The same for the storage that a whole Runtime may take, where it has a limit: what is at work goes on, and nothing new begins. */
 export const RUNTIME_FULL = 'runtime_full'
-/** The same where a text has to be looked at first and nobody can do that now: a check of the company or of its cloud, or the one for the data of people. Nothing was done. */
-const NOT_LOOKED_AT = ['check_away', 'names_not_possible', 'not_looked_at'] as const
 /** A part of what was asked for is gone from the object store of the Runtime, or was changed there. No second try helps. */
 export const VALUE_LOST = 'value_lost'
 /** This whole Runtime is a copy to look at (`restore.look.*`), so everything can be read and nothing changed. */
@@ -208,17 +206,17 @@ export function createFetchFile({ base, onAnswer = () => {}, timeoutMs = 90_000,
       return file
     }
     const error = errorIn(response.status, await response.json().catch(() => null))
-    if (response.ok || error === null || error.code === 'unavailable') throw lost(response)
+    if (response.ok || error === null || isAway(error)) throw lost(response)
     onAnswer({ reached: true, signedOut: response.status === 401, build })
     throw error
   }
 }
 
 /**
- * Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7), or a document
- * system that it reads (KBS-8). A check that every text has to pass is away (`NOT_LOOKED_AT`). Or its disk is full (`DISK_FULL`), or its database takes no change (`NO_CHANGES`): then everything can be read, and each change is refused until that is over.
+ * The Runtime itself is away, or its database: it gives no reason then, and pages wait until it is back. With a reason it is there and says what is missing: Studio, a document
+ * system or the index of a company (KBS-7, KBS-8), a check that every text has to pass, room on its disk. Then a page says that, and not that nobody answers.
  */
-const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away', 'system_away', ...NOT_LOOKED_AT, DISK_FULL, NO_CHANGES, RUNTIME_FULL, 'link_away'])
+const isAway = ({ code, reason }: ApiError): boolean => code === 'unavailable' && reason === null
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
@@ -263,7 +261,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       // A proxy in front takes no request as large as this. It passed nothing on, and says nothing about the Runtime behind it
       if (error === null && response.status === 413) throw new ApiError(413, 'too_large_on_the_way', 'Something in front of the Runtime takes no request as large as this.', [], null)
       // The Runtime is there and cannot do its work now: its database is away
-      if (error === null || (error.code === 'unavailable' && !SAYS_WHAT_IS_AWAY.has(error.reason ?? ''))) throw lost(response)
+      if (error === null || isAway(error)) throw lost(response)
       onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })
       if (error.code === 'forbidden') error.roles = API_ROUTES[id].roles
       throw error

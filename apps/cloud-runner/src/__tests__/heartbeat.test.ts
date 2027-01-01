@@ -102,6 +102,11 @@ describe('a workspace in which many small things begin and end (LST-4)', () => {
       expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3])
       await Bun.sleep(1_000)
       expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8])
+      // the beginning of a drain is over before the clock comes, so it does not wait for it
+      busySessions = 9
+      beat.beatSoon(true)
+      await Bun.sleep(300)
+      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8, 9])
     } finally {
       beat.stop()
     }

@@ -7,6 +7,7 @@ import { openSources } from '../company-map/access.ts'
 import { acrossById, mayKnow } from '../company-map/across/asked.ts'
 import { askKept, auditOf, goesBy, rulesOfKept, wasAsked, type WentBy, whyKeptNotForOthers } from '../company-map/kept/ask.ts'
 import { changesSince } from '../company-map/kept/changes.ts'
+import { numbersNamed, questionOfNumber } from '../company-map/kept/number.ts'
 import { keptWith } from '../company-map/notes/meanings.ts'
 import { marksAt, usedBy, usedVersions } from '../company-map/versions/store.ts'
 import { endUse } from '../company-map/versions/uses.ts'
@@ -24,7 +25,7 @@ import * as pages from './pages.ts'
 import * as store from './store.ts'
 
 type Routes = typeof ROUTES
-export type PageRouteId = 'data.askAgain' | 'data.pages' | 'data.keepPage' | 'data.page' | 'data.updatePage' | 'data.deletePage' | 'data.openPage' | 'data.readChanges' | 'data.places' | 'data.addSchedule' | 'data.updateSchedule' | 'data.deleteSchedule' | 'data.sendNow'
+export type PageRouteId = 'data.askAgain' | 'data.pages' | 'data.keepPage' | 'data.page' | 'data.updatePage' | 'data.deletePage' | 'data.openPage' | 'data.readChanges' | 'data.useNumber' | 'data.places' | 'data.addSchedule' | 'data.updateSchedule' | 'data.deleteSchedule' | 'data.sendNow'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** What was said about a number holds for the same question so long. After that a page that is kept asks as one that is opened again. */
@@ -128,8 +129,14 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
       ...entryView(ctx, row), statement: row.statement, checkStatement: row.checkStatement, look,
       kept: rules === row.keptRules ? { ...row.kept, statement: row.statement, check: { ...row.kept.check, statement: row.checkStatement }, look, notes } : null,
       workspaceId: isIn ? row.workspaceId : null, sessionId: isIn ? row.sessionId : null, mySchedules: await schedulesView(ctx, tx, id), othersSchedules: mayChange(ctx, row) ? row.others : 0,
-      ...(mapVersion && { mapVersion }), ...(stopped && { stopped }), ...(await changesView(ctx, tx, row)),
+      ...(mapVersion && { mapVersion }), ...(stopped && { stopped }), ...(await changesView(ctx, tx, row)), ...(await numbersView(ctx, tx, row)),
     }
+  }
+  /** USE-3: what the map has for a page that asks one database in its SQL. Nobody else can do anything with it. */
+  async function numbersView(ctx: RequestContext, tx: OrgTx, row: pages.PageRow): Promise<Pick<DataPage, 'mapNumbers'>> {
+    if (row.connection === null || !env.mapIsOn(tx.orgId) || !mayChange(ctx, row)) return {}
+    const named = await numbersNamed(tx, viewerOf(ctx), row, now())
+    return named.length === 0 ? {} : { mapNumbers: named }
   }
   /** USE-3: what the page goes by and means something else since it was made. */
   async function changesView(ctx: RequestContext, tx: OrgTx, { id, mapVersionAt }: pages.PageRow): Promise<Pick<DataPage, 'changes' | 'moreChanges'>> {
@@ -193,7 +200,7 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
       ...read,
       handle: (ctx, { params, query }) => inOrg(ctx, params.orgId, 'pages', async (tx) => {
         const after = decodeCursor(query.cursor, (id) => UUID.test(id))
-        const found = await pages.pageOfPages(tx, { asker: await seer(ctx, tx), limit: query.limit + 1, ...(query.query ? { query: query.query } : {}), ...(query.connectionId ? { connectionId: query.connectionId } : {}), ...(after ? { before: after[0] } : {}) })
+        const found = await pages.pageOfPages(tx, { asker: await seer(ctx, tx), limit: query.limit + 1, isOfDatabase: query.of === 'database', ...(query.query ? { query: query.query } : {}), ...(query.connectionId ? { connectionId: query.connectionId } : {}), ...(after ? { before: after[0] } : {}) })
         const rows = found.slice(0, query.limit)
         return { items: rows.map((row) => entryView(ctx, row)), nextCursor: found.length > query.limit ? encodeCursor([rows.at(-1)!.id, '']) : null }
       }),
@@ -282,6 +289,8 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
         return inOrg(ctx, orgId, 'page_opened', async (tx) => {
           if ('no' in answered) return { page: await pageView(ctx, tx, pageId), card: null, no: answered.no }
           const { card, by } = answered
+          // somebody gave the page another question while this one was asked (USE-3)
+          if ((await pageRow(ctx, tx, pageId, { lock: body.keep })).statement !== row.statement) return { page: await pageView(ctx, tx, pageId), card: null, no: ANOTHER_QUESTION }
           const rulesNow = by && body.keep ? await rulesFor(ctx, tx, null, { ...row, keptAsked: by.asked }) : rules
           const isKept = body.keep && rulesNow !== null
           // the map can say by now that the number comes out of other sources, and then the page is there for whoever may ask those
@@ -304,6 +313,37 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
         if (row.mapVersionAt !== null) await pages.readChanges(tx, row.id, person(ctx), new Date(Math.min(Date.parse(body.upTo), now().getTime())), now())
         return answer(ctx, tx, row.id)
       }),
+    },
+    'data.useNumber': {
+      authz, rateLimit: asks, audit: { none: 'every question is written there with what became of it (data.asked), and the change as data.page_changed' },
+      async handle(ctx, { params, body }) {
+        const { orgId, pageId } = params
+        /** The page as whoever looked at it saw it, and still one of its own SQL. */
+        const pageOfThen = async (tx: OrgTx, o?: { lock: boolean }) => {
+          const row = await pageRow(ctx, tx, pageId, o)
+          mustChange(ctx, row)
+          if (row.version !== body.expectedVersion) throw conflict(row.version)
+          if (row.connection === null) throw new ApiError('conflict', 'This page asks the company map already.')
+          return row
+        }
+        const { title, question } = await inOrg(ctx, orgId, 'page_number', async (tx) => ({ title: (await pageOfThen(tx)).title, question: await questionOfNumber(tx, person(ctx), body, now()) }))
+        const answered = await askFor(ctx, orgId, { connection: null, statement: question.statement, checkStatement: null, at: now() }, { look: question.look, noteIds: [], title, isAgain: true })
+        return inOrg(ctx, orgId, 'page_number_used', async (tx) => {
+          const no = (why: DataNoAnswer) => pageView(ctx, tx, pageId).then((page) => ({ page, card: null, no: why }))
+          if ('no' in answered) return no(answered.no)
+          const { card, by } = answered
+          if (!body.keep) return { page: await pageView(ctx, tx, pageId), card, no: null }
+          const row = await pageOfThen(tx, { lock: true })
+          const keptRules = await rulesFor(ctx, tx, null, { statement: question.statement, checkStatement: null, keptAsked: by!.asked })
+          if (keptRules === null) return no(CHANGED)
+          await pages.asksTheMap(tx, pageId, { statement: question.statement, look: card.look!, kept: pages.keptOf(card), keptRules, ofMap: by!, at: now() })
+          await goesBy(tx, pageId, by!, by!.versionAt, now())
+          // where the page was until now
+          const [target, about] = auditOf(row)
+          await noted(ctx, tx, 'data.page_changed', target, { ...about, page: pageId, fields: ['number'], number: body.number })
+          return { page: await pageView(ctx, tx, pageId), card, no: null }
+        })
+      },
     },
     'data.places': {
       ...read,
@@ -387,4 +427,5 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
 
 const tooMany = () => full('data_pages', DATA_PAGE_LIMITS.pages, `An organisation can keep at most ${DATA_PAGE_LIMITS.pages} pages. Delete one that nobody needs.`)
 const CHANGED: DataNoAnswer = { why: 'closed', message: 'What may be seen in this database was changed at this moment. Try again.' }
+const ANOTHER_QUESTION: DataNoAnswer = { why: 'changed', message: 'Somebody gave this page another question at this moment. Ask again.' }
 const statementsOf = ({ statement, checkStatement }: { statement: string; checkStatement: string | null }): string[] => [statement, ...(checkStatement === null ? [] : [checkStatement])]

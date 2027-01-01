@@ -291,7 +291,7 @@ function ChosenBar({ items, chosen, mayEdit, now, done, onAll, total, reading, o
           <button type="button" onClick={onNone} className={`${LINK} min-h-8 outline-none`} data-choose-none="">{t('studio.registry.chosen.clear')}</button>
         </div>
       ))}
-      <SaidHere>{done && <p data-note-done="">{done}</p>}</SaidHere>
+      <SaidHere isResult>{done && <p data-note-done="">{done}</p>}</SaidHere>
       {asked && <p className="text-secondary sm:ms-auto" data-answers-means="">{t('studio.registry.answersMeans', { when: formatRelative(asked, now) })}</p>}
     </div>
   )

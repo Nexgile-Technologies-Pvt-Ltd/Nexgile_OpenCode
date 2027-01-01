@@ -10,6 +10,7 @@ import type { BudgetDesk } from '../budgets/index.ts'
 import { pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
+import { nameOfError } from '../error-name.ts'
 import { PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { areasWithStarts, getRun, letStartsIn, letTurnsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, startsForPlaces, type StartToGive, type Store, StoreError } from '../store/index.ts'
 import type { RunPlaces } from './places.ts'
@@ -263,10 +264,4 @@ export class StartKeeper {
       return false
     }
   }
-}
-
-/** Never the text of an error: it can hold anything. */
-export const nameOfError = (error: unknown): string => {
-  const code = (error as { code?: unknown } | null)?.code
-  return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }

@@ -86,7 +86,7 @@ export function FoundCard({ waiting, isShown, onChanged }: { waiting: number; is
     <section aria-labelledby="sources-found" className={`${CARD} flex flex-col gap-3 p-4`} data-sources-found={waiting}>
       <h3 id="sources-found" className={waiting > 0 ? 'text-label-lg font-semibold' : 'sr-only'}>{t('companyMap.sources.found.title')}</h3>
       {done && (
-        <p ref={said} tabIndex={-1} role="status" className="rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere outline-none" data-sources-done="">
+        <p ref={said} tabIndex={-1} role="status" data-press-result="" className="rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere outline-none" data-sources-done="">
           {done.words}{done.key !== null && <>{' '}<ShellLink href={sourcesPath(slug, done.key)} className={LINK}>{t('companyMap.sources.done.look')}</ShellLink></>}
         </p>
       )}

@@ -182,10 +182,8 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
                 id={`${id}-option-${person.userId}`}
                 role="option"
                 aria-selected={index === active}
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  choose(person)
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => choose(person)}
                 className={`cursor-pointer px-3 py-1.5 text-label-sm wrap-anywhere ${index === active ? 'bg-foreground/[0.08]' : ''}`}
                 data-person-option={person.userId}
               >
@@ -198,7 +196,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
         {children}
       </div>
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/70" data-answer-waits={people.status === 'loading' ? '' : undefined}>
         {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t(people.again ? 'specs.members.peopleNotRead' : 'specs.members.peopleFailed') : nobody ? <NobodyToChoose why={nobody} hint={hint} /> : (hint ?? t('specs.members.personHint'))}
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">

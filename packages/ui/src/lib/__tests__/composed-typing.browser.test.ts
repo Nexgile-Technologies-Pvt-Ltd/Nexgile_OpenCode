@@ -52,4 +52,17 @@ describe.skipIf(typeof browser === 'string')('a run with an input method', () =>
     expect(await fill('key', 'a secret')).toEqual(['a secret', []])
     await context.close()
   }, 60_000)
+
+  test('a computer without a network still has none after it, and a text that nobody types by hand is put in as ever', async () => {
+    const context = await withComposedTyping(browser as Browser, true).newContext()
+    const page = await context.newPage()
+    await page.setContent('<textarea></textarea>')
+    await context.setOffline(true)
+    await page.locator('textarea').fill('a word')
+    await Bun.sleep(100)
+    expect(await page.evaluate(() => navigator.onLine)).toBe(false)
+    await page.locator('textarea').fill('word '.repeat(40_001))
+    expect((await page.locator('textarea').inputValue()).length).toBe(200_005)
+    await context.close()
+  })
 })

@@ -73,7 +73,7 @@ export function ExportDialog({ client, orgId, projectId, list, onClose, save = s
       onSubmit={() => undefined}
       actions={<SecondaryButton onClick={onClose} disabled={csv.busy || fill.busy}>{t('specs.demands.close')}</SecondaryButton>}
     >
-      <p role="status" className={said ? 'text-label-sm font-medium wrap-anywhere' : 'sr-only'} data-export-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'text-label-sm font-medium wrap-anywhere' : 'sr-only'} data-export-said="">{said}</p>
       <section className="flex min-w-0 flex-col items-start gap-2" aria-labelledby={`${id}-csv`}>
         <h3 id={`${id}-csv`} className="text-label-sm font-semibold">{t('specs.demands.export.csv')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.demands.export.csvHint', { count: list.counts.listed })}</p>

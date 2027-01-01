@@ -1,6 +1,7 @@
 /**
- * USE-6 (#2470) in exports. An organisation gets who watches which numbers of the company map, who hears of it, and what each look found. A person gets in `map-watched-numbers.json` the numbers
- * that they watch with their looks, and how many watches of other people name them: whose those are, and of what, is theirs.
+ * USE-6 (#2470) in exports. An organisation gets who watches which numbers of the company map, who hears of it, what each look found, and how the goals of workstreams stand that
+ * these numbers measure. A person gets in `map-watched-numbers.json` the numbers
+ * that they watch with their looks, the goals that they set, and how many watches of other people name them: whose those are, and of what, is theirs.
  */
 import { TABLE_COUNT, type TableFile, writeTableFile } from '../../privacy/export-tables.ts'
 import { type ExportPartContext, registerExportPart } from '../../privacy/index.ts'
@@ -24,6 +25,12 @@ const FILES: Record<keyof typeof WATCHED_ORG_COLUMNS, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_number_hears')<Row>`
       select org_id, id, watch_id, user_id, room_id from company_map_number_hears where org_id = ${tx.orgId} and (${at(after)}::uuid is null or id > ${at(after)}::uuid) order by id limit ${limit}`,
   },
+  company_map_number_goals: {
+    columns: WATCHED_ORG_COLUMNS.company_map_number_goals,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_number_goals')<Row>`
+      select org_id, id, workspace_id, project_id, goal_id, version, workstream, slug, person_id, way, target, until::text as until, unit, is_paused, number_id, days, first_value, value, from_day::text as from_day, to_day::text as to_day, measured_at, message, created_at, updated_at
+      from company_map_number_goals where org_id = ${tx.orgId} and (${at(after)}::uuid is null or id > ${at(after)}::uuid) order by id limit ${limit}`,
+  },
   company_map_number_looks: {
     columns: WATCHED_ORG_COLUMNS.company_map_number_looks,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_number_looks')<Row>`
@@ -45,6 +52,7 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
   )
   const watched: object[] = []
   const looks: object[] = []
+  const goals: object[] = []
   const toldByOthers: Array<{ org_id: string; watches: number }> = []
   const opts = { name: 'company_map.watched_export', userId: ctx.userId }
   for (const { id: orgId } of orgs) {
@@ -60,10 +68,13 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
       if (rows.length < PAGE) break
       after = rows.at(-1)!.id
     }
+    goals.push(...(await ctx.db.withOrg(orgId, (tx) => tx.named('company_map.watched_export_goals')<Row>`
+      select org_id, id, workspace_id, workstream, person_id, way, target, until::text as until, unit, is_paused, number_id, days, first_value, value, from_day::text as from_day, to_day::text as to_day, measured_at, message
+      from company_map_number_goals where org_id = ${tx.orgId} and person_id = ${ctx.userId} order by id`, opts)).map((row) => ({ ...row })))
     const [others] = await ctx.db.withOrg(orgId, (tx) => tx.named('company_map.watched_export_told')<{ n: number }>`select count(*)::int as n from company_map_number_hears where org_id = ${tx.orgId} and user_id = ${ctx.userId}`, opts)
     if (others!.n > 0) toldByOthers.push({ org_id: orgId, watches: others!.n })
   }
-  ctx.archive.addRedactedJson('map-watched-numbers.json', { watched, looks, toldByOthers })
+  ctx.archive.addRedactedJson('map-watched-numbers.json', { watched, looks, goals, toldByOthers })
   ctx.count('mapWatchedNumbers', watched.length)
 }
 

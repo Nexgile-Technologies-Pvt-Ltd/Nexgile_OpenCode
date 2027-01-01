@@ -15,8 +15,8 @@ import { isSeveralRows, keyFields, leadingPart, type BusinessObject, type MapThi
 import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { listOf, usableText } from '../../from-sql/model.ts'
-import { stemsOf, standsIn } from '../../papers/stems.ts'
-import { evidenceOf, saysCurrency, type Evidence, saysDays } from './evidence.ts'
+import { nameKey, stemsOf, standsIn } from '../../papers/stems.ts'
+import { evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
 import { calledIn, isQuantity, namesMoney } from './names.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
 import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
@@ -219,7 +219,7 @@ class Reader {
     if (dayAt && !isDay(dayAt.schema)) stop(`"${day}" holds no day.`)
 
     const fields = [...used, ...(dayAt ? [dayAt] : [])]
-    const sentences = this.sentencesFor(said.sentences, [title, ...listOfWords(said.also), nameOfId(id).replaceAll('_', ' ')], fields)
+    const sentences = this.sentencesFor(said.sentences, { title, more: [...listOfWords(said.also), nameOfId(id).replaceAll('_', ' ')], fields })
     const proof = evidenceOf([...sentences.map((one) => this.sentences.get(one)!), ...this.wordsAround(home, fields), ...(is === null ? [] : [this.found.get(is)!.said].flatMap((one) => [one.formula, one.where ?? '']))])
     const added = addedIn(inFormula.expr).flatMap((name) => at(name) ?? [])
     const mixed = added.find((one) => { const holder = this.holderOf(one); return holder !== null && !fixes(inWhere?.expr ?? null, holder.slice(holder.indexOf('.') + 1)) })
@@ -396,9 +396,12 @@ class Reader {
     if (other) stop(`count() counts the rows of "${home.thing ? nameOfId(home.thing.id) : this.names.table(home.object.id)}", and its title speaks of "${other.title}". Count those with count_different(), or go over "${nameOfId(other.id)}".`)
   }
   /** The sentences that it names and that are about it: a limit cannot rest on a sentence about something else. */
-  private sentencesFor(value: unknown, names: readonly string[], fields: readonly At[]): string[] {
-    const words = new Set([...names, ...fields.flatMap(({ field, object, schema }) => [field.replaceAll('_', ' '), schema.title ?? '', this.given.map.objects[object]!.title])].flatMap(stemsOf))
-    return [...new Set(listOfWords(value, 10))].filter((id) => { const text = this.sentences.get(id); return text !== undefined && stemsOf(text).some((stem) => words.has(stem)) })
+  private sentencesFor(value: unknown, { title, more, fields }: { title: string; more: readonly string[]; fields: readonly At[] }): string[] {
+    const words = new Set([title, ...more, ...fields.flatMap(({ field, object, schema }) => [field.replaceAll('_', ' '), schema.title ?? '', this.given.map.objects[object]!.title])].flatMap(stemsOf))
+    const named = [...new Set(listOfWords(value, 10))].filter((id) => { const text = this.sentences.get(id); return text !== undefined && stemsOf(text).some((stem) => words.has(stem)) })
+    // what the papers say of this very name belongs to it, also when the model did not see it. Of several papers the newest one holds
+    const own = this.given.sentences.filter(({ word }) => nameKey(word) === nameKey(title)).toSorted((a, b) => ((a.dated ?? '') < (b.dated ?? '') ? 1 : -1))[0]
+    return own && !named.includes(own.id) ? [...named, own.id] : named
   }
   private wordsAround({ thing, object }: Home, fields: readonly At[]): string[] {
     const { objects } = this.given.map
@@ -476,6 +479,7 @@ class Reader {
     const [at, named] = isForAll ? [ofAll, this.rateDay] : [own, rateDay]
     const day = at && this.nameOf(home, at)
     if (day === null && !dayAt) stop(`${mixed} A rate holds for some days: say in "rate_day" which column has the day of an amount.`)
+    this.isDaySaid((at && isDay(at.schema) ? at : dayAt)!)
     const known = Object.values(this.given.map.objects).filter(({ rates }) => rates !== undefined)
     const object = (said ? this.names.object(wordOf(said.table, 200)) : known.length === 1 ? known[0]! : null) ?? stop(`${mixed} Name the table of rates in "rates", or leave the number out.`)
     if (object.rates) return { object, ...object.rates, day, named }
@@ -492,6 +496,15 @@ class Reader {
     return { object, currency, since, rate, into, day, named }
   }
 
+  /** "With the rate of the month in which the order was placed": the day of a bill is another one, and every amount in dollars would be a little wrong without anybody seeing it. */
+  private isDaySaid(at: At): void {
+    const objects = Object.values(this.given.map.objects)
+    for (const [id, text] of this.sentences) {
+      const rest = saidOfRate(text)
+      const named = rest === null ? [] : objects.filter((one) => standsIn(rest, one.title) && Object.values(one.fields).some((field) => isDay(field)))
+      if (named.length > 0 && !named.some((one) => one.id === at.object)) stop(`"${id}" says whose day gives the rate: a day of "${named[0]!.title}", the table "${this.names.table(named[0]!.id)}", and not "${this.names.column(at.object, at.field)}" of "${this.names.table(at.object)}". Say that column in "day" of "rates", once for all numbers.`)
+    }
+  }
   private withNeeds(formula: Expr, { home, used, dayAt, rates }: { home: Home; used: readonly At[]; dayAt: At | null; rates: ReturnType<Reader['ratesOf']> | null }): BusinessObject[] {
     const objects = new Map<string, BusinessObject>()
     const change = ({ object: id, field }: Pick<At, 'object' | 'field'>, by: (one: ObjectField) => ObjectField): void => {

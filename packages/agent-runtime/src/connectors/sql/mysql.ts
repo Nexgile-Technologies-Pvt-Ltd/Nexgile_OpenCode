@@ -6,12 +6,13 @@
  * Every text that a person wrote goes to the server as a prepared statement, of which there is one for each text. Only the lines of this file
  * go in the other way, several at once.
  */
+import type { Socket } from 'node:net'
 import { changingGrants, MYSQL_TIMEOUT, mysqlBegin, mysqlFailure, mysqlVersion, SqlFailed, wrongMysql } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, ConnectionOptions, FieldPacket } from 'mysql2'
 import { MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
-import { connectionLost, guarded, openedInTime, Rows, tooSlow, untilRoom } from './guard.ts'
+import { connectionLost, guarded, MOST_IN_ONE, openedInTime, Rows, speaksOtherwise, tooLarge, tooSlow, untilRoom } from './guard.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn } from './plain.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SettingsOf } from './settings.ts'
@@ -137,12 +138,32 @@ export async function connect(settings: Omit<Settings, 'system' | 'sign_in'>, { 
     bigNumberStrings: true,
     dateStrings: true,
     jsonStrings: true,
+    maxAllowedPacket: MOST_IN_ONE,
     ...more,
   } as Parameters<typeof mysql.createConnection>[0])
   // an error of a connection that nobody uses at the moment must not end the program
   connection.on('error', () => {})
-  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => close(connection), connectFailure)
+  onlyMysql(connection)
+  await openedInTime(signal, () => new Promise<void>((resolve, reject) => connection.connect((error) => (error ? reject(error) : resolve()))), () => close(connection), connectFailure, () => (connection as unknown as { stream?: Socket }).stream)
   return connection
+}
+
+/** The first word of MySQL: the version of its way to speak, which has been 10 since 1998, or an error. */
+const FIRST_WORDS = [10, 0xff]
+
+/**
+ * The server speaks first. What begins in another way is another program: the driver would take its words for packets, wait for the end of them, and write a
+ * line into the log for each one.
+ */
+function onlyMysql(connection: Connection): void {
+  const line = connection as unknown as { stream: Socket; handlePacket(packet?: { length(): number; peekByte(): number }): void }
+  const handle = line.handlePacket
+  let isKnown = false
+  line.handlePacket = (packet) => {
+    isKnown ||= packet !== undefined && packet.length() > 4 && FIRST_WORDS.includes(packet.peekByte())
+    if (packet === undefined || isKnown) handle.call(connection, packet)
+    else line.stream.destroy(speaksOtherwise())
+  }
 }
 
 export function close(connection: Connection): void {
@@ -516,6 +537,7 @@ const isLost = (error: unknown): boolean => [1053, 1077, 1079, 1080, 1152, 1153,
 
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 export function connectFailure(error: unknown): Error {
+  if (error instanceof SqlFailure) return error
   const [number, code, message] = [numberOf(error), codeOf(error), (error as { message?: string } | null)?.message ?? '']
   const own = ownCertificateFailure(`${code} ${codeOf((error as { cause?: unknown } | null)?.cause)} ${message}`)
   if (own) return own
@@ -554,6 +576,8 @@ function failureOf(error: unknown): Error {
     case 1292: case 1366: case 1411: case 3988: return refused('bad_input', 'A value does not fit the column that it is compared with.')
     case 1205: case 1213: case 3572: return new SqlFailure('not_known', 'conflict', 'The database ended the read because of another one.', true)
   }
+  // it comes from the driver, and not from the server, which gives each of its errors a state
+  if (number === 1153 && (error as { sqlState?: string }).sqlState === undefined) return tooLarge(MOST_IN_ONE)
   if (isLost(error)) return connectionLost()
   if (ABOUT_THE_TEXT.has(number)) return refused('bad_query', `The database cannot run this read: ${message}.`)
   // other errors can hold values in their words

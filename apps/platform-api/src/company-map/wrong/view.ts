@@ -52,7 +52,7 @@ interface AboutIt { question: string; connectionId: string | null; plan: Plan; n
 const words = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 1_000)
 
 /** The answer that somebody means, with how it was counted and which sources it needs. One that is not theirs and not open for them is not there. */
-async function aboutIt(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, { kind, id }: MapWrongAbout): Promise<AboutIt> {
+async function aboutIt(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, { kind, id }: MapWrongAbout, isRead = false): Promise<AboutIt> {
   const ofSource = async (question: string, connectionId: string, plan: Plan): Promise<AboutIt> => {
     const key = await quality.keyOfConnection(tx, connectionId)
     if (key === null || !isOpen(open, [key])) throw noAnswer()
@@ -65,7 +65,7 @@ async function aboutIt(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, { ki
   }
   if (kind === 'asked') {
     const row = await askedById(tx, id)
-    if (row?.personId !== viewer.userId || row.state !== 'card' || !row.plan) throw noAnswer()
+    if (!row || (row.personId !== viewer.userId && !isRead) || row.state !== 'card' || !row.plan) throw noAnswer()
     // "and in France?" says nothing without the question before it
     const question = row.follows === null ? row.question : row.plan.look.question
     return row.plan.isMap ? ofMap(question, row.plan) : row.connectionId === null ? Promise.reject(noAnswer()) : ofSource(question, row.connectionId, row.plan)
@@ -87,7 +87,15 @@ async function aboutIt(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, { ki
   return ofSource(row.title, row.connectionId, { statement: row.statement, checkStatement: null, look: plainLook(row.title), noteIds: [] })
 }
 
-export async function say(env: WrongEnv, tx: OrgTx, looking: Looking, { id, about, said = null, right = null, timeZone = 'UTC' }: z.output<typeof MapWrongSay>, audit: Audit): Promise<MapWrongSaid> {
+/** Whether this person can call the answer wrong now. `isRead`: whoever calls this knows that they have read it, as somebody in a channel of a chat program. Its sources have to be open for them all the same. */
+export const canSay = (env: WrongEnv, tx: OrgTx, looking: Looking, about: MapWrongAbout, { isRead }: { isRead: boolean }): Promise<boolean> =>
+  aboutIt(env, tx, looking, about, isRead).then(() => true, (error: unknown) => {
+    if (error instanceof ApiError && (error.code === 'not_found' || error.code === 'conflict')) return false
+    throw error
+  })
+
+/** `isRead`: as above. */
+export async function say(env: WrongEnv, tx: OrgTx, looking: Looking, { id, about, said = null, right = null, timeZone = 'UTC' }: z.output<typeof MapWrongSay>, audit: Audit, { isRead = false } = {}): Promise<MapWrongSaid> {
   const { userId } = looking.viewer
   await store.lockWrong(tx)
   const same = await store.saidById(tx, id)
@@ -96,11 +104,11 @@ export async function say(env: WrongEnv, tx: OrgTx, looking: Looking, { id, abou
     if (same.person.id !== userId || same.about.id !== about.id) throw conflict('id_taken', 'Something else has this id.')
     return saidView(env, tx, looking, same)
   }
-  const { question, connectionId, plan, needs } = await aboutIt(env, tx, looking, about)
+  const { question, connectionId, plan, needs } = await aboutIt(env, tx, looking, about, isRead)
   const at = new Date(env.now())
   const questionKey = keyOf(question, null)
   const open = await store.openOne(tx, questionKey, needs)
-  const before = open ? await store.saidOf(tx, [open.id], 1_000) : []
+  const before = open ? await store.saidOf(tx, [open.id], store.ALL_VOICES) : []
   if (!before.some(({ person }) => person.id === userId) && (await store.openOfPerson(tx, userId)) >= L.ofPerson) throw full('company_wrong_answers_person', L.ofPerson, `You have said of ${L.ofPerson} answers that they are wrong, and nobody has looked at them yet. Take some back first.`)
   if (!open && (await store.openOfAll(tx)) >= L.open) throw full('company_wrong_answers', L.open, 'Too many answers wait for somebody to look at them. Say it again when some are done.')
   const wrongId = open?.id ?? Bun.randomUUIDv7()
@@ -195,7 +203,7 @@ async function wrongsJson(env: WrongEnv, tx: OrgTx, { viewer, open }: Looking, r
 /** One that somebody may see: whoever looks after the map and may ask its sources, and whoever said something of it. */
 async function seenRow(tx: OrgTx, { viewer, open }: Looking, id: string, lock = false): Promise<store.WrongRow> {
   const row = await store.wrongById(tx, id, { open, lock })
-  if (!row || (!seesDrafts(viewer) && !(await store.saidOf(tx, [id], 1_000)).some(({ person }) => person.id === viewer.userId))) throw notThere()
+  if (!row || (!seesDrafts(viewer) && !(await store.saidOf(tx, [id], store.ALL_VOICES)).some(({ person }) => person.id === viewer.userId))) throw notThere()
   return row
 }
 export const wrongView = async (env: WrongEnv, tx: OrgTx, looking: Looking, id: string): Promise<MapWrong> => (await wrongsJson(env, tx, looking, [await seenRow(tx, looking, id)]))[0]!

@@ -160,6 +160,7 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   const account = await accountFor(settings, system)
   say(`Workspaces run on this ${system === 'macos' ? 'Mac' : 'Windows'} without a container, as programs of the account "${account.name}", which has no rights of an administrator.`)
   say('They cannot read the files of other people, and reach the network only as your organisation allows.')
+  if (system === 'windows') say('For that Windows opens no shared folder and no printer of another computer any more, for nobody here, but those at the addresses of "network.windows" in the settings.')
   say('But workspaces here are not held apart from each other, and a program in one can use the processors, the memory and the disk of the whole machine.')
   say('So use a machine that has no other task, and give it only to people whom you trust.')
   if (!switches.has('yes') && !(await saysWord('yes'))) return null

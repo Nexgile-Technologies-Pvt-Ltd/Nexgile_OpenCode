@@ -118,7 +118,7 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
       {isCopy && !isOlder && !here.changed && table!.version === here.version && <p className="text-label-sm text-secondary" data-library-newest="">{t('studio.tableLibrary.panel.newest')}</p>}
       {isOlder && <Newer client={client} project={project} table={table!} onEffect={setOwn} />}
       {table && table.waiting !== null && <p className="text-label-sm text-secondary" data-library-waiting={table.waiting}>{t('studio.tableLibrary.panel.waiting', { version: formatNumber(table.waiting) })}</p>}
-      <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-library-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-library-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {(isOlder || (here?.is === 'other' && table!.version !== null)) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">

@@ -4,7 +4,9 @@
 
 A [knowledge base](knowledge-bases.md) can keep such sentences as **facts**: two things and how they belong together, with the words of the document that say it. A question then goes from one thing to the next, over up to six links, and the answer names each fact and opens the page that says it.
 
-It needs the parts `knowledge` and `knowledge_facts` in the area, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from its [settings](runtime.md#new-parts-of-an-area). Without `knowledge_facts` there is no page, no route and no read for it, and the bases work as before. The facts are kept, and are there again with the part.
+The documents of a base can also know the customers and orders of your systems: [Things of the company map](#things-of-the-company-map) needs no facts.
+
+Facts need the parts `knowledge` and `knowledge_facts` in the area, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from its [settings](runtime.md#new-parts-of-an-area). Without `knowledge_facts` there is no page, no route and no read for it, and the bases work as before. The facts are kept, and are there again with the part.
 
 | | Facts of a knowledge base (this page) | [Facts of a package](knowledge.md#facts-out-of-documents) |
 | --- | --- | --- |
@@ -60,7 +62,7 @@ A reading is a job in the background. It goes on when you close the page and whe
 | --- | --- |
 | The amount is spent | It waits. Give it more and it goes on, or end it. It never spends more than the amount |
 | The model is away or refuses because of too many calls | It tries again by itself, later each time, and says so |
-| The model answers something that cannot be read | It asks once more. After that it notes that this part was not read, and goes on |
+| The model answers something that cannot be read, or nothing at all | It asks once more. After that it notes that this part was not read, and goes on |
 | Somebody presses **Pause** or **End it** | What was found stays |
 | Somebody stops the area | It waits until the area goes on |
 | Something in a document breaks the [content rules](content-checks.md) of the area | The model does not get this part. The page says how many there were |
@@ -167,6 +169,54 @@ start:
 The words have to stand in the text beside them. The question itself still needs a model that writes the path, as in real work.
 
 In a [try of a draft](try-a-draft.md) there is no knowledge base, and the read answers with an empty list and says why.
+
+## Things of the company map
+
+A contract names the customer 4711, and the CRM knows who that is. With the parts `knowledge` and `across` in the area, a knowledge base can take kinds of things from the [business map](package-format.md#things) of a package, such as Customer, Order or Product. Then its documents know the records of the source: an agent goes from a customer to the contracts and back in one question, and says of both where they stand. It needs no facts and no model: a program compares numbers and names, so nothing of it costs anything.
+
+**Take a thing into the base.** The owner of the base, or an administrator who may ask the source, opens the tab **Company map** of the base and presses **Take in** at the thing. Its list is read with the rights of this person, and the page says so, with how many documents name one of them. From then on every document is compared with the list: once now, each new document when a version answers, and all of them in the night when the list has changed.
+
+**How a document finds its customer.** First by the number, written as in the rule of the thing (`C-004711`, "customer no. 4711", "Kunde 4711"), then by the name, as names of two sources are matched everywhere in the map: another legal form, "Müller und Söhne", "ß" and "ss", a letter that a scan got wrong. A number alone is taken only where the words in front of it say what it is, and a number of something else ("invoice 4711") is none. A number with a wrong letter needs the name beside it.
+
+**A name that fits two things is asked about.** The names wait in the same tab at **Which one is meant?**. Whoever may change the base, may read the document and sees each of the records chooses one, or says that it is none of them. That holds for the next text of this document, too. Under **Decided** stands who has said it, and **Take back** asks it again. Until then an agent gets the name with what it can be, and asks.
+
+### The rights of both count
+
+- Who may search in the base and read the document finds it, as always. Which customer it names is asked in the source at that moment, with the rights of the person who asks. Whoever may not see the customer gets the document without a word about one, and a search for that customer says the same as a search for one that is not there.
+- The number that an author wrote into the text stands in the text. Who may read a document reads what is in it.
+- A program with a key gets no names to decide, because each of these records is read with the rights of a person.
+
+### What is kept, and how it goes
+
+Of a record only its key is kept, encrypted with the key of the area, with the document, the part in it, and a digest under a secret of this installation by which a search finds it. Never a name or another field. The words of the document that named it are encrypted in the same place.
+
+| What happens | What goes |
+| --- | --- |
+| A version without the document answers, or the document is erased | What was found in it, with the document |
+| The record is gone from the source | At once in every answer, because the source is asked. What was kept, in the next night |
+| The record was joined with another one (`moved_to` of the thing) | Nothing: it is the other one at once |
+| The thing is taken out of the base or out of the map, or the package is gone | All that was found for it |
+| The person with whose rights the list is read leaves or may not ask any more | The page says so. Somebody else presses **Compare again**, and after a week without anybody all of it goes |
+
+### When a source is away
+
+The documents are found as before, and the answer says that nobody can say now whom they are about. Nothing is lost: what was found shows again when the source answers.
+
+### Say it in the package
+
+A read of a knowledge base names the things, the connections that have them, and, when the search may be narrowed to one of them, where its number or name comes from:
+
+```yaml
+id: find-papers
+connection: contracts                   # kind: knowledge
+call:
+  search: ${input.question}
+  things: [customer]                    # things of the map of this package
+  across: [crm]                         # the connections in which they lie
+  about: ${input.customer}              # a number or a name. Without it, all documents are searched
+```
+
+Beside each part the answer then has `about`: what it is, its number, its name, its source, and the place in the document that names it. `may_be` stands there in place of a number when a name fits several. When nothing in the documents of this customer fits the question, the answer has the first parts of each and says so, and the agent searches once more in other words. The example [customer-papers](../../packages/agent-spec/fixtures/v1/customer-papers) is a whole package, and it is there in TypeScript and Python, too.
 
 ## In a Neo4j of your own
 
@@ -323,12 +373,16 @@ An answer over both names both: the document with its place beside each fact of 
 | Facts that [the whole graph](#the-whole-graph) counts | 250,000, and 3 seconds in the database. When it takes longer, the page shows a part and says so |
 | Marks that it draws at a time | 2,000 |
 | A reading | 10,000 US dollars at the most. One at a time for each base |
+| Things of the map in a base | 20 |
+| Records in the list of a source | 200,000. With more, or without a name, only numbers are found, and the source is asked for each |
+| Records beside a part of a document | 8. Those that stand elsewhere in it: 3 |
 
 A base that only reads an [index of the company](company-index.md) has no documents here, so there is nothing to read facts out of. It can still ask [a graph that is there already](#a-graph-that-is-there-already). Where the facts themselves lie has nothing to do with an index: they can lie [in a Neo4j of your own](#in-a-neo4j-of-your-own), too.
 
 ## For whoever runs the Runtime
 
 - The tables of the facts are `knowledge_fact_maps`, `knowledge_things`, `knowledge_thing_pairs`, `knowledge_facts`, `knowledge_fact_readings`, `knowledge_fact_documents` and `knowledge_fact_compared`, and what lies in a Neo4j is written down in `fact_graphs`, `fact_graph_items`, `fact_graph_changes` and `fact_graph_differences` ([database.md](database.md)). When a document is erased, its facts and the names that only it gave go with it.
+- What documents name from the map lies in `knowledge_record_kinds` and `knowledge_document_records`, with no name and no number that somebody could read. The list of a source is read over night at half past two, in the time zone of the area. It goes into a process of its own together with the texts, and only keys come out of it. With a list of 200,000 customers, one document took 4 seconds and 300 documents of 4,900 words each took 18 seconds, on a machine with four processors that did other work at the same time; the time in which the source gives its list comes before that.
 - Two copies of the Runtime share the work. Each part of a document is taken by one of them, and one that was killed in the middle is taken again after one minute. What was paid is counted once.
 - The record gets who has approved kinds, begun a reading, approved, refused, joined and taken any of it back, with numbers and never with a name or the words of a document. The log gets the outcome, the length and the time of each question, and not the question.
 - **How fast it is.** A path of six links over 500,000 facts took 0.43 seconds at the 95th percentile on a machine with four processors and PostgreSQL 16. One thing with 50,000 links: 0.35 seconds. Right after a reading, before PostgreSQL has counted the new rows, the pages of a document with 2,000 facts take less than 0.1 seconds.
@@ -344,4 +398,4 @@ A base that only reads an [index of the company](company-index.md) has no docume
 
   The wrong one took another link than the one that was meant: "something of Birke" as something of the companies that belong to Birke. The path always stands above the answer, so read it. `packages/agent-runtime/src/knowledge-facts/__tests__/real-models.ts` does the same with a model of yours, and says how.
 
-The same is there as routes: everything below `…/knowledge-bases/<base>/facts`, and for the Neo4j `…/knowledge-bases/<base>/graph` ([runtime-openapi.json](runtime-openapi.json)).
+The same is there as routes: everything below `…/knowledge-bases/<base>/facts`, for the things of the map `…/knowledge-bases/<base>/records`, and for the Neo4j `…/knowledge-bases/<base>/graph` ([runtime-openapi.json](runtime-openapi.json)).

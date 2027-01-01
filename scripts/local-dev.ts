@@ -43,7 +43,7 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
@@ -71,6 +71,7 @@ import { exe, locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from '
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { stackPaths, type StackPaths } from './cloud-dev/paths.ts'
 import { port } from './cloud-dev/ports.ts'
+import { isRecycled } from './cloud-dev/recycled.ts'
 import { platformApiWithheld } from './cloud-dev/services.ts'
 
 // Shared with `bun run agents:dev` (scripts/agents-dev.ts), and still offered from here
@@ -534,10 +535,15 @@ function killTree(pid: number): void {
   }
 }
 
-function stopRunning(stateFile: string, log: (line: string) => void): boolean {
+export function stopRunning(stateFile: string, log: (line: string) => void): boolean {
   if (!existsSync(stateFile)) return false
   const state = JSON.parse(readFileSync(stateFile, 'utf8')) as Running
+  const writtenAt = statSync(stateFile).mtimeMs
   for (const child of [...state.children].reverse()) {
+    if (isRecycled(child.pid, writtenAt)) {
+      log(`${child.name} had ended already`)
+      continue
+    }
     killTree(child.pid)
     log(`stopped ${child.name}`)
   }

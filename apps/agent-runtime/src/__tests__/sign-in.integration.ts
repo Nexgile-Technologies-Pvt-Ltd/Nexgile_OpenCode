@@ -658,7 +658,13 @@ describe('while somebody is signed in', () => {
     const said = t.lines.slice(before)
     expect(said.filter(({ event }) => event === 'sign_in_service_down')).not.toEqual([])
     expect(said.filter(({ event, code }) => event === 'sign_in_service_down' && code !== 'wrong_client')).toEqual([])
-    expect(said.filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The sign-in service does not know this Runtime by its client id and secret.' }])
+    expect(said.filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The sign-in service does not know this Runtime by its client id and secret. The secret may have ended there.' }])
+    // Microsoft Entra ID says why in a number: the time of the secret is over (AADSTS7000222)
+    const [newerWord, later] = [broken, t.lines.length]
+    broken = (to) => (to.endsWith('/token') ? Promise.resolve(Response.json({ error: 'invalid_client', error_codes: [7000222] }, { status: 401 })) : null)
+    expect(await signIn(newBrowser(), 'max@acme.test')).toMatchObject({ status: 502, text: expect.stringContaining('The sign-in is not set up correctly') })
+    expect(t.lines.slice(later).filter(({ event }) => event === 'sign_in_failed')).toMatchObject([{ kind: 'wrong', reason: 'The client secret of this Runtime has ended at the sign-in service. Make a new one there, and put it in the place of signIn.clientSecret.' }])
+    broken = newerWord
 
     await program.stop()
     t.env.CLIENT_SECRET = 'newer-word'

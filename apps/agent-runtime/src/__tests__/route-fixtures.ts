@@ -1347,6 +1347,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.measurement_file': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/measurements/1/file?language=en` }) },
   // the area has no such connection to a document system: document-systems.integration.ts has one
   'knowledge_bases.source_places': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await sameBase(program)).path}/source-places?connection=nobodys` }) },
+  'knowledge_records.view': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records` }) },
+  // no package in use has such a thing: document-records.integration.ts has one. A program cannot do it, because the list is read with the rights of a person
+  'knowledge_records.add': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records`, body: { package: 'refund', thing: 'customer' } }) },
+  // one that is gone already is gone
+  'knowledge_records.remove': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/01950000-0000-7000-8000-000000000001` }) },
+  'knowledge_records.compare': { who: 'any_role', keys: false, status: 404, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/01950000-0000-7000-8000-000000000001/compare` }) },
+  'knowledge_records.names': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/names?limit=5` }) },
+  // nobody is asked about it any more
+  'knowledge_records.decide': { who: 'any_role', keys: false, status: 409, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/records/names/1`, body: { is: 'none' } }) },
   'knowledge_facts.view': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameFactBase(program)).path}/facts` }) },
   'knowledge_facts.set_kinds': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { isEmpty: true })).path}/facts/kinds`, body: { ...FACT_KINDS, trusted: [], kindsVersion: 0 } }) },
   'knowledge_facts.read': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newFactBase(program)).path}/facts/readings`, body: { mostUsd: 1, again: true } }) },

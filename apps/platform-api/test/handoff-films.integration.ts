@@ -29,6 +29,7 @@ import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { HOME, OFFICE, onlyFromOffice } from './helpers/address-list.ts'
 import { handoffWorld, type HandoffWorld } from './helpers/handoff-world.ts'
 import { addMember, BASE, type Person, type WorldApp } from './helpers/two-orgs.ts'
+import { whileShut } from './helpers/shut-organisation.ts'
 
 setDefaultTimeout(60_000)
 const DAY = 86_400_000
@@ -643,6 +644,14 @@ describe('the picture in a pull request', () => {
     await h.w.t.admin`update repositories set private = false where id = ${h.repoId}`
     expect((await picture()).status).toBe(404)
     await h.w.t.admin`update repositories set private = true where id = ${h.repoId}`
+    expect((await picture()).status).toBe(200)
+    const off = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.run_in_cloud', { enabled: true, percent: 100, denyOrgs: [h.A] }]])), logger: h.w.deps.logger })
+    await off.start()
+    const shut = h.w.app({ deps: { objectStore: store, flags: off } })
+    const refused = await shut.fetch(`${BASE}/api/v1/orgs/${h.A}/run-pictures/${token}.jpg`)
+    expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([403, 'feature_disabled'])
+    off.stop()
+    await whileShut(h.w.t.admin, h.A, async (state) => expect([state, (await picture()).status]).toEqual([state, 404]))
     expect((await picture()).status).toBe(200)
     // the run is told without the address: whoever may see it has the pictures by their own right
     expect(JSON.stringify((await get(h.P.dana, run.id)).body)).not.toContain(token)

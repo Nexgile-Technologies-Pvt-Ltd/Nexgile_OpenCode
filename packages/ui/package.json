@@ -113,6 +113,7 @@
     "./from-above": "./src/lib/from-above.ts",
     "./budget-ended": "./src/lib/budget-ended.ts",
     "./wide-text": "./src/lib/wide-text.ts",
+    "./low-window": "./src/lib/low-window.ts",
     "./strict-browser": "./src/lib/strict-browser.ts",
     "./translator": "./src/lib/translator.ts",
     "./on-paper": "./src/lib/on-paper.ts",

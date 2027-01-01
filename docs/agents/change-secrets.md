@@ -18,6 +18,41 @@ One order holds for all of them: **make the new one beside the old one, give it 
 
 "The start" means: change the Secret, and start the programs one after the other (`kubectl rollout restart deployment/agents`). Open cases go on at the other programs meanwhile. What works from the next call needs no start when it lies in a file, in a key service (after a minute at the latest) or in the database. A variable of the environment always needs one.
 
+## What ends by itself
+
+Certificates, and many keys and passwords, end on a day that somebody else has chosen, and what needs them stands still from one moment to the next. Once an hour the Runtime looks at each of them that it can know of. The operators of the area read it before, on the page [Problems](console.md#problems), and once more when it is over. An [alert](alerts.md) of the kind `ends_soon` tells it by email, by a webhook or in a chat program.
+
+| What ends | How the Runtime knows | Heard of |
+| --- | --- | --- |
+| The certificate of a [connection](sign-ins.md#a-certificate-on-the-line) to a system | It reads it | 14 days before |
+| Any other secret of a connection | The day that is [given with it](connections.md#when-it-ends) | 14 days before |
+| A [secret with a name of its own](named-secrets.md#before-the-day) | Its `renewBy` | 30, 7 and 1 days before |
+| The certificate of the bot in [Microsoft Teams](teams-channel.md) | It reads it | 14 days before |
+| The certificate of a [connection to models](models.md#settings) | It reads it | 14 days before |
+| The secret of a bot, the key of a connection to models, and the password or key with which a system sends events | Keep it as a [secret with a name of its own](named-secrets.md), which has a day | 30, 7 and 1 days before |
+| The certificate of whoever [sends events](event-addresses.md#a-client-certificate) | It reads it at the address. A new one of the same name beside it is enough | 14 days before |
+| [Access keys](runtime.md#access-keys) and [release keys](releases.md#when-the-time-of-a-key-ends) | It made them, or their `validUntil` says it | 14 days before |
+| [A model](models.md#when-a-model-ends), and [an agent](identities.md#when-somebody-leaves-and-when-the-time-is-over) | The page of the model, and that of the agent | 14 days before |
+| A certificate that the settings file names: `grpc`, `telemetry`, `secrets.azure`, `objects.azure`, `record.copies.azure` and `network.certificates` | It reads it | 30 days before |
+| Any other secret of the settings file | [A day that you write there](#a-day-for-a-secret-of-the-settings-file) | 30, 7 and 1 days before |
+
+A certificate that holds only for a few days, because a program renews it, is told of when a third of its life is left. An entry goes away by itself within an hour after the new one is there. Nobody hears of the certificate of the Runtime's own address, because the proxy in front of it has it, and not of the certificate of a system that the Runtime calls: that one ends at the system.
+
+### A day for a secret of the settings file
+
+Only the system that made a secret knows when it ends. Microsoft Entra ID lets a client secret live for two years at most, and then **nobody can sign in** any more. So write the day into the settings file, beside nothing but the place where the secret stands in it:
+
+```yaml
+renewBy:
+  signIn.clientSecret: 2028-06-30
+  mail.smtp.url: 2027-12-31
+  areas.finance.connections.ledger.secret: 2027-10-01
+```
+
+The operators of every area read it 30, 7 and 1 days before, and when it is over. What stands below the name of an area is for that area alone. They often cannot change the file themselves, so the log of the program says it too, once a day (`settings_end_soon`). When the new secret is in its place, write its day and start the program again.
+
+The program does not start with a name that leads to nothing, and says which one. For a secret that an administrator has given on a page, its day is given there.
+
 ## The encryption key
 
 `encryptionKeys` open what the database keeps encrypted: the keys of the cases, the keys of [files](files.md), hidden values, stored secrets, the accounts that people have connected, calls of action workers, messages of chat programs that wait, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
@@ -127,6 +162,8 @@ While the key is refused, `/health/ready` answers 503 with `"objects": "down"`, 
 ## The secret of the sign-in service
 
 Let the service have two secrets for this client, change `signIn.clientSecret`, start the programs, and then delete the first one at the service. A service that keeps only one: nobody can sign in between the change there and the start here (`sign_in_failed` in the log), and whoever is signed in notices nothing.
+
+**Before it ends by itself,** the operators hear of it when its day stands in [`renewBy`](#a-day-for-a-secret-of-the-settings-file). When it has ended, the log says so in `sign_in_failed`: Microsoft Entra ID names the reason, and other services only say that they do not know the client and its secret.
 
 **When it has leaked:** the secret alone lets nobody in, because the service sends people back only to the `address` of the Runtime. Change it all the same, in the same way.
 

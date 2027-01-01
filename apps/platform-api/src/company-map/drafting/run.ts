@@ -362,7 +362,7 @@ export class DraftWork {
     }
     const gone = new Set(out)
     const own = this.sources.map((source) => without(source, this.insides.get(source.connection)!, new Set([...gone].flatMap((ref) => { const one = partsOfRef(ref); return one.connection === source.connection ? [one.place] : [] }))))
-    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
+    const proposals = own.length < 2 ? { things: [], links: [], not: [], notLooked: [], unheard: [], tried: { tables: 0, looked: 0, pairs: 0, links: 0, questions: 0, milliseconds: 0, inTime: true } } : await proposeThings(own, { today: this.today, atOnce: AT_ONCE, time: ACROSS_MS })
     this.signal.throwIfAborted()
     this.comparison = { without: out, proposals }
     this.newPool()
@@ -384,7 +384,9 @@ export class DraftWork {
     const out = new Set(pool.leftOut.map(({ connection, table }) => refOf(connection, table)))
     const tables = [...this.insides].flatMap(([connection, { drafts }]) => drafts.tables.map((table) => refOf(connection, placeOf(table)))).filter((ref) => !out.has(ref) && !(this.waiting.has(ref) && !pool.thingWith(ref) && this.questions.some(({ question, isUsed }) => !isUsed && question.source && refOf(question.source, question.other!) === ref)))
     const things = pool.things
-    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length })
+    // a comparison that was kept before there was this list has none
+    const unheard = (this.comparison!.proposals as Partial<Proposals>).unheard?.length ?? 0
+    this.step('found', { isDone: true, things: tables.length - things.reduce((sum, { parts }) => sum + parts.length - 1, 0), several: things.length, ...(unheard > 0 && { unheard }) })
     const drafts = [...this.insides.values()].map((inside) => inside.drafts)
     const hold = drafts.reduce((sum, { links }) => sum + links.length, 0) + this.comparison!.proposals.links.length + Object.values(decisions.inside).reduce((sum, links) => sum + links.length, 0) + decisions.across.length
     const dropped = drafts.reduce((sum, one) => sum + one.dropped.length, 0) + Math.max(0, this.comparison!.proposals.tried.links - this.comparison!.proposals.links.length) + Math.max(0, decisions.tried - Object.values(decisions.inside).flat().length - decisions.across.length)

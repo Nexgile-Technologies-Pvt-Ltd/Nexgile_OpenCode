@@ -25,6 +25,7 @@ import { shot, WIDE } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { inTheApp, type Json, onTheCard, TEN, type Value, valueOf } from './support/ten-questions.ts'
 import { TerminalComputer } from './support/terminal-program.ts'
@@ -129,7 +130,8 @@ test('ten questions have the same value in the web app, in the terminal and in a
     await expect(turnover.locator('[data-asked-question]')).toHaveText(TEN[0][0])
     await setCompanyMap(page, org, false)
     await invoices.locator('[data-count-again]').click()
-    await expect(invoices).toHaveAttribute('data-asked-state', 'failed', { timeout: 60_000 })
+    await expect(invoices).toHaveAttribute('data-asked-state', 'problem', { timeout: 60_000 })
+    await expect(invoices).toContainText(en('web.flags.disabled'))
     await expect(invoices.locator('[data-answer-number]')).toHaveCount(0)
     await picture(second.window, 'live-switch-off')
     expect([...first.pageErrors, ...second.pageErrors]).toEqual([])

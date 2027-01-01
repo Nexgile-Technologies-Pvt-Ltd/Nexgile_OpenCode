@@ -501,6 +501,8 @@ describe('orders', () => {
   })
 
   test('the Runtime decides: what its settings do not take is refused before it is written down, and never given', async () => {
+    // what the tests before have left waits no more: the round below counts its own
+    await w.t.admin`update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = now() where state in ('waiting', 'taken')`
     const program = await connected()
     const refused = async (over: Partial<NewOrder> = {}) => order(program, over).then(() => 'taken', (err: { code: string; details?: { reason?: string } }) => err.details?.reason ?? err.code)
     expect(await refused({ area: 'finance' })).toBe('area_not_for_tests')

@@ -7,7 +7,8 @@ import type { QualityEnv } from './env.ts'
 import { MEASURE_JOB } from './order.ts'
 import { lookForMeasures, MEASURE_DUE_JOB, workOnMeasure } from './work.ts'
 
-export function registerQualityJobs(registry: JobRegistry, envOf: () => QualityEnv): void {
+/** `then`: what goes on as soon as a measurement is done, because the new version can count from now on. */
+export function registerQualityJobs(registry: JobRegistry, envOf: () => QualityEnv, then: (orgId: string) => Promise<unknown> = async () => undefined): void {
   if (registry.has(MEASURE_JOB)) return
   registry.register(MEASURE_JOB, {
     samplePayload: { measureId: '0190a0a0-0000-7000-8000-000000000001' },
@@ -19,6 +20,7 @@ export function registerQualityJobs(registry: JobRegistry, envOf: () => QualityE
       const { orgId } = ctx
       if (!orgId || typeof measureId !== 'string' || !env.isOn(orgId) || !env.mapOn(orgId)) return
       const state = await workOnMeasure(env, orgId, measureId, ctx.signal)
+      if (state === 'done') await then(orgId)
       ctx.log.info('Questions with known answers were asked', { event: MEASURE_JOB, measure_id: measureId, state })
     },
   })

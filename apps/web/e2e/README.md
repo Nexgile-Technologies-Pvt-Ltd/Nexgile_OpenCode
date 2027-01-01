@@ -193,8 +193,22 @@ Somebody presses "Save" and writes on in the next field. The page asks what hold
 the words of this moment away; on a fast computer nobody sees it (`@nexgile/ui/writes-on`). With this switch each page of the web app and of the
 Console writes a letter into one of its fields while a change is on its way, and another one right after it, before the next answers come. Where
 the letter is not there any more afterwards, a line of the file says so: the `request`, the `field`, and `how` it went (`back`: the field shows
-something else, `new`: another field stands in its place, `gone`: there is none). Then the letter is taken away. A field of a form that closes
-with the change is `gone` rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
+something else, `new`: another field stands in its place, `gone`: there is none). Then the letter is taken away. `before` is a field into which
+nobody wrote, and which showed for a moment what had stood there before the change. A field of a form that closes with the change is `gone`
+rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
+
+### What is seen after a press
+
+```bash
+NEXGILE_E2E_SEEN_AFTER=/tmp/seen.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+A result that is written below its button can stand outside the window, and the person presses again. With this switch each press that changed
+something compares the window before it with the window 1.5 seconds after its last answer (`support/seen-after.ts`), and is a line of the log. Look at
+the lines whose `what` is `nothing` (nothing in the window is different) or `below` (all that is different stands below the button, so it is not seen
+from the lower edge of the window; a test brings the button to the middle). `soon` says that the test went on at once, and that says nothing. The repair is mostly
+`data-press-result` on the place of the result, in Studio `<SaidHere isResult>`: the page then brings it into the window by itself
+(`@nexgile/ui/answer-in-sight`).
 
 ### Wider spaces, a contrast theme, and what is too pale
 
@@ -211,6 +225,30 @@ With the second one each page that a test leaves is looked at with a contrast th
 in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). Each window that a test closes counts as one that it leaves, with all its
 tabs; one that a test never closes is not looked at. All three work for the tests of the Console too
 (`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
+
+### A low window
+
+```bash
+NEXGILE_E2E_LOW_WINDOW=500 NEXGILE_E2E_LOW_WINDOW_LOG=/tmp/low.jsonl bun run test:e2e:web -- studio/releases.e2e.ts --project=chromium
+```
+
+Many office laptops have 1,366 x 768 pixels, and Windows draws them at 125 %: between the bars of the browser some 500 are left for the page. A
+telephone on its side has 390. With the first switch (`@nexgile/ui/low-window`) no window of a test is higher than that, whatever the test asks for; its
+width stays. A test that presses what nobody can reach then fails by itself. With the second one each page looks at itself once a second too, and what
+it finds twice in a row is a line of the file: `out` (something to press or to fill in lies outside of the window and nothing scrolls there), `squeezed`
+(of a part that scrolls less than 90 pixels are left), `bars` (what stays in its place takes more than half of the window) and `held` (a part beside the
+page that stays is higher than the window, so its end comes only with the end of the page). Behind a window that is open nothing is looked at. It works for the tests of the Console too.
+
+### An older Runtime
+
+```bash
+git worktree add --detach ../older <commit> && (cd ../older && bun install)
+NEXGILE_E2E_RUNTIME_FROM=$PWD/../older bun run test:e2e:web -- studio/try.e2e.ts studio/whole-process.e2e.ts --project=chromium
+```
+
+A customer's Runtime is older than Studio nearly every day. With this switch each real Runtime that a test of Studio starts is the program of that
+other folder, beside today's Studio. A test of something that came later than that commit fails then, and that is right: look at what the page says
+there ([what it should say](../../../docs/agents/connect-studio.md#a-runtime-that-is-older-than-studio)).
 
 ### The files that a page gives
 

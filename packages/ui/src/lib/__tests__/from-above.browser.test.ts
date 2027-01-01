@@ -61,7 +61,7 @@ test('its two marks are its own: whatever else carried one would not be seen, or
   for await (const [file, text] of sources()) {
     if (text.includes('data-comes-below')) hides.push(file)
     // it waits or it does not: a value, such as a number of things that wait, is the mark of something else
-    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^(""|\{.+ \? '' : undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
+    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^("(beside)?"|\{.+ \? '' : undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
   }
   expect(hides.sort()).toEqual(['apps/agent-console/src/style.css', 'apps/web/src/index.css', 'packages/ui/src/lib/from-above.ts'])
   expect(waits).toEqual([])
@@ -151,6 +151,34 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await page.close()
   })
 
+  test('in a line, what stands after an empty place that waits "beside" comes with what the answer puts there; the rest of the line and the page below are seen', async () => {
+    const LINE = '#page > header { display: flex; position: relative; align-items: center } h1 { flex: 1 } [data-answer-waits] { position: absolute; width: 0; height: 0 }'
+    const line = (marked: boolean) => `<header><h1 id="name">Tests</h1>${marked ? '<span id="place" data-answer-waits="beside"></span>' : ''}<div id="end"><button id="ask">Ask the agent</button></div></header><section id="below">Below</section>`
+    const answer = (page: Page) => page.evaluate(() => {
+      document.getElementById('place')?.remove()
+      document.getElementById('ask')!.insertAdjacentHTML('afterend', '<button>New test case</button>')
+    })
+    const page = await opened(line(true), LINE)
+    await page.waitForTimeout(600)
+    expect(await seen(page, 'name', 'end', 'ask', 'below')).toEqual(['name', 'below'])
+    await answer(page)
+    await soon(page)
+    expect(await seen(page, 'end', 'ask')).toEqual(['end', 'ask'])
+    expect(await moved(page)).toBe(0)
+    // what somebody saw stays: a list that is read again brings the place back
+    await page.evaluate(() => document.getElementById('name')!.insertAdjacentHTML('afterend', '<span data-answer-waits="beside"></span>'))
+    await soon(page)
+    expect(await seen(page, 'end', 'ask')).toEqual(['end', 'ask'])
+    await page.close()
+
+    const without = await opened(line(false), LINE)
+    await without.waitForTimeout(600)
+    await answer(without)
+    await soon(without)
+    expect(await moved(without)).toBeGreaterThan(0)
+    await without.close()
+  })
+
   test('in a grid, what stands in a later row is below, and what stands in the same row is not', async () => {
     const page = await opened(
       `<div class="grid"><section style="grid-column: span 2">${WAITS('wide')}</section><section id="left">Left</section><section id="right">Right</section></div>`,
@@ -194,6 +222,25 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await answers(page, 'list')
     await soon(page)
     expect(await seen(page, 'asks', 'ways')).toEqual(['asks', 'ways'])
+    await page.close()
+  })
+
+  test('a panel that was drawn hidden and is shown a moment later fills from the top down too; what was seen in it stays when it is hidden and shown again', async () => {
+    const page = await opened(`<aside id="panel" hidden>${WAITS('list')}<p id="ways">Your question</p></aside>`)
+    const shows = (isHidden: boolean) => page.evaluate((now) => { document.getElementById('panel')!.hidden = now }, isHidden)
+    await page.waitForTimeout(200)
+    await shows(false)
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel'])
+    await answers(page, 'list')
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel', 'ways'])
+    expect(await moved(page)).toBe(0)
+    await shows(true)
+    await soon(page)
+    await shows(false)
+    await soon(page)
+    expect(await seen(page, 'panel', 'ways')).toEqual(['panel', 'ways'])
     await page.close()
   })
 

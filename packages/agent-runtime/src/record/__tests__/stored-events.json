@@ -3635,6 +3635,114 @@
       },
       "private": null,
       "digest": "8a7b4a8dd11faac41227f843deb96a93c7bb27bec2ccdd69875a2106c8062b81"
+    },
+    {
+      "number": 132,
+      "key": "example-132",
+      "at": "2026-12-04T10:02:12.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.put_together",
+      "v": 3,
+      "previousDigest": "8a7b4a8dd11faac41227f843deb96a93c7bb27bec2ccdd69875a2106c8062b81",
+      "details": {
+        "type": "database.put_together",
+        "v": 3,
+        "requestKey": "ask-sales",
+        "things": [
+          "customer"
+        ],
+        "rows": 12,
+        "ms": 420,
+        "together": {
+          "ms": 38,
+          "memoryBytes": 41000000
+        },
+        "code": null,
+        "sources": [
+          {
+            "id": "p0",
+            "connection": "warehouse",
+            "title": "Order",
+            "tables": [
+              "order"
+            ],
+            "rows": 8200,
+            "bytes": 310000,
+            "readBytes": 24000000,
+            "times": 1,
+            "keys": null,
+            "ms": 210
+          },
+          {
+            "id": "x1",
+            "connection": "support",
+            "title": "Customer",
+            "tables": [
+              "account"
+            ],
+            "rows": 2100,
+            "bytes": 21000,
+            "readBytes": null,
+            "times": 1,
+            "keys": null,
+            "ms": 90
+          }
+        ],
+        "map": [
+          {
+            "entry": "thing/customer",
+            "title": "Customer",
+            "from": "2026-12-12T09:41:00.000Z"
+          }
+        ],
+        "partners": [
+          {
+            "kind": "lost",
+            "of": {
+              "connection": "warehouse",
+              "object": "order",
+              "title": "Order"
+            },
+            "partner": {
+              "connection": "support",
+              "object": "account",
+              "title": "Customer"
+            },
+            "link": "order-of",
+            "rows": 8200,
+            "without": 190,
+            "keys": 12,
+            "share": 2.3,
+            "level": "beside",
+            "why": null
+          },
+          {
+            "kind": "empty",
+            "of": {
+              "connection": "warehouse",
+              "object": "order",
+              "title": "Order"
+            },
+            "partner": {
+              "connection": "freight",
+              "object": "parcel",
+              "title": "Parcel"
+            },
+            "link": null,
+            "rows": null,
+            "without": null,
+            "keys": null,
+            "share": null,
+            "level": "not_counted",
+            "why": "rights"
+          }
+        ]
+      },
+      "private": null,
+      "digest": "b37c21ed670135fc0061e0fe7c95ddd32f2c28cb3530fd810d36eeab4cabce18"
     }
   ]
 }

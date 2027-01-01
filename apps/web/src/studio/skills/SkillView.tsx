@@ -247,7 +247,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
         </p>
         <Belongs client={client} what="skill" id={textId} name={skill.title} unit={skill.unit} mayPlace={mayChange} onPlaced={() => renew()} />
         {skill.version !== null && shown.version !== skill.version && <p className="text-label-sm" data-skill-other-version="">{t(shown.state === 'waits' ? 'studio.skills.version.projectsHave' : 'studio.skills.version.notNewest', { version: formatNumber(skill.version) })}</p>}
-        <SaidHere>{said !== null && <p className="text-label-sm font-medium" data-skill-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="text-label-sm font-medium" data-skill-said="">{said}</p>}</SaidHere>
         <Files client={client} now={now} file={file} line={line} pathOf={(place) => pathOf({ version, ...place })} />
       </section>
       <LookedAt

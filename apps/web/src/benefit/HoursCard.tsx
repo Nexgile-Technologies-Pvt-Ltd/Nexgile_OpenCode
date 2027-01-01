@@ -180,7 +180,7 @@ function Fields({ orgId, settings, onSave, onReload }: Pick<HoursCardProps, 'org
           <PrimaryButton type="submit" aria-disabled={isBusy} aria-busy={isBusy} className={TALL} data-benefit-hours-save="">{t(isBusy ? 'web.benefit.hoursCard.saving' : 'web.benefit.hoursCard.save')}</PrimaryButton>
         </div>
       )}
-      <span role="status" className={said ? 'text-secondary' : 'sr-only'} data-benefit-hours-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-secondary' : 'sr-only'} data-benefit-hours-said="">{said}</span>
     </form>
   )
 }

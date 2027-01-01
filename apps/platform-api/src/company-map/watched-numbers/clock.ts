@@ -117,7 +117,7 @@ export async function hasOthers(tx: OrgTx, { id, personId }: Pick<store.WatchRow
 }
 
 /** Why there is nothing to ask for whoever made it. `no_answer`: the number is there and theirs, and gives no answer at the moment (CMP-8). */
-async function whyNothing(tx: OrgTx, personId: string, numberId: string): Promise<'no_right' | 'not_there' | 'no_answer'> {
+export async function whyNothing(tx: OrgTx, personId: string, numberId: string): Promise<'no_right' | 'not_there' | 'no_answer'> {
   const who = await numberAsker(tx, personId)
   if (!who) return 'no_right'
   if ((await store.meaningOf(tx, numberId)) === null) return 'not_there'
@@ -174,7 +174,7 @@ async function asks(env: WatchEnv, orgId: string, { watch, days, isForOthers, st
   }
 }
 /** Days that a number does not have any more: the sentence names a field of a question that nobody has asked. */
-const whyOf = ({ details, message }: ApiError): string => (Array.isArray(details) ? details.map((one) => String((one as { message?: unknown }).message ?? '')).join(' ') : message)
+export const whyOf = ({ details, message }: ApiError): string => (Array.isArray(details) ? details.map((one) => String((one as { message?: unknown }).message ?? '')).join(' ') : message)
 
 export type LookedState = store.LookRow['state'] | 'nothing'
 

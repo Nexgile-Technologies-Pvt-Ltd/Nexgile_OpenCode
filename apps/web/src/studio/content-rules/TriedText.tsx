@@ -66,7 +66,7 @@ export function FoundCard({ of, place, children }: { of: Answered | null; place:
   const lines = tried ? foundLines(t, tried, of.asked.place) : []
   const gaps = tried ? gapLines(t, tried) : []
   return (
-    <Card title={t('studio.contentRules.try.found.title')} name="found">
+    <Card title={t('studio.contentRules.try.found.title')} name="found" isResult={tried !== undefined}>
       {!tried && <p className="text-label-sm text-secondary">{t(place === 'to_system' ? 'studio.contentRules.try.found.laterOut' : 'studio.contentRules.try.found.later')}</p>}
       {of?.answer.rules === null && <p className="text-label-sm text-secondary" data-rules-no-version="">{t('studio.contentRules.try.found.noRules')}</p>}
       {tried && lines.length === 0 && !tried.judged && <p className="text-label-sm" data-rules-found-nothing="">{t(gaps.length > 0 ? 'studio.contentRules.try.found.noneOfRest' : tried.fit && tried.fit.agent !== 'all' ? 'studio.contentRules.fit.noneFound' : 'studio.contentRules.try.found.none')}</p>}

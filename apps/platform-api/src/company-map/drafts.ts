@@ -199,7 +199,10 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   const { from, finds, documents, standing, only, writer, onto = new Map(), takes, named = false, beside = new Map() } = drafts
   const head = await lockMap(tx)
   const owner = await responsible(tx, standing?.owner)
-  const { rows, own, map: before, taken } = read ?? (await readDrafts(tx, viewer, finds))
+  const { rows, own, map: there, taken } = read ?? (await readDrafts(tx, viewer, finds))
+  // what was found before and turned down is no news when a program finds it again. A person who says now that it is right says something new
+  const again = new Set([...(takes?.at ?? [])].flatMap(([place, waits]) => (waits === null && onto.has(place) ? [onto.get(place)!] : [])))
+  const before = again.size === 0 ? there : { ...there, entries: there.entries.map((entry) => { const { lastFound: _lastFound, ...rest } = entry; return again.has(keyOf(entry)) ? rest : entry }) }
   const write = beginWrite(head, env.now())
   const at = write.at.toISOString()
   const chosen = only && new Set(only)

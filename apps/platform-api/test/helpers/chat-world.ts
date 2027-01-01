@@ -170,6 +170,8 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
   let n = 0
   const roomOf = (room: Room | null) => (room ? { room: { id: room.id, name: room.name, isClosed: room.isClosed === true } } : {})
   const placeOf = (at: Spot): ChannelEvent['place'] => ({ id: at.id, isPrivate: at.room === null, ...roomOf(at.room) })
+  /** Whoever changes a message that names the bot leaves the name in it. */
+  const callIn = (at: Spot, key: string): Partial<ChannelEvent> => (at.room !== null && !channel.history.some(({ event: one }) => one.key === key && one.isAside) ? { isCall: true } : {})
   const raw = (event: Partial<ChannelEvent> & { key: string }): RawEvent => channel.event(event, { at: new Date(now()) })
   return {
     channel,
@@ -219,8 +221,8 @@ export function madeUpChat(now: () => number): ChatFake & { channel: MadeUpRooms
       if (!button?.choice) throw new Error(`no button "${label}" that can be pressed: ${shown.buttons.map((one) => one.label).join(', ')}`)
       return raw({ key: `p${++n}`, person: { ...by }, place: placeOf(at), text: '', choice: button.choice, ...(fields ? { fields } : {}), writtenAt: new Date(now()).toISOString() })
     },
-    edit: ({ by, in: at, key, text }) => raw({ key: `e${++n}`, kind: 'changed', about: key, person: { ...by }, place: placeOf(at), text, writtenAt: new Date(now()).toISOString() }),
-    erase: ({ by, in: at, key }) => raw({ key: `e${++n}`, kind: 'deleted', about: key, person: { ...by }, place: placeOf(at), text: '', writtenAt: new Date(now()).toISOString() }),
+    edit: ({ by, in: at, key, text }) => raw({ key: `e${++n}`, kind: 'changed', about: key, person: { ...by }, place: placeOf(at), ...callIn(at, key), text, writtenAt: new Date(now()).toISOString() }),
+    erase: ({ by, in: at, key }) => raw({ key: `e${++n}`, kind: 'deleted', about: key, person: { ...by }, place: placeOf(at), ...callIn(at, key), text: '', writtenAt: new Date(now()).toISOString() }),
     added: (room) => (channel.inRooms.set(room.id, room), raw({ key: `r${++n}`, kind: 'added', person: null, place: { id: room.id, isPrivate: false, ...roomOf(room) } })),
     removed: (room) => (channel.inRooms.delete(room.id), raw({ key: `r${++n}`, kind: 'removed', person: null, place: { id: room.id, isPrivate: false, room: { id: room.id } } })),
     renamed: ({ isArchived, ...room }) => raw({ key: `r${++n}`, kind: 'room', person: null, place: { id: room.id, isPrivate: false, room: { ...room, ...(isArchived === undefined ? {} : { isArchived }) } } }),

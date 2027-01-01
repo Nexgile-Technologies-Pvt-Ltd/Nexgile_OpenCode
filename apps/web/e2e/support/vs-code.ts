@@ -50,7 +50,11 @@ export async function openFile(page: Page, name: string, line: number): Promise<
 /** What the editor says to the browser's console by itself, in every page of it, and when its page goes while it still loads or reads something. */
 const ITS_OWN_WORDS = [/\/static\/node_modules\/vsda\//, /Long running operations during shutdown/, /focus-without-user-activation/, /Unable to read file 'vscode-remote:.*\(Canceled: Canceled\)/, /Failed to fetch dynamically imported module: https?:\/\/[\w-]+\.previews\./, /^%c +ERR color: #f33 CloseEvent$/, /Timed out waiting for authentication provider 'github' to register/]
 /** What it says when its store, its server or its whole workspace is away, or when it cannot save. */
-const IN_TROUBLE = [/%c +ERR color:/, /^Failed to save '/, /^Failed to load resource: .* 50\d/, /^WebSocket connection to 'wss?:\/\/[\w-]+\.previews\./]
+const IN_TROUBLE = [
+  /%c +ERR color:/, /^Failed to save '/, /^Failed to load resource: .* 50\d/, /^WebSocket connection to 'wss?:\/\/[\w-]+\.previews\./,
+  // the same in Firefox
+  /^ +ERR /, /^\[JavaScript Error: "(The connection to|Firefox can’t establish a connection to the server at) wss?:\/\/[\w-]+\.previews\./,
+]
 export const allowTrouble = (consoleGuard: ConsoleGuard): void => { for (const words of IN_TROUBLE) consoleGuard.allow(words) }
 
 export interface Guards {

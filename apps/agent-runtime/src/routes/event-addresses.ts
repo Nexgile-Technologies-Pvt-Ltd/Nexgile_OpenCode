@@ -419,7 +419,7 @@ export const eventAddressRoutes = [
       const answer = await runtime.eventAddresses.example(area, id, actorOf(caller), { ...body, id: idempotencyKey(request) ?? `example-${crypto.randomUUID()}` }).catch(orKeyAway)
       if (answer === 'not_there') throw notThere()
       if (answer === 'no_secret') throw new HttpError('conflict', 'This address has no secret yet, so nothing can be signed.', { reason: 'no_secret' })
-      if (answer.kind === 'too_many') throw new HttpError('too_many', 'Too many examples came in this minute.', { headers: { 'retry-after': String(answer.seconds) } })
+      if (answer.kind === 'too_many') throw new HttpError('too_many', 'Too many examples came in this minute.', { reason: 'too_often', headers: { 'retry-after': String(answer.seconds) } })
       if (answer.kind === 'not_proven') throw new HttpError('conflict', 'The address refused its own example. Its secret was changed at this moment. Try again.', { reason: 'not_proven' })
       return { results: answer.kind === 'question' ? [] : answer.events.map(({ arrivalId, outcome, why, place, field, status, runId, message }) => ({ arrival: arrivalId, outcome, why, place, field, status, runId, message })) }
     },

@@ -46,7 +46,7 @@ const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateT
 const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
 
 /** And for the files that an agent wants to bring into a repository. */
-const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem')).OnChange }
+const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem', 'inbox.values')).OnChange }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
@@ -167,7 +167,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
           </OutsideBox>
         </Section>
       )}
-      {view.sentences.map((one, index) => <Sentences key={index} view={one} />)}
+      {view.sentences.map((one, index) => <Sentences key={index} nth={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

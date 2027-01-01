@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { StudioHostedBreak, StudioHostedCause, StudioHostedDoor, StudioHostedDoorEnd, StudioHostedNow, StudioHostedUse, StudioHostedUsed, StudioHostedWatch } from '@nexgile/platform-client'
 import { activeLanguage, formatDateTime, formatDateTimeRange, formatDay, formatList, formatNumber, numberFormat } from '../../../format'
-import { codeOf, reasonOf } from '../../../shell/errors'
+import { codeOf, detailString, reasonOf } from '../../../shell/errors'
 import { studioProblem, type StudioProblem } from '../../studio-errors'
 import { hostedProblem } from '../real/words'
 import { GOOD, STILL, WAITS } from '../trial-words'
@@ -121,7 +121,7 @@ const REASONS: Readonly<Record<string, string>> = {
 }
 export function watchProblem(error: unknown): StudioProblem {
   const code = codeOf(error)
-  if (code === 'limit_reached') return { key: 'studio.hosted.help.refused.tooMany' }
+  if (code === 'limit_reached' && detailString(error, 'limit') === 'studio_hosted_doors') return { key: 'studio.hosted.help.refused.tooMany' }
   const key = code === 'conflict' ? REASONS[reasonOf(error) ?? ''] : undefined
   return key ? { key } : code === 'conflict' ? hostedProblem(error) : studioProblem(error)
 }

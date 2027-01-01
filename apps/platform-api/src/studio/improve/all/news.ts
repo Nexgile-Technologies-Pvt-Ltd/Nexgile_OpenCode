@@ -9,7 +9,7 @@ import { reaches } from '../../access/store.ts'
 import { whoHears } from '../../registry/store.ts'
 import type { FindingNews, TellNews } from '../findings.ts'
 import { keeperOf, titleIn, titleLine } from '../findings-store.ts'
-import { textList } from '../../lists.ts'
+import { uuidList } from '../../lists.ts'
 import { tellChats } from './chats.ts'
 import { expectDigests } from './digest-store.ts'
 
@@ -34,7 +34,7 @@ const keepersOf = (tx: OrgTx, mainId: string, ids: readonly string[]): Promise<K
         (select ${titleLine(tx)} from studio_files a where a.org_id = f.org_id and a.project_id = f.project_id and a.path = 'agents/' || f.agent || '.yaml' and a.to_version is null) as title,
         (select coalesce(sum(n.runs), 0)::int from studio_finding_runs n where n.org_id = f.org_id and n.project_id = f.project_id and n.runtime_id = f.runtime_id and n.area = f.area and n.agent = f.agent
           and n.day >= (f.first_at at time zone 'UTC')::date) as runs
-      from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id where f.org_id = ${tx.orgId} and f.id::text = any(${textList(tx, ids)})) one
+      from studio_findings f join studio_projects p on p.org_id = f.org_id and p.id = f.project_id where f.org_id = ${tx.orgId} and f.id = any(${uuidList(tx, ids)})) one
     left join memberships m on m.org_id = one.org_id and m.user_id = one.keeper and (m.ends_at is null or m.ends_at > now()) and ${reaches(tx, mainId, 'look')}`
 
 /** Those who want to hear of all agents that they see. */

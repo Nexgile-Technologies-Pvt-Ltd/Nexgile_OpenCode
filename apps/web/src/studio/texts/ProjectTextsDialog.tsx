@@ -192,7 +192,7 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
     >
       <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
         {!one && <p className="text-label-sm text-secondary">{t(library.about)}</p>}
-        <SaidHere>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
         {error !== null && <Problem error={error} onRetry={again} />}
         {!value && error === null && <LoadingRows label={t(library.loading)} />}
         {!one && hasLibrary && <p className="text-label-sm">{t('studio.skills.ready.fromProject')} <ShellLink href={studioReadySkillsPath(slug, { project: project.id })} className={LINK} data-texts-ready="">{t('studio.skills.ready.fromProjectLink')}</ShellLink></p>}

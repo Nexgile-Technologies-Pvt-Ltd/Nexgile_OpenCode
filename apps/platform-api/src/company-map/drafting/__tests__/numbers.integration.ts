@@ -125,13 +125,17 @@ describe('nothing is proposed twice', () => {
     await w.answer(first.id, first.questions[0]!.id, '1')
     await w.work(first.id)
     const before = await numbersOfMap()
-    await w.w.t.admin`update company_map_entries set state = 'removed' where entry_id = 'lieferungen'`
+    const at = `/api/v1/orgs/${w.A}/company-map/entries/number/lieferungen`
+    const { revision } = (await w.app.call(w.P.owner, 'GET', at)).body as { revision: number }
+    expect((await w.app.call(w.P.owner, 'POST', at, { decision: 'take_out', revision, note: 'Nobody needs it' })).status).toBe(200)
     const second = await drafted({ sources: ['erp'] })
     expect([second.state, second.questions]).toEqual(['done', []])
     const all = byPlace(second)
     expect(all.get('v_sales_month.UMSATZ_EUR')).toMatchObject({ state: 'there', entry: { id: 'umsatz', title: 'Umsatz' }, tried: same(KNOWN.UMSATZ_EUR) })
     expect(all.get('v_margin_alt.MARGE_EUR')).toMatchObject({ state: 'left', why: { code: 'other_there', name: 'Marge' }, entry: { id: 'marge' }, differs: expect.any(Number) })
+    expect(all.get('v_delivery_month.LIEFERUNGEN')).toMatchObject({ state: 'left', why: { code: 'removed' }, entry: null })
     expect(second.numbers.filter(({ state }) => state === 'proposed')).toEqual([])
+    expect((await w.app.call(w.P.owner, 'GET', at)).body).toMatchObject({ state: 'removed' })
     expect((await numbersOfMap()).map(({ key, content }) => [key, content])).toEqual(before.map(({ key, content }) => [key, content]))
   }, 90_000)
 

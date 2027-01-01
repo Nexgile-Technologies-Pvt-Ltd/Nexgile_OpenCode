@@ -143,6 +143,30 @@ describe('a question', () => {
     expect(w.model.asked).toHaveLength(1)
     expect(later.answer!.card!.statement).toContain(day(-7))
   })
+
+  test('"this year" is never answered with all years or with the one before, and nothing yet is 0', async () => {
+    const year = new Date(w.w.clock.now).getUTCFullYear()
+    const orders = (where: string, more: object = {}) => count({ sql: `select count(*) as n from sales.orders${where}`, check_sql: null, no_check: 'one table', unit: 'orders', ...more })
+    const from = (one: number, sign = '<') => ` where paid_at >= date '${one}-01-01' and paid_at ${sign} '${one + 1}-01-01'`
+    const right = orders(from(year), { period: String(year) })
+    w.model.reset(first([orders('')], [orders(from(year - 1), { period: String(year - 1) })], [orders(from(year - 1), { period: String(year - 1) })], [right]))
+    const got = await w.ask('How many orders did we get this year?')
+    // neither of the three was asked of the source
+    expect(got.steps).toEqual(['count'])
+    expect(got.answer!.card).toMatchObject({ period: String(year), statement: expect.stringContaining(`'${year}-01-01'`) })
+    expect(w.told()).toMatch(new RegExp(`names a time \\("this year"\\)[\\s\\S]*"this year" is ${year} as far as it has come[\\s\\S]*counts other days than the question names[\\s\\S]*counts other days than the question names`))
+
+    // whoever stays with the year before gets no number
+    w.model.reset(first([orders(from(year - 1))], [orders(from(year - 1))]))
+    expect((await w.ask('How many orders came in so far this year?')).answer).toMatchObject({ result: 'none', card: null })
+
+    // no row at all is no reason to take another year
+    const byDay = (sql: string) => count({ sql, check_sql: null, no_check: 'one table', label_column: null, unit: 'orders' })
+    w.model.reset(first([byDay(`select date_trunc('month', paid_at) as m, count(*) as n from sales.orders where paid_at >= '${year}-01-01' and id < 0 group by 1`)], [byDay(`select count(*) as n from sales.orders where paid_at >= '${year}-01-01' and id < 0`)]))
+    const none = await w.ask('How many orders without a number did we get by month this year?')
+    expect(w.told()).toContain(`"this year" is ${year} as far as it has come, and never the one before. When there is nothing in it yet, 0 is the answer`)
+    expect(numberOf(none)).toBe('0')
+  })
 })
 
 describe('a question after another one', () => {

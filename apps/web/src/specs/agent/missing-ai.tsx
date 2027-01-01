@@ -29,5 +29,5 @@ export function OrConnectAi({ problem, children }: { problem: { key: string }; c
   const org = useOptionalCurrentOrg()
   const missing = missingAiOf(problem.key)
   if (!missing || !org || !mayConnect(org)) return children
-  return <Suspense fallback={null}><AgentMissesAi org={org} missing={missing} /></Suspense>
+  return <Suspense fallback={<div data-answer-waits="" />}><AgentMissesAi org={org} missing={missing} /></Suspense>
 }

@@ -1,8 +1,9 @@
 /** What is different between two runs, before anybody looks at their steps: how they stand, how long they took, what they cost, and where they part. */
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -37,7 +38,7 @@ function Chip({ look = 'usual', children }: { look?: 'usual' | 'bad'; children: 
 /** `found`: null while the records are being read. */
 export function CompareTable({ area, runs, times, found = null }: { area: string; runs: readonly [Run, Run]; times: Times; found?: Found | null }) {
   const { t, language } = useTexts()
-  const [hasMore, setMore] = useState(false)
+  const [hasMore, setMore] = useOpened('more rows', false)
   const tools = new Map<string, Array<Tool | undefined>>()
   for (const [index, { package: name, facts }] of runs.entries()) for (const tool of facts?.tools ?? []) {
     const key = `${name} ${tool.id}`

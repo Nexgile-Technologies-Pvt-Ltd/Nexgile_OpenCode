@@ -61,6 +61,7 @@
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { gitlabApprovalsOf, gitlabChecks, gitlabReview, type GitLabPipeline } from '@nexgile/shared/threads/host-checks'
+import { withoutDecidingActions, withoutQuickActions } from '@nexgile/shared/threads/quick-actions'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
@@ -799,7 +800,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
         op: 'merge_requests.create',
         method: 'POST',
         path: '/merge_requests',
-        json: { source_branch: pr.head, target_branch: pr.base, title: pr.title, description: pr.body },
+        json: { source_branch: pr.head, target_branch: pr.base, title: pr.title, description: withoutDecidingActions(pr.body) },
       })
       if (!made || typeof made.iid !== 'number') throw new GitLabHostRequestError('merge_requests.create', 201, 'GitLab gave no merge request number.', false)
       return { number: made.iid, url: String(made.web_url ?? '') }
@@ -814,7 +815,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
   }
 
   async updatePullRequestBody(_repo: RepoRef, number: number, body: string): Promise<void> {
-    await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { description: body } })
+    await this.call({ op: 'merge_requests.update', method: 'PUT', path: `/merge_requests/${number}`, json: { description: withoutDecidingActions(body) } })
   }
 
   async closePullRequest(_repo: RepoRef, number: number): Promise<void> {
@@ -1031,14 +1032,14 @@ export class GitLabHostClient implements GitHostClient, FollowedHost, RequestsTo
 
   /** `POST /merge_requests/:iid/notes`: a note on the merge request; its id. */
   async createMergeRequestNote(iid: number, body: string): Promise<number> {
-    const made = await this.call<{ id?: unknown }>({ op: 'notes.create', method: 'POST', path: `/merge_requests/${iid}/notes`, json: { body } })
+    const made = await this.call<{ id?: unknown }>({ op: 'notes.create', method: 'POST', path: `/merge_requests/${iid}/notes`, json: { body: withoutQuickActions(body) } })
     if (!made || typeof made.id !== 'number') throw new GitLabHostRequestError('notes.create', 201, 'GitLab gave the note no id.', false)
     return made.id
   }
 
   /** `PUT /merge_requests/:iid/notes/:id`: the note's new body. */
   async updateMergeRequestNote(iid: number, noteId: number, body: string): Promise<void> {
-    await this.call({ op: 'notes.update', method: 'PUT', path: `/merge_requests/${iid}/notes/${noteId}`, json: { body } })
+    await this.call({ op: 'notes.update', method: 'PUT', path: `/merge_requests/${iid}/notes/${noteId}`, json: { body: withoutQuickActions(body) } })
   }
 }
 

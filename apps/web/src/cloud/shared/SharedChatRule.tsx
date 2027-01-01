@@ -61,7 +61,7 @@ export function SharedChatRule({ client }: { client: VisitClient }) {
       </select>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('cloud.sharedChat.rule.hint')}</p>
       <ProblemNotice problem={problem} />
-      <span role="status" className="text-label-sm text-secondary empty:hidden">{said}</span>
+      <span role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden">{said}</span>
       {asked && (
         <ConfirmDialog
           name="shared-chat-rule" title={t('cloud.sharedChat.rule.narrowTitle')} description={<p>{t(asked === 'nobody' ? 'cloud.sharedChat.rule.narrowNobody' : 'cloud.sharedChat.rule.narrowRead')}</p>}

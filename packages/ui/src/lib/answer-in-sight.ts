@@ -4,9 +4,12 @@
  * reader reads the sentence out, and nobody else is told that it is there.
  *
  * So a box with `role="alert"`, or with `data-press-result` for what came out, is brought into the window when it comes or changes after a press,
- * by no more than it takes. Nothing moves as soon as the person has gone on: with a key, the wheel or a finger, into a field, or to another page.
- * Who presses the same button once more because it takes long has not gone on. What the press has opened is read from its beginning: a sentence
- * in it, such as the one of a picture that cannot be shown, moves nothing. `data-not-yet` stands on a sentence that answers no press.
+ * by no more than it takes. What came out above the button is only brought when the button stays in the window with it: whoever goes down a long list
+ * with a button in each entry keeps their place, although the sentence stands above the list. Why something was not done is always brought.
+ *
+ * Nothing moves as soon as the person has gone on: with a key, the wheel or a finger, into a field, or to another page. Who presses the same button
+ * once more because it takes long has not gone on. What the press has opened is read from its beginning: a sentence in it, such as the one of a
+ * picture that cannot be shown, moves nothing. `data-not-yet` stands on a sentence that answers no press.
  *
  * When the page gives the keyboard back to the button, such as after a question to sign in again, the browser brings that one into the window,
  * and the sentence above a long form leaves it. Then the sentence is brought back: the button is pressed again once it has been read.
@@ -20,6 +23,8 @@ const MUCH = 300
 const NEAREST: ScrollIntoViewOptions = { block: 'nearest', behavior: 'instant' }
 
 const isWritten = (on: EventTarget | null): boolean => on instanceof Element && on.matches(':read-write') && !on.closest('button')
+/** What is drawn of a box: one with `display: contents`, which takes no room while it is empty, is only its content. */
+const drawn = (box: HTMLElement): HTMLElement => (box.offsetHeight === 0 && box.firstElementChild instanceof HTMLElement && getComputedStyle(box).display === 'contents' ? box.firstElementChild : box)
 const answers = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="alert"]:not([data-not-yet]), [data-press-result]')]
 
 export function installAnswerInSight(): () => void {
@@ -31,7 +36,7 @@ export function installAnswerInSight(): () => void {
   let added = new WeakSet<Node>()
   /** The sentences among it, the first one first. */
   let told: HTMLElement[] = []
-  let press: { on: Element; at: number; page: string } | null = null
+  let press: { on: Element; was: DOMRect; at: number; page: string } | null = null
   /** A mouse or a finger is down, and not yet up again. */
   let isDown = false
 
@@ -39,10 +44,16 @@ export function installAnswerInSight(): () => void {
     for (let one = box.parentElement; one; one = one.parentElement) if (added.has(one) && one.textContent!.length - box.textContent!.length > MUCH) return true
     return false
   }
+  /** Above the button (or the place where it was), the window has room for both. Below it, where a person reads on, it is less than a window away. */
+  const isNear = (box: HTMLElement): boolean => {
+    const button = press!.on.isConnected ? press!.on.getBoundingClientRect() : press!.was
+    const { top } = drawn(box).getBoundingClientRect()
+    return top < button.top ? button.bottom - top <= innerHeight : top - button.bottom <= innerHeight
+  }
   const show = (): void => {
-    told = told.filter((box) => box.isConnected && box.offsetHeight > 1)
+    told = told.filter((box) => box.isConnected && drawn(box).offsetHeight > 1)
     // the first one is the last to move the page, so it is seen if there is no room for all
-    for (const box of [...told].reverse()) box.scrollIntoView(NEAREST)
+    for (const box of [...told].reverse()) drawn(box).scrollIntoView(NEAREST)
   }
   const look = (changes: MutationRecord[]): void => {
     if (!press || press.page !== location.pathname || performance.now() - press.at > LONGEST_MS) return goneOn()
@@ -52,7 +63,7 @@ export function installAnswerInSight(): () => void {
       if (before.get(box) === words) return false
       before.set(box, words)
       // empty, only for a screen reader, or in a part that is closed
-      return words !== '' && box.offsetHeight > 1 && (box.dataset.pressResult !== undefined || !isOfOpened(box))
+      return words !== '' && drawn(box).offsetHeight > 1 && (box.dataset.pressResult === undefined ? !isOfOpened(box) : isNear(box))
     })
     if (news.length === 0) return
     told = [...told.filter((box) => !news.includes(box)), ...news]
@@ -79,7 +90,8 @@ export function installAnswerInSight(): () => void {
     goneOn()
     // a link leads to another page, which begins at its top
     if (!(on instanceof Element) || on.closest('a[href]')) return
-    press = { on: on.closest('button') ?? on, at: performance.now(), page: location.pathname }
+    const button = on.closest('button') ?? on
+    press = { on: button, was: button.getBoundingClientRect(), at: performance.now(), page: location.pathname }
     before = new Map(answers().map((box) => [box, box.textContent]))
     watcher.observe(document.body, { childList: true, characterData: true, subtree: true })
   }

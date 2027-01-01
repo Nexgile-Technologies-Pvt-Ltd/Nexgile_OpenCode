@@ -39,7 +39,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
 | The database came back from a backup | Over every page of an area whose actions wait: since when, what waits, and for the role `operator` the way to [open the area](restore.md#what-an-operator-does) (`src/shell/AfterRestore.tsx`) |
 | The browser forbids storage | The language and the last area last as long as the tab |
-| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated |
+| The browser translates the page, for somebody who reads neither English nor German | The page goes on working, and what changes on it is translated again (`@nexgile/ui/translated-page`). What the person writes is not translated, and neither is what they copy or type as it stands there: a command, a key, the name of a field, the name of an account |
 | Somebody pastes a text that is longer than its field | What fits stands in the field, and a notice says how many characters were left out |
 | Somebody pastes two lines or cells into a field of one line | They stay two words, with a blank between them |
 | Somebody pastes a name or a search out of a chat, a web page or a PDF, and signs that nobody sees come along | They are left out of every field of one line (`@nexgile/ui/one-line-paste`). What a language or a joined emoji needs stays: a name in Persian or Hindi is written as it was |
@@ -117,7 +117,7 @@ When an agent asked [several sources](questions-across.md) for one question, a c
 | **Statement** | What the source was sent, with a press, for whoever sees the values of the run. For everybody else the page says why it is not there |
 | The picture | The same as boxes and lines: who was asked first, and whose keys went on to whom. A screen reader hears the sentence that the table says |
 | Marks | Whether everything found its partner, and whether the person may see only some rows of a source, and whose rows they are |
-| What found no partner | For each two things that belong together, how many of how many rows, and whether the number said so or was not given because of it |
+| What found no partner | For each two things that belong together, how many of how many rows, for how many different keys, and whether the number said so or was not given because of it. Where nobody counted them, why. A source that was asked only for this stands last in the table and is not in the picture |
 | The entries of the map | Each thing, object, link and number on which it rests, and since when the version counts that it had then. At the top right stands the day of the newest of them |
 | No answer | Why, in one sentence, and whether any source was asked before. A question that was tried several times has a line for each time before the last one |
 
@@ -177,7 +177,7 @@ The list is a table (`src/runs/pages/RunTable.tsx`, SEE-2):
 | --- | --- |
 | **By run, By conversation, By case** | Each run for itself, or a row for all runs of a conversation or a case together, with their sums. The triangle in front of a row opens its runs below it. The page says how many of the runs that are found belong to no conversation |
 | The name of a column | The rows go by it, the largest first. With one more press the smallest come first |
-| **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back |
+| **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back. Whoever can press but not pull chooses the width from the list beside the name |
 | The columns of a view or a link | They come with it, and those of the person stay as they are. The page says how many of them are not for the role of whoever looks |
 | The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. Of a row that adds up several runs, such as a conversation, it is the newest one, and the panel says so. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
 
@@ -361,7 +361,9 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 **Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
 
-`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation.
+`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation. When it saves a form that stays open behind it, give it `stays`: then the dialog goes only when the page knows what holds now, or after three seconds. Without it the form shows for a moment what stood there before, and takes away what somebody writes into it meanwhile.
+
+A dialog begins in its first field. In a low window, such as a telephone on its side, the text above the field can be higher than its room. Then the field has the keyboard all the same, but the text stays at its beginning, so that nobody misses it, and what somebody writes brings the field into sight (`beginAt` in `src/ui/open-dialog.ts`). A text that is higher than its room is a stop for Tab, and the arrow keys scroll it.
 
 ## Releases
 

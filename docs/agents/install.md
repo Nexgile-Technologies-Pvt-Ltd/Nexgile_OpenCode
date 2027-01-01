@@ -278,6 +278,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | Words such as `runtime.yaml, line 23: areas.finance.timeZone …` | A setting is wrong. All wrong ones are named at once, and the pod is not tried again and again | Repair the file. To check it before: `docker run --rm --env-file <variables> -v "$PWD:/etc/nexgile-agents:ro" <image> check` |
 | "clock: it is … on this machine and … in its database" | The clock of the machine or that of the database is wrong by more than 15 minutes. With a wrong one, every deadline could be over at once, and the Runtime cannot know which one is right | Set the wrong clock right, for example with NTP, and start again. Nothing was changed. [Why](runtime.md#one-time-for-all-runtimes) |
 | "objects.s3: is not the object store of this database" | The bucket, container or `prefix` is another one than at the last start, or it was emptied | Name the one of before. [The other cases](restore.md#the-object-store-is-another-one) |
+| "address: is not the address at which this Runtime has worked" | The database is a copy of that of another Runtime, or this one has a new address | [Say which of the two it is](copies.md). Until then nothing was changed |
 | "areas.sales: is missing, and 3 of its runs are not over" | The new file does not name an area in which cases are open | Put the area back, or end its cases first ([what a changed file does](runtime.md#when-the-settings-change-while-cases-are-open)) |
 | "… may not make a schema" or "wrong_login" | The two logins are mixed up, or step 2 was not done to its end | [When something is wrong](database.md#when-something-is-wrong) |
 | "The database … cannot hold the texts of the Runtime" | Your server gave it another character set than UTF-8, or the Turkish language | The two commands in the message, as an administrator of the server ([why](database.md#the-letters-of-the-database)) |
@@ -290,6 +291,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | Problems shows `search.no_index`, and searches in a large knowledge base take seconds | The index over its parts is missing, or is still being built | `kubectl logs --selector app.kubernetes.io/component=indexes` says how far it is, and [how much memory makes it quick](search.md#an-index-over-many-parts) |
 | Sign-in comes back with an error | The address to come back to is another one than in step 4 | `<address>/sign-in/callback`, exactly |
 | Somebody signs in and sees no area | None of their groups has a role | `roles` of the area, and whether the service sends the claim `groups` |
+| The log has a warning or an error that you do not know | Each of them stands on one page, by its word in `event` | [What the log says, and what to do](log.md) |
 
 ## Strict clusters
 
@@ -352,4 +354,4 @@ Both ways were tried on 29 December 2026 from 16 to 18 and to 19, with the two l
 helm uninstall agents
 ```
 
-This ends the Runtime and takes away everything the chart has made. Your Secrets, your database and your bucket stay. When nobody needs the record of the runs any more: `kubectl delete namespace nexgile-agents`, drop the database `nexgile_agents` and the three roles, and delete the bucket.
+First [take back what it has in other systems](close-an-area.md#the-end-of-a-whole-runtime), as long as it still has the keys. The command ends the Runtime and takes away everything the chart has made. Your Secrets, your database and your bucket stay. When nobody needs the record of the runs any more: `kubectl delete namespace nexgile-agents`, drop the database `nexgile_agents` and the three roles, and delete the bucket.

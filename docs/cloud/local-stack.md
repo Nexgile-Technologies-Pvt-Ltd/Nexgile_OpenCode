@@ -959,6 +959,14 @@ fixtures).
   `NEXGILE_DEV_GITLAB_CA_FILE` and `NODE_EXTRA_CA_CERTS` (`RUNNER_DOCKER_DEV_GITLAB_CA_FILE`, in
   [platform-api.md](platform-api.md)). The connection still says `https://localhost:4111`: a runner
   container is handed `host.docker.internal:4111` for its clone URL, credentials and egress list.
+- **Behind a proxy that reads HTTPS** (a company's, or the one of a Claude Code web session) `npm` and `bun` in such
+  a container end with `SELF_SIGNED_CERT_IN_CHAIN`, because it does not know the proxy's authority. Put the fake's
+  certificate and that authority into one file, name it, and start the stack again:
+
+  ```bash
+  cat infra/.data/fake-gitlab/tls/cert.pem <the authority>.pem > infra/.data/fake-gitlab-and-proxy.pem
+  echo "RUNNER_DOCKER_DEV_GITLAB_CA_FILE=$PWD/infra/.data/fake-gitlab-and-proxy.pem" >> infra/.env.local
+  ```
 
 Connect the project as an owner of Acme Dev (Settings, Git, or PLT-06's route), reading the token from the
 file rather than pasting it anywhere else:

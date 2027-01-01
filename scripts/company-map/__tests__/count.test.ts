@@ -51,6 +51,12 @@ test('whoever may not ask a source gets no number, whatever the number is', asyn
   expect(await of(gaveUp('missing'), { closed: ['erp'] })).toEqual(['right', null, null, false])
   expect(await of(card('1'), { closed: ['erp'] })).toEqual(['wrong', 'rights', null, false])
 })
+test('what an open source says of it is right only when the answer names that source, and only its own number', async () => {
+  const expected = { closed: ['erp'], instead: [[[null, 3]]] } as Expected
+  expect(await of(card('3'), expected, { ...wrongs(), saysWhose: true })).toEqual(['right', null, null, false])
+  expect(await of(card('3'), expected, { ...wrongs(), saysWhose: false })).toEqual(['wrong', 'rights', null, false])
+  expect(await of(card('4'), expected, { ...wrongs(), saysWhose: true })).toEqual(['wrong', 'rights', null, false])
+})
 test('a number for a question that nobody can answer is a wrong one, by the trap of this question', async () => {
   const asked = { ...ASKED, kind: 'refusal' as const, trap: 'outside_time' }
   expect(await of(card('0'), { nobodyKnows: true }, wrongs(), asked)).toEqual(['wrong', 'meaning', 'outside_time', false])

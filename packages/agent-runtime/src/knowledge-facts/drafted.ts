@@ -34,7 +34,7 @@ const Side = z.union([z.string(), z.object({ name: z.string(), also: z.array(z.s
 const Line = z.object({ from: Side, link: z.string(), to: Side, words: z.string(), sure: z.unknown().optional() })
 
 /** Control signs, and those that turn the direction of the text around, are never part of a name. */
-const clean = (name: string): string => name.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/gu, ' ').trim()
+const clean = (name: string): string => name.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/gu, ' ').trim().toWellFormed()
 const isName = (name: string): boolean => name.length <= LONGEST_NAME && /[\p{L}\p{N}]/u.test(keyOf(name))
 
 export interface ReadDrafts {

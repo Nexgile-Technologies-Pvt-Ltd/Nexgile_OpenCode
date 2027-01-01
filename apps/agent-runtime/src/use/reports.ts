@@ -75,7 +75,7 @@ export class UseReports {
     const { months, byPerson, saves } = areaSettings.of(area, 'usage')
     const known = await store.inArea(area, (tx) => knownUse(tx), 'usage.known')
     // the program begins to count in the first moments after the area got this part
-    if (!known) throw new HttpError('unavailable', 'This area has the reports of its use since a moment ago, and the Runtime is only beginning to count. Ask again in a minute.', { headers: { 'retry-after': '60' } })
+    if (!known) throw new HttpError('unavailable', 'This area has the reports of its use since a moment ago, and the Runtime is only beginning to count. Ask again in a minute.', { headers: { 'retry-after': '60' }, reason: 'still_counting' })
     const { timeZone, thinkingSince } = known
     const today = dayOf(at ?? clock.now(), timeZone)
     const wanted = daysFor(about, today)

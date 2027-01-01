@@ -24,6 +24,7 @@ import { OVER, type Followed } from '../follow.ts'
 import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import { hasAcross } from '../has-across.ts'
+import { hasPapers } from '../has-papers.ts'
 import { hasComputer } from '../has-computer.ts'
 import { hasPlan } from '../has-plan.ts'
 import { hasWorkbench } from '../has-workbench.ts'
@@ -40,6 +41,7 @@ import { waitSentences } from '../waits.ts'
 import { LINE, runLinePath } from '../ways.ts'
 import { placeOf } from '../words.ts'
 import type { AcrossSourcesProps } from './AcrossSources.tsx'
+import type { PapersFoundProps } from './PapersFound.tsx'
 import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
@@ -65,6 +67,8 @@ const FILES = { path: 'runs/files', load: async () => (await withLateTexts(impor
 const STEPS = { path: 'runs/steps', load: async () => (await withLateTexts(import('./StepsView.tsx'), 'runs.depth', 'runs.fact', 'runs.problem', 'runs.steps')).StepsView }
 /** Only in a run that has asked several sources with one question. */
 const ACROSS = { path: 'runs/across', load: async () => (await withLateTexts(import('./AcrossSources.tsx'), 'figures', 'runs.across', 'runs.fact', 'runs.problem', 'runs.story', 'runs.values')).AcrossSources }
+/** Only in a run whose search has found documents that name customers of the company map. */
+const PAPERS = { path: 'runs/papers', load: async () => (await withLateTexts(import('./PapersFound.tsx'), 'runs.papers')).PapersFound }
 /** Only in a run with a step that plans its own work. */
 const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import('./PlanView.tsx'), 'plans', 'runs.fact', 'runs.problem', 'runs.scored', 'runs.steps')).PlanView }
 /** Only in a run with an agent that works on a computer. */
@@ -80,7 +84,7 @@ const READ = { path: 'runs/file-read', load: async () => (await import('./FileIs
 /** Only those who may put words on a run, and it stands below what everybody reads first. */
 const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
 /** Only in an area where work is judged. */
-const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes')).RunClass }
+const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes', 'shell.nobodyElse')).RunClass }
 /** What judges and people say about it. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
 /** Only for a run that is tried again as a whole when it fails. */
@@ -438,6 +442,7 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
   return (
     <div className="mt-4">
       {(depth === '' || depth === 'print') && hasAcross(events) && <OpenPage<AcrossSourcesProps> page={ACROSS} area={area.id} run={run.id} events={events} isGoing={run.endedAt === null} words={words} times={times} isPrint={depth === 'print'} />}
+      {(depth === '' || depth === 'print') && hasPapers(events) && <OpenPage<PapersFoundProps> page={PAPERS} area={area.id} run={run.id} events={events} words={words} times={times} isPrint={depth === 'print'} />}
       {shown}
     </div>
   )

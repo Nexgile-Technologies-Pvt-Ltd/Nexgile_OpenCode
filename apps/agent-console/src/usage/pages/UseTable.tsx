@@ -61,7 +61,7 @@ export function UseTable({ area, asked, columns, report }: UseTableProps) {
   const { total } = report
   const { box, hasColumns, isWider } = useRoom()
   const [isAll, setAll] = useOpened('all', false)
-  const [wanted, setWanted] = useState('')
+  const [wanted, setWanted] = useOpened('find a line', '')
   const looked = lookedFor(useDeferredValue(wanted).trim())
   const across = useAcross(area.id, asked, report)
   const has = ({ about }: { about: Key }): boolean => {

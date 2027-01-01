@@ -39,7 +39,7 @@ import { contentCharacters } from './characters.ts'
 import type { ReadingNote, ReadingNoteCode } from './notes.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { hexColour, WHITE, type Colour } from './unseen.ts'
-import { allOf, hasWords, isWord, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
+import { allOf, hasWords, isWord, MOST_BASED_ON, onOff, runsOf, runText, textRun, wordElement } from './word-xml.ts'
 import { attribute, child, children, parseXml, remove, writeXml, type XmlDocument, type XmlElement } from './xml.ts'
 
 const struckHere = (properties: XmlElement | null): boolean | null => {
@@ -56,7 +56,7 @@ function strikingStyles(styles: XmlDocument | null): (id: string) => boolean {
   }
   return (id) => {
     const seen = new Set<string>()
-    for (let at = id; at && !seen.has(at); at = known.get(at)?.basedOn ?? '') {
+    for (let at = id; at && !seen.has(at) && seen.size < MOST_BASED_ON; at = known.get(at)?.basedOn ?? '') {
       seen.add(at)
       const struck = known.get(at)?.struck
       if (struck !== null && struck !== undefined) return struck

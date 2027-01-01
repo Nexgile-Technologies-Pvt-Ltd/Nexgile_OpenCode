@@ -166,7 +166,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
           </span>
         </p>
       </header>
-      <SaidHere>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-finding-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-finding-said="">{said}</p>}</SaidHere>
       {projectError !== null && !project && <Problem error={projectError} onRetry={readProject} />}
       <div className="grid min-w-0 items-start gap-4 text-label lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">

@@ -176,7 +176,7 @@ export function nearestPoint(points: readonly PlacedPoint[], x: number): number 
 export type TriedEffect =
   /** "−2.0 min": how much the number changed. */
   | { kind: 'better' | 'worse'; by: string }
-  | { kind: 'nothing' | 'changed_measure' | 'none' }
+  | { kind: 'nothing' | 'changed_measure' | 'none' | /** A number of the company map means something else since then. */ 'unknown' }
   | { kind: 'guard'; guard: string }
 
 export interface TriedRow {
@@ -243,6 +243,12 @@ export function plannedRows({ goal, tries }: Pick<GoalFile, 'goal' | 'tries'>, c
 }
 
 // ─── Where it stands ────────────────────────────────────────────────────────
+
+/** A number of the company map means something else than when the goal was set, and the last value does not count because of it (#2470). Their names. */
+export function changedMeaning(file: GoalFile): string[] | null {
+  const last = lastValue(file)
+  return file.goal.state !== 'over' && last?.not?.why === 'changed_meaning' ? last.not.numbers ?? [] : null
+}
 
 /** The files that measure the goal were changed, and the last value does not count because of it. */
 export function changedMeasure(file: GoalFile): string[] | null {

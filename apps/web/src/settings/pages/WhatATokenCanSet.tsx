@@ -1,14 +1,14 @@
 /**
  * **What a token can set** on Settings, API tokens (CLI-10, docs/cloud/settings-api.md): the areas of the settings that a token with their scopes reads and
  * writes, each with its kinds, and what only a person does on its page, with the reason. Shown while `cloud.settings_api` is on. The list comes from the
- * platform (`settingsApi.kinds`), so that it never says anything else than the API does; its sentences are the ones of the guide, in English in every language,
- * and marked so for whoever has them read aloud.
+ * platform (`settingsApi.kinds`), so that it never says anything else than the API does; its sentences are the ones of the guide, in
+ * the language of the page (`titleIn`).
  */
 import { Fragment, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, ChevronRight, ListChecks } from 'lucide-react'
 import type { SettingsCatalogue } from '@nexgile/platform-client'
-import { formatNumber, startSentence } from '../../format'
+import { formatNumber, startSentence, withItsEnd } from '../../format'
 import { guidePath } from '../../guides/guides'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -32,7 +32,7 @@ function Says({ can }: { can: boolean }) {
     : <span className={`${BADGE} bg-destructive-tint text-destructive`}>{t('web.settings.apiTokens.canSet.no')}</span>
 }
 
-const Below = ({ children }: { children: string }) => <span lang="en" className="block pt-1 text-label-sm text-secondary sm:hidden">{children}</span>
+const Below = ({ children }: { children: string }) => <span className="block pt-1 text-label-sm text-secondary sm:hidden">{children}</span>
 
 export function CanSetTable({ catalogue, personal }: { catalogue: SettingsCatalogue; personal: boolean }) {
   const { t, i18n } = useTranslation()
@@ -40,7 +40,8 @@ export function CanSetTable({ catalogue, personal }: { catalogue: SettingsCatalo
   const id = useId()
   const [open, setOpen] = useState<string | null>(null)
   const [isWhole, setWhole] = useState(false)
-  const inSpace = (text: string) => titleIn(text, personal, t('web.settings.keptInCode.yourSpace', { lng: 'en' }))
+  const inSpace = (text: string) => titleIn(text, personal, i18n)
+  const sentence = (text: string) => withItsEnd(startSentence(inSpace(text), locale))
   const { not } = catalogue
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -75,8 +76,8 @@ export function CanSetTable({ catalogue, personal }: { catalogue: SettingsCatalo
                       <ul className="flex flex-col gap-2 ps-5" data-can-set-kinds={kinds.length}>
                         {kinds.map(({ kind, title, why, isOn, scopes }) => (
                           <li key={kind} className="flex min-w-0 flex-col gap-0.5 text-label-sm">
-                            <span lang="en" className="wrap-anywhere">{inSpace(title)} <code dir="ltr" className="font-mono text-caption text-secondary">{kind}</code></span>
-                            {why && <span lang="en" className="text-secondary wrap-anywhere">{startSentence(inSpace(why), 'en')}.</span>}
+                            <span className="wrap-anywhere">{inSpace(title)} <code dir="ltr" className="font-mono text-caption text-secondary">{kind}</code></span>
+                            {why && <span className="text-secondary wrap-anywhere">{sentence(why)}</span>}
                             {scopes.protected && <span className="text-secondary">{t('web.settings.apiTokens.canSet.protected')} <code dir="ltr" className="font-mono text-caption">{scopes.protected}</code></span>}
                             {!isOn && <span className="text-secondary">{t('web.settings.apiTokens.canSet.off')}</span>}
                           </li>
@@ -89,10 +90,10 @@ export function CanSetTable({ catalogue, personal }: { catalogue: SettingsCatalo
             ))}
             {(isWhole ? not : not.slice(0, NOT_SHOWN)).map(({ name, why, readAs }) => (
               <tr key={name} className="border-b border-border last:border-b-0" data-can-set-not="">
-                <th scope="row" lang="en" className={`${CELL} font-normal wrap-anywhere`}>{inSpace(name)}<Below>{`${startSentence(inSpace(why), 'en')}.`}</Below></th>
+                <th scope="row" className={`${CELL} font-normal wrap-anywhere`}>{inSpace(name)}<Below>{sentence(why)}</Below></th>
                 <td className={CELL}><Says can={readAs !== null} /></td>
                 <td className={CELL}><Says can={false} /></td>
-                <td lang="en" className={WHY}>{startSentence(inSpace(why), 'en')}.</td>
+                <td className={WHY}>{sentence(why)}</td>
               </tr>
             ))}
           </tbody>

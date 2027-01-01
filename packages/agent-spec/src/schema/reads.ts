@@ -6,7 +6,7 @@ import { entryFields, entryHead } from './entry.ts'
 import type { BusinessObject } from './objects.ts'
 import { questionShapeProblems } from './question-read.ts'
 import { IdSchema } from './text.ts'
-import { type MapThing, sourceOfPart } from './things.ts'
+import { leadingPart, type MapThing, sourceOfPart } from './things.ts'
 
 /** What the parts of documents are for that a read gives. */
 export const DOCUMENT_USES = ['explain', 'decide'] as const
@@ -37,8 +37,8 @@ export const ReadSchema = z
     if ('question' in value.call) {
       if (value.object !== undefined) ctx.addIssue({ code: 'custom', message: 'A question goes over several objects, and they stand in "question". Take "object" out.', path: ['object'] })
       for (const { path, message } of questionShapeProblems(value)) ctx.addIssue({ code: 'custom', message, path })
-      value.call.across?.forEach((name, index) => { if (name === value.connection) ctx.addIssue({ code: 'custom', message: `"${name}" is the connection of this read already. Here stand the others.`, path: ['call', 'across', index] }) })
     }
+    if ('question' in value.call || 'search' in value.call) value.call.across?.forEach((name, index) => { if (name === value.connection) ctx.addIssue({ code: 'custom', message: `"${name}" is the connection of this read already. Here stand the others.`, path: ['call', 'across', index] }) })
     if (('facts' in value.call || 'ask_facts' in value.call) && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A read of facts gives a list: the facts, one after the other.', path: ['output', 'type'] })
     if ('page' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A page gives a list: its parts, one after the other.', path: ['output', 'type'] })
     if ('ask_web' in value.call && value.output.type !== 'object') ctx.addIssue({ code: 'custom', message: 'A question to the web gives one answer: an object with "answer" and "sources".', path: ['output', 'type'] })
@@ -51,8 +51,13 @@ export const ReadSchema = z
   .meta({ id: 'Read', title: 'Read' })
 export type Read = z.infer<typeof ReadSchema>
 
-/** Every connection that a read may ask: its own, and the others of a question over several sources. */
-export const connectionsOfRead = ({ connection, call }: { connection: string; call: ReadCall | ActionCall }): string[] => ('question' in call ? [connection, ...(call.across ?? [])] : [connection])
+type Asking = { connection: string; call: ReadCall | ActionCall }
+/**
+ * Every connection that a read may ask: its own, the others of a question over several sources, and those that say of which customer a document is. Whoever reads needs the right to each of them.
+ */
+export const connectionsOfRead = ({ connection, call }: Asking): string[] => ('question' in call || 'search' in call ? [connection, ...(call.across ?? [])] : [connection])
+/** Those of them whose rows are the answer. A search is answered by the documents, also where nobody can say of which customer they are. */
+export const answeringConnectionsOf = (read: Asking): string[] => ('search' in read.call ? [read.connection] : connectionsOfRead(read))
 
 /** An object about which a question can be, and the connection in which it lies. */
 export interface AskedObject {
@@ -75,6 +80,27 @@ export function objectsAsked(read: Pick<Read, 'connection' | 'call'>, { objects,
   for (const id of call.question) for (const { questions } of own(objects, id)) add(id, questions?.connection)
   for (const thing of (call.things ?? []).flatMap((id) => own(things, id))) for (const [part, one] of Object.entries(thing.in)) if (Object.hasOwn(objects, one.object)) add(one.object, sourceOfPart(part, one))
   return [...found.values()]
+}
+
+/** One thing that a search looks for in its documents: the object in which its records lie, in the source of its leading part, with the one field that is its key. */
+export interface SearchedThing {
+  thing: string
+  title: string
+  object: string
+  connection: string
+  key: string
+}
+/** The things that a search says its documents are about, in the order of the read. What the check of the package says is left out here. */
+export function thingsSearched({ call }: Pick<Read, 'call'>, { things }: { things: Readonly<Record<string, MapThing>> }): SearchedThing[] {
+  if (!('search' in call)) return []
+  return (call.things ?? []).flatMap((thing): SearchedThing[] => {
+    if (!Object.hasOwn(things, thing)) return []
+    const [one, name] = [things[thing]!, leadingPart(things[thing]!)]
+    const part = Object.hasOwn(one.in, name) ? one.in[name]! : null
+    if (part === null || typeof part.key !== 'string') return []
+    const connection = sourceOfPart(name, part)
+    return (call.across ?? []).includes(connection) ? [{ thing, title: one.title, object: part.object, connection, key: part.key }] : []
+  })
 }
 
 /**

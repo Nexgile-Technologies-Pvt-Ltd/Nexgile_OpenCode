@@ -1262,6 +1262,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:setGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above. A command that measures also needs the terminal right, a source the right to use sources.' },
   'threads:actOnGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: Pause, Resume, End, Measure now and Count from now.' },
   'threads:tryGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: measures once and keeps nothing. Needs what setting it needs.' },
+  'threads:findGoalNumbers': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: the numbers of the company map that can measure a goal (`cloud.company_map`), as far as this person may ask for them.' },
   'threads:runInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:useInsightsChange': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:rememberInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },

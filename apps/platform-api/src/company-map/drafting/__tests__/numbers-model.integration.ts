@@ -188,6 +188,20 @@ describe('what nobody has written down', () => {
     const unknown = await goOn(again, again.questions.find(({ options }) => options[0]!.text === '30')!.id, 'unknown')
     expect(byTitle(unknown, 'Old tickets')).toMatchObject({ state: 'left', why: { code: 'nobody_knows' }, entry: null })
   }, 110_000)
+
+  test('a number that is made of one with a limit waits for the limit, and says so', async () => {
+    const share: Said = { name: 'old_of_all', title: 'Old tickets of all', over: 'ticket', formula: '100 * old_tickets / all_tickets', unit: '%' }
+    w.model.says = model(() => [OLD, { name: 'all_tickets', title: 'All tickets', over: 'ticket', formula: 'count()', unit: 'tickets' }, share])
+    const run = await drafted()
+    expect(byTitle(run, 'Old tickets of all')).toMatchObject({ state: 'left', why: { code: 'lacks_number', name: 'Old tickets' }, entry: null, tried: null })
+    expect(await entryOf('old-tickets-of-all')).toBeUndefined()
+    const question = run.questions.find(({ options }) => options[0]!.text === '30')!
+    // no document says it, so the words of the model are for everybody who sees the draft
+    expect(question).toMatchObject({ text: 'Nobody has written down where the limit of "Old tickets" is. Which one counts?', because: 'After how many days is a ticket old?' })
+    const after = await goOn(run, question.id, '1')
+    expect(byTitle(after, 'Old tickets of all')).toMatchObject({ state: 'proposed', why: null })
+    expect(await entryOf('old-tickets-of-all')).toMatchObject({ formula: '100 * old_tickets / all_tickets' })
+  }, 110_000)
 })
 
 describe('a model that says what nobody said', () => {
@@ -261,7 +275,7 @@ describe('the document is closed while it works', () => {
     const run = await drafted()
     const question = run.questions.find(({ numbers }) => numbers.some((id) => run.numbers.find((one) => one.id === id)?.title === 'Waiting tickets'))!
     // the words of the model rest on a sentence, so the question has none of them
-    expect(question.text).toBe('"Waiting tickets" has a limit that nobody has written down. Which one counts?')
+    expect([question.text, question.because]).toEqual(['Nobody has written down where the limit of "Waiting tickets" is. Which one counts?', ''])
     await w.w.t.admin`update knowledge_files set deleted_at = now() where id = ${paper}`.catch(() => w.w.t.admin`delete from knowledge_files where id = ${paper}`)
     const after = await goOn(run, question.id, '1')
     expect(byTitle(after, 'Waiting tickets')).toBeUndefined()

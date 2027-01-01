@@ -67,7 +67,7 @@ export function LanguageForm({ languages, currentOrgId, client = platform }: { l
         {t('web.languages.person.help')}
         {reads !== 'en' && APP_LANGUAGES[reads].read !== 'person' && <> {t('web.languages.person.machine')}</>}
       </p>
-      <span role="status" className="min-h-5 text-label-sm text-foreground/70">{said === 'saved' ? t('web.languages.saved') : said === 'notLoaded' ? t('web.languages.notLoaded') : ''}</span>
+      <span role="status" data-press-result="" className="min-h-5 text-label-sm text-foreground/70">{said === 'saved' ? t('web.languages.saved') : said === 'notLoaded' ? t('web.languages.notLoaded') : ''}</span>
       {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
     </div>
   )

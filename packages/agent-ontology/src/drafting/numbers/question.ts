@@ -10,7 +10,7 @@ import { commentForModel, type DraftModelRequest } from '../../from-sql/model.ts
 import { isClosed, shownNames } from './shown.ts'
 
 /** Goes into the source of each number of a model. A change of the instructions below gets a new number. */
-export const NUMBERS_PROMPT_VERSION = 'numbers/2'
+export const NUMBERS_PROMPT_VERSION = 'numbers/3'
 
 /** A number that somebody counts already, or that the map has. */
 export interface NumberLine {

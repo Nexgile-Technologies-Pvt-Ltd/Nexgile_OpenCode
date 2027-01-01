@@ -1,0 +1,4 @@
+connections:
+  contracts: { kind: knowledge, base: contracts, title: Contracts and notes, access: person }
+  crm: { kind: sql, title: The CRM, access: itself }
+  erp: { kind: sql, title: The ERP, access: itself }

@@ -194,7 +194,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
     button?.focus({ preventScroll: true })
   }
   useImperativeHandle(handle, () => ({
-    closer: (factor) => stage.current?.zoomBy(factor),
+    closer: (factor) => stage.current?.zoomToMark(factor, mark),
     showAll: () => stage.current?.showAll(),
     goTo, focus,
     nextTo: (key, except) => { const box = scene.box.get(key); return box ? nearest(scene, box, except) : null },
@@ -248,7 +248,7 @@ export function MapPicture({ handle, scene, chosen, way = NO_WAY, inset, lid, is
       const line = next === null ? undefined : along.get(next)
       setSaid(line === undefined ? '' : (tipOf({ is: 'line', key: line })[0] ?? ''))
       if (next) focus(next)
-    } else if (event.key === '+' || event.key === '=') own?.zoomBy(STEP)
+    } else if (event.key === '+' || event.key === '=') own?.zoomToMark(STEP, stop?.key ?? mark)
     else if (event.key === '-') own?.zoomBy(1 / STEP)
     else if (event.key === '0') own?.showAll()
     else if (event.key === 'Escape' && chosen !== null) onChoose(null)

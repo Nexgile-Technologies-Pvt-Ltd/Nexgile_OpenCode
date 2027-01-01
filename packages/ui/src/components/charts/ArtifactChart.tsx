@@ -11,6 +11,7 @@
  */
 
 import { useArtifactExportGate } from '../artifacts/export-gate'
+import { separatorOf } from '@nexgile/shared/audit/csv'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -197,7 +198,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
                 <Download />
                 {t('charts.downloadSvg')}
               </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem onSelect={() => run(() => downloadBytes(csvFileText(toCsv(table)), `${stem}.csv`, 'text/csv'))}>
+              <StyledDropdownMenuItem onSelect={() => run(() => downloadBytes(csvFileText(toCsv(table, separatorOf(navigator.language))), `${stem}.csv`, 'text/csv'))}>
                 <Download />
                 {t('charts.downloadCsv')}
               </StyledDropdownMenuItem>

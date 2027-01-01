@@ -78,10 +78,12 @@ async function touchedBy(tx: OrgTx, altered: readonly Difference[]): Promise<Map
   })
   // a place that was made with the text of now has nothing to hear
   const fixed = await changedAfter(tx, touched.flatMap(({ moments, names: on }) => on.flatMap((name) => { const moment = moments.get(name); return moment === undefined ? [] : [{ name, moment }] })))
+  // what is new to the map is no change for a place that works with what counts, unless it was used already and is another text since: both can happen before anybody is told
+  const isNew = (name: string, moments: ReadonlyMap<string, string>): boolean => !moments.has(name) && names.get(name)!.became === 'new'
+  const since = await changedAfter(tx, touched.flatMap(({ use, moments, names: on }) => on.filter((name) => isNew(name, moments)).map((name) => ({ name, moment: use.usedAt.toISOString() }))), { onlyWhatCounted: true })
   const left = touched.map(({ use, moments, names: on }): Touched => ({
     use,
-    // what is new to the map did not count when somebody began to work with what counts, so for them it is no change
-    names: on.filter((name) => (moments.has(name) ? fixed.has(`${name} ${moments.get(name)}`) : names.get(name)!.became !== 'new')),
+    names: on.filter((name) => (isNew(name, moments) ? since.has(`${name} ${use.usedAt.toISOString()}`) : !moments.has(name) || fixed.has(`${name} ${moments.get(name)}`))),
   })).filter(({ names: on }) => on.length > 0)
   const people = new Map<string, Touched[]>()
   const there = await thereAre(tx, left.map(({ use }) => use))
@@ -131,7 +133,8 @@ export async function tellOrganisation({ db, notifier }: TellEnv, orgId: string,
         await notifier.notify(tx, {
           type: 'company_map.changed', orgId, recipients: [userId], dedupeKey: `${TELL_JOB}:${orgId}:${found.to}`,
           payload: {
-            kind, id, title: short(title), became, more: entries.length - 1, places: places.slice(0, NAMED).map(short), morePlaces: Math.max(0, places.length - NAMED),
+            // whoever is told of it worked with it before
+            kind, id, title: short(title), became: became === 'new' ? 'changed' : became, more: entries.length - 1, places: places.slice(0, NAMED).map(short), morePlaces: Math.max(0, places.length - NAMED),
             since: found.since?.toISOString() ?? null, at: found.at.toISOString(),
           },
         })

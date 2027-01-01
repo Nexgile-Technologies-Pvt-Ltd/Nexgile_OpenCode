@@ -146,6 +146,8 @@ What people do in a chat program is no sign-in, so nothing there shows whether t
 | It asks to wait while an answer grows | The step is left out, and the last text still gets there |
 | The active release has no agent any more that the channel names, or its package is retired | The agent answers nobody here, and the others go on. The problems [say so](releases.md#when-an-agent-is-gone) (`channel.agent_gone`) |
 | Somebody deletes the message that grows | The whole answer comes as a new one |
+| In the chat with the bot alone, somebody changes or deletes their message, and the chat program brings that before the message itself, because nobody could be reached for a moment | What they wrote last is the question, and it is answered once. To a message that was deleted comes no answer. This holds for an hour after the message was written |
+| Two changes of a question come in the wrong order | The newer one counts |
 | A card cannot be changed after the answer, because the chat program is away | It is changed as soon as it is back. Whoever presses its old button in the meantime reads who has answered, and nothing happens |
 | A card does not get to somebody within two minutes | They get the email |
 | A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on, within a minute or so. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, as Teams and Telegram, a person may read one twice: that is better than never. Two cards about the same are answered once: the second one says so when somebody presses it |

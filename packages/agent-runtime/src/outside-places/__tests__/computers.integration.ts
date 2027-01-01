@@ -287,7 +287,10 @@ describe('a browser outside that several copies want', () => {
     expect(await rows()).toEqual([1, 0])
     expect(await two.there.open(its)).toMatchObject({ kind: 'open', isNew: true })
     expect(await two.there.act(its.id, 'a', LOOK)).toMatchObject({ kind: 'said' })
-    expect(said.splice(0).filter((text) => text.startsWith('outside_computer_not_noted'))).toHaveLength(2)
+    const lines = said.splice(0)
+    expect(lines.filter((text) => text.startsWith('outside_computer_not_noted'))).toHaveLength(2)
+    // the words of a foreign error can quote a value, so the log has its kind alone
+    expect(lines.join('\n')).not.toContain('no database for')
   }, 15_000)
 
   test('that stands there without a browser is gone for whoever asks, and what a copy of long ago has left is cleaned away', async () => {

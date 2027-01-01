@@ -59,7 +59,7 @@ export function AskCard({ orgName, list, save }: { orgName: string } & ListActio
         <ProblemNotice problem={problem} inline />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" className="max-sm:min-h-11 pointer-coarse:min-h-11" disabled={isBusy || !isChanged} data-address-ask-save="">{t(isBusy ? 'web.settings.network.saving' : 'web.settings.network.save')}</PrimaryButton>
-          <span role="status" className="text-label-sm text-secondary" data-address-ask-said="">{said ?? ''}</span>
+          <span role="status" data-press-result="" className="text-label-sm text-secondary" data-address-ask-said="">{said ?? ''}</span>
         </div>
         <figure className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-example`}>
           <figcaption id={`${id}-example`} className="text-label-sm font-medium">{t('web.settings.addresses.askPreview')}</figcaption>

@@ -414,6 +414,8 @@ const formOf = (sign: Sign): Form => ((FORMS as Partial<typeof FORMS>)[sign.form
 /** Whether it has a secret at all, and who makes it. */
 export const secretOfForm = (sign: Sign): 'here' | 'there' | 'none' => (sign.form === 'salesforce' && sign.certificate ? 'none' : formOf(sign).secret)
 /** Whether a certificate shows who it is: then the proxy has to hand it on. */
+/** What the certificate of the sender is held against. Null: it shows none. */
+export const certificateRule = (sign: Sign) => (sign.form === 'certificate' ? sign : sign.form === 'salesforce' ? (sign.certificate ?? null) : null)
 export const needsCertificate = (sign: Sign): boolean => sign.form === 'certificate' || (sign.form === 'salesforce' && sign.certificate !== undefined)
 /** Whether what shows who it is comes as it is, in the message: then nothing of a message that was not proven is kept, for it may hold the right one. */
 export const isBareSecret = (sign: Sign): boolean => ['header', 'basic', 'graph', 'salesforce', 'gitlab'].includes(sign.form)

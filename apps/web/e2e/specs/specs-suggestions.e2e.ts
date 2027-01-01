@@ -472,7 +472,8 @@ test('a draft that found no connection says that it is sent later, with Retry; R
   await draft.locator('[data-suggest-draft-action="retry"]').click({ timeout: 5_000 })
   await expect.poll(() => inserted(commenter), soon(5_000)).toBe(' and log it')
   await expect(commenter.locator('[data-suggest-draft]')).toHaveCount(0)
-  expect((await pending(team, documentId)).map(s => [s.kind, s.afterText])).toEqual([['insert', ' and log it']])
+  // the text shows a moment before the record of the suggestion is written, here as well
+  await expect.poll(async () => (await pending(team, documentId)).map(s => [s.kind, s.afterText]), { timeout: 10_000 }).toEqual([['insert', ' and log it']])
   await expect(editorContent(commenter)).toContainText('SHALL refuse it and log it')
 })
 

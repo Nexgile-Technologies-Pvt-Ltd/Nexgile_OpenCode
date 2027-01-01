@@ -456,7 +456,7 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
   const dialog = { client, params, answer, onClose: () => setOpen(null), onDone: done, onStale: () => void read() }
   return (
     <>
-      <div role="status" className="empty:hidden">
+      <div role="status" data-press-result="" className="empty:hidden">
         {said && <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-retirement-said="">{said}</p>}
       </div>
       <RetirementView

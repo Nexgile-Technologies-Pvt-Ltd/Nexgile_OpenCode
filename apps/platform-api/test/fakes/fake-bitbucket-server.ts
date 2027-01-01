@@ -91,6 +91,8 @@ export interface FakeServerPullRequest {
   /** Who said something without being asked. */
   others?: Array<{ user: FakeServerUser; status: 'UNAPPROVED' | 'APPROVED' | 'NEEDS_WORK'; at?: string }>
   mergeCommit: string | null
+  /** PRQ-9: the pushes to its branch before it was opened, which are in no activity. */
+  pushesBefore: number
   createdAt: number
   updatedAt: number
   closedAt: number | null
@@ -410,7 +412,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     const head = r.git.head(branch)
     if (branches.length > 0 && !head) return none(`Branch ${branch} does not exist.`, 'NoSuchBranchException')
     if (head && r.git.entry(head, path) && field.sourceCommitId === undefined) return error(409, `File editing canceled: the file ${path} already exists.`, 'content.FileAlreadyExistsException')
-    const sha = r.git.write(branch, { [path]: field.content ?? '' }, { message: field.message, parent: head, at: new Date(now()), author: { name: token.user.displayName, email: token.user.emailAddress } })
+    const sha = r.git.write(branch, { [path]: field.content ?? '' }, { message: field.message, parent: head, at: new Date(now()), author: { name: token.user.displayName, email: token.user.emailAddress }, by: token.user.name })
     if (!sha) return error(409, `The branch ${branch} moved.`, 'content.FileOutOfDateException')
     if (branches.length === 0) r.mainBranch = branch
     return { status: 200, body: commitJson(r, sha) }
@@ -447,7 +449,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   function makePullRequest(r: FakeServerRepository, seed: Parameters<FakeServerRepository['pullRequest']>[0]): FakeServerPullRequest {
     const pr: FakeServerPullRequest = {
       id: pullsOf(r).length + 1, version: 0, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, target: seed.target ?? r.mainBranch, fork: seed.fork ?? null, into: seed.into ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, messages: 0, createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
+      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, pushesBefore: r.git.moves(seed.source).length, messages: 0, createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
     }
     pullsOf(r).push(pr)
     return pr
@@ -535,7 +537,12 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     }
     if (at.sub === 'activities') {
       const said = pr.comments.filter((c) => !c.isPending).map((c) => ({ id: c.id, createdDate: c.createdAt, user: userJson(c.author), action: 'COMMENTED', commentAction: 'ADDED', comment: commentJson(c), ...(c.anchor ? { commentAnchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, orphaned: false } } : {}) }))
-      return listOf(request, [...said.reverse(), { id: 1, createdDate: pr.createdAt, user: userJson(pr.author), action: 'OPENED' }])
+      // PRQ-9: a push to one of its two branches, with the commits of both before and after
+      const [pushes, target] = [r.git.moves(pr.source), baseOf(r, pr)]
+      const rescoped = pushes.slice(0, pushes.length - pr.pushesBefore).map((m, i) => ({
+        id: 900_000 + i, createdDate: pr.createdAt + 1, ...(m.by === null ? {} : { user: userJson(userOf(m.by)) }), action: 'RESCOPED', fromHash: m.after, previousFromHash: m.before, toHash: target, previousToHash: target,
+      }))
+      return listOf(request, [...said.reverse(), ...rescoped, { id: 1, createdDate: pr.createdAt, user: userJson(pr.author), action: 'OPENED' }])
     }
     if (at.sub === 'comments') {
       if (!at.third && method === 'POST') {

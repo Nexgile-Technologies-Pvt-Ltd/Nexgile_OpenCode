@@ -219,6 +219,7 @@ import { watchTicketRuns } from './automations/ticket-starts/writing.ts'
 import { registerTaskLimitSinks } from './cowork/task-starts/limit-notices.ts'
 import { registerLookBackSink } from './cowork/look-back.ts'
 import { registerWorkstreamGoalSink } from './cowork/workstream-goals.ts'
+import { registerNumberGoalSink } from './company-map/watched-numbers/goals.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -419,6 +420,7 @@ import { registerQualityJobs } from './company-map/quality/jobs.ts'
 import { registerQualityExportParts } from './company-map/quality/privacy.ts'
 import { wrongEnv } from './company-map/wrong/env.ts'
 import { registerWrongJobs } from './company-map/wrong/jobs.ts'
+import { settleAll } from './company-map/wrong/work.ts'
 import { registerWrongExportParts } from './company-map/wrong/privacy.ts'
 import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
@@ -743,6 +745,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // AUT-7: what people did with the goal of a workstream (`workstream_goal.changed`)
   const removeGoalSink = registerWorkstreamGoalSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.workstream_goal_sink', async () => removeGoalSink())
+  // USE-6: how the goals stand that numbers of the company map measure (`workstream_goal.number`)
+  const removeNumberGoalSink = registerNumberGoalSink()
+  deps.lifecycle.onShutdown('company_map.number_goal_sink', async () => removeNumberGoalSink())
   // WIS-6: what people decided about the proposals of a look back (`look_back.changed`)
   const removeLookBackSink = registerLookBackSink(deps.auditSink)
   deps.lifecycle.onShutdown('cowork.look_back_sink', async () => removeLookBackSink())
@@ -1623,7 +1628,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeHomePushes = registerHomePushes({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('company_map.home', async () => { removeHomePushes(); homeFiles.close() })
     // PRV-2: questions with known answers
-    registerQualityJobs(registry, () => qualityEnv(deps))
+    registerQualityJobs(registry, () => qualityEnv(deps), (orgId) => settleAll(wrongEnv(deps), orgId))
     // DRF-5: why an answer that somebody called wrong is as it is
     registerWrongJobs(registry, () => wrongEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted

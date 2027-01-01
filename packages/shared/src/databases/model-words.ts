@@ -91,6 +91,27 @@ const A_TIME = /(?<!\d)(?:19|20)\d\d(?!\d)|\b(?:last|this|past|previous)\s+(?:\d
 /** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
 export const timeIn = (question: string): string | null => A_TIME.exec(question)?.[0] ?? null
 
+const THIS_ONE = /\bthis\s+(?:(year)|month)\b|(?<!\p{L})diese[nmrs]?\s+(?:(Jahr)|Monat)[es]{0,2}(?!\p{L})/iu
+/** "This year" or "this month" in a question, and the year or the month of today (`2027-01-01`). Null: the question names none. */
+export function thisOneIn(question: string, today: string): { said: string; is: string } | null {
+  const found = THIS_ONE.exec(question)
+  return found && { said: found[0], is: today.slice(0, found[1] ?? found[2] ? 4 : 7) }
+}
+/** What stands before a day that a statement compares with: `<`, `> date`. */
+const COMPARED = /([<>]=?)\s*(?:(?:date|timestamp|timestamptz|datetime)\b\s*)?'?$/i
+/**
+ * Whether a statement counts other days than those of "this year" (`is`): it names days, and none of them lies in it. Its first day behind a `<` ends the year before, and the
+ * last day of the year before behind a `>` begins this one.
+ */
+export function missesThisOne(is: string, statement: string): boolean {
+  const bare = withoutComments(statement)
+  if (MOVES.test(bare)) return false
+  const first = `${is}${is.length === 4 ? '-01' : ''}-01`
+  const dayBefore = new Date(Date.parse(`${first}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+  const days = [...bare.matchAll(DATE)].map((found) => ({ day: found[0].replace(/^(\d{4})-?(\d\d)?-?(\d\d)?$/, (_, ...parts: Array<string | undefined>) => parts.slice(0, 3).filter(Boolean).join('-')), sign: COMPARED.exec(bare.slice(0, found.index))?.[1] ?? null }))
+  return days.length > 0 && !days.some(({ day, sign }) => (day === dayBefore ? sign === '>' : day.startsWith(is) ? !(day === first && sign === '<') : is.startsWith(day)))
+}
+
 const yearsIn = (text: string): Set<string> => new Set(text.match(/(?<!\d)(?:19|20)\d\d(?!\d)/g) ?? [])
 /** Whether a question names years and the days that were counted lie in none of them: "in 2026" counted as `last year`. */
 export function isOfOtherYear(question: string, days: string): boolean {
@@ -105,6 +126,8 @@ export const asksForShare = (question: string): boolean => A_SHARE.test(question
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */
 export const daysIn = (statement: string): string => (withoutComments(statement).match(DATE) ?? []).join(' ')
+/** Whether a statement counts some days alone: it names a day or a year, or goes by the date of today. The days of a label (`date_trunc('month', day)`) choose none. */
+export const choosesDays = (statement: string): boolean => daysIn(statement) !== '' || MOVES.test(withoutComments(statement))
 
 /** What a statement may turn one unit into another with. */
 const USUAL = new Set(['100', '1000', '1024', '10000', '100000', '1000000', '1000000000', '360', '365', '366', '3600', '1440', '86400', '86400000', '3600000', '60000', '180', '120'])

@@ -181,13 +181,15 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const { rows, known } = await readNamed(tx, key.kind, content, open)
   const there = new Map(rows.map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
   const names = namesIn(key.kind, content, known)
+  // of an entry that was taken out nobody has to hear that another one has its name
+  const warnings = more || row.removed ? [] : await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
+  const keeps = (): CompanyMapEntry['keeps'] => (entry.state === 'approved' || row.removed ? null : isYours(row.writers, viewer, looking.people) ? 'yours' : more ? 'more' : keepsAlone(asEntry(entry)) ?? (warnings.length > 0 ? 'against' : null))
   return {
-    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: entry.state === 'approved' || row.removed ? null : isYours(row.writers, viewer, looking.people) ? 'yours' : more ? 'more' : keepsAlone(asEntry(entry)), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
+    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: keeps(), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
     revision: row.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : row.digest, updatedAt: row.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, row, closed), more: more || proposals.length < (entry.proposals ?? []).length,
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
-    // of an entry that was taken out nobody has to hear that another one has its name
-    open: more ? [] : pointsJson([...(entry.open ?? []), ...(row.removed ? [] : await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other]))))]), problems,
+    open: more ? [] : pointsJson([...(entry.open ?? []), ...warnings]), problems,
     checks: !more && entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
     outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined, proposed: stateOf(row) === 'approved' && proposals.length > 0, inCode: row.inCode && 'content' in row.inCode ? row.inCode.at : null,
     leave: row.leaving ? { by: nameFor(row.leaving.by), byCode: row.leaving.by === null, at: row.leaving.at, note: isCut ? '' : row.leaving.note } : null,

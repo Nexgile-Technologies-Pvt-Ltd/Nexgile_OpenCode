@@ -126,6 +126,8 @@ export interface PlanPart {
   isForKeys?: true
   /** It is asked only to see which rows have a partner (`Partners`). When its source gives nothing, the answer stays, and it is said that nobody counted them. */
   isExtra?: true
+  /** With `isExtra`: only when so many have none that they are counted from the other side too (`InPlaceOf`). Mostly nobody asks it. */
+  isIfNeeded?: true
 }
 
 /**
@@ -140,13 +142,24 @@ export interface Partners {
   link?: string
   missing: Required<Missing>
   /** The places in `also` of how many rows there are, and of how many of them have no partner with their different keys. Null: nobody counts them. */
-  counts: { all: number; without: number } | null
+  counts: { all: number; without: number; /** And how many rows have no key at all. */ unnamed?: number } | null
   /** Why not. `rights`: whoever asks may see only some of the partners. `too_large`: for this alone too much would be read. `not_possible`: a row counts here only together with others. */
   notCounted?: 'rights' | 'too_large' | 'not_possible'
   /** Parts that are asked for this alone. Without one of them nothing was counted. */
   extra: readonly string[]
   /** The part with the keys of the partners. */
   by?: string
+}
+/**
+ * Another count for one of the `partners`, where that one looks at those that were chosen: "claims of customers with a contract" counts the customers with a contract whom Support does not know,
+ * and most of them never had a claim. This one counts the claims whose customer the CRM does not know. What is missing is without a partner on both sides, so it is never more than the fewer of them.
+ */
+export interface InPlaceOf {
+  /** The place in `partners`. */
+  of: number
+  partners: Partners
+  /** The questions that its `counts` name, about its `extra` parts alone. */
+  also: readonly CheckedQuestion[]
 }
 export interface PartnerSide {
   connection: string
@@ -167,6 +180,7 @@ export interface Plan {
   /** Further questions about the same rows, for `partners`. */
   also?: readonly CheckedQuestion[]
   partners?: readonly Partners[]
+  instead?: readonly InPlaceOf[]
   /** Of the answer, as the question has them. */
   columns: readonly CheckedColumn[]
   limits: PlanLimits

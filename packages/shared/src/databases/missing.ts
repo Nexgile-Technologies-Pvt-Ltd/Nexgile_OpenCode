@@ -3,6 +3,8 @@
  * a channel, a mail, a file, a tool. A program counts it, and no model has a say in it. Browser-safe: no Node imports.
  */
 
+import { isBesideNote, noteInWords } from './answer-notes.ts';
+
 /** A source of the answer: what it was asked about, when, and how many rows came. */
 export interface AnswerFrom {
   source: string;
@@ -35,6 +37,11 @@ export interface AnswerMissing {
 /** Nobody counted it. `rights`: whoever asked may see only some rows of the partner, and that one is missing would tell them of one that is not for them. */
 export interface AnswerNotCounted extends Pick<AnswerMissing, 'of' | 'in' | 'partner' | 'partnerIn'> {
   why: 'rights' | 'too_large' | 'not_possible' | 'failed';
+}
+/** What can be asked where there is no number. `missing`: so many rows without a partner are why. `alone`: what each of the other sources holds of the question. */
+export interface AnswerInstead {
+  missing?: AnswerMissing | undefined;
+  alone: ReadonlyArray<Pick<AnswerMissing, 'of' | 'in'>>;
 }
 export const MISSING_LIMITS = { from: 20, missing: 20, nameChars: 300 } as const;
 
@@ -83,14 +90,24 @@ export function durationInWords(seconds: number, language: string): string {
 }
 /** So many that they are said where the number is read, and not below it. */
 export const isBeside = ({ level }: Pick<AnswerMissing, 'level'>): boolean => level !== 'below';
-/** What is said of the rest, one sentence for each. `t` writes a key of `en.json` in the language of whoever reads. */
-export function restsInWords({ from = [], missing = [], notCounted = [] }: { from?: readonly AnswerFrom[] | undefined; missing?: readonly AnswerMissing[] | undefined; notCounted?: readonly AnswerNotCounted[] | undefined }, language: string, t: Translate): { beside: string[]; below: string[]; from: Array<Pick<AnswerFrom, 'source' | 'at'> & { says: string }> } {
+/** What is said of the rest, one sentence for each. `says`: what else the answer says beside its rows. `t` writes a key of `en.json` in the language of whoever reads. */
+export function restsInWords({ from = [], missing = [], notCounted = [], says = [] }: { says?: readonly string[] | undefined; from?: readonly AnswerFrom[] | undefined; missing?: readonly AnswerMissing[] | undefined; notCounted?: readonly AnswerNotCounted[] | undefined }, language: string, t: Translate): { beside: string[]; below: string[]; from: Array<Pick<AnswerFrom, 'source' | 'at'> & { says: string }> } {
   const say = (...words: ReadonlyArray<MissingWords | null>): string => words.flatMap((one) => (one === null ? [] : [t(one.key, one.values)])).join(' ');
   const saysOf = (all: readonly AnswerMissing[]): string[] => all.map((one) => say(missingWords(one, language), keysWords(one, language)));
+  const notes = (isOne: boolean): string[] => says.filter((note) => isBesideNote(note) === isOne).map((note) => noteInWords(note, language, t));
   return {
-    beside: saysOf(missing.filter(isBeside)), below: [...saysOf(missing.filter((one) => !isBeside(one))), ...notCountedInWords(notCounted, language, t).map(({ says }) => says)],
+    beside: [...saysOf(missing.filter(isBeside)), ...notes(true)], below: [...saysOf(missing.filter((one) => !isBeside(one))), ...notCountedInWords(notCounted, language, t).map((one) => one.says), ...notes(false)],
     from: from.map((one) => ({ source: one.source, at: one.at, says: say(fromWords(one, language), behindWords(one, language)) })),
   };
+}
+
+/** What to read where there is no number, in the language of whoever reads. Empty: nothing of it has one. */
+export function insteadInWords({ missing, alone }: AnswerInstead, language: string, t: Translate): string[] {
+  const things = new Intl.ListFormat(language).format(alone.map(({ of, in: where }) => t('dataAnswer.instead.of', { of, in: where })));
+  return [
+    ...(missing ? [t('dataAnswer.instead.tooMany', missingWords(missing, language).values)] : []),
+    ...(alone.length === 0 ? [] : [t(missing ? 'dataAnswer.instead.alone' : 'dataAnswer.instead.without', { things })]),
+  ];
 }
 
 const named = (name: string): string => `"${name.replace(/\s+/g, ' ').trim()}"`;
@@ -111,6 +128,10 @@ const WHY: Readonly<Record<AnswerNotCounted['why'], string>> = {
 };
 export const notCountedText = (all: readonly AnswerNotCounted[]): string[] => byWhy(all).map(([why, some]) =>
   `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, in: where, partner, partnerIn }) => `how many rows of ${named(of)} in ${named(where)} have no ${named(partner)} in ${named(partnerIn)}`))}, ${WHY[why]}. They would not be seen in this answer.`);
+
+/** The same for an agent, where a source is away. Null: nothing of the question is left. */
+export const withoutText = ({ alone }: AnswerInstead): string | null =>
+  (alone.length === 0 ? null : `Without it can be asked: ${new Intl.ListFormat('en-US').format(alone.map(({ of, in: where }) => `${named(of)} in ${named(where)}`))}.`);
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= 2_000;
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;

@@ -19,7 +19,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { allPath, box, cell, daysOf, filesOf, filterBy, found, inDatabase, isThere, line, lines, type Placed, type Team, tells, working } from './support/all-findings.ts'
 import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, state, watchBody } from './support/findings.ts'
-import { loseAnswers, serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway, slowAnswer } from './support/lost-answers.ts'
 import type { TextFile } from './support/projects.ts'
 import { ADMIN, as } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
@@ -609,8 +609,18 @@ test('two people give the same finding away at the same moment: the second one i
   await expect(worst.locator('[data-findings-refused]')).toContainText('Somebody else has changed it in the meantime.')
   await expect(worst.locator('[data-give-note]')).toHaveValue('Please look today.')
   await expect(worst.locator('[data-give-until]'), 'as it is now').toHaveValue(dayFrom(3))
+  const [to, chosen] = [worst.locator('[data-give-to]'), worst.locator('[data-give-to] option:checked')]
+  await to.selectOption({ index: 1 })
+  const name = await chosen.innerText()
+  // saved, and the page has not read yet what holds: the list shows who was chosen, and not who had it before
+  const later = await slowAnswer(page, /\/studio\/findings$/, { method: 'GET' })
   await worst.locator('[data-give-save]').click()
+  await later.reached
+  await expect(chosen).toHaveText(name)
+  await expect(to).toBeDisabled()
+  await later.arrive()
   await expect(worst.locator('[data-give-saved]')).toBeVisible()
+  await expect(chosen).toHaveText(name)
 
   await test.step('what is typed stays when the page is read again, and when the sign-in ends', async () => {
     await worst.locator('[data-give-note]').fill('One more word.')

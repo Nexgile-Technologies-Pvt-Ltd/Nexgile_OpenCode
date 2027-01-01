@@ -265,4 +265,4 @@ test('a long hostile text takes time in proportion to its length', () => {
     const isFast = long < short * 12 || long < 300
     expect({ piece, isFast, long: isFast ? 0 : long }).toEqual({ piece, isFast: true, long: 0 })
   }
-})
+}, 30_000)

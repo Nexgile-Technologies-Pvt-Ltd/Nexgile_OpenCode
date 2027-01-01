@@ -686,6 +686,42 @@ test('a personal space: the first entry is made in the picture, and no word is a
   }
 })
 
+test('a thing with a thousand numbers: one change more than a save can hold is said with what to do, and a thousand are saved at once', async ({ page, org }) => {
+  const numbers = Array.from({ length: 1_000 }, (_, n) => ({ kind: 'number' as const, content: { id: `n-${n}`, title: `Tickets of kind ${n}`, description: `How many there are of kind ${n}.`, object: 'ticket', formula: `count(topic == 'kind ${n}')`, unit: 'tickets', source: { kind: 'database', ref: 'support', place: 'help.tickets' } } }))
+  for (let at = 0; at < numbers.length; at += 250) expect((await sendDrafts(page, org, numbers.slice(at, at + 250))).added).toBe(250)
+  const count = async (): Promise<number> => (await platformClient(page.request).call('companyMap.list', { params: { orgId: org.id }, query: { limit: 1, kind: 'number' } })).total
+  const before = await count()
+  const takeOut = async (key: string, entries: number): Promise<void> => {
+    await openGraph(page, org, `entry=${key}`)
+    await menuOf(page, key, 'out')
+    const out = dialog(page, 'out')
+    if (entries > 1) {
+      await expect(out.locator('[data-take-out]')).toContainText(entries.toLocaleString('en'))
+      await out.locator('[data-take-out]').click()
+    }
+    await expect(out).toHaveCount(0)
+    await steps(page, 1)
+  }
+  const tooMany = changes(page).locator('[data-changes-too-many]')
+
+  // the thing and its thousand numbers
+  await takeOut('object/ticket', 1_001)
+  await expect(tooMany).toHaveText(en('companyMap.graph.edit.changes.tooMany', { number: '1,001', max: '1,000' }))
+  await expect(save(page)).toBeDisabled()
+  await shot(page, 'too-many')
+  // one step back, and it can be done in two
+  await page.locator('[data-desk-undo]').click()
+  await expect(tooMany).toHaveCount(0)
+  await takeOut('number/n-7', 1)
+  await save(page).click()
+  await saved(page)
+  await takeOut('object/ticket', 1_000)
+  await expect(tooMany).toHaveCount(0)
+  await save(page).click()
+  await saved(page)
+  expect(await count()).toBe(before - 1_000)
+})
+
 test('@speed a map of 1,000 entries is there within a second, and a change stands in it at once', async ({ page, org, browserName }) => {
   const words = Array.from({ length: 990 }, (_, n) => ({ kind: 'word' as const, content: { id: `word-${n}`, title: `Word ${n}`, description: `What we mean by it, number ${n}.`, source: { kind: 'person', ref: `Olivia ${n}` } } }))
   for (let at = 0; at < words.length; at += 330) await sendDrafts(page, org, words.slice(at, at + 330))

@@ -3,7 +3,7 @@
  * wheel, and draws it anew only when something has changed. What is drawn, and what lies under a point, says the picture that extends it:
  * the whole graph of a knowledge base in the Console (KNW-5), and the company map in the web app (GRF-1).
  */
-import { type Camera, closer, onWay, type Point, type Size } from './camera.ts'
+import { type Camera, closer, onScreen, onWay, type Point, type Size } from './camera.ts'
 
 /** From where somebody looks at it. `isAll`: they have not come closer yet, or gone back to everything. */
 export interface Seen {
@@ -130,6 +130,21 @@ export abstract class PictureStage<Mark, Look> {
   zoomBy(factor: number, at: Point = { x: this.size.width / 2, y: this.size.height / 2 }): void {
     this.touched()
     this.fly(closer(this.flight?.to ?? this.camera, this.size, factor, at, this.limits(this.all())))
+  }
+  /**
+   * The same with a button or a key. Coming closer goes to what is chosen, as long as it is on the screen: so every part of a large picture is reached by pressing
+   * alone, also by whoever cannot pull it (WCAG 2.5.7).
+   */
+  zoomTo(factor: number, chosen: Point | null): void {
+    const { camera, size } = this.sees()
+    const at = chosen && onScreen(camera, size, chosen)
+    if (factor <= 1 || !chosen || !at || at.x < 0 || at.y < 0 || at.x > size.width || at.y > size.height) return this.zoomBy(factor)
+    this.touched()
+    this.fly(this.around(chosen, closer(camera, size, factor, at, this.limits(this.all())).zoom))
+  }
+  /** From where this place is in the middle of what one sees. */
+  protected around({ x, y }: Point, zoom: number): Camera {
+    return { x, y, zoom }
   }
 
   /** As a file: of what is seen now, or of a picture of another size, `scale` times as fine. `lines`: what stands below it. Null: this browser makes none. */

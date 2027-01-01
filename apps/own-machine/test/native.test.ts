@@ -26,7 +26,7 @@ import { stubPackage } from './stub-package.ts'
 
 const folder = shortFolder('nm-')
 const quiet: Log = { info() {}, warn() {} }
-const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
+const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [], windows: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
 const REPO = resolve(import.meta.dir, '../../..')
 const IMAGE = `sha256:${'1'.repeat(64)}`

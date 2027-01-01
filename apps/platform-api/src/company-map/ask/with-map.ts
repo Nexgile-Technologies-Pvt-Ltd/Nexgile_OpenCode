@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
+import { onlyOne } from '@nexgile/shared/databases/answer-notes'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { RowsPart } from '../../data-connections/ask.ts'
@@ -97,8 +98,10 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const made = makeAnswer({ look: checked === null ? { ...named, checkColumn: null, checkedHow: null, because: named.because ?? '' } : named, asked: sourceOf(asked, asking, isCount), checked: checked && sourceOf(checked, asking, other?.isCount === true), notes, isAgain })
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: made.problem.slice(0, 2_000) }, isForModel: true }
   const part = partOf(asked)
+  const shownOne = made.card.look?.valueColumn ?? null
+  const others = isCount || shownOne === null ? [] : asked.answer.columns.filter(({ from, title, kind }) => !('key' in from) && (kind === 'number' || kind === 'whole') && title !== shownOne).map(({ title }) => title)
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
-  const card = { ...made.card, connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
+  const card = { ...made.card, ...(others.length > 0 && { says: [onlyOne(shownOne!, others), ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer), question: asked.question, isMore: asked.answer.notes.find((note) => note.startsWith(COUNTED_MORE)) ?? null }
 }
 
@@ -113,10 +116,10 @@ export function countedIn(query: string, isOfRows: boolean): { query: string; is
 }
 
 /** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */
-function noNumber({ question: { state, reason, message, parts } }: AskedAcross): MapAnswered {
-  const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '' })
+function noNumber({ question: { state, reason, message, parts }, instead }: AskedAcross): MapAnswered {
+  const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '', ...(instead && { instead: instead as DataNoAnswer['instead'] }) })
   // CMP-8: it was asked for by its right name, and gives no answer now. The person reads why, and no model looks for another way
-  if (message?.endsWith(SAY_SO)) return { no: { why: 'stopped', message: message.slice(0, -SAY_SO.length) }, isForModel: false }
+  if (message?.endsWith(SAY_SO)) return { no: { ...no('stopped'), message: message.slice(0, -SAY_SO.length) }, isForModel: false }
   switch (reason) {
     case 'not_understood': case 'not_possible': return { no: no('other'), isForModel: true }
     case 'too_much': return { no: no('limit'), isForModel: true, isTooMuch: true }
@@ -148,7 +151,8 @@ function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, i
   }
 }
 /** What was read of a source that does not give everybody the same rows. Which ones these are, the source knows. */
-const partOf = ({ question: { parts } }: AskedAcross): RowsPart[] => [...new Set(parts.filter(({ ownRows }) => ownRows).map(({ title }) => title))].map((table) => ({ table, column: null, values: null }))
+/** Where a source keeps the rows apart by itself, nobody knows here which ones they are. */
+const partOf = ({ question: { parts }, answer }: AskedAcross): RowsPart[] => (answer!.part.length > 0 ? answer!.part : parts.filter(({ ownRows }) => ownRows).map(({ title }) => ({ table: title, column: null, values: null })))
 /** The days that "last month" stood for: words of the program, for the time on the card. */
 const daysOf = ({ facts }: AcrossAnswer): string => facts.filter((fact) => /^"[^"]*" is (?:19|20)\d\d-\d\d-\d\d/.test(fact)).join(' ')
 

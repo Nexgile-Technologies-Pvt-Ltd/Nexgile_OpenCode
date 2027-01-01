@@ -211,7 +211,8 @@ test('a way that is cut is said within a minute, and is there again by itself', 
     await inBothThemes(page)
     // Cowork hears of it with the first question
     expect(await ask(page.request, org, id, 'Orders', 'SELECT count(*) AS n FROM sales.orders')).toMatchObject({ rows: [] })
-    await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'not_ready', { timeout: 30_000 })
+    // a source that is away is tried once in 30 seconds (ACR-9), also by the check that says it to everybody, and the list is read each 10
+    await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'not_ready', { timeout: 60_000 })
     await expect(row(page, 'erp')).toContainText(say('way.failing'))
     await runtime.tell('lay')
     await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'partly', { timeout: 60_000 })

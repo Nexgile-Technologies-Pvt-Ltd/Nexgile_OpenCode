@@ -8,6 +8,7 @@ import { Notice } from '../../pages/page-parts'
 import { dropSecondClick } from '../../settings/components/second-click'
 import { codeOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
+import { ChangedWords, wordings } from './ChangedWords'
 
 /** What such a form says, before the page has read what is there now. */
 export const CHANGED_MEANWHILE = { key: 'specs.meanwhile.changed', stale: true } as const
@@ -103,7 +104,7 @@ export function ChangedSince<Row>({ row, fields }: { row: Row; fields(row: Row):
   const { t } = useTranslation()
   const [opened] = useState(row)
   const was = new Map(fields(opened))
-  const now = fields(row).filter(([label, words]) => was.get(label) !== words)
+  const now = fields(row).flatMap(([label, words]) => (was.get(label) === words ? [] : [[label, <NowAndBefore now={words} before={was.get(label) ?? ''} />] as const]))
   if (now.length === 0) return null
   return (
     <div data-changed-since="">
@@ -112,6 +113,18 @@ export function ChangedSince<Row>({ row, fields }: { row: Row; fields(row: Row):
         <Named fields={now} />
       </Notice>
     </div>
+  )
+}
+
+/** The words as they are, the new ones marked, and below them what they were. */
+function NowAndBefore({ now, before }: { now: string; before: string }) {
+  const { t } = useTranslation()
+  const marked = wordings(before || null, now || null)
+  return (
+    <>
+      {now ? <ChangedWords parts={marked.after} /> : t('specs.meanwhile.empty')}
+      {before && <span className="block font-normal text-foreground/75" data-was="">{t('specs.meanwhile.was')} <ChangedWords parts={marked.before} removed /></span>}
+    </>
   )
 }
 

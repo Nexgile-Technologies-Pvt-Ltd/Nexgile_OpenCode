@@ -110,9 +110,9 @@ interface Around {
   rules: AlertRules
 }
 
-/** Both are about the same named secret, which was not renewed in between. */
+/** Both are about the same secret with a day, which was not renewed in between. */
 const isLaterNotice = (one: Pick<AlertTimeRow, 'about'>, before: Pick<AlertTimeRow, 'about'>): boolean =>
-  one.about.what === 'named_secret' && before.about.what === 'named_secret' && one.about.named === before.about.named
+  one.about.days !== undefined && before.about.days !== undefined && one.about.what === before.about.what && one.about.named === before.about.named && one.about.setting === before.about.setting
 
 export class AlertDesk {
   constructor(private readonly options: AlertDeskOptions) {}

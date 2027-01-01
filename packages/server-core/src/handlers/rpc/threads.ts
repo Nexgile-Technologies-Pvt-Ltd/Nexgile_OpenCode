@@ -12,7 +12,7 @@ import { mayRaiseTaskLimits } from '../task-limit-rights'
 import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { expandPath } from '@nexgile/shared/utils'
-import { GOAL_ACTIONS, goalInputSchema } from '@nexgile/shared/threads/goals'
+import { GOAL_ACTIONS, goalInputSchema, type GoalMeasure, type GoalNumbers } from '@nexgile/shared/threads/goals'
 import { threadWorksOnSchema } from '@nexgile/shared/threads/machines'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
@@ -29,6 +29,7 @@ import { authorOf, personBehind } from '../message-author'
 import { readCardJob, readCardPr } from '../../threads/failed-checks'
 import { aboutRulesOf, isRuledOut, lookAtWords, lookAtWordsIn } from '../../message-rules/words'
 import { workstreamChat } from '@nexgile/shared/message-rules'
+import { NUMBERS_AWAY, NUMBERS_OFF } from '../../threads/goal-numbers'
 import { goalSources } from '../../threads/goal-source'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
@@ -75,6 +76,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.SET_GOAL,
   RPC_CHANNELS.threads.ACT_ON_GOAL,
   RPC_CHANNELS.threads.TRY_GOAL,
+  RPC_CHANNELS.threads.FIND_GOAL_NUMBERS,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -596,9 +598,12 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
     const goal = goalWords(input)
     // CTL-13: the coordinator reads these in each round
-    const { texts } = await lookAtWords([goal.title, goal.unit, ...goal.guards.map(({ name }) => name)], { chat: workstreamChat(getThreadsService().project(id, projectIdOrSlug).config.id), ...(by && { work: [`person:${by.id}`] }) })
+    const titles = [goal.measure, ...goal.guards.map(({ measure }) => measure)].flatMap(measure => (measure.kind === 'map' ? [measure.title] : []))
+    const { texts } = await lookAtWords([goal.title, goal.unit, ...goal.guards.map(({ name }) => name), ...titles], { chat: workstreamChat(getThreadsService().project(id, projectIdOrSlug).config.id), ...(by && { work: [`person:${by.id}`] }) })
     const [title, unit, ...names] = texts
-    goals.set(id, projectIdOrSlug, goalWords({ ...goal, title, unit, guards: goal.guards.map((guard, i) => ({ ...guard, name: names[i] })) }), typeof version === 'number' ? version : null, by)
+    const called = names.splice(goal.guards.length)
+    const measured = (measure: GoalMeasure): GoalMeasure => (measure.kind === 'map' ? { ...measure, title: called.shift()! } : measure)
+    goals.set(id, projectIdOrSlug, goalWords({ ...goal, title, unit, measure: measured(goal.measure), guards: goal.guards.map((guard, i) => ({ ...guard, name: names[i], measure: measured(guard.measure) })) }), typeof version === 'number' ? version : null, by)
     return goals.view(id, projectIdOrSlug)
   })
   server.handle(RPC_CHANNELS.threads.ACT_ON_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, action: unknown, version: unknown) => {
@@ -611,6 +616,13 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.TRY_GOAL, async (ctx, workspaceId: string, projectIdOrSlug: string, input: unknown) => {
     const { id, goals, by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
     return goals.tryMeasure(id, projectIdOrSlug, goalWords(input), new AbortController().signal, by)
+  })
+  server.handle(RPC_CHANNELS.threads.FIND_GOAL_NUMBERS, async (ctx, workspaceId: string, projectIdOrSlug: string, words: unknown): Promise<GoalNumbers> => {
+    const { by } = goalsOf(workspaceId, projectIdOrSlug, ctx)
+    const numbers = sessionRuntimeHooks.workstreamGoals?.numbers
+    const found = !numbers?.isOn() ? 'off' : !by ? { numbers: [], isMore: false } : await numbers.find(by.id, typeof words === 'string' ? words.trim().slice(0, 200) : '')
+    if (typeof found === 'string') throw new Error(found === 'off' ? NUMBERS_OFF : NUMBERS_AWAY)
+    return found
   })
   server.handle(RPC_CHANNELS.threads.RUN_INSIGHTS, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string) => {
     const { id, threads } = service(workspaceId)

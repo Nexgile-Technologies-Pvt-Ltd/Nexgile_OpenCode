@@ -172,7 +172,8 @@ function PageField({ client, orgId, place, page, onPage, error }: { client: WhyC
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const words = useSettled(text.trim(), 250)
-  const found = useAnswer(`${orgId}|${words}`, (signal) => client.call('data.pages', { params: { orgId }, query: { limit: 20, ...(words && { query: words }) } }, { signal }))
+  // a page that asks the map itself says nothing about whether the map is right
+  const found = useAnswer(`${orgId}|${words}`, (signal) => client.call('data.pages', { params: { orgId }, query: { limit: 20, of: 'database', ...(words && { query: words }) } }, { signal }))
   const items = found.value?.items ?? []
   const shown = page && !items.some(({ id }) => id === page.id) ? [page, ...items] : items
   return (

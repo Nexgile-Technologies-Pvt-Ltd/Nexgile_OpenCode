@@ -295,6 +295,8 @@ test('an answer that fails or is slow: one sentence, Try again, what was typed i
   await field(page, 'labels').getByRole('button', { name: en(`${T}removeWord`, { name: 'checkout' }) }).click()
   await field(page, 'labels').getByRole('textbox').pressSequentially('Error,checkout,')
   await expect(field(page, 'labels').getByRole('listitem')).toHaveText(['error', 'checkout'])
+  // the specs and the phases of the project are there: each list that cannot be read says so itself
+  await expect(form(page).getByText(en('cloud.taskStarts.loading'))).toHaveCount(0)
   answer = 'fails'
   await saveNew(page).click()
   await expect(form(page).getByRole('alert')).toBeVisible()

@@ -199,7 +199,7 @@ export const inboxRoutes = [
       const { runtime, area, params } = ctx
       const { values, state, run } = await approvalOf(ctx, params.approval)
       if (values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
-      if (state !== 'open') throw new HttpError('conflict', 'This approval is not open any more, so nobody looks again.')
+      if (state !== 'open') throw new HttpError('conflict', 'This approval is not open any more, so nobody looks again.', { reason: 'not_open' })
       const now = await whatIsNow(runtime, area, { id: params.approval, runId: run.id }, await personHere(ctx))
       if (now === null) throw nothing()
       return now

@@ -46,6 +46,10 @@ describe('one draft of the agent', () => {
     expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([46, 67, 100])
     // tables of which each person sees their own rows
     expect(linesOf(draft({ steps: [{ do: 'read', isDone: true, sources: 2, tables: 74, columns: 1120, partly: 1 }] }))[0]).toBe('done: Read 2 sources: 74 tables, 1,120 columns, no row kept. Of 1 table it saw only the rows that Olivia Owner may see')
+    // and what it could not compare, which nobody may take for "nothing in common" (#2507)
+    const found = { do: 'found' as const, isDone: true, things: 21, several: 4 }
+    expect(linesOf(draft({ steps: [{ ...found, unheard: 2 }] })).find((line) => line.startsWith('done'))).toBe('done: Found 21 things, 4 of them in both sources. A source did not answer in time about 2 tables. What the sources have in common there can be missing; let the agent draft once more')
+    expect(linesOf(draft({ steps: [{ ...found, several: 0, unheard: 1 }] })).find((line) => line.startsWith('done'))).toContain('Found 21 things. A source did not answer in time about 1 table.')
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()
   })
   test('asks which of two tables counts, with why, and lets nobody answer who may not', () => {
@@ -253,7 +257,7 @@ describe('the numbers that it proposes (DRF-2)', () => {
     const text = textOf(markup)
     for (const said of [
       'Churn How: count(days_between(last_order, today()) &gt; ?) Where it found it: sales-handbook.md not clear: 30, 60, or 90? Answer', 'Pieces sold How: sum(pieces) Where it found it: table pieces · CRM not clear: does “X” count? Answer',
-      'After how many days without an order is a customer lost? count(days_between(last_order, today()) &gt; ?) 30 60 90 I do not know', '“Turnover” leaves out what has “X” as “State” in “Order”. Does it count in “Pieces sold”? No, leave it out Yes, it counts I do not know',
+      'Nobody has written down where the limit of “Churn” is. Which one counts? After how many days without an order is a customer lost? count(days_between(last_order, today()) &gt; ?) 30 60 90 I do not know', '“Turnover” leaves out what has “X” as “State” in “Order”. Does it count in “Pieces sold”? No, leave it out Yes, it counts I do not know',
     ]) expect(text).toContain(said)
     expect(markup).toContain('aria-label="Answer what is not clear about “Churn”"')
     expect(textOf(page(found([PIECES], { questions: [{ ...ROWS, rows: { ...ROWS.rows!, column: 'Test account', table: 'Customer', values: null } }] })))).toContain('“Turnover” leaves out what is marked as “Test account” in “Customer”. Does it count in “Pieces sold”?')

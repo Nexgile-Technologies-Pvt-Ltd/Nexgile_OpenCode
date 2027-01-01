@@ -367,8 +367,9 @@ function newsOf(entry: ProjectChatEntry, chat: readonly ProjectChatEntry[], deci
       if (entry.event === 'goal') {
         const { goal } = entry
         const what = WORKSTREAM_GOAL_NEWS.find((one) => one === goal?.what)
+        // a value of the company map, and why there is none, is only for people who may ask for it (#2470).
         // what a person did in the app is no news for a channel: only that the app paused it by itself
-        return goal && what && (what !== 'paused' || goal.why) ? [{ kind: 'goal', id: entry.id, what, title: goal.title ?? '', ...(goal.value ? { value: goal.value } : {}), ...(goal.target ? { target: goal.target } : {}), ...(goal.why ? { why: goal.why } : {}) }] : []
+        return goal && what && (what !== 'paused' || goal.why) ? [{ kind: 'goal', id: entry.id, what, title: goal.title ?? '', ...(goal.target ? { target: goal.target } : {}), ...(!goal.ofMap && { ...(goal.value ? { value: goal.value } : {}), ...(goal.why ? { why: goal.why } : {}) }) }] : []
       }
       const why = entry.event === 'coordinator_failed' ? 'failed' : entry.event === 'coordinator_stopped' ? 'stopped' : entry.event === 'budget_end' ? 'budget' : null
       const conversation = why && conversationOf(entry.replyTo)

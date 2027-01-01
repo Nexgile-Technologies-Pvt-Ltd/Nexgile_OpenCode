@@ -804,7 +804,8 @@ test('when something fails: answers that take three seconds, an upload that is s
   const editor = team.people[EDITOR]!
   await openShown(editor.page, team, url(team, `/${set.id}`), rowsTable(editor.page))
   await openShown(page, team, url(team, `/${set.id}`), rowsTable(page))
-  editor.consoleGuard.allow(/\/test-data\/[0-9a-f-]+(\/keep|\/plan|\/tables\/1\/rows)?(\?.*)?$/)
+  // once the set is deleted, the page of each of them may ask for it or for its rows once more before it hears of it
+  for (const guard of [editor.consoleGuard, consoleGuard]) guard.allow(/\/test-data\/[0-9a-f-]+(\/keep|\/plan|\/tables\/1\/rows)?(\?.*)?$/)
   // their press is on its way while the other one keeps the set: a page that hears of it before has nothing to press any more
   const onItsWay = gate()
   await editor.page.route(/\/test-data\/[^/]+\/plan$/, async (route) => {

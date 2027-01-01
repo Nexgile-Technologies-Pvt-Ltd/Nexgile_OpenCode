@@ -795,7 +795,8 @@ export function placesOfRead(read: Read): Place[] {
   if ('search' in call || 'ask_web' in call) {
     const [name, text] = 'search' in call ? (['search', call.search] as const) : (['ask_web', call.ask_web] as const)
     const more = (['since', 'until', 'country', 'language'] as const).flatMap((one): Place[] => (call[one] === undefined ? [] : [{ form: 'template', path: ['call', one], text: call[one], types, result: ONE_VALUE, mayLack: true }]))
-    return [{ form: 'template', path: ['call', name], text, types, result: ONE_VALUE }, ...more]
+    const about: Place[] = 'search' in call && call.about !== undefined ? [{ form: 'template', path: ['call', 'about'], text: call.about, types, result: ONE_VALUE, mayLack: true }] : []
+    return [{ form: 'template', path: ['call', name], text, types, result: ONE_VALUE }, ...about, ...more]
   }
   if ('ask_facts' in call) return [{ form: 'template', path: ['call', 'ask_facts'], text: call.ask_facts, types, result: ONE_VALUE }]
   if ('facts' in call) {

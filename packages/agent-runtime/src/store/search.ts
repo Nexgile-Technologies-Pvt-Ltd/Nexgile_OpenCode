@@ -7,6 +7,7 @@ import { readVectorSupport } from '@nexgile/db/src/vector.ts'
 import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { namesRecord } from './knowledge-records.ts'
 import type { ReleaseRow } from './releases.ts'
 import { madeSaveable, saveableJson } from './saveable.ts'
 import { byTheIndex, comparedWith, isOneByOne, numbersOf, sized, TAKEN_AT_LEAST } from './vectors.ts'
@@ -416,6 +417,9 @@ function fitting(tx: AreaTx, where: FieldsWhere) {
       // no condition that anybody can write: the day of the document itself, for a search in which newer ones count more (`notYetOld`)
       case 'day_from':
         return part`coalesce((d.about ->> ${field === 'made' ? 'madeAt' : 'changedAt'}::text) collate "C" >= ${values[0]!}::text, false)`
+      // no condition that anybody can write either: the document names one of these records of the business map (`RecordsInSearch`), and `values` are their marks
+      case 'about':
+        return namesRecord(tx, values)
       default:
         // nobody may find more because this program does not know a condition
         return part`false`

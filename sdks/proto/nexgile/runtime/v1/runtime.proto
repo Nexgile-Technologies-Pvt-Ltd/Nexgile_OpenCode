@@ -243,6 +243,7 @@ message Run {
   LimitWait budget = 35;
   ThroughKey through_key = 36;
   repeated Connection connections = 37;
+  map<string, string> bases = 38;
 
   message Connection {
     string name = 1;

@@ -161,6 +161,8 @@ test.describe('with a real machine', () => {
       const cannot = await asOwner(org, client => client.call('workspaces.start', { params: { orgId: org.id, workspaceId: first } })).then(() => null, (error: { details?: unknown }) => error.details)
       expect(cannot).toEqual({ reason: 'only_on_machines', rule: 'repository', pools: ['Data centre'] })
       await settings.close()
+      // the page goes before its workspace: what it still reads of a deleted one is not found
+      await page.goto('about:blank')
     } finally {
       await deleteWorkspaces(org)
       await machine.remove()

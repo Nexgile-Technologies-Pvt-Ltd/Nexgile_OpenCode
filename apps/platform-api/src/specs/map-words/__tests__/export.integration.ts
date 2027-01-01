@@ -55,7 +55,7 @@ beforeAll(async () => {
   await m.w.t.admin`update spec_documents set markdown = ${TEXT}, markdown_sha256 = ${new Bun.CryptoHasher('sha256').update(TEXT).digest('hex')}, size_bytes = ${Buffer.byteLength(TEXT)}, revision = revision + 1 where id = ${used}`
   await readDocuments(mapReadsEnv(m.w.deps), (run) => m.w.t.db.withOrg(A, run, { name: 'test.read' }), new AbortController().signal)
 }, 120_000)
-afterAll(() => m?.w.close())
+afterAll(() => m?.w.close(), 60_000)
 
 /** The file of a download by this person. Null: there is none. */
 async function glossary(isOn = true): Promise<string | null> {

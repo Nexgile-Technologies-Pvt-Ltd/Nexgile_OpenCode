@@ -161,7 +161,7 @@ export function OwnSigningKeyView({ org, signing, said, problem, onOpen }: { org
         </section>
       )}
       <EndedKeys keys={ended} />
-      <div role="status" className="contents">{said && <Notice tone="info">{said}</Notice>}</div>
+      <div role="status" data-press-result="" className="contents">{said && <Notice tone="info">{said}</Notice>}</div>
       {problem && <ProblemNotice problem={problem} />}
     </section>
   )

@@ -90,7 +90,7 @@ export function RulesCard({ client, orgId, orgName, rules, isAtTop, onChanged, o
           })}
         </tbody>
       </table>
-      <SaidHere>{said && <p className="text-label-sm" data-rule-said={said}>{t('studio.unit.rules.saved', { what: t(`studio.unit.rule.name.${said}`) })}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="text-label-sm" data-rule-said={said}>{t('studio.unit.rules.saved', { what: t(`studio.unit.rule.name.${said}`) })}</p>}</SaidHere>
       <div className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary wrap-anywhere">
         {unit && <p>{t('studio.unit.never')}</p>}
         {sets.filter(({ at }) => at !== null).map(({ layer, by, at, reason }) => (

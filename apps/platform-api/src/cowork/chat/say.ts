@@ -313,7 +313,7 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
     if (m.kind === 'state') await lookIntoApp(env, orgId, s)
     const works = any.kind === 'state' && !any.content.isOver && ['queued', 'starting', 'working'].includes(any.content.thread.state)
     env.said.inc({ kind: program.kind, result: 'sent' })
-    await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' || any.kind === 'app' || any.kind === 'said' || any.kind === 'report' || (any.kind === 'data_note' && any.content.kept !== undefined) })
+    await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' || any.kind === 'app' || any.kind === 'said' || any.kind === 'report' || (any.kind === 'data_note' && (any.content.kept ?? any.content.told) !== undefined) })
     return true
   } catch (error) {
     const problem = problemOf(error)

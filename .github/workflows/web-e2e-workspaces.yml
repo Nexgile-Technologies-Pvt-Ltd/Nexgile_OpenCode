@@ -31,6 +31,9 @@ jobs:
       RUNNER_IMAGE: nexgile/cloud-runner:dev
       # cloud:dev and the suite (apps/web/e2e/support/runners.ts) both read it
       NEXGILE_DEV_RUNNERS: provider
+      # Workspaces reach the made-up Azure DevOps, Bitbucket and search engine under their names (infra/dev/made-up-names.ts)
+      NEXGILE_E2E_MADE_UP_NAMES: "1"
+      SPECS_WEB_SEARCH_URL: "http://search.contoso.test/html/?q={query}"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,6 +103,18 @@ jobs:
       # With the made-up GitLab, which the tests of its merge requests and events need
       - name: Start the local stack (runner containers)
         run: bun run cloud:dev --detach --web=tests --gitlab=fake
+
+      # Stays in the background until the job ends
+      - name: Lead the workspaces to the made-up hosts
+        run: |
+          log=infra/.data/logs/made-up-names.log
+          nohup bun infra/dev/made-up-names.ts up > "$log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if grep -q "workspaces reach" "$log"; then exit 0; fi
+            sleep 2
+          done
+          cat "$log"
+          exit 1
 
       # Two at a time: each workspace has containers of its own
       - name: The tests that need a workspace

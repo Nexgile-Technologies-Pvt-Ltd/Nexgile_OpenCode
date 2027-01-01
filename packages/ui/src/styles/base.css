@@ -181,14 +181,6 @@ html[data-font="inter"] {
     scrollbar-width: auto;
   }
 
-  /* Fade content at the edges over transparent/image backgrounds */
-  .mask-fade-y {
-    mask-image: linear-gradient(to bottom, transparent 0%, black 32px, black calc(100% - 32px), transparent 100%);
-  }
-  .mask-fade-bottom {
-    mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 32px), transparent 100%);
-  }
-
   /* Elevation. New code uses shadow-elev-0…3; these names map onto the same scale. They come after Tailwind's own classes, so each leaves the
      `ring` beside it and the line of what is chosen their place, as `shadow-elev-1` does: with a shadow alone both were gone. */
   .shadow-thin,

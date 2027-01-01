@@ -7,7 +7,11 @@ import type { ModelSays } from '../../../../test/helpers/scripted-chat.ts'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { triedMap } from '../../tried.ts'
 import { countWith, plainLook } from '../count.ts'
-import { workOnWrong } from '../work.ts'
+import { JobRegistry } from '../../../jobs/registry.ts'
+import { registerQualityJobs } from '../../quality/jobs.ts'
+import { MEASURE_JOB } from '../../quality/order.ts'
+import { lookForMeasures } from '../../quality/work.ts'
+import { settleAll, workOnWrong } from '../work.ts'
 import { MODEL } from '../../ask/__tests__/ask-world.ts'
 import { calls, ENTRIES, LETTERS, LOOKS, RIGHT, withMap, type WrongWorld, wrongWorld } from './wrong-world.ts'
 
@@ -103,7 +107,8 @@ describe('a model looks', () => {
 
   test.each([
     { name: 'slips once', says: ['all', 'open', 'all', 'all'], becomes: 'found' },
-    { name: 'is wrong each time', says: ['all', 'open', 'all', 'open'], becomes: 'unsure' },
+    { name: 'guesses, with the change and without it', says: ['all', 'open', 'all', 'open', 'open'], becomes: 'found' },
+    { name: 'is wrong each time with it and right without it', says: ['all', 'open', 'all', 'open', 'all'], becomes: 'unsure' },
   ] as const)('a change of words, and the model $name at a known answer: that is the model and not the change, and nobody hears that their answer was right', async ({ says, becomes }) => {
     const [HAMBURG, BOTH] = ['How many claims has Hamburg?', 'How many claims have Hamburg and Lyon together?']
     const { site, ...fields } = ENTRIES['object/claim-letter']!.fields as Record<string, object>
@@ -290,12 +295,36 @@ describe('what becomes of a change', () => {
     expect((await entry()).proposals).toHaveLength(yes!.status === 200 ? 1 : 0)
   })
 
-  test('the new version is worse in the measurement (PRV-2) and waits: nobody hears "better" before it counts', async () => {
+  test('a new version is measured (PRV-2) before it counts: nobody hears "better" before, and as soon as it is done they do, without waiting for the clock', async () => {
+    const ALL = 'How many claims are there?'
+    const id = await found()
+    w.answers({ [OPEN]: [withMap('SELECT open_claims FROM claim_letter')], [ALL]: [withMap('SELECT all_claims FROM claim_letter')] })
+    await w.known(ALL, { kind: 'number', is: RIGHT.claims } as never)
+    await w.measure()
+    await w.measured()
+    await w.propose(id, w.admin)
+    const waits = await entry()
+    await w.map(w.editor, 'POST', `/entries/${KEY}`, { decision: 'take', proposal: waits.proposals[0].digest, revision: waits.revision })
+    const taken = await entry()
+    await w.map(w.owner, 'POST', `/entries/${KEY}`, { decision: 'approve', seen: taken.digest, revision: taken.revision })
+    await w.clock()
+    expect((await w.wrong(id)).state).toBe('in_map')
+    expect((await w.notes()).filter((one) => one.includes('better'))).toHaveLength(0)
+    const registry = new JobRegistry()
+    registerQualityJobs(registry, () => w.env(), (orgId) => settleAll(w.env(), orgId))
+    w.x.w.clock.now += 61_000
+    await lookForMeasures(w.env())
+    const [{ id: measureId }] = (await w.sql`select id from company_map_measures where state = 'waiting'`) as unknown as [{ id: string }]
+    await registry.get(MEASURE_JOB)!.handler({ measureId }, { orgId: w.x.A, signal: new AbortController().signal, log: { info() {} } } as never)
+    expect((await w.wrong(id)).state).toBe('better')
+    expect((await w.notes()).filter((one) => one.includes('better'))).toHaveLength(1)
+  })
+
+  test('somebody knows the number of the letters to be right: a person has to say which of the two it is, and the agent offers nothing', async () => {
     await planted()
     await w.known(OPEN, { kind: 'number', is: LETTERS_OPEN } as never)
     await w.measure()
     await w.measured()
-    // somebody knows the letters to be right: so a person has to say which of the two it is, and the change is not offered by the agent
     const { wrongId } = await w.said((await w.ask(OPEN)).id, { right: RIGHT.open })
     expect(await w.work()).toEqual(['right'])
     expect(await w.wrong(wrongId)).toMatchObject({ reason: 'known', change: null })

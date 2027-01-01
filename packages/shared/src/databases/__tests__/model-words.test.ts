@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForShare, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '../model-words.ts'
+import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -17,6 +17,25 @@ describe('words of a model on a card', () => {
       ['What was our turnover in 2026?', '2026'], ['Margin of the last quarter by region', 'last quarter'], ['How many orders in the last 30 days?', 'last 30 days'], ['Wie viel Umsatz im letzten Quartal?', 'letzten Quartal'], ['Umsatz in diesem Jahr', 'diesem Jahr'],
       ['Was kam gestern?', 'gestern'], ['How many customers owe us more than 20269 euros?', null], ['How long does it take to pay, by month?', null], ['Who is a customer now?', null], ['Our lasting yearly contracts', null],
     ] as const) expect([question, timeIn(question)]).toEqual([question, time])
+  })
+  test('a statement counts some days alone when it names them or goes by today, and not when it only sorts by them', () => {
+    for (const statement of ["select count(*) from o where d >= '2026-11-01'", 'select count(*) from o where extract(year from d) = 2026', "select count(*) from o where d >= date_trunc('year', now())", 'select count(*) from o where d > CURRENT_DATE - 7', 'select count(*) from o where d >= GETDATE() - 30']) expect([statement, choosesDays(statement)]).toEqual([statement, true])
+    for (const statement of ['select count(*) from o', "select to_char(d, 'YYYY-MM') as month, count(*) from o group by 1", "select date_trunc('month', d)::date as m, count(*) from o group by 1", 'select count(*) from o -- of 2026, as of now']) expect([statement, choosesDays(statement)]).toEqual([statement, false])
+  })
+  test('this year and this month are those of today, and a statement about the one before misses them', () => {
+    const today = '2027-01-01'
+    const [year, month] = ['2027', '2027-01']
+    expect([thisOneIn('Net revenue by month this year', today), thisOneIn('Wie viele Bestellungen in diesem Monat?', today)]).toEqual([{ said: 'this year', is: year }, { said: 'diesem Monat', is: month }])
+    for (const question of ['Umsatz dieses Jahr', 'Umsatz dieses Jahres', 'Revenue this  year?']) expect([question, thisOneIn(question, today)?.is]).toEqual([question, '2027'])
+    for (const question of ['Revenue last year', 'Orders this week', 'Revenue in 2026', 'Is this yearly?', 'dieses Jahrhundert']) expect([question, thisOneIn(question, today)]).toEqual([question, null])
+    for (const [one, statement, misses] of [
+      [year, "d >= '2026-01-01' and d < '2027-01-01'", true], [year, "d >= DATE '2026-01-01' AND d < timestamptz '2027-01-01 00:00:00+00'", true], [year, "d between '2026-01-01' and '2026-12-31'", true], [year, "d >= '2026-01-01'", true],
+      [year, 'extract(year from d) = 2026', true], [year, 'd >= 20260101 and d < 20270101', true], [year, "d >= '2026-01-01' -- 2027, now()", true],
+      [year, "d >= '2027-01-01' and d < '2028-01-01'", false], [year, "d >= '2027-01-01' and d <= '2027-01-01'", false], [year, "d >= '2026-01-01' and d <= '2027-01-01'", false], [year, 'extract(year from d) = 2027', false], [year, "d > '2026-12-31'", false],
+      [year, "d >= date_trunc('year', now())", false], [year, 'd >= 20270101', false], [year, 'select 1', false], [year, "d >= '2026-01-01' and d < '2027-01-01' or d >= '2027-01-01'", false],
+      [month, "d >= '2026-12-01' and d < '2027-01-01'", true], [month, "d >= '2026-12-01'", true], [month, "d >= '2027-02-01'", true], [month, "to_char(d, 'YYYY-MM') = '2026-12'", true],
+      [month, "d >= '2027-01-01'", false], [month, 'extract(year from d) = 2027 and extract(month from d) = 1', false], [month, 'd >= 20270101', false], [month, "to_char(d, 'YYYY-MM') = '2027-01'", false], [month, "d > '2026-12-31'", false],
+    ] as const) expect([statement, missesThisOne(one, statement)]).toEqual([statement, misses])
   })
   test('other days than those of the year that the question names', () => {
     for (const [question, days, isOther] of [

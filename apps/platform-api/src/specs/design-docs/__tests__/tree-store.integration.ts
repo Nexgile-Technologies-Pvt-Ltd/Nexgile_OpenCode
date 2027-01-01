@@ -265,6 +265,69 @@ describe('interrupted', () => {
     expect(m.host.pages.length - pages).toBeLessThanOrEqual(4)
   })
 
+  test.each(['goes on reading', 'meets an error'] as const)('a worker that was away for longer than its lease, and then %s: nothing of the other reader is undone, and no file is there twice', async (then) => {
+    const m = await made({ inlinePages: 1, savePages: 4 })
+    const commit = m.host.commit(many(2000))
+    await caught(m.ready())
+    const away = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<void>()
+    let first = true
+    m.host.onPage = async (page) => {
+      if (page !== 11 || !first) return
+      first = false
+      reached.resolve()
+      await away.promise
+      if (then === 'meets an error') throw new GitLabScopeError('tree.list', 'read_api')
+    }
+    const slow = run(m, commit)
+    await reached.promise
+    expect(await row(m, commit)).toMatchObject({ state: 'reading', entries: 900 })
+    w.clock.now += 91_000
+    // the second one goes on from there and is in the middle of it when the first one comes back
+    const middle = Promise.withResolvers<void>()
+    const back = Promise.withResolvers<void>()
+    m.host.onPage = async (page) => {
+      if (page !== 16) return
+      middle.resolve()
+      await back.promise
+    }
+    const second = run(m, commit)
+    await middle.promise
+    const now = await row(m, commit)
+    expect(now).toMatchObject({ state: 'reading', entries: 1300 })
+    away.resolve()
+    await slow
+    expect(await row(m, commit)).toEqual(now)
+    expect(m.checks).toEqual([])
+    back.resolve()
+    await second
+    expect(await row(m, commit)).toMatchObject({ state: 'ready', entries: 2003, error: null })
+    const list = await paths(m, commit)
+    expect(list).toHaveLength(2000)
+    expect(once(list)).toBe(true)
+  })
+
+  test('the database saves a part, and the connection breaks before it says so: the part is not saved twice', async () => {
+    const m = await made({ inlinePages: 1, savePages: 4 })
+    const commit = m.host.commit(many(2000))
+    await caught(m.ready())
+    let lost = false
+    const withOrg = (async (...args: Parameters<Db['withOrg']>) => {
+      const answer = await w.t.db.withOrg(...args)
+      if (lost || args[2]?.name !== 'specs.trees.save') return answer
+      lost = true
+      throw new Error('connection closed')
+    }) as Db['withOrg']
+    expect(await caught(run(m, commit, { env: { ...m.env, db: { ...w.t.db, withOrg } as Db } }))).toMatchObject({ message: 'connection closed' })
+    expect(await row(m, commit)).toMatchObject({ state: 'reading', entries: 500 })
+    w.clock.now += 91_000
+    await run(m, commit)
+    expect(await row(m, commit)).toMatchObject({ state: 'ready', entries: 2003 })
+    const list = await paths(m, commit)
+    expect(list).toHaveLength(2000)
+    expect(once(list)).toBe(true)
+  })
+
   test('two readers at once: no page twice', async () => {
     const m = await made({ inlinePages: 3 })
     const commit = m.host.commit(many(1500))

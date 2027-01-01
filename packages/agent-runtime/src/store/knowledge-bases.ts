@@ -669,7 +669,7 @@ export async function itemWaitsBehind(tx: AreaTx, { id, base, change, name, sour
   const own = isAlone || kept !== null ? null : await beginChange(tx, base, (await getChange(tx, base, change))!.madeBy, at)
   const moved = await sql`
     update knowledge_items set change = ${own ?? change}, behind = true, held_by = null, held_until = ${until}, tries = greatest(0, tries - 1) where area_id = ${tx.area} and id = ${id}::uuid and held_by = ${holder} and state = 'waiting' returning id`
-  if (moved.length > 0 && own !== null && source !== null) await sql`update knowledge_source_pages set change = ${own} where area_id = ${tx.area} and source_id::text = ${source} and address = ${name} and change = ${change}`
+  if (moved.length > 0 && own !== null && source !== null) await sql`update knowledge_source_pages set change = ${own} where area_id = ${tx.area} and source_id = case when ${source}::text ~ '^[0-9a-f-]{36}$' then ${source}::text::uuid end and address = ${name} and change = ${change}`
 }
 
 /** A page of it is recognised and kept, so the attempts begin anew. False: another program has it now, or it was taken out. */

@@ -246,6 +246,7 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
                 mine.kept()
                 void refresh()
               }}
+              stays
               goesAway
             >
               {changed && (

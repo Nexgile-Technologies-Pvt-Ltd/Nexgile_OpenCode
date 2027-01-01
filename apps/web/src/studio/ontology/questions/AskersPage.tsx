@@ -121,7 +121,7 @@ export function AskersPage({ client, params, files, model, version, asked, tryHr
             {waiting > 0 && <p className="text-label-sm text-secondary" data-asking-waits={waiting}>{t('studio.map.questions.asking.waits', { count: waiting, number: formatNumber(waiting) })}</p>}
             <div role="alert">{problem !== null && <Notice><span dir="auto" className="wrap-anywhere" data-not-asking="">{problem}</span></Notice>}</div>
             <Refused error={error} />
-            <SaidHere>
+            <SaidHere isResult>
               {done && (
                 <p className="text-label font-medium" data-asks={done.tables}>
                   {done.tables === 0 ? t('studio.map.questions.asking.stopped', { agent: done.title }) : t('studio.map.questions.asking.done', { count: done.tables, number: formatNumber(done.tables), agent: done.title })}

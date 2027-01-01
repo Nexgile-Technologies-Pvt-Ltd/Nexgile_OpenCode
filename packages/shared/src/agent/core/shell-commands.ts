@@ -131,22 +131,104 @@ export function nestedScript(argv: readonly string[]): string | null {
   return at < 0 ? null : argv.slice(at + 1).join(' ');
 }
 
-/** The script in a command's arguments runs too. */
+/** The command in a command's arguments runs too. */
 function expandNestedScript(cmd: ShellCommand, out: ShellCommand[], depth: number): void {
-  const script = depth < MAX_DEPTH ? nestedScript(cmd.argv) : null;
+  if (depth >= MAX_DEPTH) return;
+  const argv = unwrapCommand(cmd.argv).argv;
+  const script = nestedScript(argv);
   if (script) out.push(...collectInner(script, depth + 1));
+  const name = commandBaseName(argv[0] ?? '');
+  // `bash <<< "git push"`
+  for (const { op, target } of SHELLS.has(name) ? cmd.redirects : []) if (op.startsWith('<') && /\s/.test(target)) out.push(...collectInner(target, depth + 1));
+  const given = name === 'find' ? givenToFind(argv) : name === 'git' ? givenToGit(argv) : [];
+  for (const inner of given) {
+    if (typeof inner === 'string') out.push(...collectInner(inner, depth + 1));
+    else {
+      const command: ShellCommand = { argv: inner, redirects: [] };
+      out.push(command);
+      expandNestedScript(command, out, depth + 1);
+    }
+  }
+}
+
+/** What `find` runs for each file: `find . -name '*.orig' -exec rm {} \;` */
+function givenToFind(argv: readonly string[]): string[][] {
+  const commands: string[][] = [];
+  for (let i = 1; i < argv.length; i++) {
+    if (!/^-(?:exec|ok)(?:dir)?$/.test(argv[i]!)) continue;
+    const end = argv.findIndex((word, at) => at > i && (word === ';' || (word === '+' && argv[at - 1] === '{}')));
+    const command = argv.slice(i + 1, end < 0 ? undefined : end);
+    if (command.length > 0) commands.push(command);
+    i += command.length;
+  }
+  return commands;
+}
+
+/** What git runs for somebody: an alias that the line itself gives (`git -c alias.p=push p`), and what it is handed (`submodule foreach`, `bisect run`, `rebase -x`). A text is a script. */
+function givenToGit(argv: readonly string[]): (string | string[])[] {
+  const aliases = new Map<string, string>();
+  let at = 1;
+  while (at < argv.length && argv[at]!.startsWith('-')) {
+    const alias = argv[at] === '-c' ? /^alias\.([^=]+)=(.*)$/is.exec(argv[at + 1] ?? '') : null;
+    if (alias) aliases.set(alias[1]!.toLowerCase(), alias[2]!);
+    at += SUBCOMMAND_VALUE_OPTIONS.git!.has(argv[at]!) ? 2 : 1;
+  }
+  const rest = argv.slice(at + 1);
+  const alias = aliases.get((argv[at] ?? '').toLowerCase());
+  if (alias !== undefined) return [alias.startsWith('!') ? `${alias.slice(1)} ${rest.join(' ')}` : ['git', ...alias.split(/\s+/).filter(Boolean), ...rest]];
+  const after = (word: string): string[] => { const from = rest.indexOf(word); return from < 0 ? [] : rest.slice(from + 1); };
+  if (argv[at] === 'submodule') return [after('foreach').filter((word, i) => i > 0 || !/^(?:-q|--quiet|--recursive)$/.test(word)).join(' ')].filter(Boolean);
+  if (argv[at] === 'bisect') return [after('run')].filter((command) => command.length > 0);
+  if (argv[at] !== 'rebase') return [];
+  return rest.flatMap((word, i) => (word === '-x' || word === '--exec' ? [rest[i + 1] ?? ''] : /^(?:--exec=|-x.)/.test(word) ? [word.replace(/^(?:--exec=|-x)/, '')] : [])).filter(Boolean);
 }
 
 function collectInner(raw: string, depth: number): ShellCommand[] {
   const out: ShellCommand[] = [];
-  const script = normalizeAmpersandRedirects(raw);
+  const script = normalizeAmpersandRedirects(withPlainQuotes(raw));
   try {
     walk(parseBash(script), out, depth);
   } catch {
-    out.push(...tokenizeFallback(script));
+    for (const cmd of tokenizeFallback(script)) {
+      out.push(cmd);
+      expandNestedScript(cmd, out, depth);
+    }
   }
   return out;
 }
+
+const SAID_BY_ESCAPE: Readonly<Record<string, string>> = { a: '\x07', b: '\b', e: '\x1B', E: '\x1B', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+const unescaped = (text: string): string => text.replace(/\\(?:x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|([0-7]{1,3})|([\s\S]))/g, (_, hex, short, long, octal, sign) => {
+  if (sign !== undefined) return SAID_BY_ESCAPE[sign] ?? sign;
+  const code = octal !== undefined ? parseInt(octal, 8) : parseInt(hex ?? short ?? long, 16);
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+});
+
+/** `$'pu\x73h'` and `$"push"` of Bash as quotes that the parser reads: `'push'` and `"push"`. */
+export function withPlainQuotes(script: string): string {
+  if (!/\$['"]/.test(script)) return script;
+  let out = '';
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < script.length; i++) {
+    const ch = script[i]!;
+    if (ch === '\\' && quote !== "'") { out += ch + (script[i + 1] ?? ''); i++; continue; }
+    if (quote === null && ch === '$' && script[i + 1] === '"') continue;
+    const ansi = quote === null && ch === '$' ? /^\$'((?:\\[\s\S]|[^'\\])*)'/.exec(script.slice(i)) : null;
+    if (ansi) { out += `'${unescaped(ansi[1]!).replaceAll("'", String.raw`'\''`)}'`; i += ansi[0].length - 1; continue; }
+    if (ch === quote) quote = null;
+    else if (quote === null && (ch === '"' || ch === "'")) quote = ch;
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * A line without the signs that only the shell reads (`me""rge`, `pu\sh`, `$'push'`), for a first look at whether a word stands in it at all. What the line does, `collectShellCommands`
+ * says.
+ */
+export const withoutQuotes = (command: string): string => withPlainQuotes(command).replace(/\\\r?\n|["'\\]/g, '');
+/** A word that only the shell can read: `$WORD`, `$(echo push)`, `{push,}`. */
+export const isOpenWord = (word: string): boolean => /[$`]|\{[^}]*,/.test(word);
 
 /**
  * Bash's `&>file`, `&>>file` (stdout and stderr to a file) and `|&` (pipe both), outside quotes,
@@ -285,7 +367,7 @@ export function commandBaseName(word: string): string {
 /** Commands that run the command in their arguments (`sudo rm x` runs `rm x`). */
 const WRAPPERS = new Set([
   'sudo', 'doas', 'pkexec', 'su', 'run0', 'env', 'nohup', 'time', 'timeout', 'nice', 'ionice', 'stdbuf',
-  'command', 'builtin', 'exec', 'xargs', 'caffeinate', 'unbuffer', 'chpst', 'setsid', 'flock', 'watch',
+  'command', 'builtin', 'exec', 'xargs', 'caffeinate', 'unbuffer', 'chpst', 'setsid', 'flock', 'watch', 'busybox',
 ]);
 
 /** Options of wrappers that take a value (`timeout -s KILL 5 rm x`, `sudo -u root rm`). */

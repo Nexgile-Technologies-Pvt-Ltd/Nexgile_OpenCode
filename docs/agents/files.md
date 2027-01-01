@@ -297,7 +297,7 @@ areas:
 | `look` | The letter head and the slides for [what is written without a template](written-files.md#the-look-of-the-company) |
 | `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
 
-Without `viruses` nobody looks, and every page and every answer about a file says so. The program is asked once at the start of the Runtime; when it does not answer, the log says `virus_scanner_away`.
+Without `viruses` nobody looks, and every page and every answer about a file says so. The program is asked once at the start of the Runtime; when it does not answer, the log says [`virus_scanner_away`](log.md#files-and-documents).
 
 A file with a virus is refused, its bytes are deleted, and no agent and no person gets it. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.virus`, and the record of the area says who handed it in, its digest and what was found. While the program is away, the list has `files.scanner_away`.
 

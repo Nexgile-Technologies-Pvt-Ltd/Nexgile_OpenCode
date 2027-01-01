@@ -43,7 +43,7 @@ beforeAll(async () => {
   await m.addApproved('number/orders', { title: 'Orders', formula: 'count()', unit: undefined, source: from('crm') })
   await m.addApproved('number/costs', { title: 'Costs', object: 'cost', source: from('erp') })
 }, 60_000)
-afterAll(async () => { await m?.w.close() })
+afterAll(async () => { await m?.w.close() }, 60_000)
 beforeEach(async () => {
   await m.w.t.admin`delete from company_map_uses where org_id = ${m.c.orgA.id}`
   wait()
@@ -196,6 +196,21 @@ describe('who is told goes by what they may see now', () => {
     wait()
     expect(await tell()).toEqual({ organisations: 1, people: 0 })
     expect(await told()).toEqual({})
+  })
+
+  test('what is new, is used at once and then gets another text, all before anybody is told, is a change for whoever used it', async () => {
+    await uses('answer', 'Waited for it', m.owner, ['number/rebate'])
+    wait(1_000)
+    await m.addApproved('number/rebate', { title: 'Rebate', formula: 'average(amount)', source: from('crm') })
+    wait(1_000)
+    await uses('answer', 'Used the first text', m.viewer, ['number/rebate'])
+    wait(1_000)
+    await m.alter('number/rebate', { formula: 'average(amount) * 2' })
+    wait(1_000)
+    await uses('answer', 'Used the second text', m.editor, ['number/rebate'])
+    wait()
+    await tell()
+    expect(await told()).toEqual({ viewer: ['Rebate changed in Used the first text'] })
   })
 
   test('a place that stays with one version hears of what changed since, and one that was made with the text of now hears nothing', async () => {

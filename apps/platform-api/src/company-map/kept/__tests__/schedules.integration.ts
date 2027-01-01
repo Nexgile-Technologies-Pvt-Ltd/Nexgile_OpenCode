@@ -1,9 +1,11 @@
 /** USE-3 (#2467): "each Monday at 8" over several sources. It waits for a source that does not answer, goes out whole or not at all, and once. A change of the company map is said in one message. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { DataPage } from '@nexgile/platform-client'
+import { plant, plantedIn, plantedInDatabase } from '../../../../test/helpers/planted.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { accountNo, debtorNo } from '../../across/__tests__/across-world.ts'
 import { COMPANY_MAP_FLAG } from '../../sources/env.ts'
-import { type KeptWorld, keptWorld, MONDAY, NEXT_MONDAY, turnoverOf } from './kept-world.ts'
+import { BY_MONTH, type KeptWorld, keptWorld, MONDAY, NEXT_MONDAY, turnoverOf } from './kept-world.ts'
 
 let k: KeptWorld
 let colleague: Person
@@ -31,11 +33,32 @@ describe('each Monday at 8 over two sources', () => {
     await k.to(MONDAY)
     expect([await k.work(), await k.work()]).toEqual([1, 0])
     const told = await k.told()
-    expect(told).toEqual([{ type: 'data.answer', who: colleague.userId, payload: expect.objectContaining({ pageId: page.id, title: 'Turnover of the regions', value: turnoverOf(12), unit: 'EUR', period: 'Last month, 2026-12-01 to 2026-12-31', askedAt: MONDAY, ofMap: true }) }])
+    expect(told).toEqual([{ type: 'data.answer', who: colleague.userId, payload: expect.objectContaining({ pageId: page.id, title: 'Turnover of the regions', value: turnoverOf(12), unit: 'EUR', period: 'Last month, 2026-12-01 to 2026-12-31', askedAt: MONDAY, ofMap: true, check: 'none', isChecked: true }) }])
     expect(JSON.stringify(told)).not.toMatch(/SELECT|sales\.|changes/)
     expect((await k.schedule(page, one.id, colleague)).runs).toEqual([expect.objectContaining({ dueAt: MONDAY, state: 'sent', reason: null, endedAt: MONDAY, mapVersion: { at: expect.any(String), number: null } })])
     expect(await k.a.sql<Array<{ id: string; isProgram: boolean }>>`select distinct user_id as id, is_program as "isProgram" from data_questions where asked_at = ${MONDAY}::timestamptz`).toEqual([{ id: colleague.userId, isProgram: true }])
     expect(await k.a.x.audits(k.a.crm.id)).toContainEqual(expect.objectContaining({ action: 'data.answer_sent', details: expect.objectContaining({ connection: 'CRM', sources: 2, page: page.id, person: colleague.userId, to: 'me' }) }))
+  })
+
+  test('in the nights in which the clocks change it is asked once, and on the first of a month "last month" is that of the place', async () => {
+    const all = await k.keep({ question: BY_MONTH, title: 'Turnover by month' })
+    // half past two is not there in the night to 28 March, and is there twice in the night to 31 October
+    const nights = await k.order(all, { when: { days: [7] }, time: '02:30' })
+    const first = await k.order(page, { when: { monthDay: 1 }, time: '00:30' })
+    // the day before in London, and the new year in Berlin
+    await k.to('2026-12-31T23:30:00.000Z')
+    expect(await k.work()).toBe(1)
+    expect((await k.told()).map(({ payload }) => payload)).toEqual([expect.objectContaining({ value: turnoverOf(12), period: 'Last month, 2026-12-01 to 2026-12-31' })])
+    await k.a.x.call(k.a.editor, 'DELETE', k.at(page.id, `/schedules/${first.id}`), undefined, 200)
+    for (const [due, wallAgain] of [['2027-03-28T01:30:00.000Z', '2027-03-28T00:30:00.000Z'], ['2027-10-31T00:30:00.000Z', '2027-10-31T01:30:00.000Z']] as const) {
+      await k.a.x.w.t.admin`update data_schedules set next_at = ${due}::timestamptz where id = ${nights.id}`
+      const before = (await k.told()).length
+      const both = [due, wallAgain].toSorted()
+      const asked: number[] = []
+      for (const moment of both) { await k.to(moment); asked.push(await k.work()) }
+      expect([due, asked.reduce((sum, one) => sum + one, 0), (await k.told()).length - before]).toEqual([due, 1, 1])
+      expect((await k.schedule(all, nights.id)).nextAt).toBe(due.startsWith('2027-03') ? '2027-04-04T00:30:00.000Z' : '2027-11-07T01:30:00.000Z')
+    }
   })
 
   test('one source does not answer at 8: it waits, says which one, and the whole answer comes later, once', async () => {
@@ -96,6 +119,24 @@ describe('each Monday at 8 over two sources', () => {
     expect(said[0]!.text).not.toMatch(/ERP|CRM/)
     expect(said[1]!.text).toContain('Turnover of the regions')
     expect(said[1]!.text).not.toMatch(/SELECT|sales/)
+  })
+
+  test('an answer in which everybody gets their own rows goes to no channel: not when it is ordered, and not later', async () => {
+    const before = await k.order(page, { goesTo: { to: 'channel', roomId: room } })
+    const sees = (name: string, how: 'all' | 'own') => ({ schema: 'sales', name, sees: how, column: how === 'own' ? 'region' : null, is: how === 'own' ? 'field' as const : null, field: how === 'own' ? 'region' : null })
+    await k.a.set(k.a.crm, { rows: { by: 'column', tables: [sees('accounts', 'own'), sees('complaints', 'all')] } })
+    await k.a.fields(k.a.editor, { region: ['North'] })
+    const refused = await k.status(k.a.editor, 'POST', k.at(page.id, '/schedules'), { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'Europe/Berlin', goesTo: { to: 'channel', roomId: room }, whenAway: 'later' })
+    expect([refused.code, refused.text]).toEqual([400, expect.stringContaining('body.goesTo')])
+    expect(refused.text).toContain('cannot be a channel')
+    // for oneself it is as good as before
+    await k.order(page)
+    await k.to(MONDAY)
+    await k.work()
+    expect((await k.schedule(page, before.id)).runs[0]).toMatchObject({ state: 'failed' })
+    const said = await k.said()
+    expect(said.length).toBeLessThanOrEqual(1)
+    for (const number of [turnoverOf(12), 'North']) expect(JSON.stringify(said)).not.toContain(number)
   })
 })
 
@@ -167,6 +208,20 @@ describe('the map changed', () => {
     await k.changeAt('2027-01-03T10:00:00.000Z', 'number/turnover', { formula: 'sum(amount)' }, '')
   })
 
+  test('another word for the same number is no news, and a number stands before the table that it is counted over', async () => {
+    await k.changeAt('2027-01-01T09:00:00.000Z', 'number/turnover', { description: 'What we have sold, without tax.' }, 'Only the words.')
+    expect(await mine()).toBeUndefined()
+    const { content } = await k.a.map(k.a.editor, 'GET', '/entries/object/invoice') as { content: { questions: Record<string, unknown> } }
+    try {
+      await k.changeAt('2027-01-01T10:00:00.000Z', 'object/invoice', { questions: { ...content.questions, time_zone: 'UTC' } }, 'The days of London.')
+      await k.changeAt('2027-01-01T11:00:00.000Z', 'number/turnover', { formula: 'sum(amount) * 2' }, note)
+      expect((await mine())!.map(({ kind, id }) => `${kind}/${id}`)).toEqual(['number/turnover', 'object/invoice'])
+    } finally {
+      await k.changeAt('2027-01-12T09:00:00.000Z', 'object/invoice', { questions: content.questions })
+      await k.changeAt('2027-01-12T10:00:00.000Z', 'number/turnover', { formula: 'sum(amount)' })
+    }
+  })
+
   test('the message of the next Monday says it once, and the one after that does not', async () => {
     await k.order(page)
     await k.order(page, { goesTo: { to: 'channel', roomId: room } })
@@ -203,6 +258,30 @@ describe('the map changed', () => {
       await k.changeAt('2027-01-12T09:00:00.000Z', 'number/turnover', { formula: 'sum(amount)' })
     }
   })
+
+  // the numbers that came out stand with the page, as of every kept answer: here it is about the rows that they are made of
+  test('of the rows that were put together nothing stays: not in a table, a mail, a chat, the log of changes or a line of the logs', async () => {
+    const [title, name, other] = [plant('Title'), plant(), plant('Sued')]
+    const keys = [212, 213].flatMap((n) => [accountNo(n), debtorNo(n)])
+    await k.a.crmShop.admin.query('update sales.accounts set name = case account_no when $1 then $2 else $3 end where account_no in ($1, $4)', [accountNo(212), name, other, accountNo(213)])
+    try {
+      const one = await k.keep({ title })
+      await k.order(one, {}, colleague)
+      await k.order(one, { goesTo: { to: 'channel', roomId: room } })
+      await k.open(one.id)
+      await k.to(MONDAY)
+      await k.work(k.away(k.a.crm))
+      await k.to(MONDAY, HOUR)
+      expect(await k.work()).toBe(2)
+      expect((await k.told()).map(({ type }) => type).toSorted()).toEqual(['data.answer', 'data.answer_missing'])
+      // whoever looks there finds what does stand there
+      expect(await plantedInDatabase(k.a.x.w.t.admin, [title])).toEqual(expect.arrayContaining([`data_pages.title: ${title} as it is`, `cowork_chat_messages.content: ${title} as it is`]))
+      expect(await plantedInDatabase(k.a.x.w.t.admin, [name, other, ...keys])).toEqual([])
+      expect(plantedIn('logs', [...k.a.x.w.logs(), ...k.a.x.api.logs()].map((line) => JSON.stringify(line)).join('\n'), [name, other, ...keys])).toEqual([])
+    } finally {
+      await k.a.crmShop.admin.query("update sales.accounts set name = 'Customer ' || right(account_no, 3) where account_no = any ($1)", [[accountNo(212), accountNo(213)]])
+    }
+  }, 60_000)
 
   test('a number that was stopped gives no answer, and it is said why', async () => {
     await k.order(page)

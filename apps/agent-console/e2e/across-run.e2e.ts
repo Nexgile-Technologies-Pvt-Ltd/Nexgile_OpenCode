@@ -29,7 +29,7 @@ async function looksRight(page: Page, name?: string): Promise<void> {
 }
 
 const SECRET = 'C-104711'
-interface Part { connection: string; title: string; tables: string[]; rows: number; ms: number; readBytes: number; times?: number; keys?: { count: number; from: string } | null; partly?: string[] }
+interface Part { /** `x3`: asked only to count rows without a partner. */ id?: string; connection: string; title: string; tables: string[]; rows: number; ms: number; readBytes: number; times?: number; keys?: { count: number; from: string } | null; partly?: string[] }
 const PARTS: Part[] = [
   { connection: 'support', title: 'Open claim', tables: ['claim'], rows: 1204, ms: 310, readBytes: 1_100_000 },
   { connection: 'crm', title: 'Customer', tables: ['account'], rows: 1188, ms: 190, readBytes: 400_000, keys: { count: 1204, from: 'p0' } },
@@ -39,12 +39,23 @@ const MAP = [
   { entry: 'thing/customer', title: 'Customer', from: '2026-10-12T09:41:00.000Z' }, { entry: 'number/turnover', title: 'Turnover', from: '2026-10-30T08:00:00.000Z' }, { entry: 'link/order-customer', title: 'The customer of an order', from: null },
 ]
 const PARTNERS = [{
-  kind: 'lost', of: { connection: 'erp', object: 'order', title: 'Order' }, partner: { connection: 'crm', object: 'account', title: 'Customer' }, link: 'order-customer', rows: 2640, without: 61, share: 2.31, level: 'beside',
+  kind: 'lost', of: { connection: 'erp', object: 'order', title: 'Order' }, partner: { connection: 'crm', object: 'account', title: 'Customer' }, link: 'order-customer', rows: 2640, without: 61, keys: 12, share: 2.31, level: 'beside', why: null,
 }]
+/** No number: too many of one link, one that nobody may count, and a source that was asked for this alone. */
+const TOO_MANY = {
+  parts: [...PARTS, { id: 'x3', connection: 'crm', title: 'Customer', tables: ['account'], rows: 5120, ms: 240, readBytes: 900_000 }] satisfies Part[],
+  more: {
+    rows: null, together: null, code: 'no_partner',
+    partners: [
+      { ...PARTNERS[0]!, without: 900, keys: 310, share: 34.1, level: 'no_number' },
+      { ...PARTNERS[0]!, of: { connection: 'support', object: 'claim', title: 'Open claim' }, link: null, rows: null, without: null, keys: null, share: null, level: 'not_counted', why: 'rights' },
+    ],
+  },
+}
 /** The events of a run with one question over several sources. */
 function eventsOf({ parts = PARTS, requestKey = 'ask/1', more = {}, isOver = true }: { parts?: Part[]; requestKey?: string; more?: object; isOver?: boolean } = {}): object[] {
   const asked = (part: Part, at: number): object => ({
-    type: 'database.asked', v: 2, requestKey, connection: part.connection, system: 'postgresql', part: `p${at}`, sql: `select "no" from "${part.tables[0]}" where "customer_no" = $1`, values: [`'${SECRET}'`], tables: part.tables, links: [], numbers: [],
+    type: 'database.asked', v: 2, requestKey, connection: part.connection, system: 'postgresql', part: part.id ?? `p${at}`, sql: `select "no" from "${part.tables[0]}" where "customer_no" = $1`, values: [`'${SECRET}'`], tables: part.tables, links: [], numbers: [],
     person: 'person-1', today: '2026-11-02', limits: { rows: 1000, bytes: null }, ...(part.partly && { partly: part.partly }),
   })
   return [
@@ -54,8 +65,8 @@ function eventsOf({ parts = PARTS, requestKey = 'ask/1', more = {}, isOver = tru
     ...(isOver
       ? [
           {
-            type: 'database.put_together', v: 2, requestKey, things: ['customer'], rows: 23, ms: 1450, together: { ms: 60, memoryBytes: 41_000_000 }, code: null, map: MAP, partners: PARTNERS,
-            sources: parts.map(({ partly: _, times = 1, keys = null, ...part }, at) => ({ id: `p${at}`, ...part, bytes: Math.round(part.readBytes / 10), times, keys })), ...more,
+            type: 'database.put_together', v: 3, requestKey, things: ['customer'], rows: 23, ms: 1450, together: { ms: 60, memoryBytes: 41_000_000 }, code: null, map: MAP, partners: PARTNERS,
+            sources: parts.map(({ partly: _, times = 1, keys = null, id, ...part }, at) => ({ id: id ?? `p${at}`, ...part, bytes: Math.round(part.readBytes / 10), times, keys })), ...more,
           },
           { type: 'action.done', v: 1, requestKey, receipt: `r-${requestKey}`, output: { rows: [[SECRET]] }, allowedBy: [], saw: null },
           { type: 'run.finished', v: 1, result: 'done', output: { refundId: 'R-1' }, problem: null, costUsd: '0.01' },
@@ -180,10 +191,17 @@ test('in German, on a phone, a run that still goes on, one that was refused, and
     await page.goto(`${bench.address}/areas/lamps-two/runs/${going.id}`)
     await expect(cards(page).locator('[data-across-end="going"]')).toBeVisible()
     await looksRight(page)
-    const refused = await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'too_expensive', partners: null } }), { caseKey: `REFUSED-${width}-${Date.now()}` })
+    const refused = await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'too_expensive', partners: [] } }), { caseKey: `REFUSED-${width}-${Date.now()}` })
     await page.goto(`${bench.address}/areas/lamps-two/runs/${refused.id}`)
     await expect(cards(page).locator('[data-across-end="no_answer"]')).toContainText('keine Quelle wurde gefragt: Die Frage würde mehr lesen')
     await looksRight(page)
+    const many = await recorded(bench, eventsOf(TOO_MANY), { caseKey: `MANY-${width}-${Date.now()}` })
+    await page.goto(`${bench.address}/areas/lamps-two/runs/${many.id}`)
+    await expect(cards(page).locator('[data-across-end="no_answer"]')).toContainText('Zu viele Zeilen haben keinen Partner')
+    await expect(cards(page).locator('[data-across-partners] li')).toHaveText([/zu viele für eine Zahl 900 von 2\.640 .* Sie fragen nach 310, die es dort nicht gibt\./, /Niemand kann sagen, wie viele Zeilen von „Open claim“/])
+    await expect(cards(page).locator('[data-source="x3"]')).toContainText('nur um die Zeilen ohne Partner zu zählen')
+    await expect(cards(page).locator('[data-across-picture] [data-box="x3"]')).toHaveCount(0)
+    await looksRight(page, `many-${width}`)
     await context.close()
   }
 })
@@ -252,7 +270,8 @@ test('the runs with a question over several sources, those without an answer, an
   const stamp = Date.now()
   await recorded(bench, eventsOf(), { caseKey: key('BESIDE') })
   await recorded(bench, eventsOf({ more: { partners: [] } }), { caseKey: key('FINE') })
-  await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'bad_query', partners: null } }), { caseKey: key('REFUSED') })
+  await recorded(bench, eventsOf({ parts: [], more: { rows: null, together: null, code: 'bad_query', partners: [] } }), { caseKey: key('REFUSED') })
+  await recorded(bench, eventsOf(TOO_MANY), { caseKey: key('MANY') })
   await recorded(bench, [eventsOf()[0]!, eventsOf().at(-1)!], { caseKey: key('NONE') })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'en-GB' })
   await bench.signInAs(context, 'Olga', { 'lamps-two': ['operator'] })
@@ -260,18 +279,18 @@ test('the runs with a question over several sources, those without an answer, an
   const rows = main(page).getByRole('region', { name: 'List of runs' }).getByRole('row')
   const names = async (): Promise<string[]> => (await rows.allInnerTexts()).flatMap((text) => new RegExp(`(\\w+)-${stamp}`).exec(text)?.[1] ?? []).sort()
   await page.goto(`${bench.address}/areas/lamps-two/runs`)
-  await expect.poll(names).toEqual(['BESIDE', 'FINE', 'NONE', 'REFUSED'])
+  await expect.poll(names).toEqual(['BESIDE', 'FINE', 'MANY', 'NONE', 'REFUSED'])
   const has = main(page).getByRole('combobox', { name: 'Runs with', exact: true })
   await main(page).getByRole('button', { name: 'Filter', exact: true }).click()
   await main(page).getByRole('group', { name: 'Which runs' }).getByRole('button', { name: 'Runs with', exact: true }).click()
-  for (const [label, found] of [['Several sources', ['BESIDE', 'FINE', 'REFUSED']], ['Several sources, without an answer', ['REFUSED']], ['Much that found no partner', ['BESIDE']]] as const) {
+  for (const [label, found] of [['Several sources', ['BESIDE', 'FINE', 'MANY', 'REFUSED']], ['Several sources, without an answer', ['MANY', 'REFUSED']], ['Much that found no partner', ['BESIDE', 'MANY']]] as const) {
     await has.selectOption({ label })
     await expect.poll(names, label).toEqual([...found])
   }
   await looksRight(page, 'found')
   // what was asked stands in the address, so a link and the way back lead to it
   await page.reload()
-  await expect.poll(names).toEqual(['BESIDE'])
+  await expect.poll(names).toEqual(['BESIDE', 'MANY'])
   // in an area without the part nobody is offered it
   await bench.asWritten('lamps-off')
   await bench.signInAs(context, 'Olga', { 'lamps-off': ['operator'] })
@@ -285,6 +304,7 @@ test('a thousand runs over several sources, and a connection on which a thousand
   test.setTimeout(240_000)
   const one = eventsOf({ parts: PARTS.slice(0, 1), more: { partners: [] } })
   for (let first = 0; first < 1000; first += 25) await Promise.all(Array.from({ length: 25 }, (_, at) => recorded(bench, one, { caseKey: `MANY-${first + at}` })))
+  await bench.tell('runsCounted')
   await bench.tell('lamps', { area: 'lamps-one' })
   const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'en-GB' })
   await bench.signInAs(context, 'Ada', { 'lamps-one': ['administrator'], 'lamps-two': ['administrator'] })

@@ -4184,7 +4184,7 @@ export class ThreadRunner {
       withButton()
     }
     // THR-16: Merge it allows this one merge, of this PR, for an hour.
-    if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
+    if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, ...(pr.repo ? { repo: pr.repo } : {}), until: Date.now() + THREAD_MERGE_GRANT_MS })
     if (this.wake(workspaceId, project, thread, instruction, author || logs ? { ...(author ? { author } : {}), ...(logs ? { turnNote: logs } : {}) } : undefined)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
     return { asked: true }

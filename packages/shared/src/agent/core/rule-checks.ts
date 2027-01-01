@@ -24,8 +24,8 @@ import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts'
 import { isPluginOutOfChat } from '../../plugins/roots.ts'
 import { isOfOwnPlugin } from '../claude-agent/own-plugins.ts'
 import { READ_ONLY_COMMANDS } from './always-ask.ts'
-import { mergesChange, MERGE_TOOL } from './person-rights.ts'
-import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts'
+import { mergesChange, toolMerges } from './person-rights.ts'
+import { collectShellCommands, commandBaseName, isOpenWord, unwrapCommand, withoutQuotes } from './shell-commands.ts'
 
 type SourceOf = { config: Pick<FolderSourceConfig, 'slug' | 'name' | 'type' | 'mcp' | 'api' | 'local' | 'plugin'> }
 
@@ -99,18 +99,26 @@ export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, 
     }
   }
   if (rules.mergeWhenReady === false) {
-    const merges = source ? MERGE_TOOL.test(source.tool) : typeof input.command === 'string' && mergesChange(input.command)
+    const merges = source ? toolMerges(source.tool, input) : typeof input.command === 'string' && mergesChange(input.command)
     if (merges) return refused('mergeWhenReady', `The rules of this chat do not let an agent merge a change or push to the main branch${saidBySets(sessionId, 'mergeWhenReady')}. Leave the pull request to a person.`)
   }
   return undefined
 }
 
-/** `git push`, however it is written. */
+/** What brings commits to a Git server: `git push`, however it is written, what stands below it, and a word that only the shell can read, which may be one. */
 export function pushes(command: string): boolean {
-  return /\b(?:push|sync)\b/.test(command) && wordsOf(command).some(([name, args]) => (name === 'git' && args.find((arg, i) => !arg.startsWith('-') && !GIT_VALUE_OPTIONS.has(args[i - 1] ?? '')) === 'push')
-    || (name === 'gh' && args.includes('repo') && args.includes('sync')))
+  const line = withoutQuotes(command)
+  if (!/\bpush|\bsync\b|\bdcommit\b|\bsend-pack\b|\bgit\b[^\n;|&]*[$`{]/.test(line)) return false
+  return wordsOf(command).some(([name, args]) => {
+    if (name === 'gh') return args.includes('repo') && (args.includes('sync') || (args.includes('create') && args.some((arg) => /^--push(?:$|=(?!false))/.test(arg))))
+    if (/^git-(?:push|send-pack|http-push)$/.test(name)) return true
+    if (name !== 'git') return false
+    const [does = '', ...more] = args.slice(args.findIndex((arg, i) => !arg.startsWith('-') && !GIT_VALUE_OPTIONS.has(args[i - 1] ?? '')))
+    return PUSHES.has(does) || isOpenWord(does) || (does === 'subtree' && more.includes('push')) || (does === 'svn' && more.includes('dcommit'))
+  })
 }
-const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'])
+const PUSHES = new Set(['push', 'send-pack', 'http-push'])
+const GIT_VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--attr-source'])
 const wordsOf = (command: string): Array<[name: string, args: string[]]> => collectShellCommands(command).map(({ argv }) => {
   const [first = '', ...args] = unwrapCommand(argv).argv
   return [commandBaseName(first), args]
@@ -131,9 +139,9 @@ export const opensPullRequest = (command: string): boolean => touchesPullRequest
 
 /** A command that opens or changes a pull request (or a merge request) at the Git server. */
 function touchesPullRequest(command: string, how: ReadonlySet<string> = CHANGES): boolean {
-  return /\b(?:pr|mr)\b|pull[-_]?request|merge[-_]?request|\bpulls\b/i.test(command) && wordsOf(command).some(([name, args]) => {
+  return /\b(?:pr|mr)\b|pull[-_]?request|merge[-_]?request|\bpulls\b/i.test(withoutQuotes(command)) && wordsOf(command).some(([name, args]) => {
     const isTool = name === 'gh' || name === 'glab'
-    if ((isTool || name === 'az') && args.includes(name === 'glab' ? 'mr' : 'pr') && args.some((arg) => how.has(arg))) return true
+    if ((isTool || name === 'az') && args.includes(name === 'glab' ? 'mr' : 'pr') && args.some((arg, i) => how.has(arg) || (isOpenWord(arg) && /^[pm]r$/.test(args[i - 1] ?? '')))) return true
     if (isTool && args.includes('api')) return args.some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /\bmutation\b/.test(arg)))
     return (name === 'curl' || name === 'wget' || name === 'http') && args.some((arg) => PULL_REQUESTS.test(arg)) && (writes(args) || args.some((arg) => /^(?:post|put|patch)$/i.test(arg)))
   })

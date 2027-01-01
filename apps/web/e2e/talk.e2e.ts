@@ -13,6 +13,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { besideALoudspeaker, madeUpMicrophone, refuse, unplug } from './support/microphone.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
+import { freshOwner } from './support/notifications.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
@@ -47,6 +48,8 @@ const WAYS: Readonly<Record<string, TalkWay>> = {
   'Goodbye.': { says: (body) => (toolResultTexts(body).length === 0 ? { content: 'Until later.', toolCalls: [{ name: 'end_talk', arguments: {} }] } : { content: '' }) },
 }
 
+// A person of their own: a message about somebody else's organisation, from a test beside this one, would lie over the page
+test.use({ orgOwner: freshOwner('talk') })
 test.beforeEach(async ({ page, org }) => {
   await talkIs(true, org)
   await madeUpMicrophone(page)
@@ -235,6 +238,8 @@ test('@speed 1,000 chats and threads: the page is there at once, and the answer 
   for (let i = 0; i < 20; i++) {
     await page.goto(`/o/${org.slug}/agents/work`)
     await page.locator('[data-talk-link]').waitFor()
+    // Once the list is there: before that the app itself still starts, half a second here and more in Firefox, and a press would count that
+    await page.locator('[data-work-row]').first().waitFor()
     took.push(await page.evaluate(async () => {
       const from = performance.now()
       document.querySelector<HTMLElement>('[data-talk-link]')!.click()

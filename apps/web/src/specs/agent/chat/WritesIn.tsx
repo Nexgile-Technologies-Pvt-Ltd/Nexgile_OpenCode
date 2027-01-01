@@ -60,7 +60,7 @@ export function WritesIn({ client, orgId, project, language, onChanged }: Writes
   return (
     <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm empty:hidden" data-writes-in={language?.documents ?? chosen ?? ''}>
       {/* there before anything is said in it, so that a screen reader hears what the press did */}
-      <p ref={said} role="status" tabIndex={-1} className="wrap-anywhere outline-none empty:hidden" data-writes-in-chosen="">{isDone ? t('specs.agent.getStarted.language.chosen', { language: formatLanguageName(chosen) }) : null}</p>
+      <p ref={said} role="status" data-press-result="" tabIndex={-1} className="wrap-anywhere outline-none empty:hidden" data-writes-in-chosen="">{isDone ? t('specs.agent.getStarted.language.chosen', { language: formatLanguageName(chosen) }) : null}</p>
       {language && (
         <>
           <p className="wrap-anywhere">

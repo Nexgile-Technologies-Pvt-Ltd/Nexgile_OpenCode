@@ -125,7 +125,7 @@ export function LookedAt({ client, of: { skill, shown }, pathOf, onChanged, chil
     <section aria-labelledby={id} className={CARD} data-skill-decide={mayDecide}>
       <h3 id={id} className={SECTION_TITLE}>{t('studio.skills.look.title')}</h3>
       <FoundLines list={shown.list} sizeBytes={shown.sizeBytes} notices={notices} pathOf={pathOf} seen={mayDecide === 'yes' ? { codes, disabled: busy !== null, onSee: (code, isSeen) => setCodes(new Set(isSeen ? [...codes, code] : [...codes].filter((one) => one !== code))) } : undefined} />
-      <SaidHere>{words !== null && <p className="text-label-sm text-secondary" data-skill-decided="">{words}</p>}</SaidHere>
+      <SaidHere isResult>{words !== null && <p className="text-label-sm text-secondary" data-skill-decided="">{words}</p>}</SaidHere>
       {reason !== '' && <blockquote dir="auto" className="border-s-2 border-border ps-3 text-label-sm whitespace-pre-line wrap-anywhere" data-skill-reason="">{written(reason)}</blockquote>}
       <Refused error={error} />
       {children}

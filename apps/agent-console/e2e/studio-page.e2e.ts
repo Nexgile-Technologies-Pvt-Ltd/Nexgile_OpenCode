@@ -55,6 +55,11 @@ test('from a code to a release that can be installed, with two administrators an
   await connect.click()
   await expect(connection.getByRole('alert')).toHaveText('Studio does not take this code. It is wrong, was used, or is too old. Make a new one there.')
   await expectAccessible(olivia)
+  // it does not answer: the page says so, and not that the Runtime is away, which has just answered
+  await bench.tell('studio', { code, isAway: true })
+  await connect.click()
+  await expect(connection.getByRole('alert')).toHaveText('The answer of Studio got lost, and the code may be used up. Remove this Runtime in Studio if it stands there now, and make a new code.')
+  await expect(olivia.getByText('The Runtime has not answered')).toHaveCount(0)
   await bench.tell('studio', { code, isOff: true })
   await connect.click()
   await expect(connection.getByRole('alert')).toContainText('Your code was not used up.')

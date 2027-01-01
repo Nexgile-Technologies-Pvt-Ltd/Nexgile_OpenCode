@@ -12,6 +12,7 @@ import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -335,7 +336,7 @@ function Answered({ question, answer, area, choices, timeZone, pathOf }: Pick<As
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const [isShown, setShown] = useState(false)
+  const [isShown, setShown] = useOpened(`runs of ${question.id}`, false)
   const of = { language: answer.language, timeZone, askedAt: question.askedAt }
   const nameOf = (run: string): string | null => {
     const known = answer.runs.find((one) => one.id === run)

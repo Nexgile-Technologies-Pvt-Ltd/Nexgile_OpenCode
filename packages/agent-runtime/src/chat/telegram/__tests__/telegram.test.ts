@@ -24,7 +24,9 @@ describe('an event', () => {
 
   test('has a key of its own, also after a change', () => {
     expect(eventIn(message({ text: 'x' }))).toMatchObject({ kind: 'message', key: '5/7', person: { id: '5', name: 'Mia' }, place: { id: '5', isPrivate: true }, text: 'x', writtenAt: '2026-12-23T04:26:40.000Z' })
-    expect(eventIn({ update_id: 9, edited_message: { message_id: 7, date: 1_798_000_000, edit_date: 1_798_000_060, chat, from, text: 'y' } })).toMatchObject({ kind: 'changed', key: '5/7:9', about: '5/7', text: 'y', writtenAt: '2026-12-23T04:27:40.000Z' })
+    expect(eventIn({ update_id: 9, edited_message: { message_id: 7, date: 1_798_000_000, edit_date: 1_798_000_060, chat, from, text: 'y' } })).toMatchObject({ kind: 'changed', key: '5/7:9', about: '5/7', text: 'y', writtenAt: '2026-12-23T04:27:40.000Z', saidAt: '2026-12-23T04:26:40.000Z' })
+    // photos that were sent as one are kept under another key
+    expect(eventIn({ update_id: 9, edited_message: { message_id: 7, date: 1_798_000_000, edit_date: 1_798_000_060, media_group_id: 'g', chat, from, photo: [{ file_id: 'p', file_size: 5 }], caption: 'y' } })).not.toHaveProperty('saidAt')
   })
 
   test('a button of a message that is no longer there does nothing, and does not stay at work', () => {

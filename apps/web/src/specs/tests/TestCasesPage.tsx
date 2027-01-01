@@ -711,7 +711,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const own = casesInBar(t, { mayWrite, draftOn, importOn, onNew: newCase, onDraft: draft, onImport: importCases })
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={own}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={{ ...own, waits: list.status === 'loading' }}>
       <TestCasesView
         part={onPartsOnly(project)}
         orgSlug={org.slug}

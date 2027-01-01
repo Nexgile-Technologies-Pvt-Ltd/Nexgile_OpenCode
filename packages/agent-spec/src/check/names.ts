@@ -190,12 +190,12 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, read] of Object.entries(pkg.reads)) {
     const from = filePath('reads', id)
     if (read.object !== undefined) file(from, ['object'], 'objects', read.object)
-    if ('question' in read.call) {
-      read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
+    if ('question' in read.call) read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
+    if ('question' in read.call || 'search' in read.call) {
       read.call.things?.forEach((thing, index) => file(from, ['call', 'things', index], 'things', thing))
       read.call.across?.forEach((name, index) => {
         const kind = inside(from, ['call', 'across', index], 'connections', name)
-        const kinds = kindsFor(read.call)
+        const kinds = 'search' in read.call ? kindsFor({ question: [], limit: 1 }) : kindsFor(read.call)
         if (kind === null || kinds.includes(kind)) return
         add({
           code: 'WRONG_CONNECTION', file: from, path: ['call', 'across', index],

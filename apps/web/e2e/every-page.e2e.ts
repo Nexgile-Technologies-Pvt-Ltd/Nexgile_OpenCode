@@ -16,6 +16,7 @@ import { everyPartOf } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { hasLoaded, layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { REPO_ROOT, STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
 import { en } from './support/session-checks.ts'
@@ -111,6 +112,8 @@ async function look(page: Page, org: TestOrg, places: readonly Place[], isOn: bo
 /** Where the menus of a page lead. */
 const leadsTo = (page: Page): Promise<string[]> => page.locator('a[href]').evaluateAll((links) => links.map((one) => new URL((one as HTMLAnchorElement).href).pathname))
 
+// The account shows a part as soon as one organisation of the person has it, and the looks run beside each other: each has an Owner of its own
+test.use({ orgOwner: freshOwner('every-page') })
 test.beforeEach(() => test.skip(!!STAGING_DIR(), 'it changes switches, which the staging run may not'))
 test.describe.configure({ mode: 'parallel' })
 let changed: TestOrg | null = null

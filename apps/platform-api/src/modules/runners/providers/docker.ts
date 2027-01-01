@@ -629,8 +629,8 @@ export interface DockerRunnerProviderOptions {
   platformUrl: string
   /** RUNNER_DOCKER_BOOTSTRAP_DIR, absolute. */
   bootstrapDir: string
-  /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute. */
-  devGhCaFile: string
+  /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute (null: no certificate of a fake GitHub is ever mounted). */
+  devGhCaFile: string | null
   /** RUN-19: RUNNER_DOCKER_DEV_GITLAB_CA_FILE, absolute (none: no fake GitLab certificate is mounted). */
   devGitLabCaFile?: string
   /**
@@ -667,7 +667,7 @@ export class DockerRunnerProvider implements RunnerProvider {
     if (!REF.test(o.network)) throw new TypeError('docker provider: RUNNER_DOCKER_NETWORK is not a Docker network name')
     for (const [name, p] of [
       ['RUNNER_DOCKER_BOOTSTRAP_DIR', o.bootstrapDir],
-      ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile],
+      ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile ?? '/'],
       ['RUNNER_DOCKER_DEV_GITLAB_CA_FILE', o.devGitLabCaFile ?? '/'],
     ] as const) {
       if (!isAbsolute(p) || p.includes(',')) throw new TypeError(`docker provider: ${name} must be an absolute path without a comma`)
@@ -719,7 +719,7 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   /** The certificate file when the development variables apply, else null (missing: logged once). */
   private devGhCa(): string | null {
-    if (this.o.env !== 'development') return null
+    if (this.o.env !== 'development' || !this.o.devGhCaFile) return null
     if (existsSync(this.o.devGhCaFile)) return this.o.devGhCaFile
     if (!this.caMissingLogged) {
       this.caMissingLogged = true

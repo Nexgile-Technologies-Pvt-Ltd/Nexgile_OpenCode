@@ -4,6 +4,7 @@ import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
 import { AsWhom } from './AsWhom.tsx'
+import { visible } from './outside.ts'
 import { Said } from './Voice.tsx'
 
 const WORDS: Record<string, TextKey> = {
@@ -15,6 +16,8 @@ const WORDS: Record<string, TextKey> = {
   bad_request: 'shell.error.notTaken',
   too_large: 'shell.error.tooLarge',
   too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
+  too_many: 'shell.error.tooOften',
+  unavailable: 'shell.error.notNow',
 }
 
 /** Where the reason says more than the code. */
@@ -27,12 +30,21 @@ const WHY: Record<string, TextKey> = {
   check_away: 'shell.error.checkAway',
   names_not_possible: 'shell.error.notLookedAt',
   not_looked_at: 'shell.error.notLookedAt',
+  key_missing: 'shell.error.keyMissing',
+  reports_wait: 'shell.error.notNow',
+  still_counting: 'shell.error.notNow',
 }
+/** What these say is a guess. With a reason the Runtime knows it better, unless the reason says the same. */
+const GUESSES: readonly string[] = ['conflict', 'forbidden', 'too_many']
+const AS_GUESSED: readonly string[] = ['not_allowed', 'behind', 'changed', 'changed_again', 'closed', 'ended', 'is_over', 'not_open', 'not_waiting', 'older_number', 'over', 'taken', 'too_often']
 
-type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null; roles?: ApiError['roles'] }
+type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null; message?: string; roles?: ApiError['roles'] }
+
+/** A reason for which the Console has no words of its own. */
+const isNews = ({ code, reason }: Said): boolean => !!reason && code !== 'not_signed_in' && !Object.hasOwn(WHY, reason) && !AS_GUESSED.includes(reason)
 
 /** The same in one sentence, for a place that has more to say. */
-export const errorText = (error: Said): TextKey => WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other'
+export const errorText = (error: Said): TextKey => WHY[error.reason ?? ''] ?? (isNews(error) && GUESSES.includes(error.code) ? 'shell.error.couldNot' : WORDS[error.code]) ?? 'shell.error.other'
 
 /** Why the Runtime said no, read out as soon as it stands there. `isPage`: to what the address of a page asks for, and not to something that a person sent. */
 export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: boolean }) {
@@ -50,9 +62,11 @@ export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: bo
   useLayoutEffect(() => answers.says(error, isPage), [answers, error, isPage])
   const wasSignedOut = useWasSignedOut(error)
   const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : errorText(error)
+  // a sentence for people, and the Runtime speaks English
+  const says = !wasSignedOut && isNews(error) ? error.message : ''
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
-      {!wasSignedOut && words === 'shell.error.notTaken' && <p>{t('shell.error.notTaken.more')}</p>}
+      {says ? <p lang="en" className="wrap-anywhere">{visible(says)}</p> : !wasSignedOut && words === 'shell.error.notTaken' && <p>{t('shell.error.notTaken.more')}</p>}
       {isPage && !wasSignedOut && (error.code === 'not_found' || error.code === 'forbidden') && <AsWhom roles={error.roles} />}
       {!wasSignedOut && error.requestId && <p className="wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
     </Notice>

@@ -125,6 +125,12 @@ export class Answers {
     return entry.last
   }
 
+  /** Ends when the page knows what holds since the last change: when all that it has asked since then has its answer, or none comes. After `mostMs` in any case. */
+  async whatHolds(mostMs: number): Promise<void> {
+    const asked = [...this.entries.values()].filter(({ listeners, open, lastAt }) => open > 0 && listeners.size > 0 && lastAt >= this.changedTick)
+    await Promise.race([Promise.all(asked.map(({ last }) => last)), new Promise((done) => setTimeout(done, mostMs))])
+  }
+
   /** What is on the page and ended with a mistake of the Runtime. */
   private failed(): Entry[] {
     return [...this.entries.values()].filter(({ listeners, error }) => listeners.size > 0 && (error?.status ?? 0) >= 500)

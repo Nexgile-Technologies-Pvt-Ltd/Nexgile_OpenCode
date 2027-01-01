@@ -226,6 +226,7 @@ An order comes as an Excel file, a price book as CSV. A step can take the rows o
 - **Rows without anything in the wanted columns** are passed over: an empty line, or a remark below the table. A row with a sum below the table is a row like the others. Take it out with `where`, by a column that it does not have.
 - **Hidden rows** and rows that a filter hides are read like the others. A hidden sheet is read by its name.
 - **Cells that were joined downwards** count for each of their rows.
+- **An apostrophe before a cell of a CSV** that a spreadsheet would calculate or change, such as `'+49 30 1234` or `'004711`, belongs to the file and not to the value: the products write one so that the spreadsheet leaves the cell alone. It is taken off. In `'t Hof` it stays.
 - **Days** before 1900 do not exist in Excel, and workbooks whose days count from 1904 are read as they are meant. A day that somebody typed in another way, such as `31.01.2027`, is a text: take the column as `text` and read it with `parse_date`.
 - **Formulas** are never calculated: their last result in the file counts. Macros are not run and links to other files are not followed.
 - **Files that are read:** Excel (`.xlsx`, `.xlsm`), CSV and other tables that are written as text. Old Excel (`.xls`) and OpenDocument (`.ods`) are read where the Runtime [can open them](files.md#what-an-agent-reads-of-a-file). A file with a password is not read.
@@ -375,7 +376,7 @@ A pattern that nearly everybody gets wrong once, such as `DD` for the day or `mm
 - **JSON and CSV** come from somebody else. So write down what they have to hold: `schema` beside `value` for JSON, and the columns with their types for CSV. A `?` behind the type says that a cell may be empty: `price = Price: decimal?`.
 - **The short form** names the fields once and writes one line for each entry, for a model that reads the text. An agent gets its lists like this without a step before it: [Long lists in a short form](short-lists.md).
 - **A number with digits after the point** becomes a text such as `"2.50"`, as amounts are everywhere in a package.
-- **A table for a spreadsheet:** write a language, such as `"de"`. Its numbers are then written as people there write them, and a text that begins like a formula, such as `=1+1`, gets an apostrophe in front, because the program would do what it says. Without a language the table is for another program, and each text stays as it is.
+- **A table for a spreadsheet:** write a language, such as `"de"`. Its numbers are then written as people there write them, and a text that begins like a formula, such as `=1+1`, gets an apostrophe in front, because the program would do what it says. `parse_csv` with a language takes it off again. Without a language the table is for another program, and each text stays as it is.
 - **A text that was opened**, by `parse_json`, `parse_csv`, `parse_short_table`, `base64_decode` or `url_decode`, was never looked at by the [content checks](content-checks.md) of the area. So only a step `data` may use these five: there the area looks at what came out before anybody else gets it. The check says so in every other place.
 
 ## Sign a text for a partner

@@ -10,11 +10,14 @@ import { createSign } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { machineNow } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
+import { wholeText } from '../http/beginning.ts'
 import type { Fetch } from '../http/index.ts'
 
 const SCOPE = 'https://www.googleapis.com/auth/cloud-platform'
 /** A token is not used in its last minutes, so that it does not end while a request is on its way. */
 const EARLY_MS = 5 * 60_000
+/** A token has a few KB. */
+const MOST_BYTES = 1_000_000
 
 export class GoogleAccessProblem extends Error {
   constructor(
@@ -70,7 +73,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       if (signal.aborted) throw error
       throw new GoogleAccessProblem('This machine has no Google role. Give the connection a service account, or run the Runtime with a role.', 401)
     })
-    return tokenOf(response, 'The role of this machine')
+    return tokenOf(response, 'The role of this machine', signal)
   }
 
   /** What whoever runs this machine has said for all programs of Google on it. */
@@ -97,7 +100,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       if (signal.aborted) throw error
       throw new GoogleAccessProblem(`Google's sign-in cannot be reached at ${new URL(address).host}.`, null)
     })
-    const token = await tokenOf(response, 'The workload identity of this machine')
+    const token = await tokenOf(response, 'The workload identity of this machine', signal)
     if (typeof account !== 'string') return token
     if (!URL.canParse(account)) throw new GoogleAccessProblem('The file for workload identity federation names a service account at an address that is none.', 401)
     const seconds = typeof how === 'object' && how !== null ? (how as { token_lifetime_seconds?: unknown }).token_lifetime_seconds : undefined
@@ -111,7 +114,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       throw new GoogleAccessProblem(`Google's sign-in cannot be reached at ${new URL(account).host}.`, null)
     })
     if (!answer.ok) await refusedTo(answer, 'The workload identity of this machine may not act as the service account, or')
-    const { accessToken, expireTime } = ((await answer.json().catch(() => null)) ?? {}) as { accessToken?: unknown; expireTime?: unknown }
+    const { accessToken, expireTime } = ((await saidIn(answer, signal)) ?? {}) as { accessToken?: unknown; expireTime?: unknown }
     const endsAt = typeof expireTime === 'string' ? Date.parse(expireTime) : Number.NaN
     if (typeof accessToken !== 'string' || Number.isNaN(endsAt)) throw new GoogleAccessProblem('The service account of the workload identity got an answer from Google without a token.', 502)
     return { value: accessToken, endsAt }
@@ -134,7 +137,10 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
         await response.body?.cancel()
         return missing()
       }
-      text = await response.text()
+      text = await wholeText(response, MOST_BYTES).catch((error) => {
+        if (signal.aborted) throw error
+        return missing()
+      })
     } else throw new GoogleAccessProblem('The file for workload identity federation says neither in which file nor at which address the token of this machine is. The ways of AWS and with a program are not there yet: let the machine write its token into a file.', 401)
     const token = type === 'json' ? objectIn(text)?.[String(field)] : text.trim()
     return typeof token === 'string' && token !== '' ? token : missing()
@@ -167,16 +173,16 @@ export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'machineN
       if (signal.aborted) throw error
       throw new GoogleAccessProblem(`Google's sign-in cannot be reached at ${new URL(account.tokenAddress).host}.`, null)
     })
-    return tokenOf(response, as === null ? 'The service account' : 'The service account, in the name of a person,')
+    return tokenOf(response, as === null ? 'The service account' : 'The service account, in the name of a person,', signal)
   }
 
   function ask(address: string, init: RequestInit): Promise<Response> {
     return input.fetch(address, init)
   }
 
-  async function tokenOf(response: Response, who: string): Promise<Token> {
+  async function tokenOf(response: Response, who: string, signal: AbortSignal): Promise<Token> {
     if (!response.ok) await refusedTo(response, who)
-    const body = (await response.json().catch(() => null)) as { access_token?: unknown; expires_in?: unknown } | null
+    const body = (await saidIn(response, signal)) as { access_token?: unknown; expires_in?: unknown } | null
     if (typeof body?.access_token !== 'string' || typeof body.expires_in !== 'number') {
       throw new GoogleAccessProblem(`${who} got an answer from Google without a token.`, 502)
     }
@@ -188,6 +194,16 @@ async function refusedTo(response: Response, who: string): Promise<never> {
   await response.body?.cancel()
   // 400 and 401 here mean a key that Google does not know any more
   throw new GoogleAccessProblem(`${who} got no access from Google (status ${response.status}).`, response.status === 400 ? 401 : response.status)
+}
+
+/** What an answer says. Null: it is no JSON, broke off, or is longer than any token. */
+async function saidIn(response: Response, signal: AbortSignal): Promise<Record<string, unknown> | null> {
+  try {
+    return objectIn(await wholeText(response, MOST_BYTES))
+  } catch (error) {
+    if (signal.aborted) throw error
+    return null
+  }
 }
 
 function objectIn(text: string): Record<string, unknown> | null {

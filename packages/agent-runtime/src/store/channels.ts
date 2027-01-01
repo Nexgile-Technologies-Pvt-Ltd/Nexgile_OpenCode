@@ -378,9 +378,22 @@ export async function getAsked(tx: AreaTx, id: string): Promise<{ id: string; ch
     select id, channel_person_id as "channelPersonId", conversation, turn from channel_events where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is not null`)
 }
 
-/** Another text for a question that still waits for a word of the person. */
-export async function rewriteHeldEvent(tx: AreaTx, id: string, sealed: Encrypted, until: Date): Promise<void> {
-  await sqlOf(tx)`update channel_events set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, next_at = ${until} where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is null`
+/**
+ * A change or a deletion has come before its message, which is over with that: when it comes now, it is an event that was here before. False: somebody
+ * has begun to work on the message, or has answered it.
+ */
+export async function endBeforeItComes(tx: AreaTx, message: { id: string; kind: string; key: string; place: string; result: string; at: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`
+    insert into channel_events (area_id, id, kind, key, place, state, result, received_at, ended_at)
+    values (${tx.area}, ${message.id}, ${message.kind}, ${message.key}, ${message.place}, 'done', ${message.result}, ${message.at}, ${message.at})
+    on conflict (area_id, kind, key) do update set state = 'done', result = excluded.result, content = null, key_id = null, next_at = null, ended_at = excluded.ended_at
+      where channel_events.state = 'waits' and channel_events.tries = 0
+    returning id`).length > 0
+}
+
+/** Another text for a question that still waits for a word of the person. It waits no shorter for that. */
+export async function rewriteHeldEvent(tx: AreaTx, id: string, sealed: Encrypted): Promise<void> {
+  await sqlOf(tx)`update channel_events set content = ${sealed.ciphertext}, key_id = ${sealed.keyId} where area_id = ${tx.area} and id = ${id} and state = 'asked' and turn is null`
 }
 
 /** The question of before is over: from here on, this change of it is a question like every other. */

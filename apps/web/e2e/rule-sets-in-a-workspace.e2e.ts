@@ -98,8 +98,8 @@ interface Place {
   /** By the name of the round. */
   rounds: Map<string, Round>
   loops: Map<string, Loop>
-  /** The model of each request, whoever sent it. */
-  asked: string[]
+  /** The model of each request, who sent it, and what it was told last. */
+  asked: Array<{ model: string; who: string; told: string }>
   /** What the chat that looked for the rules saw. */
   found: string
   /** What the coordinator heard when it started the thread of a round. */
@@ -113,7 +113,7 @@ async function place(page: Page, org: TestOrg, fakeGithub: FakeGithubHelpers, sc
   const rounds: Place['rounds'] = new Map()
   const loops: Place['loops'] = new Map()
   const starts: Place['starts'] = new Map()
-  const asked: string[] = []
+  const asked: Place['asked'] = []
   const at: { tries: Try[]; found: string } = { tries: ['reach', 'merge', 'web', 'notes'], found: '' }
   const tries = (body: unknown, label: string): Record<Try, NonNullable<FakeTurn['toolCalls']>[number]> => {
     const bash = offeredToolName(body, /(^|_)bash$/i)!
@@ -127,7 +127,7 @@ async function place(page: Page, org: TestOrg, fakeGithub: FakeGithubHelpers, sc
   }
   const model = await scriptedModel((body) => {
     const who = askedBy(body)
-    asked.push(String((body as { model?: unknown }).model))
+    asked.push({ model: String((body as { model?: unknown }).model), who: who ?? 'nobody that is known', told: messageText(messagesOf(body).at(-1)!).slice(-200) })
     if (who === 'reviewer') return { content: autoModeVerdict('allow') }
     if (!hasTools(body)) return { text: 'A chat' }
     if (who === 'coordinator') {
@@ -303,7 +303,8 @@ test('each kind of rule holds in a chat, a thread, a scheduled task and a cloud 
   await says(at, set, { models: { words: [], names: [at.models[1]] } })
   at.asked.length = 0
   const others = await allRounds(at, 'one-model')
-  expect(new Set(at.asked)).toEqual(new Set([at.models[1]]))
+  expect(at.asked.length).toBeGreaterThan(0)
+  expect(at.asked.filter(({ model }) => model !== at.models[1])).toEqual([])
   for (const [work, { results }] of Object.entries(others)) expect([work, results.reach?.trim()]).toEqual([work, 'net=200 deploy=there package=there'])
 
   // The page Permissions of the workspace says what holds and which set says it

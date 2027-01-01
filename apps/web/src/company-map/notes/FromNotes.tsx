@@ -76,7 +76,7 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
         <h3 id={id} className="text-label font-semibold">{mapText('studio.map.part.source')}</h3>
         {open > 0 && <span className={`${CHIP} bg-destructive-tint text-destructive`} data-contradictions={open}>{t('companyMap.notes.contradictions', { count: open, number: formatNumber(open) })}</span>}
       </div>
-      <p role="status" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
       {error !== null && <NotRead error={error} reading={reading} onRetry={again} describe={noteProblem} />}
       {!page && error === null && <LoadingRows label={t('companyMap.notes.loading')} />}
       {items.length > 0 && (

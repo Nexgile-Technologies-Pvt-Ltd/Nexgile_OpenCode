@@ -182,7 +182,7 @@ function ToCheck({ client, read: { project, reports, opened }, list, onChanged }
         </div>
       </header>
       <section aria-label={t('studio.store.say.label')} className={CARD} data-given-decide={state}>
-        <SaidHere>{said && <p className="text-label font-medium" data-given-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p className="text-label font-medium" data-given-said="">{said}</p>}</SaidHere>
         <p dir="auto" className="text-label wrap-anywhere">
           {ended ? t(ended.by === 'nexgile' ? 'studio.gift.check.say.takenDown' : 'studio.gift.check.say.takenBack', { time: formatDateTime(ended.at) })
             : state === 'waiting' ? (isOwnWork ? t('studio.gift.refused.ownWork') : t('studio.gift.check.say.decide'))

@@ -295,7 +295,11 @@ describe('a source that gives no answer', () => {
     await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where connection_id = ${a.erp.id}`
     const no = await a.ask(TURNOVER_OF_OPEN)
     expect(ended(no)).toEqual({ state: 'over_limit', reason: 'part', answer: null })
-    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC/)
+    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC.* Without it can be asked: "Complaint" in "CRM" and "Account" in "CRM"\.$/s)
+    expect(no.instead).toEqual({ alone: [{ of: 'Complaint', in: 'CRM' }, { of: 'Account', in: 'CRM' }] })
+    // of a question to one source nothing is left
+    const alone = await a.ask(ONE_SOURCE)
+    expect([alone.question.reason, alone.question.message!.includes('Without it'), alone.instead]).toEqual(['part', false, undefined])
     expect(await a.sent(no.question.id)).toEqual([])
     expect(forIt(no).map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'waiting', null], ['CRM', 'waiting', null], ['ERP', 'over_limit', 'day']])
   })
@@ -349,6 +353,13 @@ describe('whose rows they are', () => {
     await release()
     expect(ended(await answer)).toEqual({ state: 'stopped', reason: 'map_changed', answer: null })
     expect((await a.ask(BY_REGION, { who: mia })).answer?.rows).toEqual([both()[1]!])
+  }, 30_000)
+  test('an answer that only this person reads does not look for others in our own database, and one in a workspace does', async () => {
+    const seen: string[] = []
+    const db = Object.create(a.x.env.db, { withOrg: { value: (orgId: string, work: never, options: { name: string }) => { seen.push(options.name); return a.x.env.db.withOrg(orgId, work, options) } } }) as typeof a.x.env.db
+    const looks = async (more: Parameters<typeof a.ask>[1]) => { seen.length = 0; const { answer } = await a.ask(BY_REGION, { who: mia, env: { db }, ...more }); return [answer?.rows, ['data.estimate_readers', 'data.readers'].map((name) => seen.includes(name))] }
+    expect(await looks({})).toEqual([[both()[1]!], [false, false]])
+    expect(await looks({ workspaceId: await a.x.workspace(mia) })).toEqual([[both()[1]!], [true, true]])
   }, 30_000)
   test('an answer for a channel is not given out of a source in which everybody gets their own rows', async () => {
     const no = await a.ask(BY_REGION, { who: mia, isForOthers: true })

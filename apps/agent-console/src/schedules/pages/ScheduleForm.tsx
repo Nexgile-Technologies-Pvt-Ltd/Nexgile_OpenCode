@@ -337,6 +337,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
               refresh()
               onSaved(became.current === 'waits' ? 'schedules.said.waits' : one ? 'schedules.said.kept' : 'schedules.said.made', one?.schedule.id ?? idOf(name))
             }}
+            stays={one !== null}
           >
             {draft.call && <p className="font-mono text-mono-ui wrap-anywhere">{`${draft.call.method} ${visible(wholeAddress(address, draft.call.path.trim()))}`}</p>}
             <Summary draft={draft} choices={choices} lines={found.lines} tryAgain={found.value?.tryAgain ?? ofPackage?.tryAgain ?? (saved.tries.times > 0 ? { times: 0 } : null)} safe={safe} setting={forSending.setting} />

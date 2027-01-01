@@ -132,6 +132,9 @@ function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Ans
   )
 }
 
+/** Why it stays closed, as the page says it above too, once it has heard of it. */
+const NOT_OPENED: Readonly<Record<string, 'yes' | 'unknown'>> = { other_runs: 'yes', not_known_yet: 'unknown' }
+
 /** `at`: when the page heard last whether the area is open. */
 function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number | null; refresh(): Promise<void>; onSend(): void }) {
   const { t } = useTexts()
@@ -142,6 +145,7 @@ function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number 
   const [isMissing, setMissing] = useState(false)
   const [state, setState] = useState<'asked' | 'sends' | Lost | ApiError>('asked')
   const field = useRef<HTMLTextAreaElement>(null)
+  const notOpened = state instanceof ApiError ? NOT_OPENED[state.reason ?? ''] : undefined
   if (!isShown) {
     return (
       <Button className="mt-3" onClick={() => setShown(true)}>
@@ -195,7 +199,7 @@ function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number 
       </div>
       <div role="alert" className="mt-2 empty:hidden">
         {state instanceof Lost && <NoAnswer text="restore.unsure" at={at} lost={state} />}
-        {state instanceof ApiError && <ErrorWords error={state} />}
+        {notOpened ? <Notice kind="bad">{t(`restore.other.${notOpened}`)}</Notice> : state instanceof ApiError && <ErrorWords error={state} />}
       </div>
     </form>
   )

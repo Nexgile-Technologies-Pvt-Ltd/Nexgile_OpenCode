@@ -298,6 +298,12 @@ const DATA_MISSING_KEYS: Readonly<Record<string, string>> = {
   no_right: 'web.notifications.inbox.dataMissing.noRight',
   no_place: 'web.notifications.inbox.dataMissing.noPlace',
 }
+/** A question over several sources names the one that was away. */
+const DATA_MISSING_OF_KEYS: Readonly<Record<string, string>> = { later: 'web.notifications.inbox.dataMissing.laterOf', left_out: 'web.notifications.inbox.dataMissing.leftOutOf' }
+const dataMissing = (why: unknown, source: unknown): { key: string; values: Record<string, string> } | null => {
+  if (typeof why !== 'string' || !Object.hasOwn(DATA_MISSING_KEYS, why)) return null
+  return typeof source === 'string' && source !== '' && Object.hasOwn(DATA_MISSING_OF_KEYS, why) ? { key: DATA_MISSING_OF_KEYS[why]!, values: { source } } : { key: DATA_MISSING_KEYS[why]!, values: {} }
+}
 
 /** What became of a change request, and what a deputy decided about one for the person: the emails' own subjects. */
 const REQUEST_KEYS: Readonly<Record<string, { decided: string; forYou: string }>> = {
@@ -646,7 +652,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
   'company_map.source_changed': ({ what, name }) => (typeof what === 'string' && Object.hasOwn(MAP_SOURCE_KEYS, what) ? ofMapSource(name, MAP_SOURCE_KEYS[what]!, MAP_PAPER_KEYS[what]!) : null),
   'company_map.source_repaired': ({ name }) => ofMapSource(name, 'web.notifications.inbox.companyMap.repaired', 'web.notifications.inbox.companyMap.paperRepaired'),
-  'data.answer_missing': ({ why }) => (typeof why === 'string' && Object.hasOwn(DATA_MISSING_KEYS, why) ? { key: DATA_MISSING_KEYS[why]!, values: {} } : null),
+  'data.answer_missing': ({ why, source }) => dataMissing(why, source),
   'company_map.changed': ({ became, places, morePlaces }) => {
     const key = MAP_CHANGED_KEYS.get(became)
     if (!key || !Array.isArray(places)) return null

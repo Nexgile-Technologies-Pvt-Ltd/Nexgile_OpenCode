@@ -319,11 +319,12 @@ test('stream answered 503: the count stays with no error toast, it retries after
   })
   await openAgents(page, org)
   await expect(bell(page)).toHaveAttribute('data-unread', '1')
-  await expect.poll(() => opens.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
-  expect(opens[1]! - opens[0]!, 'the wait before the second open').toBeGreaterThanOrEqual(4_500)
 
+  // Sent at once: after the third refusal in a row, about ten seconds after the first, the page asks for the count itself
   await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'During the outage' })
   await holds(() => unread(page), '1', 1_000, 'the bell count during the outage')
+  await expect.poll(() => opens.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
+  expect(opens[1]! - opens[0]!, 'the wait before the second open').toBeGreaterThanOrEqual(4_500)
   await expect(toasts(page).and(page.locator('[data-type="error"]'))).toHaveCount(0)
 
   await page.unroute(STREAM)
@@ -530,6 +531,17 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
   const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1]!
   console.log(`[web-e2e] stream to count over 50 events: median ${sorted[24]} ms, p95 ${p95} ms, max ${sorted.at(-1)} ms`)
   expect(p95).toBeLessThan(3_000)
+
+  // fifty notices of their own, one behind the other, would lie over the page for more than eight minutes
+  const all = toasts(page).filter({ hasText: en('web.notifications.bell.announce_other', { count: 50 }) })
+  await expect(all).toHaveCount(1)
+  await expect(toasts(page)).toHaveCount(3)
+  for (const subject of ['Timing 49', 'Timing 50']) await expect(toasts(page).filter({ hasText: subject })).toHaveCount(1)
+  await toasts(page).first().hover()
+  await shot(page, 'very-many-at-once')
+  await all.getByRole('button', { name: en('web.notifications.toast.view') }).click()
+  await expect(page).toHaveURL(/\/inbox$/)
+  await expect(inboxItems(page).first()).toContainText('Timing 50')
 })
 
 /**

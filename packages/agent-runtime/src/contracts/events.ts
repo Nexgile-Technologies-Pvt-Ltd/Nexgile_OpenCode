@@ -112,6 +112,7 @@ export type RunEvent =
   | DatabaseAskedInPart
   | DatabasePutTogether
   | DatabasePutTogetherOverMap
+  | DatabasePutTogetherWithPartners
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
@@ -1705,7 +1706,7 @@ interface DatabaseAsked {
 /** Of a question over several sources (#2459), which a version of the Runtime from before 1 January 2027 does not know. */
 interface DatabaseAskedInPart extends Omit<DatabaseAsked, 'v' | 'part'> {
   v: 2
-  /** Which part of the question this is, `p0`. Keys of another source stand in neither `sql` nor `values`. */
+  /** Which part of the question this is, `p0`, or `x2` when it is asked only to count which rows have no partner. Keys of another source stand in neither `sql` nor `values`. */
   part: string
 }
 
@@ -1720,7 +1721,7 @@ interface DatabasePutTogether {
   /** The things of the map that the question is about: each lies in several sources. */
   things: string[]
   sources: Array<{
-    /** As in `database.asked`. */
+    /** As in `database.asked`: `p0`, and `x2` for one that was asked only to count which rows have no partner. */
     id: string
     /** Of the package. */
     connection: string
@@ -1754,8 +1755,14 @@ interface DatabasePutTogetherOverMap extends Omit<DatabasePutTogether, 'v'> {
   v: 2
   /** The entries of the map that it rests on, as the release has them. */
   map: MapEntryUsed[]
-  /** Which rows of one source found no partner in another one. Null: nobody has counted it. */
-  partners: PartnersFound[] | null
+  /** As in version 3, without the two that it added. Null: nobody has counted it. */
+  partners: Array<Omit<PartnersFound, 'keys' | 'why'>> | null
+}
+/** Also with the rows that found no partner (#2461). Where no row had to have one, version 1 or 2 is written. */
+interface DatabasePutTogetherWithPartners extends Omit<DatabasePutTogetherOverMap, 'v' | 'partners'> {
+  v: 3
+  /** Each link once, and the worst one first. */
+  partners: PartnersFound[]
 }
 /** What belongs together over two sources, and how many rows of the one have nothing in the other. Counts only, and no key. */
 export interface PartnersFound {
@@ -1769,10 +1776,17 @@ export interface PartnersFound {
   /** So many rows were looked at, and so many of them have no partner. Null: nobody may know it, or nobody counted. */
   rows: number | null
   without: number | null
+  /** So many different keys found nobody. A row without a key is none of them. */
+  keys: number | null
   /** `without` of `rows`, in percent. */
   share: number | null
-  /** `beside`: so many that it has to stand beside the number. `no_number`: so many that there is none. `not_counted`: whoever asks may see only some rows of the partner, so nobody can say it. */
+  /** `beside`: so many that it has to stand beside the number. `no_number`: so many that there is none. `not_counted`: nobody can say it. */
   level: 'none' | 'below' | 'beside' | 'no_number' | 'not_counted'
+  /**
+   * Why nobody counted them. `rights`: whoever asks may see only some rows of the partner, and that one is missing would tell them of a row that is not for them. `too_large`: too much would be read
+   * for this alone. `not_possible`: a row counts only together with others. `failed`: a source gave no answer to it in time. Null: they are counted.
+   */
+  why: 'rights' | 'too_large' | 'not_possible' | 'failed' | null
 }
 /** One entry of the map that an answer rests on, and which of its versions. */
 export interface MapEntryUsed {
@@ -2080,7 +2094,7 @@ export const RUN_EVENTS = {
   'outside.ended': [1],
   'content.checked': [1, 2],
   'database.asked': [1, 2],
-  'database.put_together': [1, 2],
+  'database.put_together': [1, 2, 3],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],

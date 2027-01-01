@@ -38,6 +38,10 @@ const toTheFirst = (page: Page): Promise<boolean> =>
     return document.activeElement === first
   })
 
+/** A frame, or an element that keeps its tree to itself: the focus may have moved in there, and the page does not see it. */
+const keepsItsFocus = (page: Page): Promise<boolean> =>
+  page.evaluate(() => !!document.activeElement && (document.activeElement.localName === 'iframe' || (document.activeElement.localName.includes('-') && !document.activeElement.shadowRoot)))
+
 /**
  * Tab, which goes round: behind the last button of a page the next one is the first again. A browser with its own bars goes
  * through them on the way; Firefox without them stays where it is, so the test goes to the first one itself.
@@ -45,6 +49,6 @@ const toTheFirst = (page: Page): Promise<boolean> =>
 export async function tabRound(page: Page): Promise<void> {
   const before = await page.evaluateHandle(() => document.activeElement)
   await page.keyboard.press('Tab')
-  if ((await page.evaluate((last) => last === document.activeElement, before)) && !(await hasPlaces(page))) await toTheFirst(page)
+  if ((await page.evaluate((last) => last === document.activeElement, before)) && !(await hasPlaces(page)) && !(await keepsItsFocus(page))) await toTheFirst(page)
   await before.dispose()
 }

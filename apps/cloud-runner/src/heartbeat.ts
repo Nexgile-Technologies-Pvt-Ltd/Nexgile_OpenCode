@@ -60,8 +60,11 @@ export interface HeartbeatOptions {
 export interface Heartbeat {
   /** Sends one beat now and handles its answer (a beat already on its way is followed by another). */
   beat(): Promise<RunnerHeartbeatResponse | null>
-  /** Sends a beat shortly (what it reports changed); several calls close together send one, and after `QUICK_BEATS` the clock's next one tells it. */
-  beatSoon(): void
+  /**
+   * Sends a beat shortly (what it reports changed); several calls close together send one, and after `QUICK_BEATS` the clock's next one tells it.
+   * `isOnce`: what happens once in the life of a runner and is over before the clock's next beat, such as the beginning of a drain. It is always told.
+   */
+  beatSoon(isOnce?: boolean): void
   /** Beats that failed in a row. */
   failures(): number
   stop(): void
@@ -173,11 +176,11 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
 
   return {
     beat,
-    beatSoon() {
+    beatSoon(isOnce = false) {
       if (stopped || soon) return
       const now = performance.now()
       quick = quick.filter(at => now - at < 2 * opts.intervalMs)
-      if (quick.length >= QUICK_BEATS) return
+      if (quick.length >= QUICK_BEATS && !isOnce) return
       quick.push(now)
       soon = setTimeout(() => { soon = null; void beat() }, 100)
       ;(soon as { unref?: () => void }).unref?.()
