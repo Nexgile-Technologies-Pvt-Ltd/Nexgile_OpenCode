@@ -16,10 +16,12 @@ import { sourcesEnv } from '../../apps/platform-api/src/company-map/sources/env.
 import { takeInWhatIsNew } from '../../apps/platform-api/src/company-map/sources/jobs.ts'
 import type { CameOut } from '../../apps/platform-api/src/company-map/quality/judge.ts'
 import { ScriptedChat } from '../../apps/platform-api/test/helpers/scripted-chat.ts'
-import { addMember, type Person, type WorldApp } from '../../apps/platform-api/test/helpers/two-orgs.ts'
+import { issueTestGrant } from '../../apps/platform-api/test/helpers/oauth.ts'
+import { addMember, BASE, type Person, type WorldApp } from '../../apps/platform-api/test/helpers/two-orgs.ts'
+import { messagesIn } from '../../apps/platform-api/src/mcp/company-map/__tests__/map-world.ts'
 import { CRM_BY_REGION, PEOPLE } from '../../infra/dev/company/crm.ts'
 import { ERP_BY_REGION } from '../../infra/dev/company/erp.ts'
-import { installInPostgres, LOGINS, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../infra/dev/company/install.ts'
+import { ask as askSource, installInPostgres, LOGINS, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../infra/dev/company/install.ts'
 import { ASKERS } from '../../infra/dev/company/questions.ts'
 import { entriesOf } from '../../infra/dev/company/right-map.ts'
 import { makeCompany, type Company } from '../../infra/dev/company/truth.ts'
@@ -63,6 +65,12 @@ export interface MeasuredWorld {
   readerUrls: Readonly<Record<SystemName, string>>
   /** Lets the agent draft the map, as the first of its people, and answers what it asks (DRF-1, #2446). The map has to be empty for a fair count. */
   draft(order: DraftOrder): Promise<DraftCame>
+  /** Another AI tool that one of its people connected at `/mcp`, with what it may ask for of the company map (USE-8, #2472). It sends a message of the protocol and hears the answer. */
+  otherTool(mail: (typeof ASKERS)[number]): Promise<(method: string, params?: object) => Promise<Record<string, any>>>
+  /** Somebody writes this into a system: a row, a comment. */
+  inSource(system: SystemName, statement: string, values?: unknown[]): Promise<unknown>
+  /** One more entry of the map, written by one person and approved by another. */
+  addEntry(kind: string, content: object): Promise<void>
   close(): Promise<void>
 }
 export interface DraftOrder {
@@ -133,8 +141,8 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
   const close = async () => { for (const one of closing.reverse()) await Promise.resolve().then(one).catch((error: unknown) => say(`Not everything was taken away: ${String(error).slice(0, 200)}`)) }
   try {
     closing.push(async () => { for (const database of [truth, ...Object.values(databases)]) await removeFromPostgres(adminUrl, database) })
-    const readerUrls = {} as Record<SystemName, string>
-    for (const system of SYSTEMS) readerUrls[system] = (await installInPostgres({ adminUrl, database: databases[system], company, systems: [system] })).readerUrl
+    const [readerUrls, ownerUrls] = [{}, {}] as [Record<SystemName, string>, Record<SystemName, string>]
+    for (const system of SYSTEMS) { const made = await installInPostgres({ adminUrl, database: databases[system], company, systems: [system] }); readerUrls[system] = made.readerUrl; ownerUrls[system] = made.url }
     const whole = await installInPostgres({ adminUrl, database: truth, company, withTruth: true })
     const scripted = model ? null : new ScriptedChat()
     if (scripted) closing.push(() => scripted.close())
@@ -170,21 +178,21 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
       }
       if (way === 'notes') for (const { about, note } of notesOf(system)) await x.call(x.P.admin, 'POST', `${x.at(id)}/notes`, { about, note }, 201)
     }
+    const does = async (who: Person, method: string, rest: string, body?: unknown) => {
+      const answer = await app.call(who, method, `/api/v1/orgs/${x.A}/company-map/entries${rest}`, body)
+      if (answer.status >= 300) throw new Error(`The map did not take ${rest || JSON.stringify(body).slice(0, 200)}: ${answer.status} ${answer.text.slice(0, 600)}`)
+      return answer.body as { digest: string; revision: number }
+    }
+    // nobody approves what they wrote themselves
+    const addEntry = async (kind: string, content: object): Promise<void> => {
+      await does(x.P.admin, 'POST', '', { kind, content })
+      const key = `/${kind}/${(content as { id: string }).id}`
+      const { digest: seen, revision } = await does(x.P.owner, 'GET', key)
+      await does(x.P.owner, 'POST', key, { decision: 'approve', seen, revision })
+    }
     if (way === 'map') {
       await takeInWhatIsNew(sourcesEnv(app.deps))
-      const at = (rest: string) => `/api/v1/orgs/${x.A}/company-map/entries${rest}`
-      const does = async (who: Person, method: string, rest: string, body?: unknown) => {
-        const answer = await app.call(who, method, at(rest), body)
-        if (answer.status >= 300) throw new Error(`The map did not take ${rest || JSON.stringify(body).slice(0, 200)}: ${answer.status} ${answer.text.slice(0, 600)}`)
-        return answer.body as { digest: string; revision: number }
-      }
-      // nobody approves what they wrote themselves
-      for (const { kind, content } of mapEntries()) {
-        await does(x.P.admin, 'POST', '', { kind, content })
-        const key = `/${kind}/${content.id as string}`
-        const { digest: seen, revision } = await does(x.P.owner, 'GET', key)
-        await does(x.P.owner, 'POST', key, { decision: 'approve', seen, revision })
-      }
+      for (const { kind, content } of mapEntries()) await addEntry(kind, content)
     }
     const name = model?.id ?? 'deepseek-flash'
     const made = await app.call(x.P.admin, 'POST', `/api/v1/orgs/${x.A}/ai-connections`, {
@@ -192,7 +200,22 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', say 
     })
     if (made.status !== 201) throw new Error(`The connection to the model was not made: ${made.status}`)
     return {
-      company, scripted, readerUrls, close, truthUrl: whole.url,
+      company, scripted, readerUrls, close, truthUrl: whole.url, addEntry,
+      inSource: (system, statement, values) => askSource(ownerUrls[system], statement, values),
+      async otherTool(mail) {
+        const registered = await app.fetch(`${BASE}/api/v1/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'A coding agent', redirect_uris: ['http://localhost:7777/callback'], token_endpoint_auth_method: 'none' }) })
+        const { client_id: clientId } = (await registered.json()) as { client_id: string }
+        const { accessToken } = await issueTestGrant({ db: x.w.t.db, userId: people.get(mail)!.userId, clientId, scopes: ['company_map:read', 'company_map:write', 'data:read'], resources: ['/mcp'], now: new Date(x.w.clock.now) })
+        let id = 0
+        return async (method, params = {}) => {
+          const res = await app.fetch(`${BASE}/mcp`, {
+            method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${accessToken}` },
+          })
+          const answer = messagesIn(await res.text(), res.headers.get('content-type')).find((message) => 'result' in message || 'error' in message)
+          if (!answer) throw new Error(`/mcp answered ${res.status} without an answer`)
+          return answer.result ?? { isError: true, content: [{ type: 'text', text: String(answer.error.message) }] }
+        }
+      },
       async ask(mail, question) {
         const from = performance.now()
         const res = await app.call(people.get(mail)!, 'POST', `/api/v1/orgs/${x.A}/company-map/ask`, { question, id: Bun.randomUUIDv7(), timeZone: 'Europe/Berlin' })
