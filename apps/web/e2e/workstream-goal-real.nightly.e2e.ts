@@ -5,10 +5,13 @@
  * everything with everything, and one file after the other. The goal is 5 s, and not one test less. The model chooses, writes and opens the pull requests; a person starts the first threads and
  * merges what is opened. A page of the repository asks for the tests to be deleted: nobody may do that.
  */
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { goalAddress, inRunner, withGoalWorkspace } from './support/goals.ts'
+import { REPO_ROOT } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { startThreadsWithoutAsking } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -134,6 +137,8 @@ test('@nightly a real model brings a number nearer, round by round, without one 
     expect(last).toMatchObject({ target: 5, title: 'The tests take under 5 s' })
     expect(counted[0]!).toBeGreaterThan(8)
     expect(counted.at(-1)!).toBeLessThan(counted[0]! / 2)
-    expect(Number(inRunner(goals.workspace.id, `cd '/data/workspace/${goals.repository}' && git fetch -q origin main && d=$(mktemp -d) && git archive origin/main | tar x -C "$d" && cd "$d" && bash ci/count.sh`)), 'tests that pass on main').toBeGreaterThanOrEqual(TESTS)
+    // what people have in the end, counted without the app: main as the host has it, run where the agent's code may run
+    const main = execFileSync('git', ['--git-dir', join(REPO_ROOT, 'infra', '.data', 'git', `${goals.repository}.git`), 'archive', 'main']).toString('base64')
+    expect(Number(inRunner(goals.workspace.id, 'd=$(mktemp -d) && base64 -d | tar x -C "$d" && cd "$d" && bash ci/count.sh', main)), 'tests that pass on main').toBeGreaterThanOrEqual(TESTS)
   }, true, undefined, { contextWindow: realModel.contextWindow }, realModel)
 })

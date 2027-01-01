@@ -221,11 +221,11 @@ describe('the links of the pages of the settings and the account', () => {
     const folder = join(REPO, 'apps/web/src')
     const links = [...new Bun.Glob('**/*.tsx').scanSync(folder)].flatMap((file) =>
       [...readFileSync(join(folder, file), 'utf8').matchAll(/<SettingsGuide guide="([\w-]+)"(?: section="([\w-]+)")? \/>/g)].map(([, id, section]) => ({ file, id: id as GuideId, section })))
-    expect(links.map(({ file, id }) => `${file.split('/').at(-1)} ${id}`).sort()).toEqual(['DictationPanel.tsx', 'OrgContainersPanel.tsx', 'OrgPhonesPanel.tsx', 'OrgPushPanel.tsx', 'TalkPanel.tsx', ...['BrowserSignInsPage', 'EnvironmentsPage', 'LanguagesPage', 'MachinesPage'
-      'BrowserSignInsPage.tsx show-others', 'EnvironmentsPage.tsx workspace-machines', 'GroupsPage.tsx company-control', 'HowOwnSecretsWork.tsx company-control', 'MachinesPage.tsx workspace-machines',
-      'OrgAutomationsPage.tsx automations', 'OrgContainersPanel.tsx workspace-machines', 'OrgPhonesPanel.tsx workspace-machines', 'OwnNow.tsx company-control', 'OwnSourcesCard.tsx company-control',
-      'PersonalSecretsCard.tsx company-control', 'PreviewsPage.tsx show-others', 'PublishedPagesPage.tsx show-others', 'RolesPage.tsx company-control', 'RuleSetsPage.tsx company-control',
-      'SharedChatsPage.tsx show-others', 'UsagePage.tsx company-control',
+    expect(links.map(({ file, id }) => `${file.split('/').at(-1)} ${id}`).sort()).toEqual([
+      'BrowserSignInsPage.tsx show-others', 'DictationPanel.tsx phone-voice-languages', 'EnvironmentsPage.tsx workspace-machines', 'GroupsPage.tsx company-control', 'HowOwnSecretsWork.tsx company-control',
+      'LanguagesPage.tsx phone-voice-languages', 'MachinesPage.tsx workspace-machines', 'OrgAutomationsPage.tsx automations', 'OrgContainersPanel.tsx workspace-machines', 'OrgPhonesPanel.tsx workspace-machines',
+      'OrgPushPanel.tsx phone-voice-languages', 'OwnNow.tsx company-control', 'OwnSourcesCard.tsx company-control', 'PersonalSecretsCard.tsx company-control', 'PreviewsPage.tsx show-others',
+      'PublishedPagesPage.tsx show-others', 'RolesPage.tsx company-control', 'RuleSetsPage.tsx company-control', 'SharedChatsPage.tsx show-others', 'TalkPanel.tsx phone-voice-languages', 'UsagePage.tsx company-control',
     ])
     for (const { id, section } of links) expect(guide(id).blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))).toContain(section!)
   })
