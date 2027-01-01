@@ -14,6 +14,7 @@ const QUIET_MS = 60_000
  */
 export function usePublication(client: Pick<SpecsClient, 'call'>, orgId: string, specId: string, refreshKey: unknown) {
   const [publication, setPublication] = useState<SpecPublication | null>(null)
+  const [isRead, setRead] = useState(false)
   const round = useRef(0)
   const latest = useRef(publication)
   latest.current = publication
@@ -25,6 +26,7 @@ export function usePublication(client: Pick<SpecsClient, 'call'>, orgId: string,
     } catch {
       // what is shown stays; the next event of the project reads it again
     }
+    if (mine === round.current) setRead(true)
   }, [client, orgId, specId])
   useEffect(() => {
     void reload()
@@ -44,6 +46,7 @@ export function usePublication(client: Pick<SpecsClient, 'call'>, orgId: string,
   }, busy ? PUBLISHING_POLL_MS : QUIET_MS)
   return {
     publication,
+    isReading: publication === null && !isRead,
     reload,
     /** What an action answered; an older read that is still on its way is not shown over it. */
     replace(value: SpecPublication) {

@@ -58,7 +58,7 @@ export function ProposalsBox({ org, project, client, learns, onDecided, classNam
   const open = proposalOfSheet(sheet)?.id
   const onCard = (p: SkillProposalSummary): Proposals => (p.id === open ? { ...proposals, problems: {} } : proposals)
   const sheets = <ProposalSheets sheet={sheet} proposals={proposals} neighbours={[...items, ...before]} canDecide={canDecide} orgId={org.orgId} projectId={project.id} at={at} now={now} client={client} />
-  if (isQuiet) return sheets
+  if (isQuiet) return <>{learns === undefined && list.status === 'loading' && <div data-answer-waits="" />}{sheets}</>
   return (
     <>
       <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-xl border border-accent/40 bg-raised px-4 py-4 shadow-lift-1 sm:px-5 ${className}`} data-proposals={list.status} data-proposals-waiting={waiting}>

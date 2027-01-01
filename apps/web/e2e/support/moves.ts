@@ -18,8 +18,14 @@ export async function moves(page: Page, path: string, order: number, asideIn?: s
   try {
     if (size) await other.setViewportSize(size)
     await other.addInitScript(noteJumps, asideIn ? { mark: MARK, asideIn } : MARK)
+    // nobody waits longer than `MOST_MS` for what is above (`packages/ui/src/lib/__tests__/from-above.browser.test.ts`): here the speed of the machine would decide
+    await other.addInitScript(() => {
+      const { setTimeout: soon } = window
+      window.setTimeout = ((act: TimerHandler, after?: number, ...given: unknown[]) => soon(act, given[0] instanceof Element ? 60_000 : after, ...given)) as typeof setTimeout
+    })
     other.on('console', (message) => { if (message.text().startsWith(MARK)) moved.push(JSON.parse(message.text().slice(MARK.length)) as Jump) })
-    await other.route((url) => url.pathname.includes('/api/'), async (route) => {
+    // what is told over a stream never ends
+    await other.route((url) => url.pathname.includes('/api/') && !/\/(events|stream)\b/.test(url.pathname), async (route) => {
       open.add(route)
       await new Promise((done) => setTimeout(done, late(new URL(route.request().url()).pathname, order)))
       // the page is closed while the last ones are on their way
@@ -28,9 +34,10 @@ export async function moves(page: Page, path: string, order: number, asideIn?: s
       last = Date.now()
     })
     await other.goto(path)
-    await expect(other.locator('main h1').first()).toBeVisible()
-    await expect(other.locator('main [data-answer-waits]')).toHaveCount(0)
+    await expect(other.locator('main :is(h1, h2):visible').first()).toBeVisible()
+    await expect(other.locator('main [data-answer-waits]')).toHaveCount(0, { timeout: 15_000 })
     await expect.poll(() => open.size === 0 && Date.now() - last > 700, { message: `what ${path} still waits for`, timeout: 30_000 }).toBe(true)
+    await expect(other.locator('[data-comes-below]'), `what nobody sees on ${path} with every answer there`).toHaveCount(0)
   } finally {
     await other.close()
   }

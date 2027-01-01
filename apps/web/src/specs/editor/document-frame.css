@@ -1063,6 +1063,12 @@
 /* Nobody reads that something is read while it takes no time */
 @keyframes facts-wait { from { visibility: hidden; } }
 
+/* On a phone the chip of a task's work item takes a line of its own. While the items are read, the text comes with them and is not pushed down by them: as with `@nexgile/ui/from-above`, which marks nothing in a text, for two seconds at most, and not once somebody is in the text */
+@media (width < 40rem) {
+  .spec-editor[data-waits-for-chips]:not(:focus-within) .spec-editor-content > :not(:first-child, .spec-under-title) { animation: below-the-name 2s step-end; }
+}
+@keyframes below-the-name { from { opacity: 0; } }
+
 /* What stands under the name (under-title.ts): no part of the text, though it stands in it */
 .spec-editor .spec-editor-content > .spec-under-title {
   margin-block: -.375rem 1.25rem;

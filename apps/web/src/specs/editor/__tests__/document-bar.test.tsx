@@ -215,6 +215,20 @@ describe('what waits for the person', () => {
     expect(textOf(html)).toContain(en('specs.frame.moreAlerts', { count: 2 }))
   })
 
+  test('while one of them still asks whether it has a card, what stands below waits for it, and is told when it knows', () => {
+    const list = new PageList<DocumentAlert>()
+    const waits = () => render(<DocumentAlerts tab="agent" list={list} />).includes('data-answer-waits=""')
+    let told = 0
+    list.subscribe(() => void told++)
+    list.give('one', [], true)
+    list.give('two', [alert('light', 10)])
+    expect([waits(), list.list().length, told]).toEqual([true, 1, 2])
+    list.give('one', [], true)
+    expect(told).toBe(2)
+    list.give('one', [])
+    expect([waits(), list.list().length, told]).toEqual([false, 1, 3])
+  })
+
   test('a card that somebody closed stays closed in this browser, for this person; a storage that fails loses nothing else', () => {
     const kept = new Map<string, string>()
     const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
