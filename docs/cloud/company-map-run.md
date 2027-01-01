@@ -84,6 +84,7 @@ Try these four as the people, not as an Owner:
   | `company_map.match_due`, `company_map.match` | compares two lists, such as the customers of two systems |
   | `company_map.measure_due`, `company_map.measure` | asks the questions with known answers again, also before a new version or another model counts |
   | `company_map.wrong_due`, `company_map.wrong_look` | the agent that looks at an answer of which somebody said **This is wrong** |
+  | `company_map.number_due`, `company_map.number_look` | look at the [numbers that people watch](company-map-watched-numbers.md), and tell who is to hear it |
   | `company_map.tell` | tells who uses an entry that it changes their numbers |
   | `company_map.home_due`, `company_map.home` | brings the map and its repository into step, when it has one |
 

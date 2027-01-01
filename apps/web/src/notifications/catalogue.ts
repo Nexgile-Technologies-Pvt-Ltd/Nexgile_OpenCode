@@ -601,6 +601,21 @@ const MAP_PAPER_KEYS: Readonly<Record<string, string>> = { stopped: 'web.notific
 /** A document has no name for somebody who may not open it. */
 const ofMapSource = (name: unknown, named: string, unnamed: string): NotificationDetail => (typeof name === 'string' ? { key: named, values: { source: name } } : { key: unnamed, values: {} })
 
+/** USE-6: what a watched number is, for whoever may ask for it; for the others only that somebody watches it. */
+const NUMBER_TOLD_KEYS: Readonly<Record<string, string>> = { under: 'web.notifications.inbox.numberTold.under', over: 'web.notifications.inbox.numberTold.over', changes: 'web.notifications.inbox.numberTold.changes', no_value: 'web.notifications.inbox.numberTold.noValue' }
+function numberTold(payload: Record<string, unknown>, locale: string): NotificationDetail | null {
+  const { is } = payload
+  const by = textOf(payload, 'by')
+  if (textOf(payload, 'title') === null) return by === null ? null : { key: 'web.notifications.inbox.numberTold.closed', values: { name: by } }
+  if (typeof is !== 'string' || !Object.hasOwn(NUMBER_TOLD_KEYS, is)) return null
+  const unit = textOf(payload, 'unit')
+  const amount = (field: string): string => { const value = textOf(payload, field); return value === null ? '' : [numberInWords(value, unit, locale), unitBeside(unit)].filter(Boolean).join(' ') }
+  return { key: NUMBER_TOLD_KEYS[is]!, values: { value: amount('value'), limit: amount('limit'), before: amount('before') } }
+}
+const WATCH_STOPPED_KEYS: Readonly<Record<string, string>> = {
+  no_right: 'web.notifications.inbox.watchStopped.noRight', not_there: 'web.notifications.inbox.watchStopped.notThere', meaning: 'web.notifications.inbox.watchStopped.meaning', own_rows: 'web.notifications.inbox.watchStopped.ownRows', no_answer: 'web.notifications.inbox.watchStopped.noAnswer',
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
   'company_map.source_changed': ({ what, name }) => (typeof what === 'string' && Object.hasOwn(MAP_SOURCE_KEYS, what) ? ofMapSource(name, MAP_SOURCE_KEYS[what]!, MAP_PAPER_KEYS[what]!) : null),
@@ -617,6 +632,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'company_map.wrong_found': ({ what }) => mapWrong(what),
   'company_map.wrong_answered': ({ what }) => mapWrong(what),
   'company_map.worse': ({ what, worse }) => (typeof worse === 'number' && (what === 'version' || what === 'model') ? { key: what === 'version' ? 'web.notifications.inbox.companyMap.worseVersion' : 'web.notifications.inbox.companyMap.worseModel', values: { count: worse } } : null),
+  'company_map.number_told': (payload, { locale }) => numberTold(payload, locale),
+  'company_map.watch_stopped': ({ why }) => (typeof why === 'string' && Object.hasOwn(WATCH_STOPPED_KEYS, why) ? { key: WATCH_STOPPED_KEYS[why]!, values: {} } : null),
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null

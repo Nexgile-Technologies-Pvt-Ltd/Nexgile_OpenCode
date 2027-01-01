@@ -82,6 +82,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
 | `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
 | `GET /numbers`, `GET /numbers/{id}/value` | [the value of a number](company-map-as-code.md), for a program those that a person chose for its token | ask the databases | `company_map:ask` |
+| `GET /watched-numbers` and below | [the numbers that somebody watches](company-map-watched-numbers.md): their own only | ask the databases | no |
 | `GET /files` | [the whole map as files](company-map-as-code.md#the-map-as-files), as far as the caller sees it | see | `company_map:read` |
 | `POST /files/compare`, `POST /files` | what a set of files would change, and bringing them in as drafts | write | `company_map:write` |
 | `GET /source-changes` and below | [what changed in the sources](company-map-changes.md), and what people say to it | by the route | `company_map:read` |

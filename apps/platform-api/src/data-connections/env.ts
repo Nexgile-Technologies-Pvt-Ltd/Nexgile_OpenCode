@@ -50,7 +50,7 @@ export interface DataEnv {
 export const isThere = (env: Pick<DataEnv, 'mapIsOn'>, orgId: string, { system }: Pick<ConnectionRow, 'system'>): boolean => !isDataApp(system) || env.mapIsOn(orgId)
 
 /** For which organisations it is on, as it is when somebody asks. */
-export const switchesOf = (deps: Pick<AppDeps, 'flags'>): Pick<DataEnv, 'isOn' | 'mapIsOn'> => ({
+export const switchesOf = (deps: { flags: Pick<AppDeps['flags'], 'isEnabled'> }): Pick<DataEnv, 'isOn' | 'mapIsOn'> => ({
   isOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), mapIsOn: (orgId) => deps.flags.isEnabled(MAP_FLAG, { orgId }),
 })
 

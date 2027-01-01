@@ -18,7 +18,7 @@ describe('the list', () => {
   test('has every start once, in groups; a group in which nothing can be chosen comes last', () => {
     const groups = offersFor(all, '', en)
     expect(groups.flatMap(({ offers }) => offers.map((offer) => offer.type)).sort()).toEqual(all.map(({ type }) => type).sort())
-    expect(groups.map(({ group }) => group)).toEqual(['time', 'messages', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals', 'outside', 'alarms'].filter((g) => g !== 'outside').toSpliced(1, 0, 'outside') as never)
+    expect(groups.map(({ group }) => group)).toEqual(['time', 'messages', 'numbers', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals', 'outside', 'alarms'].filter((g) => g !== 'outside').toSpliced(1, 0, 'outside') as never)
   })
   test('of a chat program without an own account stands behind what can be chosen', () => {
     expect(offersFor(all, '', en).find(({ group }) => group === 'messages')!.offers.map(({ type, state }) => [type, state])).toEqual([['chat_message', 'ready'], ['chat_marked', 'link']])

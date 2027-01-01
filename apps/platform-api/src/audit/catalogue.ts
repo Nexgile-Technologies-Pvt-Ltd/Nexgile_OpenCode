@@ -318,6 +318,7 @@ import {
   PEOPLE_COLUMNS, STUDIO_BUILDERS_BY, STUDIO_USE_BY,
   USAGE_LIST_KINDS,
   ADDRESS_LIST_MODES, CALLER_GROUPS, OUTGOING_KINDS,
+  NUMBER_WATCH_IS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS, SIGN_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -9040,6 +9041,37 @@ export const AUDIT_ACTIONS = {
     sample: { answer: 'other', id: '01a2273d-97a2-7000-9e62-918f72541ca1', person: '01a2273d-97a2-7000-9e62-918f72541c9b' },
   },
   // PRV-2: how right the company map is (docs/cloud/company-map-quality.md)
+  // USE-6: numbers that somebody watches. No value and no limit is ever here
+  'company_map.watch_added': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ watch: Uuid, rule: z.enum(NUMBER_WATCH_IS), people: z.array(Uuid).max(20), rooms: z.array(Uuid).max(5) }),
+    description: 'A person watches a number of the company map: it is asked by the clock with their rights, and they, other people, channels or tasks are told when it is not as it should be. `rule`: what that means, without the limit. `people`, `rooms`: who hears it besides them.',
+    sample: { watch: '01a2273d-97a2-7000-9e62-918f72541c98', rule: 'under', people: ['01a2273d-97a2-7000-9e62-918f72541c99'], rooms: [] },
+  },
+  'company_map.watch_changed': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ watch: Uuid, fields: z.array(z.enum(['rule', 'days', 'leastRows', 'twice', 'quietDays', 'when', 'time', 'timeZone', 'me', 'people', 'rooms', 'paused', 'meaning'])).max(13), rule: z.enum(NUMBER_WATCH_IS), people: z.array(Uuid).max(20), rooms: z.array(Uuid).max(5) }),
+    description: 'A person changed what they watch of a number, paused it or let it go on. `meaning`: the number means something else by now, and they looked at the limit. `people`, `rooms`: who hears it now.',
+    sample: { watch: '01a2273d-97a2-7000-9e62-918f72541c98', fields: ['rule'], rule: 'under', people: [], rooms: [] },
+  },
+  'company_map.watch_removed': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ watch: Uuid, tasks: z.number().int().min(0) }),
+    description: 'A person does not watch this number any more. `tasks`: how many starts of tasks had waited for it. Each of them is `workspace.task_trigger_removed`.',
+    sample: { watch: '01a2273d-97a2-7000-9e62-918f72541c98', tasks: 1 },
+  },
+  'company_map.watch_told': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ watch: Uuid, person: Uuid, people: z.number().int().min(0), closed: z.number().int().min(0), rooms: z.number().int().min(0), tasks: z.number().int().min(0) }),
+    description: 'A watched number was not as it should be, and that was told. `person`: with whose rights it was asked. `people`: how many heard its value, `closed`: how many heard only that it is so, because they may not ask for it. `rooms`: channels, `tasks`: tasks that wait for it. The questions are `data.asked`. No value is here.',
+    sample: { watch: '01a2273d-97a2-7000-9e62-918f72541c98', person: '01a2273d-97a2-7000-9e62-918f72541c9b', people: 2, closed: 1, rooms: 0, tasks: 1 },
+  },
+  'company_map.watch_stopped': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ watch: Uuid, person: Uuid, why: z.enum(['no_right', 'not_there', 'meaning', 'own_rows']) }),
+    description: 'A number is not watched until somebody lets it go on: whoever watches it may not ask for it now (`no_right`), it does not count in the map (`not_there`), it means something else than when its limit was set (`meaning`), or its value is another one for each person and others would hear it (`own_rows`). `person`: whose watch it is.',
+    sample: { watch: '01a2273d-97a2-7000-9e62-918f72541c98', person: '01a2273d-97a2-7000-9e62-918f72541c9b', why: 'meaning' },
+  },
   'company_map.question_added': {
     targetType: 'company_map_question',
     details: z.strictObject({ known: z.enum(['number', 'rows', 'none', 'page']), sources: z.array(z.string().max(64)).max(21) }),

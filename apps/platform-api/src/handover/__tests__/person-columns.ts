@@ -733,6 +733,9 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'library_skill_installs.user_id',
     'notification_preferences.user_id',
     'data_schedules.person_id',
+    // USE-6: the numbers of the company map that they watch, and the watches of others that tell them
+    'company_map_number_watches.person_id',
+    'company_map_number_hears.user_id',
     // USE-10: their own questions to the company map
     'company_map_asked.person_id',
     // USE-1: what a word with several meanings means for them

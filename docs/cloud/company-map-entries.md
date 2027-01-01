@@ -42,11 +42,13 @@ Whoever may approve has these buttons below an entry. After each of them the nex
 | **Not right any more** | With a reason. It stays readable, and no answer uses it any more |
 | **Take out** | With a reason. It can be brought back, as a draft |
 
+Whoever may write and not approve has two of them: **Change**, and **Propose to take it out** with a reason, which waits for somebody who may approve. Their own draft, which never counted, they take out themselves with **Take out**.
+
 In a personal space nobody else is there, so **Give to somebody else** is called **Change who is responsible**. Escape closes the field for a reason while nothing is written in it.
 
 You cannot approve what you wrote yourself, unless you are alone in the organisation. The page says so, and who can. It also says when an action needs two people.
 
-**Several at once.** Choose up to 50 of the list, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Some have no box, because they are read one by one: actions, numbers and rules about money, whatever has a high risk, what something speaks against, what has a question, and guesses that are not sure. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
+**Several at once**, for whoever may approve: each entry of the list has a box. Choose up to 50, or press the line above the list that chooses all that can be approved together. You see each of them in plain words, and take out the ones that you are not sure of, before you approve the rest with one press. Some have no box, because they are read one by one: actions, numbers and rules about money, whatever has a high risk, what something speaks against, what has a question, and guesses that are not sure. When somebody else decided one of them meanwhile, nothing is approved, and the page says which one it was.
 
 ## Write an entry
 

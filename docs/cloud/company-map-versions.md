@@ -65,10 +65,11 @@ On the page both values of the first changed number are asked for by themselves,
 | The map itself | another entry that names it | as in the map |
 | Studio | a project that has a [copy](../agents/from-company-map.md) of it | whoever may open the project |
 | Cowork | a kept answer, and an answer that somebody gets by the clock | whoever may ask the database; a schedule only its own person |
+| The map itself | a [number that somebody watches](company-map-watched-numbers.md) | only its own person |
 | Specs | an automation, a term, a document that names it | whoever may open the project |
 | Other programs | a token that asked for it | its own person; of a service whoever looks after the tokens |
 
-Goals, watches and requirements follow with the tasks that connect them to the map (#2470, #2469).
+Goals and requirements follow with the tasks that connect them to the map (#2470, #2469).
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 

@@ -71,6 +71,7 @@ import { registerDraftExportParts } from '../../company-map/drafting/privacy.ts'
 import { registerMatchExportParts } from '../../company-map/matches/privacy.ts'
 import { registerPublishedPagesExportPart } from '../../modules/publications/privacy.ts'
 import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
+import { registerWatchedNumberExportParts } from '../../company-map/watched-numbers/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
 import { INVENTORY, inExport } from '../../../../../scripts/data-inventory.ts'
@@ -120,6 +121,7 @@ beforeAll(async () => {
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
   registerBenefitExportParts()
+  registerWatchedNumberExportParts()
   registerWikiExportParts(null)
   registerDataExportParts()
   registerMapAskExportParts()

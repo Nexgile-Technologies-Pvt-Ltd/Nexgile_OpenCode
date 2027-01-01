@@ -277,6 +277,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapVersions.list` (GET /api/v1/orgs/:orgId/company-map/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.uses` (GET /api/v1/orgs/:orgId/company-map/uses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.values` (POST /api/v1/orgs/:orgId/company-map/values) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapWatched.add` (POST /api/v1/orgs/:orgId/company-map/watched-numbers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.change` (PATCH /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.list` (GET /api/v1/orgs/:orgId/company-map/watched-numbers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.lookNow` (POST /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId/looks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.one` (GET /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.people` (GET /api/v1/orgs/:orgId/company-map/watched-numbers/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.remove` (DELETE /api/v1/orgs/:orgId/company-map/watched-numbers/:watchId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
+| `companyMapWatched.try` (POST /api/v1/orgs/:orgId/company-map/watched-numbers/try) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | USE-6 |
 | `companyMapWords.forget` (DELETE /api/v1/orgs/:orgId/company-map/words) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-1 |
 | `companyMapWords.list` (GET /api/v1/orgs/:orgId/company-map/words) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-1 |
 | `companyMapWords.offered` (GET /api/v1/orgs/:orgId/company-map/words/offered) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | USE-1 |
@@ -4871,6 +4879,18 @@ PRV-2 ([company-map-quality.md](company-map-quality.md)): the questions whose an
 | Numbers that are right too | question | 3 | — | 400 `validation_failed` | PRV-2 |
 | Sources that a question needs | question | 20 | — | 400 `validation_failed` | PRV-2 |
 | How long it is kept what came out of a question | question | 400 days | — | it is deleted, except what came out last | PRV-2 |
+
+## Numbers that somebody watches
+
+USE-6 ([company-map-watched-numbers.md](company-map-watched-numbers.md)): each look asks its number like any other question to the company map, with the rights and the limits of whoever made the watch.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Watches of one person | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `watched_numbers`) | USE-6 |
+| Other people and channels that hear it | watch | 20 and 5 | — | 400 `validation_failed` | USE-6 |
+| The days that its value is over, and the days of silence after it was told | watch | 366 and 90 | — | 400 `validation_failed` | USE-6 |
+| How long it is tried again when a source is away | look | 12 hours, and never into the next look | — | the look is left out, and whoever made the watch is told once | USE-6 |
+| How long a look with its value is kept | look | 180 days | — | it is deleted | USE-6 |
 
 ## Answers that somebody called wrong
 

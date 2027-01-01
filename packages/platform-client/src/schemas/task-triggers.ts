@@ -1,6 +1,6 @@
 /**
  * AUT-2: what starts a task of a Cowork workspace besides its schedule, its address and an event of GitHub: something that happens in a project of
- * Specs, a push to a repository, an alarm, a ticket of a tracker, or a message in a channel of a chat program. Every one of them stands in `trigger-catalogue.ts`. A task has up to ten.
+ * Specs, a push to a repository, an alarm, a ticket of a tracker, a message in a channel of a chat program, or a watched number of the company map. Every one of them stands in `trigger-catalogue.ts`. A task has up to ten.
  * Behind `cloud.task_starts`; the guide is docs/cloud/start-a-task.md.
  *
  * GET    …/workspaces/:workspaceId/tasks/:taskId/triggers/offer         tasks.triggers.offer    workspace.tasks.manage
@@ -95,6 +95,8 @@ const ChatMarked = z.strictObject({
   marks: z.array(Mark).min(1).max(TASK_TRIGGER_LIMITS.values).refine((v) => new Set(v).size === v.length, { message: 'names one value twice' }),
   words: Words,
 })
+/** USE-6 (#2470): a number of the company map that whoever adds this start watches themselves (`company-map-watched-numbers.ts`). When it starts, and at which value, is said there. */
+const NumberWatched = z.strictObject({ type: z.literal('number_watched'), watchId: Id })
 /** AUT-3: something happened in a repository. Every filter has to fit. `requireWriteAccess`: only what somebody did who may write to the repository. */
 const RepositoryFilterSchema = z.strictObject({
   field: z.enum(REPOSITORY_EVENT_FIELDS),
@@ -118,6 +120,7 @@ export type TaskTrigger =
   | z.output<typeof AlarmTrigger>
   | z.output<typeof ChatMessage>
   | z.output<typeof ChatMarked>
+  | z.output<typeof NumberWatched>
   | z.output<typeof TicketLabeled>
   | z.output<typeof TicketAssigned>
   | z.output<typeof TicketStatus>
@@ -135,7 +138,7 @@ const options = AutomationTrigger.options
   })
 type Union = z.ZodDiscriminatedUnion<[typeof AlarmTrigger, typeof TicketLabeled], 'type'>
 export const TaskTrigger = z
-  .discriminatedUnion('type', [...options, ChatMessage, ChatMarked, AlarmTrigger, TicketLabeled, TicketAssigned, TicketStatus, RepositoryTrigger] as unknown as Union['options'])
+  .discriminatedUnion('type', [...options, ChatMessage, ChatMarked, NumberWatched, AlarmTrigger, TicketLabeled, TicketAssigned, TicketStatus, RepositoryTrigger] as unknown as Union['options'])
   .superRefine((trigger, ctx) => {
     const push = trigger as unknown as TaskTrigger
     if (push.type === 'code_push' && !push.projectId && (push.linkedFilesOnly || push.releaseBranches?.ofReleases)) {
@@ -245,10 +248,10 @@ export type TaskTriggerOffers = z.infer<typeof TaskTriggerOffers>
  * What can be chosen: a project of Specs (`projects`; `alarms`: those that take alarms), a repository (with `system`: of this host), a tracker, a channel of a chat program in
  * which the bot is and that the person reads there too (`chat_rooms`; `chat_rooms_marks`: of those that say who marks a message); and in the one that was chosen
  * (`in`) the specs, phases, labels and themes of a project, the labels, statuses, types and people of a tracker, and the severities, services
- * and environments that its alarms had.
+ * and environments that its alarms had. `watched_numbers`: the numbers of the company map that the person watches, by the id of the watch.
  */
 export const TASK_TRIGGER_CHOICES = [
-  'projects', 'alarms', 'repositories', 'trackers', 'chat_rooms', 'chat_rooms_marks',
+  'projects', 'alarms', 'repositories', 'trackers', 'chat_rooms', 'chat_rooms_marks', 'watched_numbers',
   'specs', 'phases', 'labels', 'themes',
   'ticket_labels', 'ticket_statuses', 'ticket_types', 'ticket_people',
   'severities', 'services', 'environments',
@@ -316,5 +319,5 @@ export function filtersOf(trigger: TaskTrigger): string[] {
     return value !== undefined && value !== false && !(Array.isArray(value) && value.length === 0)
   })
 }
-/** What it listens to: a project of Specs, a repository, a tracker or a channel. */
-export const sourceIdOf = (trigger: TaskTrigger): string => ('trackerId' in trigger ? trigger.trackerId : 'roomId' in trigger ? trigger.roomId : 'repositoryId' in trigger ? trigger.repositoryId : trigger.projectId)
+/** What it listens to: a project of Specs, a repository, a tracker, a channel, or a number that somebody watches. */
+export const sourceIdOf = (trigger: TaskTrigger): string => ('trackerId' in trigger ? trigger.trackerId : 'roomId' in trigger ? trigger.roomId : 'watchId' in trigger ? trigger.watchId : 'repositoryId' in trigger ? trigger.repositoryId : trigger.projectId)

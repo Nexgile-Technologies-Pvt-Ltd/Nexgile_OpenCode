@@ -2852,6 +2852,9 @@ The base tables:
   and `people_only`; `data_questions` gets `is_program`, and `studio_runtime_sources` gets `at_once`, which a Runtime tells. Expand only: new tables, and columns with a default or empty.
 - `0835_watched_pull_requests_changed.sql` (LST-6, [watches](runner-control-channel.md#watches-and-github-wakes)) adds `runner_watches.changed_at`: when something last happened to a pull request that a
   workspace which runs waits for. Null once the workspace was told.
+- `0836_company_map_watched_numbers.sql` (USE-6, [watched numbers](company-map-watched-numbers.md)) adds `company_map_number_watches`, `company_map_number_hears` and `company_map_number_looks`, on the tenant
+  convention with `guest_limit`: which number of the company map a person watches, with its limit and its times, who hears of it besides them, and what each look found, once for each time that was due. A value
+  of a number stands there, and no row of a source. Gone with the person's membership. Expand only: new tables, which the previous release does not know.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

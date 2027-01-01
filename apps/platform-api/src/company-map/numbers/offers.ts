@@ -163,9 +163,11 @@ export interface Wanted {
   to: string | null
   /** Units of time, and the `by` of its splits. */
   by: readonly string[]
+  /** Also how many rows of its table are in these days, in a column of their own behind the value. Only for a number that has a table. */
+  withRows?: boolean
 }
 /** The question, in the names of the map. Everything in it comes out of the map, but for the days, which are days by then. */
-export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 'splits'>, { from, to, by }: Wanted): string {
+export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 'splits'>, { from, to, by, withRows = false }: Wanted): string {
   const splits = by.map((one) => (isUnit(one) ? null : offer.splits.find((split) => split.by === one)!))
   const day = offer.table === null || offer.day === null ? '' : `, ${queryName(offer.table)}.${offer.day}`
   const keys = by.map((one, at) => splits[at]?.written ?? `date_trunc('${one}'${day})`)
@@ -173,7 +175,7 @@ export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 
   const across = [...new Set(splits.flatMap((split) => (split && offer.table === null ? [split.written.slice(0, split.written.indexOf('.'))] : [])))]
   const tables = offer.table === null ? across : [queryName(offer.table), ...joins]
   return [
-    `SELECT ${[...keys, `${offer.name}()`].join(', ')}`,
+    `SELECT ${[...keys, `${offer.name}()`, ...(withRows ? ['count(*)'] : [])].join(', ')}`,
     // a row without a partner stays, so that the lines add up to the whole
     ...(tables.length > 0 ? [`FROM ${tables.join(' LEFT JOIN ')}`] : []),
     ...(from !== null ? [`WHERE during('${from} to ${to}')`] : []),

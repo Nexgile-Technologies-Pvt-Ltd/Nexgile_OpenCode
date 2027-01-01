@@ -1238,6 +1238,7 @@
  * An answer that somebody called wrong, what the agent found, and who decides (DRF-5: eight routes, 4 KB) makes it 2,336 KB and 576 KB.
  * The words of the company map for the documents of Specs, and a term beside the map (USE-5: four routes, the value of a target and what a project shows its guests, 3 KB) make it 2,339 KB and 577 KB.
  * How many questions a source gets at once and how it answers them (ACR-9), and the times of a file by the clock of who saves it, 1 KB together, make it 2,345 KB and 577 KB.
+ * Numbers of the company map that somebody watches (USE-6: eight routes, when a number is looked at, who hears of it, and what each look found, 6 KB) make it 2,351 KB and 579 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1253,7 +1254,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2345 * 1024, gzipBytes: 579 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2352 * 1024, gzipBytes: 581 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

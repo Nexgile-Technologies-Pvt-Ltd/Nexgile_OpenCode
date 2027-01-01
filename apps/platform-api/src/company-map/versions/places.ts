@@ -13,6 +13,7 @@ import { documentPath } from '../../specs/document-path.ts'
 import { visibleProjectKeys } from '../../specs/project-requests/store.ts'
 import { uuidList } from '../../studio/lists.ts'
 import { askerOf, type Viewer } from '../access.ts'
+import { seenEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
 
 export interface Place {
@@ -70,6 +71,18 @@ const schedule: PlacesOf = {
     return new Map(rows.map(({ id, title, pageId }) => [id, { title, about: null, path: `/agents/data/${pageId}` }]))
   },
   there: async (tx, ids) => hearing(await tx.named('company_map.there.schedules')<Hears>`select s.id, array[s.person_id]::text[] as people from data_schedules s where s.org_id = ${tx.orgId} and s.id = any(${uuidList(tx, uuids(ids))})`),
+}
+
+/** A number that somebody watches (USE-6). It is theirs alone. */
+const watch: PlacesOf = {
+  async seen(tx, viewer, ids) {
+    const rows = await tx.named('company_map.places.watches')<{ id: string; numberId: string }>`
+      select w.id, w.number_id as "numberId" from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = any(${uuidList(tx, uuids(ids))}) and w.person_id = ${viewer.userId}`
+    const numbers = [...new Set(rows.map(({ numberId }) => numberId))]
+    const titles = new Map(numbers.length === 0 ? [] : (await seenEntries(tx, viewer, numbers.map((id) => ({ kind: 'number', id })))).map(({ id, title }) => [id, title]))
+    return new Map(rows.flatMap(({ id, numberId }) => (titles.has(numberId) ? [[id, { title: titles.get(numberId)!, about: null, path: `/map/entries?entry=${enc(`number/${numberId}`)}` }] as const] : [])))
+  },
+  there: async (tx, ids) => hearing(await tx.named('company_map.there.watches')<Hears>`select w.id, array[w.person_id]::text[] as people from company_map_number_watches w where w.org_id = ${tx.orgId} and w.id = any(${uuidList(tx, uuids(ids))})`),
 }
 
 const automation: PlacesOf = {
@@ -144,7 +157,7 @@ const requirement: PlacesOf = {
     where d.org_id = ${tx.orgId} and d.id = any(${uuidList(tx, uuids(ids))}) and d.deleted_at is null and d.retired_at is null and s.deleted_at is null and p.archived_at is null`),
 }
 
-/** `map` is no row: which entry names another one stands in the map itself (uses.ts). `goal` and `watch` come with USE-6. */
-export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal: null, watch: null, requirement }
+/** `map` is no row: which entry names another one stands in the map itself (uses.ts). `goal` comes with USE-6. */
+export const PLACES: Readonly<Record<Exclude<CompanyMapUsePart, 'map'>, PlacesOf | null>> = { studio, answer, schedule, automation, term, document, program, goal: null, watch, requirement }
 /** The parts that can report a use. */
 export type UsingPart = Exclude<CompanyMapUsePart, 'map'>

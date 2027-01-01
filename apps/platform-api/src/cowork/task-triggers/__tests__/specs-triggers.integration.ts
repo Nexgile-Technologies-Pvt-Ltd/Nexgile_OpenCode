@@ -27,7 +27,7 @@ const reasons = async (ws: string, taskId = 't1') => (await t.messages(ws, taskI
 
 describe('every trigger of an automation starts a task', () => {
   test('there is a case here for each of them', () => {
-    expect(new Set([...Object.keys(CASES), 'code_push'])).toEqual(new Set(TASK_TRIGGER_TYPES.filter((type) => !isRepositoryEventType(type) && !['chat_message', 'chat_marked', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status'].includes(type))))
+    expect(new Set([...Object.keys(CASES), 'code_push'])).toEqual(new Set(TASK_TRIGGER_TYPES.filter((type) => !isRepositoryEventType(type) && !['chat_message', 'chat_marked', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status', 'number_watched'].includes(type))))
   })
   for (const [type, { trigger, happens }] of Object.entries(CASES) as Array<[TaskTriggerType, SpecsCase]>) {
     test(type, async () => {

@@ -771,6 +771,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.worse': mapWorseEmail,
   'company_map.wrong_found': mapWrongFoundEmail,
   'company_map.wrong_answered': mapWrongAnsweredEmail,
+  'company_map.number_told': numberToldEmail,
+  'company_map.watch_stopped': watchStoppedEmail,
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),
@@ -2167,6 +2169,46 @@ function mapWrongAnsweredEmail({ wrongId, what }: NotificationPayload<'company_m
   const base = `${P}.company_map.wrong_answered`
   const subject: Msg = { key: `${base}.${what}.subject` }
   return { subject, heading: subject, paragraphs: [{ key: `${base}.${what}.body` }], action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}/map/quality?wrong=${wrongId}` }, reason: reason(ctx) }
+}
+
+const dayWords = (day: string): string => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+/** USE-6: a watched number that is not as it should be. Whoever may not ask for it, and a short email, hear no name and no value. */
+function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.number_told`
+  const { title, unit, is, by, numberId } = data
+  const action = numberId === null ? null : { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${pathOfEntry({ kind: 'number', id: numberId })}` }
+  const watchedBy: Msg[] = by === null ? [] : [{ key: `${base}.by`, params: { name: by } }]
+  if (title === null || ctx.detail === 'minimal') {
+    const subject: Msg = { key: `${base}.minimal.subject` }
+    return { subject, heading: subject, paragraphs: [...(ctx.detail === 'minimal' ? [] : watchedBy), { key: title === null ? `${base}.closed` : `${base}.minimal.body` }], action, reason: reason(ctx) }
+  }
+  const amount = (value: string | null) => (value === null ? '' : [numberInWords(value, unit, readerLocale()), unitBeside(unit)].filter(Boolean).join(' '))
+  const params = { title, value: amount(data.value), limit: is === 'changes' ? numberInWords(data.limit ?? '', null, readerLocale()) : amount(data.limit), before: amount(data.before) }
+  const subject: Msg = { key: `${base}.${is}.${data.isStill ? 'still' : 'now'}`, params }
+  const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.lookedAt))} (${data.timeZone})`
+  return {
+    subject, heading: subject,
+    paragraphs: [
+      { key: `${base}.${is}.body`, params },
+      ...(data.from !== null && data.to !== null ? [{ key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
+      ...(data.before !== null && is !== 'changes' ? [{ key: `${base}.before`, params }] : []),
+      { key: data.sources.length > 0 ? `${base}.asked` : `${base}.askedAt`, params: { time, sources: data.sources.join(', ') } },
+      ...watchedBy,
+    ],
+    action, reason: reason(ctx),
+  }
+}
+/** USE-6: a watch that does not go on, or has no answer for a longer time. */
+function watchStoppedEmail({ numberId, title, why, message }: NotificationPayload<'company_map.watch_stopped'>, ctx: RenderContext): EmailBody {
+  const base = `${P}.company_map.watch_stopped`
+  const isNamed = ctx.detail === 'full' && title !== null
+  const subject: Msg = isNamed ? { key: `${base}.${why === 'no_answer' ? 'noAnswer' : 'subject'}`, params: { title } } : { key: `${base}.minimal.${why === 'no_answer' ? 'noAnswer' : 'subject'}` }
+  return {
+    subject, heading: subject,
+    // what a source says of itself can name a table
+    paragraphs: [{ key: `${base}.${why}` }, ...(message !== null && isNamed ? [{ key: `${P}.data.answer.line`, params: { text: message } }] : [])],
+    action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${numberId === null ? '/map/watched' : pathOfEntry({ kind: 'number', id: numberId })}` }, reason: reason(ctx),
+  }
 }
 
 /** PRV-2: what is new in the company map answers worse than what counted before. */

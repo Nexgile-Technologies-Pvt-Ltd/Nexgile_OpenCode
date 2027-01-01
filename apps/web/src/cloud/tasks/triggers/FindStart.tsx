@@ -147,10 +147,11 @@ function OfferRow({ offer, orgSlug, onPick }: { offer: Offer; orgSlug: string; o
   const isOpen = state === 'ready' || state === 'own'
   const isCode = group === 'code'
   const isChat = group === 'messages'
+  const isNumber = group === 'numbers'
   const said =
     state === 'there' ? t('cloud.taskStarts.triggers.offer.there')
     : state === 'link' ? t('cloud.taskStarts.triggers.offer.link', { systems: names(connected) })
-    : state === 'connect' ? t(isChat ? 'cloud.taskStarts.triggers.offer.connectChat' : isCode ? 'cloud.taskStarts.triggers.offer.connectCode' : group === 'alarms' ? 'cloud.taskStarts.triggers.offer.connectAlarms' : group === 'tickets' ? 'cloud.taskStarts.triggers.offer.connectTickets' : 'cloud.taskStarts.triggers.offer.connectSpecs')
+    : state === 'connect' ? t(isChat ? 'cloud.taskStarts.triggers.offer.connectChat' : isCode ? 'cloud.taskStarts.triggers.offer.connectCode' : isNumber ? 'cloud.taskStarts.triggers.offer.connectNumbers' : group === 'alarms' ? 'cloud.taskStarts.triggers.offer.connectAlarms' : group === 'tickets' ? 'cloud.taskStarts.triggers.offer.connectTickets' : 'cloud.taskStarts.triggers.offer.connectSpecs')
     : state === 'ask' ? t(isChat ? 'cloud.taskStarts.triggers.offer.askChat' : isCode ? 'cloud.taskStarts.triggers.offer.askCode' : 'cloud.taskStarts.triggers.offer.askSpecs')
     : connected.length > 0 ? names(connected)
     : systems.length > 0 && state === 'ready' ? t('cloud.taskStarts.triggers.offer.noAlarmYet')
@@ -167,8 +168,8 @@ function OfferRow({ offer, orgSlug, onPick }: { offer: Offer; orgSlug: string; o
         <TriggerIcon type={type} className="mt-0.5 text-tertiary" />
         {words}
         {(state === 'connect' || state === 'link') && (
-          <ShellLink href={isChat ? `/o/${encodeURIComponent(orgSlug)}/settings/chat-programs` : isCode ? `/o/${encodeURIComponent(orgSlug)}/settings/git` : `/o/${encodeURIComponent(orgSlug)}/specs`} className="inline-flex min-h-6 shrink-0 items-center text-label text-accent hover:underline pointer-coarse:min-h-9" data-start-connect={type}>
-            {t('cloud.taskStarts.triggers.offer.connect')}<span className="sr-only"> ({triggerName(type, t)})</span>
+          <ShellLink href={isChat ? `/o/${encodeURIComponent(orgSlug)}/settings/chat-programs` : isCode ? `/o/${encodeURIComponent(orgSlug)}/settings/git` : isNumber ? `/o/${encodeURIComponent(orgSlug)}/map/entries?kind=number` : `/o/${encodeURIComponent(orgSlug)}/specs`} className="inline-flex min-h-6 shrink-0 items-center text-label text-accent hover:underline pointer-coarse:min-h-9" data-start-connect={type}>
+            {t(isNumber ? 'cloud.taskStarts.triggers.offer.toNumbers' : 'cloud.taskStarts.triggers.offer.connect')}<span className="sr-only"> ({triggerName(type, t)})</span>
           </ShellLink>
         )}
       </li>

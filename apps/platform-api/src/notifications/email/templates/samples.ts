@@ -108,6 +108,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'company_map.worse': { what: 'version', worse: 2 },
   'company_map.wrong_found': { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'found' },
   'company_map.wrong_answered': { wrongId: '0190a0a0-0000-7000-8000-000000000001', what: 'better' },
+  'company_map.number_told': { watchId: '01934f5e-7a1b-7c3d-8e9f-0000000000d4', numberId: 'deliveries-on-time', title: 'Deliveries on time', by: null, is: 'under', isStill: false, value: '93.1', unit: '%', limit: '95', before: '95.6', change: null, from: '2026-12-24', to: '2026-12-30', sources: ['ERP'], lookedAt: '2026-12-31T06:00:00.000Z', timeZone: 'Europe/Berlin' },
+  'company_map.watch_stopped': { watchId: '01934f5e-7a1b-7c3d-8e9f-0000000000d4', numberId: 'deliveries-on-time', title: 'Deliveries on time', why: 'meaning', message: null },
   'machine.away': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c4', name: 'build-02', since: '2026-12-23T14:05:00.000Z' },
   'machine.disk_full': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c5', name: 'build-01', percent: 88, more: 2 },
   'machine.outdated': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c6', name: 'gpu-01', version: '1.0.0' },

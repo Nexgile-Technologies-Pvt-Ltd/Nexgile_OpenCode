@@ -131,6 +131,7 @@ starts it** when you make it.
 | --- | --- | --- | --- |
 | **A message in a channel has a certain word** | Slack, Microsoft Teams | words in the title or text, also messages of other programs, also answers in a thread | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link` |
 | **Somebody marks a message with an emoji** | Slack | emoji, words in the title or text | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link`, `mark`, `markedBy` |
+| **A watched number is not as it should be** | the [company map](company-map-watched-numbers.md) | nothing: the watch says when | `title`, `entry`, `rule`, `value`, `unit`, `limit`, `before`, `from`, `to`, `sources`, `lookedAt`, `link` |
 | **An alarm goes off** | of a monitoring tool: Alertmanager, Grafana, Sentry, Datadog, PagerDuty | the tools, severities, services, environments, words in the title or text, only new ones, not one that comes back | `title`, `tool`, `severity`, `service`, `environment`, `text`, `state`, `times`, `began`, `feedback`, `alarmLink`, `project`, `link` |
 | **A ticket gets a label** | Jira, Azure Boards, GitHub, GitLab, Linear | labels, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `label` |
 | **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |

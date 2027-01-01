@@ -5744,6 +5744,30 @@ function companyMapVersionFixture(request: { query?: (name: string, at: string) 
   }
 }
 
+/** USE-6: a number of A that A's Admin watches, with somebody who hears it, a look, and a channel. */
+function companyMapWatchedFixture(request: { of: 'number' | 'watch'; query?: Record<string, string>; body?: (number: string) => unknown }): IsolationFixture {
+  const base = companyMapNumberFixture({ of: 'number' })
+  return {
+    setup: async (ctx) => {
+      const made = await base.setup!(ctx)
+      const number = (made.input.params as { numberId: string }).numberId
+      const { admin, editor } = ctx.members.A
+      const [watch, look, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date()]
+      const { admin: sql } = ctx.world.t
+      await sql`insert into company_map_number_watches (org_id, id, person_id, number_id, days, rule, rule_limit, twice, quiet_days, hourly, week_days, minute, time_zone, tells_me, meaning, next_at, created_at, updated_at)
+        values (${A(ctx)}, ${watch}, ${admin.userId}, ${number}, 7, 'under', '95', false, 1, false, '{1,2,3,4,5}', 420, 'UTC', true, ${'a'.repeat(64)}, ${new Date(now.getTime() + 86_400_000)}, ${now}, ${now})`
+      await sql`insert into company_map_number_hears (org_id, id, watch_id, user_id) values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${watch}, ${editor.userId})`
+      await sql`insert into company_map_number_looks (org_id, id, watch_id, due_at, state, value, ended_at, created_at) values (${A(ctx)}, ${look}, ${watch}, ${now}, 'told', '93.1', ${now}, ${now})`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.of === 'watch' && { watchId: watch }) }, ...(request.of === 'number' && !request.body && { query: { numberId: number, ...request.query } }), ...(request.body && { body: request.body(number) }),
+      })
+      // the id of a number is a word that the map of B can have as well: only a watch is a thing of A
+      return { input: make(A(ctx)), ids: [...made.ids, watch, look, '93.1'], ...(request.of === 'watch' && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+const WATCH_BODY = { days: 7, rule: { is: 'under', limit: '95' }, leastRows: null }
+
 /** USE-9: an approved number of A's company map, and a token of A that may ask it. */
 function companyMapNumberFixture(request: { of: 'list' | 'number' | 'token'; body?: unknown }): IsolationFixture {
   return {
@@ -11741,6 +11765,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapVersions.back': companyMapVersionFixture({ body: (at) => ({ to: at, seen: at }) }),
   'companyMapVersions.uses': companyMapVersionFixture({ query: (entries) => ({ entries }) }),
   'companyMapVersions.values': companyMapVersionFixture({ body: (at) => ({ id: 'a-secret-number', before: { at }, after: { at } }) }),
+  'companyMapWatched.list': companyMapWatchedFixture({ of: 'number' }),
+  'companyMapWatched.people': companyMapWatchedFixture({ of: 'number', query: { search: '' } }),
+  'companyMapWatched.try': companyMapWatchedFixture({ of: 'number', body: (numberId) => ({ numberId, ...WATCH_BODY, isHourly: false, timeZone: 'UTC', hasOthers: false }) }),
+  'companyMapWatched.add': companyMapWatchedFixture({ of: 'number', body: (numberId) => ({ id: Bun.randomUUIDv7(), numberId, ...WATCH_BODY, twice: false, quietDays: 1, when: { days: [1] }, time: '07:00', timeZone: 'UTC', me: true, people: [], rooms: [] }) }),
+  'companyMapWatched.one': companyMapWatchedFixture({ of: 'watch' }),
+  'companyMapWatched.change': companyMapWatchedFixture({ of: 'watch', body: () => ({ expectedVersion: 1, isPaused: true }) }),
+  'companyMapWatched.remove': companyMapWatchedFixture({ of: 'watch' }),
+  'companyMapWatched.lookNow': companyMapWatchedFixture({ of: 'watch' }),
   'companyMapNumbers.list': companyMapNumberFixture({ of: 'list' }),
   'companyMapNumbers.value': companyMapNumberFixture({ of: 'number' }),
   'companyMapNumbers.ofToken': companyMapNumberFixture({ of: 'token' }),

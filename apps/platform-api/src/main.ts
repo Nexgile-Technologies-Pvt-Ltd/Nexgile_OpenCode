@@ -404,6 +404,8 @@ import { registerDataJobs } from './data-connections/jobs.ts'
 import { matchEnv } from './company-map/matches/env.ts'
 import { draftEnv } from './company-map/drafting/env.ts'
 import { registerDraftJobs } from './company-map/drafting/jobs.ts'
+import { registerWatchedNumberJobs } from './company-map/watched-numbers/clock.ts'
+import { registerWatchedNumberExportParts } from './company-map/watched-numbers/privacy.ts'
 import { registerDraftExportParts } from './company-map/drafting/privacy.ts'
 import { registerMatchJobs } from './company-map/matches/jobs.ts'
 import { sourcesEnv as companySourcesEnv } from './company-map/sources/env.ts'
@@ -1597,6 +1599,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
     registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
+    // USE-6: the numbers of the company map that somebody watches
+    registerWatchedNumberJobs(registry, () => dataEnv(deps))
     // PRV-4: how the databases are, and whether answers by the clock and drafts come in time, every minute
     startDataHealth(deps)
     // CMP-3: the databases of Cowork come into the list of sources of the company map
@@ -1770,6 +1774,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerQualityExportParts()
     registerWrongExportParts()
     registerDraftExportParts()
+    registerWatchedNumberExportParts()
     // CMP-1: the company map, and what a person decided about it
     registerCompanyMapExportParts()
     registerCompanyModelExportParts()

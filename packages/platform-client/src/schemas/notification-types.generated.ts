@@ -201,6 +201,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('company_map.worse', 'agents', true, true, false, 'waits'),
   entry('company_map.wrong_found', 'agents', true, true, false, 'waits'),
   entry('company_map.wrong_answered', 'agents', true, false, false),
+  entry('company_map.number_told', 'agents', true, true, false, 'finished'),
+  entry('company_map.watch_stopped', 'agents', true, true, false, 'finished'),
   entry('machine.away', 'agents', true, true, false),
   entry('machine.disk_full', 'agents', true, true, false),
   entry('machine.outdated', 'agents', true, true, false),

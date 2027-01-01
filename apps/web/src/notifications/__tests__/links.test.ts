@@ -62,6 +62,12 @@ describe('linkFor', () => {
       expect(linkFor(item(1, { type, payload: {} }), ORG)).toBe(`/o/${ORG.slug}/map/quality`)
     }
   })
+  test('USE-6: a watched number opens the number, and a watch without one the list of the watches', () => {
+    for (const type of ['company_map.number_told', 'company_map.watch_stopped']) expect(linkFor(item(1, { type, payload: { numberId: 'on-time' } }), ORG)).toBe('/o/acme-dev/map/entries?entry=number%2Fon-time')
+    // whoever may not ask for it has nothing to open
+    expect(linkFor(item(1, { type: 'company_map.number_told', payload: { numberId: null } }), ORG)).toBeNull()
+    expect(linkFor(item(1, { type: 'company_map.watch_stopped', payload: { numberId: null } }), ORG)).toBe('/o/acme-dev/map/watched')
+  })
   test('a note beside the company map opens its entry, or the list for whoever may not see that (CMP-6)', () => {
     for (const type of ['company_map.note_asked', 'company_map.note_decided']) {
       expect(linkFor(item(1, { type, payload: { word: 'x', entry: { kind: 'word', id: 'active&customer' } } }), ORG)).toBe('/o/acme-dev/map/entries?entry=word%2Factive%26customer')

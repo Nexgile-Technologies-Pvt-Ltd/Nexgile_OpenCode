@@ -11,7 +11,7 @@ import { invalidPaths } from '../../../shell/errors'
 import { DOCUMENT_KIND_KEYS, SYSTEM_NAMES } from '../../../shell/trigger-names'
 import { ITEM_TYPE_KEYS, STATUS_KEYS } from '../../../specs/items/model'
 
-export type PlaceName = 'projectId' | 'repositoryId' | 'trackerId' | 'roomId'
+export type PlaceName = 'projectId' | 'repositoryId' | 'trackerId' | 'roomId' | 'watchId'
 
 interface About {
   name: string
@@ -99,6 +99,7 @@ export const FORMS: Readonly<Record<TaskTriggerType, readonly Field[]>> = {
     { kind: 'words', name: 'marks', label: 'cloud.taskStarts.triggers.field.marks', hint: 'cloud.taskStarts.triggers.field.marksHint', isNeeded: true, placeholder: ':bug:' },
     { ...words, hint: 'cloud.taskStarts.triggers.field.markedWordsHint' },
   ],
+  number_watched: [{ kind: 'place', name: 'watchId', of: 'watched_numbers', label: 'cloud.taskStarts.triggers.field.watch', hint: 'cloud.taskStarts.triggers.field.watchHint', none: 'cloud.taskStarts.triggers.noWatch' }],
   alarm: [
     { ...project, of: 'alarms', label: 'cloud.taskStarts.triggers.field.alarmProject', hint: 'cloud.taskStarts.triggers.field.alarmProjectHint' },
     { kind: 'set', name: 'tools', label: 'cloud.taskStarts.triggers.field.tools', hint: 'cloud.taskStarts.triggers.field.toolsHint', options: ALARM_TOOLS.map((value) => (value === 'own' ? { value, key: 'cloud.taskStarts.triggers.ownTool' } : { value, text: SYSTEM_NAMES[value] })) },

@@ -8,6 +8,8 @@ export const mapPath = (orgSlug: string, tab?: string, search = ''): string => `
 export const sourcesPath = (orgSlug: string, source: string | null = null): string => mapPath(orgSlug, source === null ? 'sources' : `sources/${encodeURIComponent(source)}`)
 /** The entries of the map that stand on a source. */
 export const entriesOfSource = (orgSlug: string, source: string, state: 'outdated' | null = null): string => mapPath(orgSlug, 'entries', String(new URLSearchParams({ source: `database ${source}`, ...(state && { state }) })))
+/** The numbers of the map, of which somebody may want to watch one. */
+export const numbersPath = (orgSlug: string): string => mapPath(orgSlug, 'entries', 'kind=number')
 /** The entries that give no answer until somebody has looked at them. */
 export const outdatedEntries = (orgSlug: string): string => mapPath(orgSlug, 'entries', 'state=outdated')
 /** One entry. */

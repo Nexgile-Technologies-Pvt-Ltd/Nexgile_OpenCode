@@ -24,7 +24,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_HOME_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_HOME_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, COMPANY_NOTE_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, NUMBER_WATCH_LIMITS, MAP_QUALITY_LIMITS, MAP_WRONG_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -577,6 +577,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMapNotes.*', 'CMP-6'],
   ['companyMapVersions.*', 'CMP-7'],
   ['companyMapNumbers.*', 'USE-9'],
+  ['companyMapWatched.*', 'USE-6'],
   ['companyMapFiles.*', 'USE-9'],
   ['companyMapHome.*', 'USE-9'],
   ['companyMapTours.*', 'PRV-5'],
@@ -2928,6 +2929,24 @@ function mapWrongArea(): LimitArea {
   }
 }
 
+/** USE-6: numbers that somebody watches (docs/cloud/company-map-watched-numbers.md). */
+function watchedNumbersArea(): LimitArea {
+  const n = NUMBER_WATCH_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'USE-6' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'Numbers that somebody watches',
+    intro: 'USE-6 ([company-map-watched-numbers.md](company-map-watched-numbers.md)): each look asks its number like any other question to the company map, with the rights and the limits of whoever made the watch.',
+    limits: [
+      row('Watches of one person', 'organisation', num(n.ofPerson), '422 `limit_reached` (`details.limit`: `watched_numbers`)'),
+      row('Other people and channels that hear it', 'watch', `${num(n.people)} and ${num(n.rooms)}`, invalid),
+      row('The days that its value is over, and the days of silence after it was told', 'watch', `${num(n.days)} and ${num(n.quietDays)}`, invalid),
+      row('How long it is tried again when a source is away', 'look', '12 hours, and never into the next look', 'the look is left out, and whoever made the watch is told once'),
+      row('How long a look with its value is kept', 'look', `${num(n.looksKeptDays)} days`, 'it is deleted'),
+    ],
+  }
+}
+
 /** PRV-2: questions whose answer somebody knows (docs/cloud/company-map-quality.md). */
 function mapQualityArea(): LimitArea {
   const m = MAP_QUALITY_LIMITS
@@ -3845,6 +3864,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     companyNoteArea(),
     mapMatchArea(),
     mapQualityArea(),
+    watchedNumbersArea(),
     mapWrongArea(),
     threadsArea(config),
     studioArea(),

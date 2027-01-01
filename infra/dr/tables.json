@@ -2876,6 +2876,15 @@
   "company_map_notes": {
     "optional": true
   },
+  "company_map_number_hears": {
+    "optional": true
+  },
+  "company_map_number_looks": {
+    "optional": true
+  },
+  "company_map_number_watches": {
+    "optional": true
+  },
   "company_map_papers": {
     "optional": true
   },

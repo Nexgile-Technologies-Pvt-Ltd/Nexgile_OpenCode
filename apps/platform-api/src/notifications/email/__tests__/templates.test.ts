@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, NUMBER_WATCH_IS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -305,6 +305,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const what of ['found', 'unsure'] as const) one('company_map.wrong_found', { ...SAMPLE_PAYLOADS['company_map.wrong_found'], what }, ctx)
   for (const what of ['better', 'right', 'refused'] as const) one('company_map.wrong_answered', { ...SAMPLE_PAYLOADS['company_map.wrong_answered'], what }, ctx)
   for (const what of ['version', 'model'] as const) for (const worse of [1, 2]) one('company_map.worse', { what, worse }, ctx)
+  // USE-6: each rule, for the first time and still; over everything there is; from somebody else; and for whoever may not ask for it
+  const told = SAMPLE_PAYLOADS['company_map.number_told']
+  for (const is of NUMBER_WATCH_IS) for (const isStill of [false, true]) one('company_map.number_told', { ...told, is, isStill, ...(is === 'no_value' && { value: null, limit: null }) }, ctx)
+  one('company_map.number_told', { ...told, by: 'Olivia Owner', from: null, to: null, before: null, sources: [] }, ctx)
+  one('company_map.number_told', { ...told, by: 'Olivia Owner', numberId: null, title: null, value: null, unit: null, limit: null, before: null, from: null, to: null, sources: [] }, ctx)
+  one('company_map.number_told', told, { ...ctx, detail: 'minimal' })
+  for (const why of ['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer'] as const) for (const detail of ['full', 'minimal'] as const) one('company_map.watch_stopped', { ...SAMPLE_PAYLOADS['company_map.watch_stopped'], why, message: why === 'no_answer' ? 'The database did not answer.' : null }, { ...ctx, detail })
   // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
   for (const detail of ['full', 'minimal'] as const) {
     const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
@@ -616,6 +623,33 @@ describe('what answers worse than before (PRV-2)', () => {
     expect(subject).toBe('A new version of the company map answers worse than before')
     for (const words of ['2 questions that were right before', 'Answers go on coming out of the version before', `/o/${SAMPLE_ORG.slug}/map/quality?only=worse`]) expect(text).toContain(words)
     expect(renderEmail('company_map.worse', { what: 'model', worse: 1 }, { ...ctx, detail: 'minimal' }).text).toContain('The model of before goes on answering')
+  })
+})
+
+describe('a number of the company map that somebody watches (USE-6)', () => {
+  const { ctx } = ctxRecording()
+  const told = SAMPLE_PAYLOADS['company_map.number_told']
+  const mail = (over: Partial<typeof told>, detail: 'full' | 'minimal' = 'full') => renderEmail('company_map.number_told', { ...told, ...over }, { ...ctx, detail })
+  test('says its value, its limit, its days and its sources, and leads to it', () => {
+    const { subject, text } = mail({})
+    expect(subject).toBe('“Deliveries on time” is 93.1%, under the limit of 95%')
+    for (const words of ['It should not be under 95%.', 'At the look before, it was 95.6%.', ...told.sources, `/o/${SAMPLE_ORG.slug}/map/entries?entry=number%2Fdeliveries-on-time`]) expect(text).toContain(words)
+    expect(text).not.toContain('watches this number')
+    expect(new Set(NUMBER_WATCH_IS.flatMap((is) => [false, true].map((isStill) => mail({ is, isStill }).subject))).size).toBe(NUMBER_WATCH_IS.length * 2)
+    expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('whoever may not ask for it hears who watches it, and neither its name nor a value', () => {
+    const { subject, text, html } = mail({ by: 'Olivia Owner', numberId: null, title: null, value: null, unit: null, limit: null, before: null, from: null, to: null, sources: [] })
+    expect(text).toContain('Olivia Owner watches this number')
+    for (const secret of ['Deliveries', 'deliveries', '93', '95', ...told.sources]) expect([secret, `${subject}${text}${html}`.replaceAll(/#[\da-f]{3,8}/gi, '').includes(secret)]).toEqual([secret, false])
+  })
+  test('names neither the number nor a value where an organisation keeps names out of emails', () => {
+    for (const is of NUMBER_WATCH_IS) {
+      const { subject, text } = mail({ is, by: 'Olivia Owner' }, 'minimal')
+      for (const secret of ['Deliveries', '93.1', '95.6', 'Olivia', ...told.sources]) expect([is, secret, `${subject}${text}`.includes(secret)]).toEqual([is, secret, false])
+    }
+    const stopped = renderEmail('company_map.watch_stopped', { ...SAMPLE_PAYLOADS['company_map.watch_stopped'], why: 'no_answer', message: 'relation "orders" does not exist' }, { ...ctx, detail: 'minimal' })
+    for (const secret of ['Deliveries', 'orders']) expect([secret, `${stopped.subject}${stopped.text}`.includes(secret)]).toEqual([secret, false])
   })
 })
 

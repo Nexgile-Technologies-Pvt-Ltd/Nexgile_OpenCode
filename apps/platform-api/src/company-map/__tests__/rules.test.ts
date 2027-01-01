@@ -171,6 +171,8 @@ const READERS: Record<string, string> = {
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
   'company-map/wrong/count.ts': 'no place: an answer that somebody called wrong is counted again with what counts today, and nothing of it is kept',
   'company-map/wrong/view.ts': 'no place: what counts today stands beside what the agent proposes for an answer that somebody called wrong',
+  'company-map/watched-numbers/clock.ts': 'watch',
+  'company-map/watched-numbers/hearing.ts': 'no place: whether somebody may ask for a number that is watched, and nothing of it is kept',
   'specs/map-words/export.ts': 'no place: a file that goes into a repository, written anew by each export',
   'specs/map-words/words.ts': 'no place: a document of Specs is one from what a program reads out of it (specs/map-words/reads.ts)',
   'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',

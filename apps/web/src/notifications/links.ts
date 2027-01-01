@@ -155,6 +155,15 @@ registerNotificationLink('company_map.note_asked', toMapNote)
 registerNotificationLink('company_map.note_decided', toMapNote)
 // PRV-2: the questions that came out worse, with what waits above them
 registerNotificationLink('company_map.worse', (_item, org) => orgPath(org, '/map/quality?only=worse'))
+// USE-6: the number that somebody watches, with their watch beside it; without a name the reader may not open it, and only whoever watches it has a list
+registerNotificationLink('company_map.number_told', (item, org) => {
+  const number = payloadString(item, 'numberId')
+  return number ? orgPath(org, `/map/entries?${new URLSearchParams({ entry: `number/${number}` })}`) : null
+})
+registerNotificationLink('company_map.watch_stopped', (item, org) => {
+  const number = payloadString(item, 'numberId')
+  return orgPath(org, number ? `/map/entries?${new URLSearchParams({ entry: `number/${number}` })}` : '/map/watched')
+})
 // DRF-5: the answer that somebody called wrong, with what the agent found
 for (const type of ['company_map.wrong_found', 'company_map.wrong_answered']) {
   registerNotificationLink(type, (item, org) => {

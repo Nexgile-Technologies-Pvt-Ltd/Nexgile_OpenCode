@@ -353909,6 +353909,7 @@
                             "enum": [
                               "chat_message",
                               "chat_marked",
+                              "number_watched",
                               "alarm",
                               "ticket_labeled",
                               "ticket_assigned",
@@ -354571,6 +354572,25 @@
                                       "type",
                                       "roomId",
                                       "marks"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "number_watched"
+                                      },
+                                      "watchId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "watchId"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -360053,6 +360073,7 @@
                           "enum": [
                             "chat_message",
                             "chat_marked",
+                            "number_watched",
                             "alarm",
                             "ticket_labeled",
                             "ticket_assigned",
@@ -360715,6 +360736,25 @@
                                     "type",
                                     "roomId",
                                     "marks"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "number_watched"
+                                    },
+                                    "watchId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "watchId"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -361959,6 +361999,25 @@
                         "properties": {
                           "type": {
                             "type": "string",
+                            "const": "number_watched"
+                          },
+                          "watchId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "watchId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
                             "const": "alarm"
                           },
                           "projectId": {
@@ -362463,6 +362522,7 @@
                           "enum": [
                             "chat_message",
                             "chat_marked",
+                            "number_watched",
                             "alarm",
                             "ticket_labeled",
                             "ticket_assigned",
@@ -363125,6 +363185,25 @@
                                     "type",
                                     "roomId",
                                     "marks"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "number_watched"
+                                    },
+                                    "watchId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "watchId"
                                   ],
                                   "additionalProperties": false
                                 },
@@ -364374,6 +364453,25 @@
                         "properties": {
                           "type": {
                             "type": "string",
+                            "const": "number_watched"
+                          },
+                          "watchId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "watchId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
                             "const": "alarm"
                           },
                           "projectId": {
@@ -364764,6 +364862,7 @@
                 "trackers",
                 "chat_rooms",
                 "chat_rooms_marks",
+                "watched_numbers",
                 "specs",
                 "phases",
                 "labels",
@@ -365001,6 +365100,7 @@
                             "enum": [
                               "chat_message",
                               "chat_marked",
+                              "number_watched",
                               "alarm",
                               "ticket_labeled",
                               "ticket_assigned",
@@ -365948,6 +366048,25 @@
                           "type",
                           "roomId",
                           "marks"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "number_watched"
+                          },
+                          "watchId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "watchId"
                         ],
                         "additionalProperties": false
                       },
