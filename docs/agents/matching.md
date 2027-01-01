@@ -118,7 +118,7 @@ As long as the pairs are kept. Whoever switches that off is asked first, with th
 
 ## Again each night
 
-A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on.
+A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on. When that time went by, because the platform was away or the company map was switched off, it is made as soon as it can be, also by day.
 
 | The lists | What is read |
 | --- | --- |

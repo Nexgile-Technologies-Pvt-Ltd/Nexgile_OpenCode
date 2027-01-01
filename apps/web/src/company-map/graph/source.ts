@@ -25,6 +25,8 @@ export interface MapAnswer {
   mayApprove?: boolean
   /** There are many: what is in them comes with `parts`. */
   isShort?: boolean
+  /** How many more the person may see that have no box here, such as a match of two lists, and how many of them wait. */
+  beside?: { entries: number; waiting: number }
 }
 /** Some entries, with everything that the graph has of them. One that was asked for and is not among them is not there. */
 export interface MapParts extends Pick<MapAnswer, 'entries' | 'places' | 'names'> {

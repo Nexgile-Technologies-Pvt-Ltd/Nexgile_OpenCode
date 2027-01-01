@@ -204,7 +204,7 @@ The order is the one in which it is easiest: first a thing, then the tables in w
 
 | Route | What it does |
 | --- | --- |
-| `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. `beside` counts what has no box in the picture, such as a match of two lists, so the page says the same number of entries as the list. |
 | `GET /orgs/{orgId}/company-map/graph/parts?of=` | The same of up to 40 entries, with everything that is in them. With `near=true` also what names them, up to 1,000 entries; `more` says that it was not all. One that is not among them is not there for the caller. Needs `company_map.read`. |
 | `GET /orgs/{orgId}/company-map/graph/find?words=` | The keys of the entries that have these letters anywhere in them, up to 2,000. Needs `company_map.read`. |
 | `PUT /orgs/{orgId}/company-map/graph/here` | Says that the caller looks at the graph, and which entry they have open. `window` is the name that the page gave its stream (`GET …/company-map/events?window=`), on which it hears of the others. An entry that is not there for the caller is taken as none, without a word. Needs `company_map.read`. |

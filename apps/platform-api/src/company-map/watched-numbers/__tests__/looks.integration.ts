@@ -555,6 +555,23 @@ describe('the number means something else', () => {
     expect((await m.one(one.id)).watch).toMatchObject({ paused: null, number: { title: 'Delivered in time' } })
     await m.change('number/on-time', { title: 'Delivered on time', owner: 'role:finance-lead' } as never)
   })
+  test('another right of a column and a column that the number does not use are no other meaning, and where its rows lie is', async () => {
+    const one = await m.watch()
+    await isWell(YESTERDAY)
+    const { object } = (await m.map(m.editor, 'GET', '/entries/number/on-time')).content as { object: string }
+    const before = (await m.map(m.editor, 'GET', `/entries/object/${object}`)).content as { fields: Record<string, { agents_may?: string[] }> }
+    const opened = Object.fromEntries(Object.entries(before.fields).map(([name, field]) => [name, { ...field, agents_may: [...new Set([...(Array.isArray(field.agents_may) ? field.agents_may : []), 'join'])] }]))
+    await m.change(`object/${object}` as never, { fields: { ...opened, packed_by: { type: 'string', title: 'Packed by', agents_may: 'never' } } } as never)
+    try {
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['fine'])
+      expect([(await m.one(one.id)).watch.paused, await m.told()]).toEqual([null, []])
+      await m.change(`object/${object}` as never, { fields: Object.fromEntries(Object.entries(opened).map(([name, field]) => [name, name === 'state' ? { ...field, column: 'state_of_today' } : field])) } as never)
+      await m.to(SEVEN, DAY)
+      await m.work()
+      expect((await m.one(one.id)).watch.paused).toBe('meaning')
+    } finally { await m.change(`object/${object}` as never, { fields: before.fields } as never) }
+  })
   test('a number that was stopped in the map stops its watches', async () => {
     const one = await m.watch({ numberId: 'pieces', rule: { is: 'under', limit: '5' } })
     await isFall(YESTERDAY)

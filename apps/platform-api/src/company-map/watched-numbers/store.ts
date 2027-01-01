@@ -1,7 +1,8 @@
 /** USE-6 (#2470): numbers that somebody watches, in the database of the platform (migration 0836_company_map_watched_numbers.sql says what the rows mean). */
 import { createHash } from 'node:crypto'
+import { type EntryContent, valueText } from '@nexgile/agent-ontology/entry'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { NumberLookState, NumberWatchIs, NumberWatchPause, NumberWatchWhen } from '@nexgile/platform-client'
+import type { CompanyMapKind, NumberLookState, NumberWatchIs, NumberWatchPause, NumberWatchWhen } from '@nexgile/platform-client'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { isOpenOrg } from '../../authz/halted.ts'
 import { textArray } from '../../modules/directory/store.ts'
@@ -249,18 +250,18 @@ export async function dropOldLooks(tx: Tx, before: Date, limit: number): Promise
 // ── what it means ────────────────────────────────────────────────────────────
 
 /**
- * A digest of what this number means today: of its own text, and of each that it rests on, with the part that alters numbers only (`company_map_texts.meaning`, CMP-7). Another title or another
- * sentence of explanation leaves it as it is. Null: the number does not count in the map now.
+ * A digest of what this number means today: of its own text, and of each that it rests on, with what decides its value only (`valueText`). Another title, a right of a column, or a new column
+ * that the number does not name leaves it as it is. Null: the number does not count in the map now.
  */
 export async function meaningOf(tx: OrgTx, numberId: string): Promise<string | null> {
   const { version } = await headThatCounts(tx)
   const name = `number/${numberId}`
-  const rows = await tx.named('company_map.watched_meaning')<{ name: string; meaning: string }>`
+  const rows = await tx.named('company_map.watched_meaning')<{ kind: CompanyMapKind; name: string; content: string }>`
     with recursive texts as materialized (
-      select x.kind || '/' || x.entry_id as name, x.names, coalesce(x.meaning, x.digest) as meaning from company_map_texts x
+      select x.kind, x.kind || '/' || x.entry_id as name, x.names, x.content::text as content from company_map_texts x
       where x.org_id = ${tx.orgId} and x.from_version <= ${version} and (x.to_version is null or x.to_version > ${version}) and x.state = 'approved'),
     rests(name) as (select ${name}::text union select o from rests r join texts t on t.name = r.name cross join unnest(t.names) o)
-    select t.name, t.meaning from rests r join texts t on t.name = r.name order by t.name collate "C"`
+    select t.kind, t.name, t.content from rests r join texts t on t.name = r.name order by t.name collate "C"`
   if (!rows.some((row) => row.name === name)) return null
-  return createHash('sha256').update(JSON.stringify(rows.map((row) => [row.name, row.meaning]))).digest('hex')
+  return createHash('sha256').update(valueText(rows.map(({ kind, content }) => ({ kind, content: JSON.parse(content) as EntryContent })))).digest('hex')
 }

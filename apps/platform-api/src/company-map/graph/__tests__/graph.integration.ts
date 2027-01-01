@@ -39,6 +39,18 @@ describe('what somebody gets', () => {
     expect([await graph(m.admin), await graph(m.editor), await graph(m.viewer)].map(({ may }) => may)).toEqual([{ write: true, approve: true }, { write: true, approve: false }, { write: false, approve: false }])
   })
 
+  test('a match of two lists has no box, and is counted for whoever sees it as in the list', async () => {
+    expect((await graph(m.admin)).beside).toBeUndefined()
+    const sides = { from: { object: 'customer' }, to: { object: 'wages' }, compare: [{ as: 'number', from: ['number'], to: ['number'] }] }
+    await m.add('match/same', { title: 'The same people', ...sides, source: from('crm') }, m.owner)
+    const answer = await graph(m.admin)
+    expect([keys(answer).some((key) => key.startsWith('match/')), answer.beside]).toEqual([false, { entries: 1, waiting: 1 }])
+    // one of its lists is closed for them
+    for (const who of [m.editor, m.viewer]) expect((await graph(who)).beside).toBeUndefined()
+    await m.decide('match/same', { decision: 'reject', means: 'out', revision: (await m.entry('match/same')).revision, note: 'Made up for a test' }, m.owner)
+    expect((await graph(m.admin)).beside).toBeUndefined()
+  })
+
   test('an entry says what it is and what it names, and nothing of what it says', async () => {
     const { entries, people, sources } = await graph(m.admin)
     expect(entries.find(({ kind, id }) => kind === 'link' && id === 'paid')).toEqual({ kind: 'link', id: 'paid', title: 'is paid by', state: 'approved', owner: `person:${m.owner.userId}`, sources: ['crm'], from: 'object/wages', to: 'object/customer', many: 'from' })
