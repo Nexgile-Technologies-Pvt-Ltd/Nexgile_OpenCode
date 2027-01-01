@@ -645,7 +645,7 @@
     "@leeoniya/ufuzzy": "^1.0.19",
     "bash-parser": "^0.5.0",
     "croner": "^10.0.1",
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.3",
     "filtrex": "^3.1.0",
     "glob": "^15.0.15",
     "date-fns": "^4.4.0",
@@ -669,7 +669,6 @@
   },
   "devDependencies": {
     "@nexgile/agent-resources": "workspace:*",
-    "@types/shell-quote": "^1.7.5",
-    "@types/uuid": "^11.0.0"
+    "@types/shell-quote": "^1.7.5"
   }
 }
