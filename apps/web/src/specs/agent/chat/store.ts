@@ -75,6 +75,7 @@ import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { readSse, type SseEvent } from '../../../notifications/sse'
+import { streamWay, type StreamWay } from '../../../notifications/stream-way'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'
 import { shrunkPicture } from '../../taken/shrink'
@@ -242,6 +243,8 @@ export interface ChatStoreOptions {
   kept?: Partial<ChatState>
   newKey?: () => string
   setTimer?: (fn: () => void, ms: number) => unknown
+  /** Whether streams come through to this browser. */
+  way?: StreamWay
   clearTimer?: (handle: unknown) => void
   /** AGT-4.3: files may be attached (the kill switch's answer): a chat's unsent files are read when it opens. */
   filesOn?: () => boolean
@@ -480,6 +483,7 @@ function fileNotice(refused: FileRefusal, name: string): AgentProblem {
 }
 
 export function createChatStore(o: ChatStoreOptions): ChatStore {
+  const way = o.way ?? streamWay
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   const clearTimer = o.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>))
   const newKey = o.newKey ?? createIdempotencyKey
@@ -807,24 +811,39 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     if (stopped || stream || !answer) return
     const abort = new AbortController()
     stream = { chatId, abort }
-    /** LIV-2: the stream brought something: it is alive for the next minute. */
+    let hasCome = false
+    /** LIV-2: the stream brought something: it is alive for the next minute. The first thing comes at once, or something on the way holds it back. */
     const alive = () => {
       if (abort.signal.aborted) return
       if (silence !== null) clearTimer(silence)
       silence = setTimer(() => {
         silence = null
-        if (stream?.abort === abort) openAgain(chatId)
-      }, STREAM_SILENCE_MS)
+        if (stream?.abort !== abort) return
+        if (!hasCome) way.held()
+        openAgain(chatId)
+      }, hasCome ? STREAM_SILENCE_MS : way.times.greetedMs)
     }
     void (async () => {
       let gone = false
       try {
+        if (way.isHeld()) {
+          await look(chatId, abort.signal)
+          if (stream?.abort !== abort) return
+          stream = null
+          retry = setTimer(() => {
+            retry = null
+            connect(chatId)
+          }, way.times.askEveryMs)
+          return
+        }
         alive()
         const res = await o.client.events('specs.agentChats.events', { params: { orgId: o.orgId, chatId } }, { signal: abort.signal, lastEventId: lastEventId ?? `${answer.id}:${answer.seq}` })
         if (abort.signal.aborted) return
         delay = RECONNECT_MS
         connected()
         const onData = () => {
+          hasCome = true
+          way.free()
           alive()
           // the browser may say that it is offline while the platform is reached all the same
           connected()
@@ -832,6 +851,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (res.body) await readSse(res.body, { onEvent: (e) => onEvent(chatId, e), onData }, abort.signal)
       } catch (error) {
         if (abort.signal.aborted) return
+        way.free()
         const problem = openProblem(error)
         // the chat (or access to it) is gone, or the session ended: nothing more to read
         gone = problem.key === 'specs.agent.chat.errors.chatGone' || problem.key === 'specs.agent.errors.forbidden' || problem.silent === true
@@ -852,6 +872,26 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }, delay)
       delay = Math.min(delay * 2, RECONNECT_MAX_MS)
     })()
+  }
+
+  /** How the answer is now, where no stream comes through. What happens beside its text comes with its end. */
+  const look = async (chatId: string, signal: AbortSignal) => {
+    const { messages } = await o.client.call('specs.agentChats.get', { params: { orgId: o.orgId, chatId } })
+    if (stopped || signal.aborted || state.chatId !== chatId) return
+    connected()
+    delay = RECONNECT_MS
+    lastEventId = null
+    if (messages.length !== state.messages.length || messages.some(({ id }, at) => id !== state.messages[at]?.id)) {
+      // sent from another tab
+      await open(chatId)
+      return
+    }
+    for (const message of messages) {
+      const known = state.messages.find(({ id }) => id === message.id)
+      if (known?.status !== 'streaming') continue
+      if (message.status !== 'streaming') onEvent(chatId, { event: 'done', data: JSON.stringify({ message }), id: null })
+      else if (message.seq > known.seq) replaceMessage(message)
+    }
   }
 
   /** LIV-2: gives the stream up and opens it again at once. */

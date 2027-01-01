@@ -5,7 +5,8 @@
 import type {
   PlatformClient, StudioAnswerDelta, StudioAnswerDone, StudioAssistant, StudioChat, StudioChatMessage, StudioChatSend, StudioChatSummary, StudioDraft, StudioDraftAccepted,
 } from '@nexgile/platform-client'
-import { readSse, type SseEvent } from '../../notifications/sse'
+import type { SseEvent } from '../../notifications/sse'
+import { streamWay } from '../../notifications/stream-way'
 import { codeOf, isHandledBySession, statusOf } from '../../shell/errors'
 import { makeOnce } from '../once'
 import { untilGone } from '../studio-errors'
@@ -59,7 +60,7 @@ export class AssistantStore {
   /** `onMissed`: what the person pressed did not work, and its chat is not shown any more. */
   constructor(
     private readonly client: AssistantClient, private readonly orgId: string, private readonly projectId: string,
-    private readonly onMissed: (error: unknown, chatId: string | null) => void = () => {},
+    private readonly onMissed: (error: unknown, chatId: string | null) => void = () => {}, private readonly way = streamWay,
   ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -168,11 +169,17 @@ export class AssistantStore {
     void (async () => {
       let over = false
       try {
-        const { body } = await this.client.events('studio.assistant.events', { params: this.paramsOf(chatId) }, { signal: mine.stop.signal, lastEventId: `${answer.id}:${answer.seq}` })
-        this.wait = RETRY_MS
-        if (body) await readSse(body, { onEvent: (event) => { if (this.stream === mine) this.hear(event) } }, mine.stop.signal)
+        if (this.way.isHeld()) await this.look(mine)
+        else {
+          await this.way.read(async (signal) => {
+            const stream = await this.client.events('studio.assistant.events', { params: this.paramsOf(chatId) }, { signal, lastEventId: `${answer.id}:${answer.seq}` })
+            this.wait = RETRY_MS
+            return stream
+          }, { onEvent: (event) => { if (this.stream === mine) this.hear(event) } }, mine.stop.signal)
+        }
       } catch (chatError) {
         over = isOver(chatError)
+        this.way.free()
         if (over && this.stream === mine) this.set({ chatError })
       }
       if (this.stream !== mine) return
@@ -182,9 +189,22 @@ export class AssistantStore {
       this.retry = setTimeout(() => {
         this.retry = null
         this.follow()
-      }, this.wait)
+      }, this.way.isHeld() ? this.way.times.askEveryMs : this.wait)
       this.wait = Math.min(this.wait * 2, MOST_RETRY_MS)
     })()
+  }
+
+  /** How the answer is now, where no stream comes through. */
+  private async look(mine: NonNullable<AssistantStore['stream']>): Promise<void> {
+    const asked = ++this.asked.chat
+    const before = writtenNow(this.snapshot.chat?.messages ?? [])
+    const chat = await this.client.call('studio.assistant.chat', { params: this.paramsOf(mine.chatId) })
+    this.wait = RETRY_MS
+    if (this.stream !== mine || asked !== this.asked.chat) return
+    this.set({ chat, chatError: null })
+    const now = writtenNow(chat.messages)
+    if (!now) this.ended()
+    else if (now.rounds > (before?.rounds ?? 0)) void this.readDraft()
   }
 
   private hear({ event, data }: SseEvent): void {

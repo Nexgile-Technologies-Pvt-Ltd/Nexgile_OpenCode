@@ -9,6 +9,7 @@
  * - A part of a draft is taken, and the rest is thrown away.
  * - A written procedure as the start: a picture is not taken, a PDF of four pages is read, its rules come with their sentences, and nothing
  *   is in the project before the person takes the draft.
+ * - Something between the browser and the platform holds streams back: the answer comes all the same (without a runner, the test writes it).
  * - No AI connection; a viewer; the chat of somebody else; another organisation; the switch off.
  * - The keyboard alone, a phone (320 px), and axe in both themes.
  */
@@ -24,6 +25,7 @@ import { platformClient } from '../support/platform.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { inDatabase } from './support/all-findings.ts'
 import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
 import { deletedBeforePress, makeProject, projectPath } from './support/projects.ts'
@@ -522,6 +524,33 @@ test('two windows, a lost request, too many words, another organisation, signed 
   await deletedBeforePress(page.locator('[data-assistant-send]'), org, project)
   await expect(page.getByRole('alert').or(page.locator('[data-studio-problem], [data-project-deleted]')).first()).toBeVisible()
   await shot(page, 'project-gone')
+})
+
+test('where the proxy of a company holds every stream back, the words come all the same, and the end is the end', async ({ page, org, scriptedModel }) => {
+  await shareModel(page.request, org, await scriptedModel(assistant({})))
+  const project = await makeProject(page.request, org, 'Refund a customer', list(refund()))
+  const [chat, answer, me] = [crypto.randomUUID(), crypto.randomUUID(), (await platformClient(page.request).call('me.get', {})).user.id]
+  await inDatabase(`
+    await sql\`insert into studio_chats (id, org_id, project_id, user_id, title) values (\${v.chat}, \${v.org}, \${v.project}, \${v.me}, 'Refunds')\`
+    await sql\`insert into studio_chat_messages (id, org_id, chat_id, role, text, created_at, finished_at) values (gen_random_uuid(), \${v.org}, \${v.chat}, 'person', 'Who approves?', now() - interval '2 seconds', now())\`
+    await sql\`insert into studio_chat_messages (id, org_id, chat_id, role, status) values (\${v.answer}, \${v.org}, \${v.chat}, 'assistant', 'streaming')\`
+  `, { org: org.id, project: project.id, me, chat, answer })
+  const writes = (text: string, status = 'streaming') => inDatabase(`
+    await sql\`update studio_chat_messages set text = \${v.text}, seq = seq + 1, status = \${v.status}, finished_at = case when \${v.status} = 'done' then now() end where org_id = \${v.org} and id = \${v.answer}\`
+  `, { org: org.id, answer, text, status })
+  // nobody answers it, as when the proxy waits for the end of a stream that has none
+  let streams = 0
+  await page.route('**/assistant/chats/*/events', () => void streams++)
+  await page.goto(assistantPath(org, project, `?chat=${chat}`))
+  await expect(answers(page)).toHaveCount(1)
+  await writes('Above 5,000 euros')
+  await expect(answers(page)).toContainText('Above 5,000 euros', { timeout: 15_000 })
+  await expect(page.locator('[data-assistant-stop]')).toBeVisible()
+  await writes('Above 5,000 euros the finance team approves.', 'done')
+  await expect(answers(page)).toContainText('the finance team approves.')
+  await expect(page.locator('[data-assistant-stop]')).toHaveCount(0)
+  await expect(box(page)).toBeEditable()
+  expect(streams).toBe(1)
 })
 
 test('without an AI connection, as a viewer, and when Studio is turned off', async ({ page, org, addMember, browser }) => {

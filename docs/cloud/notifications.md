@@ -500,6 +500,10 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - Streams close when the instance shuts down; clients reconnect to another.
 - A proxy in front of platform-api must not buffer `text/event-stream` (platform-api sends `X-Accel-Buffering: no`
   and `Cache-Control: no-store`).
+- A proxy on the side of the person, such as the one of a company, may hold a stream back all the same. The pages notice it: when
+  nothing came after 4 seconds (each stream begins with a line), the bell asks for the unread count every 60 seconds, and the
+  chats with an agent in Specs and in Studio ask how their answer is now every second. After 5 minutes they try a stream again
+  (`apps/web/src/notifications/stream-way.ts`).
 
 `notification-stream.integration.ts` prints the time from the producing commit to the event (p95 over 100
 notifications) and the time to `resync` after the listener's connection is terminated.

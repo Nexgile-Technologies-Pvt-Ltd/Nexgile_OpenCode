@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
+import { StreamWay } from '../../../../notifications/stream-way'
 import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, pageOfAgent, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
 import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
@@ -31,7 +32,7 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
   const reads: string[] = []
   /** What the platform was asked of a helper, and its answers in their order: a value, a failure, or one that is given later. */
   const asked: string[] = []
-  const server: { message: AgentChatMessage; down: boolean; helper: unknown[] } = { message, down: false, helper: [] }
+  const server: { message: AgentChatMessage; down: boolean; /** Something on the way keeps every stream to itself. */ isHeld: boolean; helper: unknown[] } = { message, down: false, isHeld: false, helper: [] }
   const timers = new Map<number, { fn: () => void; at: number }>()
   let clock = 0
   let handles = 0
@@ -59,6 +60,8 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
       if (server.down) throw new Error('offline')
       let out!: ReadableStreamDefaultController<Uint8Array>
       const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) })
+      // as the platform greets each stream
+      if (!server.isHeld) out.enqueue(new TextEncoder().encode('retry: 3000\n: connected\n\n'))
       const write = (text: string) => out.enqueue(new TextEncoder().encode(text))
       const stream: Stream = {
         lastEventId: opts.lastEventId,
@@ -74,6 +77,7 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
   } as unknown as ChatClient
   const store = createChatStore({
     client, orgId: ORG, projectId: PROJECT, network,
+    way: new StreamWay(),
     setTimer: (fn, ms) => {
       timers.set(++handles, { fn, at: clock + ms })
       return handles
@@ -286,6 +290,21 @@ describe('the connection breaks', () => {
     expect(p.streams.length).toBe(1)
     await p.pass(STREAM_SILENCE_MS)
     expect([p.streams.length, p.streams[0]!.aborted, again(p)]).toEqual([2, true, false])
+  })
+
+  test('something on the way holds streams back: the page asks instead, the words come all the same and the end is the end', async () => {
+    const p = platform()
+    p.server.isHeld = true
+    await p.opened()
+    p.server.message = answer({ text: 'I look.', seq: 3, todo: todo(['doing']) })
+    await p.pass(5_000)
+    expect([p.message().text, p.message().todo?.lines.length, p.streams.length, p.streams[0]!.aborted]).toEqual(['I look.', 1, 1, true])
+    p.server.message = answer({ text: 'I look. It is there.', seq: 4 })
+    await p.pass(1_000)
+    expect([p.message().text, again(p)]).toEqual(['I look. It is there.', false])
+    p.server.message = answer({ status: 'done', text: 'I look. It is there!', seq: 5, finishedAt: at(9) })
+    await p.pass(1_000)
+    expect([p.message().text, p.message().status, p.store.snapshot().current?.streaming, p.timers.size, p.streams.length]).toEqual(['I look. It is there!', 'done', false, 0, 1])
   })
 
   test('the answer ended, or the chat was closed: nothing is said and nothing waits', async () => {
