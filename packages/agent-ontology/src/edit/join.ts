@@ -209,7 +209,8 @@ function meansThing({ content }: MapText, thing: MapText): Content | null {
     const part = partsOf(thing.content).find(([, { object }]) => textOf(object) !== '' && object === end.object)?.[1]
     const key = part ? keyNamesOf(part) : []
     const [fields, others] = [end.fields, beside.fields].map((list) => (Array.isArray(list) ? list.map(textOf) : []))
-    if (!part || beside.object === undefined || key.length === 0 || fields!.length !== key.length || others!.length !== key.length || !key.every((name) => fields!.includes(name))) continue
+    // a match finds its partners by other fields than the key, so no rule could say the same
+    if (!part || part.match !== undefined || beside.object === undefined || key.length === 0 || fields!.length !== key.length || others!.length !== key.length || !key.every((name) => fields!.includes(name))) continue
     const names = key.map((name) => others![fields!.indexOf(name)]!)
     const { by_field: byField, ...rule } = ruleOf(part)
     const reading = { ...rule, ...(byField !== undefined && { by_field: Object.fromEntries(Object.entries(groupOf(byField)).map(([name, one]) => [names[key.indexOf(name)] ?? name, one])) }) }

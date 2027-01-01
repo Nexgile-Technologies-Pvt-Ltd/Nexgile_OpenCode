@@ -69,6 +69,13 @@ describe('a link is tried', () => {
     expect(wrong).toMatchObject({ ok: true, link: { columns: ['note'], count: { looked: 1, one: 0, none: 1 } } })
   }, 60_000)
 
+  test('of a thing that has several rows for one key only the first counts, and what a part says about its rows is no rule', async () => {
+    const ask = (more: object): CompanyMapLinkTry => ({ from: order(), to: { ...claim({ key: ['order_ref'], rule: { zeros: 'none' }, ...more }), isThing: true }, chosen: { holds: 'from', place: 0, columns: ['number'] } })
+    expect(await attempt(ask({ isFirst: true }))).toMatchObject({ ok: true, link: { many: 'none', count: { several: 0 } } })
+    expect(await attempt(ask({}))).toMatchObject({ ok: true, link: { many: 'to', count: { one: 0 } } })
+    expect((await send(ask({ rule: { zeros: 'none', first_by: 'note' } }))).status).toBe(400)
+  }, 60_000)
+
   test('two lists in two sources need a thing, and within one source they do not', async () => {
     expect(await attempt({ from: claim(), to: order({}, false) })).toMatchObject({ ok: false, why: 'two_sources' })
     expect(await attempt({ from: claim(), to: { title: 'Stage', isThing: false, places: [{ source: 'crm', table: 'stages', columns: ['id'], key: ['id'] }] } })).toMatchObject({ ok: false })

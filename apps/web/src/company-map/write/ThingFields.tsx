@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
+import { ABOUT_PART, withoutParts, withPart } from '@nexgile/agent-ontology/edit'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { SecondaryButton } from '../../pages/page-parts'
 import { entryName, rowsOfPart } from '../../studio/ontology/entry-words'
@@ -22,8 +22,6 @@ import { KeyRuleFields } from './KeyRuleFields'
 import { MissingFields } from './MissingFields'
 
 const KEY_NAMES = (key: unknown): string[] => (Array.isArray(key) ? key.map(String) : textOf(key) === '' ? [] : [textOf(key)])
-/** What a part says beside the rule for its key. */
-const ABOUT_PART = ['source', 'object', 'key', 'moved_to', 'first_by', 'match', 'missing', 'fields'] as const
 
 /** The fields that two parts have or more, by the name that the thing has for them, and which parts have each. */
 export function sharedFields(thing: Fields, read: ReadEntries): { name: string; title: string; parts: string[] }[] {

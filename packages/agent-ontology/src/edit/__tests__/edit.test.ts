@@ -56,6 +56,16 @@ describe('joining two objects', () => {
     expect(contentIn(follows, 'link/for')).toEqual({ id: 'for', title: 'for', from: { object: 'invoice', fields: ['customer_no'], key_rule: { zeros: 'none' } }, to: { thing: 'customer' }, many: 'from' })
     expect(errors(follows)).toEqual([])
   })
+  test('a link that means the whole thing takes the rule for its key and nothing about its rows, and what people matched by hand has no rule', () => {
+    const link = text('link', 'by-no', { title: 'for', from: { object: 'invoice', fields: ['customer_no'] }, to: { object: 'kna1', fields: ['kunnr'] }, many: 'from' })
+    const map = new Map([...ONLY_OBJECTS, ...mapOf(link)])
+    const made = (about: object) => ({ into: 'object/account', from: 'object/kna1', thing: thing('customer', { title: 'Customer', in: { crm: { object: 'account', key: 'account_no' }, erp: { object: 'kna1', key: 'kunnr', ...about } }, leading: 'crm' }), choices: { 'link/by-no': 'follows' } })
+    for (const about of [{ zeros: 'none', moved_to: 'name1' }, { zeros: 'none', first_by: 'name1' }]) {
+      expect(contentIn(apply(map, [join(map, made(about))]), 'link/by-no')).toMatchObject({ from: { object: 'invoice', fields: ['customer_no'], key_rule: { zeros: 'none' } }, to: { thing: 'customer' } })
+      expect(Object.keys((contentIn(apply(map, [join(map, made(about))]), 'link/by-no')!.from as { key_rule: object }).key_rule)).toEqual(['zeros'])
+    }
+    expect(contentIn(apply(map, [join(map, made({ match: 'customers' }))]), 'link/by-no')).toMatchObject({ to: { object: 'kna1' } })
+  })
   test('a key of several fields keeps its order and its rules, whichever way the link names them', () => {
     const map = new Map([...ONLY_OBJECTS, ...mapOf(text('link', 'line', { title: 'line', from: { object: 'invoice', fields: ['line_ref', 'order_ref'] }, to: { object: 'order-line', fields: ['line_no', 'order_no'] }, many: 'from' }))])
     const made = { into: 'object/order-line', from: 'object/parcel', thing: thing('line', { title: 'Line', in: { erp: { object: 'order-line', key: ['order_no', 'line_no'], join: '-', by_field: { line_no: { zeros: 'none' } } }, freight: { object: 'parcel', key: 'ref' } }, leading: 'erp' }) }

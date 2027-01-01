@@ -37,15 +37,19 @@ const MOST_ENDS = 200
 /** So much of what may be read is asked for, because ends do not come equally often. */
 const FILLED = 0.7
 
+/** How many different letters the keys end in, by which the length of an end is worked out. */
+function lettersOf(keys: readonly string[], way: EndWay): { texts: string[]; inNumbers: boolean; size: number } {
+  const texts = keys.map((key) => baseOf(key, way).toUpperCase())
+  const inNumbers = texts.filter((text) => /[0-9]$/.test(text)).length >= 0.8 * texts.length
+  return { texts, inNumbers, size: inNumbers ? 10 : new Set(texts.map((text) => text.at(-1) ?? '').filter((letter) => /^[0-9A-Z]$/.test(letter))).size }
+}
+
 /**
  * Ends of one length, so that about `most` of `count` keys have one of them. None begins with a zero: `42` and `00042` are one number, and only one of them has five digits.
  * Null when the keys are too short for it.
  */
 export function endsFor(keys: readonly string[], way: EndWay, count: number, most: number): string[] | null {
-  const texts = keys.map((key) => baseOf(key, way).toUpperCase())
-  const alphabet = [...new Set(texts.map((text) => text.at(-1) ?? ''))].filter((letter) => /^[0-9A-Z]$/.test(letter))
-  const inNumbers = texts.filter((text) => /[0-9]$/.test(text)).length >= 0.8 * texts.length
-  const size = inNumbers ? 10 : alphabet.length
+  const { texts, inNumbers, size } = lettersOf(keys, way)
   if (size < 4) return null
   let length = 1
   while (count / size ** length > (most * FILLED) / ENDS && length < 12) length++
@@ -58,4 +62,21 @@ export function endsFor(keys: readonly string[], way: EndWay, count: number, mos
     if (made !== undefined) ends.add(made)
   }
   return ends.size === 0 ? null : [...ends].sort()
+}
+
+/**
+ * The ends of these keys themselves, for a side that is small beside the other one, which has `count`: of 1,800 claims, ends by chance leave one or two when there are 430,000 orders. They are
+ * long enough that the large side has at most about `most` keys with one of `MOST_ENDS` of them. Null when too few of the keys have an end that can be asked for.
+ */
+export function endsOfOwn(keys: readonly string[], way: EndWay, count: number, most: number): string[] | null {
+  const { texts, size } = lettersOf(keys, way)
+  if (size < 4) return null
+  let length = 1
+  while ((MOST_ENDS * count) / size ** length > most * FILLED && length < 12) length++
+  // one that begins with a zero can be asked for when the number goes on before it: `9100042` has five digits everywhere, and `00042` has not
+  const own = texts.flatMap((text) => {
+    const [before, end] = [text.slice(0, -length), text.slice(-length)]
+    return end.length === length && /^[0-9A-Z]+$/.test(end) && (!end.startsWith('0') || /[1-9][0-9]*$/.test(before)) ? [end] : []
+  })
+  return own.length < 0.5 * texts.length ? null : [...new Set(own)].slice(0, MOST_ENDS).sort()
 }

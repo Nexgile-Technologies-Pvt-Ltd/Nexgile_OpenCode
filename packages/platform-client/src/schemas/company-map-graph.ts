@@ -181,7 +181,8 @@ export type CompanyMapGraphTexts = z.infer<typeof CompanyMapGraphTexts>
 const Column = z.string().min(1).max(300)
 /** How a key of a source becomes the one that all sources share, as the key rule of a thing says it. */
 const Rule = z.record(z.string().max(100), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE)
-const LinkPlace = z.strictObject({ source: z.string().min(1).max(300), table: z.string().min(1).max(1_000), columns: z.array(Column).max(L.columns), key: z.array(Column).max(L.keyParts), rule: Rule.optional() })
+/** `isFirst`: several of its rows are one thing, and only the first of them counts (`first_by` of a part). */
+const LinkPlace = z.strictObject({ source: z.string().min(1).max(300), table: z.string().min(1).max(1_000), columns: z.array(Column).max(L.columns), key: z.array(Column).max(L.keyParts), rule: Rule.optional(), isFirst: z.literal(true).optional() })
 const LinkEnd = z.strictObject({ title: Name.refine(noBidiControls, BIDI_CONTROLS_MESSAGE), isThing: z.boolean(), isNew: z.literal(true).optional(), places: z.array(LinkPlace).min(1).max(L.parts) })
 /** Two sides of a link, each with the tables in which it lies, as the map names them. `isNew`: it becomes a thing with this link, so a rule for its own key is looked for too. `chosen`: only these columns, and this rule when there is one. */
 export const CompanyMapLinkTry = z.strictObject({
