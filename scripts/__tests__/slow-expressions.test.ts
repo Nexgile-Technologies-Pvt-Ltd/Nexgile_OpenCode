@@ -83,8 +83,12 @@ function slowOn(literal: string): { ms: number; size: number; before: string; si
         for (const size of [120, 600]) {
           const text = before + sign.repeat(Math.ceil(size / sign.length)).slice(0, size) + after
           let ms = time(text)
-          // the fastest of twelve: beside other programs three in a row can take twice their time. One that is slow for certain is not asked again
-          for (let more = 0; more < 11 && ms >= TOO_LONG_MS && ms < TOO_LONG_MS * 20; more++) ms = Math.min(ms, time(text))
+          // the fastest of twelve: beside other programs three in a row can take twice their time, and twelve in a row four times of it, so there are
+          // twelve more after a moment, and once more. One that is slow for certain is not asked again
+          for (let more = 1; more < 36 && ms >= TOO_LONG_MS && ms < TOO_LONG_MS * 20; more++) {
+            if (more % 12 === 0) Bun.sleepSync(500)
+            ms = Math.min(ms, time(text))
+          }
           // of 600: 360,000 looks where each sign looks at all others, 216 million where each pair of them does
           if (ms >= TOO_LONG_MS) return { ms, size, before, sign }
         }
