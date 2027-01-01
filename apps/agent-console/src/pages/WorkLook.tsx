@@ -4,6 +4,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Texts } from '../i18n/index.ts'
+import { NoSettingsHere } from '../new-parts/NoSettingsHere.tsx'
 import { workPath } from '../state/address.ts'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -38,7 +39,12 @@ export function WorkLook({ area, me }: Props) {
           {t('look.open')}
         </Link>
       </p>
-      <div className="rounded-lg border bg-paper px-4 pt-3 pb-4">{mayChange ? <LookForm area={area} me={me} now={now} refresh={() => void known.refresh()} /> : now && <Facts area={area} look={now} />}</div>
+      <div className="rounded-lg border bg-paper px-4 pt-3 pb-4">{mayChange ? <LookForm area={area} me={me} now={now} refresh={() => void known.refresh()} /> : now && (
+        <>
+          <Facts area={area} look={now} />
+          <div className="mt-3 empty:hidden"><NoSettingsHere area={area} /></div>
+        </>
+      )}</div>
     </section>
   )
 }

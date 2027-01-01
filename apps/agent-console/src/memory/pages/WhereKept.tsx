@@ -4,6 +4,7 @@
  * memories lie" (`WherePage.tsx`) an administrator changes it too.
  */
 import { type ReactNode, useId } from 'react'
+import { NoSettingsHere } from '../../new-parts/NoSettingsHere.tsx'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { SHARED_SECRET } from '../../secrets/shared.ts'
@@ -136,7 +137,7 @@ function HowItStands({ area, now, buttonsOf, children }: { area: AreaOfMe; now: 
       {services.length === 0 && (
         <>
           <p className="mt-3 text-label text-secondary">{t('memoryService.leaves')}</p>
-          {isAdministrator && !now.canChange && <p className="mt-2 text-label text-secondary">{t('memoryService.onlyFile')}</p>}
+          <div className="mt-3 empty:hidden"><NoSettingsHere area={area} /></div>
           <LastOne now={now} />
         </>
       )}

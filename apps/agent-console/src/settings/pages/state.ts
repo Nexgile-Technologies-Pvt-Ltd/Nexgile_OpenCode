@@ -9,7 +9,10 @@ const NONE: readonly never[] = []
 
 export function useSettings(area: AreaOfMe, me: { id: string }, askMore: () => void, { every }: { every?: number } = {}) {
   const params = { area: area.id }
-  const known = useAnswer('settings.list', { params }, { every })
+  // without the part there is no such list, and a page may show what it knows all the same: the settings of a chat program
+  const isOff = area.features !== undefined && !area.features.includes('settings')
+  const asked = useAnswer('settings.list', { params }, { every, waits: isOff })
+  const known = isOff ? { ...asked, refresh: async () => {} } : asked
   const refresh = (): void => {
     void known.refresh()
     askMore()

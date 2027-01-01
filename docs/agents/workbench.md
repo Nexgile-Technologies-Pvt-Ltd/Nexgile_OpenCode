@@ -104,7 +104,8 @@ the workflow, the step shows the commands as they run, with **Watch** and **Stop
 
 ## Turn it on
 
-An area has it with `features: [sealed_box, web, workbench]` in its settings, and `files` for what is handed out. Without them, a release that has a workbench is
+An administrator [turns on **Workbenches for agents**](new-parts.md#turn-a-part-on-and-off) on the page **New parts**, with **The web** beside it, and **Files** for what is handed out. In the settings file the same is
+`features: [sealed_box, web, workbench]`, and `files`. Without them, a release that has a workbench is
 not activated there, and nothing else changes.
 
 What commands may reach stands in a connection of the kind `web`, in the settings or in the Console under **Connections**:

@@ -385,7 +385,7 @@ test('where a second person has to agree nothing leaves before, and where pages 
   await other.close()
 
   const closed = await open(bench, context, 'gatehouse')
-  await expect(card(closed)).toContainText('Pages change no settings in this area, so nobody can connect one here.')
+  await expect(card(closed)).toContainText('Pages may not change settings in this area, so nothing can be set up here.')
   await expect(card(closed).getByRole('button')).toHaveCount(0)
   await expect(service(closed).getByRole('button')).toHaveCount(0)
 })

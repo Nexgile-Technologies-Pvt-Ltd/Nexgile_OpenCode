@@ -402,6 +402,9 @@ TURNED_AREAS.push(BEGINS_WITH_PARTS, FOR_ALL_PARTS)
 /** Every part is on in it, also when the rest of the tests has them as each test says (RDY-2). */
 const EVERY_PART = 'panorama'
 TURNED_AREAS.push(EVERY_PART)
+/** A company turns on one part and looks at it: `onlyParts` says which (one-part-alone.e2e.ts). */
+const ONE_PART = 'solitaire'
+TURNED_AREAS.push(ONE_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
 for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
@@ -3316,6 +3319,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       asWritten.add(area)
       turn(area, false)
     }
+  },
+  /** From now on exactly these parts are on in the area `solitaire`, also in the mode "all on". What was written with another one stays. */
+  async onlyParts({ area, parts }: { area: string; parts: AreaFeature[] }) {
+    if (area !== ONE_PART) throw new Error(`The parts of "${area}" belong to other tests too`)
+    const { runtime } = program!
+    const features = runtime.settings.areas.find(({ id }) => id === area)!.features as AreaFeature[]
+    const turned = AREA_FEATURES.filter((name) => features.includes(name) !== parts.includes(name))
+    for (const list of [runtime.newParts.inFile(area) as AreaFeature[], features]) list.splice(0, list.length, ...parts)
+    if (turned.length > 0) runtime.areaSettings.renew(area, ...turned.map((name) => `parts.${name}` as 'parts'))
   },
   /** As it is a minute after many runs have come at once: the database knows how many it has, and what is worked out for each of them is there. */
   async runsCounted() {

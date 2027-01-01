@@ -237,6 +237,7 @@ export const LATE = [
   'sending.link',
   'sentences',
   'setting',
+  'settingsOff',
   'severity',
   'sheet',
   'shell.nobodyElse',
