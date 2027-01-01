@@ -2905,6 +2905,96 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the project .nexgil
     expect(manager.checkSitePolicy('https://tracker.project.example/x', instance).allowed).toBe(false)
   })
 
+  describe('the files of this computer', () => {
+    const { pathToFileURL } = require('node:url') as typeof import('node:url')
+    let outside: string
+    const at = (path: string) => pathToFileURL(path).href
+
+    beforeEach(() => {
+      outside = nodeFs.realpathSync(nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'nexgile-browser-outside-')))
+      for (const path of [nodePath.join(folder, 'index.html'), nodePath.join(folder, 'data.json'), nodePath.join(outside, 'key.txt'), nodePath.join(outside, 'page.html'), nodePath.join(outside, 'page.png')]) {
+        nodeFs.writeFileSync(path, 'x')
+      }
+      if (process.platform !== 'win32') nodeFs.symlinkSync(outside, nodePath.join(folder, 'link'))
+    })
+
+    const pageOf = (sessionId: string | null) => {
+      const id = `files-${sessionId ?? 'person'}`
+      manager.createInstance(id)
+      if (sessionId) manager.bindSession(id, sessionId)
+      const instance = (manager as any).instances.get(id)
+      const may = (path: string, resourceType: string, from?: string) => manager.decisionForRequest({
+        url: path.startsWith('file:') ? path : at(path), resourceType, webContentsId: instance.pageWebContentsId, ...(from ? { frame: { url: at(from) } } : {}),
+      }).allowed
+      return { id, instance, may }
+    }
+    const DOCUMENTS = ['mainFrame', 'subFrame', 'object']
+    const PARTS = ['image', 'stylesheet', 'script', 'font', 'media']
+
+    it('a browser of a chat opens those of its project, and another one only after it was sent there', async () => {
+      const { id, may } = pageOf('sess-project')
+      const [key, page] = [nodePath.join(outside, 'key.txt'), nodePath.join(outside, 'page.html')]
+      for (const type of [...DOCUMENTS, ...PARTS]) {
+        expect([type, may(nodePath.join(folder, 'index.html'), type)]).toEqual([type, true])
+        expect([type, may(key, type)]).toEqual([type, false])
+        if (process.platform !== 'win32') expect([type, may(nodePath.join(folder, 'link', 'key.txt'), type)]).toEqual([type, false])
+        expect([type, may(`${at(folder)}/..%2fkey.txt`, type)]).toEqual([type, false])
+      }
+      await manager.navigate(id, `${at(page)}?a=1#top`)
+      for (const type of DOCUMENTS) {
+        expect([type, may(page, type), may(key, type)]).toEqual([type, true, false])
+      }
+      // What the page shows lies beside it
+      for (const type of PARTS) expect([type, may(nodePath.join(outside, 'page.png'), type), may(nodePath.join(nodePath.dirname(outside), 'other.png'), type)]).toEqual([type, true, false])
+      expect(may(key, 'xhr', page)).toBe(false)
+    })
+
+    it('a script reads files only for a page of the project, and only those of the project', () => {
+      const [index, data, key, page] = [nodePath.join(folder, 'index.html'), nodePath.join(folder, 'data.json'), nodePath.join(outside, 'key.txt'), nodePath.join(outside, 'page.html')]
+      const chat = pageOf('sess-project')
+      for (const type of ['xhr', 'other', 'ping']) {
+        expect([type, chat.may(data, type, index)]).toEqual([type, true])
+        expect([type, chat.may(key, type, index)]).toEqual([type, false])
+        expect([type, chat.may(data, type, page)]).toEqual([type, false])
+        expect([type, chat.may(data, type)]).toEqual([type, false]) // the page that is open is no file of the project
+      }
+      // Also in the browser of a person, whom nobody asks: as in every other browser
+      const person = pageOf(null)
+      expect(person.may(key, 'xhr', page)).toBe(false)
+      expect(person.may(data, 'xhr', index)).toBe(false)
+      for (const type of [...DOCUMENTS, ...PARTS]) expect([type, person.may(key, type)]).toEqual([type, true])
+    })
+
+    it('says so on the page, leaves the app\'s own pages and all other addresses, and forgets what another chat opened', async () => {
+      const { id, instance, may } = pageOf('sess-project')
+      const key = nodePath.join(outside, 'key.txt')
+      const refused = manager.decisionForRequest({ url: at(key), resourceType: 'mainFrame', webContentsId: instance.pageWebContentsId })
+      const { buildBlockedPageHtml } = await import('@nexgile/server-core/browser/site-blocked')
+      const html = buildBlockedPageHtml(at(key), refused as any)
+      expect(refused).toMatchObject({ allowed: false, reason: 'file', message: expect.stringContaining('key.txt') })
+      expect(html).toContain('A page may not open this file')
+      expect(html).not.toContain('Settings')
+      expect(manager.decisionForRequest({ url: manager.browserEmptyStateUrl(), resourceType: 'mainFrame', webContentsId: instance.pageWebContentsId }).allowed).toBe(true)
+      for (const url of ['https://example.com/', 'data:text/html,x', 'about:blank']) expect(may.length && manager.decisionForRequest({ url, resourceType: 'xhr', webContentsId: instance.pageWebContentsId }).allowed).toBe(true)
+      await manager.navigate(id, at(key))
+      expect(may(key, 'mainFrame')).toBe(true)
+      manager.bindSession(id, 'sess-other')
+      expect(may(key, 'mainFrame')).toBe(false)
+    })
+
+    it('an agent on another computer opens none of them, and gives none to a page', async () => {
+      const ask = (method: string, ...args: unknown[]) => manager.dispatchCapability({ v: 1, workspaceId: 'ws', sessionId: 'far', method, args } as any)
+      const id = await ask('createForSession', 'far') as string
+      for (const url of [at(nodePath.join(folder, 'index.html')), ' FILE:///etc/hosts', 'file://server/share']) await expect(ask('navigate', id, url)).rejects.toThrow('cannot open the files of this one')
+      const key = nodePath.join(outside, 'key.txt')
+      for (const [method, ...args] of [['uploadFile', id, '@e1', [key]], ['pageCards', 'far', undefined, { op: 'upload', paths: [key] }], ['browserPageTool', 'far', undefined, { op: 'drop', ref: '@e1', paths: [key] }]] as const) {
+        await expect(ask(method, ...args)).rejects.toThrow('not supported')
+      }
+      // To say no to a page that asks for a file stays possible
+      await expect(ask('pageCards', 'far', undefined, { op: 'upload', paths: [] })).rejects.toThrow('No file chooser')
+    })
+  })
+
   it('a sign-in forgotten in Settings > Browser is no longer named as saved by the open session', async () => {
     const { addTrustedFolder } = await import('@nexgile/shared/config/trusted-folders')
     const { approveBrowserProjectFile, describeBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')

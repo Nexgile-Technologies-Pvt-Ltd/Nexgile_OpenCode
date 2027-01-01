@@ -42,8 +42,14 @@ export function keyboardOf(page: Page): Hand {
     choose: async (radio) => {
       // Tab stops at the one of the group that is chosen; the arrows go on from there
       const name = await radio.getAttribute('name')
-      await reach(radio.page().locator(`input[type="radio"][name="${name}"]:checked`))
-      for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) await page.keyboard.press('ArrowDown')
+      const chosen = radio.page().locator(`input[type="radio"][name="${name}"]:checked`)
+      await reach(chosen)
+      for (let presses = 0; presses < 10 && !(await radio.isChecked()); presses++) {
+        const before = await chosen.getAttribute('value')
+        await page.keyboard.press('ArrowDown')
+        // Safari's engine answers the press before the page shows the next choice
+        await expect(chosen).not.toHaveValue(before!)
+      }
       await expect(radio).toBeChecked()
     },
   }

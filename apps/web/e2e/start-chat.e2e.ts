@@ -8,12 +8,13 @@
  * - An answer goes on as a spec, and as a routine where Studio is on: its words are in the box there.
  */
 import type { Page } from '@playwright/test'
-import { offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
+import { autoModeVerdict, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
 import { signInAs } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { askedBy } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { asOwner, deleteWorkspaces, shareModel } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -389,6 +390,7 @@ test.describe('from the box to the answer', () => {
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     const commands = ['echo one > one.txt', 'echo two > two.txt', 'echo three > three.txt']
     const model = await scriptedModel(body => {
+      if (askedBy(body) === 'reviewer') return { text: autoModeVerdict('allow') }
       const bash = offeredToolName(body, /(^|_)bash$/i)
       const next = commands.find(command => !JSON.stringify(body).includes(command))
       return bash && next ? { toolCalls: [{ name: bash, arguments: { command: next } }] } : { text: 'All three are written.' }
@@ -406,6 +408,7 @@ test.describe('from the box to the answer', () => {
     const yes = page.getByRole('button', { name: en('chat.permissionYes'), exact: true })
     const waits = (command: string) => page.locator('[data-message-box]').filter({ hasText: command })
     await expect(waits(commands[0]!)).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toHaveCount(1) // the one above the box goes when the one beside the command comes
     await expect(trust(page)).toBeVisible()
     await expectNoSeriousViolations(page)
     await shot(page, 'trust-beside-command')
@@ -417,7 +420,8 @@ test.describe('from the box to the answer', () => {
     // the command that was asked about before still waits for its own answer, and the one after it asks no more
     await expect(waits(commands[1]!)).toBeVisible()
     await yes.click()
-    await expect(page.getByText('All three are written.').first()).toBeVisible({ timeout: 60_000 })
+    // the answer itself: the chat is named with the same words before it ends
+    await expect(page.getByRole('paragraph').filter({ hasText: 'All three are written.' })).toBeVisible({ timeout: 60_000 })
     await expect(yes).toHaveCount(0)
   })
 

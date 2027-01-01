@@ -82,8 +82,8 @@ async function validateUrl(url: string): Promise<void> {
 
   // Resolve to canonical IP — works for both hostnames and IP literals.
   try {
-    const { address } = await lookup(hostname);
-    if (isPrivateIp(address)) {
+    const addresses = await lookup(hostname, { all: true });
+    if (addresses.some(({ address }) => isPrivateIp(address))) {
       throw new Error('Blocked: resolves to private/reserved IP address');
     }
   } catch (err: any) {
@@ -322,8 +322,14 @@ function handleText(
 /** How many times a page may lead on to another address, as for a browser. */
 const MAX_REDIRECTS = 20;
 
-/** Follows a page from address to address and looks at each one before it is asked, so that no page leads to this machine, into the network around it, or to an address that the rules of the chat do not allow. */
-async function fetchStepByStep(url: string, init: RequestInit, refused: ((url: URL) => string | undefined) | null): Promise<Response> {
+/** One site, however it is written: with `www.` or without, and the same one with a certificate. */
+const siteOf = (url: URL): string => `${url.hostname.replace(/^www\./, '')}:${url.protocol === 'http:' && !url.port ? 443 : url.port || 443}`;
+
+/**
+ * Follows a page from address to address and looks at each one before it is asked, so that no page leads to this machine, into the network around it, or to an address that
+ * the rules of this chat refuse. A page that leads to another site is not followed: the yes, and the rules, were about the site that was asked for.
+ */
+async function fetchStepByStep(url: string, init: RequestInit, refused: ((url: URL) => string | undefined) | null): Promise<Response | { elsewhere: string }> {
   let at = url;
   for (let steps = 0; steps <= MAX_REDIRECTS; steps++) {
     const response = await fetch(at, { ...init, redirect: 'manual' });
@@ -334,6 +340,7 @@ async function fetchStepByStep(url: string, init: RequestInit, refused: ((url: U
     await validateUrl(at);
     const why = refused?.(new URL(at));
     if (why) throw new Error(why);
+    if (siteOf(new URL(at)) !== siteOf(new URL(url))) return { elsewhere: at };
   }
   throw new Error('it leads from address to address without an end');
 }
@@ -389,7 +396,9 @@ export function createWebFetchTool(
           },
           signal: AbortSignal.timeout(30_000),
         };
-        response = await fetchStepByStep(url, init, refusedAddress());
+        const answer = await fetchStepByStep(url, init, refusedAddress());
+        if ('elsewhere' in answer) return result(`${url} leads to another site: ${answer.elsewhere}\nNothing of it was read. Fetch that address if you need it.`);
+        response = answer;
       } catch (err) {
         return result(
           `Failed to fetch ${url}: ${err instanceof Error ? err.message : String(err)}`,
