@@ -104,6 +104,12 @@
   found what was wished for after each of the ten ([`guides-alone`](../../apps/web/e2e/guides-alone.nightly.e2e.ts), `deepseek-flash`, 1 January 2027). Where it
   stumbled, the guide says it now: that the role **Auditor** is there already, what a sign for an own pattern looks like, when **Send a test message** comes, and
   where the page says how soon a review begins. _Done._
+- **The first day of somebody new, in English and in German** — from an empty browser to all of the day in one list: sign up, connect the code, the model and Slack,
+  the first answer, the first thread and its review, the own account, a shared app, a budget ([`first-day`](../../apps/web/e2e/walks/first-day.nightly.e2e.ts),
+  [how it runs and what it measures](../cloud/walks.md#the-first-day-of-somebody-new)). Nothing on the way is left in English. _Done._
+- **Every page with every switch on and with every switch off, as a Viewer and on a phone** — the 67 pages of Cowork, the settings and the account, each opened by its
+  address ([`every-page`](../../apps/web/e2e/every-page.e2e.ts)): one heading, no failed request, nothing cut or out of reach of a thumb, readable for everybody,
+  nothing offered to a Viewer that only others may do, and a part that is off is nowhere. _Done._
 - **The final comment on #2293** — 74 lines, the numbers of the walks, and what needs the owner.
 
 ---

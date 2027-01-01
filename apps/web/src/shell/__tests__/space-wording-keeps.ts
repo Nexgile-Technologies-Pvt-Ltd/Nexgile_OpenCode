@@ -141,6 +141,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.data.people.hint.people': 'team',
   'web.data.refused.notAllowed': 'team',
   'web.wiki.first.askAdmin': 'team',
+  // LST-6: who may not connect a repository; whoever has a personal space may
+  'web.pullRequests.none.ask': 'team',
+  'web.searches.noRepository.ask': 'team',
   'web.wiki.settings.audienceExample': 'team',
   'web.setupStep.finished.anonymous': 'team',
   'web.setupStep.finished.named': 'team',

@@ -129,7 +129,8 @@ export function OrgSwitcher() {
         >
           <SpaceIcon aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
           <span className="min-w-0 truncate" dir="auto">
-            <span className="font-semibold">{label}</span>
+            <span className={`font-semibold${currentName ? '' : ' max-sm:hidden'}`}>{label}</span>
+            {!currentName && <span className="font-semibold sm:hidden">{t('web.orgs.switcher.chooseShort')}</span>}
             {role && <span className="hidden text-muted-foreground sm:inline">{` · ${role}`}</span>}
           </span>
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground group-data-[state=open]/switcher:rotate-180 group-data-[state=open]/switcher:text-accent motion-safe:transition-transform" />

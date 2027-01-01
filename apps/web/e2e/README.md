@@ -150,6 +150,16 @@ this page" can find the link of another part: it asks `partsOn()` whether others
 looks for the part itself and not for the page, or it says which parts have to be off for it: `test.use({ partsOff: ['cloud.terminal_program'] })`.
 The tests of Studio have a word of their own, `all` ([new-parts.md](../../../docs/agents/new-parts.md#tests-with-every-part-on)).
 
+### Every page, with every part on and off
+
+```bash
+NEXGILE_WALK_LOG=1 NEXGILE_E2E_PICTURES=/tmp/pages bun run test:e2e:web -- every-page.e2e.ts --project=chromium
+```
+
+`every-page.e2e.ts` opens each page of Cowork, the settings and the account by its address, for an Owner and for a Viewer, at a desk and on a phone, with every part that
+is delivered off on, and with all of them off. It reads the pages from the lists of the app, so a new one is looked at from its first day. Pages of one test alone:
+`NEXGILE_WALK_ONLY='searches,settings git'`. With `NEXGILE_WALK_LOG` each finding is said at once, and the pictures are for your own eyes.
+
 ### What stands out
 
 ```bash

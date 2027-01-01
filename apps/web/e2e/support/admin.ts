@@ -45,6 +45,9 @@ export const setFlag = (key: string, ...options: string[]): Promise<string> => a
 /** Every switch of Cowork and Settings that is delivered off is on for everybody, or for nobody but the organisations that are named in it. Answers their names. */
 export const everyPart = async (to: 'on' | 'off'): Promise<string[]> => (await ask('parts', to)).split('\n').filter(Boolean)
 
+/** The same for one organisation alone: it has all of them, none of them, or again what everybody has. */
+export const everyPartOf = async (org: { slug: string }, to: 'on' | 'off' | 'asBefore'): Promise<string[]> => (await ask('parts', to, org.slug)).split('\n').filter(Boolean)
+
 /** The file of weaknesses of one system of packages is read now, and not tomorrow, and every repository of the organisation is compared with it (SCN-4). */
 export async function readWeaknesses(orgId: string, system = 'npm'): Promise<void> {
   await ask('weaknesses', system)

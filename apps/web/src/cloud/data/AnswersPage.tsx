@@ -23,8 +23,9 @@ import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { coworkPath } from '../agents/agents-model'
+import { BackToCowork } from '../BackToCowork'
 import { KnowledgeGuide } from '../KnowledgeGuide'
-import { CARD, FIELD, LINK } from '../looks'
+import { CARD, FIELD, GUIDE_LINK } from '../looks'
 import { useRows } from '../use-rows'
 import { dataSettingsPath } from './paths'
 import { type KeptPlace, keptPagesPath, pageOf } from './kept'
@@ -51,7 +52,7 @@ function Answers({ rest }: { rest: string }) {
   return (
     <div className={`${PAGE} ${pageId ? 'max-w-[72rem]' : 'max-w-[100rem]'}`} data-answers-area="">
       {!memberAllows(org, 'data.ask')
-        ? <NotForViewers />
+        ? <><BackToCowork slug={slug} /><NotForViewers /></>
         : pageId !== null
           ? <OneKeptPage key={pageId} place={place} pageId={pageId} onOff={onOff} back={<ShellLink href={keptPagesPath(slug)} className={PROJECT_BACK} data-back=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('web.titles.dataPages')}</ShellLink>} />
           : <AnswersList place={place} isWrongAddress={isWrong} onOff={onOff} />}
@@ -103,7 +104,7 @@ function AnswersList({ place: { client, orgId, slug }, isWrongAddress, onOff }: 
             <div className="flex flex-col items-start gap-3 px-5 py-8" data-no-page="">
               <h2 className="text-label-lg font-semibold">{t('web.data.pages.none')}</h2>
               <p className="max-w-3xl text-label text-secondary">{t('web.data.pages.noneAbout')}</p>
-              <ShellLink href={dataSettingsPath(slug)} className={LINK}>{t('web.data.pages.databases')}</ShellLink>
+              <ShellLink href={dataSettingsPath(slug)} className={GUIDE_LINK}>{t('web.data.pages.databases')}</ShellLink>
             </div>
           ))}
         {items && items.length > 0 && <ul role="list" aria-busy={rows.isOther || undefined} className={`flex flex-col border-t border-border ${rows.isOther ? 'opacity-60' : ''}`} data-pages={items.length}>{items.map((entry) => <Entry key={entry.id} entry={entry} href={keptPagesPath(slug, entry.id)} />)}</ul>}

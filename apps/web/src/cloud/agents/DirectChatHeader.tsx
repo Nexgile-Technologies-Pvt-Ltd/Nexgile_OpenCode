@@ -77,7 +77,7 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
   )
   return <div ref={root} className="home-chat-heading relative z-10 shrink-0 !gap-1 !px-3">
     <Circle aria-hidden className="me-1 size-3.5 shrink-0 text-tertiary" />
-    <h2 className="truncate text-label font-normal" title={title}><TextWithSigns text={title} /></h2>
+    <h1 className="truncate text-label font-normal" title={title}><TextWithSigns text={title} /></h1>
     <span className="ms-2 hidden shrink-0 rounded-md bg-surface-sunken px-1.5 py-0.5 text-label-sm font-normal text-secondary md:inline">
       {t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.chat')}
     </span>
