@@ -7,6 +7,13 @@
 export const OWN_SYSTEM_ENV = 'NEXGILE_OWN_SYSTEM';
 export type OwnSystem = 'windows' | 'macos';
 
+/**
+ * Windows looks for a program that is called by its name in the folder that it is to work in before it looks in PATH, so the runner's own `git status` in a repository
+ * would run a `git.exe` of that repository. Not with this variable, which Bun, Node and cmd.exe ask for. Commands of people and agents do not get it: theirs may call a
+ * script of the folder by its name, as everywhere on Windows.
+ */
+export const NO_PROGRAM_OF_THE_FOLDER_ENV = 'NoDefaultCurrentDirectoryInExePath';
+
 /** The system that this runner works on without a container; null in every container, whatever the variable says there. */
 export function ownSystem(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): OwnSystem | null {
   const here = platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : null;

@@ -27,6 +27,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { delimiter, posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { NO_PROGRAM_OF_THE_FOLDER_ENV } from '@nexgile/shared/sandbox/own-system'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { HeldRules } from '@nexgile/shared/rule-sets'
 import { rulesOfSession, underRules } from '@nexgile/shared/rule-sets/in-force'
@@ -180,9 +181,9 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
 
 /**
  * What commands, MCP servers and the editor's extensions never get from the runner's environment, beside its `NEXGILE_RUNNER_*`: the
- * `credentials` of the AI connections and of Git, and where it keeps everybody's own secrets (CTL-8).
+ * `credentials` of the AI connections and of Git, where it keeps everybody's own secrets (CTL-8), and how Windows looks for its own programs (MCH-11).
  */
-export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV])
+export const droppedForCommands = (credentials: Iterable<string>): ReadonlySet<string> => new Set([...credentials, OWN_SECRETS_ROOT_ENV, NO_PROGRAM_OF_THE_FOLDER_ENV])
 
 /** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
 export function sandboxEnv(paths: RunnerSandboxPaths, trusted: readonly string[] = trustedFiles(process.env)): Record<string, string> {
