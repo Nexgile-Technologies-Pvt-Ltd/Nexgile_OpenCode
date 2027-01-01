@@ -13,6 +13,8 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { placeOutsideProject } from '../config/project-boundary.ts';
+import { readInside } from '../utils/read-inside.ts';
 import { isBuiltinModeSlug, legacySlugsFor, normalizeModeSlug } from './builtin.ts';
 import { isModeFileData, isRemoteAgentFileData, modeFromCustomAgent, parseModeMarkdown, parseModesFileText, slugFromFileName, type ParsedModeFile } from './mode-files.ts';
 import { parseCustomAgentFile } from '../custom-agents/parse.ts';
@@ -43,7 +45,8 @@ export const FOREIGN_MODES_FILES: readonly { origin: string; file: string }[] = 
 /** Largest mode or rules file read; bigger ones are skipped with a warning. */
 const MAX_MODE_FILE_BYTES = 256 * 1024;
 
-function readSmallFile(path: string, warnings: ModeFileWarning[]): string | null {
+/** `isOutside` for a file of a repository: a link that leads out of it says nothing. */
+function readSmallFile(path: string, warnings: ModeFileWarning[], isOutside?: (place: string) => boolean): string | null {
   try {
     const stats = statSync(path);
     if (!stats.isFile()) return null;
@@ -51,7 +54,7 @@ function readSmallFile(path: string, warnings: ModeFileWarning[]): string | null
       warnings.push({ file: path, message: `The file is larger than ${MAX_MODE_FILE_BYTES / 1024} KB and is not read` });
       return null;
     }
-    return readFileSync(path, 'utf-8');
+    return isOutside ? readInside(path, isOutside, MAX_MODE_FILE_BYTES) : readFileSync(path, 'utf-8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       warnings.push({ file: path, message: `The file could not be read: ${(error as Error).message}` });
@@ -66,9 +69,9 @@ function readSmallFile(path: string, warnings: ModeFileWarning[]): string | null
  * becomes a mode through `modeFromCustomAgent`, unless it names a built-in mode (the agent then
  * stays an agent only, with a warning). A broken mode file is reported; a broken agent file and a
  * remote agent's file are skipped without a word (the custom agents list reports the former).
- * Within the folder the first file of a slug wins.
+ * Within the folder the first file of a slug wins. `projectRoot` for the folder of a repository.
  */
-export function loadModeAgentsDir(dir: string): ModeFilesResult {
+export function loadModeAgentsDir(dir: string, projectRoot?: string): ModeFilesResult {
   let names: string[];
   try {
     names = readdirSync(dir).filter(name => /\.(md|json)$/i.test(name) && !name.startsWith('.')).sort();
@@ -80,7 +83,7 @@ export function loadModeAgentsDir(dir: string): ModeFilesResult {
   const stamp = names.map(name => `${name}:${fileStamp(join(dir, name))}`).join('|');
   const cached = agentsDirCache.get(dir);
   if (cached && cached.stamp === stamp) return cached.result;
-  const result = readModeAgentsDir(dir, names);
+  const result = readModeAgentsDir(dir, names, projectRoot ? placeOutsideProject(projectRoot) : undefined);
   agentsDirCache.set(dir, { stamp, result });
   return result;
 }
@@ -96,12 +99,12 @@ function fileStamp(path: string): string {
   }
 }
 
-function readModeAgentsDir(dir: string, names: string[]): ModeFilesResult {
+function readModeAgentsDir(dir: string, names: string[], isOutside?: (place: string) => boolean): ModeFilesResult {
   const result: ModeFilesResult = { modes: [], warnings: [], files: {} };
   const seen = new Set<string>();
   for (const name of names) {
     const file = join(dir, name);
-    const content = readSmallFile(file, result.warnings);
+    const content = readSmallFile(file, result.warnings, isOutside);
     if (content === null) continue;
     const isJson = name.toLowerCase().endsWith('.json');
     let data: Record<string, unknown>;
@@ -117,7 +120,7 @@ function readModeAgentsDir(dir: string, names: string[]): ModeFilesResult {
       parsed = parseModeMarkdown(content, slugFromFileName(name));
     } else {
       // One of this app's custom agents: a mode too (NAM-02)
-      const agent = parseCustomAgentFile(content, file, 'workspace');
+      const agent = parseCustomAgentFile(content, file, isOutside ? 'workspace' : 'user');
       // A broken agent file, or one the custom agents list refuses (a built-in agent's id), is no mode either
       if (!agent.ok || isReservedAgentId(agent.agent.id)) continue;
       parsed = modeFromCustomAgent(agent.agent);
@@ -157,9 +160,10 @@ const foreignCache = new Map<string, { stamp: string; result: ModeFilesResult }>
 function readForeignModesFiles(projectRoot: string): ModeFilesResult {
   const result: ModeFilesResult = { modes: [], warnings: [], files: {} };
   const seen = new Set<string>();
+  const isOutside = placeOutsideProject(projectRoot);
   for (const { origin, file: name } of FOREIGN_MODES_FILES) {
     const file = join(projectRoot, name);
-    const text = readSmallFile(file, result.warnings);
+    const text = readSmallFile(file, result.warnings, isOutside);
     if (text === null) continue;
     const parsed = parseModesFileText(text);
     for (const warning of parsed.warnings) result.warnings.push({ file, ...warning });
@@ -226,11 +230,12 @@ export function readModeRules(slug: string, options: { projectRoot?: string | nu
   const sections: string[] = [];
   const warnings: ModeFileWarning[] = [];
   let count = 0;
+  const isOutside = projectRoot ? placeOutsideProject(projectRoot) : undefined;
   for (const folder of modeRulesFolders(slug, { projectRoot, configDir: options.configDir })) {
     if (!existsSync(folder)) continue;
     for (const file of rulesFiles(folder)) {
       if (count >= MAX_RULES_FILES) break;
-      const content = readSmallFile(file, warnings);
+      const content = readSmallFile(file, warnings, projectRoot && folder.startsWith(join(projectRoot, '.nexgile')) ? isOutside : undefined);
       if (!content || !content.trim() || !looksLikeText(content)) continue;
       count += 1;
       sections.push(`# Rules from ${file}:\n${content.trim()}`);

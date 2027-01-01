@@ -28,6 +28,8 @@
 import { existsSync, readFileSync } from 'fs';
 import { basename, dirname, extname, isAbsolute, resolve } from 'path';
 import matter, { type FrontMatterFile } from '@nexgile/session-tools-core/front-matter';
+import { placeOutsideProject } from '../config/project-boundary.ts';
+import { readInside } from '../utils/read-inside.ts';
 import { parsePermissionMode, type PermissionMode } from '../agent/mode-types.ts';
 import { isCustomAgentFileData, isRemoteAgentFileData } from '../modes/mode-files.ts';
 import type { CustomAgentDefinition, CustomAgentHook, CustomAgentPermissions, CustomAgentScope } from './types.ts';
@@ -134,8 +136,8 @@ function parseMcpServers(value: unknown, errors: string[]): string[] | undefined
   return asStringList(value, 'mcpServers', errors);
 }
 
-/** Resolve `file://relative` against the definition file's folder. */
-function resolvePromptFile(prompt: string, filePath: string, errors: string[]): string {
+/** Resolve `file://relative` against the definition file's folder. What comes with a repository names files of the repository only. */
+function resolvePromptFile(prompt: string, filePath: string, scope: CustomAgentScope, errors: string[]): string {
   if (!prompt.startsWith('file://')) return prompt;
   const target = prompt.slice('file://'.length);
   const path = isAbsolute(target) ? target : resolve(dirname(filePath), target);
@@ -144,7 +146,10 @@ function resolvePromptFile(prompt: string, filePath: string, errors: string[]): 
     return '';
   }
   try {
-    return readFileSync(path, 'utf-8').trim();
+    if (scope !== 'workspace') return readFileSync(path, 'utf-8').trim();
+    const text = readInside(path, placeOutsideProject(dirname(dirname(dirname(filePath)))), Infinity);
+    if (text === null) errors.push(`prompt file is outside the project: ${target}`);
+    return text?.trim() ?? '';
   } catch (error) {
     errors.push(`prompt file could not be read: ${target} (${(error as Error).message})`);
     return '';
@@ -224,7 +229,7 @@ export function parseCustomAgentFile(content: string, filePath: string, scope: C
     const errors: string[] = [];
     const rawPrompt = record.prompt === undefined ? '' : record.prompt;
     if (typeof rawPrompt !== 'string') return { ok: false, errors: ['"prompt" must be a string'] };
-    const prompt = resolvePromptFile(rawPrompt, filePath, errors);
+    const prompt = resolvePromptFile(rawPrompt, filePath, scope, errors);
     if (errors.length) return { ok: false, errors };
     return buildDefinition(record, prompt, { id, scope, filePath });
   }

@@ -9,6 +9,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'path';
 import matter from '@nexgile/session-tools-core/front-matter';
+import { readInside } from '../utils/read-inside.ts';
 import type {
   PluginActivationMode,
   PluginAuthor,
@@ -287,13 +288,10 @@ export interface PluginMarkdownFile {
   body: string;
 }
 
-export function readPluginMarkdownFile(path: string): PluginMarkdownFile | null {
-  let text: string;
-  try {
-    text = readFileSync(path, 'utf-8');
-  } catch {
-    return null;
-  }
+/** `isOutside` for a file of a repository: one that is a link out of it is not read. */
+export function readPluginMarkdownFile(path: string, isOutside: (place: string) => boolean = () => false): PluginMarkdownFile | null {
+  const text = readInside(path, isOutside, Infinity);
+  if (text === null) return null;
   const name = basename(path, extname(path));
   try {
     const parsed = matter(text);

@@ -18,8 +18,8 @@ function realPlace(path: string): string {
   }
 }
 
-/** The checkout the project is in, or the project itself. A home folder that is a checkout, and one around it, do not count. */
-function namableRoot(projectRoot: string): string {
+/** The checkout the project is in, or the project itself, as the place it really is. A home folder that is a checkout, and one around it, do not count. */
+export function checkoutOf(projectRoot: string): string {
   const root = realPlace(projectRoot);
   const home = realPlace(homedir());
   for (let dir = root; !isPathInside(dir, home); dir = dirname(dir)) {
@@ -32,5 +32,5 @@ function namableRoot(projectRoot: string): string {
 /** Tells of a path whether it leads out of what a file of the workspace may name, links followed. */
 export function placeOutsideProject(projectRoot: string): (path: string) => boolean {
   let root: string | undefined;
-  return (path) => !isPathInside((root ??= namableRoot(projectRoot)), realPlace(path));
+  return (path) => !isPathInside((root ??= checkoutOf(projectRoot)), realPlace(path));
 }

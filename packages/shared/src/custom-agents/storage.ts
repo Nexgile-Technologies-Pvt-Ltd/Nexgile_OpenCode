@@ -9,9 +9,11 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'fs';
-import { extname, join } from 'path';
+import { dirname, extname, join } from 'path';
 import { getGlobalAgentsDir, getProjectAgentsDir } from '../nexgile-project/paths.ts';
+import { placeOutsideProject } from '../config/project-boundary.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { readInside } from '../utils/read-inside.ts';
 import { loadWorkspaceConfig, saveWorkspaceConfig } from '../workspaces/storage.ts';
 import { CUSTOM_AGENT_FILE_EXTENSIONS, CUSTOM_AGENT_ID_PATTERN, parseCustomAgentFile } from './parse.ts';
 import { getBuiltinCustomAgents, isReservedAgentId } from './builtin.ts';
@@ -46,6 +48,7 @@ export function loadCustomAgentsFromDir(dir: string, scope: CustomAgentScope): C
   }
 
   const seen = new Map<string, string>();
+  const isOutside = placeOutsideProject(dirname(dirname(dir))); // `<project>/.nexgile/agents`
   for (const entry of entries) {
     const ext = extname(entry).toLowerCase();
     if (!(CUSTOM_AGENT_FILE_EXTENSIONS as readonly string[]).includes(ext)) continue;
@@ -59,7 +62,9 @@ export function loadCustomAgentsFromDir(dir: string, scope: CustomAgentScope): C
 
     let content: string;
     try {
-      content = readFileSync(filePath, 'utf-8');
+      const text = scope === 'workspace' ? readInside(filePath, isOutside, Infinity) : readFileSync(filePath, 'utf-8');
+      if (text === null) throw new Error('it is a link that leads out of the project');
+      content = text;
     } catch (error) {
       issues.push({ filePath, scope, messages: [`could not be read: ${(error as Error).message}`] });
       continue;

@@ -57,6 +57,22 @@ workspace there is no person of its own: it goes into the workspace, for everybo
 
 `AGENTS.md` of the repository, and `.agents/skills` in both places, belong to no tool alone. This app reads them where they are.
 
+### What of a repository's Claude files counts without bringing it over
+
+The Claude program itself reads nothing of a repository ([ADR 0059](../adr/0059-the-claude-program-reads-nothing-of-a-repository.md)). In its
+settings a repository could start programs with the first message of a chat, before anybody was asked. The app reads the files instead:
+
+| File | When it counts |
+|---|---|
+| `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules`, and what they name with an `@` | In chats with a Claude model, once the folder is trusted. Each file up to 40,000 characters, all together up to 120,000. Nothing from outside of the repository, also not through a link. Other models get a list of these files and read them when they need to |
+| `.claude/agents` | In chats with a Claude model, once the folder is trusted: description, text, tools and model. Not the servers, hooks and modes of such a file |
+| `permissions.deny` and `permissions.ask` in `.claude/settings.json` and `.claude/settings.local.json` | In chats with a Claude model, always |
+| `hooks` in these two files | Once the folder is trusted |
+| `.mcp.json` | Each server once somebody allowed it |
+| Everything else in these two files, such as `env`, `model`, `apiKeyHelper` and `permissions.allow`, and servers that `claude mcp add` keeps for one folder | Not at all. Bring over what you need |
+
+The person's own folder `~/.claude` counts on their own computer as before. In a cloud workspace there is none.
+
 What else lies in the folders of a tool is named with "We do not know what it is for". Chats, caches, logs and downloads of the tools
 are passed over; their names stand in `TOOL_DATA` of
 [`sources.ts`](../../packages/shared/src/setup-import/sources.ts).

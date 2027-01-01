@@ -16,7 +16,8 @@
  * `#steering` (or `[steering:*]`) lists every steering file with its path.
  * The global `~/.nexgile-opencode/AGENTS.md` and the project root's AGENTS.md are always
  * included; an AGENTS.md in a subfolder is included when a file below that
- * subfolder is involved.
+ * subfolder is involved. A chat of the Claude program also gets what a repository
+ * wrote for that program (`claudeMd`, claude-md.ts).
  *
  * `#[[file:path]]` and `#[[folder:path]]` inside a steering file are replaced by
  * the referenced content (file-references.ts) when the file is added, so the
@@ -29,6 +30,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
+import { placeOutsideProject } from '../config/project-boundary.ts';
+import { readInside } from '../utils/read-inside.ts';
+import { findClaudeInstructions } from './claude-md.ts';
 import { expandSteeringReferences, type SteeringReference } from './file-references.ts';
 import { getGlobalAgentsMdPath, loadEffectiveSteeringFiles } from './storage.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
@@ -40,6 +44,9 @@ export const STEERING_TURN_MAX_CHARS = 32_000;
 export const STEERING_FILE_MAX_CHARS = 16_000;
 /** Characters of `#[[file:]]` / `#[[folder:]]` content added to one turn, on top of STEERING_TURN_MAX_CHARS. */
 export const STEERING_REFERENCES_TURN_MAX_CHARS = 100_000;
+/** Characters of one CLAUDE.md, rule or file it names, and of all of them in one turn, beside STEERING_TURN_MAX_CHARS: the Claude program knew no limit, and warned from here on. */
+export const CLAUDE_MD_FILE_MAX_CHARS = 40_000;
+export const CLAUDE_MD_TURN_MAX_CHARS = 120_000;
 /** AGENTS.md files read for a turn are capped like the system prompt's context files. */
 const AGENTS_MD_MAX_BYTES = 64 * 1024;
 /** Nested AGENTS.md files included per turn. */
@@ -401,6 +408,8 @@ export interface SteeringTurnInput {
    * An untrusted folder contributes no workspace steering and no AGENTS.md.
    */
   projectTrusted?: boolean;
+  /** Give what the repository wrote for the Claude program too: it does not read that itself (agent/claude-agent/own-files.ts). */
+  claudeMd?: boolean;
   /** Overrides for tests. */
   globalDir?: string;
   globalAgentsMdPath?: string;
@@ -450,7 +459,8 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
     (input.involvedFiles ?? []).map(f => toProjectRelativePath(projectRoot, f)).filter((f): f is string => !!f),
   ));
 
-  const candidates: Array<{ source: SteeringPromptSource; reason: SteeringIncludeReason }> = [];
+  const candidates: Array<{ source: SteeringPromptSource; reason: SteeringIncludeReason; claudeMd?: boolean }> = [];
+  const isOutside = placeOutsideProject(projectRoot);
 
   // AGENTS.md: global, project root, then subfolders of involved files
   const globalAgentsMd = input.globalAgentsMdPath ?? getGlobalAgentsMdPath();
@@ -458,16 +468,23 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
   if (globalAgentsText?.trim()) {
     candidates.push({ source: { name: 'AGENTS.md', scope: 'global', inclusion: 'always', path: globalAgentsMd, body: globalAgentsText }, reason: { kind: 'agents-md' } });
   }
+  // What the repository wrote for the Claude program. Often one of the two files is a link to the other, names it or says the same
+  const claudeTexts = new Set<string>();
+  for (const { name, path, body, reason } of input.claudeMd && projectTrusted ? findClaudeInstructions({ projectRoot, involvedFiles: input.involvedFiles, isIgnored: input.isIgnored }) : []) {
+    if (claudeTexts.has(body.trim())) continue;
+    claudeTexts.add(body.trim());
+    candidates.push({ source: { name, scope: 'workspace', inclusion: reason.files ? 'fileMatch' : 'always', path, body }, reason, claudeMd: true });
+  }
   const rootAgentsMd = projectTrusted ? findAgentsMdIn(projectRoot) : null;
   if (rootAgentsMd && resolve(rootAgentsMd) !== resolve(globalAgentsMd)) {
-    const text = readTextFile(rootAgentsMd, AGENTS_MD_MAX_BYTES);
-    if (text?.trim()) {
+    const text = readInside(rootAgentsMd, isOutside, AGENTS_MD_MAX_BYTES);
+    if (text?.trim() && !claudeTexts.has(text.trim())) {
       candidates.push({ source: { name: 'AGENTS.md', scope: 'workspace', inclusion: 'always', path: rootAgentsMd, body: text }, reason: { kind: 'agents-md' } });
     }
   }
   for (const nested of projectTrusted ? findNestedAgentsMdFiles(projectRoot, input.involvedFiles ?? []) : []) {
-    const text = readTextFile(nested.path, AGENTS_MD_MAX_BYTES);
-    if (!text?.trim()) continue;
+    const text = readInside(nested.path, isOutside, AGENTS_MD_MAX_BYTES);
+    if (!text?.trim() || claudeTexts.has(text.trim())) continue;
     const rel = toProjectRelativePath(projectRoot, nested.path) ?? nested.path;
     candidates.push({
       source: { name: rel, scope: 'workspace', inclusion: 'fileMatch', path: nested.path, body: text },
@@ -503,22 +520,23 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
   // Render within the budget, skipping blocks the conversation already has
   const budget = input.maxChars ?? STEERING_TURN_MAX_CHARS;
   let used = 0;
+  let claudeMdLeft = CLAUDE_MD_TURN_MAX_CHARS;
   let referencesLeft = STEERING_REFERENCES_TURN_MAX_CHARS;
   const blocks: string[] = [];
   const included: SteeringIncluded[] = [];
   const omitted: string[] = [];
   const includedPaths = new Set<string>();
-  for (const { source, reason } of candidates) {
-    const remaining = budget - used;
+  for (const { source, reason, claudeMd } of candidates) {
+    const remaining = claudeMd ? claudeMdLeft : budget - used;
     if (remaining < 200) {
       omitted.push(source.path);
       continue;
     }
-    // References are expanded in steering files (AGENTS.md files are shown as written)
-    const references = reason.kind === 'agents-md'
+    // References are expanded in steering files (AGENTS.md files and those for the Claude program are shown as written)
+    const references = claudeMd || reason.kind === 'agents-md'
       ? undefined
       : { projectRoot, maxChars: referencesLeft, ...(input.isIgnored ? { isIgnored: input.isIgnored } : {}) };
-    const rendered = renderSteeringFileForPrompt(source, { reason, maxChars: Math.min(STEERING_FILE_MAX_CHARS, remaining - 200), ...(references ? { references } : {}) });
+    const rendered = renderSteeringFileForPrompt(source, { reason, maxChars: Math.min(claudeMd ? CLAUDE_MD_FILE_MAX_CHARS : STEERING_FILE_MAX_CHARS, remaining - 200), ...(references ? { references } : {}) });
     const block = rendered.text;
     const hash = hashText(block.replace(/ matched="[^"]*"/, ''));
     const alreadySent = input.shown?.get(source.path) === hash;
@@ -529,7 +547,8 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
     });
     if (alreadySent) continue;
     blocks.push(block);
-    used += block.length - rendered.referencedChars;
+    if (claudeMd) claudeMdLeft -= block.length;
+    else used += block.length - rendered.referencedChars;
     referencesLeft -= rendered.referencedChars;
     input.shown?.set(source.path, hash);
   }
@@ -557,6 +576,24 @@ export function buildSteeringContext(input: SteeringTurnInput): SteeringTurnResu
   }
 
   if (blocks.length === 0) return { text: null, included, omitted };
-  const text = `<steering_context>\nProject steering for this message: rules and context the user keeps in steering files and AGENTS.md. Follow them; they stay in effect for the rest of the conversation until a newer version is given.\n${blocks.join('\n')}\n</steering_context>`;
+  const text = `<steering_context>\nProject steering for this message: rules and context the user keeps in steering files and ${claudeTexts.size ? 'AGENTS.md or CLAUDE.md' : 'AGENTS.md'}. Follow them; they stay in effect for the rest of the conversation until a newer version is given.\n${blocks.join('\n')}\n</steering_context>`;
   return { text, included, omitted };
+}
+
+/**
+ * What a repository wrote for the Claude program, for a sub-agent of that program: it begins without a word of the conversation. Only what always counts, and
+ * nothing of a folder that is not trusted; null when there is nothing.
+ */
+export function claudeMdForSubAgent(input: Pick<SteeringTurnInput, 'projectRoot' | 'isIgnored' | 'projectTrusted'>): string | null {
+  const projectRoot = resolve(input.projectRoot);
+  if (!(input.projectTrusted ?? isFolderTrusted(projectRoot))) return null;
+  let left = CLAUDE_MD_TURN_MAX_CHARS;
+  const blocks: string[] = [];
+  for (const { name, path, body, reason } of findClaudeInstructions({ projectRoot, isIgnored: input.isIgnored })) {
+    if (left < 200) break;
+    const { text } = renderSteeringFileForPrompt({ name, scope: 'workspace', inclusion: 'always', path, body }, { reason, maxChars: Math.min(CLAUDE_MD_FILE_MAX_CHARS, left - 200) });
+    blocks.push(text);
+    left -= text.length;
+  }
+  return blocks.length ? `<steering_context>\nThe instructions of this project. Follow them.\n${blocks.join('\n')}\n</steering_context>` : null;
 }
