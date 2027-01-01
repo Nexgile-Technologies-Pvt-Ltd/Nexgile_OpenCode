@@ -84,11 +84,19 @@ function Verdict({ theme, canTriage, isAsking, onAsk }: Pick<WhatNextProps, 'the
   )
 }
 
-/** Why not now, and until when. */
-function NotNowForm({ id, isGiving, now, onGive, onCancel }: { id: string; isGiving: boolean; now: number; onGive(reason: string, day: string): void; onCancel(): void }) {
+interface NotNowWords {
+  reason: string
+  day: string
+}
+
+/** Why not now, and until when. What is half written stays in `written`: a colleague who decides first closes the question, and it can be opened again. */
+function NotNowForm({ id, isGiving, now, written, onGive, onCancel }: { id: string; isGiving: boolean; now: number; written: { current: NotNowWords | null }; onGive(reason: string, day: string): void; onCancel(): void }) {
   const { t } = useTranslation()
-  const [reason, setReason] = useState('')
-  const [day, setDay] = useState(() => monthAhead(now))
+  const [reason, setReason] = useState(written.current?.reason ?? '')
+  const [day, setDay] = useState(() => written.current?.day ?? monthAhead(now))
+  useEffect(() => {
+    written.current = { reason, day }
+  }, [written, reason, day])
   const [wasSent, setWasSent] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   useEffect(() => field.current?.focus(), [])
@@ -161,6 +169,7 @@ export function WhatNext(props: WhatNextProps) {
   // which answer the question was opened again for; another decision closes it
   const [openedAgain, setOpenedAgain] = useState<string | null>(null)
   const [isNotNow, setIsNotNow] = useState(false)
+  const written = useRef<NotNowWords | null>(null)
   const decided = useRef<HTMLParagraphElement>(null)
   const question = useRef<HTMLHeadingElement>(null)
   const isArchived = theme.status === 'archived'
@@ -174,10 +183,11 @@ export function WhatNext(props: WhatNextProps) {
   useEffect(() => {
     if (before.current === seen) return
     before.current = seen
+    if (current?.answer === 'not_now' && current.reason === written.current?.reason.trim()) written.current = null
     setIsNotNow(false)
     setOpenedAgain(null)
     if (seen && isFocusLost()) decided.current?.focus({ preventScroll: true })
-  }, [seen])
+  }, [seen, current])
 
   const press = (answer: ThemeVerdictAnswerKind) => {
     if (giving) return
@@ -273,8 +283,10 @@ export function WhatNext(props: WhatNextProps) {
           id={`${id}-not-now`}
           isGiving={giving === 'not_now'}
           now={now}
+          written={written}
           onGive={(reason, lookAgainOn) => onAnswer({ answer: 'not_now', reason, lookAgainOn, seen })}
           onCancel={() => {
+            written.current = null
             setIsNotNow(false)
             question.current?.focus({ preventScroll: true })
           }}

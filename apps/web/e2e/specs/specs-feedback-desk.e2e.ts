@@ -285,10 +285,19 @@ test('FDB-2: four themes are decided in four ways, each once and with its record
   await expect(decision(editor)).toBeVisible()
   await editor.locator('[data-desk-keep]').click()
   await expect(editor.locator('[data-desk-answers]')).toHaveCount(0)
+  // what is half written in the open tab then is there again when the question is opened again
+  const reasonInTab = tab.locator('[data-desk-not-now] textarea')
+  await tab.locator('[data-desk-again]').click()
+  await answer(tab, 'not_now').click()
+  await reasonInTab.fill('The bank answers next week')
   await editor.locator('[data-desk-again]').click()
   await answer(editor, 'write').click()
   await expect(decision(editor)).toHaveAttribute('data-desk-decision', 'write')
   await expect(decision(tab)).toHaveAttribute('data-desk-decision', 'write', { timeout: 30_000 })
+  await expect(reasonInTab).toHaveCount(0)
+  await tab.locator('[data-desk-again]').click()
+  await answer(tab, 'not_now').click()
+  await expect(reasonInTab).toHaveValue('The bank answers next week')
   await tab.close()
 
   // the record: both decisions with their person and the reason, the newest first
