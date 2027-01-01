@@ -53,7 +53,7 @@ async function looksAt(page: Page, open: Locator, name: string, ...words: string
   await shot(page, name)
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 320, height: 640 })
-  await expectNoSidewaysScroll(page)
+  await expectNoSidewaysScroll(page, name)
   await shot(page, `${name}-320`)
   await page.setViewportSize(size)
 }
@@ -191,7 +191,7 @@ test('a group: it says how many people are in it and what they no longer have', 
   await looksAt(page, open, 'group', say('studio.access.group.deletePeople_one', { number: '1' }), say('studio.access.group.deleteUses', { uses }))
   await open.getByRole('button', { name: en('studio.access.group.delete') }).click()
   await expect(open).toHaveCount(0)
-  expect((await client.call('studio.access.get', { params: { ...params, projectId: project.id } })).entries.filter(({ kind }) => kind === 'group')).toEqual([])
+  expect((await client.call('studio.access.get', { params: { ...params, projectId: project.id } })).entries.filter(({ who }) => who.kind === 'group')).toEqual([])
 })
 
 test('a unit: it says that the chat which hears of it goes too, and not that of the unit above', async ({ page, org }) => {
