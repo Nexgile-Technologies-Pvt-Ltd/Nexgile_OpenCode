@@ -49,6 +49,7 @@ export const REASONS = {
   currency_elsewhere: { text: 'The currency of this amount stands in another table: {name}', instead: 'write' },
   rates_into: { text: 'Changes amounts with the rates of "{name}", and nothing says into which currency', instead: 'write' },
   too_large: { text: 'Is longer than a formula of the map can be', instead: 'view' },
+  text_closed: { text: 'The source does not say to this account how it is made', instead: 'connect' },
   parameter: { text: 'Depends on a value that is given with each question: {name}', instead: 'write' },
   switched_off: { text: 'Is switched off in the file', instead: 'nothing' },
   // what is no number
@@ -118,6 +119,8 @@ export interface Note {
   code: NoteCode
   name?: string
 }
+/** Those that hardly ever change a value. */
+export const NOTES_OF_LOW_RISK: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar', 'hidden'])
 export const sayNote = ({ code, name }: Note): string => NOTES[code].replace('{name}', () => name ?? '')
 
 /** Something that the map cannot say. It ends the translation of one number, and never the reading of the file. */

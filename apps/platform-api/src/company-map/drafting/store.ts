@@ -1,6 +1,7 @@
 /** DRF-1 (#2446): the runs of the agent that drafts the company map, in the database of the platform (the migration company_map_draft_runs.sql says what the rows mean). */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { CompanyMapDraftPaper, CompanyMapDraftPaperPick, CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
+import type { CompanyMapDraftNumber, CompanyMapDraftPaper, CompanyMapDraftPaperPick, CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
+import { MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
 import type { LeadReason } from '@nexgile/agent-ontology/across'
 import { textArray } from '../../modules/directory/store.ts'
 
@@ -23,6 +24,8 @@ export interface DraftAbout {
   /** Who is responsible for each draft, and from which day on it holds: what the person said at the start, or they themselves from that day on. */
   standing: { owner: string; valid: { from: string; until: string | null } }
 }
+/** DRF-2: a number as the run keeps it. `entry`: the id of a number of the map. `tables`: whose rows are in its value, as `schema.name` of its source. */
+export interface DraftNumberRow extends Omit<CompanyMapDraftNumber, 'entry'> { entry: string | null; tables: string[] }
 export interface DraftPause { why: 'source' | 'day'; source: string }
 export interface DraftRun {
   id: string
@@ -41,6 +44,7 @@ export interface DraftRun {
   steps: CompanyMapDraftStep[]
   leftOut: CompanyMapDraftLeftOut[]
   openPoints: CompanyMapDraftPoint[]
+  numbers: DraftNumberRow[]
   tries: number
   heldBy: string | null
   heldUntil: Date | null
@@ -57,7 +61,7 @@ export interface DraftRun {
 }
 const columns = (tx: OrgTx): SqlFragment => tx.fragment`
   r.id, jsonb_build_object('id', r.person_id, 'name', (select u.display_name from users u where u.id = r.person_id)) as person, r.about, r.model, r.most_usd::float8 as "mostUsd", r.usd::float8 as usd,
-  jsonb_build_object('in', r.tokens_in, 'out', r.tokens_out) as tokens, r.asked_model as "askedModel", r.asked_sources as "askedSources", r.state, r.why, r.phase, r.steps, r.left_out as "leftOut", r.open_points as "openPoints",
+  jsonb_build_object('in', r.tokens_in, 'out', r.tokens_out) as tokens, r.asked_model as "askedModel", r.asked_sources as "askedSources", r.state, r.why, r.phase, r.steps, r.left_out as "leftOut", r.open_points as "openPoints", r.numbers,
   r.tries, r.held_by as "heldBy", r.held_until as "heldUntil", r.next_try_at as "nextTryAt", r.pause, r.pauses, r.created_at as "createdAt", r.begun_at as "begunAt", r.worked_ms::float8 as "workedMs", r.ended_at as "endedAt",
   coalesce((select jsonb_agg(jsonb_build_object('key', s.source_key, 'connectionId', s.connection_id) order by s.place) from company_draft_sources s where s.org_id = r.org_id and s.run_id = r.id), '[]') as sources`
 
@@ -212,10 +216,12 @@ export interface AskedQuestion {
   call?: string
   /** DRF-3: sentences of documents that name one of the two tables. Who may open the file reads them. */
   papers?: { fileId: string; quote: string; place: string | null }[]
+  /** For `which_number`: the id of a number of the run for each option but the last one. */
+  numbers?: string[]
 }
 export interface QuestionRow {
   id: string
-  asks: 'which_table' | 'agent'
+  asks: 'which_table' | 'agent' | 'which_number' | 'limit'
   question: AskedQuestion
   askedAt: Date
   answer: string | null
@@ -285,6 +291,19 @@ export async function leftOutBefore(tx: OrgTx, sources: readonly string[], runId
       select distinct on (q.source, q.first, q.other) q.source, case q.answer when '2' then q.first else q.other end, 'same_as', case q.answer when '2' then q.other else q.first end, null
       from (select a.question ->> 'source' as source, a.question ->> 'first' as first, a.question ->> 'other' as other, a.answer, a.answered_at from company_draft_questions a where a.org_id = ${tx.orgId} and a.run_id <> ${runId} and a.asks = 'which_table' and a.answer in ('1', '2')) q
       where q.source = any(${textArray(sources)}) order by q.source, q.first, q.other, q.answered_at desc)`
+  return rows.map((row) => ({ ...row }))
+}
+
+// ── the numbers that it found (DRF-2) ────────────────────────────────────────
+
+export async function putNumbers(tx: OrgTx, runId: string, numbers: readonly DraftNumberRow[]): Promise<void> {
+  await tx.named('company_map.draft_numbers_put')`update company_draft_runs set numbers = ${json(numbers)}::text::jsonb where org_id = ${tx.orgId} and id = ${runId}`
+}
+/** What people said in earlier runs about numbers of the same name, the newest first. */
+export async function numbersChosen(tx: OrgTx, runId: string): Promise<QuestionRow[]> {
+  const rows = await tx.named('company_map.draft_numbers_chosen')<QuestionRow>`
+    select q.id, q.asks, q.question, q.asked_at as "askedAt", q.answer, null as "answeredBy", q.answered_at as "answeredAt", true as "isUsed" from company_draft_questions q
+    where q.org_id = ${tx.orgId} and q.run_id <> ${runId} and q.asks = 'which_number' and q.answer is not null and q.answer <> ${MAP_DRAFT_UNKNOWN} order by q.answered_at desc limit 200`
   return rows.map((row) => ({ ...row }))
 }
 

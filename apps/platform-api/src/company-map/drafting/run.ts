@@ -25,11 +25,14 @@ import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
 import type { DraftEnv } from './env.ts'
+import type { DraftNumbers } from './numbers/numbers.ts'
+import { viewsThatCount } from './numbers/places.ts'
 import type { DraftPapers } from './papers.ts'
 import * as store from './store.ts'
 
-/** The agent and the reader of documents (DRF-3), when a run has them. */
+/** The agent and the reader of documents (DRF-3), when a run has them, and whoever looks for numbers (DRF-2). */
 export interface Helpers {
+  numbers: (work: DraftWork) => DraftNumbers
   agent: ((work: DraftWork) => Promise<'again' | 'over'>) | null
   papers: DraftPapers | null
 }
@@ -83,7 +86,7 @@ export class DraftWork {
   agent: AgentState = { rounds: 0, state: 'works', named: 0, asked: 0, odd: 0 }
   pool!: Pool
   questions: store.QuestionRow[] = []
-  sources: Array<DraftSource & Pick<PersonSource, 'ownRows'>> = []
+  sources: Array<DraftSource & Pick<PersonSource, 'ownRows' | 'connectionId' | 'counts'>> = []
   readonly signal: AbortSignal
   /** What the questions to the model that are on their way cost at most. */
   onTheWay = 0
@@ -107,6 +110,8 @@ export class DraftWork {
 
   // ── what it holds ──────────────────────────────────────────────────────────
 
+  /** Questions to a source that went another way than through `sources`. */
+  counts(questions: number): void { this.asked += questions }
   /** What was worked and asked since the last time. */
   private counted(): { ms: number; sources: number } {
     const now = performance.now()
@@ -122,6 +127,8 @@ export class DraftWork {
       if (!(await this.env.db.withOrg(this.orgId, (tx) => store.goesOn(tx, this.run.id, this.holder, until, counted, this.steps), { name: 'company_map.draft_seen' }))) this.stop.abort(new Lost())
     } catch { /* the database of the platform is away for a moment: the work goes on */ }
   }
+  /** The source of this run with this connection, by its key. */
+  keyOf(connectionId: string | null): string | null { return this.sources.find((source) => source.connectionId === connectionId)?.connection ?? null }
   /** A step that is done: what it wrote, and that it is done. Nothing of it is there when another worker has the run. */
   async save<T>(name: string, write: (tx: OrgTx) => Promise<T>, counted: Partial<store.Counted> | (() => Partial<store.Counted>) = {}): Promise<T> {
     this.signal.throwIfAborted()
@@ -154,12 +161,16 @@ export class DraftWork {
 
   // ── the way ────────────────────────────────────────────────────────────────
 
-  async go({ agent, papers }: Helpers): Promise<'asking' | 'done'> {
+  async go({ agent, papers, numbers: numbersOf }: Helpers): Promise<'asking' | 'done'> {
     await this.open()
     await papers?.read()
-    if (this.sources.length > 0) await this.draftSources(agent, papers)
-    // while nobody has said which one of two tables counts, the thing that they belong to is not there, and a sentence about it would become a word beside it
-    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 })) ?? 0
+    const numbers = numbersOf(this)
+    if (this.sources.length > 0) {
+      await this.draftSources(agent, papers)
+      await numbers.propose()
+    }
+    // while nobody has said which one of two tables or numbers counts, the thing or the number is not there, and a sentence about it would become a word beside it
+    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 && !numbers.isAsking })) ?? 0
     return this.end()
   }
   /** Sentences of documents about tables that the map does not have. */
@@ -209,6 +220,7 @@ export class DraftWork {
         title, signal: this.signal, onAsked: () => { this.asked++ }, onRefused: (why, isAway) => { if (why === 'day' || isAway) this.awayOf = { source: key, why: why === 'day' ? 'day' : 'source' }; if (why === 'day') this.stop.abort(new NoDraft('day', key)) },
       })
       this.sources.push({ ...source, name: names.get(key)!, connection: key, ...(about && { about }) })
+      this.sources.at(-1)!.counting = await viewsThatCount(this.sources.at(-1)!)
     }
     const tables = this.sources.flatMap((source) => source.tables)
     const partly = this.sources.reduce((sum, { ownRows }) => sum + ownRows, 0)
@@ -256,7 +268,7 @@ export class DraftWork {
     }
     return inside
   }
-  private get today(): string { return new Date(this.run.createdAt).toISOString().slice(0, 10) }
+  get today(): string { return new Date(this.run.createdAt).toISOString().slice(0, 10) }
 
   private async lookInside(): Promise<void> {
     const tried = new Map<string, number>()
@@ -318,15 +330,15 @@ export class DraftWork {
         told.push(said === MAP_DRAFT_UNKNOWN
           ? `Nobody knows which one of ${first} and ${other} in ${question.source} counts. ${first} looks better, so you can write it now, and ${other} stays out.`
           : `A person said that in ${question.source} the table ${counts} counts. You can write it now, and ${not} stays out.`)
-      } else told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
+      } else if (asks === 'agent') told.push(said === MAP_DRAFT_UNKNOWN ? `To your question "${question.text}" a person said that they do not know. Write with note what stays open.` : `To your question "${question.text}" a person answered: "${question.options.find(({ id }) => id === said)?.text ?? said}".`)
     }
     // somebody has to write what was waiting
-    if (this.agent.state === 'finished') this.agent.state = 'works'
+    if (this.agent.state === 'finished' && told.length > 0) this.agent.state = 'works'
     await this.save('answered', async (tx) => {
       await store.answersAreUsed(tx, this.run.id, news.map(({ id }) => id))
       await store.putWork(tx, this.run.id, 'decisions', this.decisions)
       await store.putWork(tx, this.run.id, 'agent', this.agent)
-      return this.talk !== null && this.agent.state === 'works' ? this.talk.tell(tx, told.join('\n')) : null
+      return this.talk !== null && this.agent.state === 'works' && told.length > 0 ? this.talk.tell(tx, told.join('\n')) : null
     }).then((isTold) => isTold?.())
     for (const one of news) one.isUsed = true
   }

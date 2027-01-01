@@ -10,11 +10,13 @@
  */
 import type { Source } from '@nexgile/agent-ontology/across'
 import { commonKeyQuestions, type CommonKeyQuestions } from '@nexgile/agent-ontology/checks'
-import { ConnectionLost, type DatabaseReader, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, type DatabaseReader, placeOf, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import { ask } from '../../data-connections/ask.ts'
+import { isCutShort } from '../../data-connections/catalogue.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
+import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
 import * as store from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -33,6 +35,19 @@ export interface PersonSource extends Source {
   reader: DatabaseReader
   /** So many of its tables give this person only some of their rows. */
   ownRows: number
+  /** DRF-2: for whoever looks where the company counts today. */
+  counts: HowItCounts
+}
+export interface HowItCounts {
+  system: store.ConnectionRow['system']
+  /** Where a name without a schema is looked for. */
+  schema: string | null
+  /** How each view is made, by its `tableKey`. Null: the database does not say it to this account, or it was too long to keep. */
+  views: ReadonlyMap<string, string | null>
+  /** Tables of which this person gets only their own rows, as `schema.name`. A number over one of them is theirs, and nobody else may read it. */
+  ownTables: ReadonlySet<string>
+  /** One statement that only reads, asked as all the others are. */
+  query(statement: string): Promise<Record<string, string | number | null>[]>
 }
 
 /** So long a question waits for a place while others of this person run. */
@@ -88,7 +103,12 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   const described = tables.flatMap((table) => describeTable(table, row.system) ?? [])
   const firstRows = (table: TableName) => inPart.has(tableKey(table))
   return {
-    connectionId, name: row.name, tables: described, ownRows: tables.filter(({ state }) => state === 'own_rows').length, firstRows, ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
+    connectionId, name: row.name, tables: described, ownRows: tables.filter(({ state }) => state === 'own_rows').length, firstRows,
+    counts: {
+      system: row.system, schema: row.cataloguePlace?.schema ?? null, views: new Map(tables.flatMap((table) => (table.kind === 'view' ? [[tableKey(table), isCutShort(table.definition) ? null : table.definition] as const] : []))),
+      ownTables: new Set(tables.flatMap((table) => (seesWhole(row.rowRules, table, reader) ? [] : [placeOf(table)]))), query: (statement) => connection.query(statement, []) as Promise<Record<string, string | number | null>[]>,
+    },
+    ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
     reader: storedReader(connection, {
       name: row.name, engine: row.system, tables: described, firstRows, whyOf: ({ code }) => whyOf(code, 'too_slow'),
       // what the database itself said stays with it: two columns that it cannot compare as they are is one of the things that it can be

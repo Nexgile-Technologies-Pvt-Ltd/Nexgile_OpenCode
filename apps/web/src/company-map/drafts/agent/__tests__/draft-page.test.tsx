@@ -3,19 +3,20 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { MAP_DRAFT_PAPER_STATES, MAP_DRAFT_WHYS, type CompanyMapDraftPaper, type CompanyMapDraftRun } from '@nexgile/platform-client'
+import { MAP_DRAFT_NOT_TRIED, MAP_DRAFT_NUMBER_WHYS, MAP_DRAFT_PAPER_STATES, MAP_DRAFT_WHYS, type CompanyMapDraftPaper, type CompanyMapDraftRun } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { MapWords } from '../../../../studio/ontology/map-text'
 import { HeadPlace } from '../../../in-head'
 import { COMPANY_WORDS } from '../../../words'
 import { LeftOver } from '../LeftOver'
+import { daysWords, reasonWords, triedWords } from '../number-words'
 import { draftProblem } from '../problem'
 import { paperWords, progressOf, stateWords, stepLines, timeWords, titleWords, whyWords } from '../run-words'
 import { RunView } from '../RunView'
 import { firstSources, readDollars, StartForm, type StartFormProps } from '../StartForm'
 import type { RunState } from '../use-runs'
-import { draft, QUESTION } from './runs'
+import { APART, draft, number, QUESTION, WHICH_NUMBER } from './runs'
 
 setupI18n()
 const t = i18n.t.bind(i18n)
@@ -37,12 +38,12 @@ describe('one draft of the agent', () => {
       'Customer, in several sources Decide on 2 entries', 'Customer account Object · CRM', 'Customer Thing · CRM and ERP', 'Sales Decide on 7 entries', 'Show 2 more', 'More from ERP All decided',
     ]) expect(text).toContain(said)
     expect(linesOf(draft())).toEqual([
-      'done: Read 2 sources: 74 tables, 1,120 columns, no row kept', 'done: Found 21 things, 4 of them in both sources', 'done: Tried 61 links against the data: 52 hold, 9 dropped', 'now: Gives names and meanings: 10 of 40 tables', 'later: Writes down what it could not find out',
+      'done: Read 2 sources: 74 tables, 1,120 columns, no row kept', 'done: Found 21 things, 4 of them in both sources', 'done: Tried 61 links against the data: 52 hold, 9 dropped', 'now: Gives names and meanings: 10 of 40 tables', 'later: Looks for numbers that the company counts today', 'later: Writes down what it could not find out',
     ])
-    expect(progressOf(draft({ openQuestions: 0 }))).toBe(65)
+    expect(progressOf(draft({ openQuestions: 0 }))).toBe(54)
     // somebody has to answer: as long as it waits for that, it is not at its end
     const all = [...draft().steps.map((step) => ({ ...step, isDone: true })), { do: 'rest' as const, isDone: true, points: 0 }]
-    expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([54, 80, 100])
+    expect([progressOf(draft()), progressOf(draft({ state: 'asking', steps: all, model: null })), progressOf(draft({ state: 'done' }))]).toEqual([46, 67, 100])
     // tables of which each person sees their own rows
     expect(linesOf(draft({ steps: [{ do: 'read', isDone: true, sources: 2, tables: 74, columns: 1120, partly: 1 }] }))[0]).toBe('done: Read 2 sources: 74 tables, 1,120 columns, no row kept. Of 1 table it saw only the rows that Olivia Owner may see')
     expect(RAW.exec(text)?.[0] ?? null).toBeNull()
@@ -198,5 +199,80 @@ describe('what is refused', () => {
       expect([reason, RAW.exec(t(key))?.[0] ?? null]).toEqual([reason, null])
     }
     expect(textOf(page(draft(), { refused: refused('conflict', 409, { reason: 'answered' }) }))).toMatch(/Somebody has answered this already\.|Something went wrong/)
+  })
+})
+
+describe('the numbers that it proposes (DRF-2)', () => {
+  const step = { do: 'numbers' as const, isDone: true, views: 14, others: 3, found: 9, proposed: 4 }
+  const found = (numbers: CompanyMapDraftRun['numbers'], more: Partial<CompanyMapDraftRun> = {}) => draft({ numbers, ...more })
+
+  test('each one stands with how it is counted, where it was found and what the try gave', () => {
+    const markup = page(found([number('v_sales_month'), number('v_open', { title: 'Open orders', unit: null, formula: 'count()', where: null, places: [...number('v_open').places, { kind: 'question', source: 'crm', name: null, column: null, answer: null, times: 3 }] })], { steps: [...draft().steps, step] }))
+    const text = textOf(markup)
+    for (const said of [
+      'Numbers it proposes 2 of 2', "Net sales How: sum(net), where status = 'posted' Where it found it: view v_sales_month · CRM €683,736.19, as the view November 2026",
+      'Open orders How: count() Where it found it: view v_open · CRM also asked 3 times in chats 683,736.19, as the view',
+    ]) expect(text).toContain(said)
+    expect(markup).toContain('href="/o/acme/map/entries?entry=number%2Fn-v_sales_month"')
+    expect(linesOf(draft({ steps: [step] }))).toContain('done: Looked for numbers in 14 views and 3 kept answers or questions: 9 found, 4 proposed')
+    expect(linesOf(draft({ steps: [...draft().steps.map((one) => ({ ...one, isDone: true })), { ...step, isDone: false, others: 0 }] }))).toContain('now: Looks for numbers in 14 views')
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+  })
+  test('of two that say different things both stand there with the difference, and a person is asked which one counts', () => {
+    const run = found(APART, { questions: [WHICH_NUMBER] })
+    const markup = page(run)
+    const text = textOf(markup)
+    expect(text.match(/2 places differ by 3.8%/g)).toHaveLength(2)
+    expect(text).toContain("CRM counts “Orders” in 2 different ways. Which one counts? v_orders_month 1,040 count() v_orders_all 1,000 count(), where status <> 'draft' November 2026 v_orders_month v_orders_all Each counts: they are different numbers I do not know".replace('<>', '&lt;&gt;'))
+    expect([...markup.matchAll(/data-answer="([^"]+)"/g)].map(([, answer]) => answer)).toEqual(['1', '2', 'each', 'unknown'])
+    expect(markup.match(/data-number-answer=/g)).toHaveLength(2)
+    expect(page({ ...run, may: { stop: false, answer: false } })).not.toContain('data-number-answer=')
+    // one view that counts two things under one name
+    const column = (name: string) => number('v_orders', { ...APART[0], id: name, places: [{ ...number('v_orders').places[0]!, column: name }] })
+    expect(textOf(page(found([column('a'), column('b')], { questions: [{ ...WHICH_NUMBER, numbers: ['a', 'b'] }] })))).toContain('v_orders.a v_orders.b Each counts')
+    const chat = (id: string) => number('v_orders', { ...APART[0], id, places: [{ kind: 'answer', source: 'crm', name: null, column: null, answer: draft().id, times: null }] })
+    expect(textOf(page(found([chat('a'), chat('b')], { questions: [{ ...WHICH_NUMBER, numbers: ['a', 'b'] }] })))).toContain('a kept answer (1) a kept answer (2) Each counts')
+  })
+  test('an answer says which one it was', () => {
+    const answered = (answer: string) => textOf(page(found(APART, { openQuestions: 0, questions: [{ ...WHICH_NUMBER, answer, answeredBy: draft().person, answeredAt: '2027-01-01T09:05:00.000Z' }] })))
+    expect([answered('2').includes('Olivia Owner: v_orders_all'), answered('each').includes('Olivia Owner: Each counts: they are different numbers')]).toEqual([true, true])
+  })
+  test('without the right to see every row there is no value, and it still says whether both are the same', () => {
+    const hidden = { from: '2026-11-01', to: '2026-11-30', value: null, there: null, percent: null }
+    const words = (isSame: boolean | null, all = [number('a', { tried: { ...hidden, isSame } })]) => triedWords(t, all[0]!, all)?.text ?? null
+    expect([words(true), words(false), words(null)]).toEqual(['the same as there', 'not the same as there', null])
+    const two = APART.map((one) => ({ ...one, differs: null, tried: { ...hidden, isSame: true } }))
+    expect(triedWords(t, two[0]!, two)?.text).toBe('counted in different ways')
+    expect(textOf(page(found(two, { questions: [WHICH_NUMBER] })))).not.toMatch(/1,0[04]0/)
+  })
+  test('nothing that was not compared, and nothing that is not proposed, stands there without its reason', () => {
+    for (const notTried of MAP_DRAFT_NOT_TRIED) {
+      const said = reasonWords(t, number('a', { tried: null, notTried }))
+      expect([notTried, said?.startsWith('Not compared: '), RAW.exec(said ?? '')?.[0] ?? null]).toEqual([notTried, true, null])
+    }
+    const left = (code: string, name: string | null = 'Net sales') => number('a', { state: 'left', entry: null, tried: null, why: { code, name } })
+    for (const code of [...MAP_DRAFT_NUMBER_WHYS, 'not_in_map', 'not_readable', 'text_closed']) {
+      const said = reasonWords(t, left(code, code === 'not_used' ? '2023-12-31' : 'Net sales'))
+      expect([code, (said?.length ?? 0) > 10, RAW.exec(said ?? '')?.[0] ?? null]).toEqual([code, true, null])
+    }
+    expect(reasonWords(t, left('not_readable', null))).toBe('Its text cannot be read here.')
+    expect(reasonWords(t, left('not_used', '2023-12-31'))).toBe('Nobody uses it any more: its last line is from Dec 31, 2023.')
+    const text = textOf(page(found([left('removed')])))
+    expect(text).toContain('It proposes none of the numbers that it found. Found and not proposed 1 Net sales · view a · CRM Somebody took it out of the map.')
+    expect(reasonWords(t, number('a', { state: 'there', entry: { id: 'x', title: 'Turnover' } }))).toBe('The map has it already, as “Turnover”.')
+  })
+  test('the time is a month, a year or the days; a very small difference is not none', () => {
+    const days = (from: string, to: string) => daysWords(number('a', { tried: { ...number('a').tried!, from, to } }))
+    expect([days('2026-02-01', '2026-02-28'), days('2026-11-02', '2026-11-08'), days('2026-11-02', '2026-11-02')]).toEqual(['February 2026', 'Nov 2, 2026 – Nov 8, 2026', 'Nov 2, 2026'])
+    const little = APART.map((one, at) => ({ ...one, differs: at === 0 ? null : 0.0021 }))
+    expect(triedWords(t, little[0]!, little)?.text).toBe('2 places differ by 0.002%')
+  })
+  test('more than six are folded', () => {
+    const text = textOf(page(found([...'abcdefgh'].map((view) => number(view)))))
+    expect([text.includes('6 of 8'), text.includes('Show 2 more')]).toEqual([true, true])
+  })
+  test('names with markup in them are texts', () => {
+    const bad = '<img src=x onerror=alert(1)>'
+    expect(page(found([number('a', { title: bad, unit: bad, formula: bad, where: bad, places: [{ ...number('a').places[0]!, name: bad, column: bad }] }), number('b', { state: 'left', title: bad, why: { code: 'other_there', name: bad } })]))).not.toContain('<img')
   })
 })

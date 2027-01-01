@@ -68,11 +68,11 @@ describe('the agent ends early, and the programs write the rest', () => {
   test('nonsense: tools that do not exist, and arguments of another shape, change nothing', async () => {
     const run = await ran(steps(
       [['approve', { entry: 'object/account' }], ['run_sql', { sql: 'drop table accounts' }], ['write_tables', { tables: 7 }], ['write_tables', { source: 'hr', tables: [] }], ['leave_out', { source: 'crm', tables: [{ table: 'sales.nothing', why: 'x' }] }]],
-      [['write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer of NetWeaver 7.5', meaning: 'There are 812 of them in HANA.' }, { table: 'sales.invented', title: 'Ghost', meaning: 'x' }] }]],
+      [['write_tables', { source: 'crm', tables: [{ table: 'sales.accounts', title: 'Customer of NetWeaver 7.5', meaning: 'There are 8127731 of them in HANA.' }, { table: 'sales.invented', title: 'Ghost', meaning: 'x' }] }]],
     ))
     expect(run.state).toBe('done')
     const text = JSON.stringify(await w.entries())
-    for (const word of ['NetWeaver', '812', 'HANA', 'invented', 'Ghost']) expect([word, text.includes(word)]).toEqual([word, false])
+    for (const word of ['NetWeaver', '8127731', 'HANA', 'invented', 'Ghost']) expect([word, text.includes(word)]).toEqual([word, false])
     const answers = w.model.asked[1]!.talk.filter((one) => one.startsWith('tool: '))
     expect(answers[0]).toContain('There is no tool of this name')
     expect((await w.entries()).every(({ state, counts }) => state === 'draft' && !counts)).toBe(true)
