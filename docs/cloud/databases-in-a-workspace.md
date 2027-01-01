@@ -15,6 +15,8 @@ services:
   redis: {}
 ```
 
+A workspace on [a machine of your own](own-machines.md) is not built ahead, so nobody reads the description there: turn its databases on in the settings of the workspace.
+
 | Service | Versions | Port |
 |---|---|---|
 | PostgreSQL | 16 (chosen first), 17, 18 | 5432 |
