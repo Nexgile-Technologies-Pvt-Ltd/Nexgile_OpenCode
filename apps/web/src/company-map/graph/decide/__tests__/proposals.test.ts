@@ -1,7 +1,9 @@
 /** In which order somebody comes to what waits in the graph, what goes together, and how long the rest takes (GRF-3). */
 import { describe, expect, test } from 'bun:test'
 import { type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
+import type { CompanyMapEntry } from '@nexgile/platform-client'
 import { belongsTo, firstTogether, inOrder, isProposal, minutesLeft, nextOf, paceOf, sureOnes, TOGETHER, waits } from '../proposals'
+import { ReadAhead } from '../use-reads'
 
 const entry = (key: string, more: Partial<GraphEntry> = {}): GraphEntry => { const [kind, id] = key.split('/') as [GraphEntry['kind'], string]; return { kind, id, title: id, state: 'draft', sources: [], ...more } }
 const customer = entry('thing/customer', { parts: ['object/account', 'object/buyer'] })
@@ -81,5 +83,25 @@ describe('how long the rest takes', () => {
     expect(paceOf([0, 10_000, 3_610_000, 3_620_000])).toBeCloseTo((10_000 + 10_000 + 20_000) / 3)
     expect(minutesLeft(Array.from({ length: 60 }, (_, at) => entry(`word/w${at}`)), 20_000)).toBe(4)
     expect(minutesLeft([], 20_000)).toBe(1)
+  })
+})
+
+describe('what was read for a line', () => {
+  const guest = entry('word/guest')
+  test('one that could not be read is asked for again by whoever opens it, and the line hears of it', async () => {
+    let asked = 0
+    const ahead = new ReadAhead({ get: async () => { asked++; if (asked === 1) throw new Error('made up'); return { kind: 'word', id: 'guest', revision: asked } as CompanyMapEntry } })
+    const heard: number[] = []
+    const stop = ahead.hear((of, is) => { expect(of).toBe(guest); heard.push(is.revision) })
+    await expect(ahead.read(guest)).rejects.toThrow('made up')
+    expect(heard).toEqual([])
+    expect((await ahead.open(guest)).revision).toBe(2)
+    expect(heard).toEqual([2])
+    // the line shares it, and nobody asks twice
+    expect((await ahead.read(guest)).revision).toBe(2)
+    expect(asked).toBe(2)
+    stop()
+    expect((await ahead.open(guest)).revision).toBe(3)
+    expect(heard).toEqual([2])
   })
 })

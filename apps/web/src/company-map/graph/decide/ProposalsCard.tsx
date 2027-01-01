@@ -42,6 +42,8 @@ export interface ProposalsCardProps {
   onFollow(): void
   /** `read`: what the line stands for, as it was read for it. */
   onApprove(entry: GraphEntry, read: CompanyMapEntry): void
+  /** It could not be read, so nobody approves it from its line: opened, it says so, and can be read again. */
+  onLook(entry: GraphEntry): void
   onReject(entry: GraphEntry): void
   onTogether(): void
   /** What the person just did. */
@@ -52,7 +54,7 @@ export interface ProposalsCardProps {
 
 const ICON_BUTTON = 'grid h-8 w-10 shrink-0 place-items-center rounded-full border border-border bg-raised outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 pointer-coarse:size-11'
 
-export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hidden, onShowHidden, ahead, shown, onShown, sending, refused, hrefOf, onFollow, onApprove, onReject, onTogether, done, end, headingRef }: ProposalsCardProps) {
+export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hidden, onShowHidden, ahead, shown, onShown, sending, refused, hrefOf, onFollow, onApprove, onLook, onReject, onTogether, done, end, headingRef }: ProposalsCardProps) {
   const { t } = useTranslation()
   const count = proposals.length
   const lines = useMemo(() => linesOf(proposals, shown), [proposals, shown])
@@ -61,8 +63,8 @@ export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hi
   const more = count - lines.length
   return (
     <section aria-labelledby="map-proposals" className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-proposals={count}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h2 id="map-proposals" ref={headingRef} tabIndex={-1} className="min-w-0 text-label-lg font-semibold outline-none">{count === 0 ? t('companyMap.graph.decide.none') : t('companyMap.graph.decide.title', { count, number: formatNumber(count) })}</h2>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h2 id="map-proposals" ref={headingRef} tabIndex={-1} className="min-w-0 wrap-anywhere text-label-lg font-semibold outline-none">{count === 0 ? t('companyMap.graph.decide.none') : t('companyMap.graph.decide.title', { count, number: formatNumber(count) })}</h2>
         {end}
       </div>
       {done}
@@ -77,7 +79,7 @@ export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hi
         >
           {lines.map((entry) => {
             const key = graphKey(entry)
-            return <Line key={key} entry={entry} byKey={byKey} names={names} isOpen={key === open} read={reads.get(key)} isSending={sending === key} isBusy={sending !== null} refused={refused?.key === key ? refused.error : null} href={hrefOf(key)} onApprove={onApprove} onReject={onReject} />
+            return <Line key={key} entry={entry} byKey={byKey} names={names} isOpen={key === open} read={reads.get(key)} isSending={sending === key} isBusy={sending !== null} refused={refused?.key === key ? refused.error : null} href={hrefOf(key)} onApprove={onApprove} onLook={onLook} onReject={onReject} />
           })}
         </ul>
       )}
@@ -105,9 +107,9 @@ function restsOn(t: TFunction, entry: GraphEntry, names: Names | undefined): str
   return [kindWord(t, kind), ...sources.map((source) => sourceWord(source, names))].join(', ')
 }
 
-function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, href, onApprove, onReject }: {
+function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, href, onApprove, onLook, onReject }: {
   entry: GraphEntry; byKey: ReadonlyMap<string, GraphEntry>; names: Names | undefined; isOpen: boolean; read: CompanyMapEntry | 'failed' | undefined; isSending: boolean; isBusy: boolean; refused: unknown; href: string
-  onApprove(entry: GraphEntry, read: CompanyMapEntry): void; onReject(entry: GraphEntry): void
+  onApprove(entry: GraphEntry, read: CompanyMapEntry): void; onLook(entry: GraphEntry): void; onReject(entry: GraphEntry): void
 }) {
   const { t } = useTranslation()
   const [Icon, said, title] = [KIND_ICON[entry.kind], saidOf(entry, byKey), nameOf(entry)]
@@ -128,7 +130,7 @@ function Line({ entry, byKey, names, isOpen, read, isSending, isBusy, refused, h
           {why !== null && <p className="text-secondary" data-line-why={keeps ?? blocks[0]}>{why}</p>}
         </div>
         {why === null && (
-          <button type="button" className={`${ICON_BUTTON} text-success`} onClick={() => read && read !== 'failed' && onApprove(entry, read)} disabled={isBusy || read === undefined || read === 'failed'} aria-busy={isSending || undefined} aria-label={t('companyMap.graph.decide.approve', { title: name })} title={t('studio.map.decide.approve')} data-line-approve=""><Check aria-hidden="true" className="size-4" /></button>
+          <button type="button" className={`${ICON_BUTTON} text-success`} onClick={() => (read === 'failed' ? onLook(entry) : read && onApprove(entry, read))} disabled={isBusy || read === undefined} aria-busy={isSending || undefined} aria-label={t('companyMap.graph.decide.approve', { title: name })} title={t('studio.map.decide.approve')} data-line-approve=""><Check aria-hidden="true" className="size-4" /></button>
         )}
         <button type="button" className={ICON_BUTTON} onClick={() => onReject(entry)} disabled={isBusy} aria-label={t('companyMap.graph.decide.reject', { title: name })} title={t('studio.map.decide.reject')} data-line-reject=""><X aria-hidden="true" className="size-4" /></button>
       </div>

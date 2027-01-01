@@ -70,7 +70,7 @@ describe('two people at once', () => {
     Object.assign(server.row('rule', REFUND.id), { state: 'approved' })
     const { one } = storesOf(server, OLIVIA)
     await one.open(REFUND)
-    for (const reason of ['nothing_to_stop', 'nothing_to_reject', 'taken_out', 'not_taken_out', 'no_such_proposal', 'nothing_to_approve']) {
+    for (const reason of ['nothing_to_stop', 'nothing_to_reject', 'taken_out', 'not_taken_out', 'no_such_proposal', 'nothing_to_approve', 'not_complete', 'owner_left', 'last_day_is_over']) {
       const before = server.asked.filter(({ id }) => id === 'companyMap.get').length
       server.failing.set('companyMap.decide', { status: 409, code: 'conflict', details: { reason } })
       await one.decide(REFUND, { decision: 'stop', revision: 1, note: 'wrong' }, nobody)

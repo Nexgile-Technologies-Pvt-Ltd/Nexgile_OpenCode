@@ -210,7 +210,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
     listOf: (end) => isOn && (waiting.length > 0 || done !== null) && (
       <MapWords.Provider value={COMPANY_WORDS}><ProposalsCard
         proposals={listed} byKey={byKey} names={names} open={open} sure={sure.length} minutes={minutesLeft(listed, paceOf(moments))} hidden={hidden} onShowHidden={onShowHidden} ahead={ahead} shown={lines} onShown={setLines}
-        sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onReject={(entry) => look(entry, true)}
+        sending={sending} refused={refused} hrefOf={hrefOf} onFollow={onFollow} onApprove={(entry, read) => void approve(entry, read)} onLook={(entry) => look(entry, false)} onReject={(entry) => look(entry, true)}
         onTogether={() => setTogether({ entries: sure, lead: null })} done={said} end={end} headingRef={heading}
       /></MapWords.Provider>
     ),
