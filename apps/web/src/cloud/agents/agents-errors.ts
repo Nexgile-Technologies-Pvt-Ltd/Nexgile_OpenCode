@@ -63,6 +63,7 @@ export const MACHINE_REFUSAL_KEYS: Readonly<Record<string, string>> = {
   machine_not_ready: 'cloud.workspace.machine.refused.notReady',
   machine_not_trusted: 'cloud.workspace.machine.refused.notTrusted',
   machine_no_card: 'cloud.workspace.machine.refused.noCard',
+  machine_other_system: 'cloud.workspace.machine.refused.otherSystem',
   machine_full: 'cloud.workspace.machine.refused.full',
   machine_emptied: 'cloud.workspace.machine.refused.emptied',
 }

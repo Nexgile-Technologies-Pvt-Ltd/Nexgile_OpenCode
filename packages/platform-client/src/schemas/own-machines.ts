@@ -51,6 +51,7 @@ export const MACHINE_LIMITS = {
   /** People who are trusted with one machine. */
   people: 500,
   graphicsCards: 16,
+  tools: 20,
   /** Kinds of them that a place names. */
   cardKinds: 20,
   pools: 100,
@@ -59,6 +60,9 @@ export const MACHINE_LIMITS = {
   /** Workspaces that a refusal names; it says how many there are in all. */
   affectedNamed: 100,
 } as const
+
+export const MACHINE_CONSENTS = ['screen', 'control'] as const
+export type MachineConsent = (typeof MACHINE_CONSENTS)[number]
 
 /** `NXM-` and 80 bits in four groups that a person can read out. */
 export const MACHINE_KEY = /^NXM(?:-[0-9A-HJKMNP-TV-Z]{4}){4}$/
@@ -87,6 +91,10 @@ export const MachineFacts = z.strictObject({
   /** The disk on which the workspaces lie. */
   diskGiB: z.number().int().min(0).max(1_073_741_824),
   graphicsCards: z.array(MachineGraphicsCard).max(MACHINE_LIMITS.graphicsCards),
+  /** MCH-11, a machine with Windows or macOS: what it has to build with, such as "Xcode 26.1". */
+  tools: z.array(line(60).pipe(z.string().min(1))).max(MACHINE_LIMITS.tools).optional(),
+  /** MCH-11, macOS: what its user has not allowed the program yet, without which there is no screen: to see it, and to click and type there. */
+  missingConsents: z.array(z.enum(MACHINE_CONSENTS)).max(2).optional(),
 })
 export type MachineFacts = z.infer<typeof MachineFacts>
 

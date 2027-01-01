@@ -204,10 +204,10 @@ export class Placement {
   async places(tx: OrgTx, repositoryIds: readonly string[], of: For, cloud: CloudPlace | null): Promise<WorkspacePlaces> {
     const hasCloud = cloud !== null
     const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: of.userId, system: of.system })
-    if (places.conflict) return { items: [], rule: places.rule, conflict: places.conflict.map((p) => p.name) }
     const seen = await this.lookAtAll(tx, of)
     const systems = this.deps.enabled(tx.orgId) ? MACHINE_SYSTEMS.filter((s) => s === 'linux' || seen.some(({ m }) => m.system === s)) : []
     const ofSystem = systems.length > 1 ? { systems } : {}
+    if (places.conflict) return { items: [], rule: places.rule, conflict: places.conflict.map((p) => p.name), ...ofSystem }
     // what has another system alone is no place for this one. A pool without a machine is, because one may come
     const fits = (there: readonly Seen[]) => there.length === 0 || there.some((s) => s.m.system === of.system)
     const loose = seen.filter((s) => s.m.poolId === null)

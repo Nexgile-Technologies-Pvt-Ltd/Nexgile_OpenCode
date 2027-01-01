@@ -31,6 +31,7 @@ export interface MachineRow {
   update: MachineUpdate | null
   notice: MachineNotice | null
   clockMs: number | null
+  /** Also of every machine whose workspaces run without a container (MCH-11): nothing but the user account of the agent keeps them apart there. */
   trustedOnly: boolean
   pairedBy: string | null
   pairedByName: string | null
@@ -61,7 +62,7 @@ const rowOf = (raw: Raw): MachineRow => ({ ...raw, clockMs: raw.clockMs === null
 
 const columns = (tx: OrgTx) => tx.fragment`
   m.id, m.org_id as "orgId", m.name, m.system, m.system_version as "systemVersion", m.facts, m.labels, m.isolation, m.image, m.version, m.protocol, m.load, m.update_state as "update", m.notice,
-  m.clock_ms as "clockMs", m.trusted_only as "trustedOnly", m.paired_by as "pairedBy", u.display_name as "pairedByName", m.paired_at as "pairedAt", m.paused_at as "pausedAt", m.emptied_at as "emptiedAt", m.pool_id as "poolId",
+  m.clock_ms as "clockMs", (m.trusted_only or m.isolation = 'none') as "trustedOnly", m.paired_by as "pairedBy", u.display_name as "pairedByName", m.paired_at as "pairedAt", m.paused_at as "pausedAt", m.emptied_at as "emptiedAt", m.pool_id as "poolId",
   m.removed_at as "removedAt", m.line_id as "lineId", m.line_run as "lineRun", m.line_address as "lineAddress", m.line_seen_at as "lineSeenAt", m.last_seen_at as "lastSeenAt"`
 
 /** Not removed, by name. */
