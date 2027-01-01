@@ -1073,6 +1073,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'skills.version.waits': (data, ctx) => skillVersionEmail('waits', data, ctx),
   'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
+  'plugins.version.waits': pluginVersionsEmail,
+  'plugins.place.problem': pluginPlaceEmail,
+  'plugins.trouble': pluginTroubleEmail,
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.promotion.waits': (data, ctx) => studioPromotionEmail('waits', data, ctx),
@@ -2029,6 +2032,41 @@ function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>[
     heading: subject,
     paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
     action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
+    reason: reason(ctx),
+  }
+}
+
+const pluginsPage = (ctx: RenderContext): NonNullable<EmailBody['action']> => ({ label: { key: `${P}.plugins.action` }, href: `${orgPath(ctx)}/settings/plugins` })
+
+/** CTL-14: new versions of plugins wait for somebody who reads what they change, and takes them over. */
+function pluginVersionsEmail({ name, version, more, marketplace }: NotificationPayload<'plugins.version.waits'>, ctx: RenderContext): EmailBody {
+  const isNamed = ctx.detail === 'full'
+  const subject: Msg = !isNamed ? { key: `${P}.plugins.version.subjectMinimal` } : more > 0 ? { key: `${P}.plugins.version.subjectMore`, params: { name, count: more } } : version ? { key: `${P}.plugins.version.subject`, params: { name, version } } : { key: `${P}.plugins.version.subjectNoVersion`, params: { name } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(isNamed && marketplace ? [{ key: `${P}.plugins.version.from`, params: { marketplace } }] : []), { key: `${P}.plugins.version.body` }],
+    action: pluginsPage(ctx),
+    reason: reason(ctx),
+  }
+}
+
+/** CTL-14: where a plugin or a marketplace comes from cannot be read any more. */
+function pluginPlaceEmail({ name, isMarketplace, problem }: NotificationPayload<'plugins.place.problem'>, ctx: RenderContext): EmailBody {
+  const what = isMarketplace ? 'marketplace' : 'plugin'
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.plugins.place.${what}.subject`, params: { name } } : { key: `${P}.plugins.place.${what}.subjectMinimal` }
+  return { subject, heading: subject, paragraphs: [{ key: `${P}.plugins.place.${problem}` }, { key: `${P}.plugins.place.stays` }], action: pluginsPage(ctx), reason: reason(ctx) }
+}
+
+/** CTL-14: a workspace cannot use a plugin as it was taken over. */
+function pluginTroubleEmail({ name, what, workspace }: NotificationPayload<'plugins.trouble'>, ctx: RenderContext): EmailBody {
+  const isNamed = ctx.detail === 'full'
+  const subject: Msg = isNamed ? { key: `${P}.plugins.trouble.subject`, params: { name } } : { key: `${P}.plugins.trouble.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(isNamed ? [{ key: `${P}.plugins.trouble.where`, params: { workspaceName: workspace } }] : []), { key: `${P}.plugins.trouble.${what}` }],
+    action: pluginsPage(ctx),
     reason: reason(ctx),
   }
 }

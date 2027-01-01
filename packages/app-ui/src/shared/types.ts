@@ -908,6 +908,9 @@ export interface ElectronAPI {
   updatePlugin(workspaceId: string, name: string, options?: { acceptScan?: string }): Promise<PluginInstallResult>
   /** Accept the security scan of a plugin the agent registered and turn it on (#66) */
   approvePluginReview(workspaceId: string, name: string, contentHash: string): Promise<LoadedPlugin>
+  /** What the organisation allows of plugins, and its list; null where nobody says anything (CTL-14) */
+  listOrganizationPlugins(workspaceId: string): Promise<import('@nexgile/shared/plugins/types').OrganizationPlugins | null>
+  installOrganizationPlugin(workspaceId: string, name: string, options?: { overwrite?: boolean }): Promise<PluginInstallResult>
   // Catalog (#63): plugins, MCP servers and APIs from registries
   /** User or workspace mcp.json (#69): its path, created with an empty server list when missing */
   openMcpConfigFile(workspaceId: string, scope: 'user' | 'workspace' | 'project', sessionId?: string): Promise<string>

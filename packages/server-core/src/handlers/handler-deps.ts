@@ -55,9 +55,9 @@ export interface HandlerDeps<
     release(session: string): void
   }
   /**
-   * SAG-03: where this host's Skills Library entries come from. Absent: the computer's cloud account (the desktop,
-   * `cloud/cloud-library-skills.ts`). `'host'`: the host sets them itself (the cloud runner), so the account's are not
-   * started.
+   * SAG-03: where this host's Skills Library entries come from, and the organisations' rules for plugins (CTL-14). Absent: the
+   * computer's cloud account (the desktop, `cloud/cloud-library-skills.ts`, `cloud/desktop-org-plugins.ts`). `'host'`: the host
+   * sets them itself (the cloud runner), so the account's are not started.
    */
   skillsLibrary?: 'host'
   /**

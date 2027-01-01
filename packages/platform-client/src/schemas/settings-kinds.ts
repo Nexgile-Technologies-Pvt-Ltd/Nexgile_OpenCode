@@ -65,6 +65,7 @@ import { TunnelRules } from './tunnels.ts'
 import { SharedChatMost } from './shared-chats.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
+import { MarketplaceInCode, PluginInCode, PLUGINS_ALLOWED } from './org-plugins.ts'
 import { OrgWikiSettingsBody, WikiSettingsBody } from './repository-wiki.ts'
 import { APPROVAL_RULE_STATES, REVIEW_APPROVAL_ROUTES } from './review-approvals.ts'
 import { ReviewSettings } from './reviews.ts'
@@ -192,6 +193,9 @@ export const SETTINGS_KINDS = {
   'rule-places': { area: 'rules', page: 'rule-sets', may: madeOrGone, fixed: ['setId', 'place', 'placeId', 'workspaceId'], refs: { setId: 'rule-sets', placeId: 'place' } },
   'message-rules': { area: 'rules', page: 'message-rules', may: all, key: 'name', refs: { setId: 'rule-sets' } },
   'message-rules-for-all': { area: 'rules', page: 'message-rules', one: true, may: change, sets: ['exceptions'] },
+  'plugin-rules': { area: 'rules', page: 'plugins', one: true, may: change, isProtected: true },
+  plugins: { area: 'rules', page: 'plugins', may: all, key: 'name', fixed: ['name', 'address', 'ref', 'path'], isProtected: true },
+  'plugin-marketplaces': { area: 'rules', page: 'plugins', may: all, key: 'address', fixed: ['address'], isProtected: true },
   'cloud-sign-ins': { area: 'secrets', page: 'cloud-sign-in', may: all, key: 'name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['repositoryIds', 'ruleSetIds'] },
   'personal-secrets': { area: 'secrets', page: 'secrets', one: true, may: change, sets: ['names'] },
   'personal-data': { area: 'rules', page: 'knowledge', one: true, may: change },
@@ -410,6 +414,9 @@ export const SETTINGS_VALUES = {
   'rule-sets': CreateRuleSetBody,
   'message-rules': z.strictObject(CreateMessageRuleBody.shape),
   'message-rules-for-all': SetMessageRulesForAllBody.omit({ expectedVersion: true }),
+  'plugin-rules': z.strictObject({ allowed: z.enum(PLUGINS_ALLOWED) }),
+  plugins: PluginInCode,
+  'plugin-marketplaces': MarketplaceInCode,
   'cloud-sign-ins': z.strictObject(CreateCloudSignInBody.shape),
   'personal-secrets': SetPersonalSecretRulesBody.omit({ expectedVersion: true }),
   'rule-places': z.strictObject({ setId: Id, place: z.enum(RULE_PLACES), /** The id of the place; of a door, its name. */ placeId: z.string().min(1).max(100), workspaceId: Id.nullable().default(null) }),

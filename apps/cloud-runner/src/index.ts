@@ -605,6 +605,8 @@ const [
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
   { WorkspaceRules },
+  { OrgPlugins },
+  { setPluginRuleSource },
   { createAsks, createMessageRules },
   { setRulesOfSessions, underRules },
   { noteRefusedWork, onRefusedWork },
@@ -681,6 +683,8 @@ const [
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
   import('./rules/index.ts'),
+  import('./plugins/index.ts'),
+  import('@nexgile/shared/plugins'),
   import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
   import('@nexgile/shared/rule-sets/refused-work'),
@@ -721,6 +725,8 @@ setPersonRights({
 let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null // RUN-20, started below
 // CTL-8: the commands of each person have the secrets of that person, and nobody else's. Before the rules, which say something as soon as they begin
 let ownSecrets: import('./own-secrets/index.ts').OwnSecrets | null = null
+/** The one engine workspace, once it is there. */
+let engineWorkspaceId: string | null = null
 // CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
 const rules = platformApi && session ? new WorkspaceRules({
   api: platformApi,
@@ -734,9 +740,22 @@ const rules = platformApi && session ? new WorkspaceRules({
   looksAtMessages: () => keyProxy !== null,
   changed: async () => {
     ownSecrets?.rulesChanged()
-    await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()])
+    await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged(), orgPlugins?.follow()])
   },
 }) : null
+// CTL-14: which plugins the organisation allows here, and the copies of those that it gives out
+const orgPlugins = platformApi && session && rules ? new OrgPlugins({
+  api: platformApi,
+  token: session.token,
+  configDir: cfg.configDir,
+  orgId: session.registration.workspace.orgId,
+  rules: () => rules.plugins(),
+  given: () => rules.givenPlugins(),
+  workspaceRoot: () => (engineWorkspaceId ? getWorkspaceByNameOrId(engineWorkspaceId)?.rootPath ?? null : null),
+  room: () => disk.room(),
+  changed: () => browserSessions?.pluginsChanged(),
+}) : null
+if (orgPlugins) setPluginRuleSource(orgPlugins.source)
 if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
   await rules.begin(session?.registration.rulesVersion)
@@ -1070,12 +1089,12 @@ await guestSide?.takeSignIns(getCredentialManager())
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
-let engineWorkspaceId: string | null = null
 try {
   const engineWorkspace = github
     ? await github.bootstrapWorkspace().then(w => ({ id: w.workspaceId, created: w.created }))
     : await ensureEngineWorkspace(cfg.workspaceRoot)
   engineWorkspaceId = engineWorkspace.id
+  void orgPlugins?.follow()
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
   github?.attachEngine(githubHostHooks)
   // SHW-8: what an upload left half done when the runner stopped
@@ -2387,6 +2406,7 @@ const shutdown = createShutdown({
         publicCode?.stop()
         personSources?.stop()
         rules?.stop()
+        orgPlugins?.stop()
         messageRules?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()

@@ -57,6 +57,9 @@ export type RunnerLogEvent =
   // CTL-6: an answer with the sets of rules: taken, refused or not reached; and what holds from now on. Never their names
   | 'rules.answer'
   | 'rules.held'
+  // CTL-14: a plugin of the organisation that does not work here, by its version's number and never by its name; and how its sources were brought in line
+  | 'org_plugins.trouble'
+  | 'org_plugins.align'
   | 'person_sources.rules'
   | 'person_sources.for_all'
   | 'person_sources.file'

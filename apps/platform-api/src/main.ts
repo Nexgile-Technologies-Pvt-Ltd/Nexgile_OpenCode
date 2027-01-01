@@ -62,6 +62,9 @@ import { registerMessageRuleHits } from './modules/message-rules/hits.ts'
 import { registerCloudSignInJobs } from './modules/cloud-sign-ins/jobs.ts'
 import { registerMessageRuleJobs } from './modules/message-rules/jobs.ts'
 import { registerMessageRulesExportPart } from './modules/message-rules/privacy.ts'
+import { orgPluginsEnv } from './modules/org-plugins/handlers.ts'
+import { registerOrgPluginJobs } from './modules/org-plugins/jobs.ts'
+import { pluginRulesOn } from './modules/org-plugins/switch.ts'
 import { registerEditorSettingsExportPart } from './modules/web-editor/index.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
@@ -1570,6 +1573,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('wiki.git', async () => removeWikiGit())
+    // CTL-14: marketplaces and plugins of organisations are read, and looked at once a day
+    registerOrgPluginJobs(registry, { env: () => orgPluginsEnv(deps), isOn: pluginRulesOn })
     registerStudioSkillSourceJobs(registry, { env: () => skillsEnv(deps), enabled: studioRegistryOn })
     // SCN-1: who hears of new security findings, and accepted ones whose last day is over
     registerSecurityFindingJobs(registry, deps, findingsEnv(deps))

@@ -61,6 +61,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   ],
   'a version of one repository that is looked at as well': ['security.packages.mark', 'security.packages.unmark'],
   'what people and agents note about a database': ['data.addNote', 'data.updateNote', 'data.deleteNote'],
+  'what the desktop app asks for its person: a question that is too long for an address': ['orgPlugins.mine'],
   'this API itself': ['settingsApi.create', 'settingsApi.change', 'settingsApi.delete', 'settingsApi.check', 'settingsApi.unmark'],
 }
 

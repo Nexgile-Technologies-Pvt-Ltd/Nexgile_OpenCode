@@ -76,6 +76,8 @@ import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
 import { messageRuleHandlers } from './modules/message-rules/handlers.ts'
+import { orgPluginHandlers } from './modules/org-plugins/handlers.ts'
+import { orgPluginRunnerHandlers } from './modules/org-plugins/runner.ts'
 import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { cloudSignInHandlers } from './modules/cloud-sign-ins/handlers.ts'
@@ -260,6 +262,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...cloudSignInHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
+    ...orgPluginHandlers(deps),
     ...messageRuleRunnerHandlers(deps),
     ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
@@ -292,6 +295,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
+    ...orgPluginRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
     ...personGitRunnerHandlers(deps),
     ...commitSigningRunnerHandlers(deps),

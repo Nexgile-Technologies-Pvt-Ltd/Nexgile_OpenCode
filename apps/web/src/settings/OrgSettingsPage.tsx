@@ -16,7 +16,7 @@ import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type L
 import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
-  Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
+  Activity, Blocks, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
   Globe, KeyRound, Languages, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, TrendingUp, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
@@ -45,7 +45,7 @@ const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
 const pageIcons: Record<string, LucideIcon> = {
   setup: ListChecks, general: Settings2, languages: Languages, data: Database, members: Users, guests: UserRoundPlus, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
-  git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
+  git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe, plugins: Blocks,
   sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, benefit: TrendingUp, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
   'chat-programs': MessagesSquare, 'new-parts': PackageOpen, 'mail-designs': Mail,

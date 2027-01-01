@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1114 channels.
+1116 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 869 | 0 |
+| Served by runner | 871 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 180 | |
@@ -729,7 +729,7 @@ Not offered:
 
 ### plugins
 
-21 channels: 20 work, 1 not offered.
+23 channels: 22 work, 1 not offered.
 
 Works in the cloud:
 
@@ -754,6 +754,8 @@ Works in the cloud:
 | `plugins:checkUpdates` | Served by runner | viewer and up | As on the desktop. |
 | `plugins:update` | Served by runner | owner and up, with `cowork.settings` | As on the desktop. |
 | `plugins:approveReview` | Served by runner | owner and up, with `cowork.settings` and `cowork.approve` | Approves a plugin's commands for every member. |
+| `plugins:listOfOrganization` | Served by runner | viewer and up | What the organisation allows of plugins, and its list. |
+| `plugins:installFromOrganization` | Served by runner | owner and up, with `cowork.settings` | Installs a plugin of the organisation's list for every member. |
 | `plugins:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 Not offered:

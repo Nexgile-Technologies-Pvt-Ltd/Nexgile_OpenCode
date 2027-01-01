@@ -180,6 +180,9 @@ import {
   MESSAGE_RULE_ACTIONS,
   MESSAGE_RULE_KINDS,
   MESSAGE_RULE_LIMITS,
+  ORG_PLUGIN_LIMITS,
+  ORG_PLUGIN_STANDINGS,
+  PLUGINS_ALLOWED,
   SETTINGS_KIND_NAMES,
   RULE_SET_LIMITS,
   OPEN_FOR,
@@ -751,6 +754,10 @@ const SignInName = z.string().max(60)
 const SignInDetails = { sign_in: SignInName, cloud: z.enum(CLOUDS), minutes: z.number().int(), outside: z.boolean(), repositories: z.number().int(), rule_sets: z.number().int() }
 const OwnSecretDetails = { label: z.string().max(128), everywhere: z.boolean(), workspaces: z.number().int(), repositories: z.number().int(), ends: z.boolean(), new_value: z.boolean() }
 const RuleSetName = z.string().min(1).max(RULE_SET_LIMITS.name)
+const PluginNameSaid = z.string().min(1).max(ORG_PLUGIN_LIMITS.name)
+const PluginStandingSaid = z.enum(ORG_PLUGIN_STANDINGS).nullable()
+const PluginNumber = z.number().int().min(1).nullable()
+const PluginVersionSaid = z.string().max(100).nullable()
 const MessageRuleName = z.string().min(1).max(MESSAGE_RULE_LIMITS.name)
 const MessageRuleSays = { kind: z.enum(MESSAGE_RULE_KINDS), then: z.enum(MESSAGE_RULE_ACTIONS).nullable(), on: z.boolean(), set: Uuid.nullable() }
 const RuleKinds = z.array(z.string().max(60)).max(50)
@@ -8680,6 +8687,54 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ changed: z.array(z.enum(['contact', 'exceptions', 'excerpts'])).min(1).max(3), exceptions: z.number().int().min(0).max(MESSAGE_RULE_LIMITS.exceptions), excerpts: z.boolean() }),
     description: 'Somebody changed what holds for all rules for messages: whom people ask, what everybody may read (`exceptions`: how many), or whether the record keeps an excerpt (`excerpts`).',
     sample: { changed: ['excerpts'], exceptions: 2, excerpts: true },
+  },
+  'org_plugins.rules_changed': {
+    targetType: ORG,
+    details: z.strictObject({ allowed: z.enum(PLUGINS_ALLOWED), allowed_before: z.enum(PLUGINS_ALLOWED) }),
+    description: 'Somebody said which [plugins](plugin-rules.md) may be used in the work of the organisation: `all`, only those of its `list`, or `none`.',
+    sample: { allowed: 'list', allowed_before: 'all' },
+  },
+  'org_plugin.added': {
+    targetType: 'plugin',
+    details: z.strictObject({ plugin: PluginNameSaid, from: z.enum(['file', 'repository', 'nowhere']), version: PluginVersionSaid, number: PluginNumber, standing: z.literal('forbidden').optional() }),
+    description: 'Somebody put a plugin on the list of the organisation: from a file, from a repository, or only its name to forbid it (`nowhere`). Nobody gets it until somebody says what holds for it.',
+    sample: { plugin: 'ticket-helper', from: 'repository', version: '1.1.2', number: 1 },
+  },
+  'org_plugin.version_added': {
+    targetType: 'plugin',
+    details: z.strictObject({ plugin: PluginNameSaid, version: PluginVersionSaid, number: PluginNumber }),
+    description: 'Somebody handed over a newer version of a plugin. It waits until somebody takes it over.',
+    sample: { plugin: 'ticket-helper', version: '1.2.0', number: 2 },
+  },
+  'org_plugin.changed': {
+    targetType: 'plugin',
+    details: z.strictObject({ plugin: PluginNameSaid, standing: PluginStandingSaid, standing_before: PluginStandingSaid, number: PluginNumber, number_before: PluginNumber }),
+    description: 'Somebody said what holds for a plugin (`everybody`, `recommended`, `allowed`, `forbidden`; null: it waits again), or took over another version of it (`number`).',
+    sample: { plugin: 'ticket-helper', standing: 'recommended', standing_before: 'recommended', number: 2, number_before: 1 },
+  },
+  'org_plugin.removed': {
+    targetType: 'plugin',
+    details: z.strictObject({ plugin: PluginNameSaid }),
+    description: 'Somebody took a plugin from the list of the organisation. One of a marketplace waits again for somebody to say what holds for it.',
+    sample: { plugin: 'ticket-helper' },
+  },
+  'org_plugin_marketplace.added': {
+    targetType: 'plugin_marketplace',
+    details: z.strictObject({ marketplace: z.string().max(200), standing: z.literal('forbidden').nullable() }),
+    description: 'Somebody added a marketplace of plugins, or forbade one.',
+    sample: { marketplace: 'acme-plugins', standing: null },
+  },
+  'org_plugin_marketplace.changed': {
+    targetType: 'plugin_marketplace',
+    details: z.strictObject({ marketplace: z.string().max(200), standing: z.enum(['allowed', 'forbidden']).nullable(), standing_before: z.enum(['allowed', 'forbidden']).nullable(), plugins: z.number().int().min(0) }),
+    description: 'Somebody allowed or forbade a marketplace, or took that back (`standing` is null then). `plugins`: how many of its plugins nobody had said anything about before, and are allowed with it, each in the version that was read.',
+    sample: { marketplace: 'acme-plugins', standing: 'allowed', standing_before: null, plugins: 12 },
+  },
+  'org_plugin_marketplace.removed': {
+    targetType: 'plugin_marketplace',
+    details: z.strictObject({ marketplace: z.string().max(200), removed: z.number().int().min(0), kept: z.number().int().min(0) }),
+    description: 'Somebody removed a marketplace, and with it its plugins (`removed`) except those about which somebody had said something on their own (`kept`).',
+    sample: { marketplace: 'acme-plugins', removed: 11, kept: 1 },
   },
   'data.connection_created': {
     targetType: 'data_connection',

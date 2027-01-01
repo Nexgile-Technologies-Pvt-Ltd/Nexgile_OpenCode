@@ -33,7 +33,7 @@ afterEach(() => {
 
 function agentFor(connectionSlug: string) {
   const agent = Object.create(ClaudeAgent.prototype) as any;
-  agent.config = { connectionSlug, envOverrides: { NEXGILE_WORKSPACE_PATH: '/ws' } };
+  agent.config = { connectionSlug, workspace: { rootPath: '/ws' }, envOverrides: { NEXGILE_WORKSPACE_PATH: '/ws' } };
   agent.authFailure = null;
   agent.connectionEnv = null;
   return agent;

@@ -1,7 +1,7 @@
 /** What the tests of the sets of rules stand on (CTL-6): two organisations, the routes, and the runner of a workspace as far as it asks for its rules. */
 import { afterAll, beforeAll, beforeEach, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
-import { RuleSet, RuleSetList, RuleSetPlaces, RulesHere, type RuleKind, type RulePlaceRef, type SetRules } from '@nexgile/platform-client'
+import { type FlagKey, RuleSet, RuleSetList, RuleSetPlaces, RulesHere, type RuleKind, type RulePlaceRef, type SetRules } from '@nexgile/platform-client'
 import { RULES_ANSWER_TYPE, RulesAnswer, rulesAudience, type RunnerHeartbeat, RunnerRules } from '@nexgile/platform-client/internal'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
@@ -24,8 +24,8 @@ let config: PlatformConfig
 export const A = () => ctx.orgA.id
 export const B = () => ctx.orgB.id
 
-export async function turn(on: boolean): Promise<void> {
-  await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${RULE_SETS_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+export async function turn(on: boolean, flag: FlagKey = RULE_SETS_FLAG): Promise<void> {
+  await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
     on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   // The first may be one that read before this change
   await app.deps.flags.refresh()

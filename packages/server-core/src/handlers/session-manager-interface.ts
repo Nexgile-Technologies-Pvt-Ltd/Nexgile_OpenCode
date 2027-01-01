@@ -187,6 +187,8 @@ export interface ISessionManager {
   // ---------------------------------------------------------------------------
 
   getSessions(workspaceId?: string): Session[]
+  /** CTL-14: what organisations let these workspaces use of plugins is another now, or the files of one arrived. */
+  pluginsChanged?(workspaceRoots?: readonly string[]): Promise<void>
   /** CLI-8: every chat of a workspace as the list of all work reads it, and a call whenever something of a chat may have changed. */
   chatsNow?(workspaceId: string): ChatNow[]
   onChatEvent?(listener: () => void): () => void

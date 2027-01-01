@@ -128,6 +128,9 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 - [`nexgile_rule_place`](resources/rule_place.md) Where such a set holds: a repository, a group, a workspace and others
 - [`nexgile_message_rule`](resources/message_rule.md) What is looked for in messages, files and results before they go to a model
 - [`nexgile_message_rules_for_all`](resources/message_rules_for_all.md) What holds for all rules for messages: whom to ask, and what everybody may read
+- [`nexgile_plugin_rules`](resources/plugin_rules.md) Which plugins may be used: all, only those of the list, or none
+- [`nexgile_plugin`](resources/plugin.md) The plugins of the list: which ones everybody has, which ones are recommended, allowed or forbidden
+- [`nexgile_plugin_marketplace`](resources/plugin_marketplace.md) Marketplaces of plugins, allowed or forbidden as a whole
 - [`nexgile_personal_data`](resources/personal_data.md) What happens to personal data in files that are read
 - [`nexgile_secret_files`](resources/secret_files.md) Whether a file that holds a secret is refused
 - [`nexgile_recordings`](resources/recordings.md) Whether recordings are kept after they became text

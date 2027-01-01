@@ -71,6 +71,7 @@ import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { CLOUD_SIGN_IN_ROUTES, IDENTITY_ROUTES } from './schemas/cloud-sign-ins.ts'
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
 import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
+import { ORG_PLUGIN_ROUTES } from './schemas/org-plugins.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { BROWSER_SIGN_IN_ROUTES } from './schemas/browser-sign-ins.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
@@ -558,6 +559,7 @@ export const ROUTES = {
   ...IDENTITY_ROUTES,
   ...RULE_SET_ROUTES,
   ...MESSAGE_RULE_ROUTES,
+  ...ORG_PLUGIN_ROUTES,
   ...SETTINGS_API_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,

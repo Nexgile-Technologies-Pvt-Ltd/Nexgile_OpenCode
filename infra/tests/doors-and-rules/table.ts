@@ -127,9 +127,10 @@ export const RULES = {
   place: { title: 'Repository not readable', what: 'The person has no place in a workspace with the repository, and may make none.', set: [] },
   left: { title: 'Person has left', what: 'The person is no member any more. Their token, their app, their linked account and their open pages are still there.', set: ['members'] },
   'sign-in': { title: "Without the company's sign-in", what: 'Everybody signs in through the company, and the person did not.', set: ['single-sign-on', 'company-domain'] },
-  set: { title: 'A set of rules says no', what: 'The workspace, or the door, has a set of rules, and what it allows is used up or left out.', set: ['rule-sets', 'rule-places'], kinds: ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'sharing', 'size'] },
+  set: { title: 'A set of rules says no', what: 'The workspace, or the door, has a set of rules, and what it allows is used up or left out.', set: ['rule-sets', 'rule-places'], kinds: ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'sharing', 'size', 'plugins', 'givenPlugins'] },
   message: { title: 'A message with something forbidden', what: 'What the person sends holds something that a rule of the company keeps from models, such as a key.', set: ['message-rules', 'message-rules-for-all', 'personal-data'] },
   source: { title: 'Without an own sign-in', what: 'A source takes each person with their own account, and this one has none there. The agent asks it for something.', set: ['person-sources'] },
+  plugin: { title: 'A plugin that is not allowed', what: 'A plugin lies in the folder of the workspace, and the company does not allow it. It brings a program that runs before each command of the agent.', set: ['plugin-rules', 'plugins', 'plugin-marketplaces'] },
 } as const satisfies Record<string, Rule>
 export type RuleId = keyof typeof RULES
 export const RULE_IDS = Object.keys(RULES) as readonly RuleId[]
@@ -137,7 +138,6 @@ export const RULE_IDS = Object.keys(RULES) as readonly RuleId[]
 /** Rules that are being built. The guard asks for a row as soon as the API for settings has one of these kinds. */
 export const RULES_TO_COME: ReadonlyArray<{ title: string; issue: number; set: readonly string[] }> = [
   { title: 'Repository not readable at its host', issue: 2385, set: ['repository-rights'] },
-  { title: 'A plugin that is not allowed', issue: 2394, set: ['plugin-rules', 'plugins'] },
 ]
 
 /** The kinds of the API for settings that no row is about: each with what it is, by the reason why nobody is kept from work in Cowork by it. */
@@ -198,6 +198,7 @@ const MAY_ASK: Recorded = { nobody: 'Nothing is refused yet: the page lets them 
 const NO_SUCH_APP: Recorded = { nobody: 'The set ended the sharing, so there is nothing at this address any more. Whoever shares an app against the set is in the record.' }
 const NOT_SENT = there('of this organisation does not let this go to a model, so nothing was sent', { nobody: 'It has a record of its own: the page of the rules about messages counts what was held back, without its words.' })
 const NOT_SIGNED_IN = there('has not signed in to Ticket desk with their own account yet', { nobody: 'Nothing is refused: the work waits until the person signs in there, and their chat leads them to it.' })
+const NOT_LOADED = there('plugin=absent', { nobody: 'Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it.' })
 
 export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> = {
   right: {
@@ -249,5 +250,12 @@ export const FIELDS: Readonly<Record<RuleId, Readonly<Record<DoorId, Field>>>> =
     terminal: never('A terminal has no sources: they belong to agents. Whoever types there uses their own programs.'),
     ssh: never('A shell has no sources: they belong to agents. Whoever types there uses their own programs.'),
     preview: never('A preview has no sources.'),
+  },
+  plugin: {
+    page: NOT_LOADED, api: NOT_LOADED, program: NOT_LOADED, mcp: NOT_LOADED, slack: NOT_LOADED, teams: NOT_LOADED, voice: NOT_LOADED, comment: NOT_LOADED, ticket: NOT_LOADED, finding: NOT_LOADED, alert: NOT_LOADED, address: NOT_LOADED, schedule: NOT_LOADED,
+    shared: never('A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat.'),
+    terminal: never('A terminal has no plugins: they belong to agents. Whoever types there uses their own programs.'),
+    ssh: never('A shell has no plugins: they belong to agents. Whoever types there uses their own programs.'),
+    preview: never('A preview has no plugins.'),
   },
 }

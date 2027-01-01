@@ -626,6 +626,21 @@ happens then.
 - **How to see that it works**: `message_rules_service_away` in the platform's log says that a checking service of an organisation did not answer (with
   the ids of the organisation and the rule, never an address or a text), `message_rules_no_model` that no model could be asked for a subject.
 
+### cloud.plugin_rules
+
+Not a kill switch: the rollout of the rules for plugins (CTL-14, [the guide](../cloud/plugin-rules.md)), off by default. While it is on for an organisation, whoever may
+manage its rules says which plugins may be used in its work, gives plugins to everybody, and takes over new versions after reading what they change.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.plugin_rules --enabled true --allow-org <slug> …`. Nothing changes for anybody until somebody there
+  says something: the rule is "all" and the list is empty.
+- **Turn it off when** plugins that are allowed do not load, or workspaces fetch the same one again and again. `bun run admin flags kill cloud.plugin_rules …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of the page and of the desktop app, and with its next heartbeat (30 seconds) a running workspace goes back to using
+  every plugin as it lies, **also those that were forbidden**, and no longer has the ones that the organisation gave. So tell the organisation first. The list, its versions
+  and their files stay stored.
+- **How to see that it works**: `org_plugins.runner_bundle` in the platform's log says that a workspace fetched a plugin, `org_plugins.trouble` that one could not use it as
+  it was taken over (with what was wrong), `org_plugins.due` how many places were looked at.
+
 ### cloud.org_sign_ins
 
 Not a kill switch: the rollout of sign-ins of the browser that hold for the whole organisation (SHW-9, [the guide](../cloud/browser-sign-ins.md)), off by default.

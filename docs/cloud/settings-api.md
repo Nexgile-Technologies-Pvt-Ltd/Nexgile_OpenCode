@@ -271,6 +271,9 @@ Scopes: `settings_rules:read` and `settings_rules:write`.
 | `rule-places` | Where such a set holds: a repository, a group, a workspace and others (several) | read, make, delete | nothing | A place does not change: take the set away there and give it to another place. |
 | `message-rules` | What is looked for in messages, files and results before they go to a model (several) | read, make, change, delete | nothing | The secret of a service of your own is shown once, to the person who makes a new one on the page. |
 | `message-rules-for-all` | What holds for all rules for messages: whom to ask, and what everybody may read | read, change | nothing | nothing |
+| `plugin-rules` | Which plugins may be used: all, only those of the list, or none | read, change, with `settings_protected:write` | nothing | nothing |
+| `plugins` | The plugins of the list: which ones everybody has, which ones are recommended, allowed or forbidden (several) | read, make, change, delete, with `settings_protected:write` | nothing | One out of a file is added on the page, and there a person takes over a newer version, who saw what it does. |
+| `plugin-marketplaces` | Marketplaces of plugins, allowed or forbidden as a whole (several) | read, make, change, delete, with `settings_protected:write` | nothing | nothing |
 | `personal-data` | What happens to personal data in files that are read | read, change | nothing | nothing |
 | `secret-files` | Whether a file that holds a secret is refused | read, change | nothing | nothing |
 | `recordings` | Whether recordings are kept after they became text | read, change | nothing | nothing |
@@ -336,6 +339,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | Lists of demands and regulations that all projects are compared with | They are read out of files, and a person goes through what was found in them. |
 | What the page Benefit takes for the hours of one pull request, and whether it lists single people | Every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for. |
 | Handing a step of the setup to a colleague | It is a message from one person to another. |
+| A plugin out of a file, a newer version of a plugin, and looking for one at once | A plugin runs programs in everybody’s work: a person reads what a newer version does before anybody uses it. New versions are looked for every day. |
 | The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it | That two databases are the same is a judgement: a person looks at both and answers for it. |
 | How many people have to approve an action of the company map that cannot be taken back | Whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them. |
 | Whether the pairs of a match of the company map are kept | Whoever switches it on lends their own rights to both sources to each night, and answers for what is kept of them. |

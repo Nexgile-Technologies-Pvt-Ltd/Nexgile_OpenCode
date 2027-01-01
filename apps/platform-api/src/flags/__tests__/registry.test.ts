@@ -98,6 +98,8 @@ describe('the registry', () => {
       ['cloud.identity_tokens', false, '2027-06-28'],
       // CTL-13: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.message_rules', false, '2027-06-28'],
+      // CTL-14: the rules for plugins, until the owner turns them on
+      ['cloud.plugin_rules', false, '2027-06-29'],
       // CLI-10: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.settings_api', false, '2027-06-28'],
       // EVR-5: off until the plan "Cowork without gaps" (#2293) is done
@@ -1362,6 +1364,9 @@ describe('the registry', () => {
       'network.systems.list',
       'network.systems.setAccess',
       'network.systems.uses',
+      // CTL-14: the rules for plugins
+      'orgPlugins.addMarketplace', 'orgPlugins.bundle', 'orgPlugins.forbid', 'orgPlugins.fromFile', 'orgPlugins.fromRepository', 'orgPlugins.get', 'orgPlugins.list', 'orgPlugins.look', 'orgPlugins.lookMarketplace',
+      'orgPlugins.mine', 'orgPlugins.remove', 'orgPlugins.removeMarketplace', 'orgPlugins.rules', 'orgPlugins.setRules', 'orgPlugins.takeOver', 'orgPlugins.update', 'orgPlugins.updateMarketplace',
       'orgs.containers.get',
       'orgs.containers.set',
       // EVR-5: the language of the app for an organisation

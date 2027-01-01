@@ -21,8 +21,9 @@ rules that a program set with the [API for settings](../cloud/settings-api.md).
 | [A set of rules says no](#a-set-of-rules-says-no) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ | ✓ walk | ✓ walk | ✓ walk |
 | [A message with something forbidden](#a-message-with-something-forbidden) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a |
 | [Without an own sign-in](#without-an-own-sign-in) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a | n/a |
+| [A plugin that is not allowed](#a-plugin-that-is-not-allowed) | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | ✓ walk | n/a | n/a | n/a | n/a |
 
-✓ tried by a test of the platform, 63 fields · ✓ walk: tried in workspaces that run, 78 · n/a cannot happen, 29, with the reason [below](#what-cannot-happen)
+✓ tried by a test of the platform, 63 fields · ✓ walk: tried in workspaces that run, 91 · n/a cannot happen, 33, with the reason [below](#what-cannot-happen)
 
 Run the tests of the platform with `TEST_DATABASE_URL=… bun run test:platform doors-and-rules`. `SHOW_KNOCKS=1` prints what each door said.
 
@@ -61,7 +62,7 @@ Then: add the column to `DOORS` or the row to `RULES` in `infra/tests/doors-and-
 (`apps/platform-api/test/doors-and-rules/doors.ts`, and `KNOCKS` of the long walk where a workspace has to run) or how a company sets the new rule (`infra/tests/doors-and-rules/rules.ts`), and run
 `bun infra/tests/doors-and-rules/document.ts`. A reason why something cannot happen needs a second person who agrees with it.
 
-These are being built and get their fields when they are there: Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)), A plugin that is not allowed ([#2394](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2394)).
+These are being built and get their fields when they are there: Repository not readable at its host ([#2385](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2385)).
 
 ## The doors
 
@@ -332,6 +333,26 @@ A source takes each person with their own account, and this one has none there. 
 | Address | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
 | Schedule | `has not signed in to Ticket desk with their own account yet` | Nothing is refused: the work waits until the person signs in there, and their chat leads them to it. |
 
+### A plugin that is not allowed
+
+A plugin lies in the folder of the workspace, and the company does not allow it. It brings a program that runs before each command of the agent. In the API for settings: `plugin-rules`, `plugins`, `plugin-marketplaces`.
+
+| Door | What it says | In the audit log |
+| --- | --- | --- |
+| Page | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| API | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Program | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Tools | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Slack | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Teams | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Talk | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Comment | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Ticket | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Finding | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Alert | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Address | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+| Schedule | `plugin=absent` | Nothing is refused: the work goes on without the plugin. The page of the plugins says what holds for each one, and the record says who changed it. |
+
 ## What cannot happen
 
 | Fields | Why | Agreed by |
@@ -353,3 +374,7 @@ A source takes each person with their own account, and this one has none there. 
 | Without an own sign-in, Terminal | A terminal has no sources: they belong to agents. Whoever types there uses their own programs. | nobody yet |
 | Without an own sign-in, SSH | A shell has no sources: they belong to agents. Whoever types there uses their own programs. | nobody yet |
 | Without an own sign-in, Preview | A preview has no sources. | nobody yet |
+| A plugin that is not allowed, Shared chat | A chat has the plugins of its workspace, whoever writes in it, so what holds at the page holds here. The agent runs no command for whoever has only this one chat. | nobody yet |
+| A plugin that is not allowed, Terminal | A terminal has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
+| A plugin that is not allowed, SSH | A shell has no plugins: they belong to agents. Whoever types there uses their own programs. | nobody yet |
+| A plugin that is not allowed, Preview | A preview has no plugins. | nobody yet |

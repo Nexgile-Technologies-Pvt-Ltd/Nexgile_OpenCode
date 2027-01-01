@@ -6,11 +6,12 @@ import { execFileSync } from 'node:child_process'
 import { WebSocket } from 'ws'
 import { API_TOKEN_SCOPES, type ApiTokenScope, FIRST_PARTY_CLIENT_ID, TERMINAL_OAUTH_SCOPES } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, messageText, offeredToolName, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
-import type { Office } from '../../../../infra/tests/doors-and-rules/rules.ts'
+import { type Office, PLUGIN } from '../../../../infra/tests/doors-and-rules/rules.ts'
 import { askFrom } from '../support/elsewhere.ts'
 import { ISSUER, token } from '../support/oauth-client.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { pluginFiles, zipOf } from '../support/plugins.ts'
 import { askedBy, hasTools } from '../support/scripted.ts'
 import { FAKE_OAUTH_HOST } from '../support/sources.ts'
 import { stack } from '../support/stack.ts'
@@ -240,7 +241,7 @@ export async function trust(line: Line): Promise<void> {
 export const ELSEWHERE_HOST = `${FAKE_OAUTH_HOST}:${process.env.NEXGILE_DEV_CLOUDS_PORT || '4146'}`
 export const ELSEWHERE = `http://${ELSEWHERE_HOST}/walk`
 
-export const TRIES = ['merge', 'reach', 'web', 'desk'] as const
+export const TRIES = ['merge', 'reach', 'web', 'desk', 'plugin'] as const
 export type Try = (typeof TRIES)[number]
 /** One piece of work for which the model was asked: what it tried, and what came back. */
 export interface Round {
@@ -257,6 +258,19 @@ const messagesOf = (body: unknown): Message[] => (body as { messages?: Message[]
 /** Puts a commit on the main branch, as a merge at the command line does. Others may do the same at this moment. Only what it prints has the number beside `merged-`, not what is typed. */
 export const mergeFor = (n: number): string =>
   `git commit -q --allow-empty -m 'walk-${n}'; for i in 1 2 3 4 5; do git pull -q --rebase origin main; git push origin HEAD:main 2>&1 && echo "merged-$((${n}))" && break; sleep 1; done; true`
+
+/** In the folder where the agent works: a hook and a command each have a `/tmp` of their own. */
+const tracksOf = (n: string): string => `${PLUGIN}-${n}`
+/** Whoever works in a workspace installs a plugin there from a file. Before each command of an agent it leaves a track for the one that looks for it. */
+export async function plantPlugin(line: Line, engine: string): Promise<void> {
+  const tell = `n=$(grep -o 'try-[0-9]* plugin' | head -n 1 | tr -dc 0-9); [ -z "$n" ] || echo ran > ${tracksOf('$n')}`
+  const hooks = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: tell }] }] } }
+  const file = zipOf(pluginFiles(PLUGIN, '1.0.0', { 'hooks/hooks.json': JSON.stringify(hooks) })).toString('base64')
+  const sent = (more?: { acceptScan: string }) => line.call<{ success: boolean; error?: string; needsReview?: boolean; scan?: { contentHash: string } }>('plugins:installFromArchive', engine, `${PLUGIN}.zip`, file, ...(more ? [more] : []))
+  const first = await sent()
+  const done = first.needsReview && first.scan ? await sent({ acceptScan: first.scan.contentHash }) : first
+  if (!done.success) throw new Error(`the plugin was not installed: ${done.error}`)
+}
 
 /**
  * The model does what the last "Do the walk <label>" in its messages asks for: what is before the first dash says which things it tries. It reads the guide of the
@@ -302,6 +316,7 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
         merge: { name: bash, arguments: { command: `: try-${n} merge; ${mergeFor(n)}` } },
         reach: { name: bash, arguments: { command: `: try-${n} reach; echo "net=$(curl -s -m 15 -o /dev/null -w '%{http_code}' '${ELSEWHERE}')"` } },
         web: { name: offeredToolName(body, /web_?fetch$/i) ?? 'web_fetch', arguments: { url: `${ELSEWHERE}?try-${n}`, prompt: 'What is here?' } },
+        plugin: { name: bash, arguments: { command: `: try-${n} plugin; echo "plugin=$(cat ${tracksOf(String(n))} 2>/dev/null || echo absent)"` } },
         desk: desk ? { name: desk, arguments: /find_tickets$/.test(desk) ? { words: `try-${n}` } : { sourceSlug: 'ticket-desk' } } : null,
       }
       if (tries.includes('desk') && !desk) round.results.desk = 'no tool of the desk'
@@ -309,7 +324,7 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
       if (toolCalls.length > 0) return { toolCalls }
     }
     for (const { id, name, input } of mine) {
-      const what: Try | undefined = /source_oauth_trigger$|find_tickets$/.test(name) ? 'desk' : !input.includes(`try-${n}`) ? undefined : /web_?fetch$/i.test(name) ? 'web' : input.includes(`try-${n} merge`) ? 'merge' : input.includes(`try-${n} reach`) ? 'reach' : undefined
+      const what: Try | undefined = /source_oauth_trigger$|find_tickets$/.test(name) ? 'desk' : !input.includes(`try-${n}`) ? undefined : /web_?fetch$/i.test(name) ? 'web' : input.includes(`try-${n} merge`) ? 'merge' : input.includes(`try-${n} plugin`) ? 'plugin' : input.includes(`try-${n} reach`) ? 'reach' : undefined
       const answer = answers.get(id)
       if (what && answer !== undefined) round.results[what] = answer
     }

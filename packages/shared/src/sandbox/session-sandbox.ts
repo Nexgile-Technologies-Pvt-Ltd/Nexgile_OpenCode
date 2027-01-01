@@ -15,6 +15,7 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { ORG_PLUGINS_DIR } from '../plugins/paths.ts';
 import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
 import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
@@ -777,7 +778,8 @@ export class SessionSandbox {
   /**
    * Read-only, the skills that sit in the hidden config folder: a skill's text tells the agent to run the scripts beside
    * it, and its `mcp.json` starts one. These are the global ones (`skills`, `skills-<mode>`) and the checkouts of the
-   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden.
+   * organisation's (`org-skills/<id>/checkouts`: plain files). What else lies in `org-skills` stays hidden. So are the plugins that an organisation gives out
+   * (`org-plugins`, CTL-14), which nobody changes in here.
    */
   private skillFolders(): string[] {
     const configDir = resolve(this.options.configDir ?? CONFIG_DIR);
@@ -785,6 +787,7 @@ export class SessionSandbox {
     return [
       ...folders(configDir).filter(name => name === 'skills' || name.startsWith('skills-')).map(name => join(configDir, name)),
       ...folders(join(configDir, 'org-skills')).map(id => join(configDir, 'org-skills', id, 'checkouts')).filter(path => existsSync(path)),
+      ...[join(configDir, ORG_PLUGINS_DIR)].filter(path => existsSync(path)),
     ];
   }
 

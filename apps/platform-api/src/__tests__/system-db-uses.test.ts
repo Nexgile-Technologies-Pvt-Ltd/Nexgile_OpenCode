@@ -89,6 +89,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'notifications.dev_script',
       'oauth.clients',
       'oauth.verify',
+      'org_plugins.due',
       'own_machines',
       'plans',
       'previews.door',

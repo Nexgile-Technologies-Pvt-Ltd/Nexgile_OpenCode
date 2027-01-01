@@ -72,6 +72,9 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   'rule-sets': { title: 'Sets of rules that differ from those of the organisation' },
   'message-rules': { title: 'What is looked for in messages, files and results before they go to a model', why: 'the secret of a service of your own is shown once, to the person who makes a new one on the page' },
   'message-rules-for-all': { title: 'What holds for all rules for messages: whom to ask, and what everybody may read' },
+  'plugin-rules': { title: 'Which plugins may be used: all, only those of the list, or none' },
+  plugins: { title: 'The plugins of the list: which ones everybody has, which ones are recommended, allowed or forbidden', why: 'one out of a file is added on the page, and there a person takes over a newer version, who saw what it does' },
+  'plugin-marketplaces': { title: 'Marketplaces of plugins, allowed or forbidden as a whole' },
   'cloud-sign-ins': { title: 'For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key', why: 'the page also shows what to enter in the cloud, and tries it' },
   'personal-secrets': { title: 'Whether people may have secrets of their own, for which names, and whose value counts when both have the name' },
   'rule-places': { title: 'Where such a set holds: a repository, a group, a workspace and others', why: 'a place does not change: take the set away there and give it to another place' },
@@ -167,6 +170,12 @@ export const NOT: readonly NotByCode[] = [
     routes: ['benefit.settings.set'],
   },
   { name: 'Handing a step of the setup to a colleague', page: 'setup', why: 'it is a message from one person to another', routes: ['orgs.setup.handovers.create', 'orgs.setup.handovers.extend', 'orgs.setup.handovers.revoke'] },
+  {
+    name: 'A plugin out of a file, a newer version of a plugin, and looking for one at once',
+    page: 'plugins',
+    why: 'a plugin runs programs in everybody’s work: a person reads what a newer version does before anybody uses it. New versions are looked for every day',
+    routes: ['orgPlugins.fromFile', 'orgPlugins.takeOver', 'orgPlugins.look', 'orgPlugins.lookMarketplace'],
+  },
   {
     name: 'The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it',
     page: null,

@@ -152,7 +152,10 @@ import { guestInvitationRows, guestRows } from './helpers/guests.ts'
 import { contentOfReadySkill, readySkill } from '@nexgile/agent-spec/skills/ready'
 import { packageForm, SMALL_PACKAGE } from './helpers/package-form.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
+import { packPluginBundle } from '@nexgile/shared/plugins/bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
+import { orgPluginsEnv } from '../src/modules/org-plugins/handlers.ts'
+import { addFile as addPluginFile, updatePlugin as updateOrgPlugin } from '../src/modules/org-plugins/service.ts'
 
 export interface FixtureRequest {
   params?: Record<string, string>
@@ -4464,6 +4467,33 @@ async function aCloudSignIn(ctx: TwoOrgContext) {
   return { signInId, repositoryId, ids: [signInId, name, role, 'a-secret-audience'] }
 }
 
+/** CTL-14: a plugin of A that is used, out of a file, its bundle and a marketplace of A that waits. */
+async function anOrgPlugin(ctx: TwoOrgContext) {
+  const { admin, db } = ctx.world.t
+  const owner = ctx.members.A.owner
+  await admin`delete from org_plugins where org_id = ${A(ctx)}`
+  await admin`delete from org_plugin_marketplaces where org_id = ${A(ctx)}`
+  const [name, marketplaceId, market] = [`a-secret-plugin-${++n}`, Bun.randomUUIDv7(), `https://github.com/a-secret-company/plugins-${n}`]
+  const tar = packPluginBundle(name, [
+    { path: '.claude-plugin/plugin.json', bytes: new TextEncoder().encode(JSON.stringify({ name, description: 'A secret plugin of A', version: '1.0.0' })), executable: false },
+    { path: 'commands/secret.md', bytes: new TextEncoder().encode('Only A knows this.\n'), executable: false },
+  ])
+  const env = orgPluginsEnv(ctx.world.deps)
+  const actor = { userId: owner.userId, personId: owner.userId, ip: null, userAgent: null, requestId: null, allows: 'yes' as const }
+  const { plugin: { id: pluginId } } = await addPluginFile(env, A(ctx), actor, tar, 'plugin.tar')
+  await db.withOrg(A(ctx), (tx) => updateOrgPlugin(env, tx, actor, pluginId, { standing: 'everybody', use: 1, expectedVersion: 1 }), { name: 'test.take' })
+  await admin`insert into org_plugin_marketplaces (org_id, id, address, place, name) values (${A(ctx)}, ${marketplaceId}, ${market}, ${market}, 'a-secret-marketplace')`
+  return { pluginId, marketplaceId, name, ids: [pluginId, marketplaceId, name, market] }
+}
+/** One plugin, or the marketplace, of A, asked for in its own organisation and in B. */
+const ofOrgPlugin = (more: Omit<FixtureRequest, 'params'> = {}, of: 'pluginId' | 'marketplaceId' = 'pluginId', expect?: number): IsolationFixture => ({
+  setup: async (ctx) => {
+    const made = await anOrgPlugin(ctx)
+    return { input: { params: { orgId: A(ctx), [of]: made[of] }, ...more }, ids: made.ids, mixed: { params: { orgId: B(ctx), [of]: made[of] }, ...more }, ...(expect && { expect }) }
+  },
+})
+const newOrgPlugin = (more: Omit<FixtureRequest, 'params'>): IsolationFixture => ({ setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, ...more }, ids: (await anOrgPlugin(ctx)).ids }) })
+
 /** A rule for messages of A, decided by a service of its own, in a set of rules, and one thing that it found. */
 async function aMessageRule(ctx: TwoOrgContext) {
   const { admin, db } = ctx.world.t
@@ -7146,6 +7176,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personalSecrets': { exempt: "a runner's session token names its workspace and organisation; for a person who does not work in that workspace there is nothing (src/modules/personal-secrets/__tests__/delivery.integration.ts)" },
   'runner.identityTokens': { exempt: "a runner's session token names its workspace and organisation; a repository or a person of another one is nothing there, and the tokens name that organisation alone (src/modules/cloud-sign-ins/__tests__/tokens.integration.ts)" },
   'runner.rules': { exempt: "a runner's session token names its workspace and organisation; takes no id, and answers with the sets of that organisation alone (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
+  'runner.orgPlugins.bundle': { exempt: "a runner's session token names its workspace and organisation; a plugin of another one is 404 (src/modules/org-plugins/__tests__/runner.integration.ts)" },
+  'runner.orgPlugins.troubles': { exempt: "a runner's session token names its workspace and organisation; only plugins of that organisation are written down, for that workspace (src/modules/org-plugins/__tests__/runner.integration.ts)" },
   'runner.rulesHeld': { exempt: "a runner's session token names its workspace and organisation; takes no id, and writes one row for that workspace (src/modules/rule-sets/__tests__/rule-sets.integration.ts)" },
   'runner.browserSignIns.offer': { exempt: "a runner's session token names its workspace and organisation; the offer holds for nobody, and the person in it has to be an Owner or Admin who works in that workspace (modules/browser-sign-ins/__tests__/browser-sign-ins.integration.ts)" },
   'runner.browserSignIns.open': { exempt: "a runner's session token names its workspace and organisation; it takes the name and the address of an environment, and gets what this organisation keeps for both (modules/browser-sign-ins/__tests__/browser-sign-ins.integration.ts)" },
@@ -9055,6 +9087,37 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const { ruleId, hitId, ids } = await aMessageRule(ctx)
       return { input: { params: { orgId: A(ctx) }, query: { ruleId } }, ids: [...ids, hitId], mixed: { params: { orgId: B(ctx) }, query: { ruleId } } }
+    },
+  },
+  // CTL-14: the plugins of the organisation
+  'orgPlugins.rules': newOrgPlugin({}),
+  'orgPlugins.setRules': newOrgPlugin({ body: { allowed: 'none', expectedVersion: 1 } }),
+  // no mixed ids for the filter of the list nor for taking over several at once: with something of A, B gets the same answer as with something that
+  // does not exist, an empty list and "gone" (org-plugins.integration.ts, "another organisation")
+  'orgPlugins.list': newOrgPlugin({}),
+  'orgPlugins.get': ofOrgPlugin(),
+  'orgPlugins.fromFile': newOrgPlugin({ query: { fileName: 'intruder.zip' }, ...({ rawBody: new Uint8Array(10) } as object) }),
+  'orgPlugins.fromRepository': newOrgPlugin({ body: { address: 'https://github.com/intruder/plugin' } }),
+  'orgPlugins.forbid': newOrgPlugin({ body: { name: 'intruder' } }),
+  'orgPlugins.update': ofOrgPlugin({ body: { standing: 'forbidden', expectedVersion: 1 } }),
+  'orgPlugins.takeOver': {
+    setup: async (ctx) => {
+      const { pluginId, ids } = await anOrgPlugin(ctx)
+      const body = { plugins: [{ id: pluginId, number: 1 }] }
+      return { input: { params: { orgId: A(ctx) }, body }, ids }
+    },
+  },
+  'orgPlugins.look': ofOrgPlugin(),
+  'orgPlugins.remove': ofOrgPlugin({ query: { expectedVersion: '1' } }),
+  'orgPlugins.addMarketplace': newOrgPlugin({ body: { address: 'https://github.com/intruder/plugins', forbid: true } }),
+  'orgPlugins.updateMarketplace': ofOrgPlugin({ body: { standing: 'forbidden', expectedVersion: 1 } }, 'marketplaceId'),
+  'orgPlugins.lookMarketplace': ofOrgPlugin({}, 'marketplaceId'),
+  'orgPlugins.removeMarketplace': ofOrgPlugin({ query: { expectedVersion: '1' } }, 'marketplaceId'),
+  'orgPlugins.mine': newOrgPlugin({ body: { repositories: ['0'.repeat(64)], known: null } }),
+  'orgPlugins.bundle': {
+    setup: async (ctx) => {
+      const { pluginId, ids } = await anOrgPlugin(ctx)
+      return { input: { params: { orgId: A(ctx), pluginId, number: '1' } }, ids, mixed: { params: { orgId: B(ctx), pluginId, number: '1' } } }
     },
   },
   // CTL-8: people's own secrets. An intruder neither reads, makes, changes nor ends one of another organisation, nor has one for a workspace or repository there

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -281,6 +281,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
     for (const decision of ['approved', 'rejected'] as const) one('skills.version.decided', { ...SAMPLE_PAYLOADS['skills.version.decided'], decision }, { ...ctx, detail })
+  }
+  // CTL-14: plugins that wait, whose place cannot be read, and that a workspace cannot use, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    const waits = SAMPLE_PAYLOADS['plugins.version.waits']
+    for (const payload of [waits, { ...waits, more: 1, marketplace: null }, { ...waits, more: 0 }, { ...waits, more: 0, version: null }]) one('plugins.version.waits', payload, { ...ctx, detail })
+    for (const isMarketplace of [true, false]) for (const problem of ['not_read', 'gone', 'refused'] as const) one('plugins.place.problem', { ...SAMPLE_PAYLOADS['plugins.place.problem'], isMarketplace, problem }, { ...ctx, detail })
+    for (const what of PLUGIN_TROUBLES) one('plugins.trouble', { ...SAMPLE_PAYLOADS['plugins.trouble'], what }, { ...ctx, detail })
   }
   // STU-8 (#1580): what became of a release, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {

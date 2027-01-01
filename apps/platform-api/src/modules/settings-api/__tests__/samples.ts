@@ -104,6 +104,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
     create: { name: `our-amazon-${++made}`, settings: { cloud: 'aws', role: 'arn:aws:iam::111122223333:role/nexgile-readonly', region: 'eu-central-1' }, repositoryIds: [(await repository()).id] },
     change: { minutes: 5, outside: true },
   }),
+  'plugin-rules': async () => ({ id: 'org', change: { allowed: 'list' } }),
   'personal-data': async () => ({ id: 'org', change: {} }),
   'secret-files': async () => ({ id: 'org', change: TURNED }),
   recordings: async () => ({ id: 'org', change: TURNED }),

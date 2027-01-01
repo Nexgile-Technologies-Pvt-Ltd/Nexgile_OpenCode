@@ -495,6 +495,18 @@ const BROWSER_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['refused', 'web.notifications.inbox.browserSignIn.refused'],
 ])
 
+/** CTL-14: why the place of a plugin or a marketplace is not read, and what is wrong with one in a workspace. */
+const PLUGIN_PLACE_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['not_read', 'web.notifications.inbox.plugins.notRead'],
+  ['gone', 'web.notifications.inbox.plugins.gone'],
+  ['refused', 'web.notifications.inbox.plugins.refused'],
+])
+const PLUGIN_TROUBLE_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['not_here', 'web.notifications.inbox.plugins.notHere'],
+  ['changed', 'web.notifications.inbox.plugins.changed'],
+  ['program_missing', 'web.notifications.inbox.plugins.programMissing'],
+])
+
 const GIT_ACCOUNT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['asked', 'web.notifications.inbox.gitAccount.asked'],
   ['several', 'web.notifications.inbox.gitAccount.several'],
@@ -608,6 +620,19 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'browser.sign_in_stopped': ({ why }) => {
     const key = BROWSER_STOP_KEYS.get(why)
     return key ? { key, values: {} } : null
+  },
+  // CTL-14: the plugin is the item's subject
+  'plugins.version.waits': ({ version, more }): NotificationDetail => {
+    if (typeof more === 'number' && more > 0) return { key: 'web.notifications.inbox.plugins.waitsMore', values: { count: more } }
+    return typeof version === 'string' ? { key: 'web.notifications.inbox.plugins.waits', values: { version } } : { key: 'web.notifications.inbox.plugins.waitsNoVersion', values: {} }
+  },
+  'plugins.place.problem': ({ problem }) => {
+    const key = PLUGIN_PLACE_KEYS.get(problem)
+    return key ? { key, values: {} } : null
+  },
+  'plugins.trouble': ({ what, workspace }) => {
+    const key = PLUGIN_TROUBLE_KEYS.get(what)
+    return key && typeof workspace === 'string' ? { key, values: { workspaceName: workspace } } : null
   },
   // SCN-1: the repository is the item's subject
   'security.findings.new': ({ worst, count }) => {

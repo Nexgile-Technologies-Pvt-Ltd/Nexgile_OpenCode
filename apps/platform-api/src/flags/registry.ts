@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, COMPANY_MAP_GRAPH_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, MAP_ASK_ROUTES, MAP_MATCH_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
+import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, COMPANY_MAP_GRAPH_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, MAP_ASK_ROUTES, MAP_MATCH_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, ORG_PLUGIN_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
   RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
@@ -762,6 +762,19 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: Object.keys(MESSAGE_RULE_ROUTES) },
     enforcedIn: 'modules/message-rules/switch.ts (messageRulesOn: the signed answer for a runner, the chat that needs no workspace, and the record), per organisation; apps/cloud-runner/src/message-rules holds the rules where the agent works; the web app through useFlag',
+  },
+  {
+    key: 'cloud.plugin_rules',
+    description:
+      'Rules for plugins (CTL-14): while on for an organisation, an administrator says which plugins its agents may use (all, only those of its list, or none), gives plugins to everybody or recommends them, forbids others, and takes over new versions after reading what they change. A workspace uses only a copy whose files are the ones that were taken over, and the desktop app does the same for work in repositories of the organisation. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, and every plugin is used as it lies, in a running workspace from its next heartbeat on; the list and its versions stay stored.',
+    owner: OWNER,
+    needsAi: true,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2027-01-01',
+    expires: '2027-06-29',
+    gates: { routes: Object.keys(ORG_PLUGIN_ROUTES) },
+    enforcedIn: 'modules/org-plugins/switch.ts (pluginRulesOn: the signed answer for a runner, the copies that it fetches, and the daily look), per organisation; packages/shared/src/plugins/rules.ts holds the rules where plugins load; the web app through useFlag',
   },
   {
     key: 'cloud.settings_api',

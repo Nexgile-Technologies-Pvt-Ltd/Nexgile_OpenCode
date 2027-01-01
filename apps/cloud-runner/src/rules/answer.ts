@@ -3,7 +3,7 @@
  * the runner knows. How old it is, is for the caller to judge: one from yesterday is still genuine.
  */
 import { decodeJwt, jwtVerify, type JWTPayload } from 'jose'
-import { MessageRuleWhat } from '@nexgile/platform-client'
+import { MessageRuleWhat, PluginRulesToHold } from '@nexgile/platform-client'
 import { HeldSetRules, RULES_ANSWER_TYPE, RulesAnswer, rulesAudience, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
 import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
 import { z } from 'zod'
@@ -27,16 +27,18 @@ export interface GenuineMessages {
   isPart: boolean
 }
 
-export interface GenuineAnswer extends Omit<RulesAnswer, 'sets' | 'messages'> {
+export interface GenuineAnswer extends Omit<RulesAnswer, 'sets' | 'messages' | 'plugins'> {
   sets: Array<{ id: string; name: string; rules: HeldRules }>
   /** Null: messages are not looked at in this organisation. */
   messages: GenuineMessages | null
+  /** CTL-14. Null: the organisation says nothing about plugins. `unknown`: it says it in a way that this version cannot read, so none is used. */
+  plugins: PluginRulesToHold | 'unknown' | null
   /** Kinds of rules, or ways to say one, that this version does not know. */
   unknown: string[]
 }
 
 /** What it is around the rules themselves, which a newer platform may say in ways that this version does not know. */
-const Answer = RulesAnswer.extend({ sets: z.array(RulesAnswer.shape.sets.element.extend({ rules: z.record(z.string(), z.unknown()) })) })
+const Answer = RulesAnswer.extend({ sets: z.array(RulesAnswer.shape.sets.element.extend({ rules: z.record(z.string(), z.unknown()) })), plugins: z.unknown().optional() })
 const isKind = (kind: string): kind is (typeof HELD_KINDS)[number] => (HELD_KINDS as readonly string[]).includes(kind)
 
 export interface AnswerContext {
@@ -77,7 +79,9 @@ export async function readAnswer(signed: string, { keys, issuer, workspaceId }: 
     }
     return { id, name, rules: known as HeldRules }
   })
-  return { ...answer.data, sets, messages: answer.data.messages ? messagesIn(answer.data.messages) : null, unknown: [...unknown].sort() }
+  const plugins = answer.data.plugins === undefined ? null : PluginRulesToHold.safeParse(answer.data.plugins)
+  if (plugins && !plugins.success) unknown.add('plugins')
+  return { ...answer.data, sets, plugins: plugins && (plugins.data ?? 'unknown'), messages: answer.data.messages ? messagesIn(answer.data.messages) : null, unknown: [...unknown].sort() }
 }
 
 /** The address of a service is not in the answer: the platform asks it. */

@@ -34,6 +34,8 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
 | `network` | only these addresses, with or without the registries of packages | what both allow | the proxy of the chat's sandbox, and the web tools |
 | `sources` | only these sources and MCP servers | what both allow | the runner, when a source is offered and at each call |
 | `skills` | only these skills | what both allow | the runner, when a skill is offered and at each use |
+| `plugins` | only these [plugins](plugin-rules.md) | what both allow | the runner, before anything of a plugin is used |
+| `givenPlugins` | these plugins are always there; each has to be on the organisation's list | all of both, but for those that the other one does not allow | the runner, in the same place |
 | `secrets` | only these of the secrets that the workspace gets otherwise | what both allow | the platform for the sets of the workspace, when it hands secrets out; the runner for those of a person, a task, an automation or a door, for each command |
 | `threadsAtOnce` | how many threads of a workspace work at the same time | the smaller number | the coordinator: the others wait and say why |
 | `threadsADay` | how many threads a workspace starts in a day | the smaller number | the coordinator, and the doors from outside |

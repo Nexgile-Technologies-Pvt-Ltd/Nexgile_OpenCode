@@ -123,6 +123,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the sign-ins of the browser at test environments that hold for the whole organisation, with the cookies and the test accounts encrypted, which workspace used them, and which addresses are production': `browser_sign_ins browser_sign_in_offers browser_production_places`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
+  'which plugins an organisation allows, the ones that it gives out with what they bring, and what is wrong with one in a workspace': `org_plugins org_plugin_marketplaces org_plugin_versions org_plugin_rules org_plugin_troubles`,
   'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,
   'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the settings files and the extensions that a person has in the editor in the browser, encrypted': `web_editor_profiles`,

@@ -874,6 +874,21 @@
   "identity_names": {
     "optional": true
   },
+  "org_plugin_marketplaces": {
+    "optional": true
+  },
+  "org_plugin_rules": {
+    "optional": true
+  },
+  "org_plugin_troubles": {
+    "optional": true
+  },
+  "org_plugin_versions": {
+    "optional": true
+  },
+  "org_plugins": {
+    "optional": true
+  },
   "org_rule_set_places": {
     "optional": true
   },

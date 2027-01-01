@@ -39,10 +39,10 @@ export async function repositoryOf(tx: OrgTx, id: string): Promise<Repository> {
   return { ...repo, gitRepositoryId: id }
 }
 
-/** The connected repository with this page, when there is one whose files can be read. */
+/** The connected repository with this page, when there is one whose files can be read. An address is read as `https`; a Git server inside a company may speak only `http`. */
 export async function connectedAt(tx: OrgTx, page: string): Promise<Repository | null> {
   const rows = await tx.named('studio.skills.connected_at')<Repository>`
-    select id as "gitRepositoryId", ${COLUMNS(tx)} from repositories where org_id = ${tx.orgId} and removed_at is null and lower(html_url) = lower(${page}) order by id`
+    select id as "gitRepositoryId", ${COLUMNS(tx)} from repositories where org_id = ${tx.orgId} and removed_at is null and lower(html_url) = any(${[page, page.replace(/^https:/i, 'http:')].map((one) => one.toLowerCase())}) order by (html_url ilike 'https:%') desc, id`
   return rows.find(({ provider }) => syncsWith(provider)) ?? null
 }
 

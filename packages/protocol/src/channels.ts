@@ -513,6 +513,10 @@ export const RPC_CHANNELS = {
     UPDATE: 'plugins:update',
     /** (workspaceId, name, contentHash) → LoadedPlugin: accept the scan of an agent-registered plugin and turn it on (#66) */
     APPROVE_REVIEW: 'plugins:approveReview',
+    /** (workspaceId) → OrganizationPlugins | null: what the organisation allows, and its list (CTL-14) */
+    LIST_OF_ORGANIZATION: 'plugins:listOfOrganization',
+    /** (workspaceId, name, { overwrite? }?) → PluginInstallResult: one from that list (CTL-14) */
+    INSTALL_FROM_ORGANIZATION: 'plugins:installFromOrganization',
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
   },

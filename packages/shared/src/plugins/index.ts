@@ -39,11 +39,17 @@ export {
   uninstallPlugin,
   setPluginEnabled,
   updatePluginCustomization,
-  computePluginContentHash,
   approvePluginReview,
+  installFromList,
+  installListedPlugin,
+  organizationPlugins,
+  alignListedPlugins,
   gateOnScan,
   type InstallPluginOptions,
 } from './install.ts';
+export { computePluginContentHash, readPluginContent } from './content.ts';
+export { findPluginFolder, heldBackHere, isPluginOutOfChat, listOwnPluginFolders, listPluginFolders } from './roots.ts';
+export { hasPluginRules, heldBackSentence, isCopyReady, joinPluginRules, pluginRules, setPluginRuleSource, type ForbiddenPlugin, type ListedPlugin, type PluginRules, type PluginRuleSource } from './rules.ts';
 export { syncPluginSources, mcpEntryToSourceConfig } from './sources.ts';
 export {
   matchPluginKeywords,

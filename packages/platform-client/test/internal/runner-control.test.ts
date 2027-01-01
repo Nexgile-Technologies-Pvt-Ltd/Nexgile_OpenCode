@@ -180,6 +180,8 @@ describe('the routes', () => {
       'runner.publicCodeLines': 'POST /internal/v1/runner/public-code/lines',
       'runner.messageService': 'POST /internal/v1/runner/message-rules/service',
       'runner.messageSubjects': 'POST /internal/v1/runner/message-rules/subjects',
+      'runner.orgPlugins.bundle': 'GET /internal/v1/runner/plugins/:pluginId/versions/:number/bundle',
+      'runner.orgPlugins.troubles': 'POST /internal/v1/runner/plugins/troubles',
       'runner.secrets': 'GET /internal/v1/runner/secrets',
       'runner.events': 'POST /internal/v1/runner/events',
       'runner.fileTransfers.content': 'GET /internal/v1/runner/file-transfers/:transferId/content',

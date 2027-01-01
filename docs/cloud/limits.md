@@ -494,6 +494,23 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `objects.parts` (GET /api/v1/orgs/:orgId/objects/:objectId/parts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `openapi.get` (GET /api/v1/openapi.json) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `ops.launchStatus` (GET /internal/v1/ops/launch-status) | all callers together | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-10 |
+| `orgPlugins.addMarketplace` (POST /api/v1/orgs/:orgId/plugin-marketplaces) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.bundle` (GET /api/v1/orgs/:orgId/plugins/:pluginId/versions/:number/bundle) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.forbid` (POST /api/v1/orgs/:orgId/plugins/forbidden) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.fromFile` (POST /api/v1/orgs/:orgId/plugins/from-file) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.fromRepository` (POST /api/v1/orgs/:orgId/plugins/from-repository) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.get` (GET /api/v1/orgs/:orgId/plugins/:pluginId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.list` (GET /api/v1/orgs/:orgId/plugins) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.look` (POST /api/v1/orgs/:orgId/plugins/:pluginId/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.lookMarketplace` (POST /api/v1/orgs/:orgId/plugin-marketplaces/:marketplaceId/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.mine` (POST /api/v1/orgs/:orgId/plugin-rules/mine) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.remove` (DELETE /api/v1/orgs/:orgId/plugins/:pluginId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.removeMarketplace` (DELETE /api/v1/orgs/:orgId/plugin-marketplaces/:marketplaceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.rules` (GET /api/v1/orgs/:orgId/plugin-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.setRules` (PATCH /api/v1/orgs/:orgId/plugin-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.takeOver` (POST /api/v1/orgs/:orgId/plugins/take-over) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.update` (PATCH /api/v1/orgs/:orgId/plugins/:pluginId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
+| `orgPlugins.updateMarketplace` (PATCH /api/v1/orgs/:orgId/plugin-marketplaces/:marketplaceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-14 |
 | `orgs.acceptOneByOne.get` (GET /api/v1/orgs/:orgId/settings/accept-one-by-one) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `orgs.acceptOneByOne.set` (PUT /api/v1/orgs/:orgId/settings/accept-one-by-one) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | BIG-3 |
 | `orgs.agentHelpers.get` (GET /api/v1/orgs/:orgId/settings/agent-helpers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
@@ -728,6 +745,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.librarySkills.list` (GET /internal/v1/runner/library-skills) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `runner.messageService` (POST /internal/v1/runner/message-rules/service) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.messageSubjects` (POST /internal/v1/runner/message-rules/subjects) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.orgPlugins.bundle` (GET /internal/v1/runner/plugins/:pluginId/versions/:number/bundle) | runner instance | 2,000 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.orgPlugins.troubles` (POST /internal/v1/runner/plugins/troubles) | runner instance | 240 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.people` (GET /internal/v1/runner/people) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.personGit` (POST /internal/v1/runner/person-git) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitBot` (POST /internal/v1/runner/person-git/bot) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-5 |
@@ -3162,6 +3181,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `objects.part` | request | 8 MiB | — | 413 `payload_too_large` | PLT-17 |
+| A request body of `orgPlugins.fromFile` | request | 50 MiB | — | 413 `payload_too_large` | CTL-14 |
 | A request body of `publications.linkWrite` | request | 1,344 KiB | — | 413 `payload_too_large` | SHW-3 |
 | A request body of `publications.write` | request | 1,344 KiB | — | 413 `payload_too_large` | SHW-3 |
 | A request body of `push.arrived` | request | 1 KiB | — | 413 `payload_too_large` | EVR-1 |
@@ -3200,6 +3220,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.identityTokens` | request | 1 MiB | — | 413 `payload_too_large` | MCH-13 |
 | A request body of `runner.messageService` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.messageSubjects` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.orgPlugins.troubles` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.personGit` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitBot` | request | 1 MiB | — | 413 `payload_too_large` | CTL-5 |
 | A request body of `runner.personGitPull` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
@@ -3445,6 +3466,11 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Workspaces, or repositories, of one secret of a person | secret | 50 | at once | 400 `validation_failed` | CTL-8 |
 | Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | What all rules for messages look for, together | organisation | 2.1 MB | at once | 422 `limit_reached` (`details.limit`: `message_rules_bytes`) | CTL-13 |
+| Plugins on the list, with the forbidden ones ([plugin-rules.md](plugin-rules.md)) | organisation | 1,000 | at once | 422 `limit_reached` (`details.limit`: `org_plugins`) | CTL-14 |
+| Marketplaces of plugins | organisation | 50 | at once | 422 `limit_reached` (`details.limit`: `org_plugin_marketplaces`) | CTL-14 |
+| Plugins that are read out of one marketplace | marketplace | 300 | each look | The others are left out, and the page says so | CTL-14 |
+| Files of one version of a plugin, and their bytes together | plugin | 2,000 files, 52.4 MB | — | 422 `bundle_invalid` (`details.rule`); one from a repository is kept with the problem | CTL-14 |
+| Older versions of a plugin that stay, to go back to | plugin | 10 | at once | the oldest one that is not used is deleted | CTL-14 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |
 | Settings in one question what would change ([settings-api.md](settings-api.md)) | request | 500 | — | 400 `validation_failed` | CLI-10 |
 | Steps of the setup handed over to a colleague | organisation | 30 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -3677,6 +3703,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `spec_attachment` | object | 100 MiB, kept until deleted | — | 413 `payload_too_large` | SPC-17 |
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
 | One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
+| One object of class `plugin_bundle` | object | 55,201 KiB, kept until deleted | — | 413 `payload_too_large` | CTL-14 |
 | One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |

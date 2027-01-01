@@ -15,7 +15,7 @@ import { loadWorkspaceSources, loadAllSources, isSourceUsable, type LoadedSource
 import { ConfigWatcher, type ConfigWatcherCallbacks } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { annotateSkillOverrides, loadAllSkills } from '@nexgile/shared/skills'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
 import { loadInstalledPlugins, type LoadedPlugin } from '@nexgile/shared/plugins'
 import { syncMcpJsonSources } from '@nexgile/shared/mcp-config'
 import { AutomationSystem } from '@nexgile/shared/automations'
@@ -392,6 +392,16 @@ export function broadcastPluginsChanged(this: SessionManager, workspaceId: strin
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting plugins changed (${plugins.length} plugins)`)
   this.eventSink(RPC_CHANNELS.plugins.CHANGED, { to: 'workspace', workspaceId }, workspaceId, plugins)
+}
+
+export async function pluginsChanged(this: SessionManager, workspaceRoots?: readonly string[]): Promise<void> {
+  for (const { id, rootPath } of getWorkspaces()) {
+    if (workspaceRoots && !workspaceRoots.includes(rootPath)) continue
+    this.broadcastPluginsChanged(id, loadInstalledPlugins(rootPath))
+    this.broadcastSkillsChanged(id, loadAllSkills(rootPath))
+    this.broadcastSourcesChanged(id, loadWorkspaceSources(rootPath))
+    await this.reloadSourcesForWorkspace(rootPath)
+  }
 }
 export function broadcastSteeringChanged(this: SessionManager, workspaceId: string): void {
   if (!this.eventSink) return

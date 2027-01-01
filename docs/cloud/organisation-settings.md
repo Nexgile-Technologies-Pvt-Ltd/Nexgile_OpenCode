@@ -50,6 +50,7 @@ A group without a page that your role can see is not shown.
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
 | Rule sets | sets of rules that differ from the organisation, where each one holds, and what holds for a person in a workspace ([rule-sets.md](rule-sets.md)); behind the switch `cloud.rule_sets` | as owner | not shown | not shown |
 | Message rules | what is looked for in a text before a model gets it, and what the rules found ([message-rules.md](message-rules.md)); behind the switch `cloud.message_rules` | as owner | not shown | not shown |
+| Plugins | which plugins may be used in the work of the organisation, the ones that it gives out, and new versions to take over ([plugin-rules.md](plugin-rules.md)); behind the switch `cloud.plugin_rules` | as owner | not shown | not shown |
 | Sign-in and data | from which addresses the organisation is reached, who was refused ([allowed-addresses.md](allowed-addresses.md)); behind the switch `cloud.ip_list` | as owner | not shown | not shown |
 | Secrets | add, replace, delete; what people may have of their own, whose they are, and end one ([personal-secrets.md](personal-secrets.md), behind the switch `cloud.personal_secrets`) | as owner | not shown | not shown |
 | Cloud sign-in | which work gets a token for your own cloud account, the steps there, and a check ([cloud-sign-in.md](cloud-sign-in.md)); behind the switch `cloud.identity_tokens` | as owner | not shown | not shown |
@@ -321,6 +322,12 @@ Behind the switch `cloud.message_rules`. What must not go to a model: keys and p
 their name, and what a checking service of your own refuses. For each rule the page says what happens then and how often it did in the last seven days.
 **Try it** shows what a model would get of a text or a file, and the record says what was found, where and in whose work. How the rules work and what they do
 not see: [message-rules.md](message-rules.md).
+
+## Plugins
+
+Behind the switch `cloud.plugin_rules`. Which plugins may be used in the work of the organisation: all, only those of the list, or none. Each plugin of the list goes to
+everybody, is recommended, allowed or forbidden. A new version waits until somebody has read what it changes and takes it over. How a plugin gets on the list and what a
+workspace does with it: [plugin-rules.md](plugin-rules.md).
 
 ## Sign-in and data
 

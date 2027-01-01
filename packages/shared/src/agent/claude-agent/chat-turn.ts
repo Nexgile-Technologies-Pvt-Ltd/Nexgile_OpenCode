@@ -411,12 +411,13 @@ export async function* chatTurn(
       };
 
     this.secretsGiven = forChat(sessionId, () => Object.keys(getSecretCommandEnv()))
+    const defaults = forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined, this.workspaceRootPath, resolvedCwd))
     const options: Options = {
-      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined)),
+      ...defaults,
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
-      settings: claudeFlagSettings(this.config.autoCompactWindow),
+      settings: { ...claudeFlagSettings(this.config.autoCompactWindow), ...(typeof defaults.settings === 'object' && defaults.settings) },
       // Capture stderr from SDK subprocess for error diagnostics
       // This helps identify why sessions fail with "process exited with code 1"
       stderr: (data: string) => {
@@ -1007,7 +1008,7 @@ export async function* chatTurn(
       // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
       ...(() => {
         try {
-          const agents = loadPluginAgentDefinitions(this.workspaceRootPath);
+          const agents = forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath));
           return Object.keys(agents).length > 0 ? { agents } : {};
         } catch (e) {
           debug('[chat] Failed to load plugin agents:', e);

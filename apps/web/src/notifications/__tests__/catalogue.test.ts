@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -279,6 +279,21 @@ describe('linesOf', () => {
       expect(Object.hasOwn(en, words(why).detail!.key)).toBe(true)
     }
     expect(words('moon')).toEqual({ subject: 'staging.shop.test', detail: null })
+  })
+
+  test('what is said of a plugin names it, and what is wrong', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { name: 'ticket-helper', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    const all = [
+      ...[{ version: '1.2.0', more: 0 }, { version: null, more: 0 }, { version: '1.2.0', more: 1 }].map((payload) => words('plugins.version.waits', { ...payload, marketplace: null })),
+      ...(['not_read', 'gone', 'refused'] as const).map((problem) => words('plugins.place.problem', { isMarketplace: false, problem })),
+      ...PLUGIN_TROUBLES.map((what) => words('plugins.trouble', { what, workspaceId: 'x', workspace: 'shop' })),
+    ]
+    expect(new Set(all.map(({ detail }) => detail?.key)).size).toBe(9)
+    for (const { subject, detail } of all) {
+      expect(subject).toBe('ticket-helper')
+      expect(Object.hasOwn(en, detail!.key) || Object.hasOwn(en, `${detail!.key}_other`)).toBe(true)
+    }
+    expect(words('plugins.trouble', { what: 'moon', workspace: 'shop' })).toEqual({ subject: 'ticket-helper', detail: null })
   })
 
   test('a payload without its number, or from a newer server, shows the project', () => {

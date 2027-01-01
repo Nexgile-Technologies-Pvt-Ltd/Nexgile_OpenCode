@@ -3,6 +3,7 @@
  * the pages before is what the walk set there: a role for each person, a budget, a list of addresses that only watches, a set of rules and a rule about messages.
  */
 import type { Locator, Page } from '@playwright/test'
+import { PLUGIN } from '../../../../infra/tests/doors-and-rules/rules.ts'
 import type { RuleId } from '../../../../infra/tests/doors-and-rules/table.ts'
 import { expect } from '../support/fixtures.ts'
 import { chooseForMember } from '../support/member-row.ts'
@@ -117,5 +118,15 @@ export const BY_HAND: Readonly<Record<RuleId, (at: AtThePages) => Promise<void>>
     await opens(page, '/account/connected-apps', source)
     await source.locator('[data-own-sign-in-button]').click()
     await expect(source).toHaveAttribute('data-state', 'none')
+  },
+  async plugin({ page, slug }) {
+    const add = page.locator('[data-plugin-add]')
+    await opens(page, `/o/${slug}/settings/plugins`, add)
+    await add.click()
+    const forbids = page.locator('dialog[open]')
+    await forbids.locator('[data-choice="what:forbid"]').check()
+    await forbids.locator('[data-plugin-name]').fill(PLUGIN)
+    await forbids.locator('[data-plugin-add-submit]').click()
+    await expect(page.locator(`[data-plugin="${PLUGIN}"] [data-plugin-standing]`)).toHaveAttribute('data-plugin-standing', 'forbidden')
   },
 }

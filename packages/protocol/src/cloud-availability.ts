@@ -535,6 +535,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'plugins:checkUpdates': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'plugins:update': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: SAME },
   'plugins:approveReview': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.approve'], kind: 'invoke', note: 'Approves a plugin\'s commands for every member.' },
+  'plugins:listOfOrganization': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'What the organisation allows of plugins, and its list.' },
+  'plugins:installFromOrganization': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'Installs a plugin of the organisation\'s list for every member.' },
   'plugins:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // claudeCodeSync (6): Sync with the person's ~/.claude.
