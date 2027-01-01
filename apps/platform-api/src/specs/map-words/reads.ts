@@ -115,11 +115,11 @@ export async function readDocuments(env: ReadsEnv, inOrg: InOrg, signal: AbortSi
 
 // ── for whoever looks ───────────────────────────────────────────────────────
 
-/** The entries whose words stand in the documents of the project that this transaction sees. */
-export async function standingIn(tx: OrgTx, projectId: string): Promise<Set<string>> {
+/** The entries whose words stand in the documents of the project that this transaction sees, or in one of them. */
+export async function standingIn(tx: OrgTx, projectId: string, documentId: string | null = null): Promise<Set<string>> {
   const rows = await tx.named('spec_map_reads.standing')<{ name: string }>`
     select distinct k.name from spec_map_reads r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null cross join lateral jsonb_object_keys(r.entries) as k(name)
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} order by 1 limit 5000`
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and (${documentId}::uuid is null or d.id = ${documentId}::uuid) order by 1 limit 5000`
   return new Set(rows.map(({ name }) => name))
 }
 

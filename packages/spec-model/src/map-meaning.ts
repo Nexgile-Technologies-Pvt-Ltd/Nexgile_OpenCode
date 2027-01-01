@@ -3,7 +3,7 @@
  * 12 months)" beside 90 days there, "turnover with VAT" beside turnover without it.
  *
  * - Only what a sentence says about the word is compared, never everything that stands in the same sentence: "pay back an active customer within 5 days" says nothing about who is one. What says it is a
- *   bracket behind the word, "is a", "means", "that is", a rule that counts somebody as one, the terminology of the document, and the words beside the name of a number.
+ *   bracket behind the word, "is a", "means", "that is", a rule that counts somebody as one or calls whoever does something one, the terminology of the document, and the words beside the name of a number.
  * - Whether two of them differ is the caller's `compare` (`compareTexts` of the company map), which answers only where a program can tell: other amounts, net beside gross, with beside without. The rest
  *   is for the agent's "Analyze requirements", or for a person.
  *
@@ -44,6 +44,9 @@ const SAID_BEHIND: readonly RegExp[] = [
 ];
 /** "counts somebody as an active customer when …": the whole sentence says it. */
 const AS_ONE = new RegExp(`(?<!\\p{L})(?:as|als|comme)\\s+(?:(?:an?|the|eine[nrms]?|ein|une?)\\s+)?${QUOTE}$`, 'iu');
+/** "calls an active customer whoever …": what follows says it. */
+const CALLED = /(?<!\p{L})(?:call|name|term|nenn|bezeichne|appel)\p{L}*\s[^.!?;]{0,40}$/iu;
+const WHOEVER = /^["“”„»«*_`]*,?\s+((?:whoever|(?:any|every)(?:one|body)\s+(?:who|with)|wer|jede[rn]?,?\s+de[rn]|quiconque|celui\s+qui|ceux\s+qui)\s.{3,400})/iu;
 const COUNTS = /(?<!\p{L})(?:count|treat|regard|consider|class|mark|rate|see|gilt|gelten|zähl|führ|behand|betracht|wert|stuf|compt|consid|trait|class)\p{L}*/iu;
 /** A time in which the system answers says nothing about a word of the company. */
 const ANSWER_TIME = /(?<![\p{L}\p{N}])(?:within|in under|in less than|in|after|innerhalb von|binnen|nach|en moins de|sous)\s+\p{N}[\p{N}.,]*\s*(?:ms|milliseconds?|s|sec(?:onds?)?|min(?:utes?)?|millisekunden?|sekunden?|minuten?|secondes?)(?!\p{L})/giu;
@@ -63,6 +66,8 @@ function saidOf(whole: string, from: number, to: number, isNumber: boolean): str
   const [before, behind] = [text.slice(0, at.from), text.slice(at.to)];
   const said = SAID_BEHIND.flatMap((form) => form.exec(behind)?.[1] ?? []);
   if (said.length === 0 && AS_ONE.test(before) && COUNTS.test(before)) said.push(`${before} ${behind}`);
+  const whoever = said.length === 0 && CALLED.test(before) ? WHOEVER.exec(behind)?.[1] : undefined;
+  if (whoever) said.push(whoever);
   if (said.length === 0 && isNumber) {
     // what stands right beside the name of a number: "gross turnover", "turnover with VAT". An amount there is its target, or the day that it is for
     const left = /(?:[\p{L}-]+\s+){0,2}$/u.exec(before)?.[0] ?? '';

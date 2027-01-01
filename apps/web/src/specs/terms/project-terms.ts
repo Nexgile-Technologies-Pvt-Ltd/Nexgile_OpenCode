@@ -10,7 +10,7 @@
 import type { SpecTerm } from '@nexgile/platform-client'
 import { effectiveTerms, type Term } from '@nexgile/spec-model/terms'
 import { keptList } from './kept-list'
-import { forgetMapWords } from './map-words'
+import { keptMapWords, NO_MAP_WORDS, type ProjectMapWords } from './map-words'
 
 /** A project's terms are read again when a document needs them and this much time has passed. */
 export const TERMS_REFRESH_MS = 30_000
@@ -26,17 +26,21 @@ export function agreedTerms(items: readonly SpecTerm[]): Term[] {
   }))
 }
 
-const NONE: readonly Term[] = Object.freeze([])
-const kept = keptList(NONE, TERMS_REFRESH_MS, async (api, params) => {
+interface KeptTerms { own: readonly Term[]; /** The company map has words for this reader. */ hasMap: boolean }
+const NONE: KeptTerms = Object.freeze({ own: Object.freeze([]), hasMap: false })
+const kept = keptList(NONE, TERMS_REFRESH_MS, async (api, params): Promise<KeptTerms> => {
   const answer = await api.call('specs.terms.list', { params })
-  return answer.enabled ? agreedTerms(answer.items) : NONE
+  return answer.enabled ? { own: agreedTerms(answer.items), hasMap: answer.mapWords === true } : NONE
 })
+type Ask = Parameters<typeof kept.read>
 
 /** The project's agreed terms, read again when the last read is older than `refreshMs`. Never throws. */
-export const projectTerms = kept.read
+export const projectTerms = async (...ask: Ask): Promise<readonly Term[]> => (await kept.read(...ask)).own
+/** USE-5: the words of the company map for this reader, asked for only where the list of terms says that there are some. Never throws. */
+export const projectMapWords = async (...ask: Ask): Promise<ProjectMapWords> => ((await kept.read(...ask)).hasMap ? keptMapWords.read(...ask) : NO_MAP_WORDS)
 
 /** The next document that needs a list reads it again: a term was added, changed or deleted here. */
 export function forgetProjectTerms(): void {
   kept.forget()
-  forgetMapWords()
+  keptMapWords.forget()
 }

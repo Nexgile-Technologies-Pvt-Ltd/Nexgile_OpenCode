@@ -159,6 +159,16 @@ function drawnCard(term: Term, doc: Document): HTMLElement {
 }
 const CONTROLS = 'a[href], button:not([disabled])'
 
+/** Where what stands in `el` can be seen: the bars above and below the text that scrolls cover the rest of the screen. */
+function partThatIsSeen(el: Element): { top: number; bottom: number } {
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(at).overflowY) || at.scrollHeight <= at.clientHeight) continue
+    const { top, bottom } = at.getBoundingClientRect()
+    return { top: Math.max(0, top), bottom: Math.min(window.innerHeight, bottom) }
+  }
+  return { top: 0, bottom: window.innerHeight }
+}
+
 /** How long the card stays after the pointer left, so it can be reached. */
 export const CARD_LEAVE_MS = 200
 
@@ -314,7 +324,7 @@ class TermCards {
     }
   }
 
-  /** Under the word, inside the editor's width; above it when there is no room below on the screen. */
+  /** Under the word, inside the editor's width; above it when there is room there and none below. */
   private place() {
     const { card, anchor } = this
     const host = card?.offsetParent
@@ -323,7 +333,8 @@ class TermCards {
     const word = anchor.getClientRects()[0] ?? anchor.getBoundingClientRect()
     const box = host.getBoundingClientRect()
     const left = Math.max(0, Math.min(word.left - box.left, box.width - card.offsetWidth))
-    const below = word.bottom + card.offsetHeight + 8 <= window.innerHeight || word.top - card.offsetHeight - 8 < 0
+    const seen = partThatIsSeen(host)
+    const below = word.bottom + card.offsetHeight + 8 <= seen.bottom || word.top - card.offsetHeight - 8 < seen.top
     card.style.left = `${left}px`
     card.style.top = `${below ? word.bottom - box.top + 4 : word.top - box.top - card.offsetHeight - 4}px`
   }

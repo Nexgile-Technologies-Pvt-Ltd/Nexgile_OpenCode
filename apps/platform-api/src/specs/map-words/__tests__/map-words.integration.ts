@@ -3,7 +3,7 @@
  * a term beside the map with the two things that a person does about it, and the switch. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { SpecMapTargets, SpecMapWords, SpecTerm } from '@nexgile/platform-client'
+import { GuestDocumentDetail, SpecMapTargets, SpecMapWords, SpecTerm } from '@nexgile/platform-client'
 import { PLANTED, PLANTED_WORD, SHOP_MAP, shopRequirements } from '../../../../../../packages/spec-model/src/__tests__/map-contradictions.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { guestRows } from '../../../../test/helpers/guests.ts'
@@ -120,6 +120,7 @@ describe('the words of the map for the documents of a project', () => {
       for (const rest of ['map-words', 'map-targets']) expect((await m.w.call(P.editor, 'GET', at(rest))).body.error.code).toBe('feature_disabled')
       expect((await put(P.editor, mine, term, { do: 'propose' })).body.error.code).toBe('feature_disabled')
       expect((await termsOf(mine))[0]).toEqual(term)
+      expect(Object.keys((await m.w.call(P.editor, 'GET', at('terms', mine))).body)).toEqual(['enabled', 'items'])
       const settings = await m.w.call(P.editor, 'GET', at('settings', mine))
       expect(settings.body.companyMap).toBeUndefined()
       expect((await m.w.call(P.editor, 'PATCH', at('settings', mine), { companyMap: { guests: true } })).body.error.code).toBe('feature_disabled')
@@ -179,6 +180,13 @@ Each active customer gets a refund. A regular is one too.
     expect((await put(P.editor, mine, own, { do: 'take', entry: 'word/refund' })).status).toBe(200)
     await read()
     expect((await names()).sort()).toEqual(['word/refund', 'word/warranty'])
+    // an entry that is taken out while documents use it: no mark, and nobody uses it any more
+    const warranty = await m.entry('word/warranty')
+    await m.decide('word/warranty', { decision: 'take_out', revision: warranty.revision, note: '' })
+    expect((await words(P.editor, mine)).items.map(({ entry }) => entry)).not.toContain('word/warranty')
+    await read()
+    expect(await names()).toEqual(['word/refund'])
+    expect(await m.w.t.admin`select 1 from company_map_uses where org_id = ${A} and entry_id = 'warranty'`).toHaveLength(0)
   })
 })
 
@@ -252,12 +260,16 @@ describe('a guest of the project', () => {
     await read()
     const grant = { orgId: A, projectId: mine, by: P.editor.userId, role: 'editor' as const, now: m.w.clock.now }
     await guestRows(m.w.t.admin, { ...grant, userId: P.guest.userId, email: P.guest.email })
+    // their page is told by the list of terms whether there is anything to ask for
+    const isOffered = async (who: Person) => (await m.w.call(who, 'GET', at('terms', mine))).body.mapWords as unknown
     expect(await words(P.guest, mine)).toEqual({ items: [], omitted: 0, language: 'en', opens: false })
+    expect([await isOffered(P.guest), await isOffered(P.editor)]).toEqual([undefined, true])
     // who manages the project says so, and nobody else
     const settings = at('settings', mine)
     for (const who of [P.mia, P.viewer]) expect((await m.w.call(who, 'PATCH', settings, { companyMap: { guests: true } })).status).toBe(403)
     for (const body of [{ companyMap: {} }, { companyMap: { guests: 'yes' } }, { companyMap: { guests: true, values: true } }]) expect((await m.w.call(P.editor, 'PATCH', settings, body)).status).toBe(400)
     expect((await m.w.call(P.editor, 'PATCH', settings, { companyMap: { guests: true } })).body.companyMap).toEqual({ guests: true })
+    expect(await isOffered(P.guest)).toBe(true)
     const answer = await m.w.call(P.guest, 'GET', at('map-words', mine))
     // the ERP is closed for most, and "in the CRM" says where the company keeps something
     expect(SpecMapWords.parse(answer.body).items).toEqual([
@@ -271,6 +283,34 @@ describe('a guest of the project', () => {
     expect((await m.w.call(P.guest, 'GET', at('map-words'))).status).toBe(404)
     const said = (await m.w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.company_map.settings_changed'`) as Array<{ details: object }>
     expect(said.map(({ details }) => details)).toEqual([{ project_id: mine, guests: true }])
+  })
+
+  test('a guest with one document gets the words of that one with it, in the names of the project, and none that the project defines itself', async () => {
+    const mine = await aProject()
+    const given = await document(mine, 'An active customer gets something back.')
+    await document(mine, 'A refund is paid at once.', 'Refunds')
+    await read()
+    const guest = await m.w.signIn(uniqueEmail('guest', 'guests.test'))
+    await guestRows(m.w.t.admin, { orgId: A, projectId: mine, by: P.editor.userId, documentId: given.id, now: m.w.clock.now, userId: guest.userId, email: guest.email })
+    const page = async () => m.w.call(guest, 'GET', `/api/v1/orgs/${A}/guest/documents/${given.id}`)
+    const shown = async () => { const { status, body } = await page(); expect(status).toBe(200); return GuestDocumentDetail.parse(body).mapWords }
+    expect(await shown()).toBeUndefined()
+    await m.w.call(P.editor, 'PATCH', at('settings', mine), { companyMap: { guests: true } })
+    const active = { entry: 'word/active-customer', title: 'Active customer', also: ['active buyer'], avoid: [], meaning: ACTIVE, sources: [], responsible: null, asks: false }
+    // the refund stands in a document that they were not given
+    expect(await shown()).toEqual({ items: [active], language: 'en' })
+    expect((await page()).text).not.toMatch(/crm|erp|sum\(|warranty/i)
+    // the lists of the project stay closed
+    for (const list of ['terms', 'map-words']) expect((await m.w.call(guest, 'GET', at(list, mine))).status).toBe(404)
+    // a word that the project defines itself means that, and what the map says of it is not shown
+    const own = (await m.w.call(P.editor, 'POST', at('terms', mine), { term: 'active customer', meaning: 'Somebody who signed in this week.' })).body
+    expect(await shown()).toBeUndefined()
+    // until the project takes the map's meaning
+    expect((await m.w.call(P.editor, 'POST', at(`terms/${own.id}/map`, mine), { do: 'take', entry: 'word/active-customer', revision: own.revision })).status).toBe(200)
+    expect(await shown()).toEqual({ items: [active], language: 'en' })
+    await m.w.t.admin`delete from spec_terms where id = ${own.id}`
+    await m.w.call(P.editor, 'PATCH', at('settings', mine), { companyMap: { guests: false } })
+    expect(await shown()).toBeUndefined()
   })
 
   test('no download tells a guest more than the page does: the text of the document is the same for everybody, and the archives with `glossary.md` are not for guests', async () => {

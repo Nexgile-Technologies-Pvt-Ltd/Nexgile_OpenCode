@@ -16,6 +16,7 @@ import { ownDocPath, placeHref, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { NumberValue } from '../terms/NumberValue'
 
+const READ_AGAIN_MS = 60_000
 interface At { orgSlug: string; projectKey: string }
 
 /** Where the requirement stands. */
@@ -43,6 +44,11 @@ function Inside({ org, projectId, projectKey, client }: { org: CurrentOrg; proje
     )
     return () => { stopped = true }
   }, [client, orgId, projectId, round])
+  // a program reads the documents once a minute, and says nothing when it is through
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setRound((n) => n + 1) }, READ_AGAIN_MS)
+    return () => clearInterval(timer)
+  }, [])
   useProjectEventsOf(orgId, projectId, (event) => event.type === 'document.changed', () => setRound((n) => n + 1))
 
   const { value, error } = state

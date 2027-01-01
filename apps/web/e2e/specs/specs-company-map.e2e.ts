@@ -22,7 +22,7 @@ import { expectNoSidewaysScroll } from '../studio/support/studio.ts'
 import { chooseMode } from './support/document-actions.ts'
 import { openPanel } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { caretAtEndOf, type EditorSpec, editorContent, editorSpec, openDocument, p95, seedDocument } from './support/spec-editor.ts'
+import { caretAtEndOf, type EditorSpec, editorContent, editorSpec, openDocument, p95, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
 
 const [EDDIE, VICTOR] = ['editor@acme.test', 'viewer@acme.test']
@@ -30,11 +30,12 @@ const PHONE = { width: 390, height: 844 }
 const NINETY = 'A customer with at least one paid order in the last 90 days.'
 const ENTRIES = [
   { kind: 'object' as const, content: ORDER },
+  { kind: 'thing' as const, content: { id: 'shop-order', title: 'Shop order', description: 'What somebody bought in our shop.', in: { company: { object: 'shop-order', key: 'id' } }, leading: 'company' } },
   { kind: 'number' as const, content: TURNOVER },
   { kind: 'number' as const, content: { id: 'paid-on-time', title: 'Orders paid', description: 'Of a hundred orders, how many are paid.', object: 'shop-order', formula: "100 * count(state == 'paid') / count()", unit: '%', day: 'ordered_at', source: fromCompany('shop.orders') } },
   { kind: 'word' as const, content: { id: 'active-customer', title: 'Active customer', also: ['active buyer'], description: NINETY, source: { kind: 'person', ref: 'Olivia' } } },
 ]
-const KEYS = ['object/shop-order', 'number/turnover', 'number/paid-on-time', 'word/active-customer']
+const KEYS = ['object/shop-order', 'thing/shop-order', 'number/turnover', 'number/paid-on-time', 'word/active-customer']
 const REQUIREMENTS = `# Requirements Document
 
 ## Introduction
@@ -88,9 +89,13 @@ async function withMap(page: Page, org: TestOrg, browser: Browser, specsTeam: (b
 const marks = (page: Page) => editorContent(page).locator('.spec-term-map')
 const card = (page: Page) => page.locator('[data-term-card]')
 const termRow = (page: Page, term: string) => page.locator(`[data-term-row="${term}"]`)
+/** A program reads the documents once a minute: who uses an entry, what the targets are, and which words stand in a guest's document. */
+const wasRead = (team: Parameters<typeof clientOf>[0], org: { id: string }, projectId: string) =>
+  expect.poll(async () => (await clientOf(team).call('specs.mapWords.targets', { params: { orgId: org.id, projectId } })).items.length, { timeout: 150_000, intervals: [2_000] }).toBe(1)
 const MARKED = ['shop orders', 'active customer', 'active customer', 'orders paid']
 
 test('a requirement says "active customer": what it means, what the number is today, what the check says, and which requirement uses the entry', async ({ page, org, browser, specsTeam }) => {
+  test.setTimeout(300_000)
   const { team, target } = await withMap(page, org, browser, specsTeam)
   const asked: string[] = []
   page.on('request', (request) => { if (/company-map\/numbers\/[^/]+\/value/.test(request.url())) asked.push(request.url()) })
@@ -138,6 +143,7 @@ test('a requirement says "active customer": what it means, what the number is to
   })
 
   await test.step('the target on the page of what was measured', async () => {
+    await wasRead(team, org, target.project.id)
     await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/measurements`, page.locator('[data-map-targets="1"]'))
     const line = page.locator('[data-map-target="paid-on-time"]')
     await line.locator('[data-number-ask]').click()
@@ -194,7 +200,8 @@ test('the list of terms beside the map: take its meaning, propose a word, and a 
   await test.step('on a phone', async () => {
     await eddie.setViewportSize(PHONE)
     await expectNoSidewaysScroll(eddie, 'the list of terms')
-    await shot(eddie, 'use5-terms-phone')
+    await eddie.locator('[data-term-row]').first().evaluate((row) => row.scrollIntoView({ block: 'start' }))
+    await shot(eddie, 'use5-terms-phone', false)
     await inBothThemes(eddie)
   })
 
@@ -209,6 +216,7 @@ test('the list of terms beside the map: take its meaning, propose a word, and a 
 })
 
 test('a guest reads the meaning when the project says so and never more, and a value that does not come says why', async ({ page, org, browser, specsTeam }) => {
+  test.setTimeout(300_000)
   const { team, target, connectionId } = await withMap(page, org, browser, specsTeam, [{ email: EDDIE, orgRole: 'editor' }])
   const guest = await letIn(browser, page, org, target.project.id, target.documents.requirements!, { role: 'viewer' })
   await expect(editorContent(guest.page)).toContainText('active customer')
@@ -220,15 +228,15 @@ test('a guest reads the meaning when the project says so and never more, and a v
     await page.locator('[data-guests-map="false"]').click()
     await expect(page.locator('[data-guests-map="true"]')).toBeVisible()
     await shot(page, 'use5-guests')
+    await wasRead(team, org, target.project.id)
     const answers: string[] = []
-    guest.page.on('response', (response) => { if (/map-words/.test(response.url())) void response.text().then((text) => answers.push(text), () => {}) })
+    guest.page.on('response', (response) => { if (/guest\/documents/.test(response.url())) void response.text().then((text) => answers.push(text), () => {}) })
     await reloadShown(guest.page, { owner: { ...team.owner, page: guest.page, consoleGuard: guest.consoleGuard } }, editorContent(guest.page))
-    // a thing and a number name their source in the map, and are in no guest's list
     await expect(marks(guest.page).first()).toBeVisible()
     await marks(guest.page).filter({ hasText: 'active customer' }).first().hover()
     await expect(card(guest.page)).toContainText(NINETY)
     await expect(card(guest.page).locator('a, button')).toHaveCount(0)
-    await expect(card(guest.page)).not.toContainText(/company|Olivia/)
+    await expect(card(guest.page)).not.toContainText(/Out of|Olivia/)
     await expect.poll(() => answers.length).toBeGreaterThan(0)
     expect(answers.join(' ')).not.toMatch(/"company"|Olivia|shop\.orders|sum\(|count\(/)
     await expectNoSeriousViolations(guest.page)
@@ -250,18 +258,26 @@ test('a guest reads the meaning when the project says so and never more, and a v
     await eddie.page.unroute('**/company-map/numbers/*/value*')
     await card(eddie.page).locator('[data-number-again]').click()
     await expect(card(eddie.page).locator('[data-number-value]')).toBeVisible()
+    // the guest reads the same document at this moment: the value is on the page of whoever pressed, and in no text
+    const value = /[\d.]+ %/.exec(await card(eddie.page).locator('[data-number-value]').innerText())![0]
+    await expect(guest.page.locator('body')).not.toContainText(value)
+    expect(await storedMarkdown(team, target.documents.requirements!)).not.toContain(value)
     await eddie.page.keyboard.press('Escape')
   })
 
   await test.step('on a phone', async () => {
     await eddie.page.setViewportSize(PHONE)
-    await marks(eddie.page).nth(3).scrollIntoViewIfNeeded()
-    await marks(eddie.page).nth(3).focus()
+    await marks(eddie.page).nth(3).click()
     await expect(card(eddie.page)).toBeVisible()
     const box = (await card(eddie.page).boundingBox())!
     expect([box.x >= 0, box.x + box.width <= PHONE.width]).toEqual([true, true])
     await shot(eddie.page, 'use5-phone', false)
     await inBothThemes(eddie.page)
+    await eddie.page.keyboard.press('Escape')
+    // a window at 200 %: the bars take half of it, and no part of the card is behind them
+    await eddie.page.setViewportSize({ width: 720, height: 450 })
+    await marks(eddie.page).nth(3).click()
+    await expect.poll(() => card(eddie.page).evaluate((el) => { const { left, top, bottom } = el.getBoundingClientRect(); return [top + 8, bottom - 8].map((y) => el.contains(document.elementFromPoint(left + 20, y))) })).toEqual([true, true])
     await eddie.page.setViewportSize(WIDE)
   })
 

@@ -53,8 +53,7 @@ import { placeFindings, placeLines } from './placement'
 import { serializedDoc } from './serialized'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
 import { collabAnchor } from '../suggestions/suggest-remote'
-import { projectMapWords } from '../terms/map-words'
-import { projectTerms } from '../terms/project-terms'
+import { projectMapWords, projectTerms } from '../terms/project-terms'
 import { qualityTargetsOn } from '../quality/open-state'
 import { hasQualityTarget, testedCriteria } from '../quality/tested'
 import { followTestSets, usesAi } from '../tests/ai/test-sets'
@@ -110,8 +109,6 @@ export interface SpecChecksDeps {
   qualityOn?: (orgId: string) => boolean
   /** DPH-1: whether the requirements on the page of a feature are checked (`specs.full_depth`). */
   depthOn?: (orgId: string) => boolean
-  /** USE-5: the company map is on in the organisation. */
-  mapOn?: boolean
   /** The project's event stream (the page's shared one). */
   onEvent?: (orgId: string, projectId: string, listener: (event: { verb: string }) => void) => () => void
 }
@@ -237,7 +234,6 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       terms = { list, key }
       if (changed) schedule()
     })
-    if (!deps.mapOn) return
     void projectMapWords(api, target.orgId, target.projectId, { now, refreshMs }).then((list) => {
       if (stopped || list === mapWords.from) return
       const words = list.items.map(({ entry, title, also, avoid, meaning }) => ({ entry, title, also, avoid, meaning }))

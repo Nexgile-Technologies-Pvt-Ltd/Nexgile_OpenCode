@@ -58,6 +58,10 @@ export const SpecMapWords = z.strictObject({
 })
 export type SpecMapWords = z.infer<typeof SpecMapWords>
 
+/** The words that stand in one document which was given to a guest: `GuestDocumentDetail.mapWords`. */
+export const SpecMapWordsOfDocument = SpecMapWords.pick({ items: true, language: true })
+export type SpecMapWordsOfDocument = z.infer<typeof SpecMapWordsOfDocument>
+
 /** What a requirement wants of a number of the map: `above 95 %`. */
 export const SpecMapTarget = z.strictObject({
   /** The id of the number, as `companyMapNumbers.value` takes it. */

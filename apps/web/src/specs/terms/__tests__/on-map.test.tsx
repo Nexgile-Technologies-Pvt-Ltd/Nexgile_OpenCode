@@ -4,9 +4,9 @@ import { type CompanyMapNumberValue, type OnCompanyMap, PlatformApiError, type S
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { entryPath } from '../../../company-map/paths'
 import { mapEntryPath } from '../../paths'
-import { projectMapWords, type ProjectMapWords, withMapWords, wordOfTerm } from '../map-words'
+import { type ProjectMapWords, withMapWords, wordOfTerm } from '../map-words'
 import { amountWords, askNumber, lastFullMonth, reached, valueProblem } from '../number-today'
-import { agreedTerms } from '../project-terms'
+import { agreedTerms, forgetProjectTerms, projectMapWords } from '../project-terms'
 import { type BesideMap, TermBesideMap } from '../TermBesideMap'
 import { termProblem } from '../terms-model'
 import { specTerm } from './fixtures'
@@ -32,9 +32,19 @@ describe('the words of the map in a document', () => {
     const [same, taken, other] = agreedTerms([specTerm({ term: 'a', map: on('same') }), specTerm({ term: 'b', map: on('taken_over') }), specTerm({ term: 'c', map: on('differs') })]).sort((a, b) => a.term.localeCompare(b.term))
     expect([same, taken, other].map((term) => wordOfTerm(term!, MAP)?.entry ?? null)).toEqual(['word/active-customer', 'word/active-customer', null])
   })
-  test('a refusal is an empty list', async () => {
-    const api = { call: () => Promise.reject(refusal(403, 'feature_disabled')) } as never
-    expect((await projectMapWords(api, ORG_ID, PROJECT_ID)).items).toEqual([])
+  test('are asked for only where the list of terms says that there are some, and a refusal is an empty list', async () => {
+    const asked: string[] = []
+    const read = async (terms: object, words: () => Promise<unknown> = async () => MAP) => {
+      forgetProjectTerms()
+      asked.length = 0
+      const api = { call: (id: string) => { asked.push(id); return id === 'specs.terms.list' ? Promise.resolve({ items: [], ...terms }) : words() } } as never
+      return { items: (await projectMapWords(api, ORG_ID, PROJECT_ID)).items.length, asked: [...asked] }
+    }
+    expect(await read({ enabled: true, mapWords: true })).toEqual({ items: 3, asked: ['specs.terms.list', 'specs.mapWords.list'] })
+    // the map is off, or a guest's project does not show it: nothing that would be refused is asked
+    expect(await read({ enabled: true })).toEqual({ items: 0, asked: ['specs.terms.list'] })
+    expect(await read({ enabled: false })).toEqual({ items: 0, asked: ['specs.terms.list'] })
+    expect((await read({ enabled: true, mapWords: true }, () => Promise.reject(refusal(403, 'feature_disabled')))).items).toBe(0)
   })
 })
 

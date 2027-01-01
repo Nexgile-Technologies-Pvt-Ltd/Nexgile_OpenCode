@@ -90,6 +90,7 @@ import { useCriterionTests } from '../tests/useCriterionTests'
 import { TermsToggle } from '../terms/TermsToggle'
 import { MapWordCards } from '../terms/MapWordCards'
 import { useTermMeanings } from '../terms/useTermMeanings'
+import type { ProjectMapWords } from '../terms/map-words'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
 import { useDocumentDemands } from '../demands/useDocumentDemands'
 import { useDocumentScope } from '../scope/useDocumentScope'
@@ -175,6 +176,8 @@ export interface SpecDocumentEditorProps {
   shared?: boolean
   /** SGN-2.2: the person is a guest of the organisation (with `shared`; see the header). */
   guest?: boolean
+  /** USE-5: with `guest`, what the words of the company map in it mean. */
+  mapWords?: ProjectMapWords | undefined
   /** The guest's page of the document that a link of this text leads to (`guest-links.ts`). */
   guestPathOf?: (href: string) => string | null
   /** PGE-7: with `shared`, it is a one-page summary (`SpecDocumentContext`). */
@@ -408,7 +411,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
-  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part, guest })
+  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part })
   // a link that names one of the document's suggestions brings it into view (the sources to check, What changed, the variants)
   useSuggestionOfAddress(kindIsSource(documentInfo.kind) ? null : editor)
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
@@ -416,8 +419,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   // IMP-3: which rules of a feature an open spec changes; not on a shared one (they name the project's specs)
   useRuleMarks(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
 
-  // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
-  const termMeanings = useTermMeanings(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live', guest })
+  // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off. On a shared document only what came with it
+  const termMeanings = useTermMeanings(checkedEditor === editor && (!outside || props.mapWords) ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live', given: props.mapWords })
 
   // TRC-1.3: a mark after each place that has sources, followed as the text changes
   useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest: guest || part })

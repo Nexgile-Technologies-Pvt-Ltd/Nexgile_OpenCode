@@ -34,7 +34,7 @@ import {
 } from '@nexgile/platform-client'
 import { DEFAULT_SPEC_LANGUAGE } from '@nexgile/spec-model/ears-languages'
 import { compareWords, effectiveTerms, meaningKey, TERMINOLOGY_HEADING_NAMES, TERMINOLOGY_WHOLE_HEADINGS, terminologyEntries, TERM_LANGUAGES, termKey, termLanguageOf, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
-import { orgScope } from '../authz/authorize.ts'
+import { authorize, orgScope } from '../authz/authorize.ts'
 import { memberNow } from '../authz/own-roles.ts'
 import { type AskedFor, meaningForAgents, termsOnMap, textNow, textToKeep } from '../company-map/notes/shown.ts'
 import { COMPANY_MAP_FLAG } from '../company-map/flag.ts'
@@ -46,6 +46,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { besideMap, otherwise } from './map-words/beside.ts'
+import { guestsSeeTheMap } from './map-words/settings.ts'
 import { wordsForPrompt } from './map-words/words.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { projectWritingStandard } from './templates.ts'
@@ -563,13 +564,20 @@ export function termHandlers(deps: AppDeps): Handlers<typeof SPECS_TERM_ROUTES> 
     const { tx } = orgScope(ctx)
     return { enabled: enabled(orgId, actorOf(ctx).userId), items: (await onTheMap(tx, asks(ctx, orgId), await listTerms(tx, projectId))).map(termJson) }
   }
+  /** USE-5: whether the page of a document may ask for the words of the company map. */
+  const hasMapWords = async (ctx: RequestContext, orgId: string, projectId: string): Promise<boolean> => {
+    const { tx, projectGuest } = orgScope(ctx)
+    if (!deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId, userId: actorOf(ctx).userId })) return false
+    return projectGuest ? guestsSeeTheMap(tx, projectId) : (await authorize(ctx, 'company_map.read', { orgId })).allow
+  }
   return {
     'specs.terms.list': {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        return listed(ctx, params.orgId, params.projectId)
+        const list = await listed(ctx, params.orgId, params.projectId)
+        return { ...list, ...(list.enabled && (await hasMapWords(ctx, params.orgId, params.projectId)) && { mapWords: true as const }) }
       },
     },
 

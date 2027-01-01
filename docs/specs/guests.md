@@ -54,6 +54,7 @@ They also see, in the panel **Depth**, which cases each requirement of the docum
 Guests do not see that a word stands in [the company map](terms.md#words-of-the-company-map). **Project settings > Guests > Guests may read what a word of the company map means** changes that for the project. A guest then
 gets the meaning at the word, in the documents that they may read, and nothing else: no source, no formula, no value, no name of a colleague and no way to the map. A word is left out when it rests on a source that not every
 colleague may ask, and when its sentence names a source. The switch is there for whoever manages the project, while the map is on, and each change stands in the activity and in the audit log.
+A guest with single documents gets them with each document (`guest.documents.get`, `mapWords`): the words that stand in this one, and none that the project defines itself in its own list of terms.
 
 ## Inviting
 

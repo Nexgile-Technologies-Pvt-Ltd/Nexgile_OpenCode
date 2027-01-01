@@ -1,6 +1,6 @@
 /**
  * The words, things and numbers of the company map for the open documents of a project (USE-5, docs/specs/terms.md#words-of-the-company-map): the marks of the reading view (`useTermMeanings.ts`)
- * and the checks (`checks/runner.ts`) use them like the project's own terms. Asked only while the map is switched on for the organisation, and each person gets what they may see of it.
+ * and the checks (`checks/runner.ts`) use them like the project's own terms. Asked only when the list of the project's terms says that there are some, and each person gets what they may see of them.
  */
 import type { SpecMapWord } from '@nexgile/platform-client'
 import { termsOfMap } from '@nexgile/spec-model/map-words'
@@ -18,10 +18,8 @@ export interface ProjectMapWords {
 }
 export const NO_MAP_WORDS: ProjectMapWords = Object.freeze({ items: [], language: 'en', opens: false })
 
-const kept = keptList(NO_MAP_WORDS, REFRESH_MS, async (api, params): Promise<ProjectMapWords> => api.call('specs.mapWords.list', { params }))
-export const forgetMapWords = kept.forget
-/** Never throws. For whoever calls it only while `cloud.company_map` is on. */
-export const projectMapWords = kept.read
+/** For `project-terms.ts`, which knows whether the map has words for this reader. */
+export const keptMapWords = keptList(NO_MAP_WORDS, REFRESH_MS, async (api, params): Promise<ProjectMapWords> => api.call('specs.mapWords.list', { params }))
 
 /** What a document marks: the project's own words first, and then those of the map that the project does not define itself. */
 export function withMapWords(own: readonly Term[], map: ProjectMapWords): readonly Term[] {

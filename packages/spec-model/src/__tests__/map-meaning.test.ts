@@ -19,6 +19,15 @@ describe('what a document says otherwise than the company map', () => {
     expect(HARMLESS.flatMap((text) => find(`1. ${text}`).map(({ entry, by }) => [text, entry, by]))).toEqual([]);
   });
 
+  test('a rule that calls whoever does something by the word, in three languages', () => {
+    const by = (text: string) => find(`1. ${text}`).map((one) => one.by);
+    expect(by('THE SYSTEM SHALL call an active customer whoever has an order in the last 12 months.')).toEqual(['12 months']);
+    expect(by('THE SYSTEM SHALL call an active customer everyone who has an order in the last 90 days.')).toEqual([]);
+    expect(by('Der Shop nennt jemanden aktiver Kunde, wer in den letzten 12 Monaten bestellt hat.')).toHaveLength(1);
+    // it only asks somebody to ring them up
+    expect(by('THE service SHALL call an active customer within 12 months of the last order.')).toEqual([]);
+  });
+
   test('in a whole document, with the place of the words that differ', () => {
     const markdown = shopRequirements();
     const found = find(markdown);
