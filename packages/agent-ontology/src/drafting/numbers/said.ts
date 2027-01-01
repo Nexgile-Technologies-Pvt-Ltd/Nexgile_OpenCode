@@ -16,7 +16,7 @@ import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { listOf, usableText } from '../../from-sql/model.ts'
 import { stemsOf, standsIn } from '../../papers/stems.ts'
-import { evidenceOf, saysCurrency, type Evidence } from './evidence.ts'
+import { evidenceOf, saysCurrency, type Evidence, saysDays } from './evidence.ts'
 import { calledIn, isQuantity, namesMoney } from './names.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
 import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
@@ -227,6 +227,7 @@ class Reader {
     if (unclear) stop(this.ofParent(unclear, this.mixedAbove(unclear.object)!))
     const rates = mixed ? this.ratesOf(home, mixed, { rateDay: this.shorter(wordOf(said.rate_day, 200)), dayAt, sentences }) : null
     for (const one of [inFormula, ...(inWhere ? [inWhere] : [])]) this.proves(one.expr, { home, proof, sentences })
+    this.countsWhatItSays(title, inFormula.text, { home, at, days: dayAt ? [dayAt] : used.filter(({ schema }) => isDay(schema)) })
 
     const objects = this.withNeeds(inFormula.expr, { home, used, dayAt, rates })
     const currencies = new Set(added.flatMap(({ schema }) => ('currency' in schema && schema.currency ? [schema.currency] : [])))
@@ -382,6 +383,18 @@ class Reader {
 
   // ── what says so ───────────────────────────────────────────────────────────
 
+  /** Two slips that a small model makes and does not see when it looks again: customers who ordered for new customers, and orders under the name of customers. */
+  private countsWhatItSays(title: string, formula: string, { home, at, days }: { home: HomeOfOne; at: (name: string) => At | null; days: readonly At[] }): void {
+    const { objects, things } = this.given.map
+    const counted = NEW_ONES.test(title) ? at(/^count_different\(\s*([\w.]+)/.exec(formula)?.[1] ?? '') : null
+    if (counted && !days.some(({ object }) => isKeyIn(objects[object]!, counted.field))) stop('It counts everybody who has one of these rows, and not only those who are new then. Take the column with the day on which each of them came, or leave the number out.')
+    if (formula.trim() !== 'count()') return
+    const words = new Set(stemsOf(title))
+    const isNamed = (one: string): boolean => { const stems = stemsOf(one); return stems.length > 0 && stems.every((stem) => words.has(stem)) }
+    if ([home.object.title, nameOfId(home.object.id), ...(home.thing ? [home.thing.title, nameOfId(home.thing.id)] : [])].some((one) => stemsOf(one).some((stem) => words.has(stem)))) return
+    const other = Object.values(things).find((one) => one !== home.thing && isNamed(one.title))
+    if (other) stop(`count() counts the rows of "${home.thing ? nameOfId(home.thing.id) : this.names.table(home.object.id)}", and its title speaks of "${other.title}". Count those with count_different(), or go over "${nameOfId(other.id)}".`)
+  }
   /** The sentences that it names and that are about it: a limit cannot rest on a sentence about something else. */
   private sentencesFor(value: unknown, names: readonly string[], fields: readonly At[]): string[] {
     const words = new Set([...names, ...fields.flatMap(({ field, object, schema }) => [field.replaceAll('_', ' '), schema.title ?? '', this.given.map.objects[object]!.title])].flatMap(stemsOf))
@@ -402,6 +415,8 @@ class Reader {
       switch (one.is) {
         case 'scale': if (!SCALES.has(value) && !proof.hasNumber(value)) stop(`Nothing says "${one.value}".`); break
         case 'number':
+          // paid back "within 5 days" is not paid back on the same day
+          if (one.ofDays && value <= 1 && !proof.hasNumber(value, true) && saysDays(sentences.map((id) => this.sentences.get(id)!))) stop(`A sentence that it names says how many days, and "${one.value}" is not what it says. Take the number of the sentence. When this number does not rest on that sentence, leave it out of "sentences".`)
           if (value !== 0 && value !== 1 && one.value !== MARK && !proof.hasNumber(value, one.ofDays)) stop(`Nothing says "${one.value}". When a sentence says it, name that sentence in "sentences". When nobody has written it down, write {limit} in its place and give "asks".`)
           break
         case 'day': if (!proof.hasText(one.value)) stop(`Nothing says the day "${one.value}".`); break
@@ -515,6 +530,9 @@ const isDay = (field: ObjectField): boolean => field.type === 'string' && (field
 /** An amount of money of which nothing says in which currency it is. */
 const isMoney = (name: string, field: ObjectField): boolean => field.type === 'string' && field.format === 'decimal' && field.currency === undefined && (field as { currency_field?: string }).currency_field === undefined
   && ![name, field.title ?? ''].some(isQuantity) && [name, field.title ?? ''].some(namesMoney) && !saysCurrency([name.replaceAll('_', ' '), field.title ?? '', field.description ?? ''])
+/** "New customers", "Neue Kunden": who came in that time. */
+const NEW_ONES = /^(?:new|neue[nrsm]?|first-time)\s/i
+const isKeyIn = ({ key }: BusinessObject, field: string): boolean => key.length === 1 && key[0] === field
 /** "In the currency of the order": of which table it is, its words need not say, because its rows lead to one table with several currencies. */
 const SAYS_WHOSE = /currency|währung|waehrung|devise|moneda|moeda|valuta|waluta/i
 const isAmount = (field: ObjectField): boolean => field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')

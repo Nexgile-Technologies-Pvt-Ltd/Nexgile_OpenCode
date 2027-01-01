@@ -142,6 +142,21 @@ describe('what nobody has written down', () => {
     expect(byTitle(next, 'Customers for 100 orders')).toMatchObject({ state: 'proposed', where: 'state != "cancelled"' })
   }, 110_000)
 
+  test('the share of cancelled orders stays one of all orders, also when a person says that they do not count in the orders', async () => {
+    w.model.says = model(() => [
+      { name: 'orders', title: 'Orders', over: 'sales_order', formula: 'count()', day: 'ordered_on', unit: 'orders' },
+      { name: 'cancelled', title: 'Cancelled orders', over: 'sales_order', formula: 'count()', where: 'state == "cancelled"', day: 'ordered_on', unit: 'orders' },
+      { name: 'share', title: 'Share of cancelled orders', over: 'sales_order', formula: '100 * cancelled / orders', unit: '%' },
+    ])
+    const run = await drafted()
+    const after = await goOn(run, run.questions.find(({ asks }) => asks === 'limit')!.id, 'out')
+    const all = orders.filter(({ ordered_on }) => inLast(ordered_on))
+    const cancelled = all.filter(({ state }) => state === 'cancelled').length
+    expect(byTitle(after, 'Orders')).toMatchObject({ state: 'proposed', where: expect.stringContaining('state != "cancelled"'), tried: { ...LAST, value: String(all.length - cancelled) } })
+    expect(byTitle(after, 'Share of cancelled orders')).toMatchObject({ state: 'proposed', formula: '100 * count(state == "cancelled") / count()', where: null, tried: LAST })
+    expect(Number(byTitle(after, 'Share of cancelled orders')!.tried!.value)).toBeCloseTo((100 * cancelled) / all.length, 2)
+  }, 110_000)
+
   test('they can count as well, and when nobody knows it stays a question at the number', async () => {
     w.model.says = model(() => [SELLERS])
     const all = orders.filter(({ ordered_on }) => inLast(ordered_on))

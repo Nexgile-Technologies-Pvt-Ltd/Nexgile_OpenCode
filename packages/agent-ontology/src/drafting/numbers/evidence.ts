@@ -41,6 +41,10 @@ export function evidenceOf(texts: readonly string[]): Evidence {
     hasCurrency: (code) => all.some((text) => standsIn(text, code) || (CURRENCY_WORDS[code] ?? '').split('|').some((word) => word !== '' && standsIn(text, word))),
   }
 }
+/** "Within 5 days", "innerhalb von 5 Tagen", "a week": a time is named there, however long it is. */
+export function saysDays(texts: readonly string[]): boolean {
+  return texts.some((text) => (text.toLowerCase().match(/\d+(?:[.,]\d+)*|[\p{L}\p{M}]+/gu) ?? []).some((word, at, words) => DAYS.some(([name]) => name.test(word)) || (/^(?:days?|tage?n?)$/.test(word) && at > 0 && (/^\d/.test(words[at - 1]!) || COUNT_WORDS[words[at - 1]!] !== undefined))))
+}
 /** A currency is named there, whichever it is. */
 export function saysCurrency(texts: readonly string[]): boolean { const said = evidenceOf(texts); return Object.keys(CURRENCY_WORDS).some((code) => said.hasCurrency(code)) }
 /** "1,000" is a thousand in one language and one in another, and both are what somebody wrote. */

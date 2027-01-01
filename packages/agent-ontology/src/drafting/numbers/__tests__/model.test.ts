@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import { checkQuestion, evidenceOf, groupNumbers, measureIn, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shownSaid, withAllRows, withLimit, withoutRows } from '../index.ts'
+import { checkQuestion, evidenceOf, groupNumbers, measureIn, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, withAllRows, withLimit, withoutRows } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'school', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -148,6 +148,42 @@ describe('what code takes of the answer', () => {
     expect(problem(active)).toContain('Nothing says "90"')
     expect(problem({ ...active, sentences: ['s1'] })).toContain('Nothing says "90"')
     expect(problem({ ...active, where: 'days_between(held_on, today()) < 60', sentences: ['s2'] })).toContain('Nothing says "60"')
+  })
+  test('"within 5 days" is not the same day: a span that a sentence says is the one in the formula', () => {
+    const own = { given: { ...given, sentences: [...SENTENCES, { id: 's4', word: 'Bill', text: 'A bill is paid on time within 5 days after the lesson.', paper: 'handbook.md', dated: null }, { id: 's5', word: 'Bill', text: 'A bill goes out on the day of the lesson.', paper: 'handbook.md', dated: null }] } }
+    const paid = (days: string, sentences: string[]) => ({ over: 'lesson', title: 'Bills on time', formula: `count_different(bill.no, days_between(held_on, bill.paid_on) <= ${days})`, sentences })
+    expect(problem(paid('0', ['s4']), own)).toContain('"0" is not what it says')
+    expect(one(paid('5', ['s4']), own).said.formula).toContain('<= 5')
+    // whoever means the same day names no sentence with another span
+    for (const sentences of [[], ['s5']]) expect(one(paid('0', sentences), own).said.formula).toContain('<= 0')
+  })
+  test('a share of what its other part leaves out counts both out of all rows, and every other share stays as it is', () => {
+    const lessons = (more: object = {}) => ({ name: 'lessons', title: 'Lessons', where: 'state != "C" and not pupil.guest', day: 'held_on', ...more })
+    const cancelled = (more: object = {}) => ({ name: 'cancelled', title: 'Cancelled lessons', where: 'state == "C" and not pupil.guest', day: 'held_on', ...more })
+    const share = { name: 'share', title: 'Share of cancelled lessons', formula: '100 * cancelled / lessons', unit: '%' }
+    const made = (...all: object[]) => { const { numbers, problems } = read([...all, share] as Record<string, unknown>[]); expect(problems).toEqual([]); return shareOfAll(numbers.find(({ id }) => id === 'share')!, numbers, map) }
+    expect(made(lessons(), cancelled())).toMatchObject({ needs: [], said: { thing: 'lesson', formula: '100 * count(ST == "C" and not pupil.guest) / count(not pupil.guest)', day: 'DAT' } })
+    expect(made(lessons({ where: 'state != "C"' }), cancelled({ where: '', formula: 'count(state == "C")' }))!.said.formula).toBe('100 * count(ST == "C") / count()')
+    expect(made(lessons({ formula: 'count_different(pupil.pupil_no)' }), cancelled({ where: 'state == "C"' }))!.said.formula).toBe('100 * count(ST == "C") / count_different(pupil.pupil_no, not pupil.guest)')
+    // what it cannot say in one piece is none: a sum, and two days
+    expect(made(lessons({ formula: 'sum(minutes)' }), cancelled())).toBeNull()
+    expect(made(lessons(), cancelled({ day: 'planned_on' }))).toBeNull()
+    expect(made(lessons({ where: '' }), cancelled())!.said.formula).toBe('100 * cancelled / lessons')
+    expect(made(lessons(), cancelled({ where: 'not pupil.guest' }))!.needs).toEqual(['cancelled', 'lessons'])
+  })
+  test('"new" is who came in that time, and not everybody with a row in it', () => {
+    const more = { ...map.objects['pupil-record']!, fields: { ...map.objects['pupil-record']!.fields, came_on: map.objects.ustd!.fields.DAT! } }
+    const own = { given: { ...given, map: { ...map, objects: { ...map.objects, 'pupil-record': more } } } }
+    for (const title of ['New pupils', 'Neue Schüler']) expect(problem({ title, formula: 'count_different(pupil.pupil_no)', day: 'held_on' }, own)).toContain('not only those who are new then')
+    expect(one({ over: 'pupil', title: 'New pupils', formula: 'count_different(pupil_no)', day: 'came_on' }, own).said.day).toBe('came_on')
+    for (const number of [{ title: 'New lessons' }, { title: 'Pupils', formula: 'count_different(pupil.pupil_no)' }]) expect(one({ ...number, day: 'held_on' }, own).said.day).toBe('DAT')
+    // without a day nothing says when they came, and with a span over the day on which they came it does
+    expect(problem({ title: 'New pupils', formula: 'count_different(pupil.pupil_no)' }, own)).toContain('not only those who are new then')
+    expect(one({ title: 'New pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(pupil.came_on, today()) <= 1' }, own).said.formula).toBe('count_different(pupil.pupil_no)')
+  })
+  test('lessons are not counted under the name of pupils', () => {
+    for (const title of ['New pupils', 'Pupils']) expect(problem({ title })).toContain('count() counts the rows of "lesson", and its title speaks of "Pupil"')
+    for (const number of [{ title: 'Lessons of pupils' }, { title: 'Pupils', formula: 'count_different(pupil.pupil_no)' }, { title: 'Pupils', over: 'pupil' }, { title: 'Hours booked' }]) expect(one(number).title).toBe(number.title)
   })
   test('a name that stands nowhere in the data goes with the sentence in which it is', () => {
     expect(problem({ title: 'Lessons of T_XAVER_77' })).toContain('a name that is nowhere in the data')

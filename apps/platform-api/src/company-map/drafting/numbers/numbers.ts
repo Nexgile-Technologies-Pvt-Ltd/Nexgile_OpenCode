@@ -12,7 +12,7 @@
  */
 import {
   calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
@@ -210,7 +210,8 @@ export class DraftNumbers {
     const map = withObjects(now.flatMap(({ number }) => number.objects))
     for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map, await this.said.sentences()).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
     const placeIn = new Map(all.flatMap(({ objects, source }) => [...objects].map(([place, { id }]) => [id, { place, connection: source.connection }] as const)))
-    return now.filter(({ number, paper, means }) => {
+    const parts = now.map(({ number }) => number)
+    return now.flatMap((one) => { const number = shareOfAll(one.number, parts, map); return number ? [{ ...one, number }] : [] }).filter(({ number, paper, means }) => {
       const first = placeIn.get(number.tables[0]!)
       if (!first) return false
       for (const object of number.objects) { looked.map = withObjects([object]); looked.changed.add(object.id) }
