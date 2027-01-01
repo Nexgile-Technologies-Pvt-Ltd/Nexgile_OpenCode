@@ -13,7 +13,7 @@
 import { PARITY_RUN_COLUMNS, PARITY_RUN_LIMITS as LIMITS, type ParityRunColumn, type ParityRunFault } from '@nexgile/platform-client'
 import { personalColumn } from '@nexgile/shared/personal-data'
 import { sameValue } from '@nexgile/spec-model/run-differences'
-import { csvRows } from '@nexgile/file-readers/csv'
+import { csvRows, rowOfWidth } from '@nexgile/file-readers/csv'
 import { TableFileFault } from '@nexgile/file-readers/table-file'
 import { readTableText } from '../../table-text/thread.ts'
 
@@ -67,6 +67,7 @@ function* fromCsv(text: string): Generator<Raw> {
   if (!lines) throw new RunFault('not_a_table')
   let at: Map<ParityRunColumn, number> | null = null
   let width = 0
+  let needed: number[] = []
   const others: Array<{ title: string; index: number; values: string[] }> = []
   /** An empty title with nothing under it is the separator that a program wrote at the end of each line. */
   const refuseOthers = () => {
@@ -76,11 +77,11 @@ function* fromCsv(text: string): Generator<Raw> {
     if (wrong[0]) throw new RunFault('column_unknown', { column: wrong[0].title })
   }
   let row = 0
-  for (const cells of lines) {
+  for (const fields of lines) {
     row += 1
-    if (cells.every((c) => c.trim() === '')) continue
+    if (fields.every((c) => c.trim() === '')) continue
     if (!at) {
-      const titles = cells.map((c) => c.replace(/^\ufeff/, '').trim())
+      const titles = fields.map((c) => c.replace(/^\ufeff/, '').trim())
       at = new Map()
       width = titles.length
       for (const [index, title] of titles.entries()) {
@@ -91,9 +92,11 @@ function* fromCsv(text: string): Generator<Raw> {
       }
       const missing = PARITY_RUN_COLUMNS.find((c) => c !== 'group' && !at!.has(c))
       if (missing) throw new RunFault('column_missing', { column: missing })
+      needed = [...at].flatMap(([column, index]) => (column === 'group' ? [] : [index]))
       continue
     }
-    if (cells.length !== width) throw new RunFault('cells', { row })
+    const cells = rowOfWidth(fields, width, needed)
+    if (!cells) throw new RunFault('cells', { row })
     if (others.length > 0) {
       for (const o of others) {
         const value = cells[o.index]!.trim()

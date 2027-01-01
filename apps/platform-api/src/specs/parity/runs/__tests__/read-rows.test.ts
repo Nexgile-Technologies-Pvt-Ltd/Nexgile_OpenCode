@@ -73,6 +73,9 @@ describe('CSV', () => {
     expect((await csv('case,field,old,new,\n1,Tax,1,2,\n')).rows).toHaveLength(1)
     expect(await fault(csv('case,field,old,new,\n1,Tax,1,2,x\n'))).toEqual(['column_unknown', { column: '' }])
     expect(await fault(csv('case,field,old,new\n1,Tax,1,2\n2,Tax,1\n'))).toEqual(['cells', { row: 3 }])
+    expect(await fault(csv('case,field,old,new\n1,Tax,1,2,3\n'))).toEqual(['cells', { row: 2 }])
+    // Excel ends its lines earlier where the last columns of 16 rows are empty
+    expect((await readRunRows(new TextEncoder().encode('case;field;old;new;group\r\n1;Tax;1;2\r\n2;Tax;1;3;B\r\n3;Tax;1;4;;\r\n'), { json: false, decimal: 'point' })).rows.map((r) => r.group)).toEqual([null, 'B', null])
   })
   test('a key, a field and lengths', async () => {
     expect(await fault(csv(`${HEAD},Tax,1,2,\n`))).toEqual(['case_key', { column: 'case', row: 2 }])

@@ -4579,7 +4579,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Evidence files of an execution (screenshots, logs, MP4 or WebM recordings) | execution | 10 files; a video 100 MiB, another file 10 MiB | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`) | TST-3 |
 | Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
 | The name of the other system that a run tests | test run | 100 characters | — | 422 `invalid_test_run` (`body.systemName`) | RUL-8 |
-| A file of a script's results | request | 2 MiB; 1,000 rows | — | 413 `payload_too_large`; 400 `validation_failed` (`details.reason`: `too_many_rows`); nothing is recorded | RUL-8 |
+| A file of a script's results | request | 2 MiB; 25,000 rows | — | 413 `payload_too_large`; 400 `validation_failed` (`details.reason`: `too_many_rows`); nothing is recorded | RUL-8 |
 | Refused rows of a script's results that the answer names | request | 200 | — | the rest is counted only | RUL-8 |
 | One execution's turn of Run with agent | execution | 10 min (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on | TST-4 |
 | One execution's model cost in Run with agent (at most what the agent run has left) | execution | 1.00 USD (`SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on | TST-4 |

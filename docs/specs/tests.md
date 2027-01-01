@@ -410,7 +410,7 @@ counts, results and field names, never a name, a step or a comment's text).
 | `POST /test-runs/:runId/executions/assign` | the owner or `tests.manage` | `ids` (up to 500 executions of the run) and `testerId` (or null); all or nothing (404 with `details.missing`) |
 | `GET /test-runs/:runId/export.csv` | `tests.read` | The CSV above; 10 a minute per person |
 | `GET /test-runs/:runId/cases.csv` | `tests.read` | The cases of the run as a table for a script; 10 a minute per person |
-| `POST /test-runs/:runId/results` | `tests.write` | What a script found, as a CSV file or an Excel workbook (`text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, at most 2 MB and 1,000 rows): answers `recorded`, `unchanged`, `refusedRows` and `refused` (the row, its case and the reason) |
+| `POST /test-runs/:runId/results` | `tests.write` | What a script found, as a CSV file or an Excel workbook (`text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, at most 2 MB and 25,000 rows): answers `recorded`, `unchanged`, `refusedRows` and `refused` (the row, its case and the reason) |
 | `GET /test-executions/:executionId` | `tests.read` | An execution with the case's copy, its comment, `mayRecord`, `mayAssign` and `nextUntestedId` (the next Untested execution of the same tester in the run, by case number, after this one and then from the start) |
 | `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result. Takes an `Idempotency-Key`: sent again after a lost answer, the result counts once and its `fileBug` files one bug |
 | `GET /test-executions/:executionId/attachments` | `tests.read` | The execution's evidence files that passed their checks, oldest first (upload and delete through [the attachments routes](attachments.md#evidence-on-test-results), target `test_execution`) |
@@ -489,9 +489,15 @@ files.
 
 3. **Import results** records each row as you. A row that cannot be taken is listed with its number and the reason, and the
    others are kept: a case that the run does not have, a case that is there twice, an unknown result, a comment that is missing,
-   longer than 10,000 characters, or holds a credential or personal data that the organisation refuses, a case that someone else tests, or a row with more or fewer cells than the first one
-   (put quotes around a text with a comma). A row that says what the run has already changes nothing, so the script may send
+   longer than 10,000 characters, or holds a credential or personal data that the organisation refuses, a case that someone else tests, or a row with more cells than the first one
+   or without the cell of its result (put quotes around a text with a comma; empty cells at the end of a row may be missing, as Excel leaves them out). A row that says what the run has already changes nothing, so the script may send
    the same file again. `untested` takes nobody's result back.
+
+**The table of the cases, filled in by hand.** Somebody can add the columns `result` and `comment` to the exported table and
+import that. It has a row for each step (`step`), and the steps of a case make one result: the worst of them (`fail`, then
+`blocked`, `invalid`, `skipped`, `untested`), with what was written beside any of them. A case passes when each of its steps does.
+A result in the first row of a case alone is that of the case, and a case without any result was not run. Where some steps
+pass and another has no result, or one that cannot be read, nothing is recorded for the case and that row is listed.
 
 A small script in Python, for a program that reads an amount and prints the shipping cost:
 
@@ -524,7 +530,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/csv" --data-binary
 ```
 
 A cell of the exported file that starts with `=`, `+`, `-` or `@` has a `'` in front, as in every export. A file that is no
-table, is an old (`.xls`) or locked workbook, lacks a column or has one twice, or has more than 1,000 rows is refused as a whole
+table, is an old (`.xls`) or locked workbook, lacks a column or has one twice, or has more than 25,000 rows is refused as a whole
 (400 `validation_failed`, `details.reason`: `not_a_table`, `unreadable`, `old_excel`, `locked`, `too_large`, `column_missing`,
 `column_twice`, `too_many_rows`).
 
