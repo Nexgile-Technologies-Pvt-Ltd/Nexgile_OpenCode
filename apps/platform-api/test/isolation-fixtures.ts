@@ -7194,6 +7194,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // PLT-10. A's audit log, listed or exported, by B's members: 404 before anything is read (A's rows include its ids).
   'audit.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [] }) },
   'audit.follow': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { after: '0' } }, ids: [] }) },
+  'audit.things': {
+    // END-5: what A's audit log is about, by name
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { q: 'secret' } }, ids: p.ids }
+    },
+  },
   // SEE-6: the numbers, the findings and the seal of A's audit log, by B's members: 404 before anything is read or written
   'audit.overview': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: lastDay(ctx) }, ids: [] }) },
   'audit.overview.file': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: lastDay(ctx) }, ids: [] }) },

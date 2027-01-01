@@ -4,6 +4,7 @@
  *
  * GET  /api/v1/orgs/:orgId/audit-events          audit.list    session or API token (scope audit:read)
  * GET  /api/v1/orgs/:orgId/audit-events/follow   audit.follow  session or API token (scope audit:read)
+ * GET  /api/v1/orgs/:orgId/audit-events/things   audit.things  session or API token (scope audit:read), 120 a minute per person
  * GET  /api/v1/orgs/:orgId/activity              activity.list every member (org.read), 120 a minute per person
  * POST /api/v1/orgs/:orgId/audit-events/export   audit.export  session (CSRF) or API token (scope audit:read)
  *
@@ -25,6 +26,7 @@ import { noteReader } from './overview/readers.ts'
 import { auditActor } from './route-hook.ts'
 import { auditFilters, followAuditEvents, listAuditEvents } from './search.ts'
 import { auditMetricsFor } from './sink.ts'
+import { thingsCalled } from './things.ts'
 
 type Routes = typeof ROUTES
 
@@ -32,12 +34,15 @@ export const AUDIT_LIST_PER_ORG_MINUTE = 600
 export const AUDIT_EXPORTS_PER_ORG_HOUR = 5
 
 const LIST_PER_PERSON: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** A question for each pause while somebody types a name. */
+const THINGS_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const EXPORT_PER_PERSON: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
 const ACTIVITY_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 
 export function auditHandlers(deps: AppDeps): {
   'audit.list': HandlerDef<Routes['audit.list']>
   'audit.follow': HandlerDef<Routes['audit.follow']>
+  'audit.things': HandlerDef<Routes['audit.things']>
   'audit.export': HandlerDef<Routes['audit.export']>
   'activity.list': HandlerDef<Routes['activity.list']>
 } {
@@ -84,6 +89,19 @@ export function auditHandlers(deps: AppDeps): {
         if (ctx.principal.kind === 'api_token') await noteReader(tx, ctx.principal.tokenId, new Date(deps.now()))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return page
+      },
+    },
+
+    'audit.things': {
+      authz: { action: 'audit.read', orgFrom: 'params.orgId' },
+      rateLimit: THINGS_PER_PERSON,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx } = orgScope(ctx)
+        await orgQuota('audit.things', tx.orgId, AUDIT_LIST_PER_ORG_MINUTE, 60)
+        const items = await thingsCalled(tx, query.q)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items }
       },
     },
 

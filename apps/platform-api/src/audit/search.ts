@@ -13,6 +13,7 @@
  * - Each optional filter is written `(${value} is null or column = ${value})`, and the transaction plans with the
  *   actual values (`plan_cache_mode = force_custom_plan`), so a missing filter costs nothing and the right index is
  *   used whichever filters are set (a generic plan of a prepared statement could not choose it).
+ * - A target is looked up in audit_events_one_target_idx (migration 0849), which has those of at most 200 characters, as the filter takes them.
  * - Display names are read at answer time from `users`, which row-level security shows only for current members of
  *   the organisation: anyone else (a person who left, a deleted account) is `displayName: null`; the row keeps the id.
  *   They are read with one `id = any(…)` query per page, not a subquery per row: under row-level security PostgreSQL
@@ -152,7 +153,7 @@ export function matching(tx: OrgTx, f: AuditFilters) {
         and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text or ${ofOne}::boolean and e.actor_type in ('user', 'runner'))
         and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
         and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
-        and (${f.targetId}::text is null or left(e.target_id, 200) = left(${f.targetId}::text, 200) and e.target_id = ${f.targetId}::text)
+        and (${f.targetId}::text is null or length(e.target_id) <= 200 and e.target_id = ${f.targetId}::text)
         and (${f.outcome}::text is null or e.outcome = ${f.outcome}::text)
         and (not ${kind !== null && !kind.isNone}::boolean or e.action = any(${ofKind}::text[]))
         and (not ${kind?.isNone === true}::boolean or e.action <> all(${ofKind}::text[]))`

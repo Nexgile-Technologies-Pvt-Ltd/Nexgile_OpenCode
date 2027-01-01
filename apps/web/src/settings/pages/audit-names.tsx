@@ -1,7 +1,8 @@
 /** What an event of the audit log is about, in words (END-5; docs/cloud/audit-log.md, "What an entry is about"). The log holds numbers; the names come with the list. */
 import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type AuditEventSummary, type AuditNamed, auditTargetName } from '@nexgile/platform-client'
+import { type AuditEventSummary, type AuditNamed, type AuditThing, auditTargetName } from '@nexgile/platform-client'
+import { formatShortDateTime } from '../format'
 import { auditTextIfAny } from './audit-overview/words'
 
 const nameFor = (event: AuditEventSummary, id: string): AuditNamed | undefined => event.names?.[id.toLowerCase()]
@@ -60,6 +61,13 @@ export function AuditTargetInFull({ event }: { event: AuditEventSummary }) {
       <code className="mt-0.5 block font-mono text-caption text-secondary">{`${target.type}:${target.id}`}</code>
     </>
   )
+}
+
+/** One that the filter proposes: two of the same name differ in what they are, and in when something happened to them. */
+export function AuditThingOption({ thing }: { thing: AuditThing }) {
+  const { t, i18n } = useTranslation()
+  const word = useTargetWord()
+  return <Named named={thing.named} kind={`${word(thing.type)}, ${t('web.settings.audit.filters.thingLast', { date: formatShortDateTime(thing.lastAt, i18n.language) })}`} />
 }
 
 /** What an action means. What stands between backticks is a name of the record. */

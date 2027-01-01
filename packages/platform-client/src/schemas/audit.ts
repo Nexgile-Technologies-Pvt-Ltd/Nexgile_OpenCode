@@ -133,6 +133,14 @@ export const AuditEventItem = z.strictObject({
 
 export const AuditEventsPage = Page(AuditEventItem)
 
+/** Words of a name, or an id. Without them: what something happened to last. */
+export const AuditThingsQuery = z.strictObject({ q: z.string().trim().max(200).default('') })
+/** A thing that the log is about: its name, and when something happened to it last. */
+export const AuditThing = z.strictObject({ id: Id, type: z.string().max(100), named: AuditNamed, lastAt: Timestamp })
+export type AuditThing = z.infer<typeof AuditThing>
+/** At most 20, those whose name begins with the words first. */
+export const AuditThings = z.strictObject({ items: z.array(AuditThing).max(20) })
+
 /** Most rows of one answer of `audit.follow`, and how many it has without `limit`. */
 export const AUDIT_FOLLOW_MAX = 1000
 
@@ -176,6 +184,18 @@ export const AUDIT_ROUTES = {
     params: OrgParams,
     query: AuditFollowQuery,
     response: AuditFollowPage,
+    auth: 'session_or_token',
+    scope: 'org',
+    scopes: ['audit:read'],
+  }),
+  /** What the log is about, by its name of today or of before, also when it is deleted: for the `targetId` of the other routes (END-5). */
+  'audit.things': defineRoute({
+    id: 'audit.things',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/audit-events/things',
+    params: OrgParams,
+    query: AuditThingsQuery,
+    response: AuditThings,
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['audit:read'],

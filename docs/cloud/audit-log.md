@@ -162,6 +162,11 @@ details, sealed, chainSeq }`. `sealed` is false for the few seconds before the s
 list allows 60 calls a minute per person (an API token counts as its person, and has [its own limits](rest-api.md#rate-limits)
 on top) and 600 a minute per organisation; answers are never cached (`Cache-Control: no-store`).
 
+**By the name of a thing:** `GET /api/v1/orgs/:orgId/audit-events/things?q=Refund` (route `audit.things`) answers what the log is about that is called so, or was called so
+before: `{ items: [{ id, type, named: { name, was?, isGone? }, lastAt }] }`, at most 20, those whose name begins with the words first. The `id` is the `targetId` for the list, the
+export and the overview. It knows the people, groups, units and things of Studio, as [above](#what-an-entry-is-about) and with the same rights: what the caller may not open is not there. `q` can be an
+id as well, and without `q` the answer is what something happened to last. 120 calls a minute per person. On the page it is the filter **What it happened to**.
+
 What happened in a workspace has the actor `{ type: "runner", id, displayName }`: the person for whom its agent, terminal or schedule did it, where the
 workspace knows one. The page says "Leo Lang, in a workspace".
 

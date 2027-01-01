@@ -66,7 +66,7 @@ export async function codingAgentWorkedOn(tx: OrgTx, projectId: string): Promise
 export async function isCommentRecorded(tx: OrgTx, previewId: string, commentId: string): Promise<boolean> {
   const rows = await tx.named('previews.comment_written')`
     select 1 from audit_events
-    where org_id = ${tx.orgId} and left(target_id, 200) = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
+    where org_id = ${tx.orgId} and length(target_id) <= 200 and target_id = ${previewId} and action = 'preview.commented' and details ->> 'comment_id' = ${commentId} limit 1`
   return rows.length > 0
 }
 

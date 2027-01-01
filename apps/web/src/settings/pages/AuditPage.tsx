@@ -21,7 +21,8 @@ import {
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
-import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type Member } from '@nexgile/platform-client'
+import { AUDIT_KINDS, AUDIT_OUTCOMES, type AuditEventSummary, type AuditThing, type Member } from '@nexgile/platform-client'
+import { Combo } from '../../company-map/write/Combo'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -58,7 +59,7 @@ import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
 import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, isAboutOneThing, namesInDetails } from './audit-names'
+import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from './audit-names'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
@@ -140,6 +141,15 @@ export default function AuditPage() {
     if (event.actor.type === 'user' && event.actor.isMember) return names.get(event.actor.id ?? '') ?? t('web.settings.members.unnamed')
     return t(ACTOR_TYPE_KEYS[event.actor.type] ?? 'web.settings.activity.actor.anonymous')
   }, [names, t])
+
+  const findThings = useCallback(async (words: string, signal: AbortSignal) =>
+    (await platform.call('audit.things', { params: { orgId: org.orgId }, query: { q: words.slice(0, 200) } }, { signal })).items, [org.orgId])
+  const [pickedThing, setPickedThing] = useState<AuditThing | null>(null)
+  /** What the filter for one thing means, by name: what somebody chose, or what the events are about that are there. */
+  const nameOfThing = (target: string): string => {
+    const named = pickedThing?.id === target ? pickedThing.named : target === '' ? undefined : snapshot.items.find(event => event.target?.id === target)?.names?.[target.toLowerCase()]
+    return named?.name ?? ''
+  }
 
   /** Whom a filter means, by name. */
   const nameOfFilter = useCallback((actor: string): string => {
@@ -328,6 +338,18 @@ export default function AuditPage() {
                   )}
                 </Field>
               )}
+              <Field label={t('web.settings.audit.filters.thing')}>
+                {({ id: field }) => (
+                  <Combo<AuditThing>
+                    id={field} label={t('web.settings.audit.filters.thing')} placeholder={t('web.settings.audit.filters.thingHint')} none={t('web.settings.audit.filters.noThing')} disabled={false}
+                    value={nameOfThing(draft.targetId.trim())} picked={draft.targetId} find={findThings} keyOf={one => one.id} optionOf={one => <AuditThingOption thing={one} />}
+                    onChoose={one => {
+                      if (one) setPickedThing(one)
+                      setDraft(d => ({ ...d, targetId: one?.id ?? '', targetType: '' }))
+                    }}
+                  />
+                )}
+              </Field>
               <Field label={t('web.settings.audit.filters.targetType')}>
                 {/* eslint-disable-next-line nexgile-web/no-literal-ui-text -- an example target type, as the platform names it */}
                 {props => <input {...props} value={draft.targetType} maxLength={100} autoComplete="off" spellCheck={false} placeholder="member" onChange={e => setDraft(d => ({ ...d, targetType: e.target.value }))} className={FIELD} data-audit-target-type="" />}

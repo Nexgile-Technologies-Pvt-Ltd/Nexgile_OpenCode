@@ -108,7 +108,7 @@ export async function retainAll(db: Db, cutoff: Date): Promise<RetentionResult[]
   return out
 }
 
-/** Names of what the log was about go with its entries: one that ended before the cutoff belongs to no entry that is left (migration 0846_audit_names.sql). */
+/** Names of what the log was about go with its entries: one that ended before the cutoff belongs to no entry that is left (migration 0848_audit_names.sql). */
 export async function forgetNames(db: Db, cutoff: Date, batchRows = AUDIT_RETENTION_BATCH_ROWS): Promise<number> {
   for (let forgotten = 0; ; ) {
     const gone = await db.system(

@@ -1,13 +1,14 @@
 /**
- * What an entry of the audit log is about, in words (END-5, #2215; named.ts, migration 0846_audit_names.sql), on PostgreSQL and through the routes of Studio: the names of
+ * What an entry of the audit log is about, in words (END-5, #2215; named.ts, migration 0848_audit_names.sql), on PostgreSQL and through the routes of Studio: the names of
  * today, of what is deleted and from before a rename, for the eyes of whoever asks; what is kept of them, and for how long.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AuditEventsPage, type AuditEventSummary } from '@nexgile/platform-client'
+import { AuditEventsPage, AuditThings, type AuditEventSummary } from '@nexgile/platform-client'
 import { BASE, type Person } from '../../../test/helpers/two-orgs.ts'
 import { accessWorld, type AccessWorld } from '../../studio/access/__tests__/access-world.ts'
 import { purgeProject } from '../../studio/projects/purge.ts'
 import { forgetNames } from '../jobs.ts'
+import { auditFilters, matching } from '../search.ts'
 import { sealAll } from '../sealer.ts'
 
 setDefaultTimeout(120_000)
@@ -126,6 +127,50 @@ describe('the names of what an entry is about', () => {
 })
 
 describe('what is kept of them', () => {
+  test('the log is found by the name of a thing: of today, of before, of what is deleted, and by its number; what the reader may not open is not there', async () => {
+    const things = async (who: Person, q: string) => {
+      const answer = await s.w.call(who, 'GET', `/api/v1/orgs/${s.A}/audit-events/things?${new URLSearchParams({ q })}`)
+      if (answer.status !== 200) throw new Error(`${answer.status} ${answer.text.slice(0, 400)}`)
+      return AuditThings.parse(answer.body).items
+    }
+    const said = async (who: Person, q: string) => (await things(who, q)).map(({ id, type, named }) => [id, type, named])
+    const deleted = await text(eddie, 'Kestrel letters')
+    await s.ok(eddie, 'DELETE', `/texts/${deleted}`)
+    const renamed = await s.group('Kestrel team', [eddie])
+    await s.ok(adam, 'PATCH', `/groups/${renamed}`, { name: 'Falcon team' })
+    const shut = await s.project('The Kestrel plan')
+    await s.shut(shut, [[adam, 'manage']])
+    // those whose name begins with the words first
+    const ofAll = await said(olivia, 'kestrel')
+    expect(ofAll).toContainEqual([deleted, 'studio_text', { name: 'Kestrel letters', isGone: true }])
+    expect(ofAll).toContainEqual([renamed, 'org_group', { name: 'Falcon team', was: 'Kestrel team' }])
+    expect(await said(ada, 'kestrel')).not.toContainEqual([shut, 'studio_project', expect.anything()])
+    expect((await said(ada, 'kestrel')).map(([id]) => id).sort()).toEqual([deleted, renamed].sort())
+    expect(await said(ada, shut)).toEqual([])
+    expect(await said(adam, 'kestrel plan')).toEqual([[shut, 'studio_project', { name: 'The Kestrel plan' }]])
+    expect(await said(ada, renamed.toUpperCase())).toEqual([[renamed, 'org_group', { name: 'Falcon team' }]])
+    expect(await said(ada, 'falcon')).toEqual([[renamed, 'org_group', { name: 'Falcon team' }]])
+    // the signs of a pattern are only signs, and somebody is found as well
+    expect(await said(ada, '%')).toEqual([])
+    expect(await said(ada, 'Nobody is called this')).toEqual([])
+    // without words: what something happened to last, newest first, each once
+    const lately = await things(ada, '')
+    expect(lately.slice(0, 2).map(({ id }) => id)).toEqual([renamed, deleted])
+    expect(new Set(lately.map(({ id, type }) => `${type} ${id}`)).size).toBe(lately.length)
+    // and who reads the log only
+    expect((await s.w.call(eddie, 'GET', `/api/v1/orgs/${s.A}/audit-events/things?q=kestrel`)).status).toBe(403)
+  })
+
+  test('what happened to one thing is looked up in its index, under row-level security too', async () => {
+    const plan = await inOrg(async (tx) => {
+      await tx.sql`select set_config('enable_seqscan', 'off', true), set_config('enable_bitmapscan', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)`
+      const filters = auditFilters({ targetId: eddie.userId }, new Date(), 'query')
+      return (await tx.sql`explain select e.id from audit_events e where e.org_id = ${tx.orgId} and ${matching(tx, filters)} order by e.occurred_at desc limit 25` as Array<Record<string, string>>).map((line) => Object.values(line)[0]).join('\n')
+    })
+    expect(plan).toContain('audit_events_one_target_idx')
+    expect(plan).toMatch(/Index Cond: .*target_id = /)
+  })
+
   test('whoever is served by the app reads the names and writes none', async () => {
     const refused = async (work: (tx: any) => Promise<unknown>) => s.w.t.db.withOrg(s.A, work, { name: 'test.write' }).then(() => 'written', (error: Error) => error.message)
     expect(await refused((tx) => tx.sql`insert into audit_names (org_id, id, until, name, is_gone) values (${s.A}, gen_random_uuid(), now(), 'x', true)`)).toMatch(/permission denied/)

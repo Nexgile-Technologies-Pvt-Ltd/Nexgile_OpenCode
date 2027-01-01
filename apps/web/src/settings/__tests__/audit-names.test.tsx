@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AuditEventSummary } from '@nexgile/platform-client'
 import { render, textOf } from '../../specs/__tests__/fixtures'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, isAboutOneThing, namesInDetails } from '../pages/audit-names'
+import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from '../pages/audit-names'
 
 const ID = '01a2d2cb-0582-707b-884d-b1b623d57db4'
 const MIA = '01a2d2cb-04eb-74a1-8cb3-30014bc5e6b2'
@@ -28,6 +28,11 @@ describe('what an event is about', () => {
   test('the details keep the number beside the name, and "everything that happened to it" is there for one thing only', () => {
     expect(textOf(render(<AuditTargetInFull event={event({ names: { [ID]: { name: 'Refund letters' } } })} />))).toContain(`studio_text:${ID}`)
     expect([isAboutOneThing(event()), isAboutOneThing(event({ target: { type: 'organization', id: ID } })), isAboutOneThing(event({ target: null }))]).toEqual([true, false, false])
+  })
+  test('one that the filter proposes says what it is, what became of it, and when something happened to it last', () => {
+    const said = (named: { name: string; was?: string; isGone?: true }) => textOf(render(<AuditThingOption thing={{ id: ID, type: 'studio_text', named, lastAt: '2027-01-01T10:00:00.000Z' }} />)).replaceAll(/\s+/g, ' ').trim()
+    expect(said({ name: 'Refund letters', isGone: true })).toMatch(/^Refund letters Skill, last on .*2027.*, deleted$/)
+    expect(said({ name: 'Refund crew', was: 'Refund team' })).toMatch(/^Refund team Skill, last on .*, now called “Refund crew”$/)
   })
   test('a name is text, whatever stands in it', () => {
     expect(render(<AuditTarget event={event({ names: { [ID]: { name: '<img src=x onerror=alert(1)>' } } })} />)).not.toContain('<img')
