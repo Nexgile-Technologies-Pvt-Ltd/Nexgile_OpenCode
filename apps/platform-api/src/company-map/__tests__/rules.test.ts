@@ -24,6 +24,7 @@ const bodyOf = (path: string, name: string): string => {
 test('the tables of the map are written in one file, and read by few', () => {
   // a document that was deleted takes its sentences out of every text, and changes nothing else (DRF-3)
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/papers/forget.ts', 'company-map/store.ts'])
+  expect(code.get('company-map/papers/forget.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(|\bstate\s*=|insert into company_map_(?:entries|texts|decisions)/)
   // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, and a run of the drafting agent shows how the entries stand that it wrote
   expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
@@ -44,6 +45,7 @@ test('the one function that makes a text count is called from one place, which n
   // the tours keep which step of them a person has seen, and the picture tells who looks at it: they decide nothing in the map
   expect(having(/SignedIn\.of\(/)).toEqual(['company-map/graph/handlers.ts', 'company-map/quality/handlers.ts', 'company-map/routes.ts', 'company-map/tours.ts'])
   expect(code.get('company-map/tours.ts')!).not.toMatch(/\bsettle\(|\bput\(|from '\.\/(?:service|store)/)
+  expect(code.get('company-map/graph/handlers.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(/)
   // the second one says yes to a version that was approved already, and that came out worse (PRV-2)
   expect(bodyOf('company-map/quality/gate.ts', 'letCount')).toMatch(/^export async function letCount\(person: SignedIn,[\s\S]*?!mayApprove\(looking\.viewer\)\) throw/)
 })
