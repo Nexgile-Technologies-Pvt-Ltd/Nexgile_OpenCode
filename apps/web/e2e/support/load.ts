@@ -229,6 +229,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const onFailed = (request: Request) => {
     if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
+  let lookedAt = ''
   const run = (step: () => Promise<unknown>, isAgain = false) => step().catch((error: unknown) => {
     if (!loadCut(error) && !(isAgain && endedByAnother(error))) throw error
     cut.push({ url: page.url(), module: true, at: Date.now() })
@@ -240,14 +241,18 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
     for (let loads = 1; ; loads++) {
       const until = Date.now() + timeout
       for (;;) {
-        if (await ready.isVisible().catch(() => false)) return
+        if (await ready.isVisible().catch((error: unknown) => {
+          // the place is there twice, for one: without these words it seems that nothing came
+          lookedAt = /strict mode violation[^\n]*/.exec(String(error))?.[0] ?? ''
+          return false
+        })) return
         const module = cut.findLast(c => c.module)
         if ((module && Date.now() - module.at >= settleMs) || Date.now() >= until) break
         await sleep(pollMs)
       }
       if (cut.length === 0 || loads > reloads) {
         const why = cut.length === 0 ? `within ${timeout} ms` : `after ${loads} loads, the last with ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url})`
-        throw new Error(`${page.url()}: ${String(ready)} did not show ${why}`)
+        throw new Error(`${page.url()}: ${String(ready)} did not show ${why}${lookedAt && `: ${lookedAt}`}`)
       }
       log(`[web-e2e] ${page.url()}: ${cut.length} request(s) failed with ${NETWORK_CHANGED} (${cut[0]!.url}), so it loads again`)
       ;(options.guard ?? guards.get(page))?.allow(CUT_IMPORT)

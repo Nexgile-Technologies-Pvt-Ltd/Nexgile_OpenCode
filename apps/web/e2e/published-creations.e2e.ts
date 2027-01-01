@@ -106,7 +106,7 @@ async function exportMenu(page: Page, id: string): Promise<void> {
 }
 
 /** The page of these tests tries to reach the network, which the browser refuses and says so. */
-const TRIES = /Content Security Policy/
+const TRIES = /Content.Security.Policy/
 const publishPage = (org: TestOrg, workspaceId: string, id: string) => `${listPath(org)}/of/${workspaceId}/${id}`
 
 test.describe('in a workspace', () => {
