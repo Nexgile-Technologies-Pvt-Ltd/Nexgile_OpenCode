@@ -100,6 +100,8 @@ A program counts all of this, and no model has a say in it. It is the same on a 
   of 366 customers with a contract whom Support does not know, and 12 clients whom the CRM does not know, at most 12 can be missing, and these 12 decide whether there is a number. The card names
   both. That second count is asked only then.
 - **What nobody could count**, and why: whoever may see only some of the partners is not told that one is missing, and not how many.
+- **Inside one source nobody counts it.** An order whose customer is missing in the same database is left out in silence, as in every question to one database. To count them, a source would be asked
+  once more for each of its own links, and a database that looks after its links has none.
 - **Two things that are not about the same.** Somebody sees the shipping costs of all regions and the turnover of the north alone. Then a share of both is the share of nobody, and it stands beside
   the number: "All rows count in Shipping costs, and only those that you may see in Turnover." The number stays, because only the source knows whether its rule leaves out a row at all.
 - **A share that looks into a second source for each row.** "Returns that were paid back on time" has every return of the warehouse, and the money of the north alone: nearly all the others look
