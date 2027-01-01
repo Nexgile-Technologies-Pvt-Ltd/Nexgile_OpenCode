@@ -539,6 +539,9 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       const who = input.ctx.members.A[role]
       const standing = await stand(clean)
       if (!standing) continue
+      // where a set-up let the Git host say what each person may read (CTL-5), the places of A's people close at their first call: no role decides that, and no route
+      const byHost = await input.ctx.world.t.admin`delete from org_git_settings where org_id = ${input.ctx.orgA.id} and repositories_by = 'person' returning org_id`
+      if (byHost.length > 0) standing.before = await snapshotA(input.ctx)
       const { s, before } = standing
       clean = true
       const action = routeAction(input.handlers[id], s.input, who)
