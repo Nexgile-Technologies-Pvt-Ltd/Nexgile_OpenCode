@@ -523,6 +523,8 @@ test('a number, the whole answer, the table, the list or the file fails; three s
   })
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.locator('[data-results-save]').dblclick()])
   await expect(said(page)).toHaveText(r('saved', { name: download.suggestedFilename() }))
+  // the text that is still there to copy does not take the keyboard back
+  await expect(byHand).not.toBeFocused()
   await expect(message).toHaveCount(0)
   await holds(() => files, 1, 1_000, 'the files that were made')
 

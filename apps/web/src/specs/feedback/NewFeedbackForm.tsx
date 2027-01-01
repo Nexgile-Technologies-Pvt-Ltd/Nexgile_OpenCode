@@ -67,6 +67,7 @@ export function NewFeedbackForm({ client, orgId, projectId, onSent, onClose }: N
     <form noValidate onSubmit={(event) => void send(event)} className="flex flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby={`${id}-title`} aria-busy={busy} data-new-feedback="">
       <h3 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.feedback.new.title')}</h3>
       <TextField
+        autoFocus
         ref={titleRef}
         id={`${id}-item-title`}
         name="title"

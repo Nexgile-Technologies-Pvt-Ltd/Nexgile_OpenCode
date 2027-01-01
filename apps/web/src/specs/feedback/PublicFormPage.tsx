@@ -84,10 +84,7 @@ export function PublicFormView({ form, values, problems, problem, busy = false, 
           onSubmit()
         }}
       >
-        <div aria-live="assertive">
-          {count > 0 && <Notice>{t('specs.feedback.public.fixFields', { count })}</Notice>}
-          {problem && !problem.field && <Notice>{t(problem.key, problem.values)}</Notice>}
-        </div>
+        <div aria-live="assertive">{count > 0 && <Notice>{t('specs.feedback.public.fixFields', { count })}</Notice>}</div>
         <TextField id={`${id}-title`} name="title" label={t('specs.feedback.field.title')} autoComplete="off" required maxLength={FEEDBACK_LIMITS.titleChars + 50} value={values.title} error={errorOf('title')} onChange={(event) => onChange({ ...values, title: event.target.value })} data-public-field="title" />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-body`} className="text-label-sm font-medium">{t('specs.feedback.public.body')}</label>
@@ -118,6 +115,8 @@ export function PublicFormView({ form, values, problems, problem, busy = false, 
           <label htmlFor={`${id}-website`}>{t('specs.feedback.public.website')}</label>
           <input id={`${id}-website`} name="website" type="text" tabIndex={-1} autoComplete="off" value={values.website} onChange={(event) => onChange({ ...values, website: event.target.value })} />
         </div>
+        {/* above the button that was pressed: the head of the form is out of sight on a phone */}
+        <div aria-live="assertive" className="empty:-mb-4" data-public-form-refused="">{problem && !problem.field && <Notice>{t(problem.key, problem.values)}</Notice>}</div>
         <PrimaryButton type="submit" disabled={busy} className="self-start" data-public-form-send="">{busy ? t('specs.feedback.public.sending') : t('specs.feedback.public.send')}</PrimaryButton>
       </form>
     </div>

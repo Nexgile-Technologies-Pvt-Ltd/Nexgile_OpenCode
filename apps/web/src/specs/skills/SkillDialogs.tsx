@@ -33,6 +33,9 @@ import { checkNewSkill, isLibraryCopy, nameMayBeInside, libraryCopyProblem, newS
 /** Files one upload takes (the API lets one person create 30 documents an hour). */
 export const UPLOAD_MAX_FILES = 20
 
+/** Leads to the field that has to be changed. */
+const goTo = (field: NewSkillField) => document.querySelector<HTMLElement>(`[data-new-skill-${field}]`)?.focus()
+
 const FIELD = 'rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 
 function useOpen() {
@@ -170,14 +173,19 @@ export function NewSkillDialog({ orgId, projectId, client, onClose, onCreated }:
     event?.preventDefault()
     if (submitter.busy) return
     setTouched(true)
-    if (checkNewSkill(values).length > 0) return
+    const [fault] = checkNewSkill(values)
+    if (fault) return goTo(fault.field)
     setBusy(true)
     setProblem(null)
     const outcome = await submitter.submit(newSkillBody(values))
     if (!open.current) return
     setBusy(false)
     if (outcome.kind === 'done') onCreated(outcome.value)
-    else if (outcome.kind === 'failed') setProblem(skillProblem(outcome.error))
+    else if (outcome.kind === 'failed') {
+      const next = skillProblem(outcome.error)
+      setProblem(next)
+      if (next.field === 'name') requestAnimationFrame(() => goTo('name'))
+    }
   }
 
   return (

@@ -99,6 +99,7 @@ function NotNowForm({ id, isGiving, now, written, onGive, onCancel }: { id: stri
   }, [written, reason, day])
   const [wasSent, setWasSent] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
+  const dayField = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
   const dayAhead = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10)
   const [min, max] = [dayAhead(1), dayAhead(THEME_ANSWER_LIMITS.lookAgainDays)]
@@ -113,7 +114,8 @@ function NotNowForm({ id, isGiving, now, written, onGive, onCancel }: { id: stri
         event.preventDefault()
         setWasSent(true)
         if (!reason.trim()) return field.current?.focus()
-        if (day >= min && day <= max) onGive(reason.trim(), day)
+        if (!(day >= min && day <= max)) return dayField.current?.focus()
+        onGive(reason.trim(), day)
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || isGiving) return
@@ -130,7 +132,7 @@ function NotNowForm({ id, isGiving, now, written, onGive, onCancel }: { id: stri
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-day`} className="text-label-sm font-medium">{t('specs.feedback.desk.notNow.day')}</label>
-          <input type="date" id={`${id}-day`} value={day} min={min} max={max} disabled={isGiving} onChange={(event) => setDay(event.target.value)} aria-invalid={dayProblem ? true : undefined} aria-describedby={dayProblem ? `${id}-day-problem` : undefined} className={`${SPECS_FIELD} max-w-48`} data-desk-day="" />
+          <input ref={dayField} type="date" id={`${id}-day`} value={day} min={min} max={max} disabled={isGiving} onChange={(event) => setDay(event.target.value)} aria-invalid={dayProblem ? true : undefined} aria-describedby={dayProblem ? `${id}-day-problem` : undefined} className={`${SPECS_FIELD} max-w-48`} data-desk-day="" />
           {dayProblem && <p id={`${id}-day-problem`} className="text-label-sm text-destructive">{dayProblem}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
