@@ -153,8 +153,16 @@ describe('what is not right yet', () => {
   const says = (kind: CompanyMapKind, content: object, path: string[], message: string) => textOf(html(problemWords(i18n.t, kind, content as Readonly<Record<string, unknown>>, { path, message }))).trim()
   test('an entry that is not there is named, in the words of the page', () => {
     expect(says('number', { object: 'parcel' }, ['object'], 'The map has no business object "parcel".')).toBe('Whose rows it counts: “parcel” is not in the map, or somebody took it out.')
-    expect(says('thing', { in: { crm: { object: 'account' } } }, ['in', 'crm', 'object'], 'The map has no object "account", or it was taken out.')).toBe('Where it lies, crm, object: “account” is not in the map, or somebody took it out.')
+    expect(says('thing', { in: { crm: { object: 'account' } } }, ['in', 'crm', 'object'], 'The map has no object "account", or it was taken out.')).toBe('Where it lies, crm, What it is there: “account” is not in the map, or somebody took it out.')
     expect(says('number', {}, ['object'], 'The map has no business object "".')).toBe('Whose rows it counts: still missing')
+    expect(says('action', { check: {} }, ['check', 'read'], 'Required.')).toBe('How the result is checked, Looked at with: still missing')
+  })
+  test('a value of a rule is found by the number of its case and by what people call the field', () => {
+    const field = (title: string) => ({ type: 'object', properties: { x: { type: 'integer', title } } })
+    const rule = { input: field('Amount of the order'), output: field('Discount'), table: { rows: [{ when: { x: 1 } }, { when: { x: 'many' }, then: { x: 'much' } }], otherwise: { x: 'much' } } }
+    expect(says('rule', rule, ['table', 'rows', '1', 'when', 'x'], 'Write a whole number.')).toBe('Case 2, Amount of the order: Write a whole number.')
+    expect(says('rule', rule, ['table', 'rows', '1', 'then', 'x'], 'Write a whole number.')).toBe('Case 2, Discount: Write a whole number.')
+    expect(says('rule', rule, ['table', 'otherwise', 'x'], 'Write a whole number.')).toBe('In all other cases, Discount: Write a whole number.')
   })
 })
 

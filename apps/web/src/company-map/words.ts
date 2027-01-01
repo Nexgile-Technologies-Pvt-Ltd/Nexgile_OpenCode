@@ -11,6 +11,11 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',
+  'studio.map.field.object': 'companyMap.kind.object',
+  'studio.map.field.connection': 'studio.map.field.source',
+  'studio.map.say.asked': 'companyMap.say.asked',
+  'studio.map.say.rowsNobody': 'companyMap.say.rows',
+  'studio.map.say.rowsOthers': 'companyMap.say.rows',
   'studio.map.state.draft': 'companyMap.state.toDecide',
   'studio.map.state.tested': 'companyMap.state.toDecide',
   'studio.map.empty.map': 'companyMap.find.nothingYet',
@@ -59,3 +64,5 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.questions.column.may': 'companyMap.questions.column.may',
   'studio.map.together.about': 'companyMap.together.about',
 }
+/** The same for somebody who neither writes nor approves. They see what counts and what they may ask, so an empty list is no empty map. */
+export const READER_WORDS: OtherWords = { ...COMPANY_WORDS, 'studio.map.empty.map': 'companyMap.find.nothingForYou' }

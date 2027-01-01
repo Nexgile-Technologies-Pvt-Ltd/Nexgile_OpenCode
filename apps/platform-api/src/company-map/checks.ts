@@ -13,6 +13,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { askerOf, type OpenSources } from './access.ts'
 import { asNodes, isGroup, nameOf, namesIn } from './needs.ts'
+import { withoutClosedParts } from './parts.ts'
 import { lookingFor, MapRefused, onlyOpen, record, type Decider, type Doer, type MapEnv } from './service.ts'
 import { tablesOf } from './sources/contents.ts'
 import type { Asker } from './sources/store.ts'
@@ -83,10 +84,20 @@ export async function lookAt(tx: OrgTx, { open, asker, now }: { open: OpenSource
   return { problems, results }
 }
 
+/** A form that changes an entry does not speak of its source, and a change keeps it: so a try takes it too. Nothing for somebody who may not see all of the entry. */
+async function sourceOf(tx: OrgTx, open: OpenSources, key: CompanyMapKey): Promise<unknown> {
+  const row = await readEntry(tx, key, open)
+  if (!row || row.removed) return undefined
+  const [cut] = await withoutClosedParts(tx, open, 'entries', [{ kind: key.kind, content: row.entry.content }])
+  return cut?.more === false ? cut.content.source : undefined
+}
+
 /** Tries a content that nobody has saved. Nothing of it is kept. */
 export async function tryContent(env: MapEnv, tx: OrgTx, viewer: Decider['viewer'] | Parameters<typeof lookingFor>[2], { kind, id, content: sent }: z.output<typeof CompanyMapTry>): Promise<CompanyMapTried> {
   const { open } = await lookingFor(env, tx, viewer)
-  const { state: _state, approved: _approved, ...fields } = sent
+  const { state: _state, approved: _approved, ...said } = sent
+  const source = id === undefined || said.source !== undefined ? undefined : await sourceOf(tx, open, { kind, id })
+  const fields = source === undefined ? said : { source, ...said }
   const content = { ...fields, id: id ?? (typeof fields.id === 'string' ? fields.id : 'new'), title: typeof fields.title === 'string' ? fields.title : '' } as EntryContent
   const no = (message: string): CompanyMapTried => ({ problems: [{ path: [], message }], checks: [], risk: 'low', alone: null })
   if (!noBidiControls(JSON.stringify(content))) return no(BIDI_CONTROLS_MESSAGE)

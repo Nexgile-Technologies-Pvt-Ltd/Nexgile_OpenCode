@@ -24,7 +24,7 @@ import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { Sentences } from '../EntryCard'
 import { fieldsOfOthers, namedIn, plainOf } from '../plain'
 import type { CompanyFilters } from '../place'
-import { problemWords } from '../problem-words'
+import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
 import { useSourceName } from '../sources'
 import { MatchFields } from '../matches/MatchFields'
@@ -57,6 +57,10 @@ const NOT_TRIED: ReadonlySet<string> = new Set(['id', 'owner', 'source', 'state'
 /** What nobody has to press "+" for. */
 const OPENED: Readonly<Partial<Record<CompanyMapKind, readonly string[]>>> = {
   object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'],
+}
+/** What the format says about these fields is about the files of a package, and a company has none. */
+const EXPLAINED: Readonly<Partial<Record<CompanyMapKind, Readonly<Record<string, string>>>>> = {
+  read: { connection: 'companyMap.write.explain.connection' }, action: { connection: 'companyMap.write.explain.connection', 'check.read': 'companyMap.write.explain.read' }, example: { query: 'companyMap.write.explain.query' },
 }
 
 export interface Writing { content: Record<string, unknown>; text: string | null }
@@ -106,7 +110,10 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const [lacks, setLacks] = useState(false)
   // what the map does not have is not asked for
   const notThere = new Set(names.filter(({ state }) => state === null).map(keyText))
-  const objects = useRead(calls, ((kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content)).filter((key) => !notThere.has(key)))
+  // a lookup and an action offer the fields of their object, and an action those that the lookup gives which checks it
+  const itsObject = kind === 'read' || kind === 'action' ? textOf(content.object) : ''
+  const itsCheck = kind === 'action' ? textOf(fieldsOf(content.check).read) : ''
+  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
@@ -165,7 +172,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
         <FieldForm
           key={text === null ? 'form' : 'text'} field={asField} title={textOf(content.title)} files={draft.files} file={draft.file} part={draft.part} disabled={busy} asTyped opened={OPENED[kind] ?? []} isHidden={isHidden}
           onSet={(path, value: Json | undefined) => { const next = withValue(draft, path, value); if (next === null) return false; change(next); return true }}
-          calls={({ path }) => (path.length !== 1 ? null : path[0] === 'object' ? t('companyMap.kind.object') : path[0] === 'connection' ? t('companyMap.card.sources', { count: 1 }) : null)}
+          calls={({ path }) => (path.length === 1 ? fieldLabel(t, kind, String(path[0])) : null)}
+          explains={({ path }) => { const said = EXPLAINED[kind]?.[path.join('.')]; return said === undefined ? null : t(said) }}
           named={([of], { id: fieldId, label, describedBy, isWrong, disabled }, name, set) => {
             const its = of && of.before === '' ? kindOfPart(of.part) : null
             if (its) {
@@ -177,7 +185,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
               <SourceField id={fieldId} name="connection" label={label} describedBy={describedBy} isWrong={isWrong} disabled={disabled} value={name} keys={sources} onChange={(key) => set(key || undefined)} />
             )
           }}
-          problemAt={(path) => problems.find((one) => one.path.join('.') === path.join('.'))?.message ?? null}
+          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : found.message }}
         />
       )}
     </>

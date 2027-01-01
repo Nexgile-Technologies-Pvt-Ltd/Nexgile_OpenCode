@@ -129,20 +129,19 @@ const rule: Sentences = ({ t, content }) => {
   ]
 }
 
-const read: Sentences = ({ t, content }) => {
-  const say = speakerOf(t, 'action')
+const read: Sentences = ({ t, content, named }) => {
   const [needs, gives] = [fieldNames(content.input), fieldNames(content.output)]
   return [
-    textOf(content.connection) !== null ? t('companyMap.plain.read', { connection: v.plain(content.connection as Json, say) }) : t('companyMap.plain.readOnly'),
+    textOf(content.connection) !== null ? t('companyMap.plain.read', { connection: named.sourceOf(textOf(content.connection)!) }) : t('companyMap.plain.readOnly'),
     needs.length > 0 && t('companyMap.plain.needs', { fields: formatList(needs) }),
     gives.length > 0 && t(fieldsOf(content.output).type === 'array' ? 'companyMap.plain.givesList' : 'companyMap.plain.gives', { fields: formatList(gives) }),
   ]
 }
 
-const action: Sentences = ({ t, content }) => {
+const action: Sentences = ({ t, content, named }) => {
   const say = speakerOf(t, 'action')
   return [
-    t('companyMap.plain.action', { connection: v.plain(content.connection as Json | undefined, say) }),
+    textOf(content.connection) !== null && t('companyMap.plain.action', { connection: named.sourceOf(textOf(content.connection)!) }),
     textOf(content.effect) !== null && v.word('effect')(content.effect as Json, say),
     content.approval !== undefined && v.approvalShort(content.approval as Json, say),
     content.limit !== undefined && v.limit(content.limit as Json, say),

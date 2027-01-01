@@ -190,6 +190,8 @@ export function fieldLabel(t: TFunction, kind: MapKind, field: string): string {
   if (kind === 'rule' && field === 'table') return t('studio.map.field.rows')
   if (kind === 'variant') return variantLabel(t, field)
   if (kind === 'number' && (field === 'object' || field === 'thing')) return t('studio.map.field.countedRows')
+  // the key of an action tells two orders apart, not two rows
+  if (kind === 'action' && field === 'key') return t('studio.form.label.actions_key')
   if (kind === 'example' && field === 'also') return t('studio.map.field.wordings')
   if (kind === 'match' && MATCH_HOW[field]) return t(`studio.map.match.row.${field}`)
   const key = `studio.map.field.${field}`

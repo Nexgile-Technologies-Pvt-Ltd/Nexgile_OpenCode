@@ -2,7 +2,7 @@
  * The form of a thing that lies in several sources (CMP-4): in which objects people know it, which field holds its key there and how that becomes
  * the common one, which source says which ones there are, and which one counts when two of them differ.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
@@ -40,6 +40,23 @@ export function sharedFields(thing: Fields, read: ReadEntries): { name: string; 
   return [...all].filter(([name, { parts }]) => parts.length > 1 || Object.hasOwn(fieldsOf(thing.leads), name)).map(([name, one]) => ({ name, ...one }))
 }
 
+/** A part with these fields as its key there. What was said about a field of the key goes when the key is another one. */
+const withKey = (part: Fields, names: readonly string[]): Fields =>
+  part.match !== undefined ? { ...part, key: names.length > 1 ? [...names] : (names[0] ?? '') } : names.length > 1 ? { ...part, key: [...names], join: part.join ?? '-' } : withField(withField({ ...part, key: names[0] ?? '' }, 'join', undefined), 'by_field', undefined)
+
+/** The parts that somebody has just added get the key of their object, as soon as it was read. `waiting`: their names. Null: nothing changes. */
+export function withKeysOfObjects(thing: Fields, waiting: ReadonlySet<string>, read: ReadEntries): { thing: Fields; done: string[] } | null {
+  const parts = fieldsOf(thing.in)
+  const done = [...waiting].filter((name) => parts[name] === undefined || read.has(`object/${textOf(fieldsOf(parts[name]).object)}`))
+  if (done.length === 0) return null
+  const next = done.flatMap((name) => {
+    const part = fieldsOf(parts[name])
+    const key = KEY_NAMES(read.get(`object/${textOf(part.object)}`)?.key)
+    return key.length > 0 && KEY_NAMES(part.key).length === 0 ? [[name, withKey(part, key)] as const] : []
+  })
+  return { thing: next.length === 0 ? thing : { ...thing, in: { ...parts, ...Object.fromEntries(next) } }, done }
+}
+
 export interface ThingFieldsProps {
   content: Fields
   disabled: boolean
@@ -58,6 +75,14 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
   const titleOf = ({ name, part }: (typeof parts)[number]): string => t('companyMap.write.thing.partIn', { name: named.titleOf({ kind: 'object', id: textOf(part.object) }), source: named.sourceOf(textOf(part.source) || name) })
   const shared = parts.length > 1 ? sharedFields(content, read) : []
   const leads = fieldsOf(content.leads)
+  // what is added takes the key that its object has, and the person can still choose another one
+  const waiting = useRef(new Set<string>())
+  useEffect(() => {
+    const found = withKeysOfObjects(content, waiting.current, read)
+    if (found === null) return
+    for (const name of found.done) waiting.current.delete(name)
+    if (found.thing !== content) onChange({ ...found.thing })
+  }, [content, read, onChange])
   return (
     <div className="flex min-w-0 flex-col gap-4" data-thing-fields={parts.length}>
       <fieldset className="flex min-w-0 flex-col gap-3" data-change-group="in">
@@ -77,7 +102,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
                   </div>
                   <KeyFields
                     label={t('companyMap.write.thing.key')} object={object} value={KEY_NAMES(part.key)} disabled={disabled}
-                    onChange={(names) => setPart(name, part.match !== undefined ? { ...part, key: names.length > 1 ? names : (names[0] ?? '') } : names.length > 1 ? { ...part, key: names, join: part.join ?? '-' } : withField(withField({ ...part, key: names[0] ?? '' }, 'join', undefined), 'by_field', undefined))}
+                    onChange={(names) => setPart(name, withKey(part, names))}
                   />
                   {part.match === undefined ? <KeyRuleFields rule={rule} isJoined={KEY_NAMES(part.key).length > 1} disabled={disabled} onChange={(next) => setPart(name, { ...about, ...next })} /> : (
                     <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" data-part-match={textOf(part.match)}>
@@ -94,7 +119,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
         {parts.length < PACKAGE_LIMITS.partsOfThing && (
           <EntryPicker
             name="in" label={t(parts.length === 0 ? 'companyMap.write.thing.first' : 'companyMap.write.thing.another')} hint={t('companyMap.write.thing.whereHint')} kinds={['object']} value={null} title={null} calls={calls} disabled={disabled}
-            onChange={(key, title, item) => { if (key === null || !item) return; onPick(key, title); onChange(withPart(content, item)) }}
+            onChange={(key, title, item) => { if (key === null || !item) return; onPick(key, title); const next = withPart(content, item); for (const name of Object.keys(fieldsOf(next.in))) if (!Object.hasOwn(fieldsOf(content.in), name)) waiting.current.add(name); onChange(next) }}
           />
         )}
       </fieldset>

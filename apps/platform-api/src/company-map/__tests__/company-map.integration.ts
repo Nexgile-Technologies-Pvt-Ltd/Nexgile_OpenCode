@@ -291,6 +291,10 @@ describe('trying', () => {
     const attempt = async (body: unknown, who = m.editor) => CompanyMapTried.parse((await m.w.call(who, 'POST', m.url('/try'), body)).body)
     const good = await attempt({ kind: 'number', content: { ...(await m.entry('number/net-sales')).content, source: from('crm', 'sales.it') } })
     expect([good.problems, good.risk, good.alone, good.checks.map(({ name, outcome }) => [name, outcome])]).toEqual([[], 'high', 'money', [['complete', 'passed'], ['names', 'passed'], ['tables', 'not_run'], ['days', 'passed']]])
+    // a form that changes an entry does not speak of its source: the one of the entry stays, and nothing is missing
+    const { source: _source, ...form } = (await m.entry('number/net-sales')).content as Record<string, unknown>
+    expect((await attempt({ kind: 'number', id: 'net-sales', content: form })).problems).toEqual([])
+    expect((await attempt({ kind: 'number', content: form })).problems.map(({ path }) => path)).toEqual([['source']])
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
     // signs that turn the words around are said as what they are, before anything else is looked at
