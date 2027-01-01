@@ -158,9 +158,9 @@ describe('a decision of a meeting', () => {
   test('at no place, on a page whose requirements have criteria, it is a requirement of its own with its first criterion', () => {
     const { after, source } = decided({ kind: 'add', at: null, text: 'A match can be taken back.', title: 'take a match back' })
     expect(source).toBe('AC-MAT-010.1')
-    expect(read(after!).filter(([ref]) => ref.includes('MAT-010'))).toEqual([['REQ-MAT-010', 'Take a match back'], ['AC-MAT-010.1', 'A match can be taken back.']])
+    expect(read(after!).filter(([ref]) => ref?.includes('MAT-010'))).toEqual([['REQ-MAT-010', 'Take a match back'], ['AC-MAT-010.1', 'A match can be taken back.']])
     // and nothing else of the page is another one
-    expect(read(after!).filter(([ref]) => !ref.includes('MAT-010'))).toEqual(read(PAGE))
+    expect(read(after!).filter(([ref]) => !ref?.includes('MAT-010'))).toEqual(read(PAGE))
   })
   test('one that changes, and one that goes', () => {
     const was = rule('AC-MAT-001.1').text

@@ -957,7 +957,7 @@ describe('what a person says', () => {
     const { id } = await create(s)
     await settle()
     const [piece, next] = await pieces(s, id)
-    const say = (who: string, kind: CodeSortKind, seen: string | null, ids = [piece!.id]) => app.call(who, 'POST', `${s.url}/${id}/decisions`, { kind, pieceIds: ids, seen })
+    const say = (who: typeof P.editor, kind: CodeSortKind, seen: string | null, ids = [piece!.id]) => app.call(who, 'POST', `${s.url}/${id}/decisions`, { kind, pieceIds: ids, seen })
     const both = await Promise.all([say(P.editor, 'mixed', null), say(P.second, 'technical', null)])
     expect(both.map((r) => r.status)).toEqual([200, 200])
     const [mine, theirs] = both.map((r) => CodeSortDecision.parse(r.body))
