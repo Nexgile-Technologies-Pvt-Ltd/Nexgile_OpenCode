@@ -34,6 +34,8 @@ export interface AskedMail {
   kinds: MailKind[]
   /** The design of the organization that the package names, by its name (STP-3). */
   design?: string
+  /** What looks like an address of the web in the values of the text: the email makes no link of it. */
+  foreign?: string[]
 }
 
 /** People outside the company who may answer, without an account (FLW-9). Without `enough`, the answer of one of them is enough. */
@@ -64,6 +66,8 @@ export interface OutsidePerson {
   text: string
   /** What the question is about, one line for each, below the text and on the page. */
   facts?: Array<{ label: string; value: string }>
+  /** As in `AskedMail`. */
+  foreign?: string[]
   /** On the button of the email, and on the link below it for whoever says no. */
   button?: string
   no?: string

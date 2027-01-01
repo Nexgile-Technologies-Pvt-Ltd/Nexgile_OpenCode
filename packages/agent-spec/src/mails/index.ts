@@ -98,8 +98,8 @@ export function deadlineFor(at: Date, { language, timeZone }: Reader): { day: st
   return { day: say({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), time: say({ dateStyle: 'long', timeStyle: 'short' }) }
 }
 
-/** The words with every value as its reader says it. */
-export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader: Reader): { ok: true; text: string } | { ok: false; problem: ExprProblem } {
+/** The words with every value as its reader says it. `onValue` gets each of these values, because they come from a case and not from the package. */
+export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader: Reader, onValue?: (text: string) => void): { ok: true; text: string } | { ok: false; problem: ExprProblem } {
   let text = ''
   for (const part of parts) {
     if (typeof part === 'string') {
@@ -108,7 +108,28 @@ export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader
     }
     const result = evaluate(part, values)
     if (!result.ok) return result
-    text += sayValue(result, reader)
+    const said = sayValue(result, reader)
+    onValue?.(said)
+    text += said
   }
   return { ok: true, text }
 }
+
+// --- Addresses in the values ------------------------------------------------------------------------------------------------------------
+
+/** It has no width and no picture, and no address may have it: where a program makes a link all the same, the link opens nothing. */
+const APART = '\u200c'
+
+/**
+ * The same words, in which no mail program finds an address of the web. It makes a link of `https://…`, of `www.…` and of `shop.example` too, whoever
+ * wrote it, and below the name of our sender a stranger would trust it. An address for emails stays one.
+ */
+export const withoutLinks = (text: string): string =>
+  text.replace(/\S+/g, (word) => {
+    if (!word.includes('://') && word.includes('@')) return word
+    return word.replaceAll('://', `:${APART}//`).replace(/(?<=[\p{L}\p{N}-])\.(?=\p{L})/gu, `${APART}.`)
+  })
+
+/** The words of a value that look like such an address. A value that is a whole one and nothing else is a link that the package wants, such as the page of a parcel. */
+export const addressesIn = (value: string): string[] =>
+  /^\s*https?:\/\/\S+\s*$/i.test(value) ? [] : (value.match(/\S+/g) ?? []).filter((word) => withoutLinks(word) !== word)

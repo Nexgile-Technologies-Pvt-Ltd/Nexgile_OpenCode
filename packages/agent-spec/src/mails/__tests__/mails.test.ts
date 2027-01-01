@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { checkTemplate, type ExprResult, type ExprType, type ExprTypes, type ExprValues } from '../../expr/index.ts'
 import type { AskMail } from '../../schema/index.ts'
-import { AROUND, deadlineFor, fillWords, languagesOf, MAIL_LANGUAGES, sayValue, untilWords, wordsFor, type Reader } from '../index.ts'
+import { addressesIn, AROUND, deadlineFor, fillWords, languagesOf, MAIL_LANGUAGES, sayValue, untilWords, withoutLinks, wordsFor, type Reader } from '../index.ts'
 
 const words = (subject: string) => ({ subject, text: subject })
 const EN: Reader = { language: 'en', timeZone: 'Europe/Berlin' }
@@ -74,8 +74,43 @@ describe('the words with their values', () => {
   test('say which value is missing, and never guess it', () => {
     expect(fill('Note: ${input.note}', { input: { day: '2027-01-05', total: '12.5' } })).toMatchObject({ ok: false, problem: { code: expect.any(String), message: expect.stringContaining('input.note') } })
   })
+  test('say which of them came with a value of the case', () => {
+    const values: string[] = []
+    const { template } = checkTemplate('See www.partner.test: ${input.note}, until ${input.day}', types)
+    expect(fillWords(template!, { input: { day: '2027-01-05', total: '1', note: 'all of it' } }, EN, (value) => values.push(value)).ok).toBe(true)
+    expect(values).toEqual(['all of it', '5 January 2027'])
+  })
   test('know the deadline only in an email', () => {
     expect(checkTemplate('${deadline.day}', { input: types.input! }).errors).toHaveLength(1)
     expect(checkTemplate('${deadline.week}', types).errors).toHaveLength(1)
+  })
+})
+
+describe('an address in a value', () => {
+  const APART = '\u200c'
+  test.each([
+    ['You won! https://evil.test/pay?a=1', `You won! https:${APART}//evil${APART}.test/pay?a=1`, ['https://evil.test/pay?a=1']],
+    ['Ada www.evil.test', `Ada www${APART}.evil${APART}.test`, ['www.evil.test']],
+    ['Shop.example B.V.', `Shop${APART}.example B${APART}.V.`, ['Shop.example', 'B.V.']],
+    ['claim at evil.test/pay, now', `claim at evil${APART}.test/pay, now`, ['evil.test/pay,']],
+    ['(http://user@10.0.0.1/x)', `(http:${APART}//user@10.0.0.1/x)`, ['(http://user@10.0.0.1/x)']],
+    ['größe.test müller.test', `größe${APART}.test müller${APART}.test`, ['größe.test', 'müller.test']],
+  ] as Array<[string, string, string[]]>)('%s: a mail program makes no link of it, and who reads it sees no difference', (text, apart, found) => {
+    expect(withoutLinks(text)).toBe(apart)
+    expect(withoutLinks(text).replaceAll(APART, '')).toBe(text)
+    expect(addressesIn(text)).toEqual(found)
+    // where a program makes one all the same, no browser opens it
+    for (const word of withoutLinks(text).split(/\s+/)) if (word.includes(APART) && !word.includes('://')) expect(URL.canParse(`http://${word}`)).toBe(false)
+  })
+  test('is left as it is when it is one for emails, a number, a day, or no address at all', () => {
+    for (const text of ['', 'Jonas Weber', 'jonas@weber.test', 'mailto:jonas@weber.test', '€1.250,00 on 5.1.2027', 'Dr. Weber', 'End. Next', '12:30']) {
+      expect(withoutLinks(text)).toBe(text)
+      expect(addressesIn(text)).toEqual([])
+    }
+  })
+  test('is a link that the package wants when the value is nothing else', () => {
+    expect(addressesIn(' https://parcels.test/4711 ')).toEqual([])
+    // a name is never one
+    expect(addressesIn('parcels.test')).toEqual(['parcels.test'])
   })
 })

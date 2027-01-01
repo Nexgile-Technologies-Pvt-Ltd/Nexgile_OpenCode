@@ -6,7 +6,7 @@
  * sends a code, and only the code opens the question.
  */
 import { type MailToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
-import { AROUND, type MailLanguage, untilWords } from '@nexgile/agent-spec/mails'
+import { AROUND, type MailLanguage, untilWords, withoutLinks } from '@nexgile/agent-spec/mails'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import type { OutsideMailKind } from '../../store/index.ts'
 import { inDesign } from '../mail/in-design.ts'
@@ -99,7 +99,7 @@ export interface OutsideMail {
   language: MailLanguage
   name: string | null
   /** The words of the package. Null: an area does not allow what stands in them, so they hold no value. */
-  words: { subject: string; text: string; facts?: Facts; button?: string; no?: string } | null
+  words: { subject: string; text: string; facts?: Facts; button?: string; no?: string; /** What looks like an address of the web and came with a value of the case. */ foreign?: readonly string[] } | null
   until: Date
   area: { name: string; timeZone: string }
   /** The title of the package. */
@@ -109,13 +109,20 @@ export interface OutsideMail {
 /** The page opens with this answer chosen. It is a wish of the reader and no answer: whoever changes it changes what is chosen, and nothing else. */
 const toSay = (link: string, answer: 'yes' | 'no'): string => `${link}.${answer}`
 
+/** The text, in which a mail program makes no link of the addresses that came with a value: a name that somebody typed leads nobody anywhere in our email. */
+export const withoutForeignLinks = (text: string, foreign: readonly string[] = []): string => foreign.toSorted((a, b) => b.length - a.length).reduce((said, address) => said.replaceAll(address, () => withoutLinks(address)), text)
+
 /** `link` is null for the text that the record keeps: whoever reads it there cannot open the page. `look`: the design. Null: there is none. */
 export function outsideMail({ kind, language, name, words, until, area, from }: OutsideMail, link: string | null, look: Look | null = null): Written {
   const [say, around] = [WORDS[language], AROUND[language]]
-  const { subject, text, facts = [], button, no }: NonNullable<OutsideMail['words']> = words ?? say.plain
+  const { subject, button, no, ...said }: NonNullable<OutsideMail['words']> = words ?? say.plain
+  // the record keeps what was written, without the signs that take a link away
+  const apart = (one: string): string => (link === null ? one : withoutForeignLinks(one, said.foreign))
+  const [text, facts] = [apart(said.text), (said.facts ?? []).map(({ label, value }) => ({ label, value: apart(value) }))]
   const who = `${oneLine(from)} · ${oneLine(area.name)}`
   const last: Block[] = [{ text: `${who}\n${around.program}`, is: 'small' }]
-  const greeting = around.greeting(name === null ? null : oneLine(name) || null)
+  const called = name === null ? '' : oneLine(name)
+  const greeting = around.greeting((link === null ? called : withoutLinks(called)) || null)
   const over = kind === 'taken_back' ? say.takenBack : kind === 'settled' ? say.settled : null
   if (over) return lookingLike(look, written(language, over.subject(subject), [{ text: greeting }, { text: over.text }, ...last]), { language, subject: over.subject(subject), paragraphs: [greeting, over.text], asks: null, who })
   const before = kind === 'remind' ? [say.remind] : kind === 'again' ? [say.again] : []

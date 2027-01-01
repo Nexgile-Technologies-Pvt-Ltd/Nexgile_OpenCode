@@ -11,6 +11,7 @@ import { useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { OVER } from '../follow.ts'
 import type { Times } from '../times.ts'
@@ -70,7 +71,7 @@ export function AgainButton({ area, known, times, onDone }: RunAgainProps) {
   return (
     <ReasonDialog
       label={t('runs.again')}
-      title={t('runs.again.title', { step: new Words(texts, { release: null, ...run.names, people: {}, keys: {} }, times).step(step) })}
+      title={t('runs.again.title', { step: visible(new Words(texts, { release: null, ...run.names, people: {}, keys: {} }, times).step(step)) })}
       confirm={t('runs.again.now')}
       confirmLook="main"
       reasonLabel={t('runs.again.reason')}
@@ -130,7 +131,7 @@ export function WhyNot({ area, run: { deadlineAt, goesOnFrom, repeatedBy, names 
     const how = after.state === 'failed' ? 'failed' : OVER.has(after.state) ? 'over' : 'open'
     return (
       <Notice>
-        <p>{t(`runs.again.after.${how}`, { step: words.step(step), workflow: words.workflow(after.workflow) })}</p>
+        <p>{t(`runs.again.after.${how}`, { step: visible(words.step(step)), workflow: visible(words.workflow(after.workflow)) })}</p>
         <Link to={areaPath(area, 'runs', after.id)} className="font-medium underline underline-offset-2">
           {t('runs.again.after.go')}
         </Link>

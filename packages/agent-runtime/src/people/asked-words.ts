@@ -3,7 +3,7 @@
  * for the step `ask`, and the gateway for the approval of an action: both have the words of the package, checked, and the values.
  */
 import { type CheckedTemplate, evaluateTemplate, type ExprProblem, type ExprValues } from '@nexgile/agent-spec/expr'
-import { deadlineFor, fillWords, languagesOf, type MailLanguage, type Reader, wordsFor } from '@nexgile/agent-spec/mails'
+import { addressesIn, deadlineFor, fillWords, languagesOf, type MailLanguage, type Reader, wordsFor } from '@nexgile/agent-spec/mails'
 import { durationMs, PACKAGE_LIMITS, type AskMail, type Outside } from '@nexgile/agent-spec/schema'
 import type { AskedMail, AskedOutside, OutsidePerson } from '../contracts/index.ts'
 
@@ -35,6 +35,17 @@ class NotFilled extends Error {
   }
 }
 
+/** What looks like an address of the web in the values of one email. */
+class Addresses {
+  private readonly found = new Set<string>()
+  readonly look = (value: string): void => {
+    for (const address of addressesIn(value)) this.found.add(address)
+  }
+  all(): { foreign?: string[] } {
+    return this.found.size === 0 ? {} : { foreign: [...this.found] }
+  }
+}
+
 type Facts = NonNullable<OutsidePerson['facts']>
 /** For an email that has no lines of their own, and for the record: "Price: 12.40 €". */
 export const withFacts = (text: string, facts: Facts = []): string => [text, ...(facts.length > 0 ? [facts.map(({ label, value }) => `${label}: ${value}`).join('\n')] : [])].join('\n\n')
@@ -54,9 +65,9 @@ export function askedWords({ asks, at, values, deadline, timeZone, page, from }:
   if (!mail) return { ok: true, words: {} }
   const kinds = mail.allow ?? []
   const theirs = forOutside(deadline, asks)
-  const write = (path: string, language: MailLanguage, until: Date): string => {
+  const write = (path: string, language: MailLanguage, until: Date, onValue?: (text: string) => void): string => {
     const reader: Reader = { language, timeZone }
-    const result = fillWords(at(path), { ...values, deadline: deadlineFor(until, reader) }, reader)
+    const result = fillWords(at(path), { ...values, deadline: deadlineFor(until, reader) }, reader, onValue)
     if (!result.ok) throw new NotFilled(path, result.problem)
     return result.text
   }
@@ -65,28 +76,30 @@ export function askedWords({ asks, at, values, deadline, timeZone, page, from }:
     const result = evaluateTemplate(at(path), values)
     return result.ok && result.value !== null ? String(result.value).trim() || null : null
   }
-  const written = (language: MailLanguage, until: Date) => ({ subject: oneLine(write(`mail.texts.${language}.subject`, language, until)), text: write(`mail.texts.${language}.text`, language, until) })
+  const written = (language: MailLanguage, until: Date, onValue: (text: string) => void) => ({ subject: oneLine(write(`mail.texts.${language}.subject`, language, until)), text: write(`mail.texts.${language}.text`, language, until, onValue) })
   /** What the question is about. A line whose value is not there says nothing, so it is left out. */
-  const facts = (language: MailLanguage, until: Date): Facts =>
+  const facts = (language: MailLanguage, until: Date, onValue: (text: string) => void): Facts =>
     (mail.texts[language]!.facts ?? []).flatMap(({ label }, index) => {
       const reader: Reader = { language, timeZone }
-      const result = fillWords(at(`mail.texts.${language}.facts.${index}.value`), { ...values, deadline: deadlineFor(until, reader) }, reader)
+      const result = fillWords(at(`mail.texts.${language}.facts.${index}.value`), { ...values, deadline: deadlineFor(until, reader) }, reader, onValue)
       const value = result.ok ? oneLine(result.text) : ''
       return value === '' ? [] : [{ label, value }]
     })
   try {
     const first = languagesOf(mail)[0]!
-    const { subject, text } = written(first, deadline)
-    const words: AskedWords = { mail: { subject, text: withFacts(text, facts(first, deadline)), kinds, ...(mail.design !== undefined && { design: mail.design }) } }
+    const found = new Addresses()
+    const { subject, text } = written(first, deadline, found.look)
+    const words: AskedWords = { mail: { subject, text: withFacts(text, facts(first, deadline, found.look)), kinds, ...(mail.design !== undefined && { design: mail.design }), ...found.all() } }
     if (!outside) return { ok: true, words }
     const people = outside.people.map((person, index): OutsidePerson => {
       const { language, words: own } = wordsFor(mail, person.language === undefined ? null : value(`outside.people.${index}.language`))
-      const said = written(language, theirs)
-      const lines = facts(language, theirs)
+      const addresses = new Addresses()
+      const said = written(language, theirs, addresses.look)
+      const lines = facts(language, theirs, addresses.look)
       return {
         email: value(`outside.people.${index}.email`) ?? '', name: person.name === undefined ? null : value(`outside.people.${index}.name`), language, ...said,
         page: own.page === undefined ? (page ?? said.text) : write(`mail.texts.${language}.page`, language, theirs), ...(own.fields && { fields: own.fields }),
-        ...(lines.length > 0 && { facts: lines }), ...(own.button !== undefined && { button: own.button }), ...(own.no !== undefined && { no: own.no }), ...(person.group !== undefined && { group: person.group }),
+        ...(lines.length > 0 && { facts: lines }), ...(own.button !== undefined && { button: own.button }), ...(own.no !== undefined && { no: own.no }), ...(person.group !== undefined && { group: person.group }), ...addresses.all(),
       }
     })
     const { enough, yes, remind, end } = outside

@@ -57,6 +57,13 @@ describe('the words of a question', () => {
     expect(words({ contact: undefined }).outside!.people[0]!.email).toBe('')
   })
 
+  test('what looks like an address in a value is named, so that the email makes no link of it, and every other one is as before', () => {
+    const { mail, outside } = words({ number: '4711 www.evil.test/pay' })
+    expect([mail!.foreign, outside!.people[0]!.foreign]).toEqual([['www.evil.test/pay'], ['www.evil.test/pay']])
+    expect(mail!.text).toContain('order 4711 www.evil.test/pay in two parts')
+    for (const number of ['4711', 'https://offers.test/4711']) expect(JSON.stringify(words({ number }))).not.toContain('foreign')
+  })
+
   test('without a page of their own they read the question', () => {
     const asks = structuredClone(ask)
     delete asks.mail!.texts.de!.page

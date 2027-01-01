@@ -58,6 +58,7 @@ The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1
 ### An email in your own words
 
 - **The Runtime writes around your words:** the greeting with the name, the button, until when the link is good and for whom, and that a program has sent it. So write neither a greeting nor a link.
+- **No link comes out of a value.** A mail program makes a link of everything that looks like an address, also of a name that somebody typed into a form, such as `Ada, claim at shop.example`. Below the name of your company a reader would trust it. So an address in a name or among the words of a value is there to read, and nobody can press it. An address that you write into the words yourself stays a link, and so does a value that is a whole `https://…` and nothing else, such as the page of a parcel.
 - **`${deadline.day}` and `${deadline.time}`** say until when, in the language and in the time zone of the area. The day alone has the weekday. To somebody outside whose time ends sooner (`outside.end`), they say their own end.
 - **Languages** are English and German. Somebody outside gets the language that `language` says, and the first one when it says nothing. People of the area get the first one.
 - **`page`** stands above the answer on the page. Every value may stand there, because a code opens it. Without it, the question stands there, or the text of the email for an approval.
