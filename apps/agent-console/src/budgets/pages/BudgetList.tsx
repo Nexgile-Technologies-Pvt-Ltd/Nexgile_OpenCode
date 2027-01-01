@@ -3,6 +3,7 @@ import { lookedFor } from '@nexgile/agent-spec/signs'
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -38,7 +39,7 @@ export function BudgetList({ area, budgets, timeZone, wanted, settings, onPick }
   const { t, language } = texts
   const id = useId()
   const [search, setSearch] = useState('')
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('all', false)
   const [open, setOpen] = useState(wanted)
   useEffect(() => {
     if (wanted !== null) setOpen(wanted)

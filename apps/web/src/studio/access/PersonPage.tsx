@@ -46,7 +46,7 @@ function Projects({ client, orgId, orgSlug, userId, role }: { client: StudioClie
   const id = useId()
   const [q, setQ] = useState('')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.personProjects', { params: { orgId, userId }, query }), [client, orgId, userId])
-  const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
+  const { value, error, reading, again, more } = useParts('projects', ask, projectsOf, q)
   usePeriodicRefresh(() => void again(), REFRESH_MS)
   const total = value?.first.total ?? 0
   return (

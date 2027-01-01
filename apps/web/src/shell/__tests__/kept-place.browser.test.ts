@@ -120,4 +120,48 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
       expect(await down(page)).toBe(0)
     })
   }, 60_000)
+
+  test('a list that grew with its button has as many lines again, all at once or one part after the other, and an open group is open; another question begins anew', async () => {
+    await fixture.open(async (page) => {
+      const go = (path: string) => page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), path)
+      const lines = () => page.evaluate(() => ['most', 'group', 'part'].map((id) => document.querySelectorAll(`#${id} li`).length))
+      const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked)
+      await go('/o/acme/specs/SHOP/grows')
+      await page.getByRole('button', { name: 'More parts' }).click()
+      await page.locator('#part li').nth(39).waitFor()
+      await page.getByRole('button', { name: 'More of most' }).click()
+      await page.getByRole('button', { name: 'More of most' }).click()
+      await page.getByRole('button', { name: 'Group' }).click()
+      expect(await lines()).toEqual([60, 1, 40])
+      expect(await asked()).toBe(2)
+      const link = page.getByRole('link', { name: 'part 35' })
+      await link.scrollIntoViewIfNeeded()
+      const stood = await link.evaluate((one) => Math.round(one.getBoundingClientRect().top))
+      await link.press('Enter')
+      await page.locator('h1', { hasText: 'SHOP-part35' }).waitFor()
+      await page.goBack()
+      await page.locator('#part li').nth(39).waitFor()
+      await wait(page)
+      expect(await lines()).toEqual([60, 1, 40])
+      // two parts, and no third one
+      expect(await asked()).toBe(4)
+      expect(Math.abs(await link.evaluate((one) => Math.round(one.getBoundingClientRect().top)) - stood)).toBeLessThan(2)
+      expect(await link.evaluate((one) => one === document.activeElement)).toBe(true)
+
+      // a reload is the same
+      await page.reload()
+      await page.locator('#part li').nth(39).waitFor()
+      await wait(page)
+      expect(await lines()).toEqual([60, 1, 40])
+
+      // another question, and a visit by a link
+      await go('/o/acme/specs/SHOP/grows?find=a')
+      await wait(page)
+      expect((await lines())[0]).toBe(20)
+      await go(LIST)
+      await go('/o/acme/specs/SHOP/grows')
+      await wait(page)
+      expect(await lines()).toEqual([20, 0, 20])
+    })
+  }, 60_000)
 })

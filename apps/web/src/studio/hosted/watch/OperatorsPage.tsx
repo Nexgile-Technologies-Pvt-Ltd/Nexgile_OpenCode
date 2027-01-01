@@ -36,6 +36,7 @@ import { TAG } from '../TrialCard'
 import { STILL } from '../trial-words'
 import { InsidePage } from './InsidePage'
 import { minutesOf, NOWS, percentOf, seesOf, spanOf, WHATS, watchProblem, whyOf } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 export const operatorsPath = (place: { runtime?: string; door?: string; find?: string } = {}): string => {
   const query = new URLSearchParams(Object.entries(place).filter(([, value]) => value)).toString()
@@ -77,6 +78,7 @@ function Everything({ client, find }: { client: StudioClient; find: string }) {
     const all = await client.call('me.hosted.list', { query: { find, ...(after && { after }) } })
     return { items: all.runtimes, nextCursor: all.next, all }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('hosted', list.status === 'ready' ? list.items.length : null, list.hasMore && !list.loadingMore && list.error === null ? () => void store.loadMore() : null)
   const [noOperator, noSupport] = [isNobody(list.error), isNobody(doors.error)]
   if (noOperator && noSupport) return <NotFoundPage />
   const isReady = (noOperator || list.status !== 'loading') && !doors.reading

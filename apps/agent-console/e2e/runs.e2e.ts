@@ -253,6 +253,8 @@ test('a run with 2,000 steps, and 500 items in one line', { tag: '@speed' }, asy
   await page.getByRole('link', { name: 'Steps' }).click()
   await expect(page.getByRole('row').last()).toContainText('s-2000')
   await expectAccessible(page)
+  await page.goBack()
+  await expect(main(page).getByText('“s-399” is done.')).toBeVisible()
 
   await open(page, bench, each)
   const line = main(page).getByText('“orders”: 499 items done, 1 item failed.')

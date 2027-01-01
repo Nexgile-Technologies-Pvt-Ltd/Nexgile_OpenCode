@@ -96,7 +96,7 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
   const self = useSession().session?.user.id ?? null
   const [q, setQ] = useState('')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.units.people', { params: { orgId, unitId: unit.id }, query: { ...query, which } }), [client, orgId, unit.id, which])
-  const { value, error, reading, again, more } = useParts(ask, entriesOf, q)
+  const { value, error, reading, again, more } = useParts('people', ask, entriesOf, q)
   const { busy, error: refused, run } = useStep(() => { void again(); onChanged() }, unitProblem)
   const [isAdding, setIsAdding] = useState(false)
   const [asks, setAsks] = useState<{ entry: StudioUnitEntry; may: StudioUnitRight | null } | null>(null)

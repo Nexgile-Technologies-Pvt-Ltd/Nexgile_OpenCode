@@ -360,6 +360,10 @@ Conventions for web pages, on top of the desktop's above:
   `navigator.webdriver` says that a program presses, as in our browser tests; the tests for it take that away.
 - **A shortcut asks for the letter of a key with `latinOf(event)`** (`packages/ui/src/lib/letter-key.ts`), never with `event.key === 'j'`, which nobody
   with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
+- **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
+  with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
+  were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
+  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`. A `<details>` is open again without more.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

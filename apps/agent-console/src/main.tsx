@@ -18,7 +18,7 @@ function start(): void {
   // A Runtime of another version has other files: the next page of it brings them, and says so
   import('./ui/habits.ts').then(({ lookAfterHabits }) => {
     const t = (key: 'shell.pasteCut' | 'shell.pasteLeft' | 'shell.pasteLeft.blank', values?: Record<string, string | number>): string => textsOf(languageNow(console)).t(key, values)
-    lookAfterHabits((count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }))
+    lookAfterHabits(console.address, (count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }))
   }, () => {})
   loadTexts(languageNow(console)).then(
     () =>

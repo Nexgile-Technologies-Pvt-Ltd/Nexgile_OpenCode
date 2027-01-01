@@ -13,6 +13,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 /** As much of a window as the address needs. */
 function windowAt(url: string) {
   const steps = [new URL(url)]
+  const states: unknown[] = [null]
   let at = 0
   let popped: () => void = () => undefined
   return {
@@ -29,8 +30,11 @@ function windowAt(url: string) {
       return steps[at]! as unknown as Location
     },
     history: {
-      pushState: (_: unknown, __: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), undefined),
-      replaceState: (_: unknown, __: string, to: string) => void (steps[at] = new URL(to, steps[0])),
+      get state() {
+        return states[at]
+      },
+      pushState: (state: unknown, _: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), states.splice(at, Infinity, state)),
+      replaceState: (state: unknown, _: string, to?: string) => void ((states[at] = state), to !== undefined && (steps[at] = new URL(to, steps[0]))),
     } as unknown as History,
     addEventListener: ((_: string, listener: () => void) => void (popped = listener)) as Window['addEventListener'],
     removeEventListener: (() => undefined) as Window['removeEventListener'],
@@ -667,6 +671,33 @@ describe('the address', () => {
     window.back()
     address.go('areas/finance/access')
     expect(address.cameBackFrom).toBeNull()
+  })
+  test('after "back", it knows which one of several links to the same page was pressed', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/releases')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/releases/a', { nth: 1 })
+    expect(address.cameBackBy).toBe(0)
+    address.go('areas/finance/runs/b')
+    window.back()
+    expect([address.cameBackFrom, address.cameBackBy]).toEqual(['/agents/areas/finance/runs/b', 0])
+    window.back()
+    expect([address.cameBackFrom, address.cameBackBy]).toEqual(['/agents/areas/finance/releases/a', 1])
+  })
+  test('what somebody opened on a page is there again after "back" and "forward", and not on a new visit or for another question', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/models')
+    const address = new Address({ base: '/agents/', window })
+    expect(address.kept('models')).toBeUndefined()
+    address.keep('models', 120)
+    address.keep('roles', 40)
+    address.go('areas/finance/models/a')
+    expect(address.kept('models')).toBeUndefined()
+    window.back()
+    expect([address.kept('models'), address.kept('roles')]).toEqual([120, 40])
+    address.go('areas/finance/models?maker=a', { replace: true })
+    expect(address.kept('models')).toBeUndefined()
+    window.on()
+    address.go('areas/finance/models')
+    expect(address.kept('models')).toBeUndefined()
   })
   test('what a page does later than its person leads on only while they are still on it', () => {
     const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')

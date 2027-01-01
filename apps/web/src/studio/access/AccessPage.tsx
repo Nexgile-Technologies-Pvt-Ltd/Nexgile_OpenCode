@@ -38,26 +38,20 @@ import { AccessStore, readParts } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
 import { useWordsInAddress } from '../find-in-address'
+import { useKeptMost } from '../kept-place'
 
 const REFRESH_MS = 15_000
 
-/** A list that is read in parts: the parts before stay when it grows, and it is read again as a whole. */
-export function useParts<T extends { total: number }, I>(ask: (at: { q: string; offset: number }) => Promise<T>, itemsOf: (part: T) => I[], q: string) {
-  const [parts, setParts] = useState(1)
-  // Other words begin with the first part again
-  const [was, setWas] = useState(q)
-  if (was !== q) {
-    setWas(q)
-    setParts(1)
-  }
-  const count = was === q ? parts : 1
+/** A list that is read in parts: the parts before stay when it grows, and it is read again as a whole. Other words begin with the first part again. `name`: for whoever comes back to it. */
+export function useParts<T extends { total: number }, I>(name: string, ask: (at: { q: string; offset: number }) => Promise<T>, itemsOf: (part: T) => I[], q: string) {
+  const [count, setCount] = useKeptMost(name, 1, q)
   const store = useMemo(() => new AccessStore(() => readParts((part) => ask({ q, offset: part * L.page }), itemsOf, count)), [ask, itemsOf, q, count])
   const shown = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => void store.read(), [store])
   // What was there stays while more of it, or what other words find, is on its way
   const kept = useRef<typeof shown.value>(null)
   if (shown.value) kept.current = shown.value
-  return { ...shown, value: shown.value ?? kept.current, again: useReadAgain(store.read, shown.error), more: () => setParts(count + 1) }
+  return { ...shown, value: shown.value ?? kept.current, again: useReadAgain(store.read, shown.error), more: () => setCount(count + 1) }
 }
 
 function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: string; store: AccessStore<StudioAccessSettings> }) {
@@ -119,7 +113,7 @@ function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string;
   const id = useId()
   const [q, setQ] = useWordsInAddress('project')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.shut', { params: { orgId }, query }), [client, orgId])
-  const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
+  const { value, error, reading, again, more } = useParts('projects', ask, projectsOf, q)
   const [wanted, setWanted] = useState<StudioShutProject | null>(null)
   usePeriodicRefresh(() => { if (wanted === null) again() }, REFRESH_MS)
   const isNone = value !== null && value.first.total === 0
@@ -194,7 +188,7 @@ function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: strin
   const id = useId()
   const [q, setQ] = useWordsInAddress('group')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.list', { params: { orgId }, query }), [client, orgId])
-  const { value, error, reading, again, more } = useParts(ask, groupsOf, q)
+  const { value, error, reading, again, more } = useParts('groups', ask, groupsOf, q)
   usePeriodicRefresh(again, REFRESH_MS)
   const [isMaking, setIsMaking] = useState(false)
   const once = useOnce()
@@ -252,7 +246,7 @@ function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: st
   const id = useId()
   const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
-  const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  const { value, error, reading, again, more } = useParts('people', ask, peopleOf, q)
   usePeriodicRefresh(again, REFRESH_MS)
   const total = value?.first.total ?? 0
   const isShown = value !== null && total > 0 && (q !== '' || total <= FEW_PEOPLE)

@@ -15,9 +15,13 @@ import { watchSecondClick } from '@nexgile/ui/second-click'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
+import type { Address } from '../state/address.ts'
+import { watchComingBack } from './came-back.ts'
 
 /** `leftOut`: what came along with a key that somebody pasted. Null: a blank. */
-export function lookAfterHabits(cut: (characters: number, max: number) => string, leftOut: (left: Array<string | null>) => string): void {
+export function lookAfterHabits(address: Address, cut: (characters: number, max: number) => string, leftOut: (left: Array<string | null>) => string): void {
+  // Whoever opens something and goes back finds the page as they left it
+  watchComingBack(address)
   // The browser translates the page for whoever reads neither English nor German
   installTranslatedPage()
   installFrameFocus()

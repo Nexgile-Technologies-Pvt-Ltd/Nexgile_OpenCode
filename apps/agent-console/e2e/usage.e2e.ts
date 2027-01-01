@@ -362,6 +362,13 @@ test('the last ninety days by cost centre and then by agent: what adds up does, 
   await expect(second).toHaveAttribute('aria-expanded', 'true')
   await expect(second).toBeFocused()
   await expect(table(page).getByRole('row')).toHaveCount(7)
+  // what was opened is open after a look at the runs of one of its lines
+  const runsOfIt = table(page).getByRole('row').nth(5).getByRole('link').first()
+  await runsOfIt.click()
+  await expect(page).toHaveURL(/\/runs\?/)
+  await page.goBack()
+  await expect(table(page).getByRole('row')).toHaveCount(7)
+  await expect(runsOfIt).toBeFocused()
   const numbers = async (column: string) => (await table(page).locator(`tbody [data-column="${column}"] ${column === 'runs' ? 'a > [aria-hidden]' : '> span:first-child'}`).allTextContents()).map((text) => Math.round(Number(text) * 1e6))
   for (const column of ['runs', 'cost', 'talks']) {
     const [service, writes, checks, finance, own, all] = await numbers(column)

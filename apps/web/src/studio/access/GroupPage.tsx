@@ -79,7 +79,7 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
   const params = { orgId: org.orgId, groupId }
   const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.get', { params: { orgId: org.orgId, groupId }, query }), [client, org.orgId, groupId])
-  const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  const { value, error, reading, again, more } = useParts('people', ask, peopleOf, q)
   useEntryTitle(value?.first.group.name, t('studio.access.groups.title'))
   const [dialog, setDialog] = useState<'change' | 'delete' | null>(null)
   usePeriodicRefresh(() => { if (dialog === null) void again() }, REFRESH_MS)

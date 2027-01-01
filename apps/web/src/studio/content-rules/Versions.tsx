@@ -14,6 +14,7 @@ import type { StepProps } from './Draft'
 import { Card, Refused, SMALL_BUTTON } from './parts'
 import { DONE, sure } from './sure'
 import { nameOr, rulesProblem } from './words'
+import { useMoreAgain } from '../kept-place'
 
 const FIRST = 5
 
@@ -36,6 +37,7 @@ export function Versions({ open, ...props }: StepProps & { /** The number of the
     if (value) setAll((last) => ({ versions: before === null ? value.versions : [...last.versions, ...value.versions.filter(({ id }) => !last.versions.some((one) => one.id === id))], next: value.next }))
   }, [value, before])
   useEffect(() => setBefore(null), [newest])
+  useMoreAgain('rules-versions', all.versions.length || null, all.next !== null && !reading && error === null ? () => setBefore(all.next) : null)
   return (
     <Card title={t('studio.contentRules.versions.title')} name="versions">
       {all.versions.length === 0 && (error === null ? <Reading text={t('studio.contentRules.versions.reading')} /> : <Problem error={error} onRetry={again} />)}

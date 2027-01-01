@@ -4,6 +4,7 @@ import type { Known } from '../state/answers.ts'
 import { EVERY_MS, useConnection, useConsole, useNow, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from './Button.tsx'
 import { ErrorNotice } from './ErrorNotice.tsx'
+import { linksTo } from './links-to.ts'
 import { Notice } from './Notice.tsx'
 import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
@@ -42,7 +43,8 @@ export function Page({ title, of: own, open = null, part, known, above, actions,
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return
     // After "back", the browser shows the place where the person was. The keyboard goes on there too, and not at the start of a long list
-    const link = address.cameBackFrom === null ? null : document.querySelector<HTMLElement>(`main a[href="${CSS.escape(address.cameBackFrom)}"]`)
+    const links = address.cameBackFrom === null ? [] : linksTo(address.cameBackFrom)
+    const link = links[address.cameBackBy] ?? links[0]
     if (link) link.focus({ preventScroll: true })
     else heading.current?.focus()
   }, [])

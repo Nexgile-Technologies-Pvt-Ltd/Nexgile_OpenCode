@@ -3,7 +3,7 @@
  * projects that the person sees or of one agent, with the look at it beside them. What is searched stands in the address (`address.ts`). The page of one of them has its
  * history and the change that was tried.
  */
-import { useCallback, useId, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -33,6 +33,7 @@ import { askedOf, askedPath, isAsked, LIST_ONLY, queryOf, type Asked } from './a
 import { OfAgent, useAgentLine } from './OfAgent'
 import { FindingStateMark } from './parts'
 import { agentName, isNamedKind, KINDS, localDay, shareWords, STATES } from './words'
+import { useKeptMost } from '../kept-place'
 
 const REFRESH_MS = 60_000
 /** Findings that show at first, and with each "more". */
@@ -148,8 +149,7 @@ function OpenFindings({ client }: { client: StudioClient }) {
   const facts = useAgentLine(client, orgId, project, agent)
   const line = facts.value
   const key = askedPath(slug, asked)
-  const [most, setMost] = useState({ of: key, count: SHOWN })
-  const count = most.of === key ? most.count : SHOWN
+  const [count, setCount] = useKeptMost('findings', SHOWN, key)
   const { value, error, reading, again } = useKeptFresh(useCallback(async (signal: AbortSignal) => {
     const params = { orgId }
     const [, search = ''] = key.split('?')
@@ -173,7 +173,7 @@ function OpenFindings({ client }: { client: StudioClient }) {
       agentName={agent && written(line?.title ?? value?.list.findings.find((one) => one.agent === agent)?.agentTitle ?? agent)}
       beside={project !== null && agent !== null && <OfAgent key={`${project} ${agent}`} client={client} orgId={orgId} orgSlug={slug} project={project} agent={agent} facts={facts} mayEdit={memberAllows(org, 'studio.package.edit') && line?.isThere !== false} />}
       orgSlug={slug} asked={asked} onAsked={(next) => navigateShell(askedPath(slug, next), { replace: true })} list={value?.list ?? null} isOther={value !== null && value.key !== key}
-      error={error} reading={reading} onRetry={again} onMore={() => setMost({ of: key, count: count + SHOWN })}
+      error={error} reading={reading} onRetry={again} onMore={() => setCount(count + SHOWN)}
     />
   )
 }

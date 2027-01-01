@@ -36,6 +36,7 @@ import { Days } from './Days'
 import { LimitsCard } from './LimitsCard'
 import { ToldCard } from './ToldCard'
 import { DOOR_ENDS, minutesOf, NOWS, percentOf, seesOf, spanOf, uptimeOfDays, WHATS, whyOf } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 const FLAG = 'studio.gaps.hst'
 export const UPTIME_GUIDE_URL = 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/hosted-runtime.md#uptime'
@@ -128,6 +129,7 @@ function Breaks({ client, orgId, orgSlug, now }: { client: StudioClient; orgId: 
     const { breaks, next, total } = await client.call('studio.hosted.breaks', { params: { orgId }, query: { find: asked, ...(after && { after }) } })
     return { items: breaks, nextCursor: next, total }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('breaks', status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
   const seen = useRef(now)
   useEffect(() => {
     if (seen.current === now) return
@@ -207,6 +209,7 @@ function Keys({ client, orgId, watch }: { client: StudioClient; orgId: string; w
     const { doors, next } = await client.call('studio.hosted.doors', { params: { orgId }, query: { ...(after && { after }) } })
     return { items: doors, nextCursor: next }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('doors', status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
   const now = JSON.stringify(watch.doors.map(({ id, state, looks }) => [id, state, looks]))
   const seen = useRef(now)
   useEffect(() => {

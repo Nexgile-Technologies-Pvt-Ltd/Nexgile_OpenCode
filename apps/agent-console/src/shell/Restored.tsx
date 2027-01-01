@@ -5,6 +5,7 @@ import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
+import { useOpened } from '../state/use-opened.ts'
 import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorWords } from '../ui/ErrorNotice.tsx'
@@ -78,7 +79,7 @@ const STEP = 50
 /** What the Runtime did outside after the moment to which it went back: what an operator looks for in the business systems. */
 function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Answer<'recovery.get'>['since']>; timeZone: string }) {
   const { t, language } = useTexts()
-  const [shown, setShown] = useState(STEP)
+  const [shown, setShown] = useOpened('restored', STEP)
   const [words, setWords] = useState('')
   const wanted = lookedFor(words.trim())
   const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => lookedFor(one).includes(wanted)))), [actions, wanted, language])

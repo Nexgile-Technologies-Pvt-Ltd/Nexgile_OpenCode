@@ -14,6 +14,7 @@ import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -48,8 +49,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const [every, setEvery] = useState(EVERY_MS)
   const known = useAnswer('models.list', { params: { area: area.id } }, { every })
   const catalogue = useAnswer('models.catalogue', { params: { area: area.id } }, { every: EVERY_CATALOGUE_MS })
-  const [shown, setShown] = useState(FIRST_ROLES)
-  const [shownProviders, setShownProviders] = useState(FIRST_PROVIDERS)
+  const [shown, setShown] = useOpened('roles', FIRST_ROLES)
+  const [shownProviders, setShownProviders] = useOpened('providers', FIRST_PROVIDERS)
   /** Somebody has just added it, and wants to know whether this model of it answers. */
   const [added, setAdded] = useState<Added | null>(() => broughtProvider(area.id))
   const { data } = known

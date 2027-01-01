@@ -33,6 +33,7 @@ import { Uses } from './Uses'
 import { useChanges, useSeldom, useUses, useVersions, type VersionsClient } from './use-versions'
 import { VersionList } from './VersionList'
 import { pairName, shortVersion, versionName } from './words'
+import { useMoreAgain } from '../../shell/kept-place'
 
 /** What projects of Studio have of the map (CMP-5). Read after the page: most people came for the versions. */
 const ProjectsOfMap = lazyPart(() => import('../../studio/company-map/ProjectsOfMap'), { isQuiet: true })
@@ -56,6 +57,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   const search = useShellSearch()
   const place = useMemo(() => versionsPlaceOf(search), [search])
   const list = useVersions(client, orgId, place.entry)
+  useMoreAgain('map-versions', list.value?.versions.length ?? null, list.value?.next && !list.isMore && list.moreError === null ? list.more : null)
   // at the same time as the list, and not after it
   const changes = useChanges(client, orgId, place)
   const facts = useAnswer(orgId, (signal) => client.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))

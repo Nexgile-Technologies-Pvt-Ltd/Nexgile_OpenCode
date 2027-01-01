@@ -2,7 +2,7 @@
  * The findings of all projects for whoever checks the record, `/o/:orgSlug/studio/findings/audit` (EVA-8): what kind it was, how bad, how far somebody is with it, and
  * who said so. No sentence of a finding stands here, and nothing that somebody wrote: an auditor reads that work was done without reading the work.
  */
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -34,6 +34,7 @@ import { useWhileOn } from '../../while-on'
 import { FindingStateMark } from '../parts'
 import { KINDS, shareWords, STATES } from '../words'
 import type { FindingsClient } from './use-report'
+import { useKeptMost } from '../../kept-place'
 
 const SHOWN = 50
 const MOST = 100
@@ -85,8 +86,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   const query = useShellSearch()
   const asked = useMemo(() => auditAskedOf(query), [query])
   const key = JSON.stringify(queryOf(asked))
-  const [most, setMost] = useState({ of: key, count: SHOWN })
-  const count = most.of === key ? most.count : SHOWN
+  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key)
   const { value, error, reading, again } = useKeptFresh(useMemo(() => (may ? async (signal: AbortSignal) => {
     let list: StudioFindingsAudit | null = null
     while (list === null || (list.isMore && list.findings.length < count)) {
@@ -142,7 +142,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
                 </table>
               </div>
             )}
-            {list.isMore && <MoreButton reading={reading} onMore={() => setMost({ of: key, count: count + SHOWN })} className="self-center" data-audit-more="">{t('studio.findings.more')}</MoreButton>}
+            {list.isMore && <MoreButton reading={reading} onMore={() => setCount(count + SHOWN)} className="self-center" data-audit-more="">{t('studio.findings.more')}</MoreButton>}
           </div>
         </>
       )}

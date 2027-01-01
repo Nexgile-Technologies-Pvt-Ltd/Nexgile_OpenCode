@@ -37,6 +37,7 @@ import { Lines } from './Lines'
 import { MondayEmail, MondaySaid, useMondayEmail } from './MondayEmail'
 import { Sums } from './Sums'
 import { lacks, linesWith } from './words'
+import { useKeptMost } from '../kept-place'
 
 /** `download`: the file with all lines. */
 export type AllRuntimesClient = StudioClient & Pick<PlatformClient, 'download'>
@@ -89,8 +90,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
   const hasRegistry = useFlagOffByDefault('studio.gaps.lib', orgId) === 'on'
   const hasRules = useFlagOffByDefault('studio.gaps.saf', orgId) === 'on'
   const found = useMemo(() => linesWith(page?.lines ?? [], asked.search), [page, asked.search])
-  const [most, setMost] = useState({ of: asked.search, lines: SHOWN })
-  const shown = most.of === asked.search ? most.lines : SHOWN
+  const [shown, setShown] = useKeptMost('all-runtimes', SHOWN, asked.search)
   const isNone = page !== null && page.lines.length === 0
   const save = () => void csv.run('csv', async () => {
     const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days, timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
@@ -151,7 +151,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
               ? <p className="text-label" data-lines-none="">{t('studio.allRuntimes.foundNone')}</p>
               : <Lines lines={found.slice(0, shown)} orgSlug={orgSlug} now={now} hasUnits={hasUnits} days={asked.days} from={page.from} />}
             {found.some(({ runtime }) => runtime.console !== null) && <p className="text-label-sm text-secondary" data-lines-console="">{t('studio.allRuntimes.toConsole')}</p>}
-            {found.length > shown && <MoreButton reading={false} onMore={() => setMost({ of: asked.search, lines: shown + SHOWN })} className="self-center" data-lines-more="">{t('studio.allRuntimes.showMore')}</MoreButton>}
+            {found.length > shown && <MoreButton reading={false} onMore={() => setShown(shown + SHOWN)} className="self-center" data-lines-more="">{t('studio.allRuntimes.showMore')}</MoreButton>}
             <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary" data-lines-notes="">
               <li>{t('studio.allRuntimes.note.days', { from: formatDay(page.from) })}</li>
               <li>{t('studio.allRuntimes.note.marks', { percent: L.manyFailed, quality: L.lowQuality })}</li>

@@ -5,6 +5,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import type { Answer } from '../../api/client.ts'
 import { useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -33,7 +34,7 @@ export const useLooks = (area: string, asked: Asked) => useAnswer('changes.looks
 export function WorthALook({ area, me, asked, known, onList }: { area: AreaOfMe; me: string; asked: Asked; known: Shown<Looks>; /** The list below is asked for something. */ onList(): void }) {
   const texts = useTexts()
   const { t, language } = texts
-  const [isLong, setLong] = useState(false)
+  const [isLong, setLong] = useOpened('looks', false)
   const heading = useRef<HTMLHeadingElement>(null)
   const { data } = known
   const looks = data?.looks ?? []

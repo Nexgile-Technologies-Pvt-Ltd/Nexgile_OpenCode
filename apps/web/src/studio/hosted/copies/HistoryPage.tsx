@@ -30,6 +30,7 @@ import { FIELD } from '../../release/parts'
 import { TAG } from '../TrialCard'
 import { GOOD, STILL, WAITS } from '../trial-words'
 import { BAD, foundWords, RESTORE_PROBLEMS, RESTORE_STATES, secondsWords, triedOf, UPDATE_STATES, updateWords } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 const FLAG = 'studio.gaps.hst'
 const REFRESH_MS = 60_000
@@ -119,6 +120,7 @@ export function HistoryList({ client, orgId, orgSlug, of, find }: { client: Stud
     const found = await client.call('studio.hosted.copiesHistory', { params: { orgId }, query: { of, find, ...(after && { after }) } })
     return { items: listOf(found, of), nextCursor: found.next, total: found.total }
   }, { keyOf: (one) => one.id, quiet: true })
+  useMoreAgain(`history.${of}`, status === 'ready' ? items.length : null, hasMore && !loadingMore && error === null ? () => void list.loadMore() : null)
   // a backup that is being made stands there as made once it is
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const total = page?.total ?? 0
