@@ -87862,7 +87862,8 @@
                                       "memory",
                                       "kept",
                                       "bases",
-                                      "channels"
+                                      "channels",
+                                      "messages"
                                     ]
                                   },
                                   "state": {
@@ -88235,7 +88236,8 @@
                 "memory",
                 "kept",
                 "bases",
-                "channels"
+                "channels",
+                "messages"
               ]
             }
           },
@@ -88285,7 +88287,8 @@
                               "memory",
                               "kept",
                               "bases",
-                              "channels"
+                              "channels",
+                              "messages"
                             ]
                           },
                           "id": {
@@ -88306,7 +88309,8 @@
                                       "entry",
                                       "document",
                                       "question",
-                                      "channel"
+                                      "channel",
+                                      "message"
                                     ]
                                   },
                                   "name": {
@@ -88328,6 +88332,12 @@
                                     ]
                                   },
                                   "id": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "arrival": {
                                     "type": [
                                       "string",
                                       "null"
@@ -88364,6 +88374,7 @@
                                   "package",
                                   "of",
                                   "id",
+                                  "arrival",
                                   "at",
                                   "isOpen",
                                   "isAbout",
@@ -88941,7 +88952,8 @@
                       "memory",
                       "kept",
                       "bases",
-                      "channels"
+                      "channels",
+                      "messages"
                     ]
                   },
                   "ids": {

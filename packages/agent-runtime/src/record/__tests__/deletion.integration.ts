@@ -278,7 +278,7 @@ async function fullRun(): Promise<RunScope> {
       said: [{ title: 'A', address: null, owner: 'support', quote: '14 days' }, { title: 'B', address: null, owner: 'support', quote: '30 days' }],
     })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
-    await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
+    await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at }, documents: [{ page: `knowledge/letters/${ADA}`, version: '3', holdsFor: null }] })
     const talk = { id: `talk-${runId}`, turn: 1 }
     await beginTalk(tx, { ...talk, connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', runId, work: `work-${runId}`, isWrite: false, messageId: `said-${runId}`, address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null }, endsAt: at, callBackDigest: null }, at)
     await talkBecame(tx, talk, { state: 'at_work', taskId: `the shipment of ${ADA}`, contextId: ADA }, at)
@@ -553,7 +553,6 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.waits_for': 'the number of a task of ours',
   'asked_back.request_key': 'names the step and the call',
   'asked_back.observation_id': 'the number of a read',
-  'observations.documents': 'numbers and versions of pages, and the cases for which they hold',
   'observations.decided_in': 'names the step',
   'observations.tool_kind': 'a word of ours',
   'observations.tool': 'of the package',

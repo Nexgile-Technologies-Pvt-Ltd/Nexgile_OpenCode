@@ -67,7 +67,12 @@ export const openWho = (keys: RuntimeKeys, areaId: string, { number, who }: Pick
 export const sealAbout = (keys: RuntimeKeys, areaId: string, number: number, { place, id }: FindKey, about: About) => sealSecret(keys, ['person_request', areaId, String(number), place, id], JSON.stringify(about))
 export const openAbout = (keys: RuntimeKeys, areaId: string, number: number, { place, id, about }: Pick<FindRow, 'place' | 'id' | 'about'>): About => JSON.parse(openSecret(keys, ['person_request', areaId, String(number), place, id], about)) as About
 
-export const placesOf = (row: Pick<PersonRequestRow, 'places'>): Places | null => (Object.keys(row.places).length === 0 ? null : (row.places as unknown as Places))
+/** In a place that is newer than the request, nobody has looked yet. */
+export function placesOf(row: Pick<PersonRequestRow, 'places'>): Places | null {
+  if (Object.keys(row.places).length === 0) return null
+  const places = row.places as unknown as Places
+  return { ...places, looked: { ...waiting(), ...places.looked } }
+}
 export const asPlaces = (places: Places | null): JsonObject => (places ?? {}) as unknown as JsonObject
 
 const SAID = {

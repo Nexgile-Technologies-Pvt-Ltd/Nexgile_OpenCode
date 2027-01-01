@@ -1998,6 +1998,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   areDocumentsOutside: { call: (tx) => store.areDocumentsOutside(tx, [RULE]), answer: false },
   pageChannelPeople: { call: (tx) => store.pageChannelPeople(tx, null, 10), answer: [] },
   deleteChannelPerson: { call: (tx) => store.deleteChannelPerson(tx, 'sam-there'), answer: null },
+  pageUnreadTexts: { call: (tx) => store.pageUnreadTexts(tx, null, 10), answer: [] },
+  pageEventMessages: { call: (tx) => store.pageEventMessages(tx, null, 10), answer: [] },
+  isEventMessageHeld: { call: (tx) => store.isEventMessageHeld(tx, 'message-of-sales'), answer: false },
+  deleteEventMessage: { call: (tx) => store.deleteEventMessage(tx, 'message-of-sales'), answer: null },
   conversationOfCase: { call: (tx, ids) => store.conversationOfCase(tx, ids.caseId), answer: null },
   isTalkOutside: { call: (tx) => store.isTalkOutside(tx, TALK.id), answer: false },
   pagePeopleHere: { call: (tx) => store.pagePeopleHere(tx, null, 10), answer: [] },
@@ -3649,6 +3653,7 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null }, 0])
       expect([(await store.listEventAddresses(tx)).map(({ id }) => id), (await store.holdEventAddresses(tx, 'all')).map(({ id }) => id), (await store.listEventSecrets(tx, 'form', at)).length, (await store.listEventSecretTimes(tx, at)).length, await store.nextEventSecret(tx, 'form')]).toEqual([['form'], ['form'], 1, 1, 2])
       expect([(await store.takeEventSecrets(tx, { keys: ['k'], limit: 10, after: null })).length, (await store.takeEventMessageKeys(tx, { keys: ['k'], limit: 10, after: '' })).length, (await store.getEventMessage(tx, 'message-of-sales'))?.size]).toEqual([1, 1, 1])
+      expect((await store.pageEventMessages(tx, null, 10)).map(({ id, address, arrival }) => [id, address, arrival])).toEqual([['message-of-sales', 'form', 'arrival-of-sales']])
       expect([(await store.listEventArrivals(tx, 'form', {})).map(({ times, run }) => [times, run?.workflow]), (await store.getEventArrival(tx, 'form', 'arrival-of-sales'))?.eventId, (await store.countEventArrivals(tx, ['form'], new Date('2000-01-01'))).get('form')?.came]).toEqual([[[1, 'refund']], 'e-1', 1])
       expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId, OF_OTHERS, REPEAT])
       expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([10, new Set(['action', 'answer', 'approval', 'document', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])

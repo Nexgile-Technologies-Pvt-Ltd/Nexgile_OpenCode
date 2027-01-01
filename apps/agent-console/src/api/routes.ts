@@ -10388,7 +10388,7 @@ export interface ApiRoutes {
       notedAt: string
       places: {
         looked: Array<{
-          place: "cases" | "memory" | "kept" | "bases" | "channels"
+          place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
           state: "waits" | "looks" | "looked" | "failed"
           at: string | null
           seen: number | null
@@ -10425,21 +10425,22 @@ export interface ApiRoutes {
       request: number
     }
     query: {
-      place?: "cases" | "memory" | "kept" | "bases" | "channels"
+      place?: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
       state?: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
       after?: string
     }
     body: undefined
     answer: {
       finds: Array<{
-        place: "cases" | "memory" | "kept" | "bases" | "channels"
+        place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
         id: string
         what: {
-          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel"
+          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel" | "message"
           name: string | null
           package: string | null
           of: string | null
           id: string | null
+          arrival: string | null
           at: string | null
           isOpen: boolean
           isAbout: boolean
@@ -10493,7 +10494,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       version: number
-      place: "cases" | "memory" | "kept" | "bases" | "channels"
+      place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
       ids: Array<string> | null
       as: "delete" | "right" | "stays" | "not_them" | "found"
     }

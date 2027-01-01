@@ -4,9 +4,10 @@
  * can hold something of others, too.
  */
 import type { JsonObject } from '../contracts/index.ts'
+import { openMessage } from '../event-addresses/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { addAreaEvent, exportCase } from '../record/index.ts'
-import { type AreaActor, type FindKey, getPersonRequest, listFinds, readChannelPerson, readDocumentTexts, readKeptText, readMemoryTexts, readProposalText } from '../store/index.ts'
+import { type AreaActor, type FindKey, getEventMessage, getPersonRequest, listFinds, readChannelPerson, readDocumentTexts, readKeptText, readMemoryTexts, readProposalText } from '../store/index.ts'
 import type { Asker } from '../knowledge-bases/index.ts'
 import { openAbout, type RequestDeskOptions, RequestRefused } from './desk.ts'
 import { type About, isLookedFor } from './kinds.ts'
@@ -62,6 +63,13 @@ export async function copyRequest(
         case 'channel': {
           const who = await store.inArea(areaId, (tx) => readChannelPerson(tx, id), 'person_requests.copy')
           await line({ kind: 'channel', channel: about.kind, name: about.name, account: who?.outsideId ?? null, firstAt: who?.firstAt.toISOString() ?? null, lastAt: who?.lastAt.toISOString() ?? null })
+          break
+        }
+        case 'message': {
+          // its time may be over meanwhile
+          const message = await store.inArea(areaId, (tx) => getEventMessage(tx, id), 'person_requests.copy')
+          const { headers = {}, body = null, text = null } = message ? openMessage(keys, areaId, message) : {}
+          await line({ kind: 'message', address: about.address, at: about.at, headers, body, text })
           break
         }
       }

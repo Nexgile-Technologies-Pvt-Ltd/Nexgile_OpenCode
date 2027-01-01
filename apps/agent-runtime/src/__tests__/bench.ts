@@ -381,6 +381,8 @@ const stockIn = (area: string): string => (CLOCK_CALL_AREAS.includes(area) && ar
 const ADDRESS_PARTS = ['budgets', 'event_addresses', 'schedules', 'settings']
 for (const id of ['doorbell', 'letterbox', 'porter', 'knocker', 'keyhole', 'gatepost', 'peephole', 'wicket']) BUDGET_AREAS[id] = { parts: ADDRESS_PARTS }
 BUDGET_AREAS.lintel = { parts: ADDRESS_PARTS, settings: '    twoPeople: [eventAddresses]\n' }
+// in this one a person also asks what is known of them
+BUDGET_AREAS.threshold = { parts: [...ADDRESS_PARTS, 'organization_rules'] }
 const BY_FILE = { sign: { form: 'hmac', header: 'x-signature' }, input: { order: { from: 'body.id' } } }
 BUDGET_AREAS.portico = { parts: ADDRESS_PARTS, settings: `    locked: [eventAddresses]\n    eventAddresses: { orders_returns__ofthefil: ${JSON.stringify({ title: 'Of the file', ...BY_FILE })} }\n` }
 BUDGET_AREAS.vestibule = { parts: ADDRESS_PARTS, settings: `    eventAddresses: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, ...BY_FILE }])))}\n` }
