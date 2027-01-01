@@ -597,9 +597,10 @@ export const startRoutes = [
     answer: z.object({ heard: z.number() }),
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
-      const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId, by: actorOf(caller) })
-      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
+      const name = idempotencyKey(request)
+      const eventId = name === undefined ? undefined : sha256(JSON.stringify([actorOf(caller), event, key, name]))
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, ...(eventId !== undefined && { eventId }), by: actorOf(caller) })
+      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now(), eventId)
       return { heard }
     },
   }),

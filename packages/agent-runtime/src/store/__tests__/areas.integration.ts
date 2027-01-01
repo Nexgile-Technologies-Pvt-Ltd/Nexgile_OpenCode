@@ -869,6 +869,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at }), answer: 'refused' },
   listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', ['R-1']), answer: [] },
   listEventWaitsOf: { call: (tx, ids) => store.listEventWaitsOf(tx, [ids.runId]), answer: [] },
+  addHeardEvents: { call: (tx, ids) => store.addHeardEvents(tx, 'heard', [{ runId: ids.runId, step: 'wait' }], at), answer: 'refused' },
+  listHeardEvents: { call: (tx) => store.listHeardEvents(tx, ['heard-of-sales']), answer: [] },
+  dropHeardEvent: { call: (tx, ids) => store.dropHeardEvent(tx, { id: 'heard-of-sales', runId: ids.runId, step: 'wait' }), answer: undefined },
+  deleteOldHeardEvents: { call: (tx) => store.deleteOldHeardEvents(tx, new Date('2030-01-01')), answer: 0 },
   deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
   // agent-memory.ts
   holdMemories: { call: (tx) => store.holdMemories(tx, ['memory-1']), answer: undefined },
@@ -3099,6 +3103,7 @@ beforeAll(async () => {
     await store.holdBudget(tx, { runId, key: 'case' }, at)
     await store.takeFromBudget(tx, { runId, key: 'case' }, { id: 'call', usd: 5, tokens: 5, until: new Date('2030-01-01') })
     await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at })
+    await store.addHeardEvents(tx, 'heard-of-sales', [{ runId, step: 'wait' }], at)
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at })
     await store.putToolChange(tx, toolChange('invoice', 'changed'))
