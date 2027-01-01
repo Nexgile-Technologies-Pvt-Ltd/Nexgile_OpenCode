@@ -118,10 +118,11 @@ function noNumber({ question: { state, reason, message, parts } }: AskedAcross):
     case 'rights': return { no: no('closed'), isForModel: false }
     case 'map_changed': return { no: no('changed'), isForModel: false, hasChanged: true }
     case 'part': {
-      const own = parts.map((part) => part.reason).find((one): one is DataReason => DATA_REASONS.includes(one as DataReason)) ?? null
+      const broken = parts.find((part) => DATA_REASONS.includes(part.reason as DataReason))
+      const own = (broken?.reason ?? null) as DataReason | null
       // no part was asked at all: a source does not show any more what the map says of it
       const why = own === null ? (state === 'refused' ? 'changed' : 'away') : own === 'no_column' || own === 'no_table' ? 'changed' : whyNoAnswer(own)
-      return { no: no(why), isForModel: false }
+      return { no: { ...no(why), ...(why === 'away' && broken && { source: broken.name }) }, isForModel: false }
     }
     case 'failed': return { no: no('other'), isForModel: false }
     default: return { no: no('away'), isForModel: false }

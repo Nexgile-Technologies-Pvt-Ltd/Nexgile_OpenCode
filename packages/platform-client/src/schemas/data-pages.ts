@@ -87,7 +87,7 @@ export type DataAnswerCard = z.infer<typeof DataAnswerCard>
  * not be seen any more. `changed`: a table or a column is not there any more, or has another name (CMP-8); `message` says which. `stopped`: what it rests on, such as a number of the company map, gives no answer now, and `message` says why. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
  */
 export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const
-export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text })
+export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text, /** Which one of several sources is away. */ source: z.string().max(200).optional() })
 export type DataNoAnswer = z.infer<typeof DataNoAnswer>
 
 // ── pages ───────────────────────────────────────────────────────────────────

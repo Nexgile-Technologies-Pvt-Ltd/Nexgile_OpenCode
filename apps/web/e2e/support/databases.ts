@@ -38,6 +38,8 @@ export const fillRecord = (connectionId: string, questions: number): Promise<str
 export const fillAsked = (connectionId: string, questions: number): Promise<string> => script('asked', connectionId, String(questions))
 /** The newest draft of the agent wrote every word of the map, in groups of 25 (DRF-1). */
 export const fillDraft = (connectionId: string): Promise<string> => script('drafted', connectionId)
+/** As if the company map had rested for three minutes: comes back when whoever uses an entry was told what changed, which the clock looks after once a minute (CMP-7). */
+export const mapIsTold = (connectionId: string): Promise<string> => script('told', connectionId)
 
 export const bodyOf = (shop: Shop, over: Partial<DataConnectionBody> = {}): DataConnectionBody => ({
   name: 'sales', system: 'postgresql', way: 'password', settings: { host: shop.host, port: shop.port, database: shop.database, user: shop.user, tls: 'off' }, secret: { password: shop.password }, ...over,

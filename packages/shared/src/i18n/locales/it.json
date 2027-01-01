@@ -21171,6 +21171,7 @@
   "web.data.mine.title": "Il tuo account",
   "web.data.more": "Mostra di più",
   "web.data.no.away": "Il database non risponde ora. Riprova tra qualche minuto.",
+  "web.data.no.awayOf": "“{{source}}” non risponde ora. Riprova tra qualche minuto.",
   "web.data.no.changed": "Il database è cambiato, quindi non c'è un numero.",
   "web.data.no.closed": "Il database non consente più questa domanda.",
   "web.data.no.limit": "Questa domanda supera un limite, quindi non è stata posta.",

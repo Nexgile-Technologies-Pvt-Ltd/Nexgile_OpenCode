@@ -19513,6 +19513,7 @@
   "web.data.mine.title": "내 계정",
   "web.data.more": "더 보기",
   "web.data.no.away": "지금은 데이터베이스가 응답하지 않습니다. 몇 분 후에 다시 시도하세요.",
+  "web.data.no.awayOf": "지금은 “{{source}}”이(가) 응답하지 않습니다. 몇 분 후에 다시 시도하세요.",
   "web.data.no.changed": "데이터베이스가 변경되어 숫자가 없습니다.",
   "web.data.no.closed": "데이터베이스가 더 이상 이 질문을 허용하지 않습니다.",
   "web.data.no.limit": "이 질문은 한도를 초과해 실행되지 않았습니다.",

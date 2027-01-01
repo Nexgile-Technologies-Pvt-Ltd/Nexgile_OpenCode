@@ -19514,6 +19514,7 @@
   "web.data.mine.title": "你自己的账号",
   "web.data.more": "显示更多",
   "web.data.no.away": "数据库当前无响应。请几分钟后重试。",
+  "web.data.no.awayOf": "“{{source}}”当前无响应。请几分钟后重试。",
   "web.data.no.changed": "数据库已更改，因此没有数字。",
   "web.data.no.closed": "数据库不再允许此问题。",
   "web.data.no.limit": "此问题超出上限，因此未被询问。",

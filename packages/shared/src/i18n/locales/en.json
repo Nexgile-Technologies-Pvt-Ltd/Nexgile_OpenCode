@@ -76961,6 +76961,7 @@
   "web.data.mine.title": "Your own account",
   "web.data.more": "Show more",
   "web.data.no.away": "The database does not answer now. Try again in a few minutes.",
+  "web.data.no.awayOf": "“{{source}}” does not answer now. Try again in a few minutes.",
   "web.data.no.changed": "The database has changed, so there is no number.",
   "web.data.no.closed": "The database does not allow this question any more.",
   "web.data.no.limit": "This question is over a limit, so it was not asked.",

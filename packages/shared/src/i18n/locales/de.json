@@ -24963,6 +24963,7 @@
   "web.data.mine.title": "Dein eigenes Konto",
   "web.data.more": "Mehr anzeigen",
   "web.data.no.away": "Die Datenbank antwortet gerade nicht. Versuch es in ein paar Minuten erneut.",
+  "web.data.no.awayOf": "„{{source}}“ antwortet gerade nicht. Versuch es in ein paar Minuten erneut.",
   "web.data.no.changed": "Die Datenbank hat sich geändert, daher gibt es keine Zahl.",
   "web.data.no.closed": "Die Datenbank erlaubt diese Frage nicht mehr.",
   "web.data.no.limit": "Diese Frage überschreitet eine Grenze und wurde deshalb nicht gestellt.",

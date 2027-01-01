@@ -225,7 +225,8 @@ const NO: Readonly<Record<DataNoAnswer['why'], string>> = {
 }
 /** There is no number. In a channel nothing is said of what is somewhere else, because nobody there knows it from here. */
 export function noNumber({ result, reasons, no }: Pick<MapAnswer, 'result' | 'reasons' | 'no'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
-  const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') : no === null ? null : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
+  const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') 
+    : no === null ? null : no.why === 'away' && no.source !== undefined && to === 'me' ? `“${said(no.source, 100)}” does not answer now. Try it again in a moment.` : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
   return {
     text: lines(aside, '**I have no number for this.**', why),
     agent,

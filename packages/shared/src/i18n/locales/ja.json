@@ -19512,6 +19512,7 @@
   "web.data.mine.title": "自分のアカウント",
   "web.data.more": "さらに表示",
   "web.data.no.away": "データベースが現在応答しません。数分後に再試行してください。",
+  "web.data.no.awayOf": "「{{source}}」が現在応答しません。数分後に再試行してください。",
   "web.data.no.changed": "データベースが変更されたため、数値はありません。",
   "web.data.no.closed": "このデータベースは、この質問をこれ以上許可しません。",
   "web.data.no.limit": "この質問は上限を超えているため、行われませんでした。",

@@ -7,12 +7,13 @@
  *
  * Every number is held against what the ERP itself counts. Each step leaves a picture and its time in `NEXGILE_E2E_PICTURES`.
  */
+import { type AddressInfo, connect as connectTo, createServer, type Server, type Socket } from 'node:net'
 import type { Locator, Page } from '@playwright/test'
 import { answersWith, ask, call, openAsk, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { answer, approved, box, connectErp, CUSTOMER, type Erp, inErp, INVOICE, line, numberOf, readAgain, said } from './support/company-map-changes.ts'
 import { approveAll, asPerson, readEntry } from './support/company-map.ts'
 import { pathOf as sourcesPath } from './support/company-sources.ts'
-import { change, closeShop, inShop, setDatabases } from './support/databases.ts'
+import { ask as askErp, change, closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { WIDE } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -25,7 +26,32 @@ const ABROAD = 'How many customers do we have abroad?'
 const BILLED = 'How many customers did we bill?'
 const counts = (number: string, of: string) => call('count_with_map', { query: `select ${number} from ${of}`, check_query: null, no_check: 'The map says how it is counted', row: 'last', value_column: null, unit: null })
 
+/** The line to the ERP, which can be cut and put together again. */
+class CableTo {
+  private server: Server | undefined
+  private port = 0
+  private readonly open = new Set<Socket>()
+  constructor(private readonly shop: Shop) {}
+  async mend(): Promise<Shop> {
+    this.server = createServer((near) => {
+      const far = connectTo(this.shop.port, this.shop.host)
+      for (const one of [near, far]) { this.open.add(one); one.on('error', () => {}); one.on('close', () => { near.destroy(); far.destroy(); this.open.delete(one) }) }
+      near.pipe(far).pipe(near)
+    })
+    await new Promise<void>((resolve) => { this.server!.listen(this.port, '127.0.0.1', resolve) })
+    this.port = (this.server.address() as AddressInfo).port
+    return { ...this.shop, host: '127.0.0.1', port: this.port }
+  }
+  async cut(): Promise<void> {
+    const closed = new Promise<void>((resolve) => { this.server?.close(() => resolve()) ?? resolve() })
+    for (const one of this.open) one.destroy()
+    await closed
+    this.server = undefined
+  }
+}
+
 let erp: Erp | undefined
+let cable: CableTo | undefined
 test.beforeEach(async ({ page, org, addMember }) => {
   test.skip(!!STAGING_DIR(), 'it changes two switches, which the staging run may not')
   await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
@@ -37,8 +63,9 @@ test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
   await signInAs(page, org.owner.email, '/account')
   await Promise.all([setCompanyMap(page, org, false), setDatabases(page.request, org, false)])
+  await cable?.cut()
   if (erp) await closeShop(erp.shop)
-  erp = undefined
+  erp = cable = undefined
 })
 
 /** Somebody asks under Ask. What comes is a number, or no card at all. */
@@ -57,18 +84,18 @@ test('a column gets another name, a source goes away, and an answer is wrong: no
   const walk = new Walk('Something breaks')
   walk.begin()
   await useModel(org, await scriptedModel(answersWith([[ABROAD, counts('customers_abroad', 'customer')], [BILLED, counts('billed_customers', 'invoice')]])))
-  erp = await connectErp(page, org)
+  erp = await connectErp(page, org, { through: (shop) => (cable = new CableTo(shop)).mend() })
   await change(page.request, org, erp.connectionId, { audience: { of: 'everyone', people: [] } })
-  const inMap = (field: string, type: object) => ({ ...CUSTOMER.fields, [field]: type })
   await approved(page, org, [
-    ['object', { ...CUSTOMER, fields: inMap('country', { ...CUSTOMER.fields.country, agents_may: ['show', 'group'] }) }], ['object', INVOICE],
+    ['object', { ...CUSTOMER, fields: { ...CUSTOMER.fields, number: { ...CUSTOMER.fields.number, agents_may: ['show', 'group', 'join'] } } }],
+    ['object', { ...INVOICE, fields: { ...INVOICE.fields, customer: { ...INVOICE.fields.customer, agents_may: ['show', 'group', 'join'] } } }],
+    ['link', { id: 'invoice-customer', title: 'is for', from: { object: 'invoice', fields: ['customer'] }, to: { object: 'customer', fields: ['number'] }, many: 'from', source: INVOICE.source, owner: INVOICE.owner, valid: INVOICE.valid }],
     ['number', numberOf('customers-abroad', 'Customers abroad', 'customer', "count(country != 'DE')")],
     // each customer has more than one invoice, and it counts the invoices: that is the mistake of the third part
     ['number', numberOf('billed-customers', 'Billed customers', 'invoice', 'count()', { description: 'How many customers got an invoice.' })],
   ])
   await readAgain(page, org)
   const source = erp
-  const byHand = async (statement: string) => Number((await inShop(source.shop, statement)).match(/\d+/)![0])
   expect((await asks(page, org, ABROAD)).number).toBe(40)
 
   // ── a column gets another name ──
@@ -101,18 +128,19 @@ test('a column gets another name, a source goes away, and an answer is wrong: no
 
   // ── the source goes away ──
   await walk.step({ what: 'the ERP is away: the answer says so, and is back with it', task: 'ACR-3' }, async () => {
-    await inShop(source.shop, `alter role "${source.shop.user}" nologin; select pg_terminate_backend(pid) from pg_stat_activity where usename = '${source.shop.user}'`)
+    await cable!.cut()
     const { one, number } = await asks(page, org, ABROAD)
     expect(number).toBeNull()
     await expect(one).toContainText('ERP')
     await walk.picture('5 the ERP is away', page)
-    await inShop(source.shop, `alter role "${source.shop.user}" login`)
-    await expect.poll(async () => (await asks(page, org, ABROAD)).number, { timeout: 120_000, intervals: [5_000] }).toBe(40)
+    await cable!.mend()
+    expect((await asks(page, org, ABROAD)).number).toBe(40)
   })
 
   // ── an answer is wrong ──
   await walk.step({ what: 'Mia says that an answer is wrong, and the agent finds why', task: 'DRF-5' }, async () => {
-    expect(await byHand('select count(distinct "CUSTOMER") from dbo."INVOICE_OLD"')).toBe(60)
+    const byHand = (await askErp(page.request, org, source.connectionId, 'Counted by hand', 'select count(distinct "CUSTOMER")::text as n from dbo."INVOICE_OLD"')).rows[0]![0]
+    expect(byHand).toBe('60')
     await asPerson(browser, org, MIA, async (hers) => {
       const { one, number } = await asks(hers, org, BILLED)
       expect(number).toBe(200)

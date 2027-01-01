@@ -26,10 +26,10 @@ const GRANT = 'grant usage on schema dbo to public; grant select on all tables i
 
 export interface Erp { shop: Shop; connectionId: string; /** What the map calls it. */ source: string }
 /** Both switches are on already. The ERP is connected, and its tables may be seen, also those that are made later. */
-export async function connectErp(page: Page, org: TestOrg, { more = 0, name = 'ERP' }: { more?: number; name?: string } = {}): Promise<Erp> {
+export async function connectErp(page: Page, org: TestOrg, { more = 0, name = 'ERP', through = (shop) => Promise.resolve(shop) }: { more?: number; name?: string; /** Where Cowork reaches it, such as over a line that a test can cut. */ through?: (shop: Shop) => Promise<Shop> } = {}): Promise<Erp> {
   const shop = await openShop(`erp_${randomUUID().slice(0, 8)}`)
   await inShop(shop, erpTables(more))
-  const { id: connectionId } = await connect(page.request, org, bodyOf(shop, { name, about: 'Made up.' }))
+  const { id: connectionId } = await connect(page.request, org, bodyOf(await through(shop), { name, about: 'Made up.' }))
   await change(page.request, org, connectionId, { seen: { schemas: ['dbo'], tables: [] } })
   const source = name.toLowerCase().replaceAll(' ', '-')
   await expect.poll(async () => (await sourcesOf(page.request, org)).map(({ key }) => key), { timeout: 120_000, intervals: [1_000] }).toContain(source)

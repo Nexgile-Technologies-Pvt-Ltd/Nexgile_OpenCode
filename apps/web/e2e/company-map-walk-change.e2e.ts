@@ -9,7 +9,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { ask, askable, call, ended, openAsk, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { approveAll, asPerson, card, decide, hasDecided, openEntry, ORDER, readEntry, sendDrafts, TURNOVER } from './support/company-map.ts'
-import { ask as askShop, closeShop, setDatabases, type Shop } from './support/databases.ts'
+import { ask as askShop, closeShop, mapIsTold, setDatabases, type Shop } from './support/databases.ts'
 import { WIDE } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -21,8 +21,6 @@ import { Walk } from './walks/walk.ts'
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
-/** The clock waits until the map has rested for two minutes, and looks once a minute. */
-const HEARS_WITHIN_MS = 4 * 60_000
 
 let shop: Shop | undefined
 let connectionId = ''
@@ -87,6 +85,8 @@ test('turnover gets another meaning: nobody gets it before it is approved, who u
       await sendDrafts(his, org, [{ kind: 'object', content: ORDER }, { kind: 'number', content: TURNOVER }])
       await asPerson(browser, org, ADAM, (theirs) => approveAll(theirs, org, ['object/shop-order', 'number/turnover']))
     })
+    // what was approved so far is the beginning, and no change of anything that somebody uses
+    await mapIsTold(connectionId)
     report = await reportOf(browser, org)
     expect(await says('so far')).toEqual([all, all])
     await walk.picture('1 the turnover of all orders', page)
@@ -109,16 +109,15 @@ test('turnover gets another meaning: nobody gets it before it is approved, who u
       await hasDecided(theirs)
     })
   })
-  const approved = performance.now()
   await walk.step({ what: 'each place says the new number', task: 'ACR-3' }, async () => {
     expect(await says('from now on')).toEqual([paid, paid])
     await walk.picture('3 the turnover of what was paid', page)
   })
-  await walk.step({ what: 'Mia, whose report uses it, hears of it once', task: 'CMP-7', goalSeconds: HEARS_WITHIN_MS / 1_000 }, async () => {
+  await walk.step({ what: 'Mia, whose report uses it, hears of it once', task: 'CMP-7' }, async () => {
+    await mapIsTold(connectionId)
     await asPerson(browser, org, MIA, async (hers) => {
       const heard = async () => (await platformClient(hers.request).call('me.notifications.list', { query: {} })).items.filter(({ type, orgId }) => type === 'company_map.changed' && orgId === org.id)
-      await expect.poll(async () => (await heard()).length, { timeout: HEARS_WITHIN_MS, intervals: [5_000] }).toBe(1)
-      walk.fact('From the approval until Mia has the message', `${Math.round((performance.now() - approved) / 1_000)} s`)
+      expect((await heard()).length).toBe(1)
       await hers.reload()
       await hers.locator('[data-notification-badge]').first().click()
       await expect(hers.locator('[data-notification-item]').first()).toContainText('Turnover')

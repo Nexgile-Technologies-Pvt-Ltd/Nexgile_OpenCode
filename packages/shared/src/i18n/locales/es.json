@@ -21171,6 +21171,7 @@
   "web.data.mine.title": "Tu propia cuenta",
   "web.data.more": "Mostrar más",
   "web.data.no.away": "La base de datos no responde ahora. Reintenta en unos minutos.",
+  "web.data.no.awayOf": "«{{source}}» no responde ahora. Reintenta en unos minutos.",
   "web.data.no.changed": "La base de datos ha cambiado, así que no hay número.",
   "web.data.no.closed": "La base de datos ya no permite esta pregunta.",
   "web.data.no.limit": "Esta pregunta supera un límite, así que no se hizo.",

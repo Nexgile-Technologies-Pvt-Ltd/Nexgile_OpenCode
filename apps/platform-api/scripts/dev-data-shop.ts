@@ -7,6 +7,7 @@
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts asked <id of a connection> <n>        puts so many made-up questions of whoever connected it on their page Ask (USE-10)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drafted <id of a connection>          says that the newest draft of the agent over it wrote every word that stands in the company map (DRF-1)
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts told <id of a connection>             says that the company map of its organisation has rested for three minutes, and waits until whoever uses it was told (CMP-7)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
  *
@@ -107,6 +108,15 @@ else if (command === 'make') {
     select e.org_id, r.id, e.kind, e.entry_id, 'area Area ' || (row_number() over (order by e.entry_id)) / 25, 'Area ' || (row_number() over (order by e.entry_id)) / 25, 10 + (row_number() over (order by e.entry_id)) / 25, now()
     from data_connections c, company_map_entries e, lateral (select id from company_draft_runs where org_id = c.org_id order by created_at desc limit 1) r
     where c.id = $1 and e.org_id = c.org_id and e.kind = 'word' on conflict do nothing`, [given]))
+} else if (command === 'told') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), async (client) => {
+    const ofMap = 'from company_maps m join data_connections c on c.org_id = m.org_id where c.id = $1'
+    // every version together, so that each moment still means the same one
+    for (const [table, moment] of [['company_maps', 'version_at'], ['company_map_versions', 'made_at']]) await client.query(`update ${table} set ${moment} = ${moment} - interval '3 minutes' where org_id = (select m.org_id ${ofMap})`, [given])
+    for (const until = Date.now() + 100_000; !(await client.query(`select m.told_version >= m.version as told ${ofMap}`, [given])).rows[0]?.told; await Bun.sleep(1_000)) if (Date.now() > until) throw new Error('Nobody was told within 100 seconds.')
+  })
 } else if (command === 'pages') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
@@ -118,4 +128,4 @@ else if (command === 'make') {
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
   await withClient(url.toString(), (client) => client.query(options.join(' ')))
-} else throw new Error('Say make, company, drop, questions, asked, pages or sql.')
+} else throw new Error('Say make, company, drop, questions, asked, drafted, told, pages or sql.')

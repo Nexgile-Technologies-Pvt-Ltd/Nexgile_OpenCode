@@ -1,4 +1,4 @@
-# The long walks of Cowork
+# The long walks
 
 A long walk is a test that goes through a whole day as people have one, from its beginning until everything is thrown away. Each part has its own tests; a walk
 shows that the parts work together, how long each takes, and that nothing stays behind. It writes a page with its numbers.
@@ -9,6 +9,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | A day with the machines | `apps/web/e2e/walks/machine-day.nightly.e2e.ts` | [Below](#a-day-with-the-machines) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
+| The company map, from the first day on | `apps/web/e2e/company-map-walk-*.e2e.ts` | [Below](#the-company-map) |
 
 ## From a message outside to a merged pull request
 
@@ -88,3 +89,27 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:plat
 yet, `walk.fact` adds a number beside the times, `walk.also` tries something more and lets the walk go on when it goes wrong, `walk.picture` puts what somebody
 sees on the page, `walk.counted` takes what was left behind, and `walk.write` writes the page. `wrongIn(walk.rounds, walk.tried)` names what
 took longer than its goal and what was left. The page has the look of the one that the load test of Cowork writes (`infra/load/cowork/page.ts`).
+
+## The company map
+
+Six walks ask whether a company can use the [company map](company-map.md) from the first day to the hundredth. All of it is made up: the companies, their systems and their numbers.
+
+| Walk | As | What has to come out |
+| --- | --- | --- |
+| From nothing to the first answer | Olivia, owner | She connects a CRM and an ERP, lets [the agent draft](company-map-drafts.md), answers what it asks, approves and asks. The number over both systems is the one that the test counted by itself. |
+| The same question in every place | Mia, editor | 20 questions give the same value under Ask, in a chat of Cowork, in Slack, over MCP, through the API and in a Runtime. |
+| Turnover gets another meaning | Eddie, Adam, Mia, Olivia | Nobody gets another number before it is approved. Then every place says the new one, whoever uses it hears of it, and one press [goes back](company-map-versions.md#go-back). |
+| Something breaks | Adam, Mia | [A column gets another name](company-map-changes.md), the ERP is away, [an answer is wrong](company-map-wrong-answers.md). Nobody gets a wrong number, and each of them is repaired. |
+| Somebody without rights | Mia, Victor, Grace | Nothing is seen, and nothing is hinted at ([what each person sees](company-map-privacy.md)). |
+| A customer's own house | an agent in a Runtime | The Runtime asks over its own copy of the map, without the internet. |
+
+```sh
+bun run cloud:dev --detach
+for walk in first-answer change breaks rights; do
+  (cd apps/web && NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_PICTURES=/tmp/walk bunx playwright test --config e2e/playwright.config.ts --project=chromium --trace off company-map-walk-$walk)
+done
+bun test ./scripts/company-map/__tests__/places.integration.ts   # the same question in every place; needs TEST_DATABASE_URL
+```
+
+Each walk leaves a page with its steps, their times and a picture of each in `NEXGILE_E2E_PICTURES`. Whoever uses an entry hears of a change when the map has rested for two minutes. The third walk
+moves the clock of its made-up organisation for that, so it takes about three minutes.

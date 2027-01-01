@@ -25775,6 +25775,7 @@
   "web.data.mine.title": "Votre propre compte",
   "web.data.more": "Afficher plus",
   "web.data.no.away": "La base de données ne répond pas pour le moment. Réessayez dans quelques minutes.",
+  "web.data.no.awayOf": "« {{source}} » ne répond pas pour le moment. Réessayez dans quelques minutes.",
   "web.data.no.changed": "La base de données a changé, il n’y a donc pas de nombre.",
   "web.data.no.closed": "La base de données n’autorise plus cette question.",
   "web.data.no.limit": "Cette question dépasse une limite et n’a donc pas été posée.",

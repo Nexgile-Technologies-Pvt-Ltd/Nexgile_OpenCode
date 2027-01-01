@@ -115,9 +115,9 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
   const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
   for (const { row, notes, tables } of sources) {
     const named = tables.map(({ schema, name, columns }) => ({ table: `${schema}.${name}`, own: wordsOf(name), columns: columns.flatMap((column) => wordsOf(column.name)) }))
-    for (const { term, scope } of notes) {
-      // a word of the whole company says nothing of what this source can count
-      if (term === null || scope !== undefined) continue
+    for (const { term, scope, stopped } of notes) {
+      // a word of the whole company says nothing of what this source can count, and one that is stopped gives no answer now
+      if (term === null || scope !== undefined || stopped !== undefined) continue
       const own = wordsOf(term)
       const near = named.find((table) => own.some((word) => isShared(word, table.own))) ?? named.find((table) => own.some((word) => isShared(word, table.columns)))
       offers.push({ kind: 'term', text: term, connection: row.name, score: score(term), near: near?.table ?? null })
