@@ -5,20 +5,23 @@
  *
  * Who asks and which rows of each part they may see comes with every call. Nobody has a default for that.
  */
+import type { KeyReading } from '@nexgile/agent-spec/schema'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import type { CheckedColumn, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { NotWritten, type QuestionTable, writeQuestion, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
+import { duckdbKey } from './key.ts'
 import { askClosed, type ClosedFailure, type ClosedProcess, type ClosedTable, type ClosedUse, type ClosedWork, type ColumnType, type TableFacts } from './process.ts'
 import { duckdbSql, hasLongNumber, LANGUAGE, LETTERS, type Letters, TooManyDivisions } from './sql.ts'
 
-/** A key that is made here out of columns of the part, when its source cannot do it (a key rule of the map). */
+/** A key that is made here out of fields of the part, when its source cannot do it: with a key rule of the map. */
 export interface MadeKey {
   /** The field of the part that holds it. It is a text. */
   field: string
-  /** The SQL of DuckDB for it. `column`: a field of the part as it stands in the SQL. `place`: gives a text its place beside the SQL, and no text may stand in it. */
-  write(sql: { column(field: string): string; place(text: string): string }): string
+  /** The fields that it is made of, in the order of the key. Each holds a text or a number. */
+  of: readonly string[]
+  rule: KeyReading
 }
 export interface Part {
   /** The `id` of its table in the question. */
@@ -119,14 +122,15 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
       clocks: { from: part.timesBy ?? part.zone, to: part.zone },
       seen: part.seen,
     },
-    first: [...made].flatMap(([field, key]) => {
+    first: [...made].flatMap(([field, { of, rule }]) => {
       const values: string[] = []
-      const text = key.write({
-        column: (other) => { if (made.has(other) || !places.has(other)) throw new Error(`The key "${field}" of ${part.id} is made of "${other}", which its rows do not have.`); return places.get(other)! },
-        place: (value) => `$${values.push(value)}`,
-      })
+      const key = duckdbKey(of.map((one) => {
+        const kind = types.get(one)?.column.kind
+        if (made.has(one) || (kind !== 'text' && kind !== 'decimal')) throw new Error(`The key "${field}" of ${part.id} is made of "${one}", which is no text and no number of its rows.`)
+        return { field: one, sql: places.get(one)!, isNumber: kind === 'decimal' }
+      }), rule, (value) => `$${values.push(value)}`)
       const own = places.get(field)!
-      return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${text}`, values }]
+      return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${key}`, values }]
     }),
   }
 }
