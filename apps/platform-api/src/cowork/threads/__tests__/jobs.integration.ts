@@ -10,7 +10,7 @@ import { addMember } from '../../../../test/helpers/two-orgs.ts'
 import { setSuspension } from '../../../admin/suspension.ts'
 import { disableUser } from '../../../modules/identity/disable.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
-import { HOLD_MS, SILENT_MS } from '../dispatcher.ts'
+import { HOLD_MS, SILENT_MS, SWITCH_HEARD_MS } from '../dispatcher.ts'
 import { PERSON_OFF_JOB } from '../person-off.ts'
 import { HELD_MAX_MS, readThread, RESYNC_JOB, RESYNC_WAITING_MS, RESYNC_WORKING_MS, sendMessage, startDeadlineMs, STOP_JOB, stopThread, threadStates, TRUSTED_JOB, WATCHDOG_JOB, WORK_ATTEMPTS, WORK_JOB } from '../service.ts'
 import { ROOM_JOB } from '../store.ts'
@@ -107,18 +107,21 @@ describe('a start that fails on its way', () => {
     expect(ended.error!.message).not.toContain('made-up')
   })
 
-  test('the runner heard of the switch later than the platform: it is asked again', async () => {
+  test('the runner heard of the switch later than the platform: it is asked again every few seconds, without using up its attempts', async () => {
     const { thread } = await T.start(T.P.dana)
     T.instead.start = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
-    expect((await T.jobs(WORK_JOB, thread.id))[0]).toBeInstanceOf(Error)
-    expect((await T.row(thread.id)).state).toBe('starting')
+    for (let i = 0; i < 10; i++) expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(await T.row(thread.id)).toMatchObject({ state: 'starting', workJob: null })
     T.instead.start = null
     await T.jobs(WORK_JOB, thread.id)
     expect((await T.row(thread.id)).state).toBe('working')
     // and one that never hears of it ends
     const { thread: never } = await T.start(T.P.dana)
     T.instead.start = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
-    for (let i = 0; i < WORK_ATTEMPTS; i++) await T.jobs(WORK_JOB, never.id)
+    await T.jobs(WORK_JOB, never.id)
+    expect((await T.row(never.id)).state).toBe('starting')
+    await T.w.t.admin`update cowork_threads set created_at = ${new Date(T.w.clock.now - SWITCH_HEARD_MS)} where id = ${never.id}`
+    expect(await T.jobs(WORK_JOB, never.id)).toEqual([null])
     expect(await T.row(never.id)).toMatchObject({ state: 'failed', errorCode: 'feature_disabled' })
   })
 
@@ -319,6 +322,18 @@ describe('messages that do not arrive', () => {
     // it is read once more, and has its own end again
     await T.jobs(RESYNC_JOB, thread.id)
     expect((await T.row(thread.id)).state).toBe('finished')
+  })
+
+  test('the runner heard of the switch later than the platform: the message waits, and arrives some seconds later', async () => {
+    const thread = await T.working(T.P.dana)
+    await sendMessage(me(), thread.id, { key: 'x', text: 'More.' })
+    T.instead.send = () => ({ ok: false, code: 'feature_disabled', message: 'Off.' })
+    for (let i = 0; i < WORK_ATTEMPTS + 2; i++) expect(await T.jobs(WORK_JOB, thread.id)).toEqual([null])
+    expect(T.at.get(thread.id)!.told).not.toContain('More.')
+    T.instead.send = null
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told).toContain('More.')
+    expect((await T.row(thread.id)).state).toBe('working')
   })
 
   test('it ends after a message was sent and before it arrived: it goes on with the message', async () => {
