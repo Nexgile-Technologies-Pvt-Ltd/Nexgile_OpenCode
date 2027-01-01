@@ -48,6 +48,57 @@ a sentence. Every limit of every route stands in [limits.md](limits.md). These a
 
 An organisation that lets much more go on at once than the usual numbers allow has to ask for it: the operator sets the variables that stand in the table.
 
+## How long it takes until both sides say the same again
+
+Everything from the table above goes on while something breaks. Then the program compares what those outside were told, what the database holds and what the workspaces
+did, until all three say the same. The target is five minutes, with nothing lost and nothing doubled. Measured on one machine with four processors, which
+also makes the load:
+
+| What broke | Both sides say the same again after | Lost or doubled | Requests that were told to come again |
+| --- | --- | --- | --- |
+| All schedules fall on the same second | 6.3 s | 0 | 8,082 |
+| The database is away for 30 seconds | 108 s | 0 | 52,001 |
+| One of two programs that answer is killed | 6.1 s | 0 | 516 |
+| The program that does the jobs is killed | 47 s | 0 | 0 |
+| The object storage answers 503 | 2.8 s | 0 | 0 |
+| The Git host answers 429 | 21 s | 0 | 0 |
+| The clock of two programs jumps ten minutes ahead, and back | 6.8 s | 0 | 0 |
+| The clock of one program goes five minutes behind | 11 s | 0 | 0 |
+| The disk of the database is full | 111 s | 0 | 6,023 |
+| One of two programs that answer is killed, and the Git host answers 429 | 21 s | 0 | 499 |
+| The program that does the jobs is killed, and the database is away for 30 seconds | 90 s | 0 | 45,496 |
+| The database is away for 30 seconds, and the object storage answers 503, and the program that does the jobs is killed | 110 s | 0 | 47,695 |
+
+"Told to come again" is a 503 with the seconds after which to ask once more (`Retry-After`). Every sender of the walk did so, as the ones outside have to, and everything was
+taken in the end.
+
+## What gives way first
+
+Each part grows alone until something gives way, and then all of them together. Giving way means: more than one in a thousand requests fails or is told to come again, 95 of
+100 need longer than two seconds, or something from outside waits too long for its work (a message or a thread 30 seconds, a review 60).
+
+| What grows | How much | Requests a second | 95 of 100 within | A message to its run | What gave way |
+| --- | --- | --- | --- | --- | --- |
+| People | 2 times | 279 | 245 ms | 4.6 s | nothing |
+| People | 4 times | 456 | 1.4 s | 12 s | nothing |
+| People | 6 times | 602 | 5.5 s | 14 s | 7.27 % of the requests failed, such as a shared app |
+| Messages at addresses | 2 times | 256 | 894 ms | 6.9 s | nothing |
+| Threads at work | 2 times | 227 | 624 ms | 9.1 s | nothing |
+| Pull requests | 5 times | 215 | 787 ms | 4.8 s | nothing |
+| Pull requests | 20 times | 225 | 834 ms | 6.6 s | nothing |
+| Visits to shared apps | 4 times | 367 | 464 ms | 2.7 s | nothing |
+| Visits to shared apps | 8 times | 566 | 2.2 s | 6.9 s | 95 of 100 answers took up to 2221 ms |
+| Calls that wait | 2 times | 227 | 616 ms | 4.6 s | nothing |
+| Calls that wait | 4 times | 361 | 9.2 s | 8.0 s | 17.58 % of the requests failed, such as wait for a change |
+| Everything | 2 times | 508 | 14 s | 47 s | 44.76 % of the requests failed, such as a message at an address |
+
+What gives way in every one of these is the same: the four processors of the one machine are full (3.5 to 3.9 of them are busy, and the program that makes the load takes its
+share). The two programs that answer, the one that does the jobs and the database never needed more than 2.9 of them together. So the order says what becomes heavy first, and not where a real
+installation ends. Twice the messages and twice the threads are the edge on this machine: in one of two measurements 95 of 100 took up to 2.7 and 3.2 seconds.
+
+Whoever is too much is told to come again, and then nothing is lost: with everything doubled, both sides said the same again 197 seconds after the load went back. In that step one
+answer out of a quarter of a million took longer than 30 seconds.
+
 ## What was found, and repaired
 
 Each of these came out of the walk, was repaired, and has a test that fails without the repair:
@@ -131,5 +182,11 @@ Each of these came out of the walk, was repaired, and has a test that fails with
 It was missing: before, all the numbers of the platform could be good while nobody took the work. Its number is `cowork_waiting_seconds`, the age of the
 oldest one of each kind, which the worker looks up every minute.
 
-The others that ring in these troubles were there already: `DatabaseFailover`, `ApiServerErrors` and `ApiAvailabilityBudgetBurnFast` when the database is
-away, `DatabasePoolWaiting` when it is too slow for what is asked, `ObjectStorageErrors` when the object storage answers 503.
+The others that ring in these troubles were there already. Each waits for some minutes, so that a short trouble wakes nobody.
+
+| What breaks | What rings |
+| --- | --- |
+| The database is away, or its disk is full | `DatabaseFailover`, `ApiServerErrors`, `ApiAvailabilityBudgetBurnFast` and `ApiAvailabilityBudgetBurnSlow`, `ApiLatencyP95` and `ApiLatencyP99`, `SpecsCollabFanoutDisconnected`, and `AuditSealLag` until what happened meanwhile is sealed |
+| The object storage answers 503 | `ObjectStorageErrors` |
+| The Git host refuses for a while | `GitHubRateLimitLow` |
+| The database is too slow for what is asked | `DatabasePoolWaiting`, when it stays so |
