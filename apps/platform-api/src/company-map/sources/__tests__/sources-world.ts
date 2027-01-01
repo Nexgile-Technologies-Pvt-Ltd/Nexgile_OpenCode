@@ -59,7 +59,7 @@ export async function sourcesWorld() {
   const list = async (who: Person = P.admin, query = ''): Promise<{ items: CompanySource[]; total: number; waiting: number | null; nextCursor: string | null; may: { manage: boolean } }> => call(who, 'GET', `${at()}${query && `?${query}`}`, undefined, 200) as never
   const source = async (key: string, who: Person = P.admin): Promise<CompanySource> => (await call(who, 'GET', at(key), undefined, 200) as { source: CompanySource }).source
   const found = async (): Promise<CompanySourceFound[]> => (await call(P.admin, 'GET', at('found'), undefined, 200) as { items: CompanySourceFound[] }).items
-  const join = async (key: string, side: CompanySourceSide, who: Person = P.admin): Promise<CompanySource> => (await call(who, 'POST', at(`${key}/join`), { expectedVersion: (await source(key)).version, with: side }, 200) as { source: CompanySource }).source
+  const join = async (key: string, side: CompanySourceSide, who: Person = P.admin): Promise<CompanySource> => (await call(who, 'POST', at(`${key}/join`), { expectedVersion: (await source(key)).version!, with: side }, 200) as { source: CompanySource }).source
   const separate = async (key: string, way: (one: CompanySourceWay) => boolean): Promise<{ source: CompanySource; back: CompanySource | null }> => {
     const before = await source(key)
     return call(P.admin, 'POST', at(`${key}/separate`), { expectedVersion: before.version, wayId: before.ways.find(way)!.id }, 200) as never

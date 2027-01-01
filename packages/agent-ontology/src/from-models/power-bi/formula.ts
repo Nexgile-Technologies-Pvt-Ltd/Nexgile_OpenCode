@@ -45,6 +45,8 @@ export class DaxFormula {
   private readonly begun: string[] = []
   private readonly work = new Work()
   private steps = 0
+  /** The variables in which `lookFor` was already. One that names another one twice would double the work with each step. */
+  private readonly lookedIn = new Set<Dax>()
 
   constructor(model: Model, columns: Columns, notes: Notes) {
     this.model = model
@@ -194,7 +196,7 @@ export class DaxFormula {
   /** The reason that a person understands best stands in the condition: "depends on a filter that somebody chooses". */
   private lookFor(dax: Dax, place: Place): void {
     if (dax.is === 'call' && /^(?:SELECTEDVALUE|HASONEVALUE|HASONEFILTER|ISFILTERED|ISCROSSFILTERED|ISINSCOPE|VALUES|USERNAME|USERPRINCIPALNAME|SELECTEDMEASURE|ISSELECTEDMEASURE)$/.test(dax.name)) throw new Untold('chosen_filter')
-    if (dax.is === 'name') { const variable = place.variables.at(dax.name); if (variable) this.lookFor(variable.value, variable.place); return }
+    if (dax.is === 'name') { const variable = place.variables.at(dax.name); if (variable && !this.lookedIn.has(variable.value)) { this.lookedIn.add(variable.value); this.lookFor(variable.value, variable.place) } return }
     for (const value of Object.values(dax)) for (const part of Array.isArray(value) ? (value as unknown[]).flat() : [value]) if (typeof part === 'object' && part !== null && 'is' in part) this.lookFor(part as Dax, place)
   }
 

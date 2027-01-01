@@ -110,7 +110,7 @@ function gather(into: Group, from: Group, file: string, fileOf: Files): void {
       for (const inside of Object.values(group)) for (const part of listOf(inside)) if (groupOf(part)) fileOf.set(part as object, file)
       const before = groupOf(byName?.get(filled(group.name)))
       if (!before) { list.push(group); byName?.set(filled(group.name), group); continue }
-      for (const [key, more] of Object.entries(group)) { if (Array.isArray(more)) before[key] = [...listOf(before[key]), ...(more as unknown[])]; else before[key] ??= more }
+      for (const [key, more] of Object.entries(group)) { const own = before[key]; if (!Array.isArray(more)) before[key] ??= more; else if (Array.isArray(own)) for (const part of more as unknown[]) own.push(part); else before[key] = [...(more as unknown[])] }
     }
   }
 }
@@ -132,7 +132,10 @@ class ModelReader implements Model {
   private readonly days = new Map<string, { own: DaxColumn; calendar: string; day: string; isByDay: boolean }[]>()
   private readonly lookedUp = new Set<string>()
   /** The calendars that Power BI makes by itself, one for each column with a day. */
-  private readonly auto: Table[] = []
+  private readonly auto = new Set<Table>()
+  private readonly byId = new Map<string, Table>()
+  /** The columns of a table that links of many rows lead to: its key, when it is only one. */
+  private readonly ledTo = new Map<string, Set<string>>()
   private looks = 0
 
   constructor(into: TheirModel, group: Group, fileOf: Files, first: string, prefix: string) {
@@ -158,8 +161,9 @@ class ModelReader implements Model {
     for (const one of listOf(group.tables)) this.table(one as Group, queries)
     for (const table of this.tables.values()) this.columns(table)
     for (const one of listOf(group.relationships)) this.link(one as Group)
-    for (const table of this.tables.values()) if (!this.auto.includes(table)) this.finishTable(table)
-    if (this.auto.length > 0) this.leave('other', `${this.prefix}${this.auto.length} calendars that Power BI has made by itself`, this.auto[0]!.place, 'date_table')
+    for (const table of this.tables.values()) if (!this.auto.has(table)) this.finishTable(table)
+    const [auto] = this.auto
+    if (auto) this.leave('other', `${this.prefix}${this.auto.size} calendars that Power BI has made by itself`, auto.place, 'date_table')
     for (const { group: one, table } of [...this.measures.values()]) this.number(one, table)
     for (const [list, code] of [['roles', 'rights'], ['perspectives', 'display'], ['functions', 'function'], ['dataSources', 'settings'], ['expressions', 'settings'], ['queryGroups', 'settings']] as const) {
       for (const one of listOf(group[list])) { const name = filled(get(one, 'name')) ?? filled(get(one, 'folder')) ?? list; this.leave('other', name, this.placeOf(one, `${list}.${name}`), code, code === 'function' ? name : undefined) }
@@ -169,7 +173,7 @@ class ModelReader implements Model {
 
   /** Captions in other languages, and the words that people have written for questions. */
   private takeWords(): void {
-    const add = (key: string, word: string | undefined) => { if (word !== undefined) this.words.set(key.toLowerCase(), [...(this.words.get(key.toLowerCase()) ?? []), word]) }
+    const add = (key: string, word: string | undefined) => { if (word === undefined) return; const before = this.words.get(key.toLowerCase()); if (before) before.push(word); else this.words.set(key.toLowerCase(), [word]) }
     for (const culture of listOf(this.group.cultures)) {
       for (const table of listOf(get(get(get(culture, 'translations'), 'model'), 'tables'))) {
         const name = filled(get(table, 'name')) ?? ''
@@ -201,9 +205,10 @@ class ModelReader implements Model {
     const isCalendar = isAuto || filled(group.dataCategory)?.toLowerCase() === 'time' || (calculated !== undefined && /\bCALENDAR(?:AUTO)?\s*\(/i.test(calculated))
     const why: WhyCode | null = group.calculationGroup !== undefined ? 'calculation_group' : isAuto || (calculated !== undefined && isCalendar) ? 'date_table' : calculated !== undefined ? 'made_table' : null
     const table: Table = { id: this.prefix + name, name, group, place, columns: new Map(), why, isCalendar, origin: why === null ? this.originOf(group, queries) : noRows(why), fields: new Map() }
-    if (isAuto) this.auto.push(table)
+    if (isAuto) this.auto.add(table)
     if (this.tables.has(name.toLowerCase())) { this.leave('table', name, place, 'twice', name); return }
     this.tables.set(name.toLowerCase(), table)
+    this.byId.set(table.id, table)
     for (const column of listOf(group.columns)) { const own = filled(get(column, 'name')); if (own !== undefined) table.columns.set(own.toLowerCase(), column as Group) }
     for (const measure of listOf(group.measures)) {
       const own = filled(get(measure, 'name'))
@@ -284,19 +289,20 @@ class ModelReader implements Model {
       // "Sales" for dbo.fact_sales is what people call it
       if (!same(origin.lies.name, name)) theirs.title = name
       if (origin.problem || origin.when.length > 0 || origin.loadsPart !== undefined) theirs.isPart = true
+      const taken = new Set<string>()
       for (const [key, column] of fields) {
         const own = table.columns.get(key)!
         const at = this.placeOf(own, `tables.${name}.columns.${column.name}`, place)
         if (column.problem) { this.leave('field', `${name}.${column.name}`, at, column.problem.why.code, column.problem.why.name); continue }
         if (column.formula) { this.leave('field', `${name}.${column.name}`, at, 'made_field', undefined, textIn(own.expression)); continue }
         const told = { ...(same(column.lies.field, column.name) ? {} : { title: column.name }), ...this.also(`${name}|${column.name}`), ...(textIn(own.description) === undefined ? {} : { description: textIn(own.description)! }) }
-        const before = theirs.fields.find(({ column: name_ }) => name_ === column.lies.field)
-        if (before) { this.leave('field', `${name}.${column.name}`, at, 'twice', column.lies.field); continue }
+        if (taken.has(column.lies.field)) { this.leave('field', `${name}.${column.name}`, at, 'twice', column.lies.field); continue }
+        taken.add(column.lies.field)
         theirs.fields.push({ column: column.lies.field, place: at, ...(column.kind === undefined ? {} : { kind: column.kind }), ...told })
       }
       const keys = [...fields].filter(([key]) => isYes(table.columns.get(key)!.isKey)).map(([, column]) => column)
       if (keys.length === 1 && !keys[0]!.formula && !keys[0]!.problem) theirs.key = [keys[0]!.lies.field]
-      else { const ends = new Set(this.into.links.flatMap(({ to, many }) => (to.table === table.id && many === 'from' ? to.columns : []))); if (ends.size === 1) theirs.key = [...ends] }
+      else { const ends = this.ledTo.get(table.id); if (ends?.size === 1) theirs.key = [...ends] }
       this.into.tables.push(theirs)
     }
     for (const hierarchy of listOf(group.hierarchies)) { const own = filled(get(hierarchy, 'name')) ?? '?'; this.leave('other', `${name}: ${own}`, this.placeOf(hierarchy, `tables.${name}.hierarchies.${own}`, place), 'display') }
@@ -319,9 +325,13 @@ class ModelReader implements Model {
     const stays = (code: WhyCode, more?: string) => this.leave('link', shown, place, code, more)
     if (!from.table || !to.table || !from.column || !to.column) return stays('link_without_end')
     if (isNo(group.isActive)) return stays('link_not_used')
-    if (to.table.isCalendar) this.days.set(from.table.name, [...(this.days.get(from.table.name) ?? []), { own: from.column, calendar: to.table.id, day: to.column.lies.field, isByDay: from.column.isDay === true || filled(group.joinOnDateBehavior) === 'datePartOnly' }])
+    if (to.table.isCalendar) {
+      const days = this.days.get(from.table.name) ?? []
+      days.push({ own: from.column, calendar: to.table.id, day: to.column.lies.field, isByDay: from.column.isDay === true || filled(group.joinOnDateBehavior) === 'datePartOnly' })
+      this.days.set(from.table.name, days)
+    }
     this.lookedUp.add(to.table.name)
-    if (this.auto.includes(to.table)) return
+    if (this.auto.has(to.table)) return
     for (const end of [from, to]) {
       if (end.table!.why !== null) return stays(end.table!.why)
       if (end.table!.origin.lies === null) return stays('made_table')
@@ -331,6 +341,7 @@ class ModelReader implements Model {
     const [isManyFrom, isManyTo] = [filled(group.fromCardinality)?.toLowerCase() !== 'one', filled(group.toCardinality)?.toLowerCase() === 'many']
     const link: TheirLink = { name: shown, place, from: { table: from.table.id, columns: [from.column.lies.field] }, to: { table: to.table.id, columns: [to.column.lies.field] }, many: isManyFrom ? (isManyTo ? 'both' : 'from') : isManyTo ? 'to' : 'none' }
     this.into.links.push(link)
+    if (link.many === 'from') this.ledTo.set(to.table.id, (this.ledTo.get(to.table.id) ?? new Set<string>()).add(to.column.lies.field))
   }
 
   private number(group: Group, table: Table): void {
@@ -354,7 +365,7 @@ class ModelReader implements Model {
     const own = new Notes()
     const formula = new DaxFormula(this, columns, own).whole({ is: 'column', name })
     // people know "Order Date", and not "ordered_on"
-    const shown = (field: string): string => { for (const id of tablesOf(formula)) { const column = [...(this.byId(id)?.fields.values() ?? [])].find(({ lies, formula: made, problem }) => !made && !problem && lies.field === field); if (column) return column.name } return field }
+    const shown = (field: string): string => { for (const id of tablesOf(formula)) { const column = [...(this.byId.get(id)?.fields.values() ?? [])].find(({ lies, formula: made, problem }) => !made && !problem && lies.field === field); if (column) return column.name } return field }
     for (const note of own.all) notes.add(note.code, note.name === undefined ? undefined : shown(note.name))
     if (/%/.test(format.replace(/"[^"]*"|\\./g, ''))) notes.add('percent')
     return { formula, day: this.dayOf(tablesOf(formula), columns, notes) }
@@ -362,17 +373,16 @@ class ModelReader implements Model {
 
   /** The day by which people look at it: the one that leads to a calendar, or the only one that its table has. */
   private dayOf(ids: readonly string[], columns: Columns, notes: Notes): ColumnName | null {
-    const table = ids.length === 1 ? this.byId(ids[0]!) : undefined
+    const table = ids.length === 1 ? this.byId.get(ids[0]!) : undefined
     if (!table) return null
     const isDay = (column: DaxColumn) => !column.formula && !column.problem && ['date', 'moment'].includes(columns.kindOf(column.lies) ?? column.kind ?? '')
     const all = [...table.fields.values()].filter(isDay)
-    const linked = all.filter(({ name }) => this.days.get(table.name)?.some(({ own }) => own.name === name))
+    const leads = new Set(this.days.get(table.name)?.map(({ own }) => own.name))
+    const linked = all.filter(({ name }) => leads.has(name))
     const days = linked.length > 0 ? linked : all
     if (days.length > 1) notes.add('which_day', days.slice(0, 5).map(({ name }) => name).join(', '))
     return days.length === 1 ? days[0]!.lies : null
   }
-
-  private byId(id: string): Table | undefined { return [...this.tables.values()].find((table) => table.id === id) }
 
   // what the formulas ask
 
@@ -392,8 +402,8 @@ class ModelReader implements Model {
     return { name: found.name, formula: () => { found.read ??= dax(textIn(found.group.expression) ?? ''); if (found.read instanceof Untold) throw found.read; return found.read } }
   }
   linkTo(name: string, day: ColumnName): ReturnType<Model['linkTo']> {
-    const calendar = [...this.tables.values()].find(({ id, isCalendar }) => isCalendar && id === day.table)
-    if (!calendar || calendar.name === name) return null
+    const calendar = this.byId.get(day.table)
+    if (!calendar?.isCalendar || calendar.name === name) return null
     const link = this.days.get(name)?.find((link) => link.calendar === day.table && link.day === day.field)
     const own = link?.own
     if (!own) throw new Untold('several_tables', `${name}, ${calendar.name}`)

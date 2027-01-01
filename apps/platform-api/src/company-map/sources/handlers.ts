@@ -18,7 +18,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../../modules/identity/store.ts'
 import * as changes from './changes.ts'
-import { pageOfSourceTables, tableOf } from './contents.ts'
+import { pageOfSourceTables, tableOf, toldWays } from './contents.ts'
 import { type SourcesEnv, sourcesEnv } from './env.ts'
 import { type Found, findSources } from './found.ts'
 import * as store from './store.ts'
@@ -81,13 +81,16 @@ export function sourceHandlers(deps: AppDeps, env: SourcesEnv = sourcesEnv(deps)
     const people = who.manages ? await store.peopleOfSources(tx, ids) : new Map<string, Array<{ id: string; name: string | null }>>()
     const entries = env.countEntries ? await env.countEntries(tx, rows.flatMap(({ key, otherKeys }) => [key, ...otherKeys])) : null
     return rows.map((row) => {
-      const own = ways.get(row.id)!
+      const all = ways.get(row.id)!
+      const told = new Set(toldWays(all, who))
+      // that it came with another source says that there is one
+      const own = all.map((way) => ({ ...way, ...(told.has(way) ? {} : { tables: null, readAt: null }), ...(who.manages ? {} : { part: null }) }))
       const readAt = own.map((way) => way.readAt?.getTime() ?? 0).reduce((most, at) => Math.max(most, at), 0)
       const tables = own.flatMap((way) => way.tables ?? [])
       return {
         key: row.key, otherKeys: row.otherKeys, name: row.name, about: row.about, system: row.system, owner: row.owner, state: stateOfSource(own), ways: own.map(wayView), readAt: readAt === 0 ? null : new Date(readAt).toISOString(),
         tables: tables.length === 0 ? null : Math.max(...tables), entries: entries && [row.key, ...row.otherKeys].reduce((sum, key) => sum + (entries.get(key) ?? 0), 0),
-        audience: row.isOfCowork ? 'cowork' : row.audience, people: (people.get(row.id) ?? []).map(({ id, name }) => ({ id, name })), version: row.version, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), may: { manage: who.manages && actsAsPerson(ctx) },
+        audience: row.isOfCowork ? 'cowork' : row.audience, people: (people.get(row.id) ?? []).map(({ id, name }) => ({ id, name })), version: who.manages ? row.version : null, createdAt: row.createdAt.toISOString(), updatedAt: who.manages ? row.updatedAt.toISOString() : null, may: { manage: who.manages && actsAsPerson(ctx) },
       }
     })
   }

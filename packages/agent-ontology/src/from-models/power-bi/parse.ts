@@ -27,7 +27,7 @@ export type Compare = '==' | '!=' | '<' | '<=' | '>' | '>='
 
 type Token = { at: number } & ({ is: 'number' | 'text' | 'day' | 'sign' | 'word' | 'table' | 'column'; text: string } | { is: 'end'; text: '' })
 
-const SPACE = /(?:\s+|(?:\/\/|--)[^\n]*(?:\n|$)|\/\*[^]*?\*\/)+/y
+const SPACE = /(?:\s+|(?:\/\/|--)[^\n]*(?:\n|$))+/y
 const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/iy
 const WORD = /[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*/uy
 const TABLE = /'((?:[^']|'')+)'/y
@@ -46,6 +46,8 @@ function tokensOf(text: string): Token[] {
   while (at < text.length) {
     if (take(SPACE)) continue
     const from = at
+    // one that never ends is looked for once, and not again at each of the signs inside of it
+    if (text.startsWith('/*', at)) { const end = text.indexOf('*/', at + 2); if (end < 0) throw new Untold('not_readable', `/* at character ${at + 1}`); at = end + 2; continue }
     const day = take(DAY)
     if (day) { tokens.push({ is: 'day', text: day[1] ?? day[2] ?? '', at: from }); continue }
     const quoted = take(TEXT)
@@ -72,7 +74,14 @@ class Reader {
   private depth = 0
   private readonly tokens: Token[]
 
-  constructor(tokens: Token[]) { this.tokens = tokens }
+  /** Where the bracket that opens at a place closes. */
+  private readonly ends = new Map<number, number>()
+
+  constructor(tokens: Token[]) {
+    this.tokens = tokens
+    const open: number[] = []
+    tokens.forEach(({ is, text }, at) => { if (is !== 'sign') return; if (text === '(' || text === '{') open.push(at); else if (text === ')' || text === '}') { const from = open.pop(); if (from !== undefined) this.ends.set(from, at) } })
+  }
 
   private get next(): Token { return this.tokens[this.at]! }
   private isSign(...signs: string[]): boolean { return this.next.is === 'sign' && signs.includes(this.next.text) }
@@ -207,14 +216,14 @@ class Reader {
     const rows: Dax[][] = []
     if (this.takeSign('}')) return { is: 'set', rows }
     do {
-      if (!this.isSign('(')) { rows.push([this.any()]); continue }
-      // {(1, 2), (3, 4)} has two columns, and {(1)} has one
-      const from = this.at
+      // {(1, 2), (3, 4)} has two columns, {(1)} has one, and {(1) + 2} is a value: what stands behind the bracket says it, before anything is read twice
+      const after = this.isSign('(') ? this.tokens[(this.ends.get(this.at) ?? this.tokens.length) + 1] : undefined
+      if (after?.is !== 'sign' || ![',', ';', '}'].includes(after.text)) { rows.push([this.any()]); continue }
       this.at++
       const row = [this.any()]
       while (this.takeSign(',', ';')) row.push(this.any())
       this.need(')')
-      if (row.length === 1 && !this.isSign(',', ';', '}')) { this.at = from; rows.push([this.any()]) } else rows.push(row)
+      rows.push(row)
     } while (this.takeSign(',', ';'))
     this.need('}')
     return { is: 'set', rows }
@@ -241,6 +250,8 @@ class Reader {
 export function readDax(text: string): Dax {
   if (text.length > MOST_CHARACTERS) throw new Untold('too_large')
   if (text.trim() === '') throw new Untold('not_readable', 'it is empty')
+  // the reader of a model marks its own names with it
+  if (text.includes('\u0000')) throw new Untold('not_readable', 'a sign that no text has')
   // some tools write the formula with its own sign in front
   return new Reader(tokensOf(text.replace(/^\s*=(?!=)/, ''))).whole()
 }

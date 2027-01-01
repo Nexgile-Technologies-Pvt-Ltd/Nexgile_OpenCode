@@ -47,7 +47,8 @@ const System = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/)
 const Name = z.string().max(300)
 const Person = z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable() })
 const Words = z.string().trim().refine(isOneLine, { message: ONE_LINE_MESSAGE }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
-const SourceName = Words.pipe(z.string().min(1).max(L.nameChars))
+/** Two names that look the same are one: a sign that nobody can see makes no second source. */
+const SourceName = Words.refine((text) => !/\p{Cf}/u.test(text), { message: 'has signs in it that nobody can see' }).pipe(z.string().min(1).max(L.nameChars))
 const About = Words.pipe(z.string().max(L.aboutChars))
 const Version = z.number().int().min(1).max(2_147_483_647)
 
@@ -111,9 +112,10 @@ export const CompanySource = z.strictObject({
   audience: z.enum([...COMPANY_SOURCE_AUDIENCES, 'cowork']),
   /** Only for who looks after the databases. */
   people: z.array(Person).max(L.people),
-  version: Version,
+  /** Null, as the next but one: for who does not look after the databases. A change could be about a part of it that they may not know of. */
+  version: Version.nullable(),
   createdAt: Timestamp,
-  updatedAt: Timestamp,
+  updatedAt: Timestamp.nullable(),
   may: z.strictObject({ manage: z.boolean() }),
 })
 export type CompanySource = z.infer<typeof CompanySource>

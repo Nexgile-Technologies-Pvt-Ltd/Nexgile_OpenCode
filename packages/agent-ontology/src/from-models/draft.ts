@@ -81,6 +81,8 @@ const quoteFrom = (said: string): string => upTo(withoutStrange(said.slice(0, 4 
 const titleOfName = (name: string): string => lineFrom(/[\s\p{Lu}]/u.test(name.slice(1)) && !/_/.test(name) ? name : titleFrom(wordsOf(name), name)) ?? 'No name'
 /** An agent reads the title of an entry in every answer, so one that speaks to a program is none. */
 const titleOf = (said: Said, name: string): string => { const line = lineFrom(said.title); return line === undefined || isOrder(line) ? titleOfName(name) : line }
+/** In some programs people write the name of a table themselves, and it can be an order too. Then it is called what the source calls it. */
+const titleOfTable = (table: TheirTable): string => { const title = titleOf(table, table.name); return isOrder(title) && table.lies !== null ? titleOfName(table.lies.name) : title }
 /** "orders" is the number of orders, and not one of them. */
 const titleOfNumber = ({ title, name }: TheirNumber): string => {
   const line = lineFrom(title)
@@ -179,7 +181,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   for (const table of model.tables) {
     const fits = table.lies === null ? [] : fitting(table.lies, known)
     matches.set(table.id, fits.length === 1 ? fits[0]! : null)
-    if (fits.length !== 1) unmatched.push({ table: titleOf(table, table.name), lies: liesAs(table.lies), in: fits.map(({ source }) => source) })
+    if (fits.length !== 1) unmatched.push({ table: titleOfTable(table), lies: liesAs(table.lies), in: fits.map(({ source }) => source) })
   }
   const columns = new Known(model, matches)
 
@@ -269,9 +271,10 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   for (const { number, notes, formula: whole, day } of translated) {
     const stays = (code: WhyCode, name?: string) => left.push({ kind: 'number', name: number.title ?? number.name, place: number.place, why: name === undefined ? { code } : { code, name: upTo(name, 200) }, said: number.said })
     const used = columnsOf(whole)
-    const over = [...new Set(tablesOf(whole).map((table) => tables.get(table)))]
+    const names = tablesOf(whole)
+    const over = [...new Set(names.map((table) => tables.get(table)))]
     if (over.length !== 1 || !over[0]) {
-      if (over.length > 1) stays('several_tables', over.map((table) => table?.content.title ?? '').join(', '))
+      if (over.length > 1) stays('several_tables', names.map((name) => tables.get(name)?.content.title ?? name).join(', '))
       else stays('no_number')
       continue
     }
@@ -347,7 +350,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   const given = theirs.find(({ key }) => key.length > 0)?.key.map((column) => columnIn(described, column))
   const isOne = (columns: readonly string[]) => given !== undefined && given.length === columns.length && given.every((column) => columns.includes(column))
   const key = described.primaryKey ? { columns: described.primaryKey, by: 'key' as const } : given ? { columns: given, by: 'key' as const } : null
-  const title = titleOf(first, first.name)
+  const title = titleOfTable(first)
   const meaning = new Map<string, { title?: string; also?: string[] }>()
   for (const { fields } of theirs) for (const field of fields) {
     const own = isOrder(field.title) ? undefined : lineFrom(field.title)
@@ -365,7 +368,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
     if (said.title !== undefined) field.title = said.title
     if (said.also) field.also = said.also
   }
-  const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOf(other, other.name), ...(other.also ?? [])])], title)
+  const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOfTable(other), ...(other.also ?? [])])], title)
   if (content.questions && also.length > 0) content.questions.also = also
   const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
   if (source === null) {

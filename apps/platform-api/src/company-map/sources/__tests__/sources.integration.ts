@@ -200,7 +200,7 @@ describe('who sees what', () => {
     await m.w.t.admin`insert into data_tables (org_id, connection_id, schema_name, name, kind, columns, state) values (${m.A}, ${other}, 'public', 'bonuses', 'table', '[]'::jsonb, 'seen')`
     await m.join('board-numbers', { kind: 'source', key: 'sales' })
     const { items } = await m.list(m.P.editor)
-    expect(items).toMatchObject([{ key: 'sales', otherKeys: [], name: 'Sales', ways: [{ name: 'Sales', part: { key: 'sales' } }], tables: 1 }])
+    expect(items).toMatchObject([{ key: 'sales', otherKeys: [], name: 'Sales', ways: [{ name: 'Sales', part: null }], tables: 1 }])
     expect((await m.api.call(m.P.editor, 'GET', m.sourcesAt('board-numbers'))).status).toBe(404)
     expect((await m.api.call(m.P.editor, 'GET', m.sourcesAt('sales/table?schema=public&name=bonuses'))).status).toBe(404)
     expect((await m.list(m.P.editor, 'query=board')).items).toEqual([])

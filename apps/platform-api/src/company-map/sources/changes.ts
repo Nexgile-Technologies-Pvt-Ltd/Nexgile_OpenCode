@@ -68,7 +68,9 @@ async function freeWays(tx: OrgTx, refs: readonly CompanySourceWayRef[], path: s
 async function roomFor(tx: OrgTx): Promise<void> {
   if ((await store.countSources(tx, MANAGER)) >= L.sources) throw new ApiError('limit_reached', `The map can have at most ${L.sources} sources. Delete one that nobody needs.`, { details: { limit: 'company_sources', max: L.sources } })
 }
-async function freeName(tx: OrgTx, wanted: string, but: string | null = null): Promise<string> {
+async function freeName(tx: OrgTx, said: string, but: string | null = null): Promise<string> {
+  // the name that it has elsewhere, without the signs that nobody can see
+  const wanted = said.replace(/[\p{Cc}\p{Cf}]+/gu, '').trim() || 'Source'
   for (let n = 1; ; n++) {
     const name = n === 1 ? wanted : `${wanted.slice(0, L.nameChars - 6)} (${n})`
     if (!(await store.sourceNamed(tx, name, but))) return name

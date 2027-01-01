@@ -33,9 +33,14 @@ export interface TableName {
 }
 export const tableKey = ({ schema, name }: TableName): string => `${schema}\0${name}`
 
+/**
+ * The ways whose tables somebody may hear of. Where Cowork has one, it says what may be seen there, also while it has not read the database yet: what a Runtime tells of
+ * the same one would name the tables that Cowork keeps to itself, and their number. Who looks after the databases sees all.
+ */
+export const toldWays = (ways: readonly SourceWay[], { manages }: Pick<Asker, 'manages'>): SourceWay[] => ways.filter(({ kind }) => manages || kind === 'cowork' || !ways.some((way) => way.kind === 'cowork'))
 /** Where the tables of a source were read: at a database of Cowork that this person may ask, or else at a Runtime. Of several the one that was read last. */
-export function readingWay(ways: readonly SourceWay[]): SourceWay | null {
-  const read = ways.filter(({ readAt }) => readAt !== null)
+export function readingWay(ways: readonly SourceWay[], asker: Pick<Asker, 'manages'>): SourceWay | null {
+  const read = toldWays(ways, asker).filter(({ readAt }) => readAt !== null)
   const newest = (some: readonly SourceWay[]) => some.toSorted((one, other) => other.readAt!.getTime() - one.readAt!.getTime())[0] ?? null
   return newest(read.filter(({ kind }) => kind === 'cowork')) ?? newest(read)
 }
@@ -51,7 +56,7 @@ const without = (table: SourceTable, isSeen: (name: TableName) => boolean): Sour
 export async function tablesOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, names: readonly TableName[] | null = null): Promise<{ readAt: Date | null; way: SourceWay | null; tables: SourceTable[] } | null> {
   const found = await waysTo(env, tx, key, asker)
   if (!found) return null
-  const way = readingWay(found.ways)
+  const way = readingWay(found.ways, asker)
   if (!way) return { readAt: null, way: null, tables: [] }
   if (way.kind === 'runtime') return { readAt: way.readAt, way, tables: (await toldTables(tx, way, names)).map(ofRuntime) }
   const all = (await allTables(tx, way.connectionId!)).filter(({ state }) => asker.manages || state === 'seen')
@@ -62,7 +67,7 @@ export async function tablesOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: Or
 
 export async function tableOf(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, tx: OrgTx, key: string, asker: Asker, name: TableName): Promise<SourceTable | null> {
   const found = await waysTo(env, tx, key, asker)
-  const way = found && readingWay(found.ways)
+  const way = found && readingWay(found.ways, asker)
   if (!way) return null
   if (way.kind === 'runtime') return (await toldTables(tx, way, [name])).map(ofRuntime)[0] ?? null
   const row = await tableByName(tx, way.connectionId!, name)
@@ -81,7 +86,7 @@ export interface TablesPage {
 }
 /** `limit`: one more than the page has, so that it is known whether there is another one. */
 export async function pageOfSourceTables(tx: OrgTx, ways: readonly SourceWay[], asker: Asker, page: { query?: string; schema?: string; after?: TableName; limit: number }): Promise<TablesPage> {
-  const way = readingWay(ways)
+  const way = readingWay(ways, asker)
   if (!way) return { items: [], schemas: [], readAt: null }
   if (way.kind === 'runtime') return { items: (await pageOfToldTables(tx, way, page)).map((row) => ({ ...row, hidden: 0, state: 'seen' as const })), schemas: await toldSchemas(tx, way), readAt: way.readAt }
   return { items: await pageOfTables(tx, way.connectionId!, { ...page, isAsked: !asker.manages }), schemas: await schemasOf(tx, way.connectionId!, !asker.manages), readAt: way.readAt }

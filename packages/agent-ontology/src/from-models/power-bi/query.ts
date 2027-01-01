@@ -31,7 +31,7 @@ type M =
   | { is: 'other' }
 
 type Token = { is: 'text' | 'number' | 'word' | 'quoted' | 'field' | 'sign' | 'end'; text: string }
-const TOKEN = /\s+|\/\/[^\n]*|\/\*[^]*?\*\/|(?<quoted>#"(?:[^"]|"")*")|(?<text>"(?:[^"]|"")*")|(?<number>0x[\da-f]+|(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)|(?<field>\[\s*(?:#"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_.]*(?:[ ]+[\p{L}\p{N}_.]+)*)\s*\]\??)|(?<word>#?[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*)|(?<sign>=>|<=|>=|<>|\.\.\.|\.\.|\?\?|[-+*/&=<>(){}[\],;@?])/giuy
+const TOKEN = /\s+|\/\/[^\n]*|(?<quoted>#"(?:[^"]|"")*")|(?<text>"(?:[^"]|"")*")|(?<number>0x[\da-f]+|(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)|(?<field>\[\s*(?:#"(?:[^"]|"")*"|[\p{L}_][\p{L}\p{N}_.]*(?:[ ]+[\p{L}\p{N}_.]+)*)\s*\]\??)|(?<word>#?[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*)|(?<sign>=>|<=|>=|<>|\.\.\.|\.\.|\?\?|[-+*/&=<>(){}[\],;@?])/giuy
 const MOST_CHARACTERS = 2_000_000
 const cannot = (what: string): never => { throw new Untold('changed_table', what) }
 const unquoted = (text: string): string => text.replace(/^#?"|"$/g, '').replaceAll('""', '"')
@@ -41,11 +41,12 @@ function tokensOf(text: string): Token[] {
   const tokens: Token[] = []
   for (let at = 0; at < text.length; at = TOKEN.lastIndex) {
     TOKEN.lastIndex = at
+    if (text.startsWith('/*', at)) { const end = text.indexOf('*/', at + 2); if (end < 0) return cannot('a query that cannot be read'); TOKEN.lastIndex = end + 2; continue }
     const groups = TOKEN.exec(text)?.groups
     if (!groups) return cannot('a query that cannot be read')
     const [is, found] = Object.entries(groups).find(([, value]) => value !== undefined) ?? []
     if (is === undefined) continue
-    tokens.push({ is: is as Token['is'], text: is === 'text' || is === 'quoted' ? unquoted(found!) : is === 'field' ? found!.replace(/^\[\s*|\s*\]\??$/g, '').replace(/^#"[^]*"$/, unquoted) : found! })
+    tokens.push({ is: is as Token['is'], text: is === 'text' || is === 'quoted' ? unquoted(found!) : is === 'field' ? found!.slice(1, found!.endsWith('?') ? -2 : -1).trim().replace(/^#"[^]*"$/, unquoted) : found! })
   }
   return [...tokens, { is: 'end', text: '' }]
 }
@@ -441,7 +442,8 @@ function productIn(m: M, from: (column: string) => From): Dax | null {
 /** The table of `select * from a.b.c`, with the quotes of any database. */
 export function wholeTable(query: string): Lies | null {
   const part = String.raw`(?:"[^"]+"|\[[^\]]+\]|\x60[^\x60]+\x60|[\p{L}_][\p{L}\p{N}_$]*)`
-  const found = new RegExp(String.raw`^\s*select\s+\*\s+from\s+(${part}(?:\.${part}){0,2})\s*;?\s*$`, 'iu').exec(query.replace(/#\(lf\)|#\(cr\)|#\(tab\)/g, ' '))
+  const whole = query.replace(/#\(lf\)|#\(cr\)|#\(tab\)/g, ' ').trim()
+  const found = new RegExp(String.raw`^select\s+\*\s+from\s+(${part}(?:\.${part}){0,2})$`, 'iu').exec(whole.endsWith(';') ? whole.slice(0, -1).trimEnd() : whole)
   if (!found) return null
   const [name, schema, database] = [...found[1]!.matchAll(new RegExp(part, 'giu'))].map(([one]) => one.replace(/^["[\x60]|["\]\x60]$/g, '')).reverse()
   return { ...(database === undefined ? {} : { database }), ...(schema === undefined ? {} : { schema }), name: name! }
