@@ -76,7 +76,7 @@ that a stolen session cannot start an attack. The agreement says:
   own: add it as a target and verify it first;
 - **the window** — the days of the week and the hours of the day, in a time zone you choose;
 - **the pace** — how many requests a second the run may make;
-- **which accounts** to sign in with (test addresses that end in `.test`);
+- **which accounts** to sign in with (test addresses that end in `.test`). The agent is told their names, so its requests fit the accounts the people of the app expect in their logs; it is given no password, and signs in or makes a session the way a new user of the app would;
 - **whom to call** if something goes wrong.
 
 The card of the target shows who agreed and when. When two people change the agreement at the same time, the second one is told,

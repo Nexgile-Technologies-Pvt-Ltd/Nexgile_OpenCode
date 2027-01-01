@@ -145,7 +145,7 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
   }
   if (refused) return endEarly(env, orgId, waiting, 'stopped', refused)
   const again = waiting.recheckFindings.length > 0 ? await env.db.withOrg(orgId, (tx) => shownBefore(tx, waiting), { name: 'attack_test.run_again' }) : []
-  const model = env.attackModel?.({ orgId, address: waiting.address, checks: waiting.checks, limitUsd: Number(waiting.limitUsd), again }) ?? null
+  const model = env.attackModel?.({ orgId, address: waiting.address, checks: waiting.checks, limitUsd: Number(waiting.limitUsd), accounts: waiting.accounts, again }) ?? null
   if (!model || !env.attackFetch) return endEarly(env, orgId, waiting, 'failed', 'model_unavailable')
   const begun = await env.db.withOrg(
     orgId,

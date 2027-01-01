@@ -75133,7 +75133,7 @@
   "web.attackTests.addr.wrong": "The address must end in .test.",
   "web.attackTests.agreement.accept": "Agree and allow runs",
   "web.attackTests.agreement.accountWrong": "Each test account must end in .test.",
-  "web.attackTests.agreement.accountsHint": "One address for each line, each ending in .test. The agent signs in with these.",
+  "web.attackTests.agreement.accountsHint": "One address for each line, each ending in .test. The agent uses these and no others, and makes its own session; it is given no password.",
   "web.attackTests.agreement.accountsLabel": "Test accounts",
   "web.attackTests.agreement.addressesHint": "One host for each line. Each needs a proof of its own: add it as a target first. The target's own address is always allowed.",
   "web.attackTests.agreement.addressesLabel": "Addresses",

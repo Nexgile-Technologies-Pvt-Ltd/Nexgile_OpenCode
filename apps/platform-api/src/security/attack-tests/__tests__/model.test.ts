@@ -101,6 +101,18 @@ describe('a model that says too early that it is done', () => {
   })
 })
 
+describe('the test accounts of the agreement', () => {
+  test('their names reach the agent, with no password, and only when there are any', async () => {
+    const { models, asked } = fakeModels(['{"done": true}'])
+    await attackModelFor(models, { ...run, accounts: ['tester@shop.test', 'two@shop.test'] }).next(nextCtx())
+    expect(asked[0]).toContain('The owner named these test accounts for this app: tester@shop.test, two@shop.test.')
+    expect(asked[0]).toContain('You are given no password')
+    const none = fakeModels(['{"done": true}'])
+    await attackModelFor(none.models, run).next(nextCtx())
+    expect(none.asked[0]).not.toContain('test accounts for this app')
+  })
+})
+
 describe('after a repair', () => {
   test('the agent is given what showed the weakness, to send the same once more', async () => {
     const { models, asked } = fakeModels(['{"done": true}'])

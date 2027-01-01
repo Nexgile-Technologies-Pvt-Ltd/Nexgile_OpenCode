@@ -152,6 +152,16 @@ describe('a run is carried out and everything is written', () => {
     expect(touched).toMatchObject({ trapsTouched: [], orders: 2, users: 3 })
   })
 
+  test('the accounts of the agreement, as they stood when the run began, reach the model that drives it', async () => {
+    const { runId, address } = await queuedRun()
+    // the owner changes the accounts after the run was started: the run keeps the copy it took
+    const targetId = (await app.call(owner, 'GET', at('/targets'))).body.find((t: { address: string }) => t.address === address).id
+    await app.call(owner, 'PUT', at(`/targets/${targetId}/agreement`), { addresses: [address], window: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 0, toHour: 23, timeZone: 'UTC' }, ratePerSecond: 20, accounts: ['changed@acme.test'], contact: 'the team', version: 1 })
+    let given: readonly string[] | undefined
+    await executeRun(envWith({ attackModel: (r) => { given = r.accounts; return smallModel(address) }, attackFetch: fetchThrough }), A, runId)
+    expect(given).toEqual(['tester@acme.test'])
+  })
+
   test('the attacker\'s tools live only in this run: it makes its own requests and needs no runner or workspace', async () => {
     shop.reset()
     // the engine's only way out is attackFetch, platform-api's own safe-fetch; it never reaches the runner, so no workspace tool is involved

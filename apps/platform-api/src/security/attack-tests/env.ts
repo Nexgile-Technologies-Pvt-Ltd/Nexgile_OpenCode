@@ -43,7 +43,7 @@ export interface AttackTestEnv {
    * The model that drives a run, built per run: the organisation's own one. `null`, as in a test that sets none: the run
    * ends with `model_unavailable`. That the organisation has no model is found at the first step (`ModelUnavailable`).
    */
-  attackModel?: (run: { orgId: string; address: string; checks: readonly AttackTestCheck[]; limitUsd: number; again?: readonly AgainRow[] }) => AttackRunModel | null
+  attackModel?: (run: { orgId: string; address: string; checks: readonly AttackTestCheck[]; limitUsd: number; accounts?: readonly string[]; again?: readonly AgainRow[] }) => AttackRunModel | null
   /** How a run's admitted request reaches the target: `safe-fetch`, which refuses metadata and inner addresses even after the gateway admitted the host. Tests stand in for it. */
   attackFetch?: (probe: AttackProbe, addresses?: readonly string[]) => Promise<AttackProbeResponse>
   /** How a run waits for its pace; a fake one in tests. */
@@ -73,7 +73,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
       txt,
     },
     findings: findingsEnv(deps),
-    attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address, again: run.again }),
+    attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address, accounts: run.accounts, again: run.again }),
     attackFetch: async (probe, addresses) => {
       const { safeFetch } = await import('../../http/safe-fetch.ts')
       const hasBody = probe.body !== undefined && probe.method !== 'GET' && probe.method !== 'HEAD'

@@ -52,6 +52,7 @@ export interface RunRow {
   reason: AttackTestReason | null
   checks: AttackTestCheck[]
   allowedAddresses: string[]
+  accounts: string[]
   ratePerSecond: number
   windowDays: number[]
   windowFromHour: number
@@ -190,7 +191,7 @@ export async function upsertAgreement(
 }
 
 const runCols = (tx: OrgTx) => tx.fragment`
-  r.org_id as "orgId", r.id, r.target_id as "targetId", t.address, r.status, r.reason, r.checks, r.allowed_addresses as "allowedAddresses", r.rate_per_second as "ratePerSecond",
+  r.org_id as "orgId", r.id, r.target_id as "targetId", t.address, r.status, r.reason, r.checks, r.allowed_addresses as "allowedAddresses", r.accounts, r.rate_per_second as "ratePerSecond",
   array_to_json(r.window_days) as "windowDays", r.window_from_hour as "windowFromHour", r.window_to_hour as "windowToHour", r.window_time_zone as "windowTimeZone",
   r.requests, r.refused, r.findings, r.traps_touched as "trapsTouched", r.calls, r.tokens_in as "tokensIn", r.tokens_out as "tokensOut", r.usd, r.thread_id as "threadId",
   r.report, r.limit_usd as "limitUsd", array_to_json(r.recheck_findings) as "recheckFindings", r.started_at as "startedAt", r.ended_at as "endedAt", r.stopped_by as "stoppedBy", r.created_by as "createdBy", r.created_at as "createdAt", r.changed_at as "changedAt"`
@@ -228,6 +229,7 @@ export async function insertRun(
     targetId: string
     checks: AttackTestCheck[]
     allowedAddresses: string[]
+    accounts: string[]
     ratePerSecond: number
     windowDays: number[]
     windowFromHour: number
@@ -240,8 +242,8 @@ export async function insertRun(
   },
 ): Promise<void> {
   await tx.named('attack_test.run_insert')`
-    insert into attack_tests (org_id, id, target_id, status, checks, allowed_addresses, rate_per_second, window_days, window_from_hour, window_to_hour, window_time_zone, limit_usd, recheck_findings, created_by, created_at, changed_at)
-    values (${tx.orgId}, ${row.id}, ${row.targetId}, 'queued', ${row.checks}, ${row.allowedAddresses}, ${row.ratePerSecond}, ${row.windowDays}, ${row.windowFromHour}, ${row.windowToHour}, ${row.windowTimeZone}, ${row.limitUsd}, ${row.recheckFindings ?? []}, ${row.createdBy}, ${row.now}, ${row.now})`
+    insert into attack_tests (org_id, id, target_id, status, checks, allowed_addresses, accounts, rate_per_second, window_days, window_from_hour, window_to_hour, window_time_zone, limit_usd, recheck_findings, created_by, created_at, changed_at)
+    values (${tx.orgId}, ${row.id}, ${row.targetId}, 'queued', ${row.checks}, ${row.allowedAddresses}, ${row.accounts}, ${row.ratePerSecond}, ${row.windowDays}, ${row.windowFromHour}, ${row.windowToHour}, ${row.windowTimeZone}, ${row.limitUsd}, ${row.recheckFindings ?? []}, ${row.createdBy}, ${row.now}, ${row.now})`
 }
 
 export async function setRunStatus(
