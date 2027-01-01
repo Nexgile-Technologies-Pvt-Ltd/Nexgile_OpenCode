@@ -7,7 +7,7 @@ import { NOTHING_WANTED } from '../graph/address'
 import { MapPicture } from '../graph/MapPicture'
 import { underOf, useShown } from '../graph/picture'
 import type { MapAnswer } from '../graph/source'
-import { kindWord, nameOf, stateWord } from '../graph/words'
+import { boxWords, joinedIn, nameOf } from '../graph/words'
 import { useSourceName } from '../sources'
 
 export interface CountedPictureProps {
@@ -43,6 +43,7 @@ export default function CountedPicture({ entries, chosen, onChoose }: CountedPic
   const wanted = useMemo(() => ({ ...NOTHING_WANTED, kinds: [...new Set(answer.entries.map(({ kind }) => kind))] as GraphEntry['kind'][] }), [answer])
   const { graph, scene } = useShown(t, answer, wanted, WIDE)
   const box = (key: string) => graph.boxes.find((one) => one.key === key)
+  const joined = useMemo(() => joinedIn(graph), [graph])
   /** "Complaint is about Customer". Null: a line without a name. */
   const sentenceOf = ({ from, to, entry }: GraphLine): string | null => {
     const [one, other] = [box(from), box(to)]
@@ -54,7 +55,7 @@ export default function CountedPicture({ entries, chosen, onChoose }: CountedPic
       <MapPicture
         scene={scene} chosen={chosen} inset={INSET} lid={0} isInScrollingPage canMove={false} onGroup={() => {}} onMoved={() => {}}
         onChoose={(key) => { if (key !== null) onChoose(graph.lines.find((line) => line.key === key)?.entry ? key : (box(key)?.key ?? key)) }}
-        labelOf={(key) => { const one = box(key); return one ? t('companyMap.graph.boxLabel', { title: nameOf(one.entry), kind: kindWord(t, one.kind), state: stateWord(t, one.state, one.entry) }) : key }}
+        labelOf={(key) => { const one = box(key); return one ? boxWords(t, one, joined.get(key), answer.names) : key }}
         tipOf={(mark) => {
           const one = box(mark.key)
           if (one) return [nameOf(one.entry), underOf(t, one, answer.names)]

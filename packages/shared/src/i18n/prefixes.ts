@@ -1118,6 +1118,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.graph.edit.split.*': 'apps/web/src/company-map/graph/edit/SplitDialog.tsx',
   'companyMap.graph.edit.uses.of.*': 'apps/web/src/company-map/graph/edit/Changes.tsx',
   'companyMap.graph.edit.why.*': 'apps/web/src/company-map/graph/edit/Effects.tsx',
+  'companyMap.graph.keys.*': 'apps/web/src/company-map/graph/KeysCard.tsx',
   'companyMap.graph.legend.*': 'apps/web/src/company-map/graph/GraphView.tsx',
   'companyMap.keys.*': 'apps/web/src/company-map/KeyTable.tsx',
   'companyMap.kind.*': 'apps/web/src/company-map/graph/words.ts',
