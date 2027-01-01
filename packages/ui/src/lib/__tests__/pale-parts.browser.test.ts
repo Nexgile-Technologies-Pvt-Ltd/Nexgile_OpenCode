@@ -149,6 +149,10 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<style>.dot:focus-visible { outline: none } .dot::before { content: ""; display: block; width: 9px; height: 9px } .dot:focus-visible::before { box-shadow: 0 0 0 2px #1a73e8 }</style><button class="dot" aria-label="Note"></button>', 1)).toEqual([])
     expect(await found(edge('#1a73e8'), 1)).toEqual([])
     expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+    const lineInIt = (color: string) => `<style>.edge { width: 9px; height: 40px; outline: none } .edge b { display: block; width: 2px; height: 40px; background: ${color}; opacity: 0 } .edge:focus-visible .shown { opacity: 1 }</style><div role="separator" tabindex="0" aria-label="Width" class="edge"><b></b><b class="shown"></b></div>`
+    expect(await found(lineInIt('#1a73e8'), 1)).toEqual([])
+    expect(await found(lineInIt('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+    expect(await found(lineInIt('#1a73e8').replace(' class="shown"', ''), 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): div "Width" (.edge)'])
   })
 
   test('a button that lies over its whole card has its line around the card, however deep it stands in it', async () => {
