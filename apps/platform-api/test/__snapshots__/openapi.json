@@ -31758,6 +31758,66 @@
                               "keep"
                             ],
                             "additionalProperties": false
+                          },
+                          "map": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "taken_over",
+                                  "proposed",
+                                  "differs",
+                                  "own",
+                                  "outdated"
+                                ]
+                              },
+                              "entry": {
+                                "type": "string",
+                                "maxLength": 90
+                              },
+                              "title": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 400
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "text": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2000
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "responsible": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "entry",
+                              "title",
+                              "text",
+                              "responsible"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [

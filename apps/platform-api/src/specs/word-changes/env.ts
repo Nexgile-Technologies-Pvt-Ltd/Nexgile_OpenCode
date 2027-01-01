@@ -1,5 +1,6 @@
 /** OLD-6, change a word everywhere: what the work, the agent jobs and the routes need, and what the process starts, for main.ts. */
 import type { FlagKey } from '@nexgile/platform-client'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hostedModelGate, type HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -48,7 +49,7 @@ export const wordChangesEnv = (deps: AppDeps): WordChangesEnv => {
     logger: deps.logger,
     now: deps.now,
     events,
-    specs: { ...events, audit: deps.auditSink, limits: deps.config.specs, now: deps.now },
+    specs: { ...events, audit: deps.auditSink, limits: deps.config.specs, now: deps.now, mapIsOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) },
     // main.ts configures the process's environment (with the worker's); an app built without it uses its own deps
     jobs: () => configuredAgentJobsEnv() ?? (own?.deps === deps ? own : (own = { deps, env: agentJobsEnvOf(deps) })).env,
     suggestions: suggestionsEnv(deps),

@@ -1225,6 +1225,7 @@
  * Notes on databases and terms of Specs beside the company map (CMP-6: four routes, and what became of each, 2 KB) make it 2,286 KB and 564 KB.
  * The agent that drafts the company map (DRF-1: five routes, a draft with its steps, groups, questions and what stays open, 4 KB), beside what a question over several sources says (ACR-3),
  * make it 2,292 KB and 565 KB.
+ * A note and a term that say what became of them in the company map (CMP-6, 2 KB) make it 2,294 KB and 565 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1240,7 +1241,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2292 * 1024, gzipBytes: 565 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2294 * 1024, gzipBytes: 565 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

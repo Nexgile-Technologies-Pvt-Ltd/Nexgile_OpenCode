@@ -95,11 +95,12 @@ test('a note that is changed changes its draft, and no second one is made', asyn
   expect([(await n.entry('word/active-customer')).content.description, await n.became(now)]).toEqual(['A customer with a paid order in the last 60 days.', 'proposed word/active-customer'])
 })
 
-test('a note whose entry counts is compared when somebody changes it: what was approved stays', async () => {
+test('a note whose entry counts, and that somebody changes while the map is off, is compared: what was approved stays', async () => {
+  const without = async <T>(run: () => Promise<T>): Promise<T> => { await n.flag('cloud.company_map', false); try { return await run() } finally { await n.flag('cloud.company_map', true) } }
   const active = await n.note(sales, 'active customer', ACTIVE)
   await n.read()
   await n.approve('word/active-customer')
-  const now = await n.changeNote(sales, active, 'A customer with a paid order in the last 60 days.')
+  const now = await without(() => n.changeNote(sales, active, 'A customer with a paid order in the last 60 days.'))
   await n.read()
   expect([await n.became(now), (await n.entry('word/active-customer')).content.description]).toEqual(['differs word/active-customer 60 days', ACTIVE])
   await n.changeNote(sales, now, ACTIVE)

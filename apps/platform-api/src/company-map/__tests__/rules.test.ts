@@ -118,6 +118,7 @@ const READERS: Record<string, string> = {
   'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
   'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
   'company-map/notes/meanings.ts': 'answer',
+  'company-map/notes/shown.ts': 'no place: a term of Specs is one from the moment that it belongs to the entry (notes/term-uses.ts)',
   'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
 }

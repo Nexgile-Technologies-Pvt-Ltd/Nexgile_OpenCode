@@ -18,6 +18,7 @@ import { type CountingEntry, countingEntries } from '../counting.ts'
 import { keyOfName, nameOf } from '../needs.ts'
 import { namesOfPeople, personIdIn } from '../people.ts'
 import { reportUse } from '../versions/uses.ts'
+import { oneLine, workedOut } from './saying.ts'
 import { type Belongs, sourceKeyOf, standingOfNotes, tablesSeen } from './store.ts'
 
 /** What counts for one person today, read once for all databases of a question. */
@@ -41,7 +42,6 @@ export async function mapFor(tx: OrgTx, isOn: boolean, userId: string, now: numb
 }
 
 const MOST = DATA_NOTE_LIMITS.noteChars
-const oneLine = (text: string): string => text.replace(/\s+/gu, ' ').trim()
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, Math.max(0, most - 1)).trimEnd()}…`)
 /** One text with another one inside of its frame, both as whole as there is room: the second one gives way first, and keeps two fifths. */
 function both(first: string, second: string, frame: (first: string, second: string) => string): string {
@@ -56,14 +56,6 @@ export function idOfMeaning(orgId: string, name: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${'89ab'[Number.parseInt(hex[16]!, 16) % 4]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
-const textIn = ({ content }: CountingEntry, field: string): string | null => { const value = content[field]; return typeof value === 'string' && value.trim() !== '' ? oneLine(value) : null }
-/** How a number is worked out, in the words of its entry. */
-function workedOut(entry: CountingEntry): string | null {
-  const formula = textIn(entry, 'formula')
-  if (formula === null) return null
-  const [where, over, unit] = [textIn(entry, 'where'), textIn(entry, 'object') ?? textIn(entry, 'thing'), textIn(entry, 'unit')]
-  return `Worked out as ${formula}${where ? ` where ${where}` : ''}${over ? `, over ${over}` : ''}${unit ? `, in ${unit}` : ''}.`
-}
 const sentence = (text: string): string => (/[.!?…]$/u.test(text) ? text : `${text}.`)
 
 /** One word of the map: its text and that of a number with the same name are one. */

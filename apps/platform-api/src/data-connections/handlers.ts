@@ -110,7 +110,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
     }
   }
 
-  const kit: NoteKit = { now, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }
+  const kit: NoteKit = { now, mapIsOn: env.mapIsOn, viewer, person, inOrg, connectionOf, noted, decodeCursor, encodeCursor }
 
   return {
     ...noteHandlers(kit),

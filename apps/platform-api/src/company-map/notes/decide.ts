@@ -22,6 +22,7 @@ import { record, type Decider, type MapEnv } from '../service.ts'
 import { readEntry } from '../store.ts'
 import { NOTES } from './read.ts'
 import { askedAbout, decideRow, membersAmong, saidById, type SeenRow, sourceKeyOf } from './store.ts'
+import { termsUse } from './term-uses.ts'
 import { noteView } from './view.ts'
 
 export interface DecideEnv extends MapEnv {
@@ -71,6 +72,7 @@ export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: st
     digest = (await readEntry(tx, entry))?.digest ?? null
   }
   await decideRow(tx, id, { became: KINDS_OF[right], entryDigest: digest, by: person.userId, at })
+  await termsUse(tx, [{ from: row.from, id: row.id, entry: right === 'entry' ? entry : null }], at)
   await record(env, tx, act, 'company_map.note_decided', { entry: nameOf(entry), from: row.from, right })
   await tellWriters(env, tx, act, { row, entry, right, at })
   return noteView((await held(tx, viewer, id)).row, viewer, await seenEntry(tx, viewer, entry), await namesOfPeople(tx, [person.userId, row.askedBy]))

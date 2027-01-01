@@ -4,8 +4,9 @@ import { DATA_FLAG, type DataEnv, dataEnv } from '../../data-connections/env.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Viewer } from '../access.ts'
 import { entriesPerSource } from '../counting.ts'
+import { COMPANY_MAP_FLAG } from '../flag.ts'
 
-export const COMPANY_MAP_FLAG = 'cloud.company_map'
+export { COMPANY_MAP_FLAG }
 
 /** How many entries of the map rest on each of these keys, as far as this person sees them. `viewer` null: all there are, for the audit log. */
 export type CountEntries = (tx: OrgTx, keys: readonly string[], viewer: Viewer | null) => Promise<Map<string, number>>
