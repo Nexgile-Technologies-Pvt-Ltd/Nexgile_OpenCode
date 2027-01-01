@@ -598,7 +598,8 @@ adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47.
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder
 (`workspaces/<workspace>/.nexgile`; only the session's folder in it can be written), the threads' Git hooks
 (`thread-hooks`), the agent's guides (`docs`), and the skills a session can have, whose scripts it is told to run
-(`skills`, `skills-<mode>` and `org-skills/<id>/checkouts`). A setup command also has its own worktree. The checks
+(`skills`, `skills-<mode>` and `org-skills/<id>/checkouts`), and the plugins that an organisation gives out
+(`org-plugins`). A setup command also has its own worktree. The checks
 share one look (`CONFIG_LOOK` in `breakout/lib.sh`): it names every other file and every one of these folders that a
 command could write. Check 17 runs the same look outside the sandbox first, where it must find both. Whoever binds
 another folder back (`session-sandbox.ts`) adds it there and here.
