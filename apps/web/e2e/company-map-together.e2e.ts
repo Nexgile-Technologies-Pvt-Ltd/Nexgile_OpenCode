@@ -48,7 +48,7 @@ const press = async (page: Page, key: string): Promise<void> => {
 const stands = (page: Page): Promise<string> => page.locator('[data-stop]').first().evaluate((one) => one.parentElement!.style.transform)
 const one = (name: string): string => en('companyMap.graph.lookers.one', { name })
 
-test('each sees who else looks and what they have open; both change something at the same moment, and both are saved', async ({ page, browser, org, addMember }) => {
+test('@speed each sees who else looks and what they have open; both change something at the same moment, and both are saved', async ({ page, browser, org, addMember }) => {
   for (const [email, role] of [[EDITOR, 'editor'], [ADMIN, 'admin'], [VIEWER, 'viewer']] as const) await addMember(org, email, role)
   await asOther(browser, org, ADMIN, async (adam) => {
     await expect(who(adam)).toHaveCount(0)

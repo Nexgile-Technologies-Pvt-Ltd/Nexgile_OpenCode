@@ -210,7 +210,7 @@ test('who may not write takes the files and brings none in, and without the swit
   await setCompanyMap(page, org, true)
 })
 
-test('1,000 entries are compared and come in', async ({ page, browser, org }) => {
+test('@speed 1,000 entries are compared and come in', async ({ page, browser, org }) => {
   await approved(page, browser, org)
   const files = await download(page, org)
   const takings = fileOf(files, 'takings')
