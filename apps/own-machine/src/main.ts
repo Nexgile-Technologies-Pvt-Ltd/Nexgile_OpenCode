@@ -312,6 +312,7 @@ async function check(settings: Settings, proxy: CompanyProxy | null): Promise<nu
 const REFUSED: Record<string, string> = {
   machine_removed: 'This machine was removed from the organisation. Pair it again with a new key, or take everything off it: nexgile-machine remove',
   certificate_unknown: 'Nexgile does not know the certificate of this machine. Pair it again with a new key.',
+  signature_invalid: 'Nexgile has another address than the one in the settings of this machine, or the file with its key is not its own. Write the address of today as "server" into the settings, and start it again.',
   certificate_ended: 'The certificate of this machine ended. Make a key for it on the page "Your own machines", and pair it again: it keeps its name and its workspaces.',
   another_copy: 'Another program with the same certificate is connected, for instance on a copy of this machine\'s disk. Each machine needs a key of its own.',
   feature_disabled: 'Machines of your own are switched off for your organisation.',

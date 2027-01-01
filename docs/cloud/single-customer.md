@@ -9,7 +9,7 @@ from the same images, for one organisation alone.
 | deciding whether you want one | [What an installation is](#what-an-installation-is), [What it costs in a month](#what-it-costs-in-a-month), [Who does what](#who-does-what) |
 | building one | [Before you begin](#before-you-begin), then [Building one](#building-one), step by step |
 | trying one without a cloud account | [On one machine](#on-one-machine) |
-| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Another sign-in service](#another-sign-in-service), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
+| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Another sign-in service](#another-sign-in-service), [Another address](#another-address), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
 
 > **Tried with made-up services.** Every part runs in tests: the plan for both clouds against made-up providers, the
 > platform with the settings that OpenTofu gives it, the secrets against a made-up `aws` and `az`, the first set-up of
@@ -608,6 +608,45 @@ of the organisation all the same.
 [Single sign-on](single-sign-on.md) of the organisation is something else: a second provider beside this one. With another provider there, an account is found by its address as well.
 
 A Runtime has a sign-in of its own, and wants to hear whether the people are the same: [another sign-in service](../agents/change-sign-in.md).
+
+## Another address
+
+Your company has another name, so the installation gets another domain. It stays the same one: nothing of its data, its keys and its record is touched, and links that it writes from then on
+lead to the new address. Who else knows the address has to hear the new one, and some of it before the change.
+
+**Before.** Nobody can sign in at the new address until your sign-in service sends people back there. It takes several addresses, so add these beside the ones of before:
+
+| Where | What to add |
+|---|---|
+| The company's sign-in service | `https://app.<new domain>/api/v1/auth/callback` |
+| [Single sign-on](single-sign-on.md) of the organisation | With OpenID Connect `https://app.<new domain>/api/v1/auth/sso/oidc/callback`. With SAML the provider takes one address: change it in the same hour as the domain |
+
+**The change.** Take an evening for it. In a cloud account, write the new `domain` into the file of the installation. `tofu plan` then shows a new zone, new certificates, another domain for mail, and the new address in the
+rules of the two buckets and in the settings of the platform. It shows no database, no bucket and no key: stop when it does. The new zone has other name servers, so the order is the one of a new installation:
+the zone first, then whoever owns the domain delegates it, then everything ([step 3](#3-the-ground-and-your-domains) and [step 5](#5-everything-else)). Then the files of the web app once more with the new names
+([the web app](#the-web-app)). From the first apply until the certificates are there nobody gets in. On [one machine](#on-one-machine): the new name in `.env`, a certificate for it, and
+`docker compose up -d --wait`.
+
+**After it**, each as its page in the settings shows it now:
+
+| Who knows the address | What to enter there, and what happens until then |
+|---|---|
+| Everybody's browser | Nothing. People sign in once more, because a browser keeps a sign-in for one address, and switch the messages on their screen on again |
+| [The GitHub App](github-app.md) | Its callback, setup and webhook addresses. Until then Nexgile does not hear of a push or a pull request |
+| Webhooks that somebody made by hand, at [GitLab, Azure DevOps, Bitbucket](git-hosts.md) and for projects of a tracker | The address. The secret stays |
+| [People's own accounts at a Git host](git-server.md), [data connections](data-connections.md), meetings, and systems where your IT has registered Nexgile | The address to which people come back. Who is connected already goes on |
+| [The directory](directory.md) | The base address. Until then nobody new comes, and nobody who leaves goes |
+| [Slack](slack.md) and [Microsoft Teams](teams.md) | The address in the app |
+| Whatever starts an [automation](automations.md) by its address | The same address with the new name in it |
+| The app on people's computers, and [assistants that connect over MCP](../specs/mcp.md) | They are connected once more, with the new address |
+| [Your own machines](own-machines.md) | `server` in the settings of each, and start it again. It stays the same machine, with its workspaces. Until then it gets no work, and `nexgile-machine status` says why |
+| [Runtimes](../agents/connect-studio.md) that are connected | `studio.address` in the settings of each |
+| Clouds that [trust this installation](cloud-sign-in.md) | With `PLATFORM_IDENTITY_ISSUER` of its own: nothing. Without it, the new address as the issuer in each cloud |
+
+By itself it goes on with the webhooks that Nexgile made at trackers, which it makes again within a day, and with systems where it registered itself: the next person who signs in there makes it do so once more, and whoever
+is signed in stays so. It tells Figma the new address within a week, and asks for changes of the frames once a day until then.
+
+Let the old name lead on to the new one for some months. Pages: a permanent redirect to the same path, so that links in emails, pull requests and documents work. What other systems send does not follow a redirect everywhere: pass it on to the platform, or enter the new address there first.
 
 ## Versions
 

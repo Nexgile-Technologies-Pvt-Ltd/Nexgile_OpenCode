@@ -134,7 +134,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 
 | Setting | What it says |
 | --- | --- |
-| `server` | Nexgile, as people open it. |
+| `server` | Nexgile, as people open it. When the installation gets another address, write the new one here: it stays the same machine, with its workspaces. |
 | `name` | For the first pairing. Afterwards the page says how the machine is called. |
 | `labels` | Words by which your organisation tells machines apart: letters, digits, `.`, `-`, `_`. |
 | `proxy`, `noProxy` | The company's proxy, and what is reached without it. Without them `HTTPS_PROXY` and `NO_PROXY` of the service's environment count (`/etc/nexgile-machine/environment`). |

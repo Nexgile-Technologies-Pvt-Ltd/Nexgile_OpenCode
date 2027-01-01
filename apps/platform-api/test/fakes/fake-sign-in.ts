@@ -110,9 +110,11 @@ export function createFakeSignIn({ host, now = Date.now }: { host: string; now?:
         return answer
       }
       if (pathname === '/revoke') {
-        if (!clientOf(request, form)) return refuse(401, 'invalid_client')
+        const client = clientOf(request, form)
+        if (!client) return refuse(401, 'invalid_client')
         const given = form.get('token')
-        grants = grants.filter((g) => g.refresh !== given && g.access !== given)
+        // one of another program is none (RFC 7009, 2.1)
+        grants = grants.filter((g) => g.clientId !== client.id || (g.refresh !== given && g.access !== given))
         return { status: 200 }
       }
       return refuse(404, 'not_found')

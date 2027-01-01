@@ -42,9 +42,12 @@ export function namedProxy(url: string | null): string | null {
 export function identityFor(settings: Settings): Identity {
   const identity = readIdentity(settings.folder)
   if (!identity) throw new Problem(NOT_PAIRED)
-  if (new URL(identity.server).origin !== settings.server) throw new Problem(`This machine was paired at ${identity.server}, and its settings name ${settings.server}. A key is of no use at another address: pair it there.`)
   return identity
 }
+/** Whether its settings name another address than the one at which Nexgile let it in. The same Nexgile may have moved, and then it knows the machine; or it is another one. */
+const isElsewhere = (identity: Identity, settings: Settings): boolean => new URL(identity.server).origin !== settings.server
+const stranger = (identity: Identity, settings: Settings): string =>
+  `This machine was paired at ${identity.server}, and its settings name ${settings.server}, where nobody knows it. Write the address of before into ${settings.file}, or make a key at the new one and pair it there.`
 
 /** Works until `signal`, or until a newer version takes its place or the machine was paired again. Resolves with the exit code. */
 export async function work(settings: Settings, proxy: CompanyProxy | null, signal: AbortSignal, log: Log): Promise<number> {
@@ -83,6 +86,7 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   let isPaused: boolean | null = null
   let steady: ReturnType<typeof setTimeout> | undefined
   let unknownSince: number | null = null
+  let isStranger = false
 
   const line: Line = new Line({
     way,
@@ -98,6 +102,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
       steady = setTimeout(() => line.isConnected && programs.isAlive(), STEADY_MS)
     },
     onRefused(code) {
+      // another Nexgile: what runs here belongs to the one of before, so nothing is stopped
+      if (isElsewhere(identity, settings) && (code === 'certificate_unknown' || code === 'signature_invalid')) return void ((isStranger = true), over.abort())
       if (code === 'certificate_unknown') unknownSince ??= Date.now()
       const isOver = code === 'machine_removed' || (unknownSince !== null && Date.now() - unknownSince > UNKNOWN_MS)
       if (isOver) void stopRunners(machine.runners, log)
@@ -146,6 +152,7 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   doors.stop()
   control.stop()
   log.info('machine.stopped', { version: VERSION })
+  if (isStranger) throw new Problem(stranger(identity, settings))
   return isNew ? NEW_VERSION : 0
 }
 
