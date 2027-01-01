@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { checkMap } from '@nexgile/agent-ontology/checks'
 import type { EntryContent, MapEntry } from '@nexgile/agent-ontology/entry'
-import type { ColumnDescription, SqlEngine } from '@nexgile/agent-ontology/from-sql'
+import type { AskedEngine, ColumnDescription, SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { commonKeySql, QUESTION_SQL, type KeyColumn } from '@nexgile/agent-ontology/questions'
 import { commonKeyMaker, type KeyReading, type KeyValue } from '@nexgile/agent-spec/key-rules'
 import { keyRules, keyTexts, randomFrom, tableOf } from '@nexgile/agent-spec/testing'
@@ -17,7 +17,7 @@ import type { MeaningsServer } from './meanings-tests.ts'
 interface Types { text: string; short: string; fixed: string; long: string; whole: string; exact: string; free: string; float: string; single: string; day: string; id?: string }
 const POSTGRES: Types = { text: 'varchar(400)', short: 'varchar(40)', fixed: 'char(12)', long: 'text', whole: 'bigint', exact: 'numeric(20, 4)', free: 'numeric', float: 'double precision', single: 'real', day: 'date', id: 'uuid' }
 const MYSQL: Types = { ...POSTGRES, long: 'longtext', whole: 'bigint(20) zerofill', exact: 'decimal(20, 4)', free: 'decimal(38, 0)', float: 'double', single: 'float', id: undefined }
-const TYPES: Record<SqlEngine, Types> = {
+const TYPES: Record<SqlEngine | 'dynamics', Types> = {
   postgresql: POSTGRES, mysql: MYSQL, mariadb: MYSQL,
   sqlserver: { ...POSTGRES, text: 'nvarchar(400)', short: 'nvarchar(40)', fixed: 'nchar(20)', long: 'nvarchar(max)', exact: 'money', free: 'decimal(38, 0)', float: 'float', id: 'uniqueidentifier' },
   oracle: { text: 'nvarchar2(400)', short: 'varchar2(40 char)', fixed: 'char(12 char)', long: 'nclob', whole: 'number(18)', exact: 'number(20, 4)', free: 'number', float: 'binary_double', single: 'binary_float', day: 'date' },
@@ -25,16 +25,18 @@ const TYPES: Record<SqlEngine, Types> = {
   databricks: { ...POSTGRES, text: 'string', short: 'varchar(40)', long: 'string', exact: 'decimal(20, 4)', free: 'decimal(38, 0)', float: 'double', single: 'float', id: undefined },
   bigquery: { text: 'string', short: 'string(40)', fixed: 'string(12)', long: 'string', whole: 'int64', exact: 'numeric', free: 'bignumeric', float: 'float64', single: 'float64', day: 'date' },
   redshift: { ...POSTGRES, text: 'varchar(1600)', short: 'varchar(160)', long: 'varchar(65535)', free: 'numeric(38, 0)', id: undefined },
+  // capitals do not count in a column of it, and in a key they do
+  dynamics: { ...POSTGRES, text: 'varchar collate nocase', short: 'varchar collate nocase', long: 'varchar', free: 'decimal(38, 0)', float: 'double', single: 'double' },
 }
 /** There a backslash in a text is written twice. */
-const DOUBLED: ReadonlySet<SqlEngine> = new Set(['mysql', 'mariadb', 'databricks', 'bigquery', 'snowflake', 'redshift'])
+const DOUBLED: ReadonlySet<AskedEngine> = new Set(['mysql', 'mariadb', 'databricks', 'bigquery', 'snowflake', 'redshift'])
 /** A text with the sign 0 in it, where a system can have one. */
-const WITH_NOTHING: Partial<Record<SqlEngine, string>> = { mysql: "concat('47', char(0 using utf8mb4), '11')", mariadb: "concat('47', char(0 using utf8mb4), '11')", sqlserver: "N'47' + nchar(0) + N'11'", oracle: "unistr('47\\000011')" }
+const WITH_NOTHING: Partial<Record<AskedEngine, string>> = { mysql: "concat('47', char(0 using utf8mb4), '11')", mariadb: "concat('47', char(0 using utf8mb4), '11')", sqlserver: "N'47' + nchar(0) + N'11'", oracle: "unistr('47\\000011')" }
 const KEYS = 2_000
 const SEED = Number(process.env.TEST_KEY_SEED ?? 1)
 const RULES = Number(process.env.TEST_KEY_RULES ?? 60)
 
-export function keySqlTests(engine: SqlEngine, start: () => Promise<MeaningsServer>, keys = KEYS): void {
+export function keySqlTests(engine: keyof typeof TYPES, start: () => Promise<MeaningsServer>, keys = KEYS): void {
   const types = TYPES[engine]
   const q = QUESTION_SQL[engine].quoted
   describe(`the key rules of the map in ${engine}`, () => {

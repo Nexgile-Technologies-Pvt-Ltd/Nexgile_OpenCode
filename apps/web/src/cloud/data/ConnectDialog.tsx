@@ -87,18 +87,20 @@ function OneField({ id, field: { name, type, isRequired }, system, value, isSecr
 interface ConnectDialogProps {
   /** The one that is changed. Null: a new one. */
   before: DataConnection | null
+  /** Of a new one: the system that is meant. It can be changed. */
+  system?: DataSystem | null
   mayBePlain: boolean
   onClose(): void
   onConnect(body: DataConnectionBody): Promise<void>
   onChange(body: DataConnectionPatch): Promise<void>
 }
 
-export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange }: ConnectDialogProps) {
+export function ConnectDialog({ before, system: meant = null, mayBePlain, onClose, onConnect, onChange }: ConnectDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const org = useCurrentOrg()
   const mayChoose = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && memberAllows(org, 'org.update')
-  const [form, setForm] = useState<PlaceForm>(() => (before ? formOf(before) : EMPTY_FORM))
+  const [form, setForm] = useState<PlaceForm>(() => (before ? formOf(before) : meant ? { ...EMPTY_FORM, system: meant } : EMPTY_FORM))
   // what is wrong is said when somebody wants to go on, and goes with the next letter in that field
   const [wrong, setWrong] = useState<Readonly<Record<string, string>>>({})
   const isWrongNew = useRef(false)

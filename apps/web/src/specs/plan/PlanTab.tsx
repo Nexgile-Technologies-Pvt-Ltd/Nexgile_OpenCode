@@ -185,6 +185,9 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
   )
 }
 
+/** Apart from a sentence: high enough for a finger. */
+const TO_TASKS = 'pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center'
+
 /** With more stories than this the way to the card stands under them on a wide screen, too. */
 const LONG_PLAN = 8
 
@@ -296,8 +299,8 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
             {totals.empty > 0 && totals.tasks > 0 && <p data-plan-uncovered={totals.empty}>{t('specs.plan.uncovered', { count: totals.empty })}</p>}
             {totals.tasks === 0 && !nothing && <p data-plan-no-tasks="">{t('specs.plan.noTasks')}</p>}
             <p className="flex flex-wrap gap-x-4 gap-y-1">
-              <ShellLink href={tasksDocument}>{t('specs.plan.openDocument')}</ShellLink>
-              {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)}>{t('specs.plan.openItems')}</ShellLink>}
+              <ShellLink href={tasksDocument} className={TO_TASKS}>{t('specs.plan.openDocument')}</ShellLink>
+              {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)} className={TO_TASKS}>{t('specs.plan.openItems')}</ShellLink>}
             </p>
           </aside>
           {tickets}

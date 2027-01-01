@@ -234,6 +234,8 @@ export const StartAttackTestBody = z.strictObject({
   limitUsd: z.number().min(ATTACK_TEST_LIMITS.minUsd).max(ATTACK_TEST_LIMITS.maxUsd),
 })
 
+export const RecheckBody = z.strictObject({ runId: Id, holeIds: z.array(Id).min(1).max(50) })
+
 export const AttackTestRequestsQuery = z.strictObject({ cursor: z.string().min(1).max(512).optional() })
 export const AttackTestRequestsPage = z.strictObject({ items: z.array(AttackTestRequest).max(1_000), nextCursor: z.string().min(1).max(512).nullable() })
 
@@ -261,4 +263,5 @@ export const ATTACK_TEST_ROUTES = {
   'attackTests.stop': defineRoute({ id: 'attackTests.stop', method: 'POST', path: `${PATH}/:runId/stop`, params: RunParams, response: AttackTest, ...write }),
   'attackTests.requests': defineRoute({ id: 'attackTests.requests', method: 'GET', path: `${PATH}/:runId/requests`, params: RunParams, query: AttackTestRequestsQuery, response: AttackTestRequestsPage, ...read }),
   'attackTests.holes': defineRoute({ id: 'attackTests.holes', method: 'GET', path: `${PATH}/:runId/holes`, params: RunParams, response: z.strictObject({ items: z.array(AttackTestHole).max(1_000) }), ...read }),
+  'attackTests.recheck': defineRoute({ id: 'attackTests.recheck', method: 'POST', path: `${PATH}/recheck`, params: OrgParams, body: RecheckBody, response: AttackTest, status: 202, idempotency: 'supported', ...manage }),
 } as const

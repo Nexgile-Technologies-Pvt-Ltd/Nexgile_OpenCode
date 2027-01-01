@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import type { Answer } from '../src/api/client.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { STUDIO, studioToTry } from './support/studio-to-try.ts'
 
@@ -193,7 +194,7 @@ test('a thousand models: the page stands there within a second, and one of them 
   for (let i = 0; i < 20; i += 1) {
     const began = Date.now()
     await page.reload()
-    await expect(rows(page).nth(49)).toBeVisible()
+    await seen(rows(page).nth(49))
     times.push(Date.now() - began)
   }
   const p95 = times.sort((a, b) => a - b)[18]!

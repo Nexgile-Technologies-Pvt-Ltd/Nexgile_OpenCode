@@ -101,7 +101,8 @@ describe('a match of the map', () => {
     begin()
     const { x, crm, crmDb } = w
     const second = await x.connected(crm.body({ name: 'CRM for reports' }), { seen: { schemas: ['sales'], tables: [] } })
-    await x.env.db.withOrg(x.A, async (tx) => join(sources, tx, ITSELF, (await sourceByKey(tx, 'crm', { userId: x.P.admin.userId, manages: true }))!, { kind: 'cowork', connectionId: second.id }), { name: 'test' })
+    // it is a source of its own from the moment on that somebody connected it
+    await x.env.db.withOrg(x.A, async (tx) => join(sources, tx, ITSELF, (await sourceByKey(tx, 'crm', { userId: x.P.admin.userId, manages: true }))!, { kind: 'source', key: 'crm-for-reports' }), { name: 'test' })
     const to = async () => (await find())!.match.to.connectionId
     const before = await to()
     const [one, other] = before === crmDb.id ? [crmDb.id, second.id] : [second.id, crmDb.id]

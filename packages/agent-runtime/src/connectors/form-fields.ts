@@ -51,7 +51,7 @@ export const formFields = ({ properties = {}, required = [] }: Described, leaveO
   Object.entries(properties).filter(([name]) => !leaveOut.includes(name)).map(([name, one]) => formField(name, one, required.includes(name)))
 
 /** Texts with several lines. */
-const LONG = ['ca', 'over']
+const LONG = ['ca', 'over', 'services']
 
 export function formField(name: string, described: Described, isRequired: boolean): FormField {
   const { enum: several, const: only, minimum, maximum, maxLength, minItems, maxItems, items, default: otherwise, properties, additionalProperties } = described

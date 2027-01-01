@@ -36,6 +36,7 @@ import { readFiles } from '../project/check'
 import { ProjectStore } from '../project/project-store'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { useKeptFresh } from '../tests/use-kept'
 import { useWhileOn } from '../while-on'
 import { GiveForm } from './GiveForm'
@@ -96,12 +97,14 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
 
   const [dialog, setDialog] = useState<'repaired' | 'dismissed' | null>(null)
   const saying = useStep(again, findingsProblem)
+  // somebody else may say how far it is while the person writes why: looking at it changes nothing that they could write over
+  const [seen, orTold] = useSeen(finding, (one) => (one?.state === 'new' ? 'seen' : one?.state), dialog !== null)
   const say = useCallback(async (one: StudioAgentFinding, what: Said) => {
     await client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body: { ...what, version: one.version } })
     again()
   }, [client, params, again])
   const tell = async (what: Said) => {
-    await say(finding!, what)
+    await orTold(say(seen!, what)).catch((caught: unknown) => { again(); throw caught })
     setDialog(null)
     setSaid(t(what.state === 'repaired' ? 'studio.findings.did.repaired' : what.state === 'dismissed' ? 'studio.findings.did.dismissed' : 'studio.findings.did.working'))
   }

@@ -179,9 +179,9 @@ export function StepScores({ client, params: { orgId, projectId }, orgSlug, of: 
               <tbody>
                 {shown.slice(0, most).map((one) => (
                   <tr key={one.id} className="border-b border-border align-top last:border-0" data-case={one.id}>
-                    <td className="min-w-0 py-2 pe-2">
+                    <th scope="row" className="min-w-0 py-2 pe-2 text-start font-normal">
                       <button type="button" onClick={() => setDialog({ one: one.id, isRow: true })} dir="auto" className={`${LINK} line-clamp-2 text-start wrap-anywhere`} data-open-case={one.id}>{written(one.excerpt)}</button>
-                    </td>
+                    </th>
                     <td dir="auto" className="py-2 pe-2 wrap-anywhere" data-case-class={one.class ?? ''}>{one.class === null ? t('studio.judges.people.notMarked') : isMarked(step, one) ? classTitle(step, one.class) : t('studio.classes.cases.goneClass', { class: one.class })}</td>
                     <td className="py-2 tabular-nums" data-case-said={one.said?.class ?? ''}><Said one={one} /></td>
                   </tr>

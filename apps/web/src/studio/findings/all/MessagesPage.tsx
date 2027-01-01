@@ -26,6 +26,7 @@ import { FIELD } from '../../judges/parts'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
 import { studioFindingsPath } from '../../paths'
 import { useStep } from '../../release/parts'
+import { useSeen } from '../../seen'
 import { useKeptFresh } from '../../tests/use-kept'
 import { useWhileOn } from '../../while-on'
 import { ChatDialog, HourSelect } from './ChatDialog'
@@ -95,6 +96,7 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
   const [isSaved, setSaved] = useState(false)
   const { busy, error, run } = useStep(() => onTold(null), findingsProblem)
   const now = typed ?? mine
+  const [{ version }, orTold] = useSeen(mine, (one) => one.version, typed !== null)
   const isChanged = JSON.stringify({ ...now, version: 0 }) !== JSON.stringify({ ...mine, version: 0 })
   const change = (next: StudioToldSet) => {
     setSaved(false)
@@ -103,7 +105,7 @@ function ForMe({ client, orgId, told, onTold }: PartProps) {
   const save = () => void run('mine', async () => {
     // whoever changes when it comes means the clock where they are
     const timeZone = now.digest.atHour !== mine.digest.atHour || mine.version === 0 ? (browserTimeZone() ?? mine.digest.timeZone) : mine.digest.timeZone
-    const next = await client.call('studio.findings.setTold', { params: { orgId }, body: { ...now, digest: { ...now.digest, timeZone }, version: mine.version } })
+    const next = await orTold(client.call('studio.findings.setTold', { params: { orgId }, body: { ...now, digest: { ...now.digest, timeZone }, version } }))
     setTyped(null)
     setSaved(true)
     onTold(next)

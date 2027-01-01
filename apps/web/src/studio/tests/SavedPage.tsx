@@ -237,7 +237,7 @@ function Changes({ of: { first, changed } }: { of: StudioSavedLooked }) {
         <tbody>
           {rows.map(({ place, id, column, was, now }) => (
             <tr key={`${id}.${column}`} className="border-b border-border align-top last:border-0">
-              <td className="px-2 py-1 tabular-nums">{formatNumber(place)}</td><td dir="auto" className="px-2 py-1 wrap-anywhere">{column}</td>
+              <th scope="row" className="px-2 py-1 tabular-nums text-start font-normal">{formatNumber(place)}</th><th scope="row" dir="auto" className="px-2 py-1 wrap-anywhere text-start font-normal">{column}</th>
               {[was, now].map((cell, at) => <td key={at} dir="auto" className="min-w-32 whitespace-pre-line px-2 py-1 wrap-anywhere">{cell === '' ? <span className="text-secondary">{t('studio.tests.value.empty')}</span> : written(cell)}</td>)}
             </tr>
           ))}

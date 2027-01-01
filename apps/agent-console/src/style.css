@@ -28,9 +28,14 @@
     scroll-padding-top: 4.5rem;
   }
 
-  /* The same for a bar that stays at the bottom, such as the field of a conversation, which grows with what is written (ui/use-kept-bar.ts) */
-  html[data-has-kept-bar] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-kept-bar] *) {
-    scroll-margin-bottom: var(--kept-bar, 0);
+  /* The same for a bar of one page, such as the field of a conversation, which grows with what is written (ui/use-kept-bar.ts). It has to be room
+     of the page: with room around what takes the focus, a browser leaves alone what is in the window already, also behind the bar */
+  html[data-has-kept-bar='bottom']:not(:has([data-kept-bar] :focus)) {
+    scroll-padding-bottom: var(--kept-bar, 0);
+  }
+
+  html[data-has-kept-bar='top']:not(:has([data-kept-bar] :focus)) {
+    scroll-padding-top: var(--kept-bar, 0);
   }
 
   /* A thumb needs 24 pixels. A link that stands alone in a cell or below a list is only as high as its words: on a touch screen it takes some room above and below, and no line moves */

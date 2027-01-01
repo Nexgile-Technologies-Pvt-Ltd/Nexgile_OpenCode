@@ -179,6 +179,33 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts({ platform: 'darwin', release: '24.1.0', sandboxEnabled: true }))).not.toMatch(line)
   })
 
+  describe('a workspace on a machine of the organisation without a container (MCH-11)', () => {
+    const forced = { cloudHosts: ['github.com'], cloudFolders: { home: '/Users/nexgile', config: '/data/config' } }
+    const windows = environmentPromptSection(facts({ ...forced, ownSystem: 'windows' }))
+    const mac = (phones?: { reason: string | null; isIphone?: true }) => environmentPromptSection(facts({ ...forced, platform: 'darwin', release: '24.1.0', sandboxEnabled: true, ownSystem: 'macos', cloudMachine: { docker: false, packages: false, databases: null, ...(phones ? { phones } : {}) } }))
+
+    it('says what the system is, and nothing of a Linux container', () => {
+      for (const section of [windows, mac()]) {
+        for (const wrong of ['Linux container', 'apt-get install', 'Python 3.12 with uv', 'without Docker, Testcontainers', 'WSL2']) expect(section).not.toContain(wrong)
+        expect(section).toContain('without administrator rights and without a container')
+        expect(section).toContain('never count them as passed')
+        expect(section).toContain('github.com')
+      }
+      expect(windows).toContain('vswhere.exe')
+      expect(windows).not.toContain('xcodebuild')
+      expect(mac()).toContain('xcodebuild -scheme')
+      expect(mac()).not.toContain('cmd.exe')
+    })
+
+    it('tells of the iPhone where there is one, and why there is none now', () => {
+      expect(mac()).not.toContain('phone_tool')
+      expect(mac({ reason: null, isIphone: true })).toContain('`phone_tool install` takes the folder `.app`')
+      const without = mac({ reason: 'This Mac has no Xcode with a simulator.', isIphone: true })
+      expect(without).toContain('No iPhone can be shown in this workspace now: This Mac has no Xcode with a simulator.')
+      expect(without).not.toContain('starts one and uses it')
+    })
+  })
+
   it('says commands run in WSL2 only on Windows with the sandbox on', () => {
     expect(environmentPromptSection(facts({ sandboxEnabled: true }))).toContain('inside WSL2 instead, where `C:\\` is `/mnt/c/`')
     expect(environmentPromptSection(facts({ sandboxEnabled: false }))).not.toContain('WSL2')

@@ -5795,10 +5795,10 @@ function codeSearchFixture(request: (ids: { searchId: string; repositoryId: stri
 const SEARCH_BY_B = { atNight: true, eachMonth: true, beforeVersion: false, versionBranches: 'release/*', timeZone: 'UTC', limitUsd: 9, nightLimitUsd: 4, notes: 'By B', version: 1 }
 
 /** SCN-6: a fixture of a route of an attack test of A, with a target that A owns, an agreement, and a run with the record of one request. */
-function attackTestFixture(request: (ids: { targetId: string; runId: string; address: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+function attackTestFixture(request: (ids: { targetId: string; runId: string; address: string; holeId: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
     setup: async (ctx) => {
-      const [targetId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [targetId, runId, holeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
       const address = `a-secret-shop-${++n}.test`
       const token = `nexgile-attack-test=secret${n}`
       const db = ctx.world.t.admin
@@ -5818,8 +5818,8 @@ function attackTestFixture(request: (ids: { targetId: string; runId: string; add
         values (${A(ctx)}, ${runId}, 0, now(), 'GET', ${address}, '/a-secret-path', 'a secret purpose', true, null, 200)`
       await db`
         insert into attack_test_findings (org_id, run_id, id, check_kind, severity, title, detail, request_seq, created_at)
-        values (${A(ctx)}, ${runId}, ${Bun.randomUUIDv7()}, 'injection', 'high', 'A secret hole', 'How to use a secret hole', 0, now())`
-      const { namesNothing, params, ...rest } = request({ targetId, runId, address })
+        values (${A(ctx)}, ${runId}, ${holeId}, 'injection', 'high', 'A secret hole', 'How to use a secret hole', 0, now())`
+      const { namesNothing, params, ...rest } = request({ targetId, runId, address, holeId })
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
       return { input: make(A(ctx)), ids: [targetId, runId, address, 'a secret purpose', 'A secret contact', 'A secret hole', 'How to use a secret hole', fullName], ...(!namesNothing && { mixed: make(B(ctx)) }) }
     },
@@ -8808,6 +8808,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'attackTests.stop': attackTestFixture(({ runId }) => ({ params: { runId } })),
   'attackTests.requests': attackTestFixture(({ runId }) => ({ params: { runId } })),
   'attackTests.holes': attackTestFixture(({ runId }) => ({ params: { runId } })),
+  'attackTests.recheck': attackTestFixture(({ runId, holeId }) => ({ body: { runId, holeIds: [holeId] } })),
   'security.findings.list': codeFindingFixture(() => ({ namesNothing: true, query: { state: 'all' } })),
   'security.findings.get': codeFindingFixture(({ findingId }) => ({ params: { findingId } })),
   'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),

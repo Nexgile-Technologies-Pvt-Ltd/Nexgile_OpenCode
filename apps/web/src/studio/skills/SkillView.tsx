@@ -1,5 +1,5 @@
 /** One skill beside the list (LIB-2): its files, what the look at it has found with the approval, the projects that have it, and its versions. */
-import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText } from 'lucide-react'
 import { isNoText } from '@nexgile/agent-spec/files'
@@ -41,7 +41,7 @@ export interface SkillViewProps {
   line: number | null
   /** Another version, or another file of this one. */
   pathOf(place: { version?: number | null; file?: string | null; line?: number | null }): string
-  heading: RefObject<HTMLHeadingElement>
+  heading: Ref<HTMLHeadingElement>
   /** Something about it is different now: the list is read again. */
   onChanged(): void
   onGone(): void

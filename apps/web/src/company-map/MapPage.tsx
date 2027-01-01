@@ -17,6 +17,7 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { ShellLink } from '../shell/ShellLink'
 import { type MapFacts, MapFactsOf } from './facts'
+import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
 import { MapSources } from './sources'
 import { MAP_TABS, type MapTab } from './tabs'
@@ -43,6 +44,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const [facts, setFacts] = useState<MapFacts | null>(null)
+  const [head, setHead] = useState<HTMLElement | null>(null)
   const Page = tab.page
   const hasEntries = tabs.some(({ id }) => id === 'entries')
   return (
@@ -55,7 +57,8 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
           {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
             ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
             : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
-          {facts?.mayWrite && hasEntries && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto gap-1.5`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
+          {facts?.mayWrite && hasEntries && !tab.hasButton && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto gap-1.5`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
+          <div ref={setHead} className="ms-auto flex min-w-0 flex-wrap gap-2 empty:hidden" data-map-head="" />
         </div>
         {children}
         <nav aria-label={t('companyMap.tabs.label')} className="mt-2 flex max-w-full gap-0.5 overflow-x-auto">
@@ -63,7 +66,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
         </nav>
       </header>
       <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-        <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><Page rest={rest} /></MapFactsOf.Provider></Suspense>
+        <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><Page rest={rest} /></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
       </div>
     </div>
   )

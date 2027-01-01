@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Eye, Table2 } from 'lucide-react'
 import { DATA_LIMITS, DATA_SHOWN, type DataConnection, type DataConnectionPatch, type DataShown, type DataTableEntry, type DataTableName } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ListEmpty, ListSearch } from '../../settings/components/SettingsList'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { useSettled } from '../../settings/components/use-settled'
@@ -19,7 +19,7 @@ import { useAnswer } from '../use-answer'
 import { useRows } from '../use-rows'
 import { useStep } from '../use-step'
 import { changesIn, choiceOf, chosenBy, withAnswer, withoutRule, withRule, withSchema, withTable, type Choice } from './choice'
-import { NotRead, Pill, Refused } from './parts'
+import { NotRead, Pill, SaveBar } from './parts'
 import { ANSWERS, TableDialog } from './TableDialog'
 import { DATABASE_PART, dataProblem, listOf, ruleTitle, shownWord, tableTitle } from './words'
 
@@ -103,17 +103,10 @@ export function SeenCard({ connection, onSave, onOld }: { connection: DataConnec
       </section>
       {manage && <Hidden choice={choice} onChoice={change} />}
       {(isDirty || error !== null) && (
-        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex min-w-0 flex-col gap-2 rounded-b-lg border-t border-border bg-raised px-4 py-3 sm:-mx-6 sm:-mb-6 sm:px-6" data-unsaved={changes.join(' ')}>
-          {isOvertaken && error === null && <Notice>{t('web.data.seen.overtaken')}</Notice>}
-          <Refused error={error} />
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <p role="status" className="min-w-0 text-label-sm text-secondary">{t('web.data.seen.unsaved', { what: listOf(changes.map((part) => t(`web.data.seen.part.${part}`))) })}</p>
-            <span className="flex flex-wrap gap-2">
-              <SecondaryButton disabled={busy} onClick={() => { clear(); setDraft(null) }} data-discard="">{t('web.data.seen.discard')}</SecondaryButton>
-              <PrimaryButton disabled={busy || !isDirty} onClick={save} data-save-seen="">{t(busy ? 'web.data.form.saving' : 'web.data.form.save')}</PrimaryButton>
-            </span>
-          </div>
-        </div>
+        <SaveBar
+          unsaved={changes.join(' ')} isOld={isOvertaken && error === null} error={error} busy={busy} isReady={isDirty} what={listOf(changes.map((part) => t(`web.data.seen.part.${part}`)))} name="save-seen"
+          onDiscard={() => { clear(); setDraft(null) }} onSave={save}
+        />
       )}
       {opened && <TableDialog connection={connection} table={opened} choice={choice} schemas={names} onChoice={manage ? change : null} onClose={() => setOpened(null)} />}
     </SettingsCard>
@@ -194,6 +187,7 @@ function OneTable({ table, choice, onChoice, onOpen }: { table: DataTableEntry }
           )
         : <span className="flex min-w-0 flex-1 basis-52 flex-col">{words}</span>}
       {(state === 'look_at_view' || state === 'lost_rule' || state === 'rows_not_set') && <Pill said={{ key: `web.data.tables.state.${state}`, tone: 'warn' }} />}
+      {state === 'own_rows' && <Pill said={{ key: 'web.data.tables.state.own_rows', tone: 'quiet' }} />}
       <SecondaryButton className={SMALL} aria-haspopup="dialog" aria-label={t('web.data.tables.openOne', { table: title })} onClick={() => onOpen(table)} data-open-table="">{t('web.data.tables.open')}</SecondaryButton>
     </li>
   )

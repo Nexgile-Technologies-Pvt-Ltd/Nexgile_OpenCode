@@ -1,6 +1,6 @@
 /** One entry of the company map from a draft to a text that counts, and back (CMP-1): what it says, who decides, what is refused, and what the audit log has of it. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
+import { BIDI_CONTROLS_MESSAGE, CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
 import { companyWorld, from, type CompanyWorld } from './company-world.ts'
 
 let m: CompanyWorld
@@ -74,7 +74,11 @@ describe('from a draft to what counts', () => {
     expect([back.version, back.entry.state, back.entry.title, await version()]).toEqual([null, 'approved', 'Number net-sales', before])
     expect((await m.refused(m.send('number/net-sales', { decision: 'reject', revision: back.entry.revision, note: 'No', means: 'out' }))).reason).toBe('nothing_to_reject')
 
-    const draft = await m.add('number/margin', { source: from('crm') })
+    const draft = await m.add('number/margin', { source: from('crm') }, m.owner)
+    // whoever only writes takes back what they wrote alone, and turns nobody else down
+    expect((await m.send('number/margin', { decision: 'reject', revision: draft.revision, note: 'Mine is better', means: 'out' }, m.editor)).status).toBe(403)
+    const own = await m.add('number/own-draft', { source: from('crm') })
+    expect((await m.decide('number/own-draft', { decision: 'reject', revision: own.revision, note: 'Not needed', means: 'out' }, m.editor)).entry.state).toBe('removed')
     const out = await m.decide('number/margin', { decision: 'reject', revision: draft.revision, note: 'Nobody uses it', means: 'out' })
     expect([out.entry.state, out.version]).toEqual(['removed', null])
     expect((await m.list('?state=all')).entries.map(({ id }) => id)).not.toContain('margin')
@@ -199,6 +203,23 @@ describe('what keeps an entry from counting', () => {
     expect(await tried('number/unclear', { source: from('crm'), formula: 'sum(nothing)' })).toEqual([['not_complete'], 'not_complete'])
     const now = await m.entry('number/net-sales')
     expect((await m.refused(m.send('number/net-sales', { decision: 'approve', seen: `sha256:${'0'.repeat(64)}`, revision: now.revision, note: '' }))).reason).toBe('changed')
+    expect(await tried('number/from-nowhere', { source: [] })).toEqual([['no_source'], 'no_source'])
+    // whoever types one in and says nothing about it is the source, and responsible
+    const typed = await m.add('number/typed')
+    expect([typed.origins.map(({ kind }) => kind), typed.ownerPerson?.id]).toEqual([['person'], m.editor.userId])
+    // whoever writes and does not approve hears that, and not what else is missing
+    const draft = await m.add('number/by-the-owner', { source: from('crm') }, m.owner)
+    const no = await m.send('number/by-the-owner', { decision: 'approve', ...seenOf(draft), note: '' }, m.editor)
+    expect([no.status, no.body.error.code, no.body.error.details?.reason]).toEqual([403, 'forbidden', undefined])
+  })
+
+  test('the id of an entry stays what it is', async () => {
+    const now = await m.entry('number/by-the-owner')
+    const change = (id: string | undefined) => m.send('number/by-the-owner', { decision: 'change', revision: now.revision, content: { ...now.content, id, title: 'Another name' }, note: '' } as CompanyMapDecide, m.editor)
+    const no = await change('another-id')
+    expect([no.status, no.body.error.details?.[0]?.path]).toEqual([400, 'body.content.id'])
+    expect((await m.w.call(m.admin, 'GET', m.url('/entries/number/another-id'))).status).toBe(404)
+    expect((await change(undefined)).status).toBe(200)
   })
 
   test('a file or a page that says "approved" does not make it so', async () => {
@@ -266,6 +287,9 @@ describe('trying', () => {
     expect([good.problems, good.risk, good.alone, good.checks.map(({ name, outcome }) => [name, outcome])]).toEqual([[], 'high', 'money', [['complete', 'passed'], ['names', 'passed'], ['tables', 'not_run'], ['days', 'passed']]])
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
+    // signs that turn the words around are said as what they are, before anything else is looked at
+    const turned = await attempt({ kind: 'number', content: { ...(await m.entry('number/net-sales')).content, description: 'The sum \u202E rebmun' } })
+    expect([turned.problems.map(({ message }) => message), turned.checks]).toEqual([[BIDI_CONTROLS_MESSAGE], []])
     expect((await m.w.call(m.viewer, 'POST', m.url('/try'), { kind: 'number', content: { title: 'x' } })).status).toBe(403)
   })
 

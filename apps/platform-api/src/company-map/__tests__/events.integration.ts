@@ -1,7 +1,7 @@
 /** What an open page hears of the company map (CMP-1, docs/security/company-map.md: S1): what somebody sees, soon after it was written, and not one word of the rest. */
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { COMPANY_MAP_LIMITS, CompanyMapEvent } from '@nexgile/platform-client'
-import { BASE, type Person } from '../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
 import { outdate } from '../service.ts'
 import { companyWorld, from, type CompanyWorld } from './company-world.ts'
 
@@ -86,6 +86,38 @@ test('of an entry from a closed source its people hear, and nobody else: not its
     expect(page.text).not.toMatch(/salar|erp|secret/i)
   }
   expect(owner.text).not.toMatch(/Secret reason|hr\.salaries/)
+})
+
+test('an entry that goes to a source which somebody may not ask: they read the map again, and hear no name', async () => {
+  await m.addApproved('object/moves', { source: from('crm', 'moves') })
+  const [owner, viewer] = [await listen(m.owner), await listen(m.viewer)]
+  const now = await m.entry('object/moves')
+  await m.decide('object/moves', { decision: 'change', revision: now.revision, content: { ...now.content, source: from('erp', 'moves'), questions: { connection: 'erp', rows: [{ who: 'role:sales', all: true }] } }, note: '' }, m.admin)
+  await m.approve('object/moves', m.owner)
+  await until(() => viewer.events.length > 0 && owner.events.length > 1)
+  expect([names(viewer), viewer.text.includes('moves')]).toEqual([['map'], false])
+  expect(names(owner)).toEqual(['written object/moves', 'decided object/moves'])
+})
+
+test('to go back to an earlier state is a decision', async () => {
+  const before = await m.list()
+  await m.addApproved('object/gone-again', { source: from('crm', 'gone-again') })
+  const [admin, viewer] = [await listen(m.admin), await listen(m.viewer)]
+  const back = await m.w.call(m.admin, 'POST', m.url('/versions/back'), { to: before.version!.at, seen: (await m.list()).version!.at, note: 'Too early' })
+  expect([back.status, back.text.slice(0, 200)]).toEqual([200, expect.any(String)])
+  await until(() => admin.events.length > 0 && viewer.events.length > 0)
+  expect([names(admin), names(viewer)]).toEqual([['decided object/gone-again'], ['hidden object/gone-again']])
+})
+
+test('whoever leaves the organisation hears nothing more, whatever they have open', async () => {
+  const guest = await m.w.signIn(uniqueEmail('leaves'))
+  await addMember(m.w, m.c.orgA.id, guest, 'viewer')
+  await m.give(guest, ['data.ask'])
+  const page = await listen(guest)
+  expect((await m.w.call(m.owner, 'DELETE', `/api/v1/orgs/${m.c.orgA.id}/members/${guest.userId}`)).status).toBeLessThan(300)
+  await until(() => page.isOver)
+  await m.addApproved('object/after', { source: from('crm', 'after') })
+  expect([page.events, page.text.includes('after')]).toEqual([[], false])
 })
 
 test('whoever may ask another source from now on reads the map again, and whoever lost the right to read hears nothing more', async () => {

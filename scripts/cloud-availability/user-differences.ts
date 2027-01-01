@@ -113,7 +113,7 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
   },
   {
     what: 'Git Bash on Windows',
-    instead: 'Workspaces run Linux, with Git and a shell built in.',
+    instead: 'Workspaces run Linux, with Git and a shell built in. Where your organisation connected a Windows machine of its own, a workspace there uses its Git Bash.',
     match: ['gitbash'],
   },
   {

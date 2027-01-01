@@ -18,7 +18,7 @@ import { parseBash } from './bash-parse.ts';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
 import {
-  READ_ONLY_ARGUMENT_INSPECTORS, getChangingGitReason, getUnsafeHelpReason, isHelpPattern, isLongOption, type ArgumentInspector,
+  READ_ONLY_ARGUMENT_INSPECTORS, getChangingGitReason, getElsewhereReason, getUnsafeHelpReason, isHelpPattern, isLongOption, type ArgumentInspector,
 } from './read-only-arguments.ts';
 
 // ============================================================
@@ -788,14 +788,20 @@ function validateCommand(
 
   // Check if command matches any safe pattern. A command that is only allowed because it asks for its help
   // (`--help` anywhere in it) must do no more than that: `bash -c "…" --help` runs its script.
-  const matching = patterns.filter(pattern => pattern.regex.test(commandStr));
+  let elsewhereReason: string | null = null;
+  const matching = patterns.filter(pattern => {
+    if (!pattern.regex.test(commandStr)) return false;
+    const reason = getElsewhereReason(commandParts, pattern.named);
+    elsewhereReason ??= reason;
+    return reason === null;
+  });
   const matchesPattern = matching.length > 0;
   const helpReason = matchesPattern && matching.every(pattern => isHelpPattern(pattern.source)) ? getUnsafeHelpReason(commandParts) : null;
 
   const subResult: SubcommandResult = {
     command: commandStr,
     allowed: matchesPattern && !helpReason,
-    reason: matchesPattern ? helpReason ?? undefined : 'Not in read-only allowlist',
+    reason: matchesPattern ? helpReason ?? undefined : elsewhereReason ?? 'Not in read-only allowlist',
   };
   results.push(subResult);
 
@@ -812,7 +818,7 @@ function validateCommand(
       reason: {
         type: 'unsafe_command',
         command: commandStr,
-        explanation: 'Command is not in the read-only allowlist',
+        explanation: elsewhereReason ?? 'Command is not in the read-only allowlist',
       },
     };
   }

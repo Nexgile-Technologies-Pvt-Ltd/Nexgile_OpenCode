@@ -216,7 +216,9 @@ test('what somebody makes over there comes in, or says why not; what somebody de
   await expect(page.locator('[data-deleted-branch="old-letters"]')).toHaveCount(1)
 })
 
-test('a branch goes here and there, is not written there any more, comes back, and has pull requests of its own', async ({ page, org, fakeGithub }) => {
+test('a branch goes here and there, is not written there any more, comes back, and has pull requests of its own', async ({ page, org, fakeGithub, consoleGuard }) => {
+  // the page asks every few seconds for the branch where the person is, also in the moment in which it is deleted
+  consoleGuard.allow(/status of 404/)
   test.slow()
   const { repo } = await connected(page, org, fakeGithub)
   await makeBranch(page, 'next')

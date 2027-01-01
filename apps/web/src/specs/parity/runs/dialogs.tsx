@@ -226,7 +226,8 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
 function ItemField({ id, client, params, value, disabled, onChange }: { id: string; client: SpecsClient; params: RunsParams; value: RuleForm['item']; disabled: boolean; onChange(item: RuleForm['item']): void }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
-  const [found, setFound] = useState<Array<{ id: string; name: string }> | null>(null)
+  /** `failed`: nobody knows whether there is one. */
+  const [found, setFound] = useState<Array<{ id: string; name: string }> | 'failed' | null>(null)
   const nameOf = (i: ParityItem) => {
     const lead = i.old ?? i.new[0]
     return lead ? [lead.name, lead.ref ?? lead.text?.slice(0, 80)].filter(Boolean).join(': ') : i.id
@@ -239,7 +240,8 @@ function ItemField({ id, client, params, value, disabled, onChange }: { id: stri
       const lists = await Promise.all(
         (['feature', 'rule'] as const).map((level) => client.call('specs.parity.items', { params, query: { level, q: words, limit: 10 } }).catch(() => null)),
       )
-      if (open) setFound(lists.flatMap((l) => l?.items ?? []).map((i) => ({ id: i.id, name: nameOf(i).slice(0, 200) })))
+      const items = lists.flatMap((l) => l?.items ?? [])
+      if (open) setFound(items.length === 0 && lists.includes(null) ? 'failed' : items.map((i) => ({ id: i.id, name: nameOf(i).slice(0, 200) })))
     }, 300)
     return () => {
       open = false
@@ -257,8 +259,8 @@ function ItemField({ id, client, params, value, disabled, onChange }: { id: stri
       ) : (
         <>
           <input id={id} type="search" className={SPECS_FIELD} value={q} maxLength={200} disabled={disabled} placeholder={t('specs.parityRuns.rule.itemSearch')} onChange={(event) => setQ(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} data-runs-item-search="" />
-          <p role="status" className="empty:hidden text-label-sm text-foreground/70">{found && (found.length === 0 ? t('specs.parityRuns.rule.itemNone') : t('specs.parityRuns.rule.itemFound', { count: found.length, formatted: formatNumber(found.length) }))}</p>
-          {found && found.length > 0 && (
+          <p role="status" className="empty:hidden text-label-sm text-foreground/70">{found && (found === 'failed' ? t('specs.project.notRead.search') : found.length === 0 ? t('specs.parityRuns.rule.itemNone') : t('specs.parityRuns.rule.itemFound', { count: found.length, formatted: formatNumber(found.length) }))}</p>
+          {found && found !== 'failed' && found.length > 0 && (
             <ul className="flex max-h-48 min-w-0 flex-col overflow-y-auto rounded-md border border-border" data-runs-items={found.length}>
               {found.map((i) => (
                 <li key={i.id}>

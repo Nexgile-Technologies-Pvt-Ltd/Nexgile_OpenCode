@@ -305,6 +305,15 @@ describe('what happens to a way', () => {
     expect((await m.call(m.P.admin, 'GET', m.sourcesAt('crm/tables'), undefined, 200))).toMatchObject({ items: [], readAt: null })
   })
 
+  test('that it is asked over a relay is said to who looks after the databases, and to nobody else', async () => {
+    const id = await m.connect('ERP', ERP)
+    const overRelay = async (who = m.P.admin) => [(await m.source('erp', who)).ways[0]!.overRelay, (await m.list(who)).items[0]!.ways[0]!.overRelay]
+    expect(await overRelay()).toEqual([false, false])
+    await m.w.t.admin`update data_connections set relay_system_id = ${Bun.randomUUIDv7()}, relay_digest = ${'d'.repeat(43)} where id = ${id}`
+    expect(await overRelay()).toEqual([true, true])
+    expect(await overRelay(m.P.editor)).toEqual([false, false])
+  })
+
   test('a database that stops to answer is looked at again by the next question, so the source says it within a minute', async () => {
     const made = await m.connected(shop.body({ name: 'Shop' }))
     expect(await m.source('shop')).toMatchObject({ state: 'ready', ways: [{ state: 'ready' }] })

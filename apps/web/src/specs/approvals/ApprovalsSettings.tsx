@@ -18,6 +18,7 @@ import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
+import { NotRead, useChoices } from '../components/choices'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_CONTROL, SPECS_FIELD } from '../components/SpecsScreen'
@@ -29,7 +30,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { PolicySummary } from './ApprovalsPanel'
 import { approvalProblem } from './model'
 import { draftComplete, draftOf, policyOfBoth, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
-import { PolicyFields } from './PolicyFields'
+import { PeopleNotRead, PolicyFields } from './PolicyFields'
 
 const STANDARD = 'standard'
 /** Who can be named in a template: the organisation's roles that may approve in a project at all. */
@@ -228,7 +229,6 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
   const [before, setBefore] = useState(template?.policy ?? DEFAULT_APPROVAL_POLICY)
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(before))
   const [changedMeanwhile, setChangedMeanwhile] = useState(false)
-  const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const running = useRef(false)
@@ -239,17 +239,12 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
       open.current = false
     }
   }, [])
-  useEffect(() => {
-    let alive = true
-    loadOrgPeople(client, org.orgId).then(
-      ({ people }) => alive && setCandidates(people.filter((p) => !p.accountDeleted && canWorkIn(p, 'specs')).map((p) => ({ userId: p.userId, displayName: p.displayName || (p.email ?? null) }))),
-      // without the list, roles can still be chosen
-      () => alive && setCandidates([]),
-    )
-    return () => {
-      alive = false
-    }
-  }, [client, org.orgId])
+  // without the list, roles can still be chosen
+  const people = useChoices<PolicyCandidate>('people', useCallback(async () => {
+    const answer = await loadOrgPeople(client, org.orgId)
+    return answer.people.filter((p) => !p.accountDeleted && canWorkIn(p, 'specs')).map((p) => ({ userId: p.userId, displayName: p.displayName || (p.email ?? null) }))
+  }, [client, org.orgId]))
+  const candidates = people.items
 
   const short = useMemo(() => (candidates && candidates.length > 0 ? shortOf(draft, candidates) : []), [draft, candidates])
   const savedStepIds = useMemo(() => (template ? stepIdsOf(before) : []), [template, before])
@@ -318,7 +313,9 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
         />
         <p id={`${id}-name-hint`} className={`text-label-sm ${nameTooLong ? 'text-destructive' : 'text-foreground/70'}`}>{t('specs.approvals.templates.nameHint', { max: APPROVAL_TEMPLATE_LIMITS.nameChars })}</p>
       </div>
-      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} plans={plans} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} alone={org.personal} />
+      <PeopleNotRead.Provider value={people.problem && <NotRead choices={people} />}>
+        <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} plans={plans} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} alone={org.personal} />
+      </PeopleNotRead.Provider>
       {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

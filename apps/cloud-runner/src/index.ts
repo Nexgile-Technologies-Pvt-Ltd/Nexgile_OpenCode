@@ -70,7 +70,7 @@ import { rememberedGitState } from './git-state.ts'
 import { PreviewApps, PREVIEW_APPS_FILE } from './preview-apps.ts'
 import { commentTaker, starterOf, type PreviewEngine } from './preview-starters.ts'
 import { createRunnerPreviews, previewTokenVerifier, projectOfRun, threadOfApp, PREVIEW_CHATS_FILE } from './previews.ts'
-import { redactText } from './telemetry/redact.ts'
+import { redactText, setRedactedWorkspace } from './telemetry/redact.ts'
 import { logEvent, onLogEvent, registerSecretValue, runnerLogger, type RunnerLogEvent } from './log.ts'
 import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
@@ -134,6 +134,7 @@ if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must n
 if (cfg.system) {
   prepareOwnFolders(cfg)
   setWorkspacePlace(cfg.workspaceRoot)
+  setRedactedWorkspace(cfg.workspaceRoot)
 }
 
 const version = process.env.NEXGILE_VERSION || readVersion()

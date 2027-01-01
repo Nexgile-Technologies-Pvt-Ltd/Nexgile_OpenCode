@@ -10,7 +10,7 @@ import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import type { ProblemOf } from '../../meanwhile'
 import { FIELD, LABEL, SUMMARY, useStep } from '../../release/parts'
-import { useUnsentText } from '../../unsent'
+import { isGroup, keepUnsent, unsentOf } from '../../unsent'
 import { Refused } from './form'
 import { hostedProblem, isChanged } from './words'
 
@@ -67,17 +67,26 @@ export function SecretLines({ names, changes, busy, onChange }: { names: readonl
   )
 }
 
+/** A text that was typed and not saved, and what it was written over. */
+const isKept = (kept: unknown): kept is { edits: number; text: string } => isGroup(kept) && typeof kept.edits === 'number' && typeof kept.text === 'string'
+
 function Form({ client, orgId, hosted, first, onSaved, onClose }: { client: StudioClient; orgId: string; hosted: StudioHosted; first: StudioHostedSettings; onSaved(): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  /** As they stand there now. Somebody else may change them while this form is open: then both texts are shown, and the next press writes over theirs knowingly. */
+  /** As they stand there now. Somebody else may change them while this form is open, or before the person has signed in again: then both texts are shown, and the next press writes over theirs knowingly. */
   const [settings, setSettings] = useState(first)
   // a text that was refused comes back to be repaired
   const before = first.refusedText ?? first.text
-  const [text, setText] = useUnsentText(`hosted.settings.${hosted.id}`, before)
+  const place = `hosted.settings.${hosted.id}`
+  const [{ edits: since, text: typed }] = useState(() => unsentOf(place, isKept) ?? { edits: first.edits, text: before })
+  const [text, setText] = useState(typed)
+  const type = (next: string) => {
+    keepUnsent(place, next === before ? null : { edits: since, text: next })
+    setText(next)
+  }
   const [changes, setChanges] = useState<Changes>({})
   const { busy, error, run } = useStep(undefined, problemOf)
-  const close = () => { setText(before); onClose() }
+  const close = () => { keepUnsent(place, null); onClose() }
   const send = () => void run('save', async () => {
     try {
       await client.call('studio.hosted.setSettings', { params: { orgId }, body: { was: settings.edits, text, secrets: { ...changes } } })
@@ -85,7 +94,7 @@ function Form({ client, orgId, hosted, first, onSaved, onClose }: { client: Stud
       if (isChanged(caught)) await client.call('studio.hosted.settings', { params: { orgId } }).then(setSettings, () => {})
       throw caught
     }
-    setText(before)
+    keepUnsent(place, null)
     onSaved()
     onClose()
   })
@@ -103,10 +112,10 @@ function Form({ client, orgId, hosted, first, onSaved, onClose }: { client: Stud
       )}
       <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-text`} className={LABEL}>{t('studio.hosted.settings.label')}</label>
-        <textarea id={`${id}-text`} value={text} onChange={(event) => setText(event.target.value)} maxLength={L.settings} rows={16} disabled={busy !== null} spellCheck={false} autoCapitalize="none" autoComplete="off" dir="ltr" className={`${FIELD} w-full py-2 font-mono !text-label-sm`} data-hosted-text="" />
+        <textarea id={`${id}-text`} value={text} onChange={(event) => type(event.target.value)} maxLength={L.settings} rows={16} disabled={busy !== null} spellCheck={false} autoCapitalize="none" autoComplete="off" dir="ltr" className={`${FIELD} w-full py-2 font-mono !text-label-sm`} data-hosted-text="" />
       </div>
       <SecretLines names={settings.secrets} changes={changes} busy={busy !== null} onChange={setChanges} />
-      {settings !== first && (
+      {settings.edits !== since && (
         <details open className="min-w-0" data-hosted-theirs="">
           <summary className={SUMMARY}>{t('studio.hosted.settings.theirs')}</summary>
           <pre dir="ltr" tabIndex={0} className="mt-2 max-h-64 overflow-auto rounded-md border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere">{settings.text}</pre>

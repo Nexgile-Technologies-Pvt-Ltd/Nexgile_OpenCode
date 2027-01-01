@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { looksRight } from './support/looks-right.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -144,7 +145,7 @@ test('a board with 1,000 cards: they are there on the page in a second after the
   for (let time = 0; time < 21; time++) {
     const began = performance.now()
     await page.goto(`${bench.address}/areas/visits/${time % 3 === 0 ? TOGETHER : `connections/ready/${time % 3 === 1 ? 'asana' : 'trello'}`}`)
-    await expect(main(page).getByRole('link', { name: /^(?:Find boards|Find projects)$/ }).first()).toBeVisible()
+    await seen(main(page).getByRole('link', { name: /^(?:Find boards|Find projects)$/ }).first())
     took.push(performance.now() - began)
   }
   took.sort((a, b) => a - b)

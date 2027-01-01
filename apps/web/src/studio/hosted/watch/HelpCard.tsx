@@ -59,7 +59,7 @@ export function HelpCard({ client, orgId, orgSlug, watch, mayGive, address, onWa
             <tbody>
               {doors.map((door) => (
                 <tr key={door.id} className="border-b border-border align-top last:border-b-0" data-hosted-door={door.id} data-door-state={door.state}>
-                  <td className="py-2 pe-3 wrap-anywhere"><span dir="auto" className="block font-medium">{door.person.name}</span><span dir="auto" className="block text-secondary">{door.reason}</span></td>
+                  <th scope="row" className="py-2 pe-3 wrap-anywhere text-start font-normal"><span dir="auto" className="block font-medium">{door.person.name}</span><span dir="auto" className="block text-secondary">{door.reason}</span></th>
                   <td dir="auto" className="py-2 pe-3 wrap-anywhere">{seesOf(t, door, names)}</td>
                   <td className="py-2 wrap-anywhere">
                     {untilOf(t, door)}

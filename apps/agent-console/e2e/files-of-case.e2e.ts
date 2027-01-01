@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
@@ -409,7 +409,7 @@ test('on a phone in German, and at twice the size: names and values break, nothi
     await page.getByRole('button', { name: 'Größer zeigen' }).tap()
     await fits(page)
     await expectAccessible(page)
-    for (const button of await page.getByRole('main').getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44)
+    for (const button of await page.getByRole('main').getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThan(THUMB)
     await context.close()
   }
 })

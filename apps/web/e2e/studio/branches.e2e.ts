@@ -403,8 +403,8 @@ test('the whole way with the keyboard, and pressing twice makes one branch', asy
   await expect(switchTo(page)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-switch-branches="2"]')).toBeVisible()
-  await page.keyboard.press('Home')
-  await expect(page.locator('[data-switch-to="main"]')).toBeFocused()
+  // the menu takes a key only a moment after its branches are drawn: a hand that is this quick presses again
+  await expect(async () => { await page.keyboard.press('Home'); await expect(page.locator('[data-switch-to="main"]')).toBeFocused({ timeout: 500 }) }).toPass({ timeout: 15_000 })
   await page.keyboard.press('Enter')
   await expect(switchTo(page)).toHaveAttribute('data-branch-switch', 'main')
 

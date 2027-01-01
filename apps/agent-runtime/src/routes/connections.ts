@@ -369,7 +369,7 @@ export const connectionRoutes = [
       // the browser of an agent can also run in an account outside, and the area needs no browser of its own for it
       const [isHere, isOutside] = [(await runtime.hasBrowser?.()) === true, has('computers') && runtime.outsidePlaces.browserOf(area) !== null]
       const hasBrowser = isHere || isOutside
-      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
+      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasApps: has('app_sources'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
     },
   }),
   route({
@@ -462,7 +462,7 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/try',
     who: { kind: 'roles', roles: ['administrator'], people: true },
     feature: 'connections',
-    summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
+    summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse; a business system that is asked like a database is asked for the rights of its account instead. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
     params: NameToSave,
     body: ToSave.pick({ settings: true, secret: true, named: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
     errors: ['conflict', 'too_large'],

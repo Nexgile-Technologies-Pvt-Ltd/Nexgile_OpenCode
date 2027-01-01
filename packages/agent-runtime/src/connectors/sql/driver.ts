@@ -160,6 +160,8 @@ export interface AccountReport {
   refusal: string | null
   /** Something that the account can change, in a few words such as `INSERT on shop.orders`, or null. */
   canChange: string | null
+  /** The system does not say what the account may change, so null in `canChange` proves nothing. A line of `warnings` says why. */
+  isUnproven?: true
   /** What an administrator should know: more rights than needed, no encryption. */
   warnings: string[]
 }

@@ -44,6 +44,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `attackTests.get` (GET /api/v1/orgs/:orgId/attack-tests/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.holes` (GET /api/v1/orgs/:orgId/attack-tests/:runId/holes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.list` (GET /api/v1/orgs/:orgId/attack-tests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
+| `attackTests.recheck` (POST /api/v1/orgs/:orgId/attack-tests/recheck) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.requests` (GET /api/v1/orgs/:orgId/attack-tests/:runId/requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.start` (POST /api/v1/orgs/:orgId/attack-tests) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.stop` (POST /api/v1/orgs/:orgId/attack-tests/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
@@ -249,7 +250,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.sendNow` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.table` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/table) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.tables` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/tables) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
-| `data.tryRows` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/row-tries) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.tryRows` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/row-tries) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.update` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.updateNote` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId/notes/:noteId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.updatePage` (PATCH /api/v1/orgs/:orgId/data-pages/:pageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

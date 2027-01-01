@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { BookmarkPlus, BookmarkX, Download, RefreshCw, Search } from 'lucide-react'
 import { PACKAGE_PLACE_TYPES, type PackageOverview, type PackagePlace, type PackageRepository } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { hintRoom } from '../../../languages/hint-room'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
@@ -85,7 +86,7 @@ function OneRepository({ row, onMark, ...own }: Shared & { row: RepositoryRow; o
   const count = row.places.length
   const before = useRef(count)
   useEffect(() => {
-    if (count < before.current && (document.activeElement === null || document.activeElement === document.body)) name.current?.focus()
+    if (count < before.current && isFocusLost()) name.current?.focus()
     before.current = count
   }, [count])
   return (

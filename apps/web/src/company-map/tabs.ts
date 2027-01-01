@@ -13,10 +13,13 @@ export interface MapTab {
   /** The key of its name. */
   label: string
   page: LazyExoticComponent<ComponentType<MapTabProps>> | ComponentType<MapTabProps>
+  /** It has a button of its own beside the map's name (`InHead`), in the place of the one for a new entry. */
+  hasButton?: true
 }
 
 export const MAP_TABS: readonly MapTab[] = [
   { id: 'graph', label: 'companyMap.tabs.graph', page: lazy(() => import('./graph/GraphPage')) },
   { id: 'entries', label: 'companyMap.tabs.entries', page: lazy(() => import('./EntriesPage')) },
+  { id: 'sources', label: 'companyMap.tabs.sources', page: lazy(() => import('./sources/SourcesPage')), hasButton: true },
   { id: 'ask', label: 'companyMap.tabs.ask', page: lazy(() => import('./ask/AskPage')) },
 ]

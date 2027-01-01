@@ -152,7 +152,7 @@ describe('commands that only read', () => {
   test.each([['kubectl logs'], ['kubectl logs -n shop'], ['aws logs filter-log-events'], ['stern checkout'], ['gcloud logging read'], ['./bin/logs show'], ['kubectl get pods'], ['docker logs'], ['flyctl logs'], ['git log']])('%p', (command) => expect(readCommandProblem(command)).toBeNull())
   test.each([
     ['kubectl'], ['bash -c'], ['sudo kubectl logs'], ['/usr/bin/env kubectl logs'], ['python3 logs.py'], ['kubectl delete'], ['kubectl exec -it'], ['rm -rf'], ['A=1 kubectl logs'], ['git push'], ['terraform apply'], ['kubectl rollout undo'], ['find .'], ['ssh logs.shop'],
-    ['aws lambda invoke'], ['git merge main'], ['KUBECTL DELETE'],
+    ['aws lambda invoke'], ['git merge main'], ['KUBECTL DELETE'], ['psql -c'], ['redis-cli get'], ['sqlite3 shop.db'], ['curl https://logs.shop.test'], ['wget -O- https://logs.shop.test'], ['/usr/bin/mysql -e'],
   ])('%p does more', (command) => expect(readCommandProblem(command)).toBeString())
 })
 

@@ -50,7 +50,7 @@ export function Replaced({ client, params, from, cases }: ReplacedProps) {
           <tbody>
             {from.replaced.map((one) => (
               <tr key={one.kind} className="align-top" data-replaced-kind={one.kind}>
-                <td className="border-b border-border py-1.5 pe-3 wrap-anywhere">{replacedKind(t, one.kind)}</td>
+                <th scope="row" className="border-b border-border py-1.5 pe-3 wrap-anywhere text-start font-normal">{replacedKind(t, one.kind)}</th>
                 <td className="border-b border-border py-1.5 pe-3 tabular-nums">{formatNumber(one.places)}</td>
                 <td dir="auto" className="border-b border-border py-1.5 wrap-anywhere">{nowWords(t, one, from.moved)}</td>
               </tr>

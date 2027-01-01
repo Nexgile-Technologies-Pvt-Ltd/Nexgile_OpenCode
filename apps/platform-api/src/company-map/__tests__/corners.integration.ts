@@ -50,6 +50,23 @@ test('the only one who approves leaves while 30 entries wait: they wait on, noth
   expect([done.status, CompanyMapDecidedMany.parse(done.body).decided.length]).toEqual([200, 30])
 })
 
+test('somebody who approves very many entries in two minutes is marked once in the audit log, and not for each one after that', async () => {
+  const ids = Array.from({ length: 61 }, (_, at) => `fast-${at}`)
+  await Promise.all(ids.map((id) => m.add(`example/${id}`, { source: from('crm') })))
+  const marks = async () => (await m.w.t.admin`select details, actor_id from audit_events where org_id = ${m.c.orgA.id} and action = 'company_map.approved_fast'`) as unknown as Array<{ details: unknown; actor_id: string }>
+  const approve = async (some: string[]) => {
+    const entries = await Promise.all(some.map(async (id) => { const now = await m.entry(`example/${id}`, m.owner); return { kind: now.kind, id, seen: now.digest, revision: now.revision } }))
+    expect((await m.w.call(m.owner, 'POST', m.url('/decisions'), { decision: 'approve', entries, note: '' })).status).toBe(200)
+  }
+  await approve(ids.slice(0, 30))
+  expect(await marks()).toEqual([])
+  await approve(ids.slice(30, 60))
+  expect((await marks()).map(({ actor_id }) => actor_id)).toEqual([m.owner.userId])
+  expect((await marks())[0]!.details).toMatchObject({ count: 60 })
+  await approve(ids.slice(60))
+  expect(await marks()).toHaveLength(1)
+})
+
 test('whoever loses the right in the middle does nothing any more with what they have open', async () => {
   const helper = await m.w.signIn(uniqueEmail('helper'))
   await addMember(m.w, m.c.orgA.id, helper, 'viewer')

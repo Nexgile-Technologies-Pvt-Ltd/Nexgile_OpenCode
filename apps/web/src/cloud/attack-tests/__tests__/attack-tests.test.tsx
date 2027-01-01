@@ -35,7 +35,7 @@ const noop = () => {}
 const targetCard = (t: Partial<AttackTestTarget> = {}, a: AttackTestAgreement | null = null, proofToken: string | null = null, mayManage = true, mayAgree = mayManage) =>
   html(<TargetCard target={target(t)} proofToken={proofToken} agreement={a} busy={false} mayManage={mayManage} mayAgree={mayAgree} onVerify={noop} onAgreement={noop} onStart={noop} />)
 const runCard = (o: Partial<AttackTest> = {}, mayStop = true, holes: readonly AttackTestHole[] = []) =>
-  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} />)
+  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} mayManage requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} onRecheck={noop} />)
 
 describe('one target', () => {
   test('says what to prove and where, and shows the token once', () => {
@@ -103,8 +103,9 @@ describe('one run', () => {
   })
   test('every way a run waits or ended has its words, and the silent ones say nothing', () => {
     for (const reason of ATTACK_TEST_REASONS) expect(i18n.exists(REASON_KEYS[reason])).toBe(true)
+    // only a run the person stopped says nothing extra; every other reason, interrupted included, has its words
     expect(reasonWords(t, 'person_stopped')).toBeNull()
-    expect(reasonWords(t, 'interrupted')).toBeNull()
+    expect(reasonWords(t, 'interrupted')).not.toBeNull()
     expect(runCard({ status: 'stopped', reason: 'limit_reached' })).toContain('data-reason="limit_reached"')
     expect(runCard({ status: 'stopped', reason: 'person_stopped' })).not.toContain('data-reason')
   })

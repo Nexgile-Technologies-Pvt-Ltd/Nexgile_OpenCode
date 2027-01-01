@@ -23,6 +23,7 @@ const shareOf = (share: number): string => { const text = percent(Math.round(sha
 export function sayFor(reason: For, { left, right }: Names): string {
   switch (reason.sign) {
     case 'names': return `${left} and ${right} are called the same thing.`
+    case 'key_names': return 'Both are counted by a number of the same thing.'
     case 'columns': return 'Several columns are called the same thing on both sides.'
     case 'keys': return `${shareOf(reason.share)} of the keys have a partner on the other side.`
     case 'rows': return `Rows with the same key say the same in ${count(reason.fields, 'column')}.`
@@ -43,6 +44,7 @@ export function sayAgainst(one: Against, names: Names): string {
     case 'not_looked_after': return `Nothing has changed in ${side} since ${one.since}, and the other side goes on.`
     case 'maybe_a_view_of_it': return `${side} is a view, and each of its rows says the same as the other side. It may show the other system and not a knowledge of its own.`
     case 'belongs_to': return `${side} holds more about the rows of ${one.table}, which is where the things are.`
+    case 'names_another': return `${one.column} in ${side} is the number of another thing, so the two may only belong together and not be the same.`
     case 'model_says_no': return 'A model does not hold it for the same.'
     case 'model_not_sure': return 'A model could not say whether it is the same.'
     case 'model_prefers': return `A model takes ${one.table} for the table that people work with.`
@@ -95,7 +97,7 @@ export function sayLink({ from, to, sure: number, share, against }: LinkProposal
 /** Two tables that were tried and are not proposed, with the reason that counts most. */
 export function sayNot({ left, right, judged: { against } }: NotTheSame): string {
   const names: Names = { left: `${left.table} of ${left.source}`, right: `${right.table} of ${right.source}` }
-  const first = ['other_rows', 'belongs_to', 'maybe_a_view_of_it', 'not_looked_after', 'name_warns', 'by_chance', 'other_names'].flatMap((sign) => against.filter((one) => one.sign === sign))[0] ?? against[0]
+  const first = ['other_rows', 'names_another', 'belongs_to', 'maybe_a_view_of_it', 'not_looked_after', 'name_warns', 'by_chance', 'other_names'].flatMap((sign) => against.filter((one) => one.sign === sign))[0] ?? against[0]
   return `${names.left} and ${names.right} were compared and are not proposed.${first ? ` ${sayAgainst(first, names)}` : ''}`
 }
 

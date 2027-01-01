@@ -96,7 +96,8 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
       }),
     },
     'data.tryRows': {
-      authz: manage, rateLimit: { key: 'user', limit: 20, windowSeconds: 60 }, audit: IN_HANDLER,
+      // one for each database of the organisation, and there can be fifty
+      authz: manage, rateLimit: { key: 'user', limit: 60, windowSeconds: 60 }, audit: IN_HANDLER,
       async handle(ctx, { params, body }) {
         const { orgId, connectionId } = params
         const { personId } = body

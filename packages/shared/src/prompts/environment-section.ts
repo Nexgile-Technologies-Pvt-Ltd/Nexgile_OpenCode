@@ -154,9 +154,10 @@ const OWN_SYSTEM_LINES: Record<OwnSystem, readonly string[]> = {
   ],
 };
 
-function ownSystemLines(system: OwnSystem): string[] {
+function ownSystemLines(system: OwnSystem, phones: WorkspaceMachineFacts['phones']): string[] {
   return [
     ...OWN_SYSTEM_LINES[system],
+    ...phoneLines(phones),
     '- Not here, because they need a container: Docker, the databases beside the workspace, Android phones, the editor in the browser and systems in the company\'s network that an administrator of Nexgile opened. Say which tests did not run because of that, and never count them as passed.',
   ];
 }
@@ -171,7 +172,7 @@ function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cl
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
   return [
-    ...(ownSystem ? ownSystemLines(ownSystem) : [
+    ...(ownSystem ? ownSystemLines(ownSystem, machine?.phones) : [
       `- This is a cloud workspace: a Linux container ${machine?.packages ? 'in which `sudo apt-get install <package>` adds Debian packages, which stay' : 'without root, so there is no `sudo` and no `apt-get`'}. The code and what package managers and installers keep in their usual folders of the home folder (\`~/.local\`, \`~/.cache\`, \`~/.cargo\`, \`~/.gradle\`, \`~/.m2\`, \`~/go\` and others) stay; the rest of the home folder is read-only. \`/tmp\` is small, uses the memory, and is emptied; what \`dev_server\` runs has a \`/tmp\` of its own, so share files in the working folder.`,
       `- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH.`,
       ...databaseLines(machine?.databases ?? null),

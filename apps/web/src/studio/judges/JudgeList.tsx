@@ -173,7 +173,7 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
                 <td className="py-3 ps-1">
                   {toggle && <Switch name={toggle.name} isOn={toggle.isOn} label={t('studio.judges.list.turnOn', { title: written(title) })} isLocked={!mayEdit || (busy !== null && busy !== toggle.name)} isBusy={busy === toggle.name} onChange={(isOn) => onSwitch(toggle.name, isOn)} />}
                 </td>
-                <td className="min-w-0 py-3 pe-3">
+                <th scope="row" className="min-w-0 py-3 pe-3 text-start font-normal">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <ShellLink href={hrefOf(to)} onClick={onMove} aria-current={open === ('judge' in to ? to.judge : to.file) ? 'true' : undefined} dir="auto" className="min-w-0 rounded-sm font-semibold wrap-anywhere hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge={key}>{written(title)}</ShellLink>
                     {isProgram && <span className={`${BADGE} bg-sunken text-secondary`} data-judge-program="">{t('studio.judges.list.byProgram')}</span>}
@@ -185,7 +185,7 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
                   {/* On a phone the other columns stand here */}
                   <p className="mt-0.5 text-label-sm sm:hidden">{t('studio.judges.list.looksAndAgrees', { looks, agrees })}</p>
                   {notes.map((note) => <p key={note} className="mt-0.5 text-label-sm" data-judge-note="">{note}</p>)}
-                </td>
+                </th>
                 <td dir="auto" className="py-3 pe-3 max-sm:hidden wrap-anywhere" data-judge-looks="">{looks}</td>
                 <td className="py-3 tabular-nums max-sm:hidden" data-judge-agrees="">{agrees}</td>
               </tr>
@@ -193,10 +193,10 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
             {!isProject && wanted === '' && (group === 'all' || group === 'program') && most >= found.length && mayEdit && (
               <tr className="align-top" data-judge="program">
                 <td className="py-3 ps-1" />
-                <td className="min-w-0 py-3 pe-3">
+                <th scope="row" className="min-w-0 py-3 pe-3 text-start font-normal">
                   <ShellLink href={hrefOf({ judge: 'program' })} onClick={onMove} aria-current={open === 'program' ? 'true' : undefined} className="rounded-sm font-semibold hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge="program">{t('studio.judges.list.program')}</ShellLink>
                   <p className="mt-0.5 text-label-sm text-secondary">{t('studio.judges.list.programAbout')}</p>
-                </td>
+                </th>
                 <td className="py-3 pe-3 max-sm:hidden">{t('studio.judges.looksAt.answer')}</td>
                 <td className="py-3 max-sm:hidden">{t('studio.judges.agrees.program')}</td>
               </tr>
@@ -204,10 +204,10 @@ export function JudgeList({ heading, orgName, library, ofProject, proposal, file
             {hasPrograms && !isProject && wanted === '' && (group === 'all' || group === 'program') && most >= found.length && mayEdit && (
               <tr className="align-top" data-judge="code">
                 <td className="py-3 ps-1" />
-                <td className="min-w-0 py-3 pe-3">
+                <th scope="row" className="min-w-0 py-3 pe-3 text-start font-normal">
                   <ShellLink href={hrefOf({ judge: 'code' })} onClick={onMove} className="rounded-sm font-semibold hover:text-accent focus-visible:ring-2 focus-visible:ring-accent" data-open-judge="code">{t('studio.judges.list.code')}</ShellLink>
                   <p className="mt-0.5 text-label-sm text-secondary">{t('studio.judges.list.codeAbout')}</p>
-                </td>
+                </th>
                 <td className="py-3 pe-3 max-sm:hidden">{t('studio.judges.looksAt.answer')}</td>
                 <td className="py-3 max-sm:hidden">{t('studio.judges.agrees.program')}</td>
               </tr>

@@ -57,7 +57,8 @@ export const firstSteps = (door: DatabaseDoor, heard: (version: string | null) =
     async run(signal) {
       const said = await door.account(signal)
       if (!said.ok) throw new NotNow('away', said.code)
-      const { refusal, canChange } = said.report
+      const { refusal, canChange, isUnproven } = said.report
+      if (isUnproven && refusal === null && canChange === null) return { why: 'not_said', ms: null }
       // the name of a table of the company stays out
       const right = canChange === null ? (refusal === null ? null : 'everything') : (/^[A-Z][A-Z_ ]*[A-Z]/.exec(canChange)?.[0] ?? 'a change')
       return right === null ? undefined : { differs: [{ what: 'right', at: null, ours: 'only reads', theirs: right }] }

@@ -4,6 +4,7 @@ import { AREA_PART_NAMES, PART_FROM_START } from '@nexgile/agent-spec/parts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { phone } from './support/phone.ts'
 import { answerOf, talking } from './support/talk.ts'
 import { walkTo } from './support/walk.ts'
@@ -453,7 +454,7 @@ test('on a telephone, in German, in the dark and with a thousand changes everyth
     await page.goto(`${bench.address}/areas/${area}/overview`)
     const from = Date.now()
     await page.goto(`${bench.address}/areas/${area}/new-parts`)
-    await changes.getByRole('listitem').first().waitFor()
+    await seen(changes.getByRole('listitem').first())
     took.push(Date.now() - from)
   }
   const p95 = took.sort((one, other) => one - other)[18]!

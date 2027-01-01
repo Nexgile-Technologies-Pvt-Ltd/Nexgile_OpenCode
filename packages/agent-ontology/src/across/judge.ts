@@ -4,9 +4,12 @@
  * The weights were set by measuring: on the made-up company and on hundreds of made-up worlds with other names, keys and traps (`__tests__/worlds.ts`), so that of the
  * proposals with 0.9 and more at most one in a hundred is wrong.
  */
+import type { TableDescription } from '../from-sql/describe.ts'
 import type { Meeting } from './meet.ts'
 import type { Pair } from './pairs.ts'
+import type { Profile } from './profile.ts'
 import type { SameRows } from './same-rows.ts'
+import { pointsTo } from './words.ts'
 
 export type MetKeys = Extract<Meeting, { ok: true }>
 /** The day on which the newest row of a table came, and the day of the last change, where a column tells it. */
@@ -23,6 +26,8 @@ export interface Evidence {
 
 export type For =
   | { sign: 'names' | 'columns' }
+  /** Both tables have a number of the same thing as their own key, whatever the tables are called: `RUECKNR` and `RETURN_NO`. */
+  | { sign: 'key_names' }
   | { sign: 'keys'; share: number }
   | { sign: 'rows'; fields: number }
 export type Against =
@@ -48,6 +53,8 @@ export type Against =
   | { sign: 'only_a_part'; side: 'left' | 'right' }
   /** Each of its rows belongs to one of another table of the same source, which is where the things are. */
   | { sign: 'belongs_to'; side: 'left' | 'right'; table: string }
+  /** The column that was taken for its key is called after another thing: the order number of a parcel leads to the order, and the parcel is none. */
+  | { sign: 'names_another'; side: 'left' | 'right'; column: string }
   /** A model that was asked (`with-model.ts`) does not hold it for the same, does not know, or takes another table of the same source for the real one. */
   | { sign: 'model_says_no' | 'model_not_sure' }
   | { sign: 'model_prefers'; table: string }
@@ -80,13 +87,25 @@ export function shareThatMeets({ proof: { lead, other } }: MetKeys): number {
   return Math.max(shareOf(lead, other), shareOf(other, lead))
 }
 
-export function judge({ pair: { left, right, names, columns }, meeting, rows, newest }: Evidence): Judged {
+/** The column of this key that is called after another thing than its table, or that leads to another table of its source. Null when it is a number of its own. */
+export function namesAnother({ about, table }: Profile, key: readonly string[]): string | null {
+  if (isOwnKey(table, key)) return null
+  return key.find((column) => {
+    const groups = pointsTo(column)
+    return (about.things.length > 0 && groups.length > 0 && !groups.some((group) => about.things.includes(group))) || (key.length === 1 && table.foreignKeys.some(({ columns }) => columns.length === 1 && columns[0] === column))
+  }) ?? null
+}
+const isOwnKey = ({ primaryKey }: TableDescription, key: readonly string[]): boolean => primaryKey?.join('\0') === key.join('\0')
+
+export function judge({ pair: { left, right, names, columns }, meeting, rows, newest, keys }: Evidence): Judged {
   const [reasons, against]: [For[], Against[]] = [[], []]
   let [weight, most] = [-2.2, 1]
   const add = (by: number) => { weight += by }
   const atMost = (limit: number) => { most = Math.min(most, limit) }
 
   if (names >= 0.9) { reasons.push({ sign: 'names' }); add(2.2) } else if (names >= 0.5) { reasons.push({ sign: 'names' }); add(1) } else if (names < 0.3) { against.push({ sign: 'other_names' }); add(-1.5) }
+  const [mine, theirs] = [keys.left, keys.right].map((key) => key.flatMap(pointsTo)) as [number[], number[]]
+  if (isOwnKey(left.table, keys.left) && isOwnKey(right.table, keys.right) && mine.some((group) => theirs.includes(group))) { reasons.push({ sign: 'key_names' }); if (names < 0.9) add(1.5) }
   if (columns >= 0.75) { reasons.push({ sign: 'columns' }); add(0.4) }
 
   const share = shareThatMeets(meeting)
@@ -110,6 +129,8 @@ export function judge({ pair: { left, right, names, columns }, meeting, rows, ne
     const since = leftAloneSince(own, other)
     if (since !== null) { against.push({ sign: 'not_looked_after', side, since }); add(-1.5); atMost(WITH_A_WARNING) }
     if (table.kind === 'view' && rows?.fields.length && rows.fields.every(({ same, rows: all }) => same === all) && share === 1) { against.push({ sign: 'maybe_a_view_of_it', side }); atMost(WITH_A_WARNING) }
+    const another = namesAnother(side === 'left' ? left : right, keys[side])
+    if (another !== null) { against.push({ sign: 'names_another', side, column: another }); add(-2) }
     if (belongsTo !== null) { against.push({ sign: 'belongs_to', side, table: belongsTo }); add(-1.5); atMost(WITH_A_WARNING) }
     const count = side === 'left' ? meeting.proof.lead : meeting.proof.other
     if (count.partOf !== undefined) against.push({ sign: 'only_a_part', side })

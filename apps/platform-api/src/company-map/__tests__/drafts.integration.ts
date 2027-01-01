@@ -64,6 +64,17 @@ test('what a person wrote or approved stays, and the find waits beside it', asyn
   expect((await m.refused(m.send('object/order', { decision: 'take', revision: down.entry.revision, proposal: wrong.proposals[0]!.digest }, m.editor))).reason).toBe('no_such_proposal')
 })
 
+test('a find about a source that somebody may not ask waits for the others alone', async () => {
+  await m.source('Payroll', [])
+  await m.addApproved('object/depot', { source: from('crm', 'sales.depot') })
+  expect(await put([find('depot', { title: 'Depot of the wages', source: [from('crm', 'sales.depot'), from('payroll', 'pay.depot')] })], {}, m.owner)).toEqual({ ...nothing, proposed: 1 })
+  expect((await m.entry('object/depot', m.owner)).proposals).toHaveLength(1)
+  const answer = await m.w.call(m.editor, 'GET', m.url('/entries/object/depot'))
+  const { proposals, more, title } = CompanyMapEntry.parse(answer.body)
+  // that something is there which is not for them is said, because they cannot decide about all of it
+  expect([proposals, more, title, /wages|pay/i.exec(answer.text)]).toEqual([[], true, 'Object depot', null])
+})
+
 test('what somebody took out stays out, and it is said that it was found again', async () => {
   const now = await m.entry('object/invoice')
   await m.decide('object/invoice', { decision: 'take_out', revision: now.revision, note: '' })

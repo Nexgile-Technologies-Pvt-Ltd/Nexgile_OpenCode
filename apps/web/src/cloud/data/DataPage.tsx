@@ -5,7 +5,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Database, NotebookPen, Plus } from 'lucide-react'
-import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
+import { DATA_SYSTEMS, type DataConnection, type DataConnectionPatch } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmByTyping } from '../../settings/components/ConfirmByTyping'
@@ -15,7 +15,7 @@ import { SaidUnderHeading, SettingsColumn, SettingsPageHeading } from '../../set
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { nameProps, shortName } from '../../shell/display'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -26,19 +26,26 @@ import { useStep } from '../use-step'
 import { CheckCard } from './CheckCard'
 import { ConnectDialog } from './ConnectDialog'
 import { keptPagesPath } from './kept'
+import { KnownCard } from './KnownCard'
 import { LimitsCard } from './LimitsCard'
 import { NotesCard } from './NotesCard'
+import { OwnAccountCard } from './OwnAccountCard'
 import { Facts, NotRead, Pill, Refused } from './parts'
+import { CONNECT_PART, dataSettingsPath } from './paths'
 import { PeopleCard } from './PeopleCard'
 import { RecordCard } from './RecordCard'
+import { RowsCard } from './RowsCard'
 import { SeenCard } from './SeenCard'
-import { dataSettingsPath } from './paths'
+import { TryCard } from './TryCard'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
 
 /** A check runs, and shows by itself when it is over. */
 const CHECKING_MS = 2_000
 const REREAD_MS = 30_000
 const SEARCH_FROM = 8
+/** Who sees which rows is chosen with the company map. A rule that is there holds without it, and whoever looks after it can go on with it (ACR-5). */
+const ROWS_FLAG = 'cloud.company_map'
+const hasRule = ({ rows }: Pick<DataConnection, 'rows'>): boolean => rows.by !== 'everyone'
 
 export default function DataPage() {
   const { orgId, slug } = useCurrentOrg()
@@ -59,9 +66,15 @@ interface PartProps {
 
 function Connections({ slug, onOff }: PartProps) {
   const { t } = useTranslation()
-  const { orgId } = useCurrentOrg()
+  const { orgId, personal } = useCurrentOrg()
   const [text, setText] = useState('')
-  const [isConnecting, setConnecting] = useState(false)
+  // the company map leads here with the system that somebody wants to connect
+  const asked = new URLSearchParams(useShellSearch()).get(CONNECT_PART)
+  const [isConnecting, setConnecting] = useState(asked !== null)
+  const closeForm = () => {
+    setConnecting(false)
+    if (asked !== null) navigateShell(dataSettingsPath(slug), { replace: true })
+  }
   const read = useAnswer(orgId, (signal) => platform.call('data.list', { params: { orgId } }, { signal }).catch((error: unknown) => { if (dataProblem(error).isOff) onOff(); throw error }))
   const { value } = read
   const items = value?.items ?? []
@@ -69,6 +82,7 @@ function Connections({ slug, onOff }: PartProps) {
   const words = text.trim().toLowerCase()
   const found = words === '' ? items : items.filter((one) => `${one.name} ${one.about} ${systemTitle(one)}`.toLowerCase().includes(words))
   const manages = value?.may.manage ?? false
+  const isRowsOn = useSetFlag(ROWS_FLAG, orgId)
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -85,10 +99,11 @@ function Connections({ slug, onOff }: PartProps) {
             : <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-connections="">{found.map((connection) => <Row key={connection.id} connection={connection} href={dataSettingsPath(slug, connection.id)} />)}</ul>}
         </SettingsCard>
       )}
+      {manages && items.length > 0 && ((isRowsOn && !personal) || items.some(hasRule)) && <KnownCard key={orgId} />}
       {items.length > 0 && <ShellLink href={keptPagesPath(slug)} className={`${LINK} self-start text-label`} data-to-kept="">{t('web.data.panel.kept')}</ShellLink>}
-      {isConnecting && value && (
+      {isConnecting && value && manages && (
         <ConnectDialog
-          before={null} mayBePlain={value.mayBePlain} onClose={() => setConnecting(false)} onChange={async () => {}}
+          before={null} system={DATA_SYSTEMS.find((one) => one === asked) ?? null} mayBePlain={value.mayBePlain} onClose={closeForm} onChange={async () => {}}
           onConnect={async (body) => {
             const { connection } = await platform.call('data.create', { params: { orgId }, body })
             setConnecting(false)
@@ -133,6 +148,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
   const { busy, error, run } = useStep()
   usePeriodicRefresh(() => { if (!read.reading) read.again() }, connection?.isChecking ? CHECKING_MS : REREAD_MS)
   const manages = connection?.may.manage ?? false
+  const isRowsOn = useSetFlag(ROWS_FLAG, orgId)
   // only whoever looks after them can change where one is, so only they ask whether it may go without encryption
   const list = useAnswer(manages ? orgId : null, (signal) => platform.call('data.list', { params: { orgId } }, { signal }))
   const save = async (body: DataConnectionPatch) => {
@@ -188,6 +204,13 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       <SettingsCard id="data-facts" title={t('web.data.one.title')} icon={Database}><Facts connection={connection} /></SettingsCard>
       {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} />}
       <SeenCard connection={connection} onSave={change} onOld={read.again} />
+      {connection.rows.by === 'own_account' && <OwnAccountCard connection={connection} onChanged={read.put} />}
+      {manages && ((isRowsOn && !personal) || hasRule(connection)) && (
+        <>
+          <RowsCard connection={connection} onSave={change} onOld={read.again} />
+          {list.value && <TryCard connection={connection} connections={list.value.items} />}
+        </>
+      )}
       <LimitsCard connection={connection} onSave={change} />
       {manages && !personal && <PeopleCard connection={connection} onSave={change} />}
       <NotesCard place={{ client: platform, orgId }} connection={connection} Frame={NotesFrame} />

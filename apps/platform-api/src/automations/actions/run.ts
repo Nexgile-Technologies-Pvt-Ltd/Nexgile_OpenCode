@@ -50,7 +50,6 @@ import { DAILY_COST_HELD } from '../../specs/agent-jobs/limits.ts'
 import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { copyNames, shippedSkills } from '../../specs/builtin-skills.ts'
-import { isArchived } from '../../specs/authz.ts'
 import { projectRoleOf } from '../authz.ts'
 import { endRun, knowledgeFileReadable, tellOfWaitingCalls, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart, AutomationTurnInput } from '../../specs/agent-chat/service.ts'
@@ -72,6 +71,7 @@ import {
   peopleNames,
   projectKeyOf,
   readAutomation,
+  restReason,
   readOrgPause,
   runOfAgentJob,
   type AutomationRow,
@@ -106,10 +106,11 @@ export async function stopReason(tx: OrgTx, env: AutomationsEnv): Promise<'featu
   return null
 }
 
-/** Why a run that began may not go on now: what stops all of them, or its project was archived, whose automations do nothing until a restore. */
-async function endReason(tx: OrgTx, env: AutomationsEnv, automation: Pick<AutomationRow, 'projectId'>): Promise<'feature_disabled' | 'org_paused' | 'project_archived' | null> {
-  return (await stopReason(tx, env)) ?? ((await isArchived(tx, automation.projectId)) ? 'project_archived' : null)
+/** Why a run that began may not go on now: what stops all of them, or that its project rests. */
+async function endReason(tx: OrgTx, env: AutomationsEnv, automation: Pick<AutomationRow, 'projectId'>): Promise<EndReason | null> {
+  return (await stopReason(tx, env)) ?? (await restReason(tx, automation.projectId))
 }
+type EndReason = NonNullable<Awaited<ReturnType<typeof stopReason>> | Awaited<ReturnType<typeof restReason>>>
 
 /** The effective permissions a run was queued with (null for a run skipped before they were worked out). */
 const permissionsOf = (run: RunRow): AutomationEffectivePermissions | null =>
@@ -164,8 +165,8 @@ function logStarted(env: AutomationsEnv, run: RunRow, automation: AutomationRow)
   env.log.info('Automation run started', { event: 'automations.run_started', automation_id: automation.id, run_id: run.id, action: automation.action.type })
 }
 
-/** Cancel a run that was going (the organisation paused, a switch is off, its project was archived); its work is stopped by `automations.stop`. */
-async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: 'feature_disabled' | 'org_paused' | 'project_archived'): Promise<void> {
+/** Cancel a run that was going (the organisation paused, a switch is off, its project rests); its work is stopped by `automations.stop`. */
+async function cancelRun(tx: OrgTx, env: AutomationsEnv, run: RunRow, reason: EndReason): Promise<void> {
   const ended = await endRun(tx, env, run, { status: 'canceled', errorCode: reason })
   if (ended && run.startedAt) await enqueueStop(tx, ended.run)
 }
@@ -415,8 +416,9 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
   const p = permissionsOf(run)
   let reason: AutomationSkipReason | null = await stopReason(tx, env)
   // not "its person lost access", which pauses the automation: after a restore it goes on
-  if (!reason && (await isArchived(tx, automation.projectId))) {
-    await cancelRun(tx, env, run, 'project_archived')
+  const rests = reason ? null : await restReason(tx, automation.projectId)
+  if (rests) {
+    await cancelRun(tx, env, run, rests)
     return DONE
   }
   if (!reason && automation.pausedReason) reason = 'automation_paused'

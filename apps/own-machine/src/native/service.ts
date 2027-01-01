@@ -3,7 +3,7 @@
  * and is started again when it ends. The workspaces go on without it.
  */
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, win32 } from 'node:path'
 import daemon from '../../macos/com.nexgileaidynamics.machine.plist' with { type: 'text' }
 import { Problem } from '../settings.ts'
 import { run } from './account.ts'
@@ -12,9 +12,9 @@ import { windowsHost } from './windows-host.ts'
 
 export const LABEL = 'com.nexgileaidynamics.machine'
 const SERVICE = 'NexgileMachine'
-export const INSTALLED: Record<NativeSystem, { program: string; service: string | null; log: string }> = {
-  macos: { program: '/usr/local/bin/nexgile-machine', service: `/Library/LaunchDaemons/${LABEL}.plist`, log: '/Library/Logs/nexgile-machine.log' },
-  windows: { program: 'C:\\Program Files\\Nexgile\\nexgile-machine.exe', service: null, log: 'C:\\ProgramData\\Nexgile\\machine\\host\\machine.log' },
+export const INSTALLED: Record<NativeSystem, { program: string; service: string | null }> = {
+  macos: { program: '/usr/local/bin/nexgile-machine', service: `/Library/LaunchDaemons/${LABEL}.plist` },
+  windows: { program: 'C:\\Program Files\\Nexgile\\nexgile-machine.exe', service: null },
 }
 
 async function must(argv: string[], what: string): Promise<void> {
@@ -73,4 +73,5 @@ export async function removeService(system: NativeSystem): Promise<void> {
   else await run(sc('delete', SERVICE))
 }
 
-export const logOf = (system: NativeSystem): string => INSTALLED[system].log
+/** What the service wrote: on Windows beside the program that speaks for it. */
+export const logOf = (system: NativeSystem, folder: string): string => (system === 'macos' ? '/Library/Logs/nexgile-machine.log' : win32.join(folder, 'host', 'machine.log'))

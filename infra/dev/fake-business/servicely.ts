@@ -14,7 +14,7 @@
  *   POST   /api/now/attachment/file          the bytes of a new one: table_name, table_sys_id and file_name stand in the address
  *   DELETE /api/now/attachment/{sys_id}      takes it away
  *   GET    /oauth_auth.do                    the page on which a user agrees that a program works in their name (OAuth 2.0)
- *   POST   /oauth_token.do                   a token for a user: grant_type=authorization_code, password or refresh_token
+ *   POST   /oauth_token.do                   a token for a user: grant_type=authorization_code, password, refresh_token or client_credentials
  *
  * What it does as the documentation says, and what a connector therefore has to know:
  *   - `sysparm_limit` is 10,000 when it is not given, and it is applied BEFORE the rights are checked: a page can come
@@ -83,7 +83,9 @@ const USERS = {
 export const DEV_SERVICELY = {
   users: USERS,
   /** For `GET /oauth_auth.do` and `POST /oauth_token.do`. A token is for one user and ends after `expiresIn` seconds, a code after `codeEndsIn`. */
-  oauth: { clientId: 'made-up-servicely-client', clientSecret: 'made-up-servicely-client-secret', authorizePath: '/oauth_auth.do', tokenPath: '/oauth_token.do', expiresIn: 1800, codeEndsIn: 60 },
+  oauth: { clientId: 'made-up-servicely-client', clientSecret: 'made-up-servicely-client-secret', authorizePath: '/oauth_auth.do', tokenPath: '/oauth_token.do', expiresIn: 1800, codeEndsIn: 60,
+    /** "OAuth Application User" of the client: for whom it works with its own sign-in. */
+    applicationUser: 'victor.viewer' },
 } as const
 const userOf = (userName: string): ServicelyUser | undefined => (USERS as Record<string, ServicelyUser>)[userName]
 
@@ -921,7 +923,9 @@ export function createServicely(start?: unknown): Servicely {
     } else if (form.get('grant_type') === 'authorization_code') {
       userName = userOfCode(form, call.now)
       if (userName === null) return oauthError(401, 'invalid_grant', 'The code is not known, was used or is over, or it was asked for with another redirect_uri or code_verifier')
-    } else return oauthError(400, 'unsupported_grant_type', 'grant_type is authorization_code, password or refresh_token')
+    } else if (form.get('grant_type') === 'client_credentials') {
+      userName = DEV_SERVICELY.oauth.applicationUser
+    } else return oauthError(400, 'unsupported_grant_type', 'grant_type is authorization_code, password, refresh_token or client_credentials')
     return { status: 200, headers: { 'cache-control': 'no-store' }, body: tokensOf(userName, call.now) }
   }
 

@@ -14,7 +14,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { isDbUnavailable, type OrgTx, throughOutage } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { shortId } from '@nexgile/shared/databases'
 import { askForAnswer } from '../../data-connections/answers.ts'
@@ -79,6 +79,14 @@ interface Took {
 }
 /** Another copy has the question now, or the person took it away. */
 class Lost extends Error {}
+
+/** "By month this year" has one row in January, and a model may give any single number as a list of one. Either is read as a number, and not as a chart with one bar. */
+export function oneNumber(card: DataAnswerCard): DataAnswerCard {
+  const [label, ...more] = card.points?.labels ?? []
+  const value = card.points?.series[0]?.values[0]
+  if (card.kind !== 'rows' || label === undefined || more.length > 0 || card.points!.series.length > 1 || value == null) return card
+  return { ...card, kind: 'number', value, period: card.period ?? label }
+}
 
 /** Throws nothing: whatever happens is a line. */
 export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Promise<void> {
@@ -237,7 +245,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
 
   async function countPlan(source: Source, plan: asked.Plan, { isAgain }: { isAgain: boolean }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan, notes: notesMark(source.notes) }))
-    return askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal)
+    // each of its steps waits for the database by itself: what the source has answered is not asked for again
+    const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal), { forMs: OUTAGE_MS })
+    const counted = await throughOutage(count, { forMs: OUTAGE_MS })
+    return 'card' in counted ? { ...counted, card: oneNumber(counted.card) } : counted
   }
 
   async function byModel(row: asked.AskedRow, { sources, offers, earlier, putBack, hasSigns }: { sources: Source[]; offers: Offer[]; earlier: asked.AskedRow[]; putBack: (text: string) => Promise<string>; hasSigns: boolean }): Promise<void> {
@@ -263,7 +274,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       db: deps.db, orgId, manages: q.manages, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
       earlier: earlier.map((one): EarlierQuestion => ({ question: one.question, whole: one.plan?.look.question ?? null, statement: one.plan?.statement ?? null, source: sources.find(({ row: of }) => of.id === one.connectionId)?.row.name ?? null })).map((one) => (one.source === null ? { ...one, statement: null } : one)),
       async ask(source, title, statement) {
-        const answer = await ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal)
+        const answer = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })
         given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))
         seen.push(...(answer.answer?.rows.flat().filter((value) => value !== null) ?? []))
         return answer

@@ -1,4 +1,4 @@
--- MCH-11 (#2336): workspaces for Windows and macOS, on machines that the organisation connected itself (docs/cloud/own-machines.md, "Windows and macOS").
+-- MCH-11 (#2336): workspaces for Windows and macOS, on machines that the organisation connected itself (docs/cloud/own-machines-windows-macos.md).
 --
 -- workspaces.system: what the workspace is for, for good, because its disk is made there; null: Linux. Our cloud has Linux alone, so the check wants a machine or a
 -- pool of the organisation beside another system. It refuses the other thing also to a release that knows no systems.

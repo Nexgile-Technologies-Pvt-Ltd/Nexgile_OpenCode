@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
+import { expectNeverBehindTheBar } from './support/bars.ts'
 import { BASE_AREA, type GivenBase, type GivenText, madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -128,6 +129,14 @@ test('what lies under the lowest score is said, and shown to whoever asks for it
   await expect(main(page).locator('[data-part]')).toHaveCount(parts.length - below)
   // it was only tried: agents search as before
   expect((await get('/settings')).settings.least).toBe(0)
+})
+
+test('the bar for what somebody has changed stays at the top, and lies over nothing that the keyboard comes to', async ({ page, context, bench }) => {
+  await testOf(bench, context, page, { area: MEANING_AREA })
+  const slider = main(page).getByLabel(/^Lowest score/)
+  await slider.fill('0.4')
+  await expect(page.locator('[data-kept-bar]')).toContainText('The search here uses what you have written.')
+  await expectNeverBehindTheBar(page, slider)
 })
 
 test('nothing is found, the version is empty, and a question without a word', async ({ page, context, bench }) => {

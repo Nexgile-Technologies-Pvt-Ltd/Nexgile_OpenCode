@@ -6,7 +6,7 @@
  */
 import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.ts'
 import { heard } from './heard.ts'
-import { judge, leftAloneSince, LEAST_SURE, WITH_A_WARNING, type Against, type Evidence, type Judged, type MetKeys, type Newest } from './judge.ts'
+import { judge, leftAloneSince, namesAnother, LEAST_SURE, WITH_A_WARNING, type Against, type Evidence, type Judged, type MetKeys, type Newest } from './judge.ts'
 import { MOST_KEYS_AT_ONCE } from './keys.ts'
 import { linksAcross, type LinkProposal, type Target } from './links-across.ts'
 import { findKeyRule, findKeyRules, type KeyEnd } from './meet.ts'
@@ -117,10 +117,11 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
   results.sort((a, b) => worth.get(b)! - worth.get(a)! || order.get(a.evidence.pair)! - order.get(b.evidence.pair)!)
 
   const { groups, beside } = grouped(results.filter(({ judged }) => judged.sure >= LEAST_SURE))
+  const copies = givenUp(groups)
   const things: ThingProposal[] = []
   for (const group of groups) things.push(await thingOf(group, beside.filter(({ thing }) => thing === group).map(({ beside: one }) => one), newestOf))
   const links = await linksAcross(all.flatMap(({ profiles }) => profiles), targetsFor(groups, things, looked.flatMap((some) => [...some]), new Set(beside.map(({ beside: one }) => one.table))), { atOnce: limits.atOnce, until })
-  const not = results.filter(({ judged }) => judged.sure < LEAST_SURE).map(({ evidence: { pair: { left, right } }, judged }) => ({ left: sideOf(left), right: sideOf(right), judged }))
+  const not = [...copies, ...results.filter(({ judged }) => judged.sure < LEAST_SURE)].map(({ evidence: { pair: { left, right } }, judged }) => ({ left: sideOf(left), right: sideOf(right), judged }))
   return {
     things: things.sort((a, b) => b.sure - a.sure), links, not, notLooked,
     tried: { tables: all.reduce((sum, { profiles, not: none }) => sum + profiles.length + none.length, 0), looked: looked.reduce((sum, { size }) => sum + size, 0), pairs: results.length, questions: counted.questions, milliseconds: Math.round(now() - began), inTime: !until() },
@@ -150,11 +151,40 @@ function worthOf({ evidence: { pair: { left, right }, meeting: { proof }, rows }
   return 4 * sure + 0.5 * Math.min(3, left.namedBy + right.namedBy) + met(proof.lead) + met(proof.other) + 0.1 * (rows?.fields.length ?? 0) + 0.02 * (left.table.columns.length + right.table.columns.length)
 }
 
+/**
+ * Counts the questions, and asks none of them twice: an order number is tried against the customers, the invoices and the tickets, and its table has a million rows. The answers stay until this
+ * search ends. Of those with many keys only the last ones do.
+ */
 function counting(source: Source, counted: { questions: number }): Source {
-  const count = <A extends unknown[], R>(ask: (...given: A) => R) => (...given: A): R => { counted.questions++; return ask(...given) }
+  const kept = new WeakMap<TableDescription, Map<string, Promise<{ ok: boolean }>>>()
+  const many: { of: Map<string, Promise<{ ok: boolean }>>; name: string }[] = []
+  const once = <R extends { ok: boolean }>(what: string, table: TableDescription, rest: unknown, ask: () => Promise<R>): Promise<R> => {
+    const [of, name] = [kept.get(table) ?? new Map<string, Promise<{ ok: boolean }>>(), JSON.stringify([what, rest])]
+    kept.set(table, of)
+    const known = of.get(name)
+    if (known) return known as Promise<R>
+    counted.questions++
+    const answer = ask()
+    of.set(name, answer)
+    // a source that was away a moment ago may be back
+    const forget = () => void (of.get(name) === answer && of.delete(name))
+    answer.then(({ ok }) => ok || forget(), forget)
+    if (what === 'keys') { many.push({ of, name }); if (many.length > MOST_KEPT) { const oldest = many.shift()!; oldest.of.delete(oldest.name) } }
+    return answer
+  }
   const { ask } = source
-  return { ...source, ask: { count: count((...given) => ask.count(...given)), keys: count((...given) => ask.keys(...given)), look: count((...given) => ask.look(...given)), rows: count((...given) => ask.rows(...given)), newest: count((...given) => ask.newest(...given)), joined: count((...given) => ask.joined(...given)) } }
+  return {
+    ...source,
+    ask: {
+      ...ask,
+      count: ({ table, ...at }) => once('count', table, at, () => ask.count({ table, ...at })), look: ({ table, ...at }, most) => once('look', table, [at, most], () => ask.look({ table, ...at }, most)),
+      keys: ({ table, ...at }, most, ends) => once('keys', table, [at, most, ends], () => ask.keys({ table, ...at }, most, ends)), joined: ({ table, ...at }, rule) => once('joined', table, [at, rule], () => ask.joined({ table, ...at }, rule)),
+      newest: (table, columns, today) => once('newest', table, [columns, today], () => ask.newest(table, columns, today)), rows: (...given) => { counted.questions++; return ask.rows(...given) },
+    },
+  }
 }
+/** Lists of up to 10,000 keys that are kept for the next question. */
+const MOST_KEPT = 40
 
 /** The tables of a source whose keys are looked at: first those that a name speaks for, in turns for each other source, then the ones that others name. */
 function chosen(profiles: readonly Profile[], likely: readonly (readonly Profile[])[], most: number): Set<Profile> {
@@ -177,7 +207,8 @@ async function lookAt(pair: Pair, newestOf: NewestOf): Promise<Evidence | null> 
     const evidence: Evidence = { pair, meeting, rows, newest: { left: NO_DAY, right: NO_DAY }, keys: { left: left.place.columns, right: right.place.columns } }
     const worth = judge(evidence).sure
     if (best === null || worth > best.worth) best = { evidence, worth }
-    if (rows !== null && rows.fields.length > 0) break
+    // an order number of both sides says that two rows belong to one order. Their own numbers say whether they are the same
+    if (rows !== null && rows.fields.length > 0 && namesAnother(pair.left, evidence.keys.left) === null && namesAnother(pair.right, evidence.keys.right) === null) break
   }
   if (best === null) return null
   const [left, right] = await Promise.all([newestOf(pair.left), newestOf(pair.right)])
@@ -291,6 +322,25 @@ function grouped(results: readonly Result[]): { groups: Group[]; beside: { thing
   return { groups, beside }
 }
 const SURE_ENOUGH = 0.8
+
+/**
+ * A table whose name says "export" or "old" and in which nothing has changed since the other side went on is a copy that somebody left behind. One of the two signs is a warning, and both together
+ * are an answer: it is no part of a thing, and stands among those that were compared. Takes them out of the groups.
+ */
+function givenUp(groups: Group[]): Result[] {
+  const gone: Result[] = []
+  for (const group of [...groups]) {
+    for (const [profile, result] of [...group]) {
+      const why = result ?? [...group.values()].find((one) => one !== null)
+      const signs = why && why.judged.against.filter((one) => 'side' in one && why.evidence.pair[one.side] === profile).map(({ sign }) => sign)
+      if (!signs?.includes('name_warns') || !signs.includes('not_looked_after')) continue
+      group.delete(profile)
+      if (!gone.includes(why!)) gone.push(why!)
+    }
+    if (group.size < 2) groups.splice(groups.indexOf(group), 1)
+  }
+  return gone
+}
 
 /** Which part leads: the one that its source builds on, that has the most of the things, and that somebody looks after. */
 async function leadingOf(group: Group, newestOf: NewestOf): Promise<{ lead: Profile; leads: LeadReason[] }> {

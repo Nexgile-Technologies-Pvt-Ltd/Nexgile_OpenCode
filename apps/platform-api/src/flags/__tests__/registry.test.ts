@@ -1084,6 +1084,7 @@ describe('the registry', () => {
       'attackTests.get',
       'attackTests.holes',
       'attackTests.list',
+      'attackTests.recheck',
       'attackTests.requests',
       'attackTests.start',
       'attackTests.stop',

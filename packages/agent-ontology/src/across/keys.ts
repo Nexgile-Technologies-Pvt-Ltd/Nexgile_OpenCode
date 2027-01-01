@@ -3,13 +3,14 @@
  *
  * The keys that come back stay in memory and are compared there. They stand in no message, and whoever calls this gives on only what was counted.
  */
-import { asNumber, SqlFailed, type SqlConnection, type WhyOf } from '../from-sql/connection.ts'
+import { asNumber, SqlFailed, type SqlConnection } from '../from-sql/connection.ts'
+import { appsWhyOf } from '../from-sql/apps.ts'
 import { bigquerySql } from '../from-sql/bigquery.ts'
 import { databricksSql } from '../from-sql/databricks.ts'
-import { columnOf, isUnique, type SqlEngine, type TableDescription } from '../from-sql/describe.ts'
+import { APP_ENGINES, type AskedEngine, columnOf, isUnique, type TableDescription } from '../from-sql/describe.ts'
 import { mysqlSql } from '../from-sql/mysql.ts'
 import { oracleSql } from '../from-sql/oracle.ts'
-import { UNKNOWN_SORT } from '../from-sql/plain.ts'
+import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
 import { whyOf as whyOfPostgres } from '../from-sql/postgres.ts'
 import { redshiftSql } from '../from-sql/redshift.ts'
 import { snowflakeSql } from '../from-sql/snowflake.ts'
@@ -20,10 +21,9 @@ import { canBeKey, commonKeySql } from '../questions/key-sql.ts'
 import { markOf, type Mark } from './marks.ts'
 import type { SideRule } from './rule.ts'
 import type { RawKey } from './tried.ts'
-import { KEY_SQL, PART_SQL } from './sql.ts'
+import { KEY_SQL, LONGEST_KEY, PART_SQL } from './sql.ts'
 
-/** Nobody writes a longer key, and a column with texts of a megabyte is not to go through the memory of anybody. */
-export const LONGEST_KEY = 200
+export { LONGEST_KEY }
 
 /** Where a key lies: one column, or several that are a key together. */
 export interface KeyPlace {
@@ -90,32 +90,37 @@ const MOST_ROWS = 5_000
 /** From so many rows on, the keys that show what all of them look like come out of this many rows of its pages. To put five million into an order by chance takes SQL Server 23 seconds. */
 const LARGE = 1_000_000
 const LOOKED_AMONG = 200_000
+/** From so many rows on, rows are asked for by their keys as they stand there. */
+const HAS_AN_INDEX = 50_000
 /** These take the same part each time, from all over the table. */
-const PART_IS_STEADY: ReadonlySet<SqlEngine> = new Set(['postgresql', 'sqlserver', 'oracle'])
+const PART_IS_STEADY: ReadonlySet<AskedEngine> = new Set(['postgresql', 'sqlserver', 'oracle'])
 /** Letters of a text that are compared. */
 const LETTERS = 100
 
 /** They let nobody write a row whose key is there already. A warehouse keeps a primary key as a note only. */
-const HOLDS_KEYS: ReadonlySet<SqlEngine> = new Set(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'])
+const HOLDS_KEYS: ReadonlySet<AskedEngine> = new Set(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', ...APP_ENGINES])
 
-const WHY_OF: Readonly<Record<SqlEngine, WhyOf>> = {
+type WhyNot = (error: SqlFailed) => NoAnswer | null
+const WHY_OF: Readonly<Record<AskedEngine, WhyNot>> = {
   postgresql: whyOfPostgres, sqlserver: whyOfSqlServer, mysql: mysqlSql.whyOf, mariadb: mysqlSql.whyOf, oracle: oracleSql.whyOf, snowflake: snowflakeSql.whyOf, databricks: databricksSql.whyOf, bigquery: bigquerySql.whyOf, redshift: redshiftSql.whyOf,
+  salesforce: appsWhyOf, sap: appsWhyOf, servicenow: appsWhyOf, dynamics: appsWhyOf,
 }
 
-export const whyOfEngine = (engine: SqlEngine): WhyOf => WHY_OF[engine]
+export const whyOfEngine = (engine: AskedEngine): WhyNot => WHY_OF[engine]
 
 /** `20260331` as `2026-03-31` */
 const dayFrom = (value: unknown): string => String(asNumber(value)).padStart(8, '0').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')
 
 /** `most`: rows that one answer of the connection may have, where it has such a limit. `whyOf`: for a connection whose failures have codes of its own. */
-export function keyQuestions(connection: SqlConnection, engine: SqlEngine, { most, whyOf = WHY_OF[engine] }: { most?: number; whyOf?: (error: SqlFailed) => NoAnswer | null } = {}): KeyQuestions {
+export function keyQuestions(connection: SqlConnection, engine: AskedEngine, { most, whyOf = WHY_OF[engine] }: { most?: number; whyOf?: WhyNot } = {}): KeyQuestions {
   const [sql, keySql] = [QUESTION_SQL[engine], KEY_SQL[engine]]
   const as = (name: string) => sql.quoted(name)
   const isOnce = ({ table, columns }: KeyPlace): boolean => HOLDS_KEYS.has(engine) && isUnique(table, columns)
   const sortOf = (table: TableDescription, name: string) => columnOf(table, name) ?? UNKNOWN_SORT
   /** The keys of all rows as `k0`, `k1`. `values`: what stands beside the query. */
-  const all = ({ table, columns, when, day, part, firstRows }: KeyPlace, values: string[], withDay = false, more: readonly string[] = []): string => {
-    const where = when === undefined ? null : `${keySql.key(`f.${sql.quoted(when.column)}`, sortOf(table, when.column))} = ${place(values, when.equals)}`
+  const all = ({ table, columns, when, day, part, firstRows }: KeyPlace, values: string[], withDay = false, more: readonly string[] = [], only: readonly string[] = []): string => {
+    const tests = [...(when === undefined ? [] : [`${keySql.key(`f.${sql.quoted(when.column)}`, sortOf(table, when.column))} = ${place(values, when.equals)}`]), ...only]
+    const where = tests.length === 0 ? null : tests.join(' and ')
     const keys = columns.map((name) => keySql.key(`f.${sql.quoted(name)}`, sortOf(table, name)))
     const isLong = (key: string) => `${keySql.letters(key)} > ${LONGEST_KEY}`
     const shown = `${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayOf(`f.${sql.quoted(day)}`)} as d` : ''}${more.map((text) => `, ${text}`).join('')}`
@@ -130,6 +135,10 @@ export function keyQuestions(connection: SqlConnection, engine: SqlEngine, { mos
   const filled = (names: readonly string[]): string => names.map((name) => keySql.filled(name)).join(' and ')
   const keyOf = (row: Record<string, unknown>, names: readonly string[]): RawKey => names.map((name) => { const value = row[name]; return value === null || value === undefined ? null : String(value) })
   const shown = (names: readonly string[]) => names.map((name) => `${name} as ${as(name)}`).join(', ')
+
+  /** A text in the sort of the column beside which it stands. SQL Server would turn the whole column into the sort of the text, and then no index helps. */
+  const sameSort = (value: string, { type }: ColumnSort): string => (engine === 'sqlserver' && /^(?:var)?char\(\d+\)$/i.test(type) ? `cast(${value} as ${type})` : value)
+  const canBeAsked = (kind: ColumnSort['kind'], values: readonly string[]): boolean => kind === 'text' || (kind === 'integer' && values.every((value) => /^-?\d{1,9}$/.test(value)))
 
   return {
     ...(most === undefined ? {} : { most }),
@@ -173,12 +182,23 @@ export function keyQuestions(connection: SqlConnection, engine: SqlEngine, { mos
     }, whyOf),
 
     rows: (at, wanted, columns) => answered(async () => {
-      const values: string[] = []
-      const [names, last] = [namesOf(at), at.columns.length - 1]
-      const ends = [...new Set(wanted.slice(0, MOST_KEYS_AT_ONCE).map((key) => key[last]!))]
-      const withs = all(at, values, false, columns.map((name, index) => `${valueOf(at.table, name)} as c${index}`))
-      const rows = await connection.query(`with ${withs} ${sql.limited(`select ${shown([...names, ...columns.map((_, index) => `c${index}`)])} from all_keys where k${last} in (${ends.map((end) => place(values, end)).join(', ')})${sql.anyOrder === '' ? '' : ` ${sql.anyOrder}`}`, Math.min(MOST_ROWS, most ?? MOST_ROWS))}`, values)
-      return rows.map((row) => ({ key: keyOf(row, names), values: columns.map((_, index) => { const value = row[`c${index}`]; return value === null || value === undefined ? null : markOf(String(value)) }) }))
+      const [names, keys] = [namesOf(at), wanted.slice(0, MOST_KEYS_AT_ONCE)]
+      const lists = names.map((_, index) => [...new Set(keys.map((key) => key[index]!))])
+      const rowsWith = async (asTheyAre: boolean): Promise<KeyRow[]> => {
+        const values: string[] = []
+        const only = asTheyAre ? at.columns.map((name, index) => `f.${sql.quoted(name)} in (${lists[index]!.map((value) => sameSort(place(values, value), sortOf(at.table, name))).join(', ')})`) : []
+        const withs = all(at, values, false, columns.map((name, index) => `${valueOf(at.table, name)} as c${index}`), only)
+        const isWanted = names.map((name, index) => `${name} in (${lists[index]!.map((value) => place(values, value)).join(', ')})`).join(' and ')
+        const rows = await connection.query(`with ${withs} ${sql.limited(`select ${shown([...names, ...columns.map((_, index) => `c${index}`)])} from all_keys where ${isWanted}${sql.anyOrder === '' ? '' : ` ${sql.anyOrder}`}`, Math.min(MOST_ROWS, most ?? MOST_ROWS))}`, values)
+        return rows.map((row) => ({ key: keyOf(row, names), values: columns.map((_, index) => { const value = row[`c${index}`]; return value === null || value === undefined ? null : markOf(String(value)) }) }))
+      }
+      // The keys came out of this table without the blanks around them. Asked for as they are, a table of millions finds them in its index and need not be gone through, which took 20 seconds.
+      // Where many have such blanks, few come back: then it is gone through
+      if ((at.table.rows.count ?? 0) >= HAS_AN_INDEX && HOLDS_KEYS.has(engine) && at.columns.every((name, index) => canBeAsked(sortOf(at.table, name).kind, lists[index]!))) {
+        const quick = await rowsWith(true)
+        if (new Set(quick.map(({ key }) => JSON.stringify(key))).size >= keys.length / 2) return quick
+      }
+      return await rowsWith(false)
     }, whyOf),
 
     joined: (at, rule) => answered(async () => {

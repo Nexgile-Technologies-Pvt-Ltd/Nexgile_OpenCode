@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { compile, OUT } from '../../../../../own-machine/scripts/build.ts'
 import { newReleaseKey, release } from '../../../../../own-machine/scripts/release.ts'
 import { ACCOUNT } from '../../../../../own-machine/src/native/account.ts'
-import { INSTALLED } from '../../../../../own-machine/src/native/service.ts'
+import { INSTALLED, logOf } from '../../../../../own-machine/src/native/service.ts'
 import { foldersIn, PLACES, systemHere, type NativeSystem } from '../../../../../own-machine/src/native/system.ts'
 import { VERSION } from '../../../../../own-machine/src/version.ts'
 import { connectRpc, type RpcConn } from '../../../../../cloud-runner/src/__tests__/helpers/rpc-client.ts'
@@ -33,7 +33,10 @@ const NEXT = '99.0.0'
 const skip = (await notThisMachine()) ?? (existsSync(join(OUT, RUNNER)) ? null : `${RUNNER} is not in dist/machine`)
 if (skip) console.warn(`[native] skipped: ${skip}`)
 
-const { settings: SETTINGS, folder: FOLDER } = PLACES[systemHere()]
+const SETTINGS = PLACES[systemHere()].settings
+/** On a Windows with a second disk the workspaces lie there, as in a company whose C: is small. */
+const OTHER = isWindows && existsSync('D:\\') ? 'D:\\Nexgile' : null
+const FOLDER = OTHER ?? PLACES[systemHere()].folder
 const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -65,7 +68,8 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
   const nexgile = (...words: string[]) => run([program, ...words])
   const powershell = async (script: string) => (await run(['powershell.exe', '-NoProfile', '-Command', script])).text.trim()
   /** What the service said last, for a test that fails. */
-  const said = () => (existsSync(INSTALLED[SYSTEM].log) ? readFileSync(INSTALLED[SYSTEM].log, 'utf8').split('\n').slice(-25).join('\n') : 'the service wrote nothing')
+  const log = logOf(SYSTEM, FOLDER)
+  const said = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').slice(-25).join('\n') : 'the service wrote nothing')
   async function comes<T>(what: string, ms: number, ask: () => Promise<T | null | undefined | false> | T | null | undefined | false): Promise<T> {
     try {
       return (await until(async () => (await ask()) || (await Bun.sleep(250), null), ms, what)) as T
@@ -98,7 +102,7 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     tick = setInterval(() => void (m.w.clock.now = Date.now()), 50)
     Object.assign((m.copies[0]!.machines.releases as unknown as { o: { dir: string | null } }).o, { dir: served })
     mkdirSync(dirname(SETTINGS), { recursive: true })
-    writeFileSync(SETTINGS, JSON.stringify({ server: m.network.url, name: 'hall-1', labels: ['build'], updates: { automatic: false, releaseKeys: [publicKey] } }))
+    writeFileSync(SETTINGS, JSON.stringify({ server: m.network.url, ...(OTHER && { folder: OTHER }), name: 'hall-1', labels: ['build'], updates: { automatic: false, releaseKeys: [publicKey] } }))
   }, 180_000)
 
   afterAll(async () => {
@@ -111,6 +115,13 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
 
   test('without a yes nothing is installed, and the key still counts', async () => {
     const { key } = await m.key()
+    // a folder with files of somebody else, all of which "remove" would take away
+    const others = join(work, 'others')
+    mkdirSync(others)
+    writeFileSync(join(others, 'letter.txt'), 'mine')
+    const refused = await nexgile('pair', key, '--yes', '--folder', others)
+    expect([refused.code, refused.text]).toEqual([1, expect.stringContaining('has other files in it')])
+    expect(readdirSync(others)).toEqual(['letter.txt'])
     const asked = await nexgile('pair', key)
     expect([asked.code, asked.text]).toEqual([1, expect.stringContaining('without a container')])
     expect(asked.text).toContain('whom you trust')

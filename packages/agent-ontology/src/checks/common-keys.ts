@@ -1,6 +1,6 @@
 /** What is asked about the keys of a part of a thing (CMP-2, #2434). The same for each database that is asked in SQL. */
 import type { SqlConnection } from '../from-sql/connection.ts'
-import { columnOf, type SqlEngine, type TableDescription } from '../from-sql/describe.ts'
+import { type AskedEngine, columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT } from '../from-sql/plain.ts'
 import { keyQuestions, whyOfEngine, type KeyQuestions } from '../across/keys.ts'
 import { commonKeySql, keyIsOneOf } from '../questions/key-sql.ts'
@@ -21,7 +21,7 @@ export interface CommonKeyQuestions extends KeyQuestions {
 /** Each one is a place beside the query, and SQL Server takes 2,100 of them. */
 export const ASKED_AT_ONCE = 500
 
-export function commonKeyQuestions(connection: SqlConnection, engine: SqlEngine): CommonKeyQuestions {
+export function commonKeyQuestions(connection: SqlConnection, engine: AskedEngine): CommonKeyQuestions {
   const sql = QUESTION_SQL[engine]
   return {
     ...keyQuestions(connection, engine),

@@ -15,8 +15,10 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { settingsNow } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { NotRead, notRead } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { useNameWords } from '../hooks/useDocumentNames'
+import type { SpecsProblem } from '../specs-errors'
 import { useToldApart } from '../use-told-apart'
 import type { ApprovalCallTarget } from './ApproveDialog'
 import { approvalProblem, approverName, type ApprovalProblem } from './model'
@@ -47,6 +49,9 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
   const candidates = useToldApart(target.client, target.orgId, { id: projectId }, read)
   /** Whether `candidates` are all of them: without that nobody can say who is missing, and the server does. */
   const [complete, setComplete] = useState(false)
+  /** They could not be read: who can be added is not known, and the dialog says so. */
+  const [unread, setUnread] = useState<SpecsProblem | null>(null)
+  const [round, setRound] = useState(0)
   const [templates, setTemplates] = useState<ApprovalTemplate[]>([])
   const [template, setTemplate] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,6 +69,7 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
 
   useEffect(() => {
     let alive = true
+    setUnread(null)
     target.client.call('specs.approvals.candidates', { params: { orgId: target.orgId, specId: target.specId } }).then(
       (answer) => {
         if (!alive) return
@@ -71,14 +77,24 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
         setComplete(!answer.more)
       },
       // the ones who may approve now are known by name; the list is for adding people
-      () => alive && setCandidates(known.current.map(({ userId, displayName }) => ({ userId, displayName }))),
+      (error: unknown) => {
+        if (!alive) return
+        setCandidates(known.current.map(({ userId, displayName }) => ({ userId, displayName })))
+        setUnread(notRead('people', error))
+      },
     )
+    return () => {
+      alive = false
+    }
+  }, [target.client, target.orgId, target.specId, round])
+  useEffect(() => {
+    let alive = true
     // without the templates the dialog works as it did
     target.client.call('specs.approvalTemplates.list', { params: { orgId: target.orgId } }).then((answer) => alive && setTemplates(answer.items), () => undefined)
     return () => {
       alive = false
     }
-  }, [target.client, target.orgId, target.specId])
+  }, [target.client, target.orgId])
 
   const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates, phases) : []), [draft, candidates, complete, phases])
   const savedStepIds = useMemo(() => stepIdsOf(before), [before])
@@ -194,6 +210,7 @@ export function ApprovalPolicyDialog({ target, projectId, policy, phases, approv
           <p id={`${id}-template-hint`} className="text-label-sm text-foreground/70">{t('specs.approvals.policy.startFromHint')}</p>
         </div>
       )}
+      <NotRead choices={{ problem: unread, again: () => setRound((n) => n + 1) }} />
       <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} signatures={signatures} plans={callersOn && asksPlans} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} alone={alone} />
       {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />

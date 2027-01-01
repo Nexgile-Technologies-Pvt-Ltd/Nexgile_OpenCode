@@ -60,11 +60,21 @@ export function refusedCode(err: unknown): string | null {
   return cause === undefined || cause === err ? null : refusedCode(cause)
 }
 
+/** Errors of the engine's own connections. The same code of the network can also come from a system that somebody else has asked. */
+const ofOwnLine = new WeakSet<object>()
+export function fromOwnLine(err: unknown): void {
+  if (err !== null && typeof err === 'object') ofOwnLine.add(err)
+}
+
 /**
  * An error of the engine's driver as the store says it, for whoever has asked the engine for something: the disk of the database is full, or it is
  * away. Without that it looks like a mistake in the Runtime. Others pass through unchanged.
  */
-export const asStoreError = (err: unknown): unknown => (refusedCode(err) !== null || awayCode(err) === 'connection_lost' ? storeError(err, 'the engine') : err)
+export function asStoreError(err: unknown): unknown {
+  if (refusedCode(err) !== null) return storeError(err, 'the engine')
+  const isLost = awayCode(err) === 'connection_lost' || (typeof err === 'object' && err !== null && ofOwnLine.has(err))
+  return isLost ? new StoreError('unreachable', 'The database does not answer (the engine).', { cause: err }) : err
+}
 
 /**
  * For what follows something that is written down already, and that a round does later too. The database or the object store may be away for it now:

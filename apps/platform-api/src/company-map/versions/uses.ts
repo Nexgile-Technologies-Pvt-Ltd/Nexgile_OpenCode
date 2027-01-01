@@ -2,7 +2,7 @@
  * Who uses an entry of the company map (CMP-7, docs/cloud/company-map-versions.md).
  *
  * `reportUse` is the one small function with which a part of the product says that one of its places works with entries of the map. Whoever reads the map for an answer, a copy or a page
- * calls it beside `countingEntries` (the test `uses-guard.test.ts` names every file that reads the map, and what it reports). Who may see the place, and what it is called, is asked of its
+ * calls it beside `countingEntries` (`company-map/__tests__/rules.test.ts` names every file that reads the map, and what it reports). Who may see the place, and what it is called, is asked of its
  * part when somebody looks (places.ts).
  */
 import { asPlatform, type Db, type OrgTx } from '@nexgile/db'

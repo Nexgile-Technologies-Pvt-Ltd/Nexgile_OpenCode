@@ -7,14 +7,16 @@
  * - A field that keeps its words itself says so with `data-keeps-itself` (the agent's box; `page`: a comment or the box of a new change,
  *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`.
  * - Only on the pages where people write to each other (`PAGES`), so not where keys are entered, as in the settings of Git and AI, and never a password, a
- *   code or a search (`isForKeeping`). Studio keeps its words itself (`studio/unsent.ts`).
+ *   code or a search (`isForKeeping`).
+ * - Studio keeps most of its words itself, for another page and a reload too (`studio/unsent.ts`). What no form there has kept is kept here, also
+ *   short words: nothing else would say that they are gone.
  * - A key that has several lines, so that its field cannot be a password, says so with `data-is-secret`.
  * - A name that is typed to confirm that something goes (`data-is-confirming`) is typed again.
- * - Short words alone (a number, one name) are typed again sooner than read.
+ * - Short words alone (a number, one name) are typed again sooner than read, on the other pages.
  * - The name of the entry holds the person. It goes when they have taken the words back, when they sign out
  *   (`security/clear-browser-data.ts`) and with the tab.
  */
-import { COMMENT_DRAFT_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX } from '../security/clear-browser-data'
+import { COMMENT_DRAFT_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, STUDIO_UNSENT_PREFIX } from '../security/clear-browser-data'
 
 export interface KeptField {
   /** The name of the dialog that the field was in; empty on the page itself. */
@@ -38,8 +40,10 @@ export type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem'
 export const KEPT_FROM_CHARS = 20
 /** More fields than this were not typed by a person in one go. */
 const FIELDS_MAX = 30
-/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the company map (USE-10), the findings (SCN-1), the wikis (WIS-3), the kept answers (WIS-5), the pull requests (PRQ-5), the shared chats (SHW-4), the list of all work (CLI-8), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the budgets with the person's own page of them (CTL-1, CTL-2), the sets of rules (CTL-6), the chat programs, whose keys are passwords (DOR-5), the sign-ins to a cloud, which hold no secret (MCH-13), and the scheduled tasks of a workspace (AUT-1). */
+/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the company map (CMP-3, USE-10), the findings (SCN-1), the wikis (WIS-3), the kept answers (WIS-5), the pull requests (PRQ-5), the shared chats (SHW-4), the list of all work (CLI-8), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the budgets with the person's own page of them (CTL-1, CTL-2), the sets of rules (CTL-6), the chat programs, whose keys are passwords (DOR-5), the sign-ins to a cloud, which hold no secret (MCH-13), and the scheduled tasks of a workspace (AUT-1). */
 export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|map|agents\/(?:security|wiki|data|pull-requests|shared|work)|settings\/(?:automatic-review|chat-programs|environments|machines|databases|cloud-sign-in|message-rules|rule-sets|sign-in-data|roles|usage))(?:[/?]|$)|^\/account\/usage(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
+
+export const STUDIO = /^\/o\/[^/]+\/studio(?:[/?]|$)/
 
 export const storage = (): StorageLike | null => {
   try {
@@ -132,10 +136,34 @@ export function watchTyping(where: Document = document): () => void {
 export function typedNow(isGone = false, isMeant: (field: HTMLInputElement | HTMLTextAreaElement) => boolean = () => true): KeptField[] {
   const meant = typedFields().filter((field) => isForKeeping(field, isGone) && field.value.trim() !== '' && isMeant(field))
   if (isGone) for (const field of meant) told.add(field)
-  const fields = meant
-    .slice(0, FIELDS_MAX)
-    .map((field) => ({ dialog: dialogOf(field), label: labelOf(field), text: field.value }))
+  const fields = meant.slice(0, FIELDS_MAX).map(asKept)
   return fields.some(({ text }) => text.trim().length >= KEPT_FROM_CHARS) ? fields : []
+}
+const asKept = (field: Field): KeptField => ({ dialog: dialogOf(field), label: labelOf(field), text: field.value })
+
+/** What stands unsent on a page of Studio, and no form there keeps itself. */
+export function typedInStudio(userId: string, store: StorageLike | null = storage()): KeptField[] {
+  const own = ownWords(userId, store)
+  return typedFields()
+    .filter((field) => isForKeeping(field) && field.value.trim() !== '' && field.value !== heldBefore(field) && !own.has(field.value))
+    .slice(0, FIELDS_MAX).map(asKept)
+}
+/** Each text that a form of Studio keeps for this person. */
+export function ownWords(userId: string, store: StorageLike | null = storage()): ReadonlySet<string> {
+  const words = new Set<string>()
+  const read = (one: unknown): void => {
+    if (typeof one === 'string' || typeof one === 'number') words.add(String(one))
+    else if (typeof one === 'object' && one !== null) for (const inner of Object.values(one)) read(inner)
+  }
+  try {
+    for (let at = 0; at < (store?.length ?? 0); at++) {
+      const key = store?.key(at)
+      if (key?.startsWith(`${STUDIO_UNSENT_PREFIX}${userId}.`)) read(JSON.parse(store?.getItem(key) ?? 'null'))
+    }
+  } catch {
+    // Storage refused, or not what Studio wrote: then the words are kept twice
+  }
+  return words
 }
 
 let leftAt: { path: string; words: KeptField[] } | null = null
@@ -187,7 +215,7 @@ export function hasKeptTyping(store: StorageLike | null = storage()): boolean {
 
 /** The sign-in has ended: keeps what stands on the page, and the comments that were begun, which know no person. */
 export function keepTyping(userId: string, page: string, store: StorageLike | null = storage()): void {
-  const fields = PAGES.test(page) ? typedNow() : []
+  const fields = PAGES.test(page) ? typedNow() : STUDIO.test(page) ? typedInStudio(userId, store) : []
   // What waits already since the time before is not lost to a sign-in that ends twice
   const before = readKeptTyping(userId, store)
   if (fields.length > 0) writeKeptTyping(userId, { page, fields: before?.page === page ? [...before.fields, ...fields] : fields }, store)

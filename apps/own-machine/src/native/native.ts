@@ -2,7 +2,7 @@
  * MCH-11 (#2336): a machine with Windows or macOS, put together (../host.ts). Without an account of its own, which only an administrator can make, nothing starts:
  * an agent that worked as whoever installed this could read that person's files.
  */
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { MachineConsent, MachineFacts, MachineSelf } from '@nexgile/platform-client/schemas/own-machines'
 import { MACHINE_PROTOCOL } from '@nexgile/platform-client/schemas/own-machines'
@@ -41,6 +41,12 @@ export async function accountFor(settings: Pick<Settings, 'folder'>, system: Nat
   return accountHere(system, settings.folder, true)
 }
 
+/** Before anything changes: this program takes the rights of its folder from everybody else, and everything in it goes with "remove". */
+export function mustBeOurs(folder: string): void {
+  const names = existsSync(folder) ? readdirSync(folder) : []
+  if (names.length > 0 && !['host', 'packages', 'machine.json'].some((ours) => names.includes(ours))) throw new Problem(`${folder} has other files in it. This program needs a folder of its own, which is new or empty.`)
+}
+
 /** The folder of the program, which only administrators read, with a way through it to the workspaces'. */
 export async function closeFolder(folder: string, system: NativeSystem): Promise<void> {
   mkdirSync(folder, { recursive: true, mode: 0o711 })
@@ -53,7 +59,19 @@ export async function closeFolder(folder: string, system: NativeSystem): Promise
     return
   }
   chmodSync(folder, 0o711)
+  mustKeepOwners(folder)
   for (const [inner, mode] of [[disks, 0o711], [givens, 0o711], [packages, 0o755]] as const) chmodSync((mkdirSync(inner, { recursive: true }), inner), mode)
+}
+
+/** A disk that was connected later can be one on which macOS lets every file belong to whoever looks: nothing would keep the agent's account from the files of this program. */
+function mustKeepOwners(folder: string): void {
+  if (process.getuid?.() !== 0) return
+  const tried = join(folder, '.owner')
+  writeFileSync(tried, '')
+  chownSync(tried, 1, 1)
+  const keeps = statSync(tried).uid === 1
+  rmSync(tried)
+  if (!keeps) throw new Problem(`The disk of ${folder} does not keep whose a file is. In Finder, Get Info of that disk, switch off "Ignore ownership on this volume".`)
 }
 
 async function holdBack(account: Account, folder: string, system: NativeSystem): Promise<void> {

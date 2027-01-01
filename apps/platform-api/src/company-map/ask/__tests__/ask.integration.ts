@@ -88,6 +88,11 @@ describe('a question', () => {
     const got = await w.ask('How many customers by city?')
     expect(got.answer!.card).toMatchObject({ kind: 'rows', check: { state: 'same' } })
     expect(got.answer!.card!.points!.labels).toEqual(['Berlin', 'Köln'])
+
+    // a list of one is its number, and says what it is the number of
+    w.model.reset(first([count({ sql: `${sql} desc limit 1`, check_sql: "select 'Köln' as city, count(*) as n from sales.customers where city = 'Köln'", label_column: 'city', row: 'all' })]))
+    const one = await w.ask('How many customers by city, in the last of them?')
+    expect(one.answer!.card).toMatchObject({ kind: 'number', value: '100', period: 'Köln', check: { state: 'same' }, look: { row: 'all' } })
   })
 
   test('the same words again are counted the same way, without a model, until somebody writes another meaning down', async () => {
@@ -220,12 +225,18 @@ describe('a question that is not answered', () => {
 
 describe('a model that makes something up', () => {
   const none = async (...steps: Parameters<typeof first>) => { w.model.reset(first(...steps)); return w.ask('How many customers do we have?') }
+  // the second way is another one each time, so that only the rule that is meant can refuse it
   test.each([
-    ['a number in the statement', 'select 318 as n from sales.customers limit 1'], ['a small one', 'select 42 as n from sales.customers limit 1'], ['one that is worked out', 'select 40 + 2 as n from sales.customers limit 1'], ['one behind a name', 'with a as (select 42 as n) select n from a, sales.customers limit 1'],
-    ['one without a table', 'select 7 as n'],
-  ])('%s is no count', async (_, sql) => {
-    const got = await none([count({ sql, check_sql: sql })], [count({ sql, check_sql: sql })], [count({ sql, check_sql: sql })], [count({ sql, check_sql: sql })], [count({ sql, check_sql: sql })], [count({ sql, check_sql: sql })], [count({ sql, check_sql: sql })])
+    ['a number in the statement', 'select 318 as n from sales.customers limit 1', 'select max(318) as n from sales.customers', 'The number 318 in your statement comes from nowhere'],
+    ['a small one', 'select 2 as n from sales.customers limit 1', 'select max(2) as n from sales.customers', 'The number stands in your statement itself'],
+    ['one that is worked out', 'select 40 + 2 as n from sales.customers limit 1', 'select max(40 + 2) as n from sales.customers', 'The number stands in your statement itself'],
+    ['one behind a name', 'with a as (select 3 as n) select a.n from a, sales.customers limit 1', 'with a as (select 3 as n) select max(a.n) as n from a, sales.customers', 'The number stands in your statement itself'],
+    ['one without a table', 'select extract(year from now())::int as n', "select date_part('year', now())::int as n", 'Your statement reads no table'],
+    ['one that nothing else counts', COUNT, null, 'Count it in a second way too'],
+  ])('%s is no count', async (_, sql, check_sql, why) => {
+    const got = await none(...Array.from({ length: 7 }, () => [count({ sql, check_sql })]))
     expect(got.answer?.card ?? null).toBeNull()
+    expect(w.model.asked[1]!.talk.at(-1)).toContain(why)
   })
   test('words around the number that say another number, a name or an address do not stand on the card', async () => {
     const got = await none([count({ unit: '318 customers', period: 'in March 2019', checked_how: 'Both gave 318, see https://x.example', whole_question: 'Something else' })])

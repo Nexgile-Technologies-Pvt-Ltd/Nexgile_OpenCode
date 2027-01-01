@@ -5,7 +5,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { type Bench, expect, test } from './support/bench.ts'
 import { expectAccessible } from './support/axe.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { looksRight } from './support/looks-right.ts'
 import { phone } from './support/phone.ts'
 import { ASKS, flow, own, parcel } from './support/flows.ts'
@@ -391,7 +391,7 @@ test('in German, on a phone', async ({ browser, browserName, bench }) => {
     await fits(page)
     await expectAccessible(page)
     // a finger hits every button
-    for (const one of await main(page).getByRole('button').all()) expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const one of await main(page).getByRole('button').all()) expect((await one.boundingBox())!.height).toBeGreaterThan(THUMB)
   } finally {
     await context.close()
   }
