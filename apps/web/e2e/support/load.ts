@@ -43,6 +43,9 @@ type CutImportGuard = { allow(pattern: RegExp): void }
 /** The console guard of each page that `rescueCutLoads` watches, for a `loadUntilShown` that was given none. */
 const guards = new WeakMap<Page, CutImportGuard>()
 
+/** What stops `rescueCutLoads` for each page that it watches now. */
+const watched = new WeakMap<Page, () => void>()
+
 /** How often `rescueCutLoads` loaded each page again. */
 const rescues = new WeakMap<Page, number>()
 
@@ -275,9 +278,10 @@ export const NOT_STARTED = "document.getElementById('_loader') !== null"
  * (`page.reload()`, at most `reloads` times in a row), `guard` lets `CUT_IMPORT` through, and the new load is logged with the
  * first address cut short. Nothing happens while `gotoReady` or `loadUntilShown` loads the page (they reload it
  * themselves), when the page went elsewhere since (a navigation of its main frame forgets the cuts before it), or
- * for any other failure. Returns the function that stops it.
+ * for any other failure. Returns the function that stops it. A page is watched once: a second call takes the place of the first.
  */
 export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => void {
+  watched.get(page)?.()
   const settleMs = options.settleMs ?? 2_000
   const log = options.log ?? ((line: string) => console.log(line))
   const most = options.reloads ?? 4
@@ -346,7 +350,8 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
   page.on('pageerror', onError)
   page.on('console', onConsole)
   page.on('framenavigated', onNavigated)
-  return () => {
+  const stop = () => {
+    if (watched.get(page) === stop) watched.delete(page)
     stopped = true
     if (timer) clearTimeout(timer)
     page.off('requestfailed', onFailed)
@@ -354,6 +359,13 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     page.off('console', onConsole)
     page.off('framenavigated', onNavigated)
   }
+  watched.set(page, stop)
+  return stop
+}
+
+/** The same for a page in a window that a test has opened itself, unless it is watched already (`signInAs` calls this for each page). */
+export function rescueOwnWindow(page: Page, options: RescueOptions = {}): void {
+  if (!watched.has(page)) rescueCutLoads(page, options)
 }
 
 /**
