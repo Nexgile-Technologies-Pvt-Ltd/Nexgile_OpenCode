@@ -48,6 +48,19 @@ test('what the map answered before stands in the history as what it was: the mod
   expect(without.talk.find((one) => one.startsWith('user: '))).toMatch(/How many customers do we have\?[^]*You cannot ask them, and nobody counted any other number[^]*212 customers/)
 })
 
+test('the same words again go to the map again, and no model is asked whether the card of before is enough', async () => {
+  const card = { question: 'How many customers do we have?', answer: 'The app answered this with a card.', byMap: true }
+  const turns = [card, { question: 'Thank you', answer: 'You are welcome.' }]
+  w.model.reset(() => ({ text: 'The answer stands on the card of before.' }))
+  for (const again of [card.question, '  how many CUSTOMERS do we have ']) expect(await say(again, { data: true, turns })).toEqual([{ done: true, scope: null, data: true }])
+  expect(w.model.asked).toHaveLength(0)
+  // other words, words that the map did not answer, and whoever cannot have a card: the model answers
+  await say('How many customers did we have?', { data: true, turns })
+  await say('Thank you', { data: true, turns })
+  expect((await say(card.question, { turns })).at(-1)).toEqual({ done: true, scope: null })
+  expect(w.model.asked).toHaveLength(3)
+})
+
 test('any other message is answered as before', async () => {
   w.model.reset(() => ({ text: 'Hello.' }))
   expect((await say('Hello')).at(-1)).toEqual({ done: true, scope: null })

@@ -24,7 +24,8 @@ Somebody who wants a number types a question and gets an answer with what it res
   and tables that nobody warns of. Beside it stand what they asked before, which sources they may ask, and who sees what a source was asked. That is said before the first question.
 - **On Home.** Words that ask for a number ("how many", "turnover", "wie viel") lead to Ask, and the button says so. Everything else goes where it went before. The words are read in the
   browser. Somebody who cannot start anything else, and may ask, has the box for this alone.
-- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The chat keeps the question and never the
+- **In a chat of Cowork without a workspace.** The model of the chat hands a question for a number over, and the same card stands below it. The same words
+  asked again in this chat go to the company map without the model of the chat, and are counted again. The chat keeps the question and never the
   number: after the page was loaded again the last card is counted again by itself, an earlier one when somebody presses **Count it again**. The model of the chat does not get the
   number, and it is told that it does not have it.
 

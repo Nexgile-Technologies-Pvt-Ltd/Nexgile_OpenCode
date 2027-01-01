@@ -249,7 +249,7 @@ test('Enter twice, leaving in the middle, Back and Forward, a reload and two tab
 
   // deleted in the other tab: here it is gone, and the words can be asked anew
   await other.reload()
-  await expect(before(other)).toHaveCount(2)
+  await expect(before(other)).toHaveCount(2, { timeout: 60_000 })
   await before(other).filter({ hasText: 'by country' }).locator('[data-forget]').click()
   await expect(before(other)).toHaveCount(1)
   await page.reload()

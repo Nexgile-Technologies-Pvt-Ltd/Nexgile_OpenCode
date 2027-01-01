@@ -2,7 +2,7 @@
  * A question of the quick chat that the company map answers (USE-10): the same card as on the page Ask, below the words of the person. The chat keeps the id of the question
  * alone. What was asked before this page was loaded is counted again with the numbers of now: the last one at once, the others when somebody wants them.
  */
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CoworkRulesKnown } from '@nexgile/platform-client'
 import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
@@ -28,7 +28,8 @@ export default function AskedInChat({ orgId, slug, userId, question, asked: { id
 }) {
   const { t } = useTranslation()
   const book = askBookFor(userId, orgId)
-  const one = useSyncExternalStore(book.subscribe, book.snapshot).get(id)
+  const all = useSyncExternalStore(book.subscribe, book.snapshot)
+  const one = all.get(id)
   const isThere = one !== undefined
   useEffect(() => {
     if (isThere || !(isNew || isLast)) return
@@ -37,8 +38,10 @@ export default function AskedInChat({ orgId, slug, userId, question, asked: { id
   }, [book, id, follows, question, rules, isNew, isLast, isThere])
   const box = useRef<HTMLDivElement>(null)
   const state = one?.state
-  // the answer comes later than the turn of the chat, and is higher than what stood there
-  useEffect(() => { if (isLast && state !== undefined) box.current?.scrollIntoView({ block: 'nearest' }) }, [isLast, state])
+  const [before] = useState(() => [...all.values()].flatMap((other) => (other.id !== id && other.state === 'asking' ? [other.id] : [])))
+  const stillAsked = before.filter((other) => all.get(other)?.state === 'asking').length
+  // the answer comes later than the turn of the chat, and is higher than what stood there. So does one above it that was still being counted when this was asked
+  useEffect(() => { if (isLast && state !== undefined) box.current?.scrollIntoView({ block: 'nearest' }) }, [isLast, state, stillAsked])
   if (!one) return isNew || isLast ? null : (
     <>
       {kept && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-answer-kept=""><AnswerMarkdown text={kept} citations={[]} place={null} /></div>}
