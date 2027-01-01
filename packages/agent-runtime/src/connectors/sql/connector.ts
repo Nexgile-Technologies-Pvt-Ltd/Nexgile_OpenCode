@@ -18,6 +18,7 @@ import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
 import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
+import { CHECK_SAYS } from './check-says.ts'
 import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
 import { MAX_PART_MS, MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { noQueries, onlyFixedReads, SqlFailure } from './failure.ts'
@@ -366,7 +367,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           const found = await session.inspect(signal)
           const report = { ...found, refusal: refusalOf(settings, found) }
-          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.'] } : report }
+          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, CHECK_SAYS.notEncrypted] } : report }
         } finally {
           session.destroy()
         }

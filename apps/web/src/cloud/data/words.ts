@@ -1,5 +1,6 @@
 /** What the page and the panel about the databases of an organisation say about states, names and sizes, and why something was refused (WIS-4). */
 import { DATA_SYSTEM_TITLES, isDataApp, type DataConnection, type DataHidden, type DataLoad, type DataQuestion, type DataReason, type DataShown, type DataTableName } from '@nexgile/platform-client'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type { TFunction } from 'i18next'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
 import { serverNow } from '../../server-clock'
@@ -23,6 +24,16 @@ export function stateOf({ state, isChecking, confirmed }: Pick<DataConnection, '
   if (state === 'choose') return { key: 'web.data.state.choose', tone: 'warn' }
   // a person said it here, where the system does not tell it
   return { key: confirmed ? 'web.data.state.confirmed' : 'web.data.state.ready', tone: 'good' }
+}
+
+const ANSWERS_IN = /^The server answers in (\d+) ms\.$/
+const CAN_READ = /^It can read ([\d,]+) tables and views\.$/
+/** A line of the check. It is kept in English, as the platform cannot know who reads it; what a server said itself stays as it is. */
+export function checkWords(line: string, t: TFunction): string {
+  const ms = ANSWERS_IN.exec(line)?.[1]
+  if (ms !== undefined) return t('web.data.check.says.answers', { time: formatNumber(Number(ms)) })
+  const count = Number(CAN_READ.exec(line)?.[1]?.replaceAll(',', '') ?? NaN)
+  return Number.isNaN(count) ? builtIn(line) : t('web.data.check.says.tables', { count, number: formatNumber(count) })
 }
 
 const isSameDay = (one: Date, other: Date): boolean => one.toDateString() === other.toDateString()
