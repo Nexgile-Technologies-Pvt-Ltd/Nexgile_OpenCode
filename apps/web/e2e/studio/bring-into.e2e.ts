@@ -213,6 +213,8 @@ test('sixty places over every kind of file, each decided in the browser', async 
     await expect(panel(page)).toHaveAttribute('data-ready', '')
     await page.locator('[data-go-through]').click()
     asked = 0
+    // the dialog keeps its height, so no press misses when the words of the file arrive, and "Next" stays where it is
+    const stoodAt: number[] = []
     for (let at = 1; at <= round.places; at += 1) {
       await expect(through(page).locator(`[data-through-at="${at}"]`)).toBeVisible()
       const shown = await through(page).locator('[data-shown]').getAttribute('data-shown')
@@ -220,8 +222,10 @@ test('sixty places over every kind of file, each decided in the browser', async 
       if (shown === 'files') inCode.push((await through(page).locator('[data-place]').getAttribute('data-place'))!)
       // the last radio is the branch that comes
       await through(page).getByRole('radio').last().check()
+      stoodAt.push(Math.round((await through(page).locator('[data-through-next]').boundingBox())!.y))
       await through(page).locator('[data-through-next]').click()
     }
+    expect(stoodAt.filter((y) => Math.abs(y - stoodAt[0]!) > 4), `"Next" stays where it is: ${stoodAt.join(', ')}`).toEqual([])
     // and once more all of it, when the last place is decided
     expect(asked, `questions to the service for ${round.places} places`).toBeLessThanOrEqual(2 * round.places + 4)
     await expect(through(page)).toHaveCount(0)

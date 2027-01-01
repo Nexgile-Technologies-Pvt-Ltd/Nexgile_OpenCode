@@ -224,7 +224,7 @@ export function GoThrough({ conflicts, total, names, around, files, decisions, t
   const next = () => (isLast ? onClose() : setAt(at + 1))
   return (
     <SettingsDialog
-      name="go-through" title={t('studio.promotions.through.title')} description={<p>{t('studio.promotions.through.about')}</p>} wide="xl" scrollBody onClose={onClose} onSubmit={next}
+      name="go-through" title={t('studio.promotions.through.title')} description={<p>{t('studio.promotions.through.about')}</p>} wide="xl" scrollBody steady onClose={onClose} onSubmit={next}
       actions={<>
         <span className="me-auto text-label-sm text-secondary" data-through-at={at + 1}>{t('studio.promotions.through.at', { at: formatNumber(at + 1), all: formatNumber(total) })}</span>
         {at > 0 && <SecondaryButton onClick={() => setAt(at - 1)} data-through-back="">{t('studio.promotions.through.back')}</SecondaryButton>}

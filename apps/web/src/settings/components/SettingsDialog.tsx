@@ -36,9 +36,11 @@ export interface SettingsDialogProps {
   wide?: boolean | 'lg' | 'xl'
   /** Keep the heading and actions in view while long content scrolls. */
   scrollBody?: boolean
+  /** With `scrollBody`: as high as this from the start, whatever stands in it. For one that shows one thing after the other, or more after a moment: nothing moves away from under a press. */
+  steady?: boolean
 }
 
-export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody }: SettingsDialogProps) {
+export function SettingsDialog({ title, besideTitle, description, children, actions, onClose, busy = false, onSubmit, name, wide = false, scrollBody, steady = false }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const scrollByDefault = useContext(ScrollDialogBodyContext)
@@ -91,7 +93,7 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
           event.stopPropagation()
           onSubmit?.(event)
         }}
-        className={scroll ? DIALOG_SCROLL_LAYOUT : 'flex flex-col gap-4 p-5'}
+        className={scroll ? `${DIALOG_SCROLL_LAYOUT} ${steady ? 'h-144 [&>[data-dialog-body]]:flex-1' : ''}` : 'flex flex-col gap-4 p-5'}
       >
         {scroll ? (
           <DialogSections titleId={`${id}-title`} title={title} beside={besideTitle} actions={actions}>{content}</DialogSections>
