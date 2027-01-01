@@ -18,6 +18,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | Option | What it does |
 | --- | --- |
 | `--way tables`, `--way notes` or `--way map` | What the agent knows beside the tables: nothing, the notes that people write at tables and words, or the right map of the company, over which one question goes to several sources. Without it, all three with a real model |
+| `--way draft` | The agent drafts the map first, with the papers of the company, and somebody approves all of it without reading it. Then the same questions are asked. So it is the least that a draft is worth. Needs a real model, and is not one of the three |
 | `--runs 3` | How often. With a real model three times, if you say nothing |
 | `--people all` | Asks also as the two people who may not see everything. The programs are always measured with all three |
 | `--only open-claims,stars-2026` | Only these questions, while you repair something. Such a run is not written down |
@@ -172,6 +173,11 @@ bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real 
 
 | Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in Arabic | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 43 | 0.026 | 27.6 | none |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in Hindi | 1 | 9 of 10 | 0 | 50 of 100 | 80 | 0 | 36 | 0.0348 | 21.7 | cancelled-orders (nothing) |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in Japanese | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 40 | 0.039 | 24 | none |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in French | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 38 | 0.0469 | 14.4 | none |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in German | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 42 | 0.0477 | 13.9 | none |
 | 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 3 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 42 | 0.0334 | 33.9 | none |
 | 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 2 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 38 | 0.0305 | 45 | none |
 | 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 1 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 44 | 0.0566 | 42 | none |
@@ -372,6 +378,20 @@ Of the newest measurement of each model and way.
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, "This is wrong" said in other languages (#2477).** What somebody says about a wrong number can be in German, French, Hindi, Japanese and Arabic too (`bun run map:wrong --language ja`). One run each with `deepseek-flash` at `546237fa5`, in words and without a number:
+
+| Said in | Found and repaired | Known answers before and after | Worse in silence | Calls | US$ |
+| --- | --- | --- | --- | --- | --- |
+| German | 10 of 10 | 50 and 94 of 100 | 0 | 42 | 0.048 |
+| French | 10 of 10 | 50 and 94 | 0 | 38 | 0.047 |
+| Japanese | 10 of 10 | 50 and 94 | 0 | 40 | 0.039 |
+| Hindi | 9 of 10 | 50 and 80 | 0 | 36 | 0.035 |
+| Arabic | 10 of 10 | 50 and 94 | 0 | 43 | 0.026 |
+
+- **The explanation is in the language of whoever said it.** In the first Japanese run three of ten were in English. A sentence in another language is asked for again, at most twice. In these runs all that came are in the right one.
+- **One explanation is missing**, in German. The page shows that change without a sentence.
+- **The one that was not found** is the turnover with the cancelled orders, in Hindi: the agent read in the words of the map that they do not count, and did not see that the formula counts them. In the run before this one it found it.
 
 **2027-01-01, the same questions in other languages (#2477).** People ask in their own language over a map that the company wrote in English. All 120 questions have their German words now, and 40 of them (30 and 10, over all kinds) have French, Hindi, Japanese and Arabic ones. `--language` asks them. With `deepseek-flash` at `2d312cdb8`:
 

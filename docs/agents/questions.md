@@ -822,7 +822,9 @@ Nobody has to type 40 columns. A [connected Runtime](connect-studio.md#the-table
 chooses some, and a draft comes back:
 
 - names, kinds, keys, and links by the keys of the database or by names that fit;
-- the comments that the database has for its columns, as what they mean;
+- the comments that the database has for its columns, as what they mean. One that says what the codes of its column stand for, such as `10 web, 20 shop,
+  30 phone` or `0 = no, 1 = yes`, becomes `value_words` too, so that an answer says "phone" and not 30, and people can ask for it. That happens only when the
+  whole comment is such a list, after a name in front of it or in brackets behind it;
 - days that are kept as digits: the database counts for whole numbers and short texts how many of their values are days, and no value leaves it for
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is

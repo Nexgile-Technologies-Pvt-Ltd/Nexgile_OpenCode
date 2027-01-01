@@ -19,7 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { MINUTES } from '@nexgile/agent-ontology/bench'
-import { otherLanguageOf } from '@nexgile/agent-ontology/drafting'
+import { otherLanguageOf, shortCode } from '@nexgile/agent-ontology/drafting'
 import type { KeyReading } from '@nexgile/agent-spec/key-rules'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
 import { SCHEMAS, SYSTEMS, type SystemName, withClient } from '../../infra/dev/company/install.ts'
@@ -112,13 +112,13 @@ export interface DraftRun {
  * As somebody who knows the company: the table and the number that stand in the right map, and whether its numbers leave out what is cancelled or a test. What is asked in words of the agent is not
  * answered, because only a person understands it, and neither is a limit in days: it stands in the papers, and whoever asks for it has overlooked it.
  */
-const whoKnows = (right: readonly RightValues[]) => (question: CompanyMapDraftRun['questions'][number], run: CompanyMapDraftRun): string | null => {
+export const whoKnows = (right: readonly RightValues[]) => (question: CompanyMapDraftRun['questions'][number], run: CompanyMapDraftRun): string | null => {
   if (question.asks === 'which_table') { const tables = new Set([...entriesOf('objects').values()].map(({ table }) => short(table))); return question.options.find(({ text }) => tables.has(short(text)))?.id ?? null }
   if (question.asks === 'which_number') { const at = knowsNumber(question.numbers, run.numbers, right); return at === null ? null : String(at + 1) }
   return question.rows ? knowsRows(question, run.numbers) : null
 }
 /** What each number of the right map gives, asked through the product in a world that has this map. */
-async function valuesOfRightMap(seed: number, say: (line: string) => void): Promise<RightValues[]> {
+export async function valuesOfRightMap(seed: number, say: (line: string) => void): Promise<RightValues[]> {
   const world = await openMeasuredWorld({ way: 'map', model: null, seed, say })
   try { return await rightValues(world.valueOf) } finally { await world.close() }
 }
@@ -138,7 +138,8 @@ export async function measureDrafts({ model, runs, language, most, seed = FIXED_
       const numbers = withPapers ? await countNumbers(run.numbers, rightOnes, world.valueOf) : null
       const { counts: { pairs: _pairs, ...counts }, right, proposed } = await countProposals(draftedOf(entries), world.company, keysOf)
       const objects = entries.filter(({ kind }) => kind === 'object').map(({ content }) => content)
-      const isOther = (text: unknown): boolean => typeof text === 'string' && otherLanguageOf([text], language) !== null
+      // a few words of German can be Dutch too, and no word of Japanese is
+      const isOther = (text: unknown): boolean => typeof text === 'string' && (text.length > 40 || ['ja', 'ko', 'zh'].includes(shortCode(language))) && otherLanguageOf([text], language) !== null
       const named = objects.filter(({ title, description, table }) => description && !isOther(description) && String(title).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase() !== short(table).replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()).length
       const { ok: _ok, ...refused } = asked
       made.push({

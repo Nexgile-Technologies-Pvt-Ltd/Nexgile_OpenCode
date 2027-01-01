@@ -477,6 +477,18 @@ describe('what a person is asked', () => {
     expect(numbers.map((number) => withAllRows(number, rows, apart)?.where ?? null)).toEqual([null, null, 'not bill.late', null])
     expect(numbers.map((number) => withAllRows(number, rows, apart) !== null)).toEqual([true, true, true, false])
   })
+  test('one number alone is enough for a mark that the papers name: the others have overlooked it', () => {
+    const numbers = read([
+      { name: 'fees', title: 'Turnover', formula: 'sum(minutes)', where: 'not pupil.guest and state != "C"' }, { name: 'lessons', title: 'Lessons' }, { name: 'cancelled', title: 'Cancelled lessons', formula: 'count(state == "C")' },
+    ]).numbers
+    const asked = (sentences: string[]) => openRows(numbers, [], map, sentences).map(({ key, numbers: ids }) => [key, ids])
+    expect(asked([])).toEqual([])
+    expect(asked(['A pupil has one lesson in a week.'])).toEqual([])
+    // "turnover" is what is explained here, and the guests are a part of it
+    expect(asked(['Turnover. What we earn, without guests.'])).toEqual([])
+    // what was cancelled is a state and no mark, so one number that leaves it out is about it
+    expect(asked(['Guest. Somebody who tries us out.', 'State. C is a cancelled lesson.'])).toEqual([['pupil-record.guest marked over school', ['lessons', 'cancelled']]])
+  })
   test('a view counts as one that leaves it out, and one number alone is no rule', () => {
     const [fees, , lessons] = all as [ModelNumber, ModelNumber, ModelNumber]
     expect(openRows([fees, lessons], [], map)).toEqual([])
