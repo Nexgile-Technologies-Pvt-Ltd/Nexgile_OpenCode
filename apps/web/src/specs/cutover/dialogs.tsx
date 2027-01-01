@@ -10,6 +10,7 @@ import { presetTimeZone, timeZoneChoices } from '../../cloud/agents/new-workspac
 import { formatNumber, zoneName } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { PeopleNotRead } from '../components/lists-not-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
@@ -322,6 +323,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
         <PersonField id={`${id}-owner`} label={t(form.kind === 'decision' ? 'specs.cutover.step.decider' : 'specs.cutover.step.owner')} hint={form.kind === 'decision' ? t('specs.cutover.step.deciderHint') : undefined} members={members} value={owner} was={step?.owner ?? null} busy={busy} fault={shown('owner-typed')} onChange={setOwner} />
         <PersonField id={`${id}-deputy`} label={t('specs.cutover.step.deputy')} members={members} value={deputy} was={step?.deputy ?? null} busy={busy} fault={shown('deputy-typed')} onChange={setDeputy} />
       </div>
+      <PeopleNotRead client={client} orgId={params.orgId} projectId={params.projectId} />
       <div className="flex min-w-0 flex-wrap gap-3">
         <div className="min-w-0 flex-1 basis-60">
           <Field id={`${id}-length`} label={t('specs.cutover.step.length')} hint={t('specs.cutover.step.lengthHint')} fault={shown('length')}>

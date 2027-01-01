@@ -4,6 +4,7 @@
  */
 import { Fragment, useId, useState } from 'react'
 import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
+import { InBrackets } from '@nexgile/ui/in-brackets'
 import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
 import type { Approval } from '../../inbox/words.ts'
 import type { Texts } from '../../i18n/index.ts'
@@ -82,7 +83,7 @@ export function SentenceList({ view, isOver = false }: SentenceListProps) {
                       <span className={`rounded-sm box-decoration-clone ${LOOK[is]}`}>{wordsOf(text.slice(start, end))}</span>
                       {is !== 'nothing' && (
                         <button type="button" data-sentence={is} aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${number}` : undefined} onClick={() => setOpen(isOpen ? null : number)} className={`${MARK} ${LOOK[is]}`}>
-                          <span className="min-w-0 break-words">{is === 'held' ? bySource(texts, lines[number]!.by).map(({ name }) => name).join(' · ') : t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}</span>
+                          <span className="min-w-0 break-words"><InBrackets>{is === 'held' ? bySource(texts, lines[number]!.by).map(({ name }) => name).join(' · ') : t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}</InBrackets></span>
                           <Icon name="down" className={isOpen ? 'rotate-180' : ''} />
                         </button>
                       )}
@@ -108,7 +109,7 @@ function Behind({ id, line: { is, missing, says, by } }: { id: string; line: Sen
   const sources = bySource(texts, by)
   return (
     <div id={id} role="group" aria-label={t(is === 'held' ? 'sentences.passages' : 'sentences.about')} className="mt-2 space-y-3 rounded-lg border border-subtle bg-sunken px-3 py-2 text-label">
-      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: visible(new Intl.ListFormat(language, { type: 'conjunction' }).format(missing)) })}</p>}
+      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
       {is !== 'held' && says !== '' && <p className="break-words">{t('sentences.says', { says: visible(says) })}</p>}
       {sources.length === 0 && missing.length === 0 && says === '' && <p className="text-secondary">{t('sentences.nothingAbout')}</p>}
       {sources.map(({ name, passages }, at) => (

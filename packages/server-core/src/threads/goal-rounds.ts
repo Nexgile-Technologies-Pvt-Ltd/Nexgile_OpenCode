@@ -17,7 +17,7 @@ import { cardDecisions, suggestionsStatus } from '@nexgile/shared/threads/cards'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import {
   bestValue,
-  changeOf,
+  changeBetween,
   countedValues,
   type Goal,
   type GoalAction,
@@ -721,7 +721,7 @@ export class GoalRounds {
     const value = file.values.find(({ id }) => id === rounds.find(round => round.n === n)!.value)!
     const before = countedValues(file.values).filter(one => one.id !== value.id && one.round < n)
     const best = bestValue(goal, before)
-    const isBetter = best ? !value.not && changeOf(goal, best.value, value.value) === 'better' : undefined
+    const isBetter = best ? !value.not && changeBetween(goal, best, value) === 'better' : undefined
     const since = rounds.findLast(round => round.n < n)?.at ?? goal.setAt
     const isAnythingKnown = file.tries.some(({ knownAt }) => knownAt && knownAt > since)
     const isWaiting = !isBetter && !isAnythingKnown && (file.tries.some(isOpenTry) || this.openCards(project, goal.id) > 0)

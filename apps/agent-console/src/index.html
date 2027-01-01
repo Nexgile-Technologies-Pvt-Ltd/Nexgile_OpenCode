@@ -12,7 +12,13 @@
   <link rel="icon" href="data:,">
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <!-- Seen after 15 seconds, without a script: a browser that is much too old runs none of ours. The Console takes its place -->
+    <div class="not-begun" role="alert">
+      <p>The Nexgile Console is taking long to start. Load the page again. If that does not help, this browser may be too old: use Chrome or Edge 113, Firefox 125, Safari 16.4, or a newer version.</p>
+      <p lang="de">Die Nexgile Console braucht lange zum Starten. Laden Sie die Seite neu. Hilft das nicht, ist dieser Browser vielleicht zu alt: Nehmen Sie Chrome oder Edge 113, Firefox 125, Safari 16.4 oder eine neuere Version.</p>
+    </div>
+  </div>
   <noscript>The Nexgile Console needs JavaScript. / Die Nexgile Console braucht JavaScript.</noscript>
   <script type="module" src="./main.tsx"></script>
 </body>

@@ -6,6 +6,9 @@
  * - `filling`: the script had not come to its end. The main database is emptied, and the script runs again.
  * - a thread that is `copying`: its database goes, and is copied again.
  * - another `version` than the one that was chosen: the data goes over to the newer server again; the older files are there until it is through.
+ *
+ * The files may also come from another workspace (`workspaceId`): from the one of a thread that has this machine, or from an environment that was built ahead. They were copied
+ * while the server stood still or had ended. Then its roles get the passwords of this one, and the databases of threads that are not here go.
  */
 import { existsSync, mkdirSync, promises, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -34,6 +37,8 @@ interface About {
   workspaceId: string
   filled?: SideServiceFilled
   threads: Record<string, 'copying' | 'ready'>
+  /** Those of `threads` that came with the files of another workspace, and go at the next start. */
+  strangers?: string[]
 }
 
 export interface Passwords {
@@ -285,18 +290,36 @@ export class OneService {
     this.doing('starting')
     const at = performance.now()
     const engine = this.engineFor(this.about.version)
-    if (this.about.workspaceId !== this.o.workspaceId) {
-      // The disk came from another workspace, which knows the passwords
-      await engine.setPasswords()
-      this.about.workspaceId = this.o.workspaceId
-      this.writeAbout()
-    }
+    await this.takeOver(engine)
     await engine.start()
     this.isUp(at)
+    await this.dropStrangers()
     if (this.about.filling) {
       await engine.emptyMain()
       await this.fillIn()
     }
+  }
+
+  /** The files came from another workspace, which knows the passwords. */
+  private async takeOver(engine: Engine): Promise<void> {
+    const about = this.about!
+    if (about.workspaceId === this.o.workspaceId) return
+    await engine.setPasswords()
+    about.strangers = Object.keys(about.threads)
+    about.workspaceId = this.o.workspaceId
+    this.writeAbout()
+  }
+
+  /** The databases of the other workspace's threads. */
+  private async dropStrangers(): Promise<void> {
+    const about = this.about!
+    for (const name of about.strangers ?? []) {
+      await this.engine!.drop(name)
+      delete about.threads[name]
+    }
+    if (!about.strangers) return
+    delete about.strangers
+    this.writeAbout()
   }
 
   private isUp(since: number): void {
@@ -382,7 +405,7 @@ export class OneService {
     if (!next.takeFrom) throw new Error(`${SIDE_SERVICE_NAMES[this.o.kind]} ${from} cannot become ${to}.`)
     this.doing('starting')
     const at = performance.now()
-    if (about.workspaceId !== this.o.workspaceId) await engine.setPasswords()
+    await this.takeOver(engine)
     await engine.stop()
     rmSync(this.folderOf(to), { recursive: true, force: true })
     try {
@@ -397,12 +420,13 @@ export class OneService {
       throw new Error(`The data stays in version ${from}, because it did not go over to ${to}: ${messageOf(error)}`)
     }
     await engine.stop()
-    Object.assign(about, { version: to, workspaceId: this.o.workspaceId })
+    about.version = to
     this.writeAbout()
     this.engine = next
     this.engineOf = to
     rmSync(this.folderOf(from), { recursive: true, force: true })
     this.isUp(at)
+    await this.dropStrangers()
   }
 
   /** Each thread's own is made once, at its first connection. One that somebody dropped stays away: they may make it again as they like. */

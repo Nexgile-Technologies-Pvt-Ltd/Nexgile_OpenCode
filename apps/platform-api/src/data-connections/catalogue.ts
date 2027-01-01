@@ -16,6 +16,8 @@ const NAME = 300
 const DEFINITION = 20_000
 /** With the print of the whole one at its end, so that a change behind the cut is a change too. */
 const definitionOf = (text: string | null): string | null => (text !== null && text.length > DEFINITION ? `${cut(text, DEFINITION - 80)}\n… ${new Bun.CryptoHasher('sha256').update(text).digest('hex')}` : cut(text, DEFINITION))
+/** It was too long to keep, so nobody can read from it how the view is made. */
+export const isCutShort = (definition: string | null): boolean => definition !== null && /\n… [0-9a-f]{64}$/.test(definition)
 /** A longer one is unclear, so where something is hidden, the column is too. */
 const madeOfOf = (text: string | null): string | null => (text !== null && text.length > 5_000 ? '' : text)
 

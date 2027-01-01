@@ -76,6 +76,8 @@ describe('an answer', () => {
     expect(question.parts.every(({ id, state, rows, waitsFor }) => /^p\d+$/.test(id) && state === 'ok' && rows! > 0 && (waitsFor === null || question.parts.some((one) => one.id === waitsFor)))).toBe(true)
     expect(new Set(question.parts.map(({ name }) => name))).toEqual(new Set(['CRM', 'ERP']))
     expect(question).toMatchObject({ state: 'ok', rows: 2, question: PER_REGION })
+    // a source that begins later than the other one would give a share of nothing, so each of them is asked for its first day too, and the record says which question that was
+    expect(question.parts.filter(({ isFirstDay }) => isFirstDay).map(({ title, rows }) => [title, rows]).sort()).toEqual([['Call', 1], ['Invoice', 1]])
     // all that it rests on, though the question names nothing but the number
     expect(question.uses.map(({ kind, id }) => `${kind}/${id}`).sort()).toEqual(['link/call-account', 'link/invoice-debtor', 'number/calls', 'number/calls-per-hundred', 'number/invoices', 'object/account', 'object/call', 'object/debtor', 'object/invoice', 'thing/customer'])
     const sent = await a.sent(question.id)

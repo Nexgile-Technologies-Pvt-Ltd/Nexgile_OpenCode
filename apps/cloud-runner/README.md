@@ -367,8 +367,11 @@ The machine of a thread starts on a copy of its workspace's volume. platform-api
   home folder in which programs and caches live. So `/data/config` with the chats, the other threads, their worktrees and
   `credentials.enc` goes, as do `~/.ssh`, `~/.config`, the shell's history and the files in which package managers keep a
   sign-in.
-- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)): a thread's machine keeps which ones are on, and fills servers of
-  its own. A workspace that begins with a build of an environment keeps their data too, with new passwords.
+- The databases beside the workspace ([guide](../../docs/cloud/databases-in-a-workspace.md)) stay with their data. Their servers stood still while the volume was copied, so each opens
+  its files as after a crash. Before that they get new passwords, and after it the databases of the other threads go (`strangers` in `src/side-services/one-service.ts`). A workspace that
+  begins with a build of an environment gets them in the same way. `bun infra/runner/databases-smoke.ts --copy` tries it with real servers that are written to meanwhile.
+- What Git ignores in a checkout gets a second name in the worktree of the thread (`withIgnored` in `packages/server-core/src/threads/worktrees.ts`): hard links, so that
+  a large `node_modules` is there at once.
 - In each repository go the records and branches of the other threads' worktrees, and every credential in a remote's
   address or in Git's settings. A rebase that somebody had begun in the checkout stays as it is.
 - The identity of this machine is written last. A start that was cut off cleans again, and

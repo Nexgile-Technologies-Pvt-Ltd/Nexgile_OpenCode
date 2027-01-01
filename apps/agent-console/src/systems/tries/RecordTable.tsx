@@ -27,7 +27,7 @@ function ShortList({ list }: { list: readonly string[][] }) {
       {list.map(([name = '–', ...more], index) => (
         <li key={index}>
           <bdi>{visible(name)}</bdi>
-          {more.length > 0 && <bdi className="text-secondary"> {visible(more.join(', '))}</bdi>}
+          {more.length > 0 && <bdi className="text-secondary"> {more.map(visible).join(', ')}</bdi>}
         </li>
       ))}
     </ul>

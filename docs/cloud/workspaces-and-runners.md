@@ -475,7 +475,9 @@ A copy is made in steps, because the workspace must not write in one of them:
 3. `cut()` ends with the content of this moment fixed. The runner lets the programs go on.
 4. `settled()` waits until the copy can be used.
 
-If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again.
+If the runner had to let go before the cut had ended (`holdMaxMs`), the copy is deleted and made again. From the third try on, a host that copies files leaves out what is
+in the [databases beside the workspace](databases-in-a-workspace.md) (`CopySource.withoutDatabases`, `databases: false` in the log): more of them may change than can be copied in
+that time. The thread's servers are then filled by their file, as at the beginning.
 
 | | Docker | Fly.io | Kubernetes |
 | --- | --- | --- | --- |

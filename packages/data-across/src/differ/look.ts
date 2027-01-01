@@ -3,16 +3,18 @@
  * tests call it directly. Which things there are, the part that leads the thing says: a row of another part without a partner there is no thing, as in every answer. Pure.
  */
 import { momentOf, parseDay } from '@nexgile/agent-spec/expr'
-import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type Compare, comparing, type Held, type Said, valueIn } from './same.ts'
+import { RowsThatCount } from './which.ts'
 
 export type DifferRow = ReadonlyArray<string | null>
 /** Places in the rows of this part. */
 export interface PartToLook {
   /** As the thing calls it. */
   name: string
-  key: { at: readonly number[]; fields: readonly string[]; rule: KeyReading; /** Those of `fields` that hold numbers. */ numbers: readonly string[] }
+  key: { at: readonly number[]; fields: readonly string[]; rule: KeyReading; /** Those that hold numbers, of `fields` and of `which.moved`. */ numbers: readonly string[] }
+  /** Where the map says which of several rows of one record counts, and where the row stands that got a new number. */
+  which?: { moved: { name: string; at: number } | null; firstBy: { name: string; at: number } | null; then: ReadonlyArray<{ at: number; isNumber: boolean }> }
   /** For each of `fields` of the whole. Null: this part does not have it. */
   fields: ReadonlyArray<{ at: number; held: Held; /** Where the currency of this row stands. */ currencyAt: number | null } | null>
   /** When somebody changed the row last. */
@@ -109,28 +111,26 @@ const isLater = (one: Changed, other: Changed): boolean => (one.isDay || other.i
 
 export class Looking {
   private readonly of: ToLook
-  private readonly rows: Array<Map<string, DifferRow>>
+  private readonly rows: RowsThatCount[]
   private readonly counts: Array<{ all: number; without: number; twice: number }>
-  private readonly keyOf: Array<(row: DifferRow) => string | null>
   private readonly compares = new Map<string, Compare>()
 
   constructor(of: ToLook) {
     this.of = of
-    this.rows = of.parts.map(() => new Map())
+    this.rows = of.parts.map(({ key: { at, fields, rule, numbers }, which }, place) => new RowsThatCount({
+      key: { fields: [...fields], rule, ...(which?.moved && { moved: which.moved.name }), ...(which?.firstBy && { firstBy: which.firstBy.name }) },
+      keyAt: at, numbers: new Set(numbers), movedAt: which?.moved?.at ?? null, byAt: which?.firstBy?.at ?? null, then: which?.then ?? [],
+      // which things there are, the part that leads says
+    }, place === 0 ? { has: () => true } : { has: (key) => this.rows[0]!.has(key) }, isBetter))
     this.counts = of.parts.map(() => ({ all: 0, without: 0, twice: 0 }))
-    this.keyOf = of.parts.map(({ key }) => { const make = commonKeyMaker(key.fields, key.rule, new Set(key.numbers)); return (row) => make(key.at.map((at) => row[at] ?? null)) })
   }
 
   /** The part that leads comes first: of the others only the rows are kept that belong to one of its things. */
   add(part: number, row: DifferRow): void {
-    const [count, rows] = [this.counts[part]!, this.rows[part]!]
+    const count = this.counts[part]!
     count.all++
-    const key = this.keyOf[part]!(row)
-    if (key === null) { count.without++; return }
-    if (part > 0 && !this.rows[0]!.has(key)) return
-    const before = rows.get(key)
-    if (before) count.twice++
-    if (!before || isBetter(row, before)) rows.set(key, row)
+    const is = this.rows[part]!.add(row)
+    if (is === 'without' || is === 'twice') count[is]++
   }
 
   private compare(field: number, one: number, other: number): Compare {
@@ -166,8 +166,9 @@ export class Looking {
     })
     const items: Difference[] = []
     let all = 0
-    for (const [key, lead] of this.rows[0]!) {
-      const rows = parts.map((_, at) => (at === 0 ? lead : this.rows[at]!.get(key)))
+    for (const key of this.rows[0]!.keys()) {
+      const rows = parts.map((_, at) => this.rows[at]!.get(key))
+      const lead = rows[0]!
       for (const [field, { name }] of fields.entries()) {
         const one = this.look(field, rows, found[field]!)
         if (!one || list?.field !== name || !list.kinds.includes(one.said)) continue

@@ -4,7 +4,7 @@
  */
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { ask, call, ended, openAsk, questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
-import { approveAll, asPerson, begin, card, decide, hasDecided, openEntry, pick, saveDraft, sendDrafts } from './support/company-map.ts'
+import { approveAll, asPerson, begin, card, decide, fromCompany, hasDecided, openEntry, pick, saveDraft, sendDrafts } from './support/company-map.ts'
 import { inBothThemes, shot, WIDE } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
@@ -33,18 +33,19 @@ const regionOf = (customer: number) => ['North', 'South', 'East', 'West'][custom
 const complaints = Array.from({ length: CUSTOMERS }, (_, at) => at + 1).filter((n) => n % 13 === 0 || n % 7 === 0).map(regionOf)
 const invoices = Array.from({ length: CUSTOMERS * 3 }, (_, at) => regionOf(1 + ((at + 1) % CUSTOMERS)))
 const perHundred = (region?: string) => (100 * complaints.filter((one) => region === undefined || one === region).length) / invoices.filter((one) => region === undefined || one === region).length
-const shown = (value: number) => new Intl.NumberFormat('en', { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(value)
+const shown = (value: number) => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(value)
 
 test('a person writes a number over two sources, tries it, somebody else approves it, and an answer with it says how it was worked out', async ({ page, browser, org, addMember, scriptedModel }) => {
   test.setTimeout(420_000)
   sources = await twoSources(page, org)
-  await addMember(org, 'admin@acme.test', 'admin')
   await page.setViewportSize(WIDE)
   await sendDrafts(page, org, [
-    { kind: 'number', content: { id: 'complaints', title: 'Complaints', description: 'All that customers complained about.', object: 'complaint', formula: 'count()', unit: 'complaints', day: 'opened_on' } },
-    { kind: 'number', content: { id: 'invoices', title: 'Invoices', description: 'All that were sent.', object: 'invoice', formula: 'count()', unit: 'invoices', day: 'sent_on' } },
+    { kind: 'number', content: { source: fromCompany('sales.complaints'), id: 'complaints', title: 'Complaints', description: 'All that customers complained about.', object: 'complaint', formula: 'count()', unit: 'complaints', day: 'opened_on' } },
+    { kind: 'number', content: { source: fromCompany('sales.invoices'), id: 'invoices', title: 'Invoices', description: 'All that were sent.', object: 'invoice', formula: 'count()', unit: 'invoices', day: 'sent_on' } },
   ])
   await approveAll(page, org, ['number/complaints', 'number/invoices'])
+  // from here on there are two people, so nobody approves what they wrote themselves
+  await addMember(org, 'admin@acme.test', 'admin')
 
   // written in the form, as a formula with two other numbers in it
   await begin(page, org, 'number', TITLE, 'How often somebody complains, held against what we send.')
@@ -82,7 +83,8 @@ test('a person writes a number over two sources, tries it, somebody else approve
   await openEntry(page, org, 'number/complaints')
   await expect(splits).toContainText('State')
 
-  await useModel(org, await scriptedModel((body) => questionOf(body).includes('region')
+  await useModel(org, await scriptedModel((body) => questionOf(body).includes('Turnover') ? call('count_with_map', { query: 'select region, turnover from customer group by region order by region', check_query: 'select region, turnover / invoices * invoices as again from customer group by region order by region', row: 'all', unit: 'EUR', checked_how: 'As the invoices times what one of them is worth' })
+    : questionOf(body).includes('region')
     ? call('count_with_map', { query: `select region, ${IN_SQL} from customer group by region order by region`, check_query: `select region, 100 * complaints / invoices as again from customer group by region order by region`, row: 'all', unit: 'complaints', checked_how: 'With the two numbers in it' })
     : call('count_with_map', { query: `select ${IN_SQL}`, check_query: 'select 100 * complaints / invoices as again', row: 'last', unit: 'complaints', checked_how: 'With the two numbers in it' })))
   await openAsk(page, org)
@@ -92,10 +94,15 @@ test('a person writes a number over two sources, tries it, somebody else approve
   await one.locator('[data-worked-out-of]').click()
   const plan = one.locator('[data-worked-out]')
   await expect(plan.locator('[data-plan="ok"]')).toBeVisible()
+  // the two sums, since when there are rows of each, and then a program divides one by the other
+  await expect(plan.locator('[data-steps]')).toContainText(en('web.data.plan.firstDay', { what: 'Complaint' }))
+  await expect(plan.locator('[data-steps] > li').last()).toContainText(en('web.data.plan.nothingKept'))
+  await expect(plan.locator('[data-steps]')).not.toContainText(en('web.data.end.failed'))
   const made = plan.locator(`[data-plan-number="${TITLE}"]`)
   await expect(made.locator('pre')).toHaveText('100 * complaints / invoices')
   await expect(made.locator('[data-plan-apart]')).toHaveText(en('web.data.plan.apartSums', { names: 'Complaint and Invoice' }))
   await expect(plan.locator('[data-plan-number]')).toHaveCount(3)
+  await made.scrollIntoViewIfNeeded()
   await shot(page, 'number-answer')
   await inBothThemes(page)
 
@@ -105,6 +112,17 @@ test('a person writes a number over two sources, tries it, somebody else approve
   await byRegion.locator('[data-worked-out-of]').click()
   await expect(byRegion.locator('[data-plan="ok"]')).toBeVisible()
   await shot(page, 'number-by-region')
+
+  // one sum, whose rows lie in one system and by what it is split in the other one
+  const turnover = await ask(page, 'Turnover of each region?')
+  await ended(turnover, 'card')
+  await turnover.locator('[data-worked-out-of]').click()
+  const single = turnover.locator('[data-plan-number="Turnover"]')
+  await expect(single.locator('pre')).toHaveText('sum(amount)')
+  await expect(single.locator('[data-plan-apart]')).toHaveText(en('web.data.plan.apartRows', { names: 'Customer and Invoice' }))
+  await single.scrollIntoViewIfNeeded()
+  await shot(page, 'number-rows')
+
   await page.setViewportSize({ width: 390, height: 844 })
   await expectNoSidewaysScroll(page, 'the cards of numbers below a plan, on a phone')
   await expectNoSeriousViolations(page)

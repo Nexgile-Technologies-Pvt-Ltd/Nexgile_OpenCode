@@ -1,7 +1,8 @@
 # Supported browsers
 
 The web app (`apps/web`) runs in current desktop and phone browsers. This page is the policy (WEB-12), what happens in a
-browser outside it, and how to report a problem. The table is Proposed until the repository owner confirms it in #482; a
+browser outside it, and how to report a problem. The Console of the Runtime has a rule of its own, because people outside
+of the company use a page of it: [Browsers](../agents/console.md#browsers). The table is Proposed until the repository owner confirms it in #482; a
 change of policy is an edit of this table and of `apps/web/src/browser-support/policy.ts` (`SUPPORTED_BROWSERS`), which the
 unsupported-browser page lists. A unit test (`apps/web/src/browser-support/__tests__/unsupported-page.test.tsx`) keeps the
 two the same.
@@ -26,7 +27,8 @@ work. Two checks tell the person before something breaks:
 
 - **The feature check.** When the app starts, `apps/web/src/browser-support/check.ts` checks the browser features the screens
   cannot work without: `WebSocket`, `ResizeObserver`, `IntersectionObserver`, `crypto.randomUUID`, `Array.prototype.at`,
-  `Array.prototype.findLast`, `Object.hasOwn`, and the CSS features `:has()`, container queries, `color-mix()` and
+  `Array.prototype.findLast`, `Object.hasOwn`, `Map.groupBy`, `Promise.withResolvers`, `AbortSignal.any`, `URL.parse`,
+  `Intl.Segmenter`, `Element.checkVisibility`, and the CSS features `:has()`, container queries, `color-mix()` and
   `oklch()`. When one is missing the tab shows "This browser is not supported" instead of the app: the table above, the
   missing features under "Details", and **Continue anyway**, which opens the app for that tab only (a new tab asks again).
   The crash reporter gets a `browser_unsupported` breadcrumb, and `browser_continue_anyway` when the person continues, each

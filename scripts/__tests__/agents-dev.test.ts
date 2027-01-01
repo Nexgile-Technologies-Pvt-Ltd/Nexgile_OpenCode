@@ -926,7 +926,12 @@ describe('the settings that the Runtime gets', () => {
   })
 
   test('with --features=files the services that read pages are the made-up ones, under their real names, and no page can go to a cloud', () => {
-    const network = (...features: string[]) => read(runtimeSettings({ ...ports, pageReaders: 4276 }, 'a-client', null, features)).network
+    const readOnce = new Map<string, ReturnType<typeof read>['network']>()
+    const network = (...features: string[]) => {
+      const key = features.join()
+      if (!readOnce.has(key)) readOnce.set(key, read(runtimeSettings({ ...ports, pageReaders: 4276 }, 'a-client', null, features)).network)
+      return readOnce.get(key)!
+    }
     const wayOf = (host: string, ...features: string[]) => network(...features).otherProxies.find(({ hosts }) => hosts.some((one) => host === one || (one.startsWith('.') && host.endsWith(one))))?.proxy
     const [pages, others] = ['http://127.0.0.1:4276', { memory: 'http://127.0.0.1:4173', knowledge: 'http://127.0.0.1:4172', models: 'http://127.0.0.1:4175' }]
     expect(network('files').certificates).toEqual([expect.stringMatching(/agents-page-readers[/\\]authority\.pem$/)])

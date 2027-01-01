@@ -549,6 +549,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['installation.*', 'CTL-10'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
+  ['companyMap.leads.*', 'ONE-5'],
   ['companyMap.match.look', 'ONE-4'],
   ['companyMap.match.answer', 'ONE-4'],
   ['companyMap.match.answers', 'ONE-4'],

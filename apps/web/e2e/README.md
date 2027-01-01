@@ -7,7 +7,7 @@ Four Playwright suites test the web app in a real browser, in Chromium, Firefox 
 | The stack suite (WEB-11) | `playwright.config.ts` | OPS-01's local stack (`bun run cloud:dev`): platform-api, the development sign-in, the fake GitHub, the fake model, the runner | `bun run test:e2e:web` |
 | The development-runner suite (WEB-01) | `dev-runner/playwright.config.ts` | The headless server and the web dev server, which it starts itself | `bun run test:e2e:web:dev-runner` |
 | Listening with a screen reader (#1693) | `by-ear/playwright.config.ts` | The local stack, with Orca and the browsers in a container | `bun run test:by-ear` in `apps/web` ([more](../../../docs/agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) |
-| The long walk with a strict company (#2403) | `walks/playwright.config.ts` | The local stack with real workspaces. It takes about an hour | `bun run test:walk` in `apps/web` ([more](../../../docs/security/doors-and-rules.md#the-long-walk)) |
+| The long walk with a strict company (#2403) | `walks/playwright.config.ts` | The local stack with real workspaces. It takes about an hour | `bun run test:walk strict-company` in `apps/web` ([more](../../../docs/security/doors-and-rules.md#the-long-walk)) |
 
 The first two use the same ports (9100, 9101, 5180), so they never run at the same time: stop the stack
 (`bun run cloud:down`) before the development-runner suite.
@@ -135,7 +135,7 @@ in a row, once for each width: `over` (a field or a button reaches over the bord
 `on` (two things that can be pressed lie on each other). Look at each line in the app: a field that belongs over the border is no mistake.
 It works in every browser, and it is not for the tests that measure a time.
 
-### Wider spaces, and a contrast theme
+### Wider spaces, a contrast theme, and what is too pale
 
 ```bash
 NEXGILE_E2E_WIDE_TEXT=/tmp/wide.jsonl NEXGILE_E2E_CONTRAST_THEME=/tmp/contrast.jsonl bun run test:e2e:web -- roles.e2e.ts --project=chromium
@@ -146,7 +146,8 @@ Some people set wider spaces between lines, letters and words, and nothing may g
 before and is wrong with them, twice in a row, is a line of the file: `cut` (a box hides a part of its text), `short` (the same, and it ends in "…"),
 `out` (a text reaches out of its button), `on` (two texts or two controls lie on each other) and `sideways` (the whole page scrolls sideways).
 With the second one each page that a test leaves is looked at with a contrast theme of Windows, where the browser leaves out backgrounds and shadows
-(`@nexgile/ui/high-contrast`), in the state to which the test has brought it. Both work for the tests of the Console too
+(`@nexgile/ui/high-contrast`), in the state to which the test has brought it. `NEXGILE_E2E_PALE_PARTS=/tmp/pale.jsonl` looks there in light and
+in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). All three work for the tests of the Console too
 (`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
 
 ## Fixtures

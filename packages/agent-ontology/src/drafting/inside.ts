@@ -16,6 +16,8 @@ export interface DraftSource extends Source {
   /** What people of the company wrote about it. */
   about?: string
   reader: DatabaseReader
+  /** Views that only count, by their places: the query of each says so. They are places of numbers (DRF-2), and no things. */
+  counting?: ReadonlySet<string>
 }
 
 export interface Inside {
@@ -54,7 +56,7 @@ export async function lookInside(source: DraftSource, { today, known = new Set()
   for (const table of source.tables) {
     const place = placeOf(table)
     if (known.has(place) || also.has(place)) { wanted.push(table); continue }
-    const why = isNone(table) ?? whyNotWorth(table, (declared.get(place) ?? 0) > 0)
+    const why = isNone(table) ?? (source.counting?.has(place) ? 'ready_made' : whyNotWorth(table, (declared.get(place) ?? 0) > 0))
     // whether it is ready made can only be said of sums that nobody leads to. What the values say about that is asked below
     if (why !== null) leftOut.push({ table: place, why }); else wanted.push(table)
   }

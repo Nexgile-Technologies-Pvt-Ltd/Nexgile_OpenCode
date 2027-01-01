@@ -5,6 +5,7 @@
  */
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -521,7 +522,7 @@ test('what a release needs is not removed, and the names of who works with it st
   await nothingIsCut(page)
   await settled(page)
   await button(page, 'Remove').click()
-  await expect(dialog(page)).toContainText(`This package needs it: ${title}. As long as its version is active, it cannot be removed.`)
+  await expect(dialog(page)).toContainText(`This package needs it: ${inItsPlace(title)}. As long as its version is active, it cannot be removed.`)
   await dialog(page).getByLabel(REASON).fill('Nobody needs it')
   await dialog(page).getByRole('button', { name: 'Remove it now' }).click()
   await expect(dialog(page).getByRole('alert')).toContainText(/./)

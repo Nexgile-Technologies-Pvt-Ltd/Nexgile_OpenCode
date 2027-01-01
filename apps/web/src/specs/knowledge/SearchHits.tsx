@@ -2,10 +2,12 @@
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_NAME_MAX_CHARS, type KnowledgeHit } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { isNotTheirs, notRead } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import type { KnowledgePlace } from '../paths'
+import type { SpecsProblem } from '../specs-errors'
 import { HitSource } from './FileSource'
-import { StateBadge } from './FileState'
+import { type FindFiles, StateBadge } from './FileState'
 import { TrustBadge } from './FileTrust'
 import { ValidityBadge } from './FileValidity'
 import { OnlyYouSign } from './private/OnlyYouSign'
@@ -72,6 +74,21 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
 export function askedName(query: string): string {
   const name = query.trim().replace(/^["“„]+|["”“]+$/g, '').trim()
   return name.length > KNOWLEDGE_NAME_MAX_CHARS ? '' : name
+}
+
+/** The files that are called so. `problem`: nobody could say which, so that there can be some. */
+export interface NamedAnswer { files: Awaited<ReturnType<FindFiles>>; problem: SpecsProblem | null }
+
+/** Asked beside the passages: those are the answer, also while the names cannot be read. */
+export async function askNames(findFiles: FindFiles, query: string): Promise<NamedAnswer> {
+  const name = askedName(query)
+  if (name === '') return { files: [], problem: null }
+  try {
+    return { files: await findFiles(name), problem: null }
+  } catch (error) {
+    const problem = notRead('fileNames', error)
+    return { files: [], problem: isNotTheirs(problem) ? null : problem }
+  }
 }
 
 /** The files whose name has the words of the question. The search itself reads what is in the files, not what they are called. */

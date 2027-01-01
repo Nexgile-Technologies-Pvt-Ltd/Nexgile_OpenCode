@@ -1,0 +1,56 @@
+/**
+ * What `palePartsOf` (../pale-parts.ts) finds on a page of its own, in Chromium: each thing without words that is too pale, and nothing where a page does right.
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it these tests are skipped with that reason.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import type { Browser, Page } from '@playwright/test'
+import { palePartsOf } from '../pale-parts'
+
+async function launch(): Promise<Browser | string> {
+  if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
+  try {
+    const { chromium } = await import('@playwright/test')
+    return await chromium.launch()
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const browser = await launch()
+if (typeof browser === 'string') console.warn(`[pale-parts.browser.test] skipped: Chromium is not installed (${browser})`)
+
+const STYLE = `body { background: #fff; margin: 20px } input, select, textarea { background: #fff; border: 1px solid #767676 } :focus-visible { outline: 2px solid #1a73e8 } button { background: none; border: 0 }
+  .pale { border-color: #ddd } .own { appearance: none; width: 16px; height: 16px } .faint:focus-visible { outline: 2px solid #e4ecf7 }`
+const sign = (color: string) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 2L14 14" stroke="${color}" stroke-width="2"/></svg>`
+
+describe.skipIf(typeof browser === 'string')('what is too pale without words', () => {
+  let page: Page | null = null
+  afterAll(() => (browser as Browser).close())
+  const found = async (body: string, stops = 0): Promise<string[]> => {
+    page ??= await (browser as Browser).newPage()
+    await page.setContent(`<!doctype html><style>${STYLE}</style><main>${body}</main>`)
+    return palePartsOf(page, { stops })
+  }
+
+  test.each([
+    ['a field whose edge is hardly there', '<input class="pale" aria-label="Name">', 'the edge of a field is too pale (1.4 on #ffffff): input "Name" (.pale)'],
+    ['a field in a box whose edge is hardly there', '<div style="border: 1px solid #ddd"><input style="border: 0" aria-label="Name"></div>', 'the edge of a field is too pale (1.4 on #ffffff): input "Name" (.)'],
+    ['a box to tick that the page draws', '<input type="checkbox" class="own pale" aria-label="Yes">', 'a box to tick or a switch is too pale (1.4 on #ffffff): input "Yes" (.own.pale)'],
+    ['a switch', '<button role="switch" aria-checked="false" aria-label="On" style="width: 30px; height: 16px; background: #e5e5e5"><span style="display: block; width: 12px; height: 12px; background: #fff"></span></button>', 'a box to tick or a switch is too pale (1.3 on #ffffff): button "On" (.)'],
+    ['the sign on a button without words', `<button aria-label="Close">${sign('#bbb')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
+    ['a sign that something above makes paler', `<button aria-label="Close" style="opacity: 0.4">${sign('#555')}</button>`, 'the sign of a button is too pale (1.9 on #ffffff): button "Close" (.)'],
+  ])('%s is told', async (_, body, said) => {
+    expect(await found(body)).toEqual([said])
+  })
+
+  test('the line of the focus is told when somebody comes to it with Tab', async () => {
+    expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
+  })
+
+  test('what can be seen, what is switched off, what has words and what the browser draws are no faults', async () => {
+    expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
+      <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
+      <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>`, 12)).toEqual([])
+  })
+})

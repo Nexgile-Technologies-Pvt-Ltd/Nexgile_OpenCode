@@ -12,7 +12,7 @@
  * whether this server has them before it asks.
  * The SDK's `OAuthProtectedResourceMetadataSchema` and `OAuthMetadataSchema` parse both (metadata.test.ts).
  */
-import { TERMINAL_OAUTH_SCOPES, COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, DEVICE_GRANT_TYPE, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
+import { TERMINAL_OAUTH_SCOPES, COWORK_OAUTH_SCOPES, type MapOAuthScope, DEFAULT_OAUTH_SCOPES, DEVICE_GRANT_TYPE, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
 import { resourceUrl } from './resources.ts'
 
 /** `Cache-Control` of the three documents. */
@@ -28,20 +28,20 @@ export function issuerOf(publicUrl: string): string {
   return publicUrl.replace(/\/+$/, '')
 }
 
-/** What any client may ask for. */
-export const scopesOf = (cowork: boolean) => [...DEFAULT_OAUTH_SCOPES, ...(cowork ? COWORK_OAUTH_SCOPES : [])]
+/** What any client may ask for. `map`: the scopes of the company map that some organisation has (USE-8). */
+export const scopesOf = (cowork: boolean, map: readonly MapOAuthScope[] = []) => [...DEFAULT_OAUTH_SCOPES, ...(cowork ? COWORK_OAUTH_SCOPES : []), ...map]
 
-export function protectedResourceMetadata(publicUrl: string, path: OAuthResourcePath, cowork = false, terminal = false): OAuthProtectedResourceMetadata {
+export function protectedResourceMetadata(publicUrl: string, path: OAuthResourcePath, cowork = false, terminal = false, map: readonly MapOAuthScope[] = []): OAuthProtectedResourceMetadata {
   return {
     resource: resourceUrl(publicUrl, path),
     authorization_servers: [issuerOf(publicUrl)],
-    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : path === '/api' && cowork && terminal ? [...DEFAULT_OAUTH_SCOPES, ...TERMINAL_OAUTH_SCOPES] : scopesOf(cowork && path === '/mcp'),
+    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : path === '/api' && cowork && terminal ? [...DEFAULT_OAUTH_SCOPES, ...TERMINAL_OAUTH_SCOPES] : scopesOf(cowork && path === '/mcp', path === '/mcp' ? map : []),
     bearer_methods_supported: ['header'],
     resource_name: path === '/gateway' ? GATEWAY_RESOURCE_NAME : RESOURCE_NAME,
   }
 }
 
-export function authorizationServerMetadata(publicUrl: string, cowork = false, device = false): OAuthAuthorizationServerMetadata {
+export function authorizationServerMetadata(publicUrl: string, cowork = false, device = false, map: readonly MapOAuthScope[] = []): OAuthAuthorizationServerMetadata {
   const issuer = issuerOf(publicUrl)
   return {
     issuer,
@@ -55,7 +55,7 @@ export function authorizationServerMetadata(publicUrl: string, cowork = false, d
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     revocation_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: scopesOf(cowork),
+    scopes_supported: scopesOf(cowork, map),
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
   }

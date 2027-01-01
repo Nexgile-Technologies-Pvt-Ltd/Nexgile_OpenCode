@@ -78,6 +78,8 @@ export const GUIDE_FILES = {
   'company-map-sources': 'docs/cloud/company-map-sources.md',
   'company-map-ask': 'docs/cloud/company-map-ask.md',
   'company-map-run': 'docs/cloud/company-map-run.md',
+  'company-map-tools': 'docs/cloud/company-map-from-other-tools.md',
+  'company-map-as-code': 'docs/cloud/company-map-as-code.md',
 } as const
 export type GuideId = keyof typeof GUIDE_FILES
 export const GUIDES = Object.keys(GUIDE_FILES) as GuideId[]

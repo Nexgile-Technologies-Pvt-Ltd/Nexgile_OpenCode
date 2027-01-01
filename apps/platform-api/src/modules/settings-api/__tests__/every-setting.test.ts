@@ -46,6 +46,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   ],
   'asks something of the code and changes nothing': ['codeIndex.search'],
   'two lists of the company map are matched now, with the rights of this person, or a match that is on its way ends: nothing is set': ['companyMap.match.run', 'companyMap.match.stop'],
+  'it is counted anew where two systems of a thing do not say the same, or a person reads these records live: nothing is set and nothing of a record is kept': ['companyMap.leads.count', 'companyMap.leads.list'],
   'an agent drafts the company map in the name of this person, hears their answer, or ends: nothing is set': ['companyMap.draftRuns.start', 'companyMap.draftRuns.stop', 'companyMap.draftRuns.answer'],
   'a number of the company map is counted before and after a change, and nothing of it is kept': ['companyMapVersions.values'],
   'which numbers of the company map an API token may ask, by whoever it asks in the name of: as a token itself, no program makes or changes that': ['companyMapNumbers.choose'],

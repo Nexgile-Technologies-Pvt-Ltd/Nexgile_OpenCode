@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { fieldsOf } from '../../answers/index.ts'
 import { SEVERITIES } from '../../content-rules/index.ts'
 import { CONTENT_HARMS, CONTENT_SHAPES, HARM_LEVELS } from '../../content-rules/words.ts'
-import { type Counted, countedIn, readCounted } from '../counted.ts'
+import { type Counted, countedIn, readCounted } from '../titles/counted.ts'
 import { answerIn, askedAbout, fieldsIn, kindOfTitle, OWN_KINDS, type OwnKind, ownQuestion, titleIn, titleOfApprovalIn, titleOfPackage, titleOfPress, type ValuesOf, wordsOfField } from '../index.ts'
 import { ASKED_BACK, type Kind, OWN, PACKAGE as LOAD, PRESS, SENTENCES } from '../words.ts'
 

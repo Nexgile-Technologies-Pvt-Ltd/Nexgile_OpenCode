@@ -9,7 +9,7 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
-import { makeRoomForAgent } from './idle-agents'
+import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
@@ -128,6 +128,7 @@ const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the pers
  * 4. fallback: no connection configured
  */
 export async function getOrCreateAgent(this: SessionManager, managed: ManagedSession): Promise<AgentInstance> {
+  await idleAgentEnded(managed)
   // Refresh runtime config in-place when the connection has drifted since
   // the agent was created. May null out `managed.agent` if the in-place
   // refresh fails, in which case the create branch below rebuilds it.

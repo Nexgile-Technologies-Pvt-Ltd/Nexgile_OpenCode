@@ -3,7 +3,7 @@
  * (`volume.ts` with `copyOf`, `volume-copy.ts`). Real folders and a real Git.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { THREAD_COPY_HOME_FOLDERS, THREAD_COPY_KEEPS, THREAD_COPY_LEAVES } from '@nexgile/platform-client/internal'
@@ -21,7 +21,8 @@ let data: string
 let lines: string[]
 let restore: () => void
 beforeEach(() => {
-  data = mkdtempSync(join(tmpdir(), 'runner-copy-'))
+  // where it really lies, as Git writes it: macOS has its temporary folder behind a link
+  data = mkdtempSync(join(realpathSync(tmpdir()), 'runner-copy-'))
   lines = []
   restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
 })
@@ -58,8 +59,8 @@ describe('what a copy keeps', () => {
   })
 
   it('the code, the packages, the caches and the programs stay; everything that is not on the list goes', () => {
-    const stays = ['workspace/org/project/repo/node_modules/left-pad/index.js', 'workspace/org/project/repo/.env', 'home/.cache/uv/a', 'home/.npm/_cacache/b', 'home/go/pkg/mod/c', 'home/.local/bin/d', 'home/.cargo/registry/e', 'home/.gradle/caches/f', 'system/usr/bin/jq', 'system/var/lib/dpkg/status', 'side-services/settings/services.json', '.kept-by-the-caller']
-    const goes = ['config/credentials.enc', 'config/projects/p/threads/t/worktree/a.ts', 'config/projects/p/chat.jsonl', 'home/.claude/.credentials.json', 'home/.claude.json', 'home/.bash_history', 'home/.ssh/id_ed25519', 'home/.config/gh/hosts.yml', 'home/.netrc', 'home/.npmrc', 'home/.git-credentials', 'tmp/x', 'containers/docker.img', 'side-services/data/postgres/16/PG_VERSION', 'a-new-folder-of-a-later-version/x']
+    const stays = ['workspace/org/project/repo/node_modules/left-pad/index.js', 'workspace/org/project/repo/.env', 'home/.cache/uv/a', 'home/.npm/_cacache/b', 'home/go/pkg/mod/c', 'home/.local/bin/d', 'home/.cargo/registry/e', 'home/.gradle/caches/f', 'system/usr/bin/jq', 'system/var/lib/dpkg/status', 'side-services/settings/services.json', 'side-services/data/postgres/16/PG_VERSION', '.kept-by-the-caller']
+    const goes = ['config/credentials.enc', 'config/projects/p/threads/t/worktree/a.ts', 'config/projects/p/chat.jsonl', 'home/.claude/.credentials.json', 'home/.claude.json', 'home/.bash_history', 'home/.ssh/id_ed25519', 'home/.config/gh/hosts.yml', 'home/.netrc', 'home/.npmrc', 'home/.git-credentials', 'tmp/x', 'containers/docker.img', 'side-services/a-new-folder/x', 'a-new-folder-of-a-later-version/x']
     for (const path of [...stays, ...goes, ...THREAD_COPY_LEAVES]) put(path)
     const { removed } = cleanCopy(data, ['.kept-by-the-caller'])
     for (const path of stays) expect({ path, there: existsSync(at(path)) }).toEqual({ path, there: true })

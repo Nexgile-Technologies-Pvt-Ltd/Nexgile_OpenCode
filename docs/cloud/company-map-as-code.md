@@ -26,7 +26,7 @@ Under **Account, API tokens** you make a token of your own, and under **Settings
 
 ## Ask a number
 
-The address of the map is `https://<your address>/api/v1/orgs/<organisation>/company-map`, here `$MAP`.
+The address of the map is that of Nexgile with the id of the organisation, such as `https://app.example.com/api/v1/orgs/$ORG/company-map`, here `$MAP`.
 
 Which numbers does this token have?
 

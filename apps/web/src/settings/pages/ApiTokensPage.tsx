@@ -10,6 +10,7 @@
  * - While `cloud.start_outside` is on (DOR-2): a service token with a right for threads gets **Workspaces**, the ones in which it may use it
  *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the ways in that an administrator can close
  *   (`ThreadDoorsCard`), and the hosts that hear of changes (`CallbackHostsCard`).
+ * - While `cloud.company_map` is on (USE-8): whether other AI tools may use the company map (`MapToolsCard`).
  * - While `cloud.settings_api` is on (CLI-10): what a token can set, and what only a person does (`WhatATokenCanSet`).
  * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
@@ -37,6 +38,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import { CallbackHostsCard } from './CallbackHostsCard'
+import { MapToolsCard } from './MapToolsCard'
 import { ThreadDoorsCard } from './ThreadDoorsCard'
 import { TokenWorkspacesDialog } from './TokenWorkspacesDialog'
 import { WhatATokenCanSet } from './WhatATokenCanSet'
@@ -256,6 +258,7 @@ export default function ApiTokensPage() {
 
       {threads && <ThreadDoorsCard />}
       {threads && <CallbackHostsCard />}
+      {mapOn && <MapToolsCard />}
       {settings && <WhatATokenCanSet />}
 
       {numbersOf && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={() => setNumbersOf(null)} /></Suspense>}

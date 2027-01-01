@@ -65,6 +65,8 @@ export class VisitorApi {
         signal: signal && isStream ? signal : signal ? AbortSignal.any([signal, late]) : late,
       })
     } catch {
+      // who asked has given it up, such as a stream that something on the way keeps to itself: that says nothing about the Runtime
+      signal?.throwIfAborted()
       throw new Refusal('line')
     }
     noteServerDate(answer.headers.get('date'))

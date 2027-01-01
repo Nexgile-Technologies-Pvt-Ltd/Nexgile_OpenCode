@@ -240,7 +240,7 @@ function Thought({ view }: { view: RunEventView | undefined }) {
   return (
     <details>
       <summary className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('times.thought')}</summary>
-      <p className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 whitespace-pre-wrap" tabIndex={0} role="region" aria-label={t('times.thought')}>
+      <p className="mt-1 max-h-96 overflow-auto rounded-md bg-sunken p-3 whitespace-pre-wrap" tabIndex={0} role="group" aria-label={t('times.thought')}>
         {view!.values !== 'shown' ? t('times.thought.hidden') : event.text === null ? t('times.thought.held') : visible(event.text)}
       </p>
       {event.isCut && <p className="mt-1 text-secondary">{t('times.thought.cut')}</p>}

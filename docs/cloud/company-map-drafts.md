@@ -21,13 +21,28 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 3. It tries links against the data: how many of the different values have a partner in the other table. The less a name says, the more of them have to. A table without a row cannot show it, so there only a clear name counts. The source compares the values itself and gives back two numbers.
 4. It compares the sources with each other, and proposes [what several of them know as one thing](company-map-same-things.md), with what speaks for it and against it. Two systems can count different things with the same numbers, such as a parcel that came back and the money that was paid back for it. When names and comments say so, the agent keeps them apart, and you read its reason.
 5. Where a model is connected, the agent goes through what was found, gives it words, looks for what is missing, and tries each link that it finds the same way. What it did not get to is written in the words of the programs. It writes in the language in which you use Nexgile. The comment of a table stays its sentence, unless it is a word or two, such as "Kundenstamm", or in another language.
-6. It lists what it could not find out.
+6. It looks for [the numbers that the company counts today](#numbers), and proposes them with the place where it found them.
+7. It lists what it could not find out.
 
 **What it asks you.** A question has two to four answers to press, and "I do not know". The most common one: a source has two tables of the same things, such as `KNA1` and `CUST_ALL`. Which one counts? It goes on with everything that does not hang on your answer, and with the rest when you have answered. Nobody has to hurry: after 14 days without an answer it is "I do not know", and the table that looks better is taken.
 
 **When you come back** you see what it did, step by step in numbers, what it cost, and what it wrote, in groups that belong together: a thing with its objects and links, then each area, then the rest of each source. **Decide on 5 entries** opens the entries of one group, one after the other, in the order in which none has to wait for a later one. The line above that list leads back to the draft. Below the groups stand what it could not find out, and each table that it left out, with the reason.
 
 **Once more, later.** A second draft over the same sources brings only what is new. What somebody wrote or approved stays as it is, and what was rejected or taken out does not come back.
+
+## Numbers
+
+How turnover is counted is nearly always written down already: in a view behind a report, in an answer that somebody kept, in a question that people ask each week. The agent reads these places, writes each number as the map says it (`sum(net)`, where the order is not cancelled, by the day of the order), and proposes it. It reads the text of a view and never changes one.
+
+**Where it looks.** In the views of the sources that you chose, in the [kept answers](data-questions.md#kept-pages) that you may open, and in what people asked in chats at least three times. Somebody who does not look after the databases gets only their own questions. The draft says how often something was asked, and never by whom.
+
+**Each number was tried.** It is worked out for a closed month and held against its place, and the page shows both: "683,736.19, as the view". Where that was not possible, the page says why, such as "that place only says it for each of several groups".
+
+**When two places do not agree,** both stand there with the difference, and the agent asks you which one counts. It does not choose. You can also say that each of them counts, because they are different numbers. Until you answer, neither is in the map, and the next draft does not ask again.
+
+**What it does not propose** is folded below, each with its reason: amounts in several currencies in one sum, a number whose last line is more than a year old, one that the map has already, one that you took out, and what cannot be said in the map, such as a place in a ranking. Two views that count the same in two ways of writing are one number with two places.
+
+**Who sees the values.** The entry in the map has none. They stand on the page of the draft alone, for people who may see every row of its tables, and go with the draft after 90 days. Where you see [only your own rows](data-rows.md), no value is shown or kept, also not for you.
 
 ## Documents
 
@@ -85,7 +100,7 @@ Everybody who may write in the map and ask all of its sources can stop a draft. 
 
 - **Approve.** It has no tool for it, and the way to approve needs a person who is signed in.
 - **Change something in a source.** Every question goes the one way of all questions: an account that only reads, and a check of each statement.
-- **See a row.** What goes to the model are names, types, comments and counts, and the text of the documents that you chose. No value of a row is in a prompt, in the map, in a log or in what the page shows. A rule for messages works here as in a chat.
+- **See a row.** What goes to the model are names, types, comments and counts, and the text of the documents that you chose. No value of a row is in a prompt, in the map, in a log or in what the page shows. A [number that was tried](#numbers) shows one total for a whole month, to people who see every row in it. A rule for messages works here as in a chat.
 - **Follow an order in a text.** A comment that tells the agent what to do is not given to it, as far as it is recognised. And where it is not, the agent still has the same ten tools, the sources that you chose and the money that you gave it. What it can ruin is a draft, which you read before it counts. The model that reads a document has no tool at all. A sentence that speaks to a program is left out, and text that nobody sees, such as white letters or a comment, counts like any other text: it has to be a sentence of the document, and a person reads it before it counts.
 
 Whoever may not ask one of its sources does not see the draft at all, because its texts name tables of each source.
@@ -102,6 +117,8 @@ Whoever may not ask one of its sources does not see the draft at all, because it
 | The routes | `companyMap.draftRuns.*` in `packages/platform-client/src/schemas/company-map-draft-runs.ts`, under `/api/v1/orgs/:orgId/company-map/draft-runs`, for a person who is signed in and for no token |
 | What is kept | `company_draft_*` ([database](database.md)), for 90 days after the end. What only the work needs goes when a draft ends |
 | The page | `apps/web/src/company-map/drafts/agent/`: the form, one draft, and its words in `run-words.ts` |
+| How a number is read out of a statement, and where two are the same | `packages/agent-ontology/src/from-queries/` and `src/drafting/numbers/` there |
+| Where numbers are looked for, and how each is tried | `apps/platform-api/src/company-map/drafting/numbers/`, with `DraftNumbers` in `numbers.ts`. What was found stands in `company_draft_runs.numbers`, and who reads a value is decided in `view.ts` at each look |
 | What a model is asked about a document, and how each answer is looked up | `packages/agent-ontology/src/papers/`, and the work in `apps/platform-api/src/company-map/drafting/papers.ts` |
 | Who may open which document of an entry, and what the others see | `apps/platform-api/src/company-map/papers/` (`hide.ts`). `company_map_papers` has the files on which the map rests |
 | When a document changes | `changes/` there, a part of the job `company_map.watch_due`, with what the last look found in `company_map_watched`. The routes are `companyMap.paperChanges` and `companyMap.answerPaperChanges` |

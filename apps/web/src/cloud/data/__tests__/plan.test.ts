@@ -39,6 +39,8 @@ describe('putting together', () => {
   const [crm, erp] = [part('p0'), part('p1', { state: 'running' })]
   test('is a step where more than one source was asked', () => {
     expect(of('ok', [crm, part('p1')], { ms: 4, bytes: 1, memoryBytes: 2 })).toBe('web.data.end.ok')
+    // each of them has added up its own sum: nothing went through the closed process, and the answer is there
+    expect(of('ok', [crm, part('p1')])).toBe('web.data.end.ok')
     expect(of('ok', [crm])).toBeNull()
     expect(of('refused', [])).toBeNull()
   })
@@ -62,6 +64,8 @@ describe('the words of a step', () => {
     expect(aboutPart(part('p0', { waitsFor: 'p1', by: 'Customer number', keys: 0 }), 1, t)).toContain('the 0 values')
     // not known yet, or of a source that is closed for whoever looks
     expect(aboutPart(part('p0', { waitsFor: 'p1' }), 1, t)).toBe('Invoice, for what step 1 found')
+    expect(aboutPart(part('p0', { isFirstDay: true }), null, t)).toBe('first day of Invoice')
+    expect(aboutPart(part('p0', { title: null, isFirstDay: true }), null, t)).toBe('')
     expect(aboutPart(part('p0', { title: null, waitsFor: 'p1' }), 1, t)).toBe('')
   })
   test('say what it took, and nothing that is not known', () => {

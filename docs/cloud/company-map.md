@@ -52,6 +52,7 @@ They put in drafts, and nothing else. A file that says "approved" gives a draft.
 - What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
 - What dbt, Power BI, Snowflake or Databricks know already [comes in as drafts](company-map-models.md), out of the files of that model.
 - The map itself [goes out as files and comes in again](company-map-as-code.md#the-map-as-files), to keep it in Git or to change many entries at once.
+- [Another AI tool](company-map-from-other-tools.md) of a person, such as a coding agent, proposes entries in their name, when the person agreed to it.
 - What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.

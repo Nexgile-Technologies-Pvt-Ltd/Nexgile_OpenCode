@@ -1,5 +1,5 @@
 /**
- * An app that signs a person in through `/oauth/consent`, as the tests play it (oauth-consent.e2e.ts, threads-from-other-tools.e2e.ts): it
+ * An app that signs a person in through `/oauth/consent`, as the tests play it (oauth-consent.e2e.ts, threads-from-other-tools.e2e.ts, company-map-from-other-tools.e2e.ts): it
  * registers itself, asks with PKCE, and the answer goes to `REDIRECT`, where nothing listens: the test catches it in the browser. Port 47231 is
  * not on the browsers' list of refused ports, which Firefox and WebKit check before `page.route` sees the request.
  */
@@ -60,4 +60,22 @@ export async function decide(page: Page, requestGuard: { allow(origin: string): 
   await page.locator(button).click()
   await page.waitForURL(url => url.href.startsWith(REDIRECT))
   return new URL(page.url())
+}
+
+type SignInAs = (page: Page, email: string, returnTo?: string) => Promise<unknown>
+/** The page that an app opens for `email`, who signs in on the way. */
+export async function opens(page: Page, signInAs: SignInAs, email: string, scope: string, client?: Client): Promise<{ tool: Client; verifier: string }> {
+  const tool = client ?? (await registerClient('Desk assistant'))
+  const { verifier, challenge } = pkce()
+  const state = randomBytes(12).toString('base64url')
+  await signInAs(page, email, await consentPath(tool, challenge, state, scope))
+  await expect(page.locator('[data-oauth-consent]')).toBeVisible()
+  return { tool, verifier }
+}
+
+/** What the app has after the person pressed Allow. */
+export async function exchange(back: URL, tool: Client, verifier: string): Promise<{ access: string; scope: string }> {
+  const { status, body } = await token({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, client_id: tool.clientId, redirect_uri: REDIRECT, code_verifier: verifier })
+  expect(status).toBe(200)
+  return { access: String(body.access_token), scope: String(body.scope) }
 }

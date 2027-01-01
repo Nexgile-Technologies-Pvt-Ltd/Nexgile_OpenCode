@@ -43,7 +43,7 @@ async function exported(orgId: string | null, userId: string): Promise<Record<st
 test('the organisation gets the whole map, and each person what they decided', async () => {
   const files = await exported(m.c.orgA.id, m.owner.userId)
   const rows = (table: string) => files[`tables/${table}.jsonl`]!.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
-  expect(rows('company_maps')).toEqual([{ org_id: m.c.orgA.id, version: 2, version_at: expect.any(String), people_for_final: 2 }])
+  expect(rows('company_maps')).toEqual([{ org_id: m.c.orgA.id, version: 2, version_at: expect.any(String), people_for_final: 2, other_tools: true }])
   expect(rows('company_map_entries').map(({ entry_id, state, title }) => [entry_id, state, title])).toEqual([['customer', 'approved', 'Customers'], ['draft', 'draft', 'Object draft']])
   expect(rows('company_map_texts').map(({ title, from_version, to_version }) => [title, from_version, to_version])).toEqual([['Object customer', 1, 2], ['Customers', 2, null]])
   expect(rows('company_map_versions').map(({ version, made_by }) => [version, made_by])).toEqual([[1, m.admin.userId], [2, m.admin.userId]])

@@ -2824,6 +2824,13 @@ The base tables:
 - `0822_company_map_papers.sql` (DRF-3, [documents in a draft](company-map-drafts.md#documents)) adds `company_map_papers`, on the tenant convention with `guest_limit`: what the entries of the company map call
   each document of Knowledge, and which version of its text they rest on, with how the last look found the file ([when a document changes](company-map-drafts.md#when-a-document-changes)); what it found for an entry stands in `company_map_watched`, with `paper <id of the file>` as the source. Its row stays when the file is deleted, and points to none, so that nobody is shown a sentence of a file that nobody may open.
   `company_draft_papers`: the documents that a draft reads, and what became of each; gone with the draft and with the file. No word of a document is in either. Expand only: new tables, filled once with what the map has.
+- `0823_company_map_draft_numbers.sql` (DRF-2, [numbers in a draft](company-map-drafts.md#numbers)) adds `numbers` to `company_draft_runs`: each number that a draft found in a view, a kept answer or
+  a question, with its places and what came out of the try, which is one total for a closed month and no row. `company_draft_questions.asks` takes two more: `which_number` and `limit`.
+- `0824_company_map_other_tools.sql` (USE-8, [the company map from another AI tool](company-map-from-other-tools.md)) adds `other_tools` to `company_maps`: whether other AI tools may read the map and ask
+  through it, as an owner or admin says. True for every organisation until somebody says something else, because each person agrees for their own tool first. Expand only: a new column with a default.
+- `0825_company_map_field_counts.sql` and `0826_company_map_field_counts_index.sql` (ONE-5, [which system leads](../agents/who-counts.md)) add to `company_map_key_counts` the columns `fields`,
+  `fields_at`, `fields_why`, `fields_tries`, `fields_next_at` and `fields_asked_at`: in how many records of a thing its systems do not say the same of a field. Only rows of a thing have them. The index
+  is for the clock. Both only add, and the numbers are made again by the next counting.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

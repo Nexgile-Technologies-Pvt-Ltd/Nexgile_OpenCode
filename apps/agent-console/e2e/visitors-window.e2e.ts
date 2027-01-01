@@ -50,6 +50,33 @@ test.describe('the website around it', () => {
     await expect(opener(page)).toHaveCount(0)
   })
 
+  test('a browser that is too old for the talk shows no button, and the website stays as it is', async ({ page, bench }) => {
+    const said: string[] = []
+    page.on('console', (message) => said.push(message.text()))
+    await page.addInitScript(() => Reflect.deleteProperty(Document.prototype, 'adoptedStyleSheets'))
+    await page.goto(`${bench.shop}/lamps`)
+    await expect.poll(() => said).toEqual(['"Help for the shop" does not open here: this browser is too old.'])
+    await expect(opener(page)).toHaveCount(0)
+  })
+
+  test('a browser of two years ago: the buttons have their names, and the talk goes on where no stream comes through', async ({ page, bench }) => {
+    await page.addInitScript(() => {
+      for (const name of ['role', 'ariaLabel', 'ariaExpanded', 'ariaBusy']) Reflect.deleteProperty(Element.prototype, name)
+      Reflect.deleteProperty(AbortSignal, 'any')
+    })
+    // a server on the way keeps the stream to itself, so the page asks instead
+    await page.route('**/events?*', () => {})
+    await page.goto(`${bench.shop}/lamps`)
+    await expect(opener(page)).toHaveAttribute('aria-expanded', 'false')
+    await opener(page).click()
+    await expect(page.getByRole('dialog', { name: 'Help for the shop' })).toBeVisible()
+    const talk = inWindow(page)
+    await expect(talk.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false')
+    await write(talk, 'slowly')
+    await expect(answer(talk)).toHaveText('You said: slowly')
+    await expect(talk.getByRole('main', { name: 'Talk' })).toHaveAttribute('aria-busy', 'false')
+  })
+
   test('the page changes under the window: the talk is still there', async ({ page, bench }) => {
     await page.goto(`${bench.shop}/lamps`)
     await opener(page).click()

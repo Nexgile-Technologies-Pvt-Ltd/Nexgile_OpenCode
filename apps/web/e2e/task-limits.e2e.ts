@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test'
 import type { TaskOverview, Workspace } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, type FakeResponder } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
+import { answersTo } from './support/answers.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { deleteOrg, expect, fakeGithubHelpers, signInAs, startScriptedModel, test as base, type TestOrg } from './support/fixtures.ts'
 import { loadUntilShown } from './support/load.ts'
@@ -166,25 +167,6 @@ const states = async (ws: LimitsWorkspace, id: string) => (await overviewOf(ws, 
 async function heardOf(ws: LimitsWorkspace, name: string): Promise<string[]> {
   const { items } = await asOwner(ws.org, client => client.call('me.notifications.list', { query: { orgId: ws.org.id, limit: 100 } }))
   return items.filter(item => item.payload.title === name).map(item => item.type)
-}
-
-/** The page's socket to the workspace, whose answers to one channel come late, or are a failure. */
-async function answersTo(page: Page, channel: string) {
-  const state = { answer: 'comes' as 'comes' | 'fails' | 'slow', asked: 0 }
-  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc(\?|$)/, (ws) => {
-    const server = ws.connectToServer()
-    ws.onMessage((message) => {
-      const text = String(message)
-      if (text.includes(`"${channel}"`)) {
-        state.asked++
-        const { id } = JSON.parse(text) as { id: string }
-        if (state.answer === 'fails') return ws.send(JSON.stringify({ id, type: 'response', channel, error: { code: 'HANDLER_ERROR', message: 'The disk is full.' } }))
-        if (state.answer === 'slow') return void setTimeout(() => server.send(message), 5_000)
-      }
-      server.send(message)
-    })
-  })
-  return state
 }
 
 for (const [perHour, sent, raisedTo] of [[2, 5, 5], [3, 7, 6]] as const) {

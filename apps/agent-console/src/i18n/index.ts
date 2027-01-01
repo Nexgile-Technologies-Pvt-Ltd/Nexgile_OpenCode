@@ -7,6 +7,7 @@
  *
  * A browser loads only the language that somebody reads, and the texts of some pages only with these pages (`late.ts`). Tests have all of them at once, from `all.ts`.
  */
+import { inItsPlace } from '@nexgile/ui/from-right'
 import type en from './locales/en.json'
 import type { LateTexts } from './late.ts'
 
@@ -56,7 +57,8 @@ export function makeTexts(language: Language, locale: Locale): Texts {
       return locale[name]!.replace(/\{\{(\w+)\}\}/g, (_, place: string) => {
         const value = values[place]
         if (value === undefined) throw new Error(`The text ${name} needs the value ${place}`)
-        return typeof value === 'number' ? number.format(value) : value
+        // what is a name here is often no more than a word: in Arabic it would take the number behind it along
+        return typeof value === 'number' ? number.format(value) : inItsPlace(value)
       })
     },
   }

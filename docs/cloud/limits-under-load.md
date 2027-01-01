@@ -110,6 +110,11 @@ Each of these came out of the walk, was repaired, and has a test that fails with
   jobs waited for each one, four of them for nothing, and the platform had not caught up after five minutes. Now one job waits for a thread.
 - **The platform's own jobs shared one turn**, as if they were one organisation. While threads and tasks began by the hundred, a look at designs that is due every
   15 seconds waited for more than two minutes. Now each kind of them takes its turn.
+- **Work that may wait could wait for good.** Reading designs, sources and recordings comes after everything that somebody waits for, and after an outage
+  there was always something that somebody waited for: the designs were read four minutes late. Now such work has one place of eight when it has waited for
+  five seconds, and the line that has waited longest has it first.
+- **The worker asked each of its lines by itself**, a dozen of them one after the other, and most had nothing. Meanwhile half of its places stood empty. Now it
+  asks once which lines have something, and claims only there.
 - **Who somebody is** was asked through a function of the database that PostgreSQL plans anew each time, also where an organisation has no roles of its own:
   4 of the 6 milliseconds of the question that each page begins with.
 

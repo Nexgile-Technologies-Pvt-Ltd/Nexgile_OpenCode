@@ -15,6 +15,7 @@ import { isAway } from '../across/source.ts'
 import { agentFor } from './agent.ts'
 import type { DraftEnv } from './env.ts'
 import { readyModel } from './model.ts'
+import { DraftNumbers } from './numbers/numbers.ts'
 import { DraftPapers } from './papers.ts'
 import { ANSWER_MS, DraftWork, HELD_MS, Lost, NoDraft } from './run.ts'
 import * as store from './store.ts'
@@ -63,7 +64,7 @@ export async function workOnDraft(env: DraftEnv, orgId: string, runId: string, s
   const work = new DraftWork(env, orgId, run, userId, holder, signal)
   try {
     const ready = run.model === null ? null : await readyModel(work)
-    return await work.go({ agent: run.model === null || run.sources.length === 0 ? null : await agentFor(work, ready), papers: run.about.papers?.length ? new DraftPapers(work, ready) : null })
+    return await work.go({ numbers: (own) => new DraftNumbers(own), agent: run.model === null || run.sources.length === 0 ? null : await agentFor(work, ready), papers: run.about.papers?.length ? new DraftPapers(work, ready) : null })
   } catch (error) {
     const reason: unknown = work.isLost ? new Lost() : work.signal.aborted && !signal.aborted ? work.signal.reason : error
     if (reason instanceof Lost) return 'waiting'

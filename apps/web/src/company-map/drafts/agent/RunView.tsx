@@ -19,13 +19,16 @@ import { CHIP, useRowWords } from '../../Chips'
 import { InHead } from '../../in-head'
 import { mapPath } from '../../paths'
 import { BroughtNames, useSourceName } from '../../sources'
+import { valueInWords } from '../../versions/words'
 import { LeftOver } from './LeftOver'
 import { AboutIt, Papers } from './papers'
 import { draftProblem } from './problem'
-import { answeredQuestions, answerWords, becauseWords, costWords, isActive, openQuestions, progressOf, questionWords, stateWords, stepLines, type StepLine, titleWords, type Tone, whyWords } from './run-words'
+import { answeredQuestions, answerWords, becauseWords, costWords, isActive, openQuestions, optionWords, progressOf, questionWords, stateWords, stepLines, type StepLine, titleWords, whyWords } from './run-words'
+import { choicesOf, choiceWords, daysWords, howWords } from './number-words'
+import { Numbers } from './Numbers'
+import { TONES } from './tones'
 import type { RunState } from './use-runs'
 
-const TONES: Readonly<Record<Tone, string>> = { busy: 'bg-accent-tint text-accent', warn: 'bg-info-tint text-info', good: 'bg-success-tint text-success', quiet: 'bg-fill-selected text-secondary', bad: 'bg-destructive-tint text-destructive' }
 export function RunChip({ run }: { run: Parameters<typeof stateWords>[1] }) {
   const { t } = useTranslation()
   const { text, tone } = stateWords(t, run)
@@ -43,11 +46,18 @@ export function RunView({ run, state, org, isFirst }: { run: CompanyMapDraftRun;
         <NothingCounts run={run} />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
+        <Numbers run={run} slug={org.slug} onAnswer={run.may.answer ? toQuestion : null} />
         <Groups run={run} org={org} />
         <LeftOver run={run} />
       </div>
     </div></BroughtNames>
   )
+}
+/** The question stands beside the numbers, or far below them on a phone. */
+function toQuestion(id: string): void {
+  const question = document.querySelector<HTMLElement>(`[data-question="${CSS.escape(id)}"]`)
+  question?.scrollIntoView({ block: 'center' })
+  question?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
 }
 function Words({ of }: { of: string }) { return <>{useTranslation().t(of)}</> }
 
@@ -115,28 +125,29 @@ function Asks({ run, orgId, answer }: { run: CompanyMapDraftRun; orgId: string; 
       <h2 id={id} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t(count === 0 ? 'companyMap.agent.asks.asked' : 'companyMap.agent.asks.title')}</h2>
       {count > 1 && <p className="text-label-sm text-secondary">{t('companyMap.agent.asks.many', { count, number: formatNumber(count) })}</p>}
       <ul role="list" className="flex min-w-0 flex-col gap-4 empty:hidden">
-        {open.map((question) => <Question key={question.id} question={question} orgId={orgId} mayAnswer={run.may.answer} busy={answer.busy} error={answer.of === question.id ? answer.error : null} onAnswer={(said) => { pressed.current = true; answer.press(question.id, said) }} />)}
+        {open.map((question) => <Question key={question.id} question={question} run={run} orgId={orgId} mayAnswer={run.may.answer} busy={answer.busy} error={answer.of === question.id ? answer.error : null} onAnswer={(said) => { pressed.current = true; answer.press(question.id, said) }} />)}
       </ul>
       {count > 0 && <p className="text-label-sm text-secondary">{t(run.may.answer ? 'companyMap.agent.asks.goesOn' : 'companyMap.agent.asks.mayNot')}</p>}
-      {answered.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2 border-t border-border pt-3 text-label-sm first:border-t-0" data-answered={answered.length}>{answered.map((question) => <Answered key={question.id} question={question} />)}</ul>}
+      {answered.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2 border-t border-border pt-3 text-label-sm first:border-t-0" data-answered={answered.length}>{answered.map((question) => <Answered key={question.id} question={question} run={run} />)}</ul>}
     </section>
   )
 }
-function Question({ question, orgId, mayAnswer, busy, error, onAnswer }: { question: CompanyMapDraftQuestion; orgId: string; mayAnswer: boolean; busy: boolean; error: unknown; onAnswer(answer: string): void }) {
+function Question({ question, run, orgId, mayAnswer, busy, error, onAnswer }: { question: CompanyMapDraftQuestion; run: CompanyMapDraftRun; orgId: string; mayAnswer: boolean; busy: boolean; error: unknown; onAnswer(answer: string): void }) {
   const { t } = useTranslation()
   const nameOf = useSourceName()
   const id = useId()
   const because = becauseWords(t, question)
   return (
     <li className="flex min-w-0 flex-col gap-2" data-question={question.id} data-asks-about={question.asks}>
-      <p id={id} className="text-label wrap-anywhere">{questionWords(t, question, nameOf)}</p>
+      <p id={id} className="text-label wrap-anywhere">{questionWords(t, question, nameOf, run)}</p>
       {because !== '' && <p id={`${id}-why`} className="text-label-sm text-secondary wrap-anywhere">{because}</p>}
+      {question.asks === 'which_number' && <Choices question={question} run={run} />}
       {question.papers.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2">{question.papers.map((paper, at) => <AboutIt key={at} paper={paper} orgId={orgId} />)}</ul>}
       {mayAnswer && (
         <div role="group" aria-labelledby={id} aria-describedby={because === '' ? undefined : `${id}-why`} className="flex min-w-0 flex-wrap gap-2">
           {question.options.map(({ id: option, text }, at) => {
             const Button = at === 0 && question.asks === 'which_table' ? PrimaryButton : SecondaryButton
-            return <Button key={option} disabled={busy} onClick={() => onAnswer(option)} className="min-h-9 max-w-full text-start wrap-anywhere pointer-coarse:min-h-11" data-answer={option}>{written(text)}</Button>
+            return <Button key={option} disabled={busy} onClick={() => onAnswer(option)} className="min-h-9 max-w-full text-start wrap-anywhere pointer-coarse:min-h-11" data-answer={option}>{optionWords(t, question, { id: option, text }, run)}</Button>
           })}
           <SecondaryButton disabled={busy} onClick={() => onAnswer(MAP_DRAFT_UNKNOWN)} className="min-h-9 pointer-coarse:min-h-11" data-answer={MAP_DRAFT_UNKNOWN}>{t('companyMap.agent.asks.unknown')}</SecondaryButton>
         </div>
@@ -145,13 +156,32 @@ function Question({ question, orgId, mayAnswer, busy, error, onAnswer }: { quest
     </li>
   )
 }
-function Answered({ question }: { question: CompanyMapDraftQuestion }) {
+/** What each of them gave for the same days, and how it is counted, so that somebody can tell which one they mean. */
+function Choices({ question, run }: { question: CompanyMapDraftQuestion; run: CompanyMapDraftRun }) {
+  const { t } = useTranslation()
+  const numbers = choicesOf(question, run)
+  const days = new Set(numbers.map(daysWords))
+  return (
+    <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-choices={numbers.length}>
+      <ul role="list" className="flex min-w-0 flex-col gap-2">
+        {numbers.map((number) => (
+          <li key={number.id} className="min-w-0 wrap-anywhere">
+            <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3"><bdi className="font-semibold">{choiceWords(t, number, numbers)}</bdi>{number.tried?.value && <span className="tabular-nums">{valueInWords(number.tried.value, number.unit)}</span>}</span>
+            <bdi className="block font-mono text-secondary">{howWords(t, number)}</bdi>
+          </li>
+        ))}
+      </ul>
+      {days.size === 1 && !days.has(null) && <p className="text-secondary">{[...days][0]}</p>}
+    </div>
+  )
+}
+function Answered({ question, run }: { question: CompanyMapDraftQuestion; run: CompanyMapDraftRun }) {
   const { t } = useTranslation()
   const nameOf = useSourceName()
   return (
     <li className="min-w-0 wrap-anywhere" data-answered-question={question.answer ?? ''}>
-      <span className="text-secondary">{questionWords(t, question, nameOf)}</span>{' '}
-      <span>{t('companyMap.agent.asks.said', { name: question.answeredBy?.name ?? t('companyMap.agent.somebody'), answer: answerWords(t, question) })}</span>
+      <span className="text-secondary">{questionWords(t, question, nameOf, run)}</span>{' '}
+      <span>{t('companyMap.agent.asks.said', { name: question.answeredBy?.name ?? t('companyMap.agent.somebody'), answer: answerWords(t, question, run) })}</span>
     </li>
   )
 }
@@ -177,7 +207,7 @@ function Groups({ run, org }: { run: CompanyMapDraftRun; org: CurrentOrg }) {
         <h2 id={id} className={SECTION_TITLE}>{t('companyMap.agent.groups.title')}</h2>
         {run.drafts > 0 && <p className="text-label-sm text-secondary tabular-nums">{t('companyMap.agent.groups.open', { open: formatNumber(run.openDrafts), all: formatNumber(run.drafts) })}</p>}
       </div>
-      {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state === 'done' ? 'companyMap.agent.groups.nothingNew' : 'companyMap.agent.groups.nothing')}</p>}
+      {run.groups.length === 0 && <p className="text-label-sm text-secondary">{t(isActive(run) ? 'companyMap.agent.groups.notYet' : run.state !== 'done' ? 'companyMap.agent.groups.nothing' : run.papers.length > 0 && run.papers.every(({ used }) => used === 0) && run.sources.length === 0 ? 'companyMap.agent.papers.saidNothing' : 'companyMap.agent.groups.nothingNew')}</p>}
       {(isDrawn ? run.groups : run.groups.slice(0, AT_ONCE)).map((group) => <Group key={group.id} group={group} run={run} org={org} />)}
     </section>
   )

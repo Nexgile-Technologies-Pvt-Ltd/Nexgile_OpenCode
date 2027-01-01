@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const COMMAND = join(import.meta.dir, '../../connection-prove.ts')
-const MOVES = /\u001B(?:\[[0-9;?]*[ -/]*[@-~]|O.|.)/g
+/** Moves and colors, and the title of the window, which Windows writes at the start. */
+const MOVES = /\u001B(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)|O.|.)/g
 
 export interface Running {
   /** Everything that stood on the screen, without its moves. */

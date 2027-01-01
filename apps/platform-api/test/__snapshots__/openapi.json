@@ -21272,12 +21272,16 @@
                         },
                         "alone": {
                           "type": "boolean"
+                        },
+                        "otherTools": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "peopleForFinal",
                         "approvers",
-                        "alone"
+                        "alone",
+                        "otherTools"
                       ],
                       "additionalProperties": false
                     },
@@ -36228,6 +36232,10 @@
                               },
                               "isFirstLines": {
                                 "type": "boolean"
+                              },
+                              "isFirstDay": {
+                                "type": "boolean",
+                                "const": true
                               },
                               "state": {
                                 "type": "string",

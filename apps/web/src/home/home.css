@@ -72,7 +72,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-box {
   width: 100%;
   padding: 1.125rem var(--home-inset) .875rem;
-  border: 1px solid color-mix(in srgb, var(--accent-text) 23%, var(--border));
+  border: 1px solid var(--border-control);
   border-radius: 1.125rem;
   background: var(--surface-raised);
   box-shadow: 0 6px 20px -12px rgb(18 78 73 / .22);

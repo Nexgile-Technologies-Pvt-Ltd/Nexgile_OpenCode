@@ -163,6 +163,8 @@ export interface JobQueue {
   enqueueDue(now?: Date): Promise<void>
   /** The time by the clock of the database, which decides when a job is due. */
   now(): Promise<Date>
+  /** Of which kinds a job is due, or one whose worker died: a worker with many lines asks once, and claims only where something waits. */
+  dueKinds(): Promise<ReadonlySet<string>>
   /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
   claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[], evenLocked?: readonly string[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
@@ -236,6 +238,15 @@ export function createJobQueue(db: Db): JobQueue {
     async now() {
       const [row] = await db.system('jobs.claim', (tx) => tx.sql<{ at: Date }>`select clock_timestamp() as at`, { name: 'jobs.now' })
       return new Date(row!.at)
+    },
+    async dueKinds() {
+      const rows = await db.system(
+        'jobs.claim',
+        (tx) => tx.sql<{ kind: string }>`
+          select kind from jobs where (status in ('queued', 'failed') and run_at <= now()) or (status = 'running' and locked_until < now()) group by kind`,
+        { name: 'jobs.due_kinds', isOneQuestion: true },
+      )
+      return new Set(rows.map((r) => r.kind))
     },
     async claim(workerId, kinds, limit, lockSeconds, ran = [], evenLocked = []) {
       if (kinds.length === 0 || limit < 1) return []

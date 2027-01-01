@@ -265,7 +265,7 @@ export class MapInMemory {
     return {
       version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states, leaving: items.filter(({ item }) => item.leaving && item.state === 'approved').length,
       facets: { kinds: count(({ kind }) => [kind]), risks: count(({ risk }) => [risk]), owners: count(({ owner }) => [owner]), sources: count(({ sources }) => sources), areas: count(({ area }) => [area]) },
-      settings: { peopleForFinal: this.options.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone() },
+      settings: { peopleForFinal: this.options.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone(), otherTools: true },
       may: { write: who.write, approve: who.approve }, approvedByYou: { total: 0, keys: [] },
     }
   }

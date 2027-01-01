@@ -4,7 +4,7 @@
  *
  * It holds for an answer with one line for each record, or for each record with something added up. What an answer over many records says, `tell.ts` has, out of the numbers of the last count.
  */
-import { type AskablePart, type AskableTable, type CheckedColumn, type CheckedKey, type CheckedQuestion, saysWhichRow } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedQuestion, saysWhichRow } from '@nexgile/agent-spec/asked'
 import { parseExact, writeExact } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import { type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
@@ -14,6 +14,7 @@ import type { AmongKeys } from '../run/index.ts'
 import { comparing, type Held, heldIn, type Said, valueIn } from './same.ts'
 import { isBetter } from './look.ts'
 import { RowsThatCount, type WhichRow } from './which.ts'
+import { askPart, choosing, columnFor, columnIn, isNumber, keyFor } from './whole.ts'
 
 type Field = Columns[string]
 /** An answer with more records is one about many of them. */
@@ -57,13 +58,7 @@ export interface Beside {
   others: OtherPart[]
 }
 
-const kindOf = (field: Field): CheckedColumn['kind'] => (field.type === 'integer' ? 'whole' : field.type === 'boolean' ? 'flag' : field.type !== 'string' ? 'text' : field.format === 'decimal' ? 'number' : field.format === 'date-time' ? 'time' : field.format === 'date' ? 'day' : 'text')
-/** A day is asked for as one, so that each database writes it in the same way. */
-export const keyFor = (path: string, field: Field): CheckedKey => (kindOf(field) === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path })
-export const columnFor = (title: string, field: Field, key: number): CheckedColumn => ({ title, isOwnTitle: false, how: null, kind: kindOf(field), unit: null, digits: null, isPersonal: false, number: null, from: { key } })
-const isNumber = (field: Field | undefined): boolean => field?.type === 'integer' || (field?.type === 'string' && field.format === 'decimal')
 const mayShow = (field: Field | undefined): boolean => field !== undefined && rightsOf(field).includes('show')
-const columnIn = (field: Field | undefined, name: string): string => (field as { column?: string } | undefined)?.column ?? name
 
 export interface ToBeside {
   question: CheckedQuestion
@@ -133,7 +128,8 @@ const ruleIn = ({ fields, rule }: AskablePart['key'], names: readonly string[]):
   (rule.by_field === undefined ? rule : { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) })
 
 /** The question to one other system: the keys, and its values of what the answer shows. Null: it has none of them, or they are not for whoever asks. */
-function otherPart({ name, table, key }: AskablePart, shown: readonly Shown[], thing: NonNullable<AskableTable['thing']>, isOpen: ToBeside['isOpen'], { today }: CheckedQuestion): OtherPart | null {
+function otherPart(part: AskablePart, shown: readonly Shown[], thing: NonNullable<AskableTable['thing']>, isOpen: ToBeside['isOpen'], { today }: CheckedQuestion): OtherPart | null {
+  const { name, table, key } = part
   const here = shown.filter((one) => one.part !== name).flatMap((one) => {
     const field = thing.shared[one.field]!.find(({ part }) => part === name)?.field
     const own = field === undefined ? undefined : table.fields[field]
@@ -144,25 +140,18 @@ function otherPart({ name, table, key }: AskablePart, shown: readonly Shown[], t
   })
   if (here.length === 0 || !isOpen(table.id, key.fields.map((one) => columnIn(table.fields[one], one)))) return null
   // what says which row counts is asked for too, and where somebody may not read that, nobody knows whose value it would be
-  const chosen = saysWhichRow(key) ? [...(key.moved === undefined ? [] : [key.moved]), ...(key.firstBy === undefined ? [] : [key.firstBy])] : []
+  const chosen = choosing(key)
   if (!isOpen(table.id, chosen.map((one) => columnIn(table.fields[one], one)))) return null
   const then = saysWhichRow(key) ? table.key.filter((one) => rightsOf(table.fields[one]!).length > 0 && isOpen(table.id, [columnIn(table.fields[one], one)])) : []
   const names = [...new Set([...key.fields, ...chosen, ...then, ...here.flatMap(({ field, currency }) => [field, ...(currency === null ? [] : [currency])])])]
   const placeOf = (one: string | undefined): number | null => (one === undefined ? null : names.indexOf(one))
-  const { connection, ...rest } = table
   return {
     name, which: {
       key, keyAt: key.fields.map((one) => names.indexOf(one)), numbers: new Set(names.filter((one) => isNumber(table.fields[one]))), movedAt: placeOf(key.moved), byAt: placeOf(key.firstBy),
       then: then.map((one) => ({ at: names.indexOf(one), isNumber: isNumber(table.fields[one]) })),
     },
     fields: here.map(({ shown, field, held, currency }) => ({ shown, held, at: names.indexOf(field), currencyAt: currency === null ? null : names.indexOf(currency) })),
-    part: {
-      id: `b_${name}`, connection, title: table.title, tables: [{ ...rest, seen: table.seen ?? { where: null } }], keys: null, fields: Object.fromEntries(names.map((one) => [one, table.fields[one]!])), made: [], once: null, isFirstLines: false, expected: null,
-      asks: {
-        isPart: true, tables: [{ as: 't0', id: table.id, isOptional: false, on: null }], where: null, keys: names.map((one) => keyFor(`t0.${one}`, table.fields[one]!)), isGrouped: false,
-        columns: names.map((one, at) => columnFor(one, table.fields[one]!, at)), having: null, order: [], limit: MOST_RECORDS * (key.firstBy === undefined ? ROWS_OF_A_KEY : ROWS_OF_ONE), today, used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
-      },
-    },
+    part: askPart(part, names, { id: `b_${name}`, today, limit: MOST_RECORDS * (key.firstBy === undefined ? ROWS_OF_A_KEY : ROWS_OF_ONE) }),
   }
 }
 

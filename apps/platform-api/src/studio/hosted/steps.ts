@@ -306,8 +306,10 @@ class Work {
     if ((await this.removeMachines(trial)) > 0) await machines.removeSpace(trial.id)
     await this.inOrg('ended', async (tx) => {
       const now = this.now()
+      // the trial first, and then its Runtime, its passes and its calls
+      const held = await setMachineGone(tx, this.me, trial, now)
       if (trial.runtimeId) await dropRuntime(tx, trial.runtimeId, now)
-      const ended = await setEnded(tx, this.me, await setMachineGone(tx, this.me, trial, now), { ...trial.proof, keys: at(), connection: at() }, now)
+      const ended = await setEnded(tx, this.me, held, { ...trial.proof, keys: at(), connection: at() }, now)
       await this.env.audit.record({ orgId: this.orgId, actor: TRIAL_ACTOR, action: 'studio.trial.ended', target: { type: 'studio_trial', id: trial.id }, outcome: 'success', details: { why: ended.endedWhy!, deleted: Object.keys(ended.proof!).length } }, tx)
     })
     this.env.logger.info('A trial ended, and nothing of it is left', { event: 'studio_trial_ended', trial_id: trial.id, org_id: this.orgId, reason: trial.endedWhy })

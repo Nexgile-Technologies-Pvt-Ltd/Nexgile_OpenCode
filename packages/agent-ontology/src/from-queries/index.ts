@@ -9,6 +9,7 @@
  */
 export { numbersIn, type FoundNumber, type QueryColumn, type QueryReading } from './numbers.ts'
 export { queryIn, type Json, type Query } from './read.ts'
+export { isCurrency } from './level.ts'
 export type { Looked, QueryTable, RatesFound, Tables } from './level.ts'
 export type { DayShown, Written } from './days.ts'
 export { intoMap, type InMap, type MapAt, type SaidNumber, type Told } from './into-map.ts'

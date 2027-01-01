@@ -114,7 +114,7 @@ function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Ans
               <Row key={`${runId} ${action} ${about.join(' ')}`}>
                 <RowName className="font-medium wrap-anywhere">{visible(action)}</RowName>
                 <Cell of="about">
-                  <span className="wrap-anywhere">{visible(about.join(', '))}</span>
+                  <span className="wrap-anywhere">{about.map(visible).join(', ')}</span>
                 </Cell>
                 <Cell of="key">
                   <span className="wrap-anywhere">{key === null ? t('restore.since.no_key') : visible(key)}</span>

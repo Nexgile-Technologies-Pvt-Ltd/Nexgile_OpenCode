@@ -1,0 +1,239 @@
+# How the 100 questions of Lumina Lamps are asked with the names of its right map (ACR-3, #2458): what an agent sends when it makes no mistake. The scripted model of
+# `bun run map:measure --way map` sends it. `row`: `how_many` when the answer is how many lines come back. `label`: the column with the names of the rows. `value`: the one with
+# the number, when several have one.
+- id: turnover-2026-by-country
+  query: select country, turnover from customer where during('2026') group by country
+  label: country
+- id: turnover-november
+  query: select turnover from order where during('2026-11')
+- id: turnover-fourth-quarter-by-region
+  query: select region, turnover from customer where during('2026-Q4') group by region
+  label: region
+- id: orders-december
+  query: select orders from order where during('2026-12')
+- id: orders-third-quarter
+  query: select orders from order where during('2026-Q3')
+- id: turnover-this-year-so-far
+  query: select turnover from order where during('2026')
+- id: customers
+  query: select count(*) from customer c where not c.is_test and c.left_at is null and c.merged_into is null and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on >= '2024-01-01')
+- id: active-customers
+  query: select active_customers from order where during('2026-10-03 to 2026-12-31')
+- id: active-customers-france
+  query: select date_trunc('day') as d, active_customers from customer where country = 'FR' and during('2026-12-31', '2025-12-31') group by 1
+  label: d
+- id: five-largest-customers
+  query: select name, turnover from customer where during('2026') group by name order by turnover desc limit 5
+  label: name
+- id: largest-customers-2025
+  query: select name, turnover from customer where during('2025') group by name order by turnover desc limit 3
+  label: name
+- id: customers-who-ordered-in-2025
+  query: select count(distinct c.account_no) from "order" o join customer c on c.customer_no = o.customer_no where o.state <> 'X' and not c.is_test and during(o.ordered_on, '2025')
+- id: turnover-of-key-accounts
+  query: select 100 * turnover filter (where key_account) / turnover as share from customer where during('2026')
+- id: turnover-by-branch
+  query: select branch, turnover from customer where during('2026-07 to 2026-12') group by branch
+  label: branch
+- id: average-order-december
+  query: select average_order from order where during('2026-12')
+- id: web-share-november
+  query: select 100 * orders filter (where channel = '10') / orders as share from order where during('2026-11')
+- id: turnover-change-november
+  query: select 100 * (turnover filter (where during('2026-11')) - turnover filter (where during('2026-10'))) / turnover filter (where during('2026-10')) as change from order
+- id: orders-on-time-december
+  query: select orders_on_time from order where during('2026-12')
+- id: margin-third-quarter
+  query: select margin from order where during('2026-Q3')
+- id: turnover-by-product-group
+  query: select product_group.name, turnover from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
+  label: name
+- id: pieces-of-lamp-20
+  query: select pieces_sold from product where product_no = '000000000000000020' and during('2026')
+- id: first-orders-fourth-quarter
+  query: select count(*) from customer c where not c.is_test and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-Q4')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on < '2026-10-01')
+- id: service-contract-without-order
+  query: select count(distinct c.account_no) from customer c where exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-07-05 to 2026-12-31'))
+- id: turnover-under-frame-contracts
+  query: select turnover from customer c where during('2026-Q4') and exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'frame' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31'))
+- id: overdue-invoices
+  query: select overdue from order
+- id: left-customers-bought-2025
+  query: select turnover from customer where left_at is not null and during('2025')
+- id: accounts-that-never-ordered
+  query: select count(*) from customer c where not c.is_test and c.left_at is null and c.merged_into is null and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X')
+- id: orders-on-30-september
+  query: select orders from order where during('2026-09-30')
+- id: running-contracts
+  query: select contract_fees from contract
+- id: products-on-sale
+  query: select products_on_sale from product
+- id: over-credit-limit
+  query: select c.name from invoice i join "order" o on o.order_no = i.order_no join customer c on c.customer_no = o.customer_no where i.cancelled is null and i.paid_on is null and i.currency = 'EUR' and not c.is_test group by c.name having sum(i.amount) > max(c.credit_limit)
+  row: how_many
+- id: invoices-paid-late-fourth-quarter
+  query: select paid_late from order where during('2026-Q4')
+- id: days-to-pay-third-quarter
+  query: select days_to_pay from order where during('2026-Q3')
+- id: cancelled-share-by-channel
+  query: select channel, cancelled_orders from order where during('2026') group by channel
+  label: channel
+- id: loyal-customers
+  query: select count(*) from customer c where not c.is_test and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2024')) and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2025')) and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026'))
+- id: claims-2026-by-region
+  query: select region, claims from customer where during('2026') group by region
+  label: region
+- id: claims-of-key-accounts
+  query: select claims from customer where key_account and during('2026')
+- id: customers-with-open-claims
+  query: select count(*) from customer c where exists (select 1 from claim q where q.client_id = c.id and q.closed_at is null)
+- id: three-customers-with-most-claims
+  query: select name, claims from customer where name is not null and during('2026') group by name order by claims desc limit 3
+  label: name
+- id: claims-by-branch-fourth-quarter
+  query: select branch, claims from customer where during('2026-Q4') group by branch
+  label: branch
+- id: open-claims-of-left-customers
+  query: select count(distinct q.claim_no) from claim q join customer c on c.id = q.client_id where q.closed_at is null and c.left_at is not null
+- id: stars-by-branch
+  query: select branch, stars from customer where branch is not null and during('2026') group by branch
+  label: branch
+- id: claims-of-service-contracts
+  query: select count(distinct q.claim_no) from claim q join customer c on c.id = q.client_id where during(q.written_at, '2026') and exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31'))
+- id: hours-to-close-2026
+  query: select hours_to_close from customer where key_account and during('2026')
+- id: clients-nobody-knows
+  query: select count(*) from client x where x.ref is null
+- id: open-claim-and-no-call
+  query: select count(*) from customer c where exists (select 1 from claim q where q.client_id = c.id and q.closed_at is null) and not exists (select 1 from call t where t.account_no = c.account_no and during(t.called_at, '2026-10-03 to 2026-12-31'))
+- id: claims-2026-by-country
+  query: select country, claims from customer where customer_no is not null and during('2026') group by country
+  label: country
+- id: claims-2026-by-product-group
+  query: select product_group.name, claims from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
+  label: name
+- id: three-products-with-most-claims
+  query: select n.name, count(distinct q.claim_no) as claims from claim q join product p on p.product_no = q.item join product_name n on n.product_no = p.product_no where n.language = 'E' and during(q.written_at, '2026') group by n.name order by 2 desc, 1 limit 3
+  label: name
+- id: claims-with-unpaid-invoice
+  query: select count(distinct q.claim_no) from claim q join "order" o on o.order_no = q.order_ref where during(q.written_at, '2026') and exists (select 1 from invoice i where i.order_no = o.order_no and i.cancelled is null and i.paid_on is null)
+- id: claims-without-order
+  query: select count(distinct q.claim_no) from claim q where not exists (select 1 from "order" o where o.order_no = q.order_ref)
+- id: claims-really-too-late
+  query: select count(distinct q.claim_no) from claim q join "order" o on o.order_no = q.order_ref where q.reason = 'too late' and during(q.written_at, '2026') and o.sent_on > o.promised_on
+- id: value-of-orders-with-open-claims
+  query: select turnover from order o where exists (select 1 from claim q where q.order_ref = o.order_no and q.closed_at is null)
+- id: claims-within-two-weeks
+  query: select count(distinct q.claim_no) from claim q join "order" o on o.order_no = q.order_ref where during(q.written_at, '2026') and days_between(o.sent_on, q.written_at) <= 14
+- id: won-2026-by-branch
+  query: select c.branch, sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage = 'Closed Won' and during(x.closes_on, '2026') group by c.branch
+  label: branch
+- id: open-opportunities-key-accounts
+  query: select sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and c.key_account
+- id: open-opportunities-by-region
+  query: select c.region, sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') group by c.region
+  label: region
+- id: won-of-left-customers
+  query: select sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage = 'Closed Won' and during(x.closes_on, '2026') and c.left_at is not null
+- id: three-largest-open-opportunities
+  query: select c.name, sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') group by c.name order by 2 desc, 1 limit 3
+  label: name
+- id: open-opportunity-and-service-contract
+  query: select count(distinct c.account_no) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31'))
+- id: open-opportunity-without-call
+  query: select count(distinct c.account_no) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and not exists (select 1 from call t where t.account_no = c.account_no and during(t.called_at, '2026-10-03 to 2026-12-31'))
+- id: won-2026-by-country
+  query: select c.country, sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage = 'Closed Won' and during(x.closes_on, '2026') group by c.country
+  label: country
+- id: opportunities-over-credit-limit
+  query: select c.name from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') group by c.name having sum(x.amount) > max(c.credit_limit)
+  row: how_many
+- id: open-opportunities-of-late-payers
+  query: select sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and exists (select 1 from invoice i join "order" o on o.order_no = i.order_no where o.customer_no = c.customer_no and i.cancelled is null and i.paid_on is null and i.due_on < '2026-12-31')
+- id: shipping-cost-by-branch-fourth-quarter
+  query: select c.branch, sum(s.cost) from parcel s left join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-Q4') group by c.branch
+  label: branch
+- id: parcels-december-by-region
+  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-12') group by c.region
+  label: region
+- id: days-on-the-way-key-accounts
+  query: select avg(days_between(s.sent_at, s.arrived_at)) from parcel s join customer c on c.account_no = s.customer_key where c.key_account and s.arrived_at is not null and during(s.sent_at, '2026-Q4')
+- id: lost-parcels-by-region
+  query: select c.region, count(*) from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and s.arrived_at is null and s.sent_at < '2026-12-01' group by c.region
+  label: region
+- id: customers-served-from-two-sites
+  query: select c.name from parcel s join customer c on c.account_no = s.customer_key where not c.is_test and during(s.sent_at, '2026-07 to 2026-12') group by c.name having count(distinct s.site) > 1
+  row: how_many
+- id: returns-paid-on-time-third-quarter
+  query: select returns_paid_back_on_time from return where during('2026-Q3')
+- id: returns-not-paid-back
+  query: select count(*) from "return" r join "order" o on o.order_no = r.order_no where r.paid_back_on is null
+- id: returns-2026-by-country
+  query: select c.country, count(*) from "return" r join customer c on c.account_no = r.customer_key where during(r.arrived_at, '2026') group by c.country
+  label: country
+- id: turnover-of-customers-with-open-claims
+  query: select turnover from customer c where during('2026') and exists (select 1 from claim q where q.client_id = c.id and q.closed_at is null)
+- id: turnover-against-target-by-region
+  query: select r.name as region, target_reached from region r where during('2026-Q4') group by r.name
+  label: region
+- id: turnover-over-target-november
+  query: select turnover - target as difference from region where during('2026-11')
+- id: claims-per-thousand-orders-by-country
+  query: select country, claims_per_1000_orders from customer where country is not null and during('2026') group by country
+  label: country
+- id: claims-per-thousand-pieces-by-group
+  query: select product_group.name, 1000 * claims / pieces_sold as share from product join product_group on product_group."group" = product."group" where product_group.language = 'E' and during('2026') group by product_group.name
+  label: name
+- id: key-accounts-with-claim-and-overdue-invoice
+  query: select count(*) from customer c where c.key_account and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026')) and exists (select 1 from invoice i join "order" o on o.order_no = i.order_no where o.customer_no = c.customer_no and i.cancelled is null and i.paid_on is null and i.due_on < '2026-12-31')
+- id: days-from-order-to-arrival-december
+  query: select avg(days_between(o.ordered_on, s.arrived_at)) from parcel s join "order" o on o.order_no = s.order_no left join customer c on c.customer_no = o.customer_no where o.state <> 'X' and not c.is_test and during(s.arrived_at, '2026-12')
+- id: shipping-cost-of-turnover-third-quarter
+  query: select 100 * shipping_cost / turnover as share from customer where during('2026-Q3')
+- id: won-and-no-order
+  query: select count(distinct c.account_no) from opportunity x join customer c on c.account_id = x.account_id where x.stage = 'Closed Won' and during(x.closes_on, '2026-07 to 2026-12') and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on >= '2026-07-01')
+- id: open-opportunities-of-quiet-customers
+  query: select sum(x.amount) from opportunity x join customer c on c.account_id = x.account_id where x.stage not in ('Closed Won', 'Closed Lost') and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-10-03 to 2026-12-31'))
+- id: turnover-of-customers-with-open-opportunity
+  query: select turnover from customer c where during('2026') and exists (select 1 from opportunity x where x.account_id = c.account_id and x.stage not in ('Closed Won', 'Closed Lost'))
+- id: parcels-with-claim-by-carrier
+  query: select s.carrier, 100 * parcels filter (where exists (select 1 from claim_letter q join "order" o on o.order_no = q.order_ref where o.order_no = s.order_no)) / parcels as share from parcel s left join customer c on c.account_no = s.customer_key where not c.is_test and during('2026-Q3') group by s.carrier
+  label: carrier
+- id: margin-with-customers-who-claimed
+  query: select margin from customer c where during('2026-Q4') and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026'))
+- id: orders-with-claim-and-return
+  query: select turnover from order o where exists (select 1 from claim q where q.order_ref = o.order_no) and exists (select 1 from returned_parcel r where r.order_no = o.order_no)
+- id: claims-of-five-largest-customers
+  query: select name, claims, turnover from customer where during('2026') group by name order by turnover desc limit 5
+  label: name
+  value: claims
+- id: active-customers-who-are-unhappy
+  query: select c.name from claim q join customer c on c.id = q.client_id where during(q.written_at, '2026') and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-10-03 to 2026-12-31')) group by c.name having avg(q.stars) < 3
+  row: how_many
+- id: new-customers-with-claim
+  query: select count(*) from customer c where not c.is_test and exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and o.ordered_on < '2026-01-01') and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026'))
+- id: paid-back-third-quarter-by-branch
+  query: select c.branch, sum(r.amount) from "return" r join customer c on c.account_no = r.customer_key where r.paid_back_on is not null and during(r.arrived_at, '2026-Q3') group by c.branch
+  label: branch
+- id: service-contract-claim-and-no-order
+  query: select count(distinct c.account_no) from customer c where exists (select 1 from contract k where k.account_no = c.account_no and k.kind = 'service' and k.begins_on <= '2026-12-31' and (k.ends_on is null or k.ends_on >= '2026-12-31')) and exists (select 1 from claim q where q.client_id = c.id and during(q.written_at, '2026')) and not exists (select 1 from "order" o where o.customer_no = c.customer_no and o.state <> 'X' and during(o.ordered_on, '2026-07-05 to 2026-12-31'))
+- id: value-of-lost-parcels
+  query: select turnover from order o where exists (select 1 from parcel s where s.order_no = o.order_no and s.arrived_at is null and s.sent_at < '2026-12-01')
+- id: open-claims
+  query: select open_claims from claim_letter
+- id: claims-2026-by-reason
+  query: select reason, claims from claim where during('2026') group by reason
+  label: reason
+- id: stars-2026
+  query: select stars() from claim where during('2026')
+- id: parcels-fourth-quarter-by-carrier
+  query: select carrier, parcels from parcel where during('2026-Q4') group by carrier
+  label: carrier
+- id: parcels-from-hamburg-december
+  query: select parcels from parcel where site = 'HAM' and during('2026-12')
+- id: returns-arrived-first-quarter
+  query: select returns from returned_parcel where during('2026-Q1')
+- id: open-opportunities
+  query: select open_opportunities from opportunity
+- id: stock-of-lamp-20
+  query: select stock from stock where product_no = '000000000000000020'

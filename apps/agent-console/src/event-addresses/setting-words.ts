@@ -12,8 +12,8 @@ export function settingWords(texts: Texts, value: unknown): string | null {
   if (!form) return null
   const more = [
     texts.t(formKey(form)),
-    Array.isArray(take) && texts.t('addresses.value.take', { events: visible(take.join(', ')) }),
-    input && Object.keys(input).length > 0 && texts.t('addresses.value.input', { fields: visible(Object.keys(input).join(', ')) }),
+    Array.isArray(take) && texts.t('addresses.value.take', { events: take.map(visible).join(', ') }),
+    input && Object.keys(input).length > 0 && texts.t('addresses.value.input', { fields: Object.keys(input).map(visible).join(', ') }),
     saidWords(texts, connections),
     typeof secret?.named === 'string' && texts.t('addresses.value.secret', { name: visible(secret.named) }),
   ].filter(Boolean).join('; ')

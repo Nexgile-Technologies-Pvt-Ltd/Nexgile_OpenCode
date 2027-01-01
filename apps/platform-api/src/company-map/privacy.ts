@@ -21,7 +21,7 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
   company_maps: {
     columns: COLUMNS.company_maps,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_maps')<Row>`
-      select org_id, version, version_at, people_for_final from company_maps where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
+      select org_id, version, version_at, people_for_final, other_tools from company_maps where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
   },
   company_map_entries: {
     columns: COLUMNS.company_map_entries,
@@ -82,7 +82,7 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
   company_map_key_counts: {
     columns: COLUMNS.company_map_key_counts,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_key_counts')<Row>`
-      select org_id, kind, entry_id, digest, pairs, counted_at from company_map_key_counts where org_id = ${tx.orgId}
+      select org_id, kind, entry_id, digest, pairs, counted_at, fields, fields_at from company_map_key_counts where org_id = ${tx.orgId}
         and (${at(after, 'kind')}::text is null or (kind, entry_id) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C"))
       order by kind, entry_id limit ${limit}`,
   },

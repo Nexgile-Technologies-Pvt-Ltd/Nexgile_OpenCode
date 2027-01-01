@@ -367,6 +367,12 @@ Conventions for web pages, on top of the desktop's above:
   1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
   Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
   320 px. Every other test can ask too (`apps/web/e2e/README.md`).
+- **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
+  box to tick, a switch, the sign on a button and the line of the focus. axe looks
+  only at words, so the same two tests ask each page, in light and in dark
+  (`packages/ui/src/lib/pale-parts.ts`). The colours come out of
+  `packages/shared/src/config/theme-roles.ts`, which holds them for every theme, on
+  every surface and on a card in the tint of a status.
 
 Screen readers, real phones, the shortcut table, text spacing outside Studio and
 the Console, and contrast in custom themes are checked by hand before each

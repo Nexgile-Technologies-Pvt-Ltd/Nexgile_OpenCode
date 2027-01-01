@@ -89,6 +89,27 @@ describe('claiming', () => {
     expect(await queue.claim('w', ['test.other'], 0, 60)).toEqual([])
   })
 
+  test('a worker with many lines asks once which kinds wait: what is due, failed and due again, or left by a worker that died', async () => {
+    const queue = createJobQueue(t.db)
+    const isDue = async (kind: string) => (await queue.dueKinds()).has(kind)
+    const id = await queue.enqueue({ kind: 'test.waits', payload: {}, runAt: new Date(Date.now() + 60_000) })
+    expect(await isDue('test.waits')).toBe(false)
+    await makeDue(id)
+    expect(await isDue('test.waits')).toBe(true)
+    await queue.claim('w', ['test.waits'], 1, 60)
+    expect(await isDue('test.waits')).toBe(false)
+    await t.admin`update jobs set locked_until = now() - interval '1 second' where id = ${id}`
+    expect(await isDue('test.waits')).toBe(true)
+    await queue.claim('w2', ['test.waits'], 1, 60)
+    await queue.fail(id, 'w2', new Error('no'))
+    expect(await isDue('test.waits')).toBe(false)
+    await makeDue(id)
+    expect(await isDue('test.waits')).toBe(true)
+    await queue.claim('w3', ['test.waits'], 1, 60)
+    await queue.complete(id, 'w3')
+    expect(await isDue('test.waits')).toBe(false)
+  })
+
   test('one claim gives its jobs in the order they are due, and those due at one moment in the order they were queued', async () => {
     // a table with many jobs is read by a hash join, which gives the rows in the order of the table
     const name = new URL(t.url).pathname.slice(1)

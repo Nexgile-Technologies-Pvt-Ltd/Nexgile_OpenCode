@@ -344,7 +344,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
               event.preventDefault()
               goTo(event.shiftKey ? -1 : 1)
             }}
-            className="h-9 w-full sm:max-w-80 min-w-0 rounded-lg border border-border bg-background ps-9 pe-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full sm:max-w-80 min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background ps-9 pe-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <p role="status" className="shrink-0 text-label-sm text-secondary" data-search-count="">
             {!isSearching ? '' : found.length === 0 ? t('studio.canvas.search.none') : at < 0 ? t('studio.canvas.search.found', { count: found.length }) : t('studio.canvas.search.at', { at: at + 1, count: found.length })}

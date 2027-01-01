@@ -186,6 +186,17 @@ export async function shareModels(org: TestOrg, { baseUrl }: Pick<ModelEndpoint,
   })
 }
 
+/** Takes that model away again, where the organisation outlives the test: the personal space of a seeded person. */
+export async function takeModelBack(org: TestOrg): Promise<void> {
+  await asOwner(org, async (client) => {
+    const params = { orgId: org.id }
+    const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
+    await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: null } })
+    const house = (await client.call('ai.connections.list', { params })).items.find(({ slug }) => slug === 'house')
+    if (house) await client.call('ai.connections.delete', { params: { ...params, connectionId: house.id } })
+  })
+}
+
 /**
  * Trusts every repository of the workspace that is open on `page`, as its owner: the call of the chat's question and of
  * the notice in the project (`cloud-workspace:trust-repository`, with the commit that was looked at). The page loads what

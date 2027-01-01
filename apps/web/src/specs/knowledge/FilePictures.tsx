@@ -314,6 +314,7 @@ export function FilePicturesDialog({ orgId, orgSlug, file, canManage, client, pr
       description={<p>{t(canManage ? 'specs.knowledge.pictures.intro' : 'specs.knowledge.pictures.introRead')}</p>}
       wide="lg"
       scrollBody
+      steady
       onClose={onClose}
       actions={<SecondaryButton onClick={onClose} data-knowledge-pictures-close="">{t('specs.knowledge.pictures.close')}</SecondaryButton>}
     >

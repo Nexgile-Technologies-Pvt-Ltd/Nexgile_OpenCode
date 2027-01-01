@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { COMPUTER_LIMITS } from '@nexgile/platform-client'
@@ -135,7 +135,9 @@ describe('ways out over the disk', () => {
     expect(await files.there()).toEqual([false])
     symlinkSync(join(home, '.ssh'), folder, 'junction')
     expect(await why(files.read({ do: 'read', path: 'id_ed25519' }, never))).toBe('not_there')
-    rmSync(folder)
+    // on Windows this link is a folder
+    if (POSIX) rmSync(folder)
+    else rmdirSync(folder)
     renameSync(`${folder}-moved`, folder)
     expect(await why(files.read({ do: 'read', path: 'budget.csv' }, never))).toBe('done')
   })

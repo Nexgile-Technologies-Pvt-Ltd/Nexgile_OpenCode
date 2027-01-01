@@ -130,11 +130,17 @@ class Domain {
     await this.env.db.system(
       'studio.hosted',
       async (tx) => {
-        const lost = await tx.named('studio.hosted.lose_domain')<{ orgId: string; hostedId: string; state: string }>`
-          update studio_hosted_domains d set state = 'waiting', proven_at = null, problem = 'elsewhere', next_at = ${at} from (select org_id, hosted_id, state from studio_hosted_domains where name = ${row.name} and proven_at is not null and hosted_id <> ${row.hostedId} for update) b
-          where d.org_id = b.org_id and d.hosted_id = b.hosted_id returning d.org_id as "orgId", d.hosted_id as "hostedId", b.state`
-        // people come to those by the address of ours again
-        for (const one of lost) if (one.state === 'used') await tx.named('studio.hosted.lost_domain')`update studio_hosted set generation = generation + 1, next_at = ${at} where org_id = ${one.orgId} and id = ${one.hostedId} and state <> 'ended'`
+        // at most one has it. That one first and its name after it, as for a person who changes the name in the same moment
+        const [other] = await tx.named('studio.hosted.hold_loser')<{ orgId: string; id: string }>`
+          select h.org_id as "orgId", h.id from studio_hosted h join studio_hosted_domains d on d.org_id = h.org_id and d.hosted_id = h.id
+          where d.name = ${row.name} and d.proven_at is not null and d.hosted_id <> ${row.hostedId} for no key update of h`
+        const [lost] = other
+          ? await tx.named('studio.hosted.lose_domain')<{ state: string }>`
+              update studio_hosted_domains d set state = 'waiting', proven_at = null, problem = 'elsewhere', next_at = ${at} from (select state from studio_hosted_domains where org_id = ${other.orgId} and hosted_id = ${other.id} and name = ${row.name} and proven_at is not null for update) b
+              where d.org_id = ${other.orgId} and d.hosted_id = ${other.id} returning b.state`
+          : []
+        // people come to it by the address of ours again
+        if (other && lost?.state === 'used') await tx.named('studio.hosted.lost_domain')`update studio_hosted set generation = generation + 1, next_at = ${at} where org_id = ${other.orgId} and id = ${other.id} and state <> 'ended'`
         await tx.named('studio.hosted.prove_domain')`update studio_hosted_domains set proven_at = ${at}, state = 'certificate', problem = null, tries = 0 where org_id = ${row.orgId} and hosted_id = ${row.hostedId} and name = ${row.name}`
       },
       { name: 'studio.hosted.prove_domain' },

@@ -20,20 +20,19 @@ import { testAgentSourceRef, type TestTurnRef } from './test-turn.ts'
 /** The client id of a call made with a personal API token (audit details, the per-client allow-list). */
 export const API_TOKEN_CLIENT_ID = 'api_token'
 
-/** A personal API token on `/mcp`, with the token's name where an OAuth grant has its client's name. */
+/** An API token on `/mcp`, with the token's name where an OAuth grant has its client's name. USE-8: that of a service only ever has `company_map:read` here. */
 export interface McpTokenPrincipal extends ApiTokenPrincipal {
-  tokenKind: 'personal'
   clientId: typeof API_TOKEN_CLIENT_ID
   /** The token's name (PLT-14), as the item history and `whoami` show it. */
   clientName: string
   grantId: null
 }
 
-/** Who calls `/mcp`: an OAuth grant's access token, or a personal API token. */
+/** Who calls `/mcp`: an OAuth grant's access token, or an API token. */
 export type McpPrincipal = OAuthPrincipal | McpTokenPrincipal
 
-/** A personal API token as `/mcp` sees it (`name` is the token's name). */
-export function mcpTokenPrincipal(principal: ApiTokenPrincipal & { tokenKind: 'personal' }, name: string): McpTokenPrincipal {
+/** An API token as `/mcp` sees it (`name` is the token's name). */
+export function mcpTokenPrincipal(principal: ApiTokenPrincipal, name: string): McpTokenPrincipal {
   return { ...principal, clientId: API_TOKEN_CLIENT_ID, clientName: name, grantId: null }
 }
 

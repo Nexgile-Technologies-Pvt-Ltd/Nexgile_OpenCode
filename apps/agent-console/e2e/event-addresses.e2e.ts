@@ -1,6 +1,7 @@
 /** The addresses for events of an area in the Console with the real Runtime (FLW-2, #2063): made for a system that signs in its own way, given a secret and a new one, taught which value stands where, and looked at when something does not arrive. */
 import { createHmac } from 'node:crypto'
 import type { BrowserContext, Page } from '@playwright/test'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard } from './support/clipboard.ts'
@@ -512,8 +513,8 @@ test('what does not fit is said at its field, two people at once hear of each ot
   const name = '<b>Shop</b> 🗓️ مراجعة & Söhne'
   const id = await make(api, 'keyhole0', { ...GITHUB, title: name })
   await page.goto(`${bench.address}/areas/keyhole/starts/systems?open=${id}`)
-  await expect(row(page, id).getByRole('link').first()).toHaveText(name)
-  const its = form(page, name)
+  await expect(row(page, id).getByRole('link').first()).toHaveText(inItsPlace(name))
+  const its = form(page, inItsPlace(name))
   const place = its.getByRole('combobox', { name: 'Place in the message for order' })
   const tried = its.getByRole('textbox', { name: 'Message to try it with' })
   await tried.fill('{"number":"A-7"}')

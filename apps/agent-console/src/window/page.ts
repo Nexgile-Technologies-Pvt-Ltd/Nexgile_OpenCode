@@ -5,12 +5,15 @@
  *
  * What the agent says is text from outside, also here: it is drawn as text, and a link in it is only its letters.
  */
+// First: an older browser gets here what the rest calls
+import '@nexgile/ui/older-browsers'
 import { lettersOn, type TalkSettings, type WindowMessage } from '@nexgile/agent-spec/public-window'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { follow } from '../api/follow-stream.ts'
 import { type Face, type LiveEvent, type Message, type Proof, Refusal, type Talk, VisitorApi } from './api.ts'
 import { drawn, icon, type Inside, make, typed } from './draw.ts'
 import './page.css'
+import { put } from './put.ts'
 import { VisitorSecret } from './visitor.ts'
 import { wordsIn } from './words.ts'
 
@@ -166,7 +169,7 @@ function settle(): void {
   sendButton.hidden = busy
   stopButton.hidden = !busy
   stopButton.disabled = isSending
-  talkPart.ariaBusy = String(busy)
+  put(talkPart, { ariaBusy: busy })
   const isShut = face.state !== 'open' && all.size === 0
   writing.hidden = isShut || personForm !== null
   clearTimeout(slow)
@@ -594,7 +597,7 @@ function begin(): void {
 
 function openMore(isOpenNow: boolean): void {
   more.hidden = !isOpenNow
-  moreButton.ariaExpanded = String(isOpenNow)
+  put(moreButton, { ariaExpanded: isOpenNow })
   newButton.disabled = all.size === 0 || isBusy()
   deleteButton.disabled = secret.get() === null
 }

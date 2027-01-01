@@ -18,7 +18,7 @@ import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
 import {
   BIDI_CONTROLS_MESSAGE, COMPANY_MAP_LIMITS as L, noBidiControls, STUDIO_MAP_LIMITS, type CompanyMapConflict, type CompanyMapCreate, type CompanyMapDecide, type CompanyMapDecided, type CompanyMapDecidedMany, type CompanyMapDecideMany, type CompanyMapDecisionKind, type CompanyMapEntry,
-  type CompanyMapGraphSave, type CompanyMapGraphSaved, type CompanyMapHistory, type CompanyMapKey, type CompanyMapKind, type CompanyMapList, type CompanyMapQuery, type CompanyMapRefusal, type CompanyMapSettings, type CompanyMapState, type CompanyMapVersionMark,
+  type CompanyMapGraphSave, type CompanyMapGraphSaved, type CompanyMapHistory, type CompanyMapKey, type CompanyMapKind, type CompanyMapList, type CompanyMapQuery, type CompanyMapRefusal, type CompanyMapSettings, type CompanyMapSettingsChange, type CompanyMapState, type CompanyMapVersionMark,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../audit/catalogue.ts'
@@ -36,7 +36,7 @@ import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
 import {
   approvalsOf, approvedBy, approvedSince, asEntry, beginWrite, countEntries, countFrom, endWrite, fromEntry, headThatCounts, idsOf, insertDecisions, isContent, itemJson, keyOfRow, listEntries, lockMap, markOf, namersOf, readEntries, readEntry, readHead, readText, readTexts,
-  seenVersion, setArea, setPeopleForFinal, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
+  seenVersion, setArea, setSettings, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
 import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
 
@@ -114,7 +114,7 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const digests = await digestsOfParts(tx, viewer, open, page)
   return {
     version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open)), next: last ? cursorOf(last) : null, total, states, leaving, facets,
-    settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people) },
+    settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people), otherTools: head.otherTools },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },
   }
@@ -152,12 +152,14 @@ async function digestsOfParts(tx: OrgTx, viewer: Viewer, open: OpenSources, rows
   return digests
 }
 
-export async function setMap(env: MapEnv, tx: OrgTx, act: Decider, to: CompanyMapSettings): Promise<CompanyMapSettings> {
-  const head = await lockMap(tx)
-  if (head.peopleForFinal !== to.peopleForFinal) {
-    await setPeopleForFinal(tx, to.peopleForFinal)
-    await record(env, tx, act, 'company_map.settings_changed', { peopleForFinal: { from: head.peopleForFinal, to: to.peopleForFinal } })
-  }
+export async function setMap(env: MapEnv, tx: OrgTx, act: Decider, change: CompanyMapSettingsChange): Promise<CompanyMapSettings> {
+  const { peopleForFinal, otherTools } = await lockMap(tx)
+  const to = { peopleForFinal: change.peopleForFinal ?? peopleForFinal, otherTools: change.otherTools ?? otherTools }
+  if (to.peopleForFinal === peopleForFinal && to.otherTools === otherTools) return to
+  await setSettings(tx, to)
+  await record(env, tx, act, 'company_map.settings_changed', {
+    ...(to.peopleForFinal !== peopleForFinal && { peopleForFinal: { from: peopleForFinal, to: to.peopleForFinal } }), ...(to.otherTools !== otherTools && { otherTools: { from: otherTools, to: to.otherTools } }),
+  })
   return to
 }
 

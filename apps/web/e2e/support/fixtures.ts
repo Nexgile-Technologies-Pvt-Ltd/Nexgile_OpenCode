@@ -30,9 +30,9 @@
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page, type Request } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
-import { contrastAtEnd } from '@nexgile/ui/contrast-at-end'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
+import { looksAtEnd } from '@nexgile/ui/looks-at-end'
 import { withWideText } from '@nexgile/ui/wide-text'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
@@ -100,7 +100,7 @@ export interface FakeGithubHelpers {
   /** SPC-12's `POST /_dev/pulls/:owner/:repo`: a new open (or draft) pull request, its webhook sent; resolves with its number. */
   openPullRequest(repo: string, pr: { title: string; head: string; body?: string; base?: string; draft?: boolean; labels?: string[]; files?: Record<string, string | null>; author?: string }): Promise<number>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/<change>`: the change made and its webhook sent. */
-  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment', body?: Record<string, unknown>): Promise<void>
+  changePullRequest(repo: string, number: number, change: 'edit' | 'ready' | 'checks' | 'reviews' | 'ask' | 'needs' | 'answer' | 'beside' | 'resolve' | 'close' | 'comment' | 'synchronize', body?: Record<string, unknown>): Promise<void>
   /** SYNC-6's `POST /_dev/repos/:owner/:repo/collaborators`: a person's role on the repository (`none` takes it away). */
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
@@ -519,7 +519,7 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
  * by itself now and then, and such an answer that was on its way when the page closed failed a test that had passed.
  */
 export async function pageEnds(page: Page): Promise<void> {
-  await contrastAtEnd([page], base.info().title)
+  await looksAtEnd([page], base.info().title)
   await page.goto('about:blank').catch(() => {})
   await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
 }

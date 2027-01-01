@@ -35,6 +35,13 @@ export const FEATURE_CHECKS: readonly FeatureCheck[] = [
   { id: 'array-at', required: true, test: () => typeof Array.prototype.at === 'function' },
   { id: 'array-find-last', required: true, test: () => typeof Array.prototype.findLast === 'function' },
   { id: 'object-has-own', required: true, test: () => typeof Object.hasOwn === 'function' },
+  // Chrome 117 to 126, Firefox 119 to 126, Safari 17.4 and 18: single pages and their workers call them without asking
+  { id: 'map-group-by', required: true, test: () => typeof Map.groupBy === 'function' },
+  { id: 'promise-with-resolvers', required: true, test: () => typeof Promise.withResolvers === 'function' },
+  { id: 'abort-signal-any', required: true, test: () => typeof globalThis.AbortSignal?.any === 'function' },
+  { id: 'url-parse', required: true, test: () => typeof globalThis.URL?.parse === 'function' },
+  { id: 'intl-segmenter', required: true, test: () => typeof Intl.Segmenter === 'function' },
+  { id: 'check-visibility', required: true, test: () => typeof globalThis.Element?.prototype.checkVisibility === 'function' },
   { id: 'css-has', required: true, test: () => cssSupports('selector(:has(a))') },
   { id: 'css-container-queries', required: true, test: () => cssSupports('container-type', 'inline-size') },
   { id: 'css-color-mix', required: true, test: () => cssSupports('color', 'color-mix(in srgb, red 50%, blue)') },

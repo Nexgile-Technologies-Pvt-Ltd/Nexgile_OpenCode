@@ -54,6 +54,8 @@ const NOT_FOLLOWED = process.platform === 'darwin' ? 0x2000_0000 : (constants.O_
 const NOT_WAITED = constants.O_NONBLOCK ?? 0
 
 const codeOf = (error: unknown): string => (error as NodeJS.ErrnoException | null)?.code ?? ''
+/** The same file, whether its path was asked or it was open. Windows has the number of a disk in 32 and in 64 bits, and which one comes depends on how it is asked. */
+const isSame = (a: BigIntStats, b: BigIntStats): boolean => a.ino === b.ino && (process.platform === 'win32' ? BigInt.asUintN(32, a.dev) === BigInt.asUintN(32, b.dev) : a.dev === b.dev)
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 
 /** What the system said, as a reason. */
@@ -144,13 +146,10 @@ export class LocalFiles {
     const missing: string[] = []
     let at = read.path
     let real = ''
-    let isNoFolder = false
     while (!real) {
       try {
         real = await realpath(at)
       } catch (error) {
-        // `a.txt/b`: first see where `a.txt` leads
-        isNoFolder ||= codeOf(error) === 'ENOTDIR'
         if (codeOf(error) !== 'ENOENT' && codeOf(error) !== 'ENOTDIR') throw reasonOf(error)
         // a link to something that is not there could make it anywhere
         const itself = await lstat(at).catch(() => null)
@@ -163,7 +162,8 @@ export class LocalFiles {
     // of the folders that hold the place itself: a link from one picked folder to another has the rights of the other
     const folder = this.o.folders.filter((one) => isIn(real, one.real, this.platform)).sort((a, b) => b.real.length - a.real.length)[0]
     if (!folder) throw no('outside', 'It is a link that leads out of the folders that the person picked.')
-    if (isNoFolder) throw no('not_a_folder')
+    // `a.txt/b`, which Windows calls something that is not there
+    if (missing.length > 0 && !(await lstat(real)).isDirectory()) throw no('not_a_folder')
     const whole = join(real, ...missing)
     if (this.touchesPrivate(whole)) throw no('outside', 'Keys and settings of this computer are never given.')
     const stats = missing.length > 0 ? null : await lstat(real, { bigint: true })
@@ -180,7 +180,7 @@ export class LocalFiles {
       const stats = await file.stat({ bigint: true })
       if (!stats.isFile()) throw no('not_a_file')
       if (stats.nlink > 1n) throw no('linked', 'The file has a second name (a hard link), which may be outside of the picked folder.')
-      if (stats.ino !== before.ino || stats.dev !== before.dev || (await placeOf(file, real, stats)) !== real) throw no('changed')
+      if (!isSame(stats, before) || (await placeOf(file, real, stats)) !== real) throw no('changed')
       return { file, stats }
     } catch (error) {
       await file.close()
@@ -444,7 +444,7 @@ async function placeOf(file: FileHandle, path: string, stats: BigIntStats): Prom
     if (place) return place
   }
   const [now, real] = [await lstat(path, { bigint: true }), await realpath(path)]
-  return now.ino === stats.ino && now.dev === stats.dev ? real : null
+  return isSame(now, stats) ? real : null
 }
 
 interface HeldFolder { /** Under this name it stays the same folder. */ path: string; isStill(): Promise<void>; close(): Promise<void> }
@@ -464,7 +464,7 @@ async function holdFolder(real: string): Promise<HeldFolder> {
     path: real, close: async () => {},
     async isStill() {
       const now = await lstat(real, { bigint: true })
-      if (now.ino !== before.ino || now.dev !== before.dev || (await realpath(real)) !== real) throw no('changed')
+      if (!isSame(now, before) || (await realpath(real)) !== real) throw no('changed')
     },
   }
 }

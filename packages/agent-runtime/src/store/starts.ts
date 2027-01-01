@@ -72,6 +72,8 @@ export interface LineLimit {
  * may begin.
  */
 export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ...limit }: LineLimit & { most: number; now: Date }): Promise<string[]> {
+  // the row of the trigger too: a program of the version before, which works beside this one during an update, knows no other lock of the line
+  if ((await sqlOf(tx)`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return []
   const line = await freePlaces(tx, triggerId, { ...limit, most, now })
   if (line === null) return []
   if (line.free <= 0) return line.over
@@ -81,10 +83,14 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { most, now, ..
   return [...line.over, ...all(rows).map((row) => row.run_id)]
 }
 
-/** Holds the line of a trigger. `over`: those whose time is over begin now. Null: another program has the line. */
+/**
+ * Holds the line of a trigger. `over`: those whose time is over begin now. Null: another program has the line. The line is a lock of its own and not the row of
+ * the trigger: a budget that has nothing left is noted in the record of the area with the line in hand, and whoever changes a trigger holds the area first.
+ */
 async function freePlaces(tx: AreaTx, triggerId: string, { atOnce, perHour, keepsForTries = false, most, now }: LineLimit & { most: number; now: Date }): Promise<{ over: string[]; free: number } | null> {
   const sql = sqlOf(tx)
-  if ((await sql`select id from triggers where area_id = ${tx.area} and id = ${triggerId} for no key update skip locked`).length === 0) return null
+  const [line] = await sql<{ isOurs: boolean }>`select pg_try_advisory_xact_lock(hashtextextended(${`line:${tx.area}:${triggerId}`}, 0)) as "isOurs" from triggers where area_id = ${tx.area} and id = ${triggerId}`
+  if (!line?.isOurs) return null
   await sql`
     update starts s set given_at = ${now} from runs r
     where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`

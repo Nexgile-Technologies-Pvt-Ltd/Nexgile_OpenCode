@@ -136,7 +136,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
 test('no code asks for the name of a role where it means a right', async () => {
   const found = new Map<string, string[]>()
   for (const folder of FOLDERS) {
-    for await (const file of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+    for await (const place of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+      const file = place.replaceAll('\\', '/')
       if (/__tests__|\.(?:test|integration|isolated|fixtures?)\.tsx?$|(?:^|\/)(?:node_modules|dist|generated)\//.test(file)) continue
       const lines = (await Bun.file(`${ROOT}${folder}/${file}`).text()).split('\n')
       const hits = lines.flatMap((line, i) => {

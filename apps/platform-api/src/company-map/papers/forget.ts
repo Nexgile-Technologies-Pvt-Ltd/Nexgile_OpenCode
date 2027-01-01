@@ -3,7 +3,7 @@
  * words of the file, out of the texts of earlier versions, and out of a draft that is being made. Nobody can open the file any more, so nobody would see that they still stand there. Words that
  * a person wrote are left, and the report of the file names them. What counts goes on counting: who approved it, approved the rest as well.
  */
-import { type EntryContent, type MapEntry, meaningText, textDigest } from '@nexgile/agent-ontology/entry'
+import { type EntryContent, type MapEntry, meaningText, newsText, textDigest } from '@nexgile/agent-ontology/entry'
 import { holdsSentence, sentencesOf } from '@nexgile/agent-ontology/papers'
 import type { Source } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
@@ -30,6 +30,27 @@ function without(content: EntryContent, refs: ReadonlyMap<string, string>): Entr
   return left as unknown as EntryContent
 }
 
+/** What the program found last (`newsText` of the package), without the file. Words that are none of this form are left out: nobody could say what of the file is in them. */
+function foundWithout(text: string, refs: ReadonlyMap<string, string>): string {
+  try {
+    const old = JSON.parse(text) as EntryContent
+    const now = without(old, refs)
+    return now === old ? text : newsText(now as Parameters<typeof newsText>[0])
+  } catch {
+    return [...refs.keys()].some((ref) => text.includes(ref)) ? '' : text
+  }
+}
+/** Where the program found it (`originOf` of the package: the kind, the kind of the source, which one, where in it, the sentence). Each keeps one of its own, so that two entries of one file are not taken for the same. */
+function originWithout(text: string, refs: ReadonlyMap<string, string>, id: string): string {
+  const end = text.lastIndexOf(']') + 1
+  try {
+    const [kind, sourceKind, ref] = JSON.parse(text.slice(0, end)) as [string, string, string]
+    return sourceKind === 'document' && refs.has(ref) ? JSON.stringify([kind, sourceKind, refs.get(ref), id, '']) : text
+  } catch {
+    return [...refs.keys()].some((ref) => text.includes(ref)) ? JSON.stringify([id]) : text
+  }
+}
+
 interface Row { kind: CompanyMapKind; id: string; version: number; content: string; about: string }
 interface Changed { kind: CompanyMapKind; id: string; version: number; content: string; about: string; digest: string; words: string; meaning: string; before: string[]; after: string[]; names: string[][] }
 
@@ -46,12 +67,19 @@ async function forgotten({ kind, id, version, content, about }: Row, fileId: str
   const inside = async (value: unknown): Promise<unknown> => {
     if (Array.isArray(value)) return Promise.all(value.map(inside))
     if (typeof value !== 'object' || value === null) return value
-    return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, name === 'content' && typeof one === 'object' && one !== null ? await next(one as EntryContent) : await inside(one)])))
+    return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([name, one]) => [name, await field(name, one)])))
+  }
+  const field = async (name: string, one: unknown): Promise<unknown> => {
+    if (name === 'content' && typeof one === 'object' && one !== null) return next(one as EntryContent)
+    if (typeof one !== 'string') return inside(one)
+    // what a program remembers of an entry, so that it finds it again, is written as text, and says as much as the entry did
+    return name === 'lastFound' ? foundWithout(one, refs) : name === 'origin' ? originWithout(one, refs, id) : one
   }
   const now = await next(JSON.parse(content) as EntryContent)
   const around = await inside({ ...beside, documents: Object.fromEntries(Object.entries(beside.documents ?? {}).map(([ref, file]) => [refs.get(ref) ?? ref, file === fileId ? gone ?? file : file])) })
-  if (digests.length === 0 && [...refs].every(([old, one]) => old === one)) return null
-  const text = digests.reduce((whole, [old, one]) => whole.replaceAll(old, one), JSON.stringify(around))
+  const said = JSON.stringify(around)
+  if (digests.length === 0 && [...refs].every(([old, one]) => old === one) && said === JSON.stringify(beside)) return null
+  const text = digests.reduce((whole, [old, one]) => whole.replaceAll(old, one), said)
   return { kind, id, version, content: JSON.stringify(now), about: text, digest: (await digestOf({ kind, content: now } as MapEntry))!, words: wordsOf(now), meaning: await textDigest(meaningText(kind, now)), before: digests.map(([old]) => old), after: digests.map(([, one]) => one), names: [...refs].filter(([old, one]) => old !== one).map(([old, one]) => [`document ${old}`, `document ${one}`]) }
 }
 

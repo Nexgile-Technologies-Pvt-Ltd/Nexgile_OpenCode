@@ -50,12 +50,13 @@ export interface ReleasesProps {
 function AddReport({ client, params, onAdded }: Pick<ReleasesProps, 'client' | 'params'> & { onAdded(): void }) {
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
-  const [isTooLarge, setTooLarge] = useState(false)
+  const [wrong, setWrong] = useState<'tooLarge' | 'notAReport' | null>(null)
   const once = useOnce()
   const { busy, error, run } = useStep()
   const choose = (file: File) => {
-    setTooLarge(file.size > STUDIO_RELEASE_LIMITS.reportBytes)
-    if (file.size > STUDIO_RELEASE_LIMITS.reportBytes) return
+    const isWrong = file.size > STUDIO_RELEASE_LIMITS.reportBytes ? 'tooLarge' : file.size === 0 ? 'notAReport' : null
+    setWrong(isWrong)
+    if (isWrong) return
     void run('add', async () => {
       const body = { content: await contentOf(file) }
       await once(body, (idempotencyKey) => client.call('studio.releases.addReport', { params, body }, { idempotencyKey }))
@@ -73,7 +74,7 @@ function AddReport({ client, params, onAdded }: Pick<ReleasesProps, 'client' | '
           if (file) choose(file)
         }}
       />
-      {isTooLarge ? <Notice>{t('studio.releases.refused.tooLarge')}</Notice> : <Refused error={error} />}
+      {wrong ? <Notice>{t(wrong === 'tooLarge' ? 'studio.releases.refused.tooLarge' : 'studio.releases.refused.notAReport')}</Notice> : <Refused error={error} />}
       <SecondaryButton onClick={() => input.current?.click()} disabled={busy !== null} className="w-fit">{t(busy ? 'studio.releases.report.adding' : 'studio.releases.report.add')}</SecondaryButton>
     </div>
   )

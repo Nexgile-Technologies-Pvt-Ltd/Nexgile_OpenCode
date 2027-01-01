@@ -250,7 +250,8 @@ test('a personal space: one person writes and approves, and no word is about an 
     await openForm(page, 'take_out').click()
     await page.locator('[data-map-decisions="take_out"] textarea').fill('For the next run.')
     await decide(page, 'take_out').click()
-    await expect(done(page)).toBeVisible()
+    // in a space that never had another entry nothing waits after it, and the same words stand in the heading of that page
+    await expect(page.locator('main')).toContainText(en('companyMap.done.take_out', { title: id }))
   } finally {
     await setCompanyMap(page, space, false)
     await context.close()

@@ -46,11 +46,11 @@
   --text-secondary: #424446;        /* target 7:1 worst case */
   --text-tertiary: #5d5f60;         /* ≥ 4.6:1 worst case: timestamps, hints, placeholders */
   --text-disabled: #a3a4a6;         /* disabled controls only (WCAG-exempt) */
-  --border-control: #8a8c8d;        /* ≥ 3:1: switch-off track, checkbox, radio */
+  --border-control: #7f8183;        /* ≥ 3:1 on every surface and tinted card: edge of a field, switch-off track, checkbox, radio */
   --accent-solid: #00857a;          /* primary buttons, selected segmented item */
   --on-accent: #ffffff;
   --accent-text: #006c63;           /* links, accent labels */
-  --focus-ring: #009d90;            /* ≥ 3:1 against every surface */
+  --focus-ring: #009185;            /* ≥ 3:1 against every surface and tinted card */
   --accent-raw: #02a99c;
   --info-raw: #eb9f2c;
   --info-text: #865600;
@@ -197,7 +197,7 @@
   --text-secondary: #c3c4c6;
   --text-tertiary: #9e9fa1;
   --text-disabled: #545557;
-  --border-control: #6a6b6d;
+  --border-control: #7e7f81;
   --accent-solid: #03d6c6;
   --on-accent: #0d0e10;
   --accent-text: #03d6c6;

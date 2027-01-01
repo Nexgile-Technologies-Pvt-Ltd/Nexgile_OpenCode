@@ -8,11 +8,13 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { Source } from '@nexgile/agent-spec/schema'
 import {
-  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftPaper, type CompanyMapDraftPaperChoice, type CompanyMapDraftPaperPick, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, type CompanyMapKind, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
+  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftNumber, type CompanyMapDraftPaper, type CompanyMapDraftPaperChoice, type CompanyMapDraftPaperPick, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, type CompanyMapKind, type DataRowRules, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
 } from '@nexgile/platform-client'
 import type { AuditEventInput } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
+import { seesWhole } from '../../data-connections/rows-of-person.ts'
+import { connectionFor } from '../../data-connections/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { originsOf } from '../../knowledge/origins.ts'
@@ -26,6 +28,7 @@ import { facesOfKeys, pageOfSources } from '../sources/store.ts'
 import { waysFor, waysTo } from '../sources/ways.ts'
 import { areasOf, readEntries, titleOf } from '../store.ts'
 import type { DraftEnv } from './env.ts'
+import { openAnswers } from './numbers/places.ts'
 import * as store from './store.ts'
 import { enqueueDraft } from './work.ts'
 
@@ -94,21 +97,42 @@ export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promi
   for (const { runId: _run, part, partTitle, ...entry } of rows) {
     const of = part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind']
     // what came out of documents belongs to no source: the page has its own words for it
-    if (!groups.has(part)) groups.set(part, { id: part, kind: of, title: of === 'paper' ? '' : partTitle, entries: [] })
+    if (!groups.has(part)) groups.set(part, { id: part, kind: of, title: of === 'paper' || of === 'numbers' ? '' : partTitle, entries: [] })
     groups.get(part)!.entries.push({ ...entry, sources: entry.sources.filter((one) => one.startsWith(DATABASE) && faces.has(one.slice(DATABASE.length))) })
   }
   const may = isActive(run) && mayWrite(viewer)
   const questions = await store.questionsOf(tx, id)
   const papers = await papersView(tx, viewer, run, questions.flatMap(({ question }) => question.papers ?? []).map(({ fileId }) => fileId))
   return {
-    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], papers: papers.papers, leftOut: run.leftOut, openPoints: run.openPoints,
-    questions: questions.map(({ id: question, asks, question: { text, because, options, source, reasons = [], papers: quotes = [] }, askedAt, answer, answeredBy, answeredAt }) => ({
-      id: question, asks, text, because, options, source: source ?? null, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })),
+    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], papers: papers.papers, numbers: await numbersView(tx, viewer, run), leftOut: run.leftOut, openPoints: run.openPoints,
+    questions: questions.map(({ id: question, asks, question: { text, because, options, source, reasons = [], papers: quotes = [], numbers = [] }, askedAt, answer, answeredBy, answeredAt }) => ({
+      id: question, asks, text, because, options, source: source ?? null, numbers, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })),
       papers: quotes.flatMap(({ fileId, quote, place }) => { const name = papers.names.get(fileId); return name === undefined ? [] : [{ quote, place, file: fileId, name }] }), askedAt: askedAt.toISOString(), answer, answeredBy: answeredBy && personOf(answeredBy), answeredAt: iso(answeredAt),
     })),
     may: { stop: may, answer: may },
   }
 }
+
+/** What became of each number. The values of a try are for people who see every row of its tables, as whoever tried it does. */
+async function numbersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun): Promise<CompanyMapDraftNumber[]> {
+  if (run.numbers.length === 0) return []
+  const asker = askerOf(viewer)
+  const rules = new Map<string, DataRowRules>()
+  for (const { key, connectionId } of run.sources) { const row = await connectionFor(tx, connectionId, asker); if (row) rules.set(key, row.rowRules) }
+  const answers = await openAnswers(tx, viewer, run.numbers.flatMap(({ places }) => places.flatMap(({ answer }) => answer ?? [])))
+  const ids = [...new Set(run.numbers.flatMap(({ entry }) => entry ?? []))].map((id) => ({ kind: 'number' as const, id }))
+  const titles = new Map((ids.length === 0 ? [] : await readEntries(tx, ids, await openSources(tx, viewer))).flatMap(({ entry, removed }) => (removed ? [] : [[entry.content.id, titleOf(entry.content)] as const])))
+  return run.numbers.map(({ entry, tables, tried, places, ...number }) => {
+    const own = number.source === null ? undefined : rules.get(number.source)
+    const seesAll = own !== undefined && [...tables, ...places.flatMap(({ name }) => name ?? [])].every((place) => namesOfPlace(place).every((name) => seesWhole(own, name, asker)))
+    return {
+      ...number, entry: entry !== null && titles.has(entry) ? { id: entry, title: titles.get(entry)! } : null, tried: tried && (seesAll ? tried : { ...tried, value: null, there: null }),
+      places: places.map((place) => ({ ...place, answer: place.answer !== null && answers.has(place.answer) ? place.answer : null })),
+    }
+  })
+}
+/** `dbo.v_sales_month`. A name can have a point in it, and then each way to read it counts. */
+const namesOfPlace = (place: string): { schema: string; name: string }[] => [...place.matchAll(/\./g)].map(({ index }) => ({ schema: place.slice(0, index), name: place.slice(index + 1) }))
 
 /** What became of each document, for this person. One that they may not open has no name for them, and no word. `also`: files of which a question has a sentence. */
 async function papersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun, also: readonly string[]): Promise<{ papers: CompanyMapDraftPaper[]; names: Map<string, string> }> {

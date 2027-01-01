@@ -42,6 +42,9 @@ export const MAP_DRAFT_LIMITS = {
   paperPicks: 50,
   papers: 200,
   quotes: 3,
+  /** DRF-2: numbers that one run shows, and places of one number. */
+  numbers: 300,
+  numberPlaces: 20,
   /** So long the run is kept after its end. Its drafts stay in the map. */
   keptDays: 90,
 } as const
@@ -51,7 +54,8 @@ const Count = z.number().int().min(0)
 /**
  * What it did, one after the other. `isDone`: false as long as more can come.
  * `read`: the catalogue of each source. `found`: things, and those of them that several sources know. `tried`: links against the data. `named`: tables that got a name and a meaning
- * from a model. `papers`: documents that were read, sentences that stand in them word by word, and those that were thrown away because they do not. `rest`: what it could not find out, written down.
+ * from a model. `papers`: documents that were read, sentences that stand in them word by word, and those that were thrown away because they do not. `numbers`: in how many views, and in how many
+ * kept answers and often asked questions it looked for numbers, and how many it found and proposes. `rest`: what it could not find out, written down.
  */
 export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   /** `partly`: tables of which the person who started it may see only some rows. Everything was tried with those. */
@@ -60,6 +64,7 @@ export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
   z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),
   z.strictObject({ do: z.literal('papers'), isDone: z.boolean(), papers: Count, of: Count, sentences: Count, dropped: Count }),
+  z.strictObject({ do: z.literal('numbers'), isDone: z.boolean(), views: Count, others: Count, found: Count, proposed: Count }),
   z.strictObject({ do: z.literal('rest'), isDone: z.boolean(), points: Count }),
 ])
 export type CompanyMapDraftStep = z.infer<typeof CompanyMapDraftStep>
@@ -108,8 +113,11 @@ export type CompanyMapDraftQuote = z.infer<typeof CompanyMapDraftQuote>
 
 export const CompanyMapDraftQuestion = z.strictObject({
   id: Id,
-  /** `which_table`: two tables of one source hold the same things. The page has the sentence for it. `agent`: in words of the agent. */
-  asks: z.enum(['which_table', 'agent']),
+  /**
+   * `which_table`: two tables of one source hold the same things. `which_number`: several places count something of the same name in different ways. The page has the sentence for both.
+   * `limit`: a number has a limit that nobody has written down. `agent`: in words of the agent.
+   */
+  asks: z.enum(['which_table', 'which_number', 'limit', 'agent']),
   text: z.string(),
   /** Why the agent asks. Empty for `which_table`. */
   because: z.string(),
@@ -121,6 +129,8 @@ export const CompanyMapDraftQuestion = z.strictObject({
   /** For `which_table`: what documents say about one of the two. It is a reason to look at, and decides nothing. Those that this person may not open are left out. */
   papers: z.array(CompanyMapDraftQuote).max(4),
   source: z.string().nullable(),
+  /** For `which_number`: the `id` of a number of this run for each option. */
+  numbers: z.array(z.string()).max(L.options),
   /** "I do not know" is not among them. */
   options: z.array(z.strictObject({ id: z.string(), text: z.string() })).min(2).max(L.options),
   askedAt: Timestamp,
@@ -147,10 +157,10 @@ export const CompanyMapDraftGroup = z.strictObject({
   /** For the list of the entries: `GET /company-map?draft=…&group=…`. */
   id: z.string(),
   /**
-   * `thing`: what several sources know, with its tables. `area`: what belongs to one part of the company. `source`: the rest of a source. `paper`: words out of documents, without a title. In
-   * their order nothing waits for a later one.
+   * `thing`: what several sources know, with its tables. `area`: what belongs to one part of the company. `source`: the rest of a source. `numbers`: numbers, without a title. `paper`: words out
+   * of documents, without a title. In their order nothing waits for a later one.
    */
-  kind: z.enum(['thing', 'area', 'source', 'paper']), title: z.string(), entries: z.array(CompanyMapDraftEntry),
+  kind: z.enum(['thing', 'area', 'source', 'numbers', 'paper']), title: z.string(), entries: z.array(CompanyMapDraftEntry),
 })
 export type CompanyMapDraftGroup = z.infer<typeof CompanyMapDraftGroup>
 
@@ -174,6 +184,52 @@ export const CompanyMapDraftPaper = z.strictObject({
   quotes: z.array(z.strictObject({ quote: z.string(), place: z.string().nullable(), passage: Id.nullable(), entry: z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), id: z.string(), title: z.string() }) })).max(L.quotes),
 })
 export type CompanyMapDraftPaper = z.infer<typeof CompanyMapDraftPaper>
+
+/**
+ * DRF-2: why a number has no try beside a place. `by_group`: the place only says it for each of several groups. `no_time`: the place counts by no time that could be read. `still_open`: all its
+ * times are still going on. `no_rows`: there was nothing to count. `no_answer`: the source, or the place, gave no answer. `changes`: the place gives something else each time. `no_place`: it was
+ * only read about, and nobody counts it there. `never_run`: a procedure could change something, so it is read and not run. `own_rows`: whoever started the run sees only some rows of its tables.
+ */
+export const MAP_DRAFT_NOT_TRIED = ['by_group', 'no_time', 'still_open', 'no_rows', 'no_answer', 'changes', 'no_place', 'never_run', 'own_rows'] as const
+/**
+ * Why a number is not proposed, beside the codes of a translation (docs/cloud/company-map-models.md). `two_currencies`: amounts in several currencies are added up. `not_used`: its place has had no
+ * line for more than a year. `no_own_value`: the source gave no answer to its formula. `differs`: it gives something else than its place. `other_there`: the map has one of this name that counts in another way. `removed`: somebody took it out of the
+ * map. `not_chosen`: a person said that another one counts. `nobody_knows`: nobody could say which one counts.
+ */
+export const MAP_DRAFT_NUMBER_WHYS = ['two_currencies', 'not_used', 'no_own_value', 'differs', 'other_there', 'removed', 'not_chosen', 'nobody_knows'] as const
+export const CompanyMapDraftNumber = z.strictObject({
+  /** The same for as long as its first place is there. */
+  id: z.string(), title: z.string(), unit: z.string().nullable(),
+  /** `proposed`: a draft of the map. `there`: the map has it already, maybe under another name. `asks`: a person has to say something first. `left`: it is not proposed. */
+  state: z.enum(['proposed', 'there', 'asks', 'left']),
+  /** The number of the map, for somebody who sees it. */
+  entry: z.strictObject({ id: z.string(), title: z.string() }).nullable(),
+  /** As the map would say it. Null: it cannot. */
+  formula: z.string().nullable(), where: z.string().nullable(), day: z.string().nullable(),
+  /** The source whose tables it counts. */
+  source: z.string().nullable(),
+  places: z.array(z.strictObject({
+    kind: z.enum(['view', 'procedure', 'answer', 'question', 'paper']), source: z.string().nullable(),
+    /** `dbo.v_sales_month`. Null for an answer, a question and a document. */
+    name: z.string().nullable(), column: z.string().nullable(),
+    /** The kept answer. */
+    answer: Id.nullable(),
+    /** So often the same was asked. */
+    times: Count.nullable(),
+  })).max(L.numberPlaces),
+  /**
+   * What it gave for these days, and what its first place gave. Null for all: for every row that is there. Values are left out for somebody who may not see every row of its tables. `percent`: so
+   * much more, or less, than the place.
+   */
+  tried: z.strictObject({ from: z.string().nullable(), to: z.string().nullable(), value: z.string().nullable(), there: z.string().nullable(), isSame: z.boolean().nullable(), percent: z.number().nullable() }).nullable(),
+  /** Where several are called the same: how much more it gave than the first of them for the same days, in percent. Null: there is none, or nobody can say it. */
+  differs: z.number().nullable(),
+  /** Why nothing was compared. */
+  notTried: z.enum(MAP_DRAFT_NOT_TRIED).nullable(),
+  /** `name`: what the reason is about. */
+  why: z.strictObject({ code: z.string().max(60), name: z.string().nullable() }).nullable(),
+})
+export type CompanyMapDraftNumber = z.infer<typeof CompanyMapDraftNumber>
 
 const Summary = {
   id: Id,
@@ -213,6 +269,7 @@ export const CompanyMapDraftRun = z.strictObject({
   questions: z.array(CompanyMapDraftQuestion).max(L.questions),
   groups: z.array(CompanyMapDraftGroup),
   papers: z.array(CompanyMapDraftPaper).max(L.papers),
+  numbers: z.array(CompanyMapDraftNumber).max(L.numbers),
   leftOut: z.array(CompanyMapDraftLeftOut).max(L.leftOut),
   openPoints: z.array(CompanyMapDraftPoint).max(L.openPoints),
   may: z.strictObject({ stop: z.boolean(), answer: z.boolean() }),

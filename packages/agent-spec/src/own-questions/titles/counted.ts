@@ -1,8 +1,8 @@
 /** What the check of the content has found, in the words of a question about it: `2 card numbers, 1 × "Customer number", 1 sentence with threats (high)`. Never the values themselves. */
-import { CONTENT_HARMS, CONTENT_SHAPES, type ContentHarm, type ContentShape, HARM_LEVELS, type HarmLevel } from '../content-rules/words.ts'
-import { nameOfRuleIn } from '../content-rules/judged/names.ts'
-import { checkIn } from '../content-rules/judged/without.ts'
-import { SEVERITIES, type Severity } from '../content-rules/severity.ts'
+import { CONTENT_HARMS, CONTENT_SHAPES, type ContentHarm, type ContentShape, HARM_LEVELS, type HarmLevel } from '../../content-rules/words.ts'
+import { nameOfRuleIn } from '../../content-rules/judged/names.ts'
+import { checkIn } from '../../content-rules/judged/without.ts'
+import { SEVERITIES, type Severity } from '../../content-rules/severity.ts'
 import type { Language } from './index.ts'
 
 type OneOrMore = readonly [one: string, several: string]

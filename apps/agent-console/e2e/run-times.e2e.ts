@@ -182,7 +182,7 @@ test('while it runs, the page follows', async ({ bench, context }) => {
 
 test('what a model thought stands with its call where the area keeps it, for whoever may read the case', async ({ bench, context }) => {
   const { page, id } = await open(bench, context, 'thought')
-  const thought = calls(page).getByRole('region', { name: 'What it thought' })
+  const thought = calls(page).getByRole('group', { name: 'What it thought' })
   await expect(thought).toBeHidden()
   await calls(page).getByText('What it thought').press('Enter')
   await expect(thought).toHaveText('The customer names INV-1.\nThe amount fits.')

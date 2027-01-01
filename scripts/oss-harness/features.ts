@@ -38,7 +38,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
       'cloud/connect-a-repository', 'cloud/github-app', 'cloud/signed-commits', 'cloud/repository-rights', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/knowledge', 'cloud/pull-requests', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-apps', 'cloud/company-map-models', 'cloud/company-map-drafts', 'cloud/company-map-notes', 'cloud/data-questions', 'cloud/questions-over-several-sources', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-begin', 'cloud/company-map-run', 'cloud/company-map-entries', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-same-things', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-changes', 'cloud/company-map-versions', 'cloud/company-map-as-code', 'cloud/company-map-quality', 'specs/repository', 'specs/repository-templates',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/knowledge', 'cloud/pull-requests', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-apps', 'cloud/company-map-models', 'cloud/company-map-drafts', 'cloud/company-map-notes', 'cloud/data-questions', 'cloud/questions-over-several-sources', 'cloud/data-rows', 'cloud/company-map', 'cloud/company-map-begin', 'cloud/company-map-run', 'cloud/company-map-entries', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-same-things', 'cloud/company-map-graph', 'cloud/company-map-sources', 'cloud/company-map-changes', 'cloud/company-map-versions', 'cloud/company-map-as-code', 'cloud/company-map-from-other-tools', 'cloud/company-map-quality', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
       'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapFiles', 'companyMapGraph', 'companyMapModels', 'companyMapNotes', 'companyMapNumbers', 'companyMapTours', 'companyMapVersions', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
@@ -195,7 +195,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     pages: [
       'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/switches', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
-      'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
+      'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/walks',
     ],
     routes: [
       'health', 'openapi', 'usage', 'budgets', 'benefit', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
@@ -222,7 +222,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
 /** Pages for the people who run the service: nothing of them is on a screen. Only the person whose deep part the group is checks them. */
 export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
   'cloud/platform-api', 'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
-  'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
+  'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/walks', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
 ])
 
 /**

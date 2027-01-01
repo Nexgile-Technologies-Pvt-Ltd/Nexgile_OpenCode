@@ -25,6 +25,8 @@ export const endOfPart = ({ state, reason }: Pick<DataAcrossPart, 'state' | 'rea
 export function endOfTogether({ parts, state, together }: Pick<DataAcross, 'parts' | 'state' | 'together'>): Said | null {
   if (together !== null) return { key: 'web.data.end.ok', tone: 'good' }
   if (parts.length < 2) return null
+  // each source has added up its own sum, so there were no rows to put together, and the answer is there
+  if (state === 'ok') return { key: 'web.data.end.ok', tone: 'good' }
   const isAllHere = parts.every((part) => part.state === 'ok')
   if (state === 'running') return isAllHere ? { key: 'web.data.end.running', tone: 'busy' } : WAITS
   if (state === 'stopped') return { key: 'web.data.reason.stopped', tone: 'quiet' }
@@ -42,8 +44,9 @@ export function timeOf(ms: number, t: TFunction): string {
 }
 
 /** What a step was about. `numberOfStep`: of the one whose rows say what this one is asked for. */
-export function aboutPart({ title, waitsFor, by, keys }: DataAcrossPart, numberOfStep: number | null, t: TFunction): string {
+export function aboutPart({ title, waitsFor, by, keys, isFirstDay }: DataAcrossPart, numberOfStep: number | null, t: TFunction): string {
   if (title === null) return ''
+  if (isFirstDay) return t('web.data.plan.firstDay', { what: title })
   if (waitsFor === null || numberOfStep === null) return title
   const step = formatNumber(numberOfStep)
   return keys === null || by === null ? t('web.data.plan.forThose', { what: title, step }) : t('web.data.plan.forKeys', { what: title, step, by, count: keys, number: formatNumber(keys) })

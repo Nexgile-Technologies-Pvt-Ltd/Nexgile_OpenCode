@@ -112,7 +112,7 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
   for (const [key, content] of Object.entries(ENTRIES)) { await write(key, content); await approve(key) }
 
   const world = {
-    x, crmShop, erpShop, crm, erp, sql, flag, editor, admin, owner: x.P.owner, viewer: x.P.viewer, map, write, approve,
+    deps, x, crmShop, erpShop, crm, erp, sql, flag, editor, admin, owner: x.P.owner, viewer: x.P.viewer, map, write, approve,
     /** What is known of a person, for sources in which everybody gets their own rows. */
     async fields(who: Person, fields: Record<string, string[]>): Promise<void> {
       const path = `/api/v1/orgs/${x.A}/data-people`

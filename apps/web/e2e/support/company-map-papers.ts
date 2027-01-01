@@ -27,7 +27,7 @@ export async function putPaper(page: Page, org: TestOrg, { name, text, projectId
 interface Turn { role: string; content?: unknown }
 const wordsOf = ({ content }: Turn): string => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part: { text?: string }) => part.text ?? '').join('\n') : '')
 const flat = (text: string) => text.replace(/\s+/g, ' ')
-export interface Said { word: string; about?: 'word' | 'number'; quote: string }
+export interface Said { word: string; about?: 'word' | 'number' | 'table'; quote: string; tables?: string[] }
 /** Takes each of these sentences out of the piece in which it stands, and leaves everything else to the program. Without `said`: each line of a table, `| Word | What it means |`. */
 export const readsPapers = (said?: readonly Said[], more: object = {}) => (body: unknown): FakeTurn => {
   const { messages } = body as { messages: Turn[] }
@@ -38,7 +38,7 @@ export const readsPapers = (said?: readonly Said[], more: object = {}) => (body:
   if (!instructions.includes('You read a piece of a paper')) return { toolCalls: [{ name: 'finish', arguments: {} }], ...more }
   const blocks = talk.split(/^(?=\[\d+\])/m).flatMap((block) => { const [, number, text] = /^\[(\d+)\]([^]*)$/.exec(block) ?? []; return number === undefined ? [] : [{ number: Number(number), text: text! }] })
   const found = said
-    ? said.flatMap(({ word, about = 'word', quote }) => { const block = blocks.find(({ text }) => flat(text).includes(flat(quote))); return block ? [{ word, about, quotes: [{ block: block.number, quote }], also: [], tables: [] }] : [] })
-    : blocks.flatMap(({ number, text }) => [...text.matchAll(/^\| (?!Word |-)([^|]+) \| ([^|]+) \|$/gm)].map(([, word, quote]) => ({ word: word!, about: 'word', quotes: [{ block: number, quote: quote! }], also: [], tables: [] })))
+    ? said.flatMap(({ word, about = 'word', quote, tables = [] }) => { const block = blocks.find(({ text }) => flat(text).includes(flat(quote))); return block ? [{ word, about, quotes: [{ block: block.number, quote }], also: [], tables }] : [] })
+    : blocks.flatMap(({ number, text }) => [...text.matchAll(/^ ?\| (?!Word \||-)([^|]+) \| ([^|]+) \|$/gm)].map(([, word, quote]) => ({ word: word!, about: 'word', quotes: [{ block: number, quote: quote! }], also: [], tables: [] })))
   return json({ meanings: found, dates: [], in_charge: [] })
 }

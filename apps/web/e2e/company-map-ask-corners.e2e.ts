@@ -53,7 +53,8 @@ test('who may not ask reads why, and never the name of a source; another organis
     try {
       const own = await context.newPage()
       await signInAs(own, email, '/account')
-      await noMapTours(own, org)
+      // somebody of another organisation has no tours here
+      if (email.endsWith('@acme.test')) await noMapTours(own, org)
       await what(own)
     } finally {
       await context.close()

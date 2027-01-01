@@ -17,7 +17,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 
 | Option | What it does |
 | --- | --- |
-| `--way tables` or `--way notes` | What the agent knows beside the tables: nothing, or the notes that people write at tables and words. Without it, both with a real model |
+| `--way tables`, `--way notes` or `--way map` | What the agent knows beside the tables: nothing, the notes that people write at tables and words, or the right map of the company, over which one question goes to several sources. Without it, all three with a real model |
 | `--runs 3` | How often. With a real model three times, if you say nothing |
 | `--people all` | Asks also as the two people who may not see everything. The programs are always measured with all three |
 | `--only open-claims,stars-2026` | Only these questions, while you repair something. Such a run is not written down |
@@ -29,7 +29,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 
 ## What is measured with which model
 
-- **The scripted model measures the programs.** It makes no mistake of its own: it asks what a good agent would ask, out of `scripts/company-map/one-source.yaml`, and gives up where the product has no way yet. So whatever is wrong in such a run is a mistake of ours. It gives the same numbers on every machine, and a test runs it with every change.
+- **The scripted model measures the programs.** It makes no mistake of its own: it asks what a good agent would ask, out of `scripts/company-map/one-source.yaml`, and with the map out of `over-the-map.yaml` beside it. Without the map it gives up where a question needs several sources. So whatever is wrong in such a run is a mistake of ours. It gives the same numbers on every machine, and a test runs it with every change.
 - **A real model measures the agent.** It gets the question and the tools, and nothing of the right answer. Its numbers change a little from run to run, so each run has its own line.
 
 ## What is counted
@@ -138,6 +138,7 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `7b6497602+` | `scripted` | map | 1 | 10 of 10 | 60 of 70 | 17 of 20 | 20 of 20 | 11 | 0 | 2 | 0 | 177 of 199, 2 saw too much | 10.4 s | 0.00 |
 | 2027-01-01 | `f899ded18+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `cf3e348f1+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `a97574e3f+` | `deepseek-flash` | notes | 1 | 6 of 10 | 3 of 70 | 0 of 20 | 20 of 20 | 26 | 0 | 47 | 18 | not asked | 13.9 s | 0.78 |
@@ -185,11 +186,31 @@ Of the newest measurement of each model and way.
 | open | meaning |  | 3 | `claims-within-two-weeks`, `parcels-with-claim-by-carrier`, `stock-of-lamp-20` |
 | wrong | meaning | `tests` | 3 | `active-customers`, `customers-served-from-two-sites`, `orders-december` |
 
+### `scripted`, map, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 26 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers (member)`, `customers`, `customers-served-from-two-sites (member)`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `hours-to-close-2026 (editor)`, `hours-to-close-2026`, `loyal-customers (member)`, `loyal-customers`, `margin-with-customers-who-claimed`, `paid-back-third-quarter-by-branch (member)`, `parcels-december-by-region (editor)`, `parcels-december-by-region`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-over-target-november (member)` |
+| open | plan |  | 5 | `customers-served-from-two-sites (editor)`, `customers-served-from-two-sites`, `parcels-with-claim-by-carrier (editor)`, `turnover-by-product-group (member)`, `turnover-by-product-group` |
+| wrong | rights |  | 2 | `returns-2026-by-country (editor)`, `won-2026-by-country (editor)` |
+| wrong | link | `without_number` | 1 | `clients-nobody-knows` |
+| wrong | number | `dollars` | 1 | `paid-back-third-quarter-by-branch` |
+
 <!-- end of mistakes -->
 
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, one question over several sources (#2458).** With the right map, and asked without a mistake in its names, 87 of the 100 questions get the right number, and the 20 that nobody can answer are refused. What is not right has these reasons:
+
+- **12 customers stand in the ERP alone.** The region, the branch and the mark of a test account come from the CRM, so they have none: `turnover-fourth-quarter-by-region` shows 4,468.97 euros without a region, and `customers`, `loyal-customers`, `customers-who-ordered-in-2025` and `parcels-december-by-region` are off by a few.
+- **The lines of an order and a refund are in the currency of the order**, and the map names a currency only in the same table. So `turnover-by-product-group` has no number, and `paid-back-third-quarter-by-branch` adds up dollars and euros.
+- **`hours-to-close-2026` is counted in whole days**, because a formula knows days between two moments and no hours.
+- **More than 1,000 lines are counted by nobody** (`customers-served-from-two-sites`), two days beside each other are two numbers and not two lines (`active-customers-france`), the regions have German names in the map (`turnover-against-target-by-region`), and a client whose number is no number looks like one that has one (`clients-nobody-knows`).
+- `margin-with-customers-who-claimed` is off by 2 of 100, and nobody knows yet why.
+
+The two people who do not see everything get 177 of 199 right. **What is restricted beside what is not makes a wrong number for them**: turnover of their own region less the targets of all regions. The answer says "Only the rows that you may see", and not that the two do not fit together (#2461). In two answers of the editor the country is that of the CRM and of Salesforce, because the one that counts stands in the ERP, which they may not ask. The table calls that "saw too much"; the ERP was not asked.
 
 **2027-01-01, rights on single rows (#2460).** The CRM and the ERP of the made-up company are connected with the account of which the database decides whose rows it gives. Nobody gets too much any more: `running-contracts` gives the editor and the member the contracts of their regions, 116 of 199 of what each person may and may not see is right (114 before), and 0 saw too much (2 before).
 
