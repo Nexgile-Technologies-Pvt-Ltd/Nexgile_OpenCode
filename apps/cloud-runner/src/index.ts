@@ -1311,8 +1311,8 @@ if (sandboxForced) {
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
     ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir), paths.systemFolder!, editorFolder(cfg.dataDir), RUNNER_SERVICES_FOLDER, servicesDataFolder(cfg.dataDir), RUNNER_PHONES_FOLDER, phonesDataFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
-    // What the runner keeps for the commands of one person or one chat (MCH-12, MCH-13, CTL-8): no agent reads it for another one
-    ...[paths.systemsFolder, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
+    // What the runner keeps for the commands of one person or one chat (MCH-12, PRQ-6, MCH-13, CTL-8): no agent reads it for another one
+    ...[paths.systemsFolder, paths.sessionGitDir, paths.sessionIdentityDir, paths.ownSecretsDir].flatMap(path => (path ? [{ path, pathClass: 'run' as const, kind: 'tree' as const }] : [])),
     { path: ownHistoryFolder(cfg.homeDir), pathClass: 'home', kind: 'tree' },
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])

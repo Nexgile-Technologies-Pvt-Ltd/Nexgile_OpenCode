@@ -694,7 +694,7 @@ pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on see
 ### Whose name and whose signature a commit has (PRQ-6, PRQ-7)
 
 Where the organisation puts its people's names on commits, or has a key that signs them, each session gets a folder of its own
-under `/run/nexgile/git/` (`src/person-git/`, whose `index.ts` says what is in it): Git settings that count more than a checkout's own, the
+under `/tmp/.nexgile-git/` (`src/person-git/`, whose `index.ts` says what is in it; `/run/nexgile` is too small for many chats): Git settings that count more than a checkout's own, the
 credential socket with the session's rights, GitHub's API for `gh`, and `signing.sock`. What is allowed is the platform's to say each
 time ([person-git-tokens.md](../../docs/security/person-git-tokens.md), [signed-commits.md](../../docs/cloud/signed-commits.md)).
 

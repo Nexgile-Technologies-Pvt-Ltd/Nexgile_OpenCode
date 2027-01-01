@@ -247,7 +247,7 @@ Each person sees what their own account may read at the Git host. The person has
 | Finding | `404 not_found` | What is in a repository that they may not read is not there for them, and nobody is told that they asked for it. That their places closed is in the record. |
 | Alert | `no_right` | `cowork_thread.refused`, rights |
 | Address | `waiting for rights` | Nothing is refused: the message waits, and the page of the task says for what. |
-| Schedule | `they may not start work here now` | `workspace.work_refused`, start |
+| Schedule | `they may not start work here now` | `workspace.work_refused`, threads |
 | Shared chat | `This chat is not shared with you, or not any more` | The chat is not shared any more, and whoever writes hears that there is nothing. Whoever shares it against the set is in the record. |
 | Terminal | `This workspace is closed for you` | `authz.denied`, repository_rights |
 | SSH | `This workspace is closed for you` | `authz.denied`, repository_rights |

@@ -433,8 +433,14 @@ test('what a company forbids is refused at every door for the reason of its rule
   /** What the history of a task says about a time that began nothing, or went wrong, after `since`. */
   async function leftOut(room: Room, task: string, since: number): Promise<string | null> {
     try {
-      const [entry] = await (await lists(room)).call<Array<{ ts: string | number; ok?: boolean; skipped?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
-      return entry && Number(new Date(entry.ts)) >= since && (entry.ok === false || entry.skipped) ? JSON.stringify(entry) : null
+      const line = await lists(room)
+      const [entry] = await line.call<Array<{ ts: string | number; ok?: boolean; skipped?: string; sessionId?: string }>>('automations:getHistory', room.engine, room.tasks[task], 5)
+      if (!entry || Number(new Date(entry.ts)) < since) return null
+      if (entry.ok === false || entry.skipped) return JSON.stringify(entry)
+      // a run that a message to the address began is there as begun: what became of it stands in its chat
+      const chat = entry.sessionId ? await line.call<{ messages?: Array<{ role: string; content: string }> } | null>('sessions:getMessages', entry.sessionId) : null
+      const wrong = chat?.messages?.findLast(({ role }) => role === 'error')
+      return wrong ? JSON.stringify(wrong) : null
     } catch {
       // its owner may not look any more
       return null

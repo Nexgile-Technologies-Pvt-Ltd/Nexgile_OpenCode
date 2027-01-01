@@ -272,6 +272,9 @@ export async function plantPlugin(line: Line, engine: string): Promise<void> {
   if (!done.success) throw new Error(`the plugin was not installed: ${done.error}`)
 }
 
+/** What an agent has to read before it uses the tools of the ticket desk. */
+const DESK_GUIDE = '/data/config/workspaces/cloud/.nexgile/sources/ticket-desk/guide.md'
+
 /**
  * The model does what the last "Do the walk <label>" in its messages asks for: what is before the first dash says which things it tries. It reads the guide of the
  * ticket desk first, as the app wants it.
@@ -304,7 +307,7 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
       const search = offeredToolName(body, /^tool_search$/)
       return {
         toolCalls: [
-          { name: bash, arguments: { command: `echo round-${round.n}; cat /data/config/workspaces/*/.nexgile/sources/ticket-desk/guide.md 2>/dev/null; true` } },
+          { name: bash, arguments: { command: `echo round-${round.n}; cat ${DESK_GUIDE} 2>/dev/null; true` } },
           ...(search && tries.includes('desk') ? [{ name: search, arguments: { query: 'find tickets at the desk', limit: 5 } }] : []),
         ],
       }
@@ -340,6 +343,13 @@ export function walkingModel(triesOf: (label: string) => readonly Try[]) {
       const find = offeredToolName(body, /find_tickets$/)
       if (find) return { toolCalls: [{ name: find, arguments: { words: `try-${n}` } }] }
       return { text: 'The desk is there in a moment.' }
+    }
+    // a chat that gave its memory back, or that could not read the guide before its person was signed in: as the answer says, read it and try again
+    if (/must read the source guide/.test(round.results.desk ?? '') && mine.filter(({ name }) => /find_tickets$/.test(name)).length < 3) {
+      delete round.results.desk
+      const find = offeredToolName(body, /find_tickets$/)
+      const readLast = mine.at(-1)?.input.includes(`again-${n}`)
+      return { toolCalls: [readLast && find ? { name: find, arguments: { words: `try-${n}` } } : { name: bash, arguments: { command: `: again-${n}; cat ${DESK_GUIDE}` } }] }
     }
     round.done = tries.every((one) => round.results[one] !== undefined)
     return ends(body, label)

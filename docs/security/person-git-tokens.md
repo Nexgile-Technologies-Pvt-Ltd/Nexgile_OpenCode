@@ -97,7 +97,7 @@ before the agent's first command. While the feature is off, or the organisation 
 | The person has no account linked, or is not in the workspace now | The same |
 | The access of the person ended, or their organisation wants its own sign-in first | Nobody's, until the account is linked again |
 
-- **A folder for each session** beside the runner's credential socket (`/run/nexgile/git/<name>`) has the session's Git settings and two sockets: one for the
+- **A folder for each session** in the memory of the container (`/tmp/.nexgile-git/<name>`) has the session's Git settings and two sockets: one for the
   access that Git asks for, one for `gh`. The sandbox of the session shows this folder alone, read-only, and not the socket that all shared before.
   When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it. The runner's own
   Git (the clones, the refreshes) has a second socket beside it, `git-credentials.sock.own`, which no command's sandbox shows and

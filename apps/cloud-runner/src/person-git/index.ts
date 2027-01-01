@@ -74,7 +74,7 @@ export interface PersonGitOptions {
   signing: { connection: SigningConnection; isOn: () => boolean; program: string }
   /** Something is done in the name of people: from now on no command may have the socket that all shared, also one that runs already. */
   onFirst: () => Promise<void>
-  /** Where the sessions' folders go: beside the runner's credential socket, which every sandbox hides. */
+  /** Where the sessions' folders go (`sessionGitDirOf`): every sandbox hides it. */
   root: string
   homeDir: string
   /** The credential helper, as Git's settings name it. */

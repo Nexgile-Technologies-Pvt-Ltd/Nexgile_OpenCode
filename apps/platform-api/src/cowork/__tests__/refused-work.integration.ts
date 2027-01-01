@@ -34,18 +34,23 @@ test('a rule and a missing right, with the person, the chat and the address', as
     [{ by: 'rules', what: 'network', host: 'evil.example.test' }, { ...by, sessionId: 'chat-1' }],
     [{ by: 'right', what: 'merge', typed: true }, by],
     [{ by: 'right', what: 'threads' }, {}],
+    // several people sat at that terminal
+    [{ by: 'right', what: 'merge', typed: true }, {}],
   ] as const
   for (const [data, more] of all) expect((await s.tellEvent(ws, EVENT, data, more)).body.rejected).toEqual([])
   const rows = (await page()).filter(({ target }) => target.id === ws).reverse()
   // by name, as somebody who looks for a person reads it, and among what was refused
-  const [{ display_name: name }] = (await s.w.t.admin`select display_name from users where id = ${s.P.editor.userId}`) as [{ display_name: string }]
-  expect([name.length > 0, rows.map(({ actor }) => actor.displayName)]).toEqual([true, [name, name, null]])
-  expect((await page(s.P.owner, s.A, 'kind=refused')).filter(({ target }) => target.id === ws)).toHaveLength(3)
+  const nameOf = async ({ userId }: { userId: string }) => ((await s.w.t.admin`select display_name from users where id = ${userId}`) as [{ display_name: string }])[0].display_name
+  const [name, owner] = [await nameOf(s.P.editor), await nameOf(s.P.owner)]
+  expect([name.length > 0, rows.map(({ actor }) => actor.displayName)]).toEqual([true, [name, name, owner, null]])
+  expect((await page(s.P.owner, s.A, 'kind=refused')).filter(({ target }) => target.id === ws)).toHaveLength(4)
   const from = { runner_event_id: expect.any(String), runner_instance_id: expect.any(String) }
   expect(rows.map(({ actor, target, outcome, details }) => [actor.type, actor.id, target.type, outcome, details])).toEqual([
     ['runner', s.P.editor.userId, 'workspace', 'denied', { ...from, by: 'rules', what: 'network', host: 'evil.example.test', session_id: 'chat-1' }],
     ['runner', s.P.editor.userId, 'workspace', 'denied', { ...from, by: 'right', what: 'merge', typed: true }],
-    ['runner', null, 'workspace', 'denied', { ...from, by: 'right', what: 'threads' }],
+    // what begins by itself works for whoever the workspace belongs to, also when the runner does not know them any more
+    ['runner', s.P.owner.userId, 'workspace', 'denied', { ...from, by: 'right', what: 'threads' }],
+    ['runner', null, 'workspace', 'denied', { ...from, by: 'right', what: 'merge', typed: true }],
   ])
 })
 
