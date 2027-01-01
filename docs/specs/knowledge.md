@@ -1119,7 +1119,8 @@ address that the form shows, the app that you download there, and [the guide](co
 **A transcript** that Teams, Zoom or another program wrote (`.vtt` or `.srt`) is a file like any other. Its text says who spoke
 and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
-question. After nobody has spoken for 10 seconds, the words that follow get a time of their own.
+question. After nobody has spoken for 10 seconds, the words that follow get a time of their own. A transcript that
+another program changed on the way, with doubled or missing empty lines or with `→` between the times, is read in the same way.
 
 The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
 
