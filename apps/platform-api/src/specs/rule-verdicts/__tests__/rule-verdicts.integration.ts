@@ -49,7 +49,7 @@ import { fullDepthOn } from '../../full-depth.ts'
 import { goOn } from '../../old-system/go-on.ts'
 import { recoveryWorkEnv } from '../../recovery/routes.ts'
 import { insertAreas, insertRun, readAreas, readRun, writeArea, writePlanned, writeRun } from '../../recovery/store.ts'
-import { claimDocument, enqueueWork, RECOVERY_WORK_JOB } from '../../recovery/work-store.ts'
+import { claimDocument, enqueueWork, recoveryDocumentTakenBack, RECOVERY_WORK_JOB } from '../../recovery/work-store.ts'
 import { registerRecoveryWork } from '../../recovery/work.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { codeCheckEnv } from '../../rule-evidence/env.ts'
@@ -904,6 +904,38 @@ describe('#2506: a server that stands still for ten minutes while it places what
     await besideAnother(s, 'proposal', () => settle(), () => createdFrom(p))
     expect((await proposalsIn(p.messageId))[0]!.markdown).toContain(FEE_RIGHT)
     expect(says(await verdicts(s, p.runId))).toEqual({ [FEE_WRONG]: 'agrees' })
+  })
+
+  test('a page that is taken back while words for it are placed: they go into the proposal that waits again, and not to a page that is gone', async () => {
+    const s = await scene()
+    let p = null as Proposed | null
+    let documentId = ''
+    script = async (r) => {
+      if (stepOf(r.prompt) === 'rewrite') documentId = await createdFrom(p!)
+      return undefined
+    }
+    p = await proposed(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const { messageId, runId } = p
+    const withOrg = w.t.db.withOrg.bind(w.t.db)
+    let todo = true
+    const spy = spyOn(w.t.db, 'withOrg').mockImplementation((async (...args: Parameters<typeof withOrg>) => {
+      if (todo && args[2]?.name === 'specs.rule_verdicts.document') {
+        todo = false
+        // as `page-takes/undo.ts` does it
+        await withOrg(A, (tx) => recoveryDocumentTakenBack(tx, documentId))
+        await w.t.admin`update spec_documents set deleted_at = now() where id = ${documentId}`
+        const back = (await proposalsIn(messageId)).map(({ applied: _, ...x }: StoredProposal & { applied?: unknown }) => x)
+        await w.t.admin`update spec_agent_chat_messages set proposals = ${back}::jsonb where id = ${messageId}`
+      }
+      return withOrg(...args)
+    }) as typeof withOrg)
+    await settle().finally(() => spy.mockRestore())
+    expect(todo).toBe(false)
+    const row = () => w.t.admin`select document_id as "documentId", recovery_document_id is not null as "isProposed", to_place as place from rule_verdicts where run_id = ${runId}`
+    expect(await row()).toEqual([{ documentId: null, isProposed: true, place: 'suggestion' }] as never)
+    await settleLater()
+    expect(await row()).toEqual([{ documentId: null, isProposed: true, place: null }] as never)
+    expect((await proposalsIn(messageId))[0]!.markdown).toContain(FEE_RIGHT)
   })
 })
 
