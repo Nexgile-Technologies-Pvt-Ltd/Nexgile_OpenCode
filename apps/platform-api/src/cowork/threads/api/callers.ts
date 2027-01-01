@@ -29,14 +29,18 @@ export interface TokenWorkspaces {
 
 export async function workspacesOfToken(tx: OrgTx, tokenId: string): Promise<TokenWorkspaces> {
   const rows = await tx.named('cowork.token_workspaces')<{ id: string; name: string; isOpen: boolean; place: WorkspaceRole | null; who: Standing | null; userId: string; by: string | null; at: Date }>`
-    select w.id, w.name, n.named_by as "userId", u.display_name as by, n.named_at as at, a.role as place, case when m.user_id is not null then ${standingOfRow(tx)} end as who,
+    -- what the one who named them may do is the same for all of them, and a token may have hundreds
+    with namers as materialized (
+      select m.user_id, m.ends_at, ${standingOfRow(tx)} as standing from memberships m
+      where m.org_id = ${tx.orgId} and m.user_id in (select named_by from api_token_workspaces where org_id = ${tx.orgId} and token_id = ${tokenId}))
+    select w.id, w.name, n.named_by as "userId", u.display_name as by, n.named_at as at, a.role as place, m.standing as who,
       (w.kind = 'interactive' and w.state not in ('deleted', 'deleting') and w.desired_state <> 'deleted' and u.disabled_at is null and u.deleted_at is null
         and (m.ends_at is null or m.ends_at > now())) as "isOpen"
     from api_token_workspaces n
       join workspaces w on w.id = n.workspace_id and w.org_id = n.org_id
       join users u on u.id = n.named_by
       left join workspace_access a on a.workspace_id = w.id and a.org_id = n.org_id and a.user_id = n.named_by
-      left join memberships m on m.org_id = n.org_id and m.user_id = n.named_by
+      left join namers m on m.user_id = n.named_by
     where n.org_id = ${tx.orgId} and n.token_id = ${tokenId} order by lower(w.name), w.id`
   const [first] = rows
   return {
