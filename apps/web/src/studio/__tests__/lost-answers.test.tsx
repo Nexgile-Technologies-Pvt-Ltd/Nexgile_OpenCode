@@ -63,6 +63,28 @@ describe('the same press again', () => {
     expect(new Set(sent.map(({ key }) => key)).size).toBe(3)
   })
 
+  test('a first time that was never done and is too old by now goes out as the page shows it, and a real "somebody was faster" is said', async () => {
+    const once = makeOnce()
+    const sent: { key: string; version: number }[] = []
+    const newer = { code: 'conflict', status: 409, details: { reason: 'changed' } }
+    let now = 3
+    const press = (version: number, isAway = false) => once('a note', async (key, body) => {
+      sent.push({ key, ...body })
+      if (isAway) throw { code: 'unavailable', status: 502 }
+      if (body.version !== now) throw newer
+    }, { version })
+    await expect(press(3, true)).rejects.toMatchObject({ status: 502 })
+    now = 4
+    await press(4)
+    expect(sent.map(({ version }) => version)).toEqual([3, 3, 4])
+    expect([sent[0]!.key === sent[1]!.key, sent[1]!.key === sent[2]!.key]).toEqual([true, false])
+
+    await expect(press(4, true)).rejects.toMatchObject({ status: 502 })
+    now = 5
+    await expect(press(4)).rejects.toBe(newer)
+    expect(sent.slice(3).map(({ version }) => version)).toEqual([4, 4])
+  })
+
   test('each page and each form has its own', async () => {
     const one = service()
     for (const once of [makeOnce(), makeOnce()]) await once('sign', one.send).catch(() => {})

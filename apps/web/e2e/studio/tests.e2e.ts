@@ -331,8 +331,8 @@ test('files that are no table, and what changes while somebody works', async ({ 
   await page.locator('[data-separator]').selectOption({ label: 'Comma' })
   await expect(page.locator('[data-first-rows] th')).toHaveCount(3)
 
-  // A request that fails says so, and the next press works. The names of the columns said what they hold
-  await page.route('**/past/look', (route) => route.abort('failed'), { times: 1 })
+  // A request that fails, also when the page asks twice more by itself, says so, and the next press works. The names of the columns said what they hold
+  await page.route('**/past/look', (route) => route.abort('failed'), { times: 3 })
   await page.locator('[data-show-cases]').click()
   await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
   await page.locator('[data-show-cases]').click()

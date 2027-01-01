@@ -204,7 +204,8 @@ test('answers that get lost: the same press once more finishes what it began', a
   // This view does not look by itself whether the project is still there
   await page.goto(releasesPath(org, project))
 
-  const renamed = await loseAnswers(page, itself, 1)
+  // the page asks twice more by itself, and nobody answers then either
+  const renamed = await loseAnswers(page, itself, 3)
   await choose(page, 'studio.project.about.heading')
   const about = page.getByRole('dialog', { name: en('studio.project.about.heading') })
   // Signs out of a document that nobody sees, and that the service refuses
@@ -214,12 +215,12 @@ test('answers that get lost: the same press once more finishes what it began', a
   await expect(about).toBeVisible()
   await about.getByRole('button', { name: en('studio.project.about.save') }).click()
   await expect(heading(page, 'استرداد 🧾')).toBeVisible()
-  expect(renamed.lost()).toBe(1)
+  expect(renamed.lost()).toBe(3)
   await renamed.arrive()
   // The version is as old as before
   expect(await platformClient(page.request).call('studio.projects.get', { params: { orgId: org.id, projectId: project.id } })).toMatchObject({ version: 1, updatedAt: project.updatedAt })
 
-  const deleted = await loseAnswers(page, itself, 1)
+  const deleted = await loseAnswers(page, itself, 3)
   await choose(page, 'studio.project.delete.menu')
   const yes = page.getByRole('dialog').getByRole('button', { name: en('studio.project.delete.button') })
   await yes.click()
@@ -229,13 +230,13 @@ test('answers that get lost: the same press once more finishes what it began', a
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await deleted.arrive()
 
-  const back = await loseAnswers(page, /\/bring-back$/, 1)
+  const back = await loseAnswers(page, /\/bring-back$/, 3)
   const bringBack = page.getByRole('button', { name: en('studio.project.deleted.bringBack') })
   await bringBack.click()
   await expect(offline).toBeVisible()
   await bringBack.click()
   await expect(heading(page, 'استرداد 🧾')).toBeVisible()
-  expect(back.lost()).toBe(1)
+  expect(back.lost()).toBe(3)
 })
 
 test('a release that is really published keeps the project until it is taken back', async ({ page, org, addMember, consoleGuard }) => {
