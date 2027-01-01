@@ -168,6 +168,16 @@ describe('a chat with the bot', () => {
     expect(read).toMatchObject({ kind: 'event', event: { kind: 'message', key: 'a:1/1', language: 'de', person: { id: `${TENANT}/o1`, name: 'Mia' }, place: { isPrivate: true } } })
   })
 
+  test('a change and a deletion say when the message itself was written, as its number has it', () => {
+    const event = { id: '1798818700123', timestamp: '2027-01-01T15:55:00.000Z', channelId: 'msteams', serviceUrl: 'https://smba.trafficmanager.net/emea/x/', text: 'y', from: { id: '29:1', name: 'Mia', aadObjectId: 'O1' }, conversation: { id: 'a:1', conversationType: 'personal', tenantId: TENANT } }
+    const read = (more: object) => w.channel.read({ headers: new Headers(), body: new TextEncoder().encode(JSON.stringify({ ...event, ...more })) })
+    const times = { writtenAt: '2027-01-01T15:55:00.000Z', saidAt: '2027-01-01T15:51:40.123Z' }
+    expect(read({ type: 'messageUpdate', channelData: { eventType: 'editMessage' } })).toMatchObject({ event: { kind: 'changed', about: 'a:1/1798818700123', ...times } })
+    expect(read({ type: 'messageDelete', channelData: { eventType: 'softDeleteMessage' } })).toMatchObject({ event: { kind: 'deleted', ...times } })
+    // another kind of number says nothing
+    expect(read({ id: 'f:1798818700123', type: 'messageDelete', channelData: { eventType: 'softDeleteMessage' } })).not.toHaveProperty('event.saidAt')
+  })
+
   test('the answer is long: it comes in several cards that say which of how many they are', async () => {
     await w.link('mia', 'ada')
     const text = Array.from({ length: 90 }, (_, i) => `## Part ${i}\n\n${`Word${i} `.repeat(120)}`).join('\n\n')
