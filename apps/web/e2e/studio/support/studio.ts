@@ -2,10 +2,11 @@
  * Studio on the local stack (STU-1): its switch is off by default, so a test opens it for its own organisation only and
  * closes it again. Both wait until the platform answers with the new value, so a page that loads afterwards has it.
  */
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
 import { setFlag } from '../../support/admin.ts'
+import { signedInRequestContext } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 
 export interface StudioOrg {
@@ -76,9 +77,16 @@ export async function setGaps(request: APIRequestContext, org: StudioOrg, group:
  * Turns Studio off when a test is over. The page goes first: an open page asks for its project again every few seconds,
  * and a 403 in this moment would fail a test that had passed.
  */
-export async function leaveStudio(page: Page, org: StudioOrg): Promise<void> {
+export async function leaveStudio(page: Page, org: StudioOrg & { owner?: { email: string } }): Promise<void> {
   await page.goto('about:blank').catch(() => {})
-  await closeStudio(page.request, org)
+  try {
+    await closeStudio(page.request, org)
+  } catch (error) {
+    // WebKit for Linux crashes at times when a page goes that still asks for something ("encountered an internal error"), and its cookies are gone with that
+    if (test.info().project.name !== 'webkit' || (error as { status?: number }).status !== 401 || !org.owner) throw error
+    const { request } = await signedInRequestContext(org.owner.email)
+    await closeStudio(request, org).finally(() => request.dispose())
+  }
 }
 
 /** The header's link of a product. */

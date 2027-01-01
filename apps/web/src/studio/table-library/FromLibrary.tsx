@@ -128,7 +128,7 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
       {dialog === 'take' && table && <TakeDialog client={client} project={project} table={table} mayTake={mayEdit} onClose={() => setDialog(null)} onTaken={(_saved, number) => taken(number)} />}
       {dialog === 'put' && (
         <PutInDialog
-          client={client} projectId={project.id} base={version} rule={rule} table={table} onClose={() => setDialog(null)}
+          client={client} projectId={project.id} base={version} rule={rule} table={table} onClose={() => setDialog(null)} onRefused={library.again}
           onDone={({ table: { newest, waiting } }) => {
             setDialog(null)
             setSaid(t(waiting === null ? 'studio.tableLibrary.panel.wasThere' : 'studio.tableLibrary.panel.wasPut', { version: formatNumber(newest) }))

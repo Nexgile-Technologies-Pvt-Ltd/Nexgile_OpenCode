@@ -10,6 +10,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { FIELD, LABEL, useStep } from '../release/parts'
+import { useSeen } from '../seen'
 import { useUnsentText } from '../unsent'
 import { libraryProblem } from './library-words'
 import { Refused } from './parts'
@@ -23,21 +24,24 @@ export interface PutInDialogProps {
   /** The table of the library that gets the next version. Null: it is new there. */
   table: StudioDecisionTableInfo | null
   onClose(): void
+  /** Reads the library again. */
+  onRefused(): void
   onDone(table: StudioDecisionTable): void
 }
 
-export function PutInDialog({ client, projectId, base, rule, table, onClose, onDone }: PutInDialogProps) {
+export function PutInDialog({ client, projectId, base, rule, table: newest, onClose, onRefused, onDone }: PutInDialogProps) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const id = useId()
   const [note, setNote] = useUnsentText(`table-library.put.${projectId}.${rule.id}`)
   const once = useOnce()
-  const { busy, error, run } = useStep(undefined, libraryProblem)
+  const [table, orTold] = useSeen(newest, (one) => one?.newest)
+  const { busy, error, run } = useStep(onRefused, libraryProblem)
   const send = () => void run('put', async () => {
     const said = { projectId, rule: rule.id, base, note: note.trim() }
     const made = table === null
       ? await once(said, (idempotencyKey) => client.call('studio.decisionTables.create', { params: { orgId }, body: said }, { idempotencyKey }))
-      : await once({ ...said, table: table.id }, (idempotencyKey) => client.call('studio.decisionTables.write', { params: { orgId, tableId: table.id }, body: { ...said, from: table.newest } }, { idempotencyKey }))
+      : await orTold(once({ ...said, table: table.id, from: table.newest }, (idempotencyKey) => client.call('studio.decisionTables.write', { params: { orgId, tableId: table.id }, body: { ...said, from: table.newest } }, { idempotencyKey })))
     setNote('')
     onDone(made)
   })

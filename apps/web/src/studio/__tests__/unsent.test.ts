@@ -10,7 +10,7 @@ import { sessionStore } from '../../shell/session'
 import { keepUnsentDocuments, keepUnsentText, unsentDocuments, unsentText } from '../assistant/unsent'
 import { mayStay } from '../release/KeyPage'
 import { isKeptInput, isToKeep } from '../try/input'
-import { isGroup, isText, isTyped, keepUnsent, unsentOf, useUnsentFields, useUnsentForm } from '../unsent'
+import { isGroup, isText, isTyped, keepUnsent, unsentOf, unsentTextOf, useUnsentFields, useUnsentForm, useUnsentText } from '../unsent'
 
 const kept = new Map<string, string>()
 let room = Number.POSITIVE_INFINITY
@@ -138,6 +138,39 @@ describe('the fields of one form (#2040)', () => {
       keepUnsent('rules.topic.acme.Legal', other)
       expect(open(WAS).fields).toEqual(WAS)
     }
+  })
+})
+
+describe('one text (#2215)', () => {
+  const open = (was?: string) => {
+    let text: ReturnType<typeof useUnsentText> | null = null
+    const Opened = () => {
+      text = useUnsentText('unit.name.u-1', was)
+      return null
+    }
+    renderToStaticMarkup(createElement(Opened))
+    return text!
+  }
+
+  test('of an empty field is there again until it is sent or taken back', () => {
+    open()[1]('Because of the audit')
+    expect([open()[0], unsentTextOf('unit.name.u-1')]).toEqual(['Because of the audit', 'Because of the audit'])
+    open()[1]('')
+    expect([open()[0], kept.size]).toEqual(['', 0])
+  })
+
+  test('that changes another one comes back only as long as that one is the same', () => {
+    open('Europe')[1]('Europe and Africa')
+    expect(open('Europe')[0]).toBe('Europe and Africa')
+    expect(open('EMEA')[0], 'somebody else has given it another name').toBe('EMEA')
+    expect(unsentTextOf('unit.name.u-1', 'EMEA')).toBeNull()
+    open('Europe')[1]('Europe')
+    expect(kept.size).toBe(0)
+  })
+
+  test('that an older version of the page kept is still there', () => {
+    keepUnsent('unit.name.u-1', 'Europe and Africa')
+    expect(open('Europe')[0]).toBe('Europe and Africa')
   })
 })
 

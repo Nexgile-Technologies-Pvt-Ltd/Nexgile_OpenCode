@@ -223,6 +223,7 @@ test('a project of the organisation: put in, kept out for what it holds, approve
   await page.locator('[data-store-use]').click()
   await page.getByRole('dialog').getByRole('button', { name: en('studio.projects.make') }).click()
   await expect(page).toHaveURL(/\/studio\/projects\/[0-9a-f-]{36}$/)
+  await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
   await expect(page.locator('[data-package-findings]')).toHaveCount(0)
 })
 

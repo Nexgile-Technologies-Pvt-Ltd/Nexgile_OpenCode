@@ -17,6 +17,7 @@ import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled } from '../judges/parts'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { useKept } from '../tests/use-kept'
 import { useUnsentText } from '../unsent'
 import { useSettled } from './use-settled'
@@ -47,6 +48,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
   const [note, setNote] = useUnsentText(`finding.note.${finding.id}`)
   const [isSaved, setSaved] = useState(false)
   const { busy, error, run } = useStep(onChanged, findingsProblem)
+  const [seen, orTold] = useSeen(finding, (one) => `${one.givenTo?.id} ${one.until}`, to !== undefined || until !== undefined || note !== '')
   const form = useRef<HTMLFormElement>(null)
   // the button that was pressed goes with what was changed
   useEffect(() => {
@@ -86,10 +88,10 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
   const save = () => {
     if (wrongDay) return
     void run('give', async () => {
-      await client.call('studio.findings.give', {
+      await orTold(client.call('studio.findings.give', {
         params: { ...params, findingId: finding.id },
-        body: { ...(isOther && { to: chosen }), ...(isOtherDay && { until: day || null }), ...(note.trim() !== '' && { note: note.trim() }), timeZone: browserTimeZone() ?? 'UTC', version: finding.version },
-      })
+        body: { ...(isOther && { to: chosen }), ...(isOtherDay && { until: day || null }), ...(note.trim() !== '' && { note: note.trim() }), timeZone: browserTimeZone() ?? 'UTC', version: seen.version },
+      }))
       reset()
       setFind('')
       setSaved(true)
