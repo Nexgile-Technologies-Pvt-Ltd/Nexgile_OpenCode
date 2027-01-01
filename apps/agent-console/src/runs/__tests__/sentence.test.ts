@@ -164,9 +164,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...[12, 1, null].map((rows): RunEvent => ({
     type: 'database.put_together', v: 1, requestKey: 'ask-claims', things: ['customer'], rows, ms: 420, together: rows === null ? null : { ms: 38, memoryBytes: 41_000_000 }, code: rows === null ? 'too_expensive' : null,
     sources: [
-      { id: 'p0', connection: 'warehouse', title: 'Order and Order line', tables: ['order', 'order-line'], rows: 8_200, bytes: 310_000, times: 1, keys: null, ms: 210 },
-      { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 1, bytes: 52, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
-      { id: 'p2', connection: 'crm', title: 'Customer', tables: ['customer'], rows: 0, bytes: 0, times: 0, keys: { count: 0, from: 'p1' }, ms: 0 },
+      { id: 'p0', connection: 'warehouse', title: 'Order and Order line', tables: ['order', 'order-line'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 },
+      { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 1, bytes: 52, readBytes: null, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
+      { id: 'p2', connection: 'crm', title: 'Customer', tables: ['customer'], rows: 0, bytes: 0, readBytes: null, times: 0, keys: { count: 0, from: 'p1' }, ms: 0 },
     ],
   })),
   ...[1, 2].map((turn): RunEvent => ({ type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn, text: 'Where is the parcel of Ada Example?', data: turn === 1 ? { number: '88213' } : null, ...(turn === 2 && { isCut: true }) })),

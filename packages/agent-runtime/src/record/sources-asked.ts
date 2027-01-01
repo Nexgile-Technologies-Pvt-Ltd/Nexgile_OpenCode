@@ -5,7 +5,7 @@ import type { RunEvent } from '../contracts/index.ts'
 type Asked = Extract<RunEvent, { type: 'database.asked' }>
 type Together = Extract<RunEvent, { type: 'database.put_together' }>
 
-const UNKNOWN = { rows: null, bytes: null, times: null, keys: null, ms: null }
+const UNKNOWN = { rows: null, bytes: null, readBytes: null, times: null, keys: null, ms: null }
 
 /**
  * How a question over several sources was asked, out of what the record says of it, for whoever reads the answer: one entry for each source, in the order of the question. `asked`: in the order of
@@ -20,7 +20,7 @@ export function sourcesAsked(pkg: Pick<AgentPackage, 'connections' | 'objects'> 
     return event ? { system: event.system, sql: event.sql, values: event.values } : { system: null, sql: null, values: null }
   }
   if (!together) return [...last.values()].sort((a, b) => numberOf(a.part!) - numberOf(b.part!)).map(({ part, connection: id, tables }) => ({ part: part!, connection: connection(id), title: tables.map((table) => titled(pkg?.objects, table)).join(', ').slice(0, 1_000), ...sent(part!), ...UNKNOWN }))
-  return together.sources.map(({ id, connection: name, title, rows, bytes, times, keys, ms }) => ({ part: id, connection: connection(name), title, ...sent(id), rows, bytes, times, keys, ms }))
+  return together.sources.map(({ id, connection: name, title, rows, bytes, readBytes, times, keys, ms }) => ({ part: id, connection: connection(name), title, ...sent(id), rows, bytes, readBytes, times, keys, ms }))
 }
 const numberOf = (part: string): number => Number(part.slice(1))
 

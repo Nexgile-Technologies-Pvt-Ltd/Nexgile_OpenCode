@@ -26041,6 +26041,7 @@ export interface ApiRoutes {
           values: Array<string> | null
           rows: number | null
           bytes: number | null
+          readBytes: number | null
           times: number | null
           keys: {
             count: number

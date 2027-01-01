@@ -20,9 +20,11 @@ export const AskedSource = z.object({
   /** What ran there, with a sign such as `$1` in the place of each value. */
   sql: z.string().max(120_000).nullable(),
   values: z.array(z.string().max(120_000)).max(10_000).nullable(),
-  /** How many rows came from it, and how large they were. This and the next four are null while nobody knows it yet. */
+  /** How many rows came from it, and how large they were. This and the next five are null while nobody knows it yet. */
   rows: Count.nullable(),
   bytes: Count.nullable(),
+  /** What it read for them, as it says itself. Null also for a system that does not say it. */
+  readBytes: Count.nullable(),
   /** How often it was asked: many keys go to it in several questions. */
   times: Count.nullable(),
   /** Only for what belongs to so many keys of another part. Null also for one that was asked for all of its rows. */

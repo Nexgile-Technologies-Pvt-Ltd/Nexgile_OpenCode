@@ -5,8 +5,10 @@
  *
  * No row is kept. The rows of a part go straight on into the closed process, and a few thousand of them wait here at the most.
  */
-import type { AskableTable, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type AcrossQuestion, NoNumber } from '@nexgile/agent-ontology/numbers'
+import type { Askable, AskableTable, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { closedProcess } from '@nexgile/data-across/join'
+import { answerNumbers } from '@nexgile/data-across/numbers'
 import { type Plan, type PlanPart, type PlanResult, planQuestion } from '@nexgile/data-across/plan'
 import { type AmongKeys, runPlan, type RunOptions, type RunResult } from '@nexgile/data-across/run'
 import type { JsonObject, PartsTaken, ReadUse, RowsInto, ToolOutcome } from '../../contracts/index.ts'
@@ -61,6 +63,8 @@ export interface PartAsked {
   /** That came from the source, and the signs in them. */
   rows: number
   bytes: number
+  /** What it read for them, as it says itself. Null: it does not say it. */
+  readBytes: number | null
   /** How often it was asked. Not at all when the part before has no key. */
   times: number
   /** For how many keys of which part. Null: for all of its rows. */
@@ -103,87 +107,171 @@ export const planOf = ({ question, tables }: Pick<AskedAcross, 'question' | 'tab
 const REFUSED = { too_many_rows: 'too_expensive', not_possible: 'bad_query', no_rights: 'no_person' } as const
 export const notPlanned = ({ why, message }: Extract<PlanResult, { ok: false }>): NotDone => ({ kind: 'refused', code: REFUSED[why], message })
 
-/**
- * `first`: as `planOf` has made it. `failed`: the connection whose source gave no rows, when that is why there is no answer. Rejects only with an error of our own.
- */
-export async function askAcross(all: AskedAcross, first: Plan, sources: Sources, { signal, closed, now = () => new Date() }: Pick<RunOptions, 'closed'> & { signal: AbortSignal; now?: () => Date }): Promise<{ outcome: ToolOutcome; failed: string | null; told: PutTogether | null }> {
-  const { question, tables, asker, outputSchema } = all
-  const at = now()
-  const began = performance.now()
-  const connections = [...new Set(first.parts.map(({ connection }) => connection))]
-  const tablesOf = (connection: string): AskedTable[] => [...new Map(asked(first.parts.filter((part) => part.connection === connection).flatMap(({ tables }) => tables)).map((table) => [table.id, table])).values()]
-  const about = new Map<string, PartsTaken>()
-  const found = await Promise.all(connections.map(async (connection) => ({ connection, is: await sources.about(connection, tablesOf(connection), signal) })))
-  for (const { connection, is } of found) {
-    if ('kind' in is) return { outcome: ofSource(is, first.parts.find((part) => part.connection === connection)!, question), failed: connection, told: null }
-    about.set(connection, is)
-  }
-  const rows = new Map(found.flatMap(({ is }) => ('kind' in is ? [] : [...is.rows])))
-  const planned = planQuestion({ question, tables, rowsOf: (object) => rows.get(object) ?? null, canChoose: (connection) => about.get(connection)?.canChoose ?? true })
-  if (!planned.ok) return { outcome: notPlanned(planned), failed: null, told: null }
-  const { plan } = planned
+/** What came of a question. `failed`: the connection whose source gave no rows, when that is why there is no answer. `told`: null when no source was asked for a row. */
+export interface Answered { outcome: ToolOutcome; failed: string | null; told: PutTogether | null }
+type Options = Pick<RunOptions, 'closed'> & { signal: AbortSignal; now?: () => Date }
 
-  /** What each part has taken so far. */
-  const taken = new Map(plan.parts.map(({ id, keys }) => [id, { rows: 0, bytes: 0, times: 0, keys: keys && { count: 0, from: keys.part }, from: 0, until: 0 }]))
-  const notes = new Set([...plan.notes])
-  const uses: ReadUse[] = []
-  async function* ask(part: PlanPart, among: AmongKeys | null, outside: AbortSignal): AsyncGenerator<Array<Array<string | null>>> {
-    const own = taken.get(part.id)!
-    if (own.times++ === 0) own.from = performance.now()
-    if (among === null) own.keys = null
-    else if (own.keys) own.keys.count += among.keys.length
-    const pieces = new Pieces(MOST_BYTES)
-    // when nobody takes the rows any more, the source ends its work
-    const ends = new AbortController()
-    sources.ask(part.connection, part.id, operationOf(part, all, { among, isFirstRows: part.isFirstLines }), pieces, AbortSignal.any([outside, ends.signal])).then((outcome) => {
-      if (outcome.kind !== 'done') return pieces.close({ error: new NoRows(ofSource(outcome, part, question), part.connection) })
-      for (const note of outcome.notes) notes.add(note)
-      if (outcome.used) uses.push(outcome.used)
-      pieces.close()
-    }).catch((error: unknown) => pieces.close({ error }))
-    try {
-      for await (const piece of pieces) {
-        own.rows += piece.length
-        yield piece
+/** What one part has taken so far. `id`: in the whole question, which can have several plans. */
+interface Taken extends Omit<PartAsked, 'ms'> { from: number; until: number }
+
+/** No rows for a reason of ours, in an outcome that says it. */
+class NoAnswer extends Error {
+  constructor(readonly outcome: NotDone) {
+    super(outcome.code)
+  }
+}
+
+/** All that the sources are asked for one question. Most questions have one plan. Numbers that are made of several sources can have one for each of their sums. */
+class Round {
+  private readonly at: Date
+  private readonly began = performance.now()
+  private readonly about = new Map<string, PartsTaken>()
+  private readonly rows = new Map<string, number | null>()
+  private readonly parts: Taken[] = []
+  private readonly notes = new Set<string>()
+  private readonly uses: ReadUse[] = []
+  private readonly together = { ms: 0, memoryBytes: 0 }
+
+  constructor(private readonly all: AskedAcross, private readonly sources: Sources, private readonly options: Options) {
+    this.at = (options.now ?? (() => new Date()))()
+  }
+
+  /** What each source takes, and how many rows are in its tables. Before it nothing is planned for good. Rejects when one does not say it. */
+  async look(tables: ReadonlyArray<{ connection: string; title: string; table: AskedTable }>): Promise<void> {
+    const found = await Promise.all([...Map.groupBy(tables, ({ connection }) => connection)].map(async ([connection, own]) =>
+      ({ connection, title: own[0]!.title, is: await this.sources.about(connection, [...new Map(own.map(({ table }) => [table.id, table])).values()], this.options.signal) })))
+    for (const { connection, title, is } of found) {
+      if ('kind' in is) throw new NoRows(ofSource(is, { title, connection }, this.all.question), connection)
+      this.about.set(connection, is)
+      for (const [object, rows] of is.rows) this.rows.set(object, rows)
+    }
+  }
+
+  /** Plans a question, asks its sources and puts their rows together. Rejects when there is no answer. */
+  async put(question: CheckedQuestion, tables: readonly AskableTable[]): Promise<Pick<Extract<RunResult, { ok: true }>['answer'], 'rows' | 'more'>> {
+    const planned = planQuestion({ question, tables, rowsOf: (object) => this.rows.get(object) ?? null, canChoose: (connection) => this.about.get(connection)?.canChoose ?? true })
+    if (!planned.ok) throw new NoAnswer(notPlanned(planned))
+    const { plan } = planned
+    const { signal, closed } = this.options
+    if (plan.last === null) {
+      const rows: Array<Array<string | null>> = []
+      let more = false
+      const ask = this.askFor(plan, (outcome) => (more = outcome.more))
+      for await (const piece of ask({ ...plan.parts[0]!, isFirstLines: true }, null, signal)) rows.push(...piece)
+      return { rows, more }
+    }
+    const like = <K extends 'mostKeys' | 'readsWhole' | 'anyCapitals'>(what: K) => (connection: string): PartsTaken[K] => this.about.get(connection)![what]
+    const result = await runPlan(plan, { ask: this.askFor(plan), mostKeys: like('mostKeys'), readsWhole: like('readsWhole'), anyCapitals: like('anyCapitals') }, { asker: this.all.asker, signal, ...(closed && { closed }) })
+    if (!result.ok) throw new NoAnswer({ ...KINDS[result.why] ?? LATER, message: result.message })
+    for (const note of result.notes) this.notes.add(note)
+    this.together.ms += result.used.ms
+    this.together.memoryBytes = Math.max(this.together.memoryBytes, result.used.memoryBytes)
+    return result.answer
+  }
+
+  private askFor(plan: Plan, done?: (outcome: Extract<ToolOutcome, { kind: 'done' }>) => void) {
+    const first = this.parts.length
+    const idOf = (part: string): string => `p${first + plan.parts.findIndex(({ id }) => id === part)}`
+    this.parts.push(...plan.parts.map(({ id, connection, title, tables, keys }) =>
+      ({ id: idOf(id), connection, title, tables: tables.map((table) => table.id), rows: 0, bytes: 0, readBytes: 0, times: 0, keys: keys && { count: 0, from: idOf(keys.part) }, from: 0, until: 0 })))
+    for (const note of plan.notes) this.notes.add(note)
+    const { all, sources, notes, uses } = this
+    const ownOf = (part: string): Taken => this.parts.find(({ id }) => id === idOf(part))!
+    return async function* ask(part: PlanPart, among: AmongKeys | null, outside: AbortSignal): AsyncGenerator<Array<Array<string | null>>> {
+      const own = ownOf(part.id)
+      if (own.times++ === 0) own.from = performance.now()
+      if (among === null) own.keys = null
+      else if (own.keys) own.keys.count += among.keys.length
+      const pieces = new Pieces(MOST_BYTES)
+      // when nobody takes the rows any more, the source ends its work
+      const ends = new AbortController()
+      sources.ask(part.connection, own.id, operationOf(part, all, { among, isFirstRows: part.isFirstLines }), pieces, AbortSignal.any([outside, ends.signal])).then((outcome) => {
+        if (outcome.kind !== 'done') return pieces.close({ error: new NoRows(ofSource(outcome, part, all.question), part.connection) })
+        for (const note of outcome.notes) notes.add(note)
+        if (outcome.used) uses.push(outcome.used)
+        own.readBytes = own.readBytes === null || !outcome.used || outcome.used.readBytes === null ? null : own.readBytes + outcome.used.readBytes
+        done?.(outcome)
+        pieces.close()
+      }).catch((error: unknown) => pieces.close({ error }))
+      try {
+        for await (const piece of pieces) {
+          own.rows += piece.length
+          yield piece
+        }
+      } finally {
+        ends.abort()
+        own.bytes += pieces.bytes
+        own.until = performance.now()
       }
-    } finally {
-      ends.abort()
-      own.bytes += pieces.bytes
-      own.until = performance.now()
     }
   }
 
-  const ms = (): number => Math.round(performance.now() - began)
-  const told = (more: Pick<PutTogether, 'rows' | 'together' | 'code'>): PutTogether => ({
-    parts: plan.parts.map(({ id, connection, title, tables: own }) => {
-      const { from, until, ...use } = taken.get(id)!
-      return { id, connection, title, tables: own.map((table) => table.id), ...use, ms: Math.round(until - from) }
-    }),
-    ms: ms(), ...more,
-  })
-  const notDone = (outcome: NotDone, failed: string | null = null) => ({ outcome, failed, told: told({ rows: null, together: null, code: outcome.code }) })
-  const like = <K extends 'mostKeys' | 'readsWhole' | 'anyCapitals'>(what: K) => (connection: string): PartsTaken[K] => about.get(connection)![what]
-  let result: RunResult
-  try {
-    result = await runPlan(plan, { ask, mostKeys: like('mostKeys'), readsWhole: like('readsWhole'), anyCapitals: like('anyCapitals') }, { asker, signal, ...(closed && { closed }) })
-  } catch (error) {
-    if (signal.aborted) return notDone(signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError' ? { kind: 'not_known', code: 'timeout', message: `The question took too long. ${smallerWords(question)}` } : { kind: 'not_known', code: 'canceled', message: 'The read was canceled.' })
-    if (error instanceof NoRows) return notDone(error.outcome, error.connection)
+  private ms(): number { return Math.round(performance.now() - this.began) }
+  private told(more: Pick<PutTogether, 'rows' | 'together' | 'code'>): PutTogether {
+    const now = performance.now()
+    return { parts: this.parts.map(({ from, until, ...part }) => ({ ...part, ms: from === 0 ? 0 : Math.round((until || now) - from) })), ms: this.ms(), ...more }
+  }
+
+  no(outcome: NotDone, failed: string | null = null): Answered {
+    return { outcome, failed, told: this.parts.length === 0 ? null : this.told({ rows: null, together: null, code: outcome.code }) }
+  }
+  /** What an error of this question means for whoever asked. One of our own goes on. */
+  noFor(error: unknown): Answered {
+    const { signal } = this.options
+    if (signal.aborted) {
+      const isLate = signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError'
+      return this.no({ kind: 'not_known', ...(isLate ? { code: 'timeout', message: `The question took too long. ${smallerWords(this.all.question)}` } : { code: 'canceled', message: 'The question was canceled.' }) })
+    }
+    if (error instanceof NoRows) return this.no(error.outcome, error.connection)
+    if (error instanceof NoAnswer) return this.no(error.outcome)
     throw error
   }
-  if (!result.ok) return notDone({ ...KINDS[result.why] ?? LATER, message: result.message })
-  const { answer: { rows: lines, more }, used } = result
-  try {
-    return {
-      outcome: {
-        kind: 'done', at: at.toISOString(), version: null, more, output: fitted(outputSchemaOf(outputSchema), questionAnswer(question, lines, more), 'the sources'),
-        notes: [...notes, ...result.notes], used: { statedBytes: sumOf(uses, 'statedBytes'), readBytes: sumOf(uses, 'readBytes'), ms: ms() },
-      },
-      failed: null, told: told({ rows: lines.length, together: { ms: Math.round(used.ms), memoryBytes: used.memoryBytes }, code: null }),
+  yes(question: CheckedQuestion, lines: ReadonlyArray<Array<string | null>>, more: boolean, notes: readonly string[] = []): Answered {
+    try {
+      return {
+        outcome: {
+          kind: 'done', at: this.at.toISOString(), version: null, more, output: fitted(outputSchemaOf(this.all.outputSchema), questionAnswer(question, lines, more), 'the sources'),
+          notes: [...new Set([...this.notes, ...notes])], used: { statedBytes: sumOf(this.uses, 'statedBytes'), readBytes: sumOf(this.uses, 'readBytes'), ms: this.ms() },
+        },
+        failed: null, told: this.told({ rows: lines.length, together: { ms: Math.round(this.together.ms), memoryBytes: this.together.memoryBytes }, code: null }),
+      }
+    } catch (error) {
+      if (error instanceof CallFailure) return this.no(outcomeOf(error, 'read') as NotDone)
+      throw error
     }
+  }
+}
+
+/** `first`: as `planOf` has made it. Rejects only with an error of our own. */
+export async function askAcross(all: AskedAcross, first: Plan, sources: Sources, options: Options): Promise<Answered> {
+  const round = new Round(all, sources, options)
+  try {
+    await round.look(first.parts.flatMap(({ connection, title, tables }) => asked(tables).map((table) => ({ connection, title, table }))))
+    const { rows, more } = await round.put(all.question, all.tables)
+    return round.yes(all.question, rows, more)
   } catch (error) {
-    if (error instanceof CallFailure) return notDone(outcomeOf(error, 'read') as NotDone)
-    throw error
+    return round.noFor(error)
+  }
+}
+
+/** Numbers that are made of several sources (#2462). Each of their sums is a question of its own, and all of them are one question of whoever asks: one time, and one line in the record. */
+export async function askNumbers(all: AskedAcross & { question: AcrossQuestion } & Required<Pick<Askable, 'overThings'>>, sources: Sources, options: Options): Promise<Answered> {
+  const { question, tables, overThings } = all
+  // when one sum has no answer, nobody waits for the others
+  const ends = new AbortController()
+  const round = new Round(all, sources, { ...options, signal: AbortSignal.any([options.signal, ends.signal]) })
+  let looked: Promise<void> | undefined
+  try {
+    const { columns, rows, more, notes } = await answerNumbers(question, { tables, overThings }, async (part, objects) => {
+      // whether this person may ask all of them was looked at before
+      await (looked ??= round.look(objects.flatMap(({ seen, ...table }) => (seen && question.across.objects.includes(table.id) ? [{ connection: table.connection, title: table.title, table: asked([{ ...table, seen }])[0]! }] : []))))
+      return round.put(part, objects)
+    })
+    return round.yes({ ...question, columns }, rows, more, notes)
+  } catch (error) {
+    return error instanceof NoNumber ? round.no({ kind: 'refused', code: 'bad_query', message: error.message }) : round.noFor(error)
+  } finally {
+    ends.abort()
   }
 }
 

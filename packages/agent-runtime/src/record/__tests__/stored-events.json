@@ -3303,6 +3303,7 @@
             ],
             "rows": 8200,
             "bytes": 310000,
+            "readBytes": 24000000,
             "times": 1,
             "keys": null,
             "ms": 210
@@ -3316,6 +3317,7 @@
             ],
             "rows": 640,
             "bytes": 52000,
+            "readBytes": null,
             "times": 2,
             "keys": {
               "count": 1800,
@@ -3326,7 +3328,7 @@
         ]
       },
       "private": null,
-      "digest": "863ed057689ac149bbedf0d61d40e3be4b27bb560981187499c4a98c46510886"
+      "digest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a"
     }
   ]
 }

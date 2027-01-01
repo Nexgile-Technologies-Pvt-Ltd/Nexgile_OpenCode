@@ -15,7 +15,7 @@ import { answersOf, type Question, readQuestions } from './questions.ts'
 import { accountId } from './salesforce.ts'
 import { type Company, makeCompany } from './truth.ts'
 
-export const RIGHT_MAP = join(import.meta.dir, 'right-map')
+export const RIGHT_MAP = join(import.meta.dirname, 'right-map')
 const PACKAGE = join(RIGHT_MAP, 'package')
 export const KINDS = ['things', 'objects', 'links', 'numbers', 'words'] as const
 export type Kind = (typeof KINDS)[number]

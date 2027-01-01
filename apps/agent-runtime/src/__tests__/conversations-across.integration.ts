@@ -4,6 +4,9 @@
  * answers of Cowork in `infra/dev/company/__tests__/both-worlds.integration.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { ByHand } from '../../../../infra/dev/company/by-hand.ts'
+import { LAST_DAY } from '../../../../infra/dev/company/numbers.ts'
+import { differencesOf, numbersAsked } from '../../../../infra/dev/company/numbers-asked.ts'
 import type { Program } from '../program.ts'
 import { call, type TestCaller } from './callers.ts'
 import type { Says, Talker } from './helpdesk.ts'
@@ -54,6 +57,13 @@ async function askedBy(who: Talker, text: string, script?: typeof world.desk.scr
   return { talk, answer, views, view: views.at(-1) }
 }
 const eventsOf = async (run: string, type: string): Promise<any[]> => ((await t.owner`select details from run_events where run_id = ${run} and type = ${type} order by number`) as Array<{ details: unknown }>).map(({ details }) => details)
+/** Until it is over, this holds in the systems. Connections that are open already end, so that each question finds it so. */
+async function while_(statement: string, back: string, work: () => Promise<void>): Promise<void> {
+  const end = () => world.admin.unsafe(`select pg_terminate_backend(pid) from pg_stat_activity where usename like 'lamps_%'`)
+  await world.admin.unsafe(statement)
+  await end()
+  try { await work() } finally { await world.admin.unsafe(back); await end() }
+}
 /** The same, worked out by hand over the schemas of the systems: a client, an account and a customer of the ERP are one company when the digits of their numbers are the same. */
 const byHand = async (): Promise<string[][]> =>
   ((await world.admin.unsafe(`
@@ -72,7 +82,7 @@ describe('a question over several systems', () => {
     expect([...rows].sort()).toEqual((await byHand()).sort())
     expect(rows.length).toBeGreaterThan(3)
     expect(view.query.sources.map(({ connection }: any) => connection.id).sort()).toEqual(['crm', 'erp', 'support'])
-    expect(view.query.sources.every(({ rows: n, bytes, ms, sql }: any) => n > 0 && bytes > 0 && ms >= 0 && sql.startsWith('select '))).toBeTrue()
+    expect(view.query.sources.every(({ rows: n, bytes, readBytes, ms, sql }: any) => n > 0 && bytes > 0 && readBytes > 0 && ms >= 0 && sql.startsWith('select '))).toBeTrue()
     expect(view.query.together).toEqual({ ms: expect.any(Number), memoryBytes: expect.any(Number) })
     // the model hears the lines and what they rest on, and no statement of a system
     const heard = world.desk.heard.at(-1)!.answers.at(-1)!
@@ -140,14 +150,51 @@ describe('a model that lies', () => {
   })
 })
 
+describe('a number that is made of several systems', () => {
+  test('has the lines that somebody counts by hand, and the record names each question to a system once', async () => {
+    const hand = new ByHand(world.company, LAST_DAY)
+    for (const [name, asked] of Object.entries(numbersAsked(hand))) {
+      const { answer, view } = await askedBy(ina, `Ask exactly: ${asked.query}`)
+      const units = (view.data.columns as Array<{ unit?: string }>).map(({ unit }) => unit)
+      expect([name, differencesOf(asked, units, view.data.rows)]).toEqual([name, []])
+      const [[together, ...others], sent] = [await eventsOf(answer.run, 'database.put_together'), await eventsOf(answer.run, 'database.asked')]
+      expect(others).toEqual([])
+      expect(together.sources.map(({ id }: any) => id)).toEqual(together.sources.map((_: unknown, at: number) => `p${at}`))
+      // one that had no keys to be asked for was not asked
+      expect(new Set(sent.map(({ part }) => part))).toEqual(new Set(together.sources.filter(({ times }: any) => times > 0).map(({ id }: any) => id)))
+      expect(view.query.sources.map(({ sql }: any) => typeof sql)).toEqual(view.query.sources.map(({ times }: any) => (times > 0 ? 'string' : 'object')))
+      expect(together).toMatchObject({ code: null, rows: view.data.rows.length })
+    }
+  })
+
+  test('is asked for by its name, and the model hears how from the tables', async () => {
+    const { view } = await askedBy(ina, 'Ask exactly: SELECT claims_per_1000_orders')
+    expect(view.data.rows).toHaveLength(1)
+    const system = JSON.stringify(world.desk.heard.at(-1))
+    expect(system).toContain('claims_per_1000_orders')
+  })
+
+  test('has no half answer when one of the systems gives none', async () => {
+    let told = ''
+    const support = world.login('support')
+    await while_(`revoke select on all tables in schema support from ${support}`, `grant select on all tables in schema support to ${support}`, async () => {
+      const { view } = await askedBy(ina, 'Ask exactly: SELECT region, turnover, claims_per_1000_orders FROM customer GROUP BY region', (heard): Says => { told = heard.answers.at(-1) ?? ''; return lampsSay(heard) })
+      expect(view?.data?.rows ?? []).toEqual([])
+    })
+    expect(told).toMatch(/"support"/)
+    expect(told).not.toContain('["')
+  })
+
+  test('is refused with the reason when a split would count an order twice', async () => {
+    let told = ''
+    const { answer, views } = await askedBy(ina, 'Ask exactly: SELECT l.product_no, turnover FROM order_line l GROUP BY 1', (heard): Says => { told = heard.answers.at(-1) ?? told; return heard.answers.length > 0 ? 'I cannot say.' : lampsSay(heard) })
+    expect(toolsOf(answer)).toMatchObject([{ state: 'not_done' }])
+    expect([views, await eventsOf(answer.run, 'database.asked')]).toEqual([[], []])
+    expect(told).toContain('The query cannot be asked.')
+  })
+})
+
 describe('a system that does not answer', () => {
-  /** Until it is over, this holds in the systems. Connections that are open already end, so that each question finds it so. */
-  async function while_(statement: string, back: string, work: () => Promise<void>): Promise<void> {
-    const end = () => world.admin.unsafe(`select pg_terminate_backend(pid) from pg_stat_activity where usename like 'lamps_%'`)
-    await world.admin.unsafe(statement)
-    await end()
-    try { await work() } finally { await world.admin.unsafe(back); await end() }
-  }
   const noAnswer = async (names: RegExp): Promise<void> => {
     let told = ''
     const { answer, view } = await askedBy(ina, ORDERS_WITH_CLAIMS, (heard): Says => { told = heard.answers.at(-1) ?? ''; return lampsSay(heard) })

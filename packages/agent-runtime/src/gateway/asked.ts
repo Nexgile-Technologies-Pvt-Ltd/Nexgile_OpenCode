@@ -41,7 +41,8 @@ export function asksOf(read: Pick<Read, 'call' | 'connection'>, pkg: Pick<AgentP
     objects: Object.fromEntries(reached.flatMap((id) => (Object.hasOwn(pkg.objects, id) ? [[id, pkg.objects[id]!] as const] : []))),
     // one that names a thing goes across sources, so it counts only where several are asked
     links: only(pkg.links, ({ from, to }) => [from, to].every(({ object, thing }) => (object === undefined ? thing !== undefined && things.includes(thing) : reached.includes(object)))),
-    numbers: only(pkg.numbers, (number) => isObjectNumber(number) && reached.includes(number.object)),
+    // one that is made of several sources is worked out where several are asked. Which of its tables this read may ask is looked at with each question
+    numbers: only(pkg.numbers, (number) => (isObjectNumber(number) ? reached.includes(number.object) : across !== null)),
     // no question rests on one: they only say whether it follows one of them
     examples: pkg.examples,
     ...(across && { things: Object.fromEntries(things.flatMap((id) => (Object.hasOwn(all, id) ? [[id, all[id]!] as const] : []))) }),

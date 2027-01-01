@@ -14,7 +14,8 @@ export interface SourceOfAnswer {
   sql: string | null
   values: readonly string[] | null
   rows: number | null
-  bytes: number | null
+  /** What it read for them. Null also for a system that does not say it. */
+  readBytes: number | null
   times: number | null
   keys: { count: number; from: string } | null
   ms: number | null
@@ -60,7 +61,7 @@ export interface SourcesAskedProps {
 // under each other in a narrow card: the name, what it was asked for, and the amounts behind it in one line
 const ROW = 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border py-2 last:border-b-0 @[36rem]/sources:table-row'
 const CELL = 'text-start @[36rem]/sources:py-2 @[36rem]/sources:pe-4 @[36rem]/sources:align-baseline last:pe-0'
-const AMOUNT = `${CELL} whitespace-nowrap tabular-nums text-secondary @[36rem]/sources:text-end @[36rem]/sources:text-primary`
+const AMOUNT = `${CELL} whitespace-nowrap tabular-nums text-secondary @[36rem]/sources:text-end @[36rem]/sources:text-inherit`
 const HEAD = `${CELL} text-label-sm font-normal text-secondary`
 const BUTTON = 'min-h-6 cursor-pointer rounded-md border border-border px-2 py-0.5 text-label-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11'
 
@@ -74,10 +75,10 @@ export function SourcesAsked({ label, sources, together, count, words }: Sources
     return times === 0 ? words.notAsked(words.text(title), nameOf(keys.from)) : words.ofKeys(words.text(title), keys.count, nameOf(keys.from))
   }
   const turn = (part: string): void => setOpen((before) => new Set(before.has(part) ? [...before].filter((one) => one !== part) : [...before, part]))
-  const amounts = (rows: number | null, bytes: number | null, ms: number | null) => (
+  const amounts = (rows: number | null, readBytes: number | null, ms: number | null) => (
     <>
       <td role="cell" className={AMOUNT} data-source-rows="">{rows !== null && <>{number.format(rows)}<span className="@[36rem]/sources:hidden"> {words.rowsOf(rows)}</span></>}</td>
-      <td role="cell" className={AMOUNT}>{bytes !== null && sizeText(bytes, words.language)}</td>
+      <td role="cell" className={AMOUNT}>{readBytes !== null && sizeText(readBytes, words.language)}</td>
       <td role="cell" className={AMOUNT}>{ms !== null && words.length(ms)}</td>
     </>
   )
@@ -95,14 +96,14 @@ export function SourcesAsked({ label, sources, together, count, words }: Sources
         </thead>
         <tbody role="rowgroup" className="block @[36rem]/sources:table-row-group">
           {sources.map((one) => {
-            const { part, connection, sql, values, rows, bytes, times, ms } = one
+            const { part, connection, sql, values, rows, readBytes, times, ms } = one
             const [isOpen, name, place, wasAsked] = [open.has(part), words.text(connection.title), `${id}-${part}`, times !== 0]
             return (
               <Fragment key={part}>
                 <tr role="row" className={ROW} data-source={part}>
-                  <td role="cell" dir="auto" className={`${CELL} min-w-0 font-medium wrap-anywhere`}>{name}</td>
+                  <td role="cell" dir="auto" className={`${CELL} min-w-0 font-medium wrap-anywhere @[36rem]/sources:min-w-28`}>{name}</td>
                   <td role="cell" dir="auto" className={`${CELL} min-w-0 grow basis-40 wrap-anywhere @[36rem]/sources:w-full`}>{askedFor(one)}</td>
-                  {amounts(wasAsked ? rows : null, wasAsked ? bytes : null, wasAsked ? ms : null)}
+                  {amounts(wasAsked ? rows : null, wasAsked ? readBytes : null, wasAsked ? ms : null)}
                   <td role="cell" className={`${CELL} ms-auto`}>
                     {sql !== null && <button type="button" aria-expanded={isOpen} aria-controls={place} aria-label={words.statementOf(name)} onClick={() => turn(part)} className={BUTTON} data-source-statement="">{words.statement}</button>}
                   </td>

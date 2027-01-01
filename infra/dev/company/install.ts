@@ -10,6 +10,7 @@ import { crmRowRights, crmTables } from './crm.ts'
 import { erpRowRights, erpTables, erpViews } from './erp.ts'
 import { salesforceTables } from './salesforce.ts'
 import { supportTables } from './support.ts'
+import { SCHEMAS, type SystemName, SYSTEMS } from './systems.ts'
 import { finishing, linking, making, placeOf, type Table, textOf } from './tables.ts'
 import type { Company } from './truth.ts'
 import { warehouseTables } from './warehouse.ts'
@@ -31,10 +32,7 @@ export const markOf = ({ size, seed }: Pick<Company, 'size' | 'seed'>): string =
 const UNFINISHED = `${MARK}: not finished`
 
 export class NotOurs extends Error {}
-export type SystemName = 'crm' | 'erp' | 'support' | 'warehouse' | 'salesforce'
-export const SYSTEMS: readonly SystemName[] = ['crm', 'erp', 'support', 'warehouse', 'salesforce']
-/** The schema of each system. In one database they can lie beside each other. */
-export const SCHEMAS: Readonly<Record<SystemName, string>> = { crm: 'crm', erp: 'dbo', support: 'support', warehouse: 'LOGISTICS', salesforce: 'salesforce' }
+export { SCHEMAS, type SystemName, SYSTEMS } from './systems.ts'
 
 export const tablesOf = (system: SystemName, company: Company): Table[] => ({ crm: crmTables, erp: erpTables, support: supportTables, warehouse: warehouseTables, salesforce: salesforceTables })[system](company)
 

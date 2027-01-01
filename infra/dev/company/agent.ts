@@ -3,8 +3,8 @@
  * walk by hand and for pictures. Its tables lie where `installInPostgres` puts them: each system in a schema of one PostgreSQL.
  */
 import { parse, stringify } from 'yaml'
-import { SCHEMAS, SYSTEMS, type SystemName } from './install.ts'
 import { entriesOf, filesOfRightMap } from './right-map.ts'
+import { SCHEMAS, SYSTEMS, type SystemName } from './systems.ts'
 
 export const LAMPS = { package: 'lumina-lamps', agent: 'lamps', read: 'ask-company' } as const
 /** The most lines of an answer. */

@@ -255,10 +255,11 @@ describe('activate', () => {
   })
 
   test('one of whose questions may go to several sources, needs that part, and is not activated without it (#2459)', async () => {
+    const TEST = 'id: knows-it\ntitle: Somebody asks for a figure\nagent: figures\nperson: { account: mia, roles: [role:staff] }\ninput: {}\nexpect: { state: done }\n'
     const change: Record<string, [string, string]> = { 'connections.yaml': ['connections:\n', 'connections:\n  crm: { kind: sql, title: The CRM, access: itself }\n'], 'ontology/reads/ask-figures.yaml': ['  limit: 1000', '  across: [crm]\n  limit: 1000'] }
     await inArea(async (tx) => { for (const name of ['warehouse', 'crm']) await putConnection(tx, { name, kind: 'sql', settings: {}, by: 'mia', at: NOW }) })
     const withParts = (...features: string[]) => releasesWith([key.trust], { features: () => features })
-    const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('figures'), version: '3.0.0', change }), withParts('connections', 'questions'))
+    const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('figures'), version: '3.0.0', change, add: { 'tests/knows-it.yaml': TEST } }), withParts('connections', 'questions'))
     expect(missing).toMatchObject({ connections: [], features: ['across'] })
     const activated = (parts: StoredReleases) => parts.activate({ areaId: area, releaseId: release.id, ...by })
     expect(await activated(withParts('connections', 'questions'))).toMatchObject({

@@ -186,6 +186,80 @@ test('with the part off, a question over one of the systems is answered, and one
   }
 })
 
+describe('a number that is made of several systems (#2462)', () => {
+  const HEAD = { state: 'approved', source: { kind: 'person', ref: 'The head of sales' }, owner: 'role:sales-head', valid: { from: '2026-01-01', until: null } } as const
+  const number = (id: string, title: string, more: object) => ({ [id]: { id, title, ...HEAD, ...more } })
+  const withNumbers = (): AskedWorld['package'] => ({
+    ...w.package,
+    things: {
+      sale: { id: 'sale', title: 'Sale', ...HEAD, in: { shop: { object: 'order', key: 'order_no' } } }, buyer: { id: 'buyer', title: 'Buyer', ...HEAD, in: { crm: { object: 'customer', key: 'customer_no' } } },
+    } as unknown as AskedWorld['package']['things'],
+    reads: { ...w.package.reads, 'ask-figures': { ...w.package.reads['ask-figures']!, call: { ...w.package.reads['ask-figures']!.call, things: ['sale', 'buyer'] } as never } },
+    numbers: {
+      ...w.package.numbers, ...number('complaints', 'Number of complaints', { object: 'complaint', formula: 'count()' }), ...number('placed', 'Orders placed', { object: 'order', formula: 'count()', day: 'order_day' }),
+      ...number('invoiced', 'Invoiced', { object: 'invoice', formula: 'sum(amount)', where: 'currency == "EUR"', unit: 'EUR' }),
+      ...number('complaints-per-1000', 'Complaints for each 1,000 orders', { thing: 'sale', formula: '1000 * complaints / placed' }), ...number('invoiced-share', 'Share of the turnover that is invoiced', { thing: 'buyer', formula: 'invoiced / turnover' }),
+    } as AskedWorld['package']['numbers'],
+  })
+  const has = async (work: () => Promise<void>) => {
+    const before = w.package
+    w.package = withNumbers()
+    w.restart()
+    try { await work() } finally { w.package = before; w.restart() }
+  }
+  const sum = (rows: readonly Record<string, unknown>[], field: string): number => rows.reduce((all, row) => all + Number(row[field]), 0)
+
+  test('is what somebody works out by hand, in one line of the record with a part for each system', () => has(async () => {
+    const { order, complaint, invoice, customer } = w.rows
+    const sold = order.filter(({ state }) => state !== 'cancelled')
+    const { result, scope } = await w.ask('olivia', 'select complaints_per_1000, placed')
+    const [[per, placed]] = (result as unknown as { output: { rows: [[string, string]] } }).output.rows
+    expect([Number(per).toFixed(3), Number(placed)]).toEqual([((1_000 * complaint.length) / order.length).toFixed(3), order.length])
+    expect(await w.together(scope)).toMatchObject([{ rows: 1, code: null, sources: [{ id: 'p0' }, { id: 'p1' }] }])
+    // the file of the package is no database, and each of the others has written down its statement
+    expect((await w.asked(scope)).map(({ part }) => part).sort()).toEqual(['p0', 'p1'])
+    const lines = (await w.linesOf('olivia', 'select b.segment, invoiced_share, turnover from buyer b group by 1')) as string[][]
+    const own = (segment: string) => new Set(customer.filter((one) => one.segment === segment).map(({ customer_no }) => customer_no))
+    for (const [segment, share, turnover] of lines) {
+      const [all, given] = [sum(sold.filter((one) => own(segment!).has(one.customer!)), 'net_amount'), sum(invoice.filter((one) => one.currency === 'EUR' && own(segment!).has(one.customer!)), 'amount')]
+      expect([segment, Math.abs(Number(share) - given / all) < 0.0001, Number(turnover).toFixed(2)]).toEqual([segment, true, all.toFixed(2)])
+    }
+    expect(lines.length).toBeGreaterThan(1)
+  }))
+
+  test('has no answer for somebody who may not ask one of them, and nothing is asked', () => has(async () => {
+    for (const person of ['mia', 'kim', 'nora']) {
+      const calls = spied()
+      const { result, scope } = await w.ask(person, 'select complaints_per_1000')
+      expect([person, result.kind, calls, await w.asked(scope), await w.together(scope)]).toEqual([person, 'refused', [], [], []])
+      expect((result as { message: string }).message).not.toMatch(/warehouse|crm|files/)
+    }
+  }))
+
+  test('is refused with the name of the part when it is off', () => has(async () => {
+    const may = w.parts.mayAskAcross!
+    w.parts.mayAskAcross = undefined
+    w.restart()
+    try {
+      const calls = spied()
+      expect((await w.ask('olivia', 'select complaints_per_1000')).result).toMatchObject({ kind: 'refused', code: 'several_sources' })
+      expect(calls).toEqual([])
+      // one of a single system is asked there
+      expect(await w.linesOf('olivia', 'select complaints from complaint')).toEqual([[String(w.rows.complaint.length)]])
+    } finally { w.parts.mayAskAcross = may; w.restart() }
+  }))
+
+  test('has no answer at all when one system does not answer', () => has(async () => {
+    const { crm } = w.connections
+    w.connections.crm = { ...crm!, settings: { ...crm!.settings, port: 1 } as never }
+    try {
+      const { result } = await w.ask('olivia', 'select b.segment, invoiced_share from buyer b group by 1')
+      expect(result).toMatchObject({ kind: 'failed', message: expect.stringContaining('in the connection "crm": ') })
+      expect(result).not.toHaveProperty('output')
+    } finally { w.connections.crm = crm! }
+  }))
+})
+
 describe('when a system does not answer, nobody gets half an answer', () => {
   test('a system that is away is named, and the others stop', async () => {
     const { crm } = w.connections

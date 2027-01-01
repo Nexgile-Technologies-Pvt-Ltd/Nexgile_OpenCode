@@ -964,7 +964,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       v: v1,
       requestKey: name,
       things: z.array(name).max(1_000),
-      sources: z.array(z.strictObject({ id: name, connection: name, title: name, tables: z.array(name).max(1_000), rows: count, bytes: count, times: count, keys: z.strictObject({ count, from: name }).nullable(), ms: count })).max(1_000),
+      sources: z.array(z.strictObject({ id: name, connection: name, title: name, tables: z.array(name).max(1_000), rows: count, bytes: count, readBytes: count.nullable(), times: count, keys: z.strictObject({ count, from: name }).nullable(), ms: count })).max(1_000),
       rows: count.nullable(),
       ms: count,
       together: z.strictObject({ ms: count, memoryBytes: count }).nullable(),

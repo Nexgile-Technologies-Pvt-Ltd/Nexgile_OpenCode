@@ -274,8 +274,8 @@ export const EXAMPLES: readonly RunEvent[] = [
   {
     type: 'database.put_together', v: 1, requestKey: 'ask-sales', things: ['customer'], rows: 12, ms: 420, together: { ms: 38, memoryBytes: 41_000_000 }, code: null,
     sources: [
-      { id: 'p0', connection: 'warehouse', title: 'Order and Order line', tables: ['order', 'order-line'], rows: 8_200, bytes: 310_000, times: 1, keys: null, ms: 210 },
-      { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 640, bytes: 52_000, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
+      { id: 'p0', connection: 'warehouse', title: 'Order and Order line', tables: ['order', 'order-line'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 },
+      { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 640, bytes: 52_000, readBytes: null, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
     ],
   },
   { type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn: 1, text: 'Where is the parcel of Ada Example?', data: { number: '88213' } },

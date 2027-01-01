@@ -29,7 +29,8 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type Ru
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
-import { type AskableTable, everyTableOf } from '@nexgile/agent-spec/asked'
+import { type Askable, everyTableOf } from '@nexgile/agent-spec/asked'
+import { isAcross } from '@nexgile/data-across/numbers'
 import {
   KINDS_FOR_WORK,
   ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
@@ -58,7 +59,7 @@ import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
-import { type AskedAcross, askAcross, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
+import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
 import { askableFor, askedOperation, BAD_QUERY, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
@@ -483,7 +484,7 @@ export class Gateway implements ActionGateway {
     const askable = given ? withGiven(ofPackage, given) : ofPackage
     const made = askedOperation(asks, askable, query, { ...person, id }, (zone) => dayOf(now, zone ?? p.run.timeZone), given?.places)
     if (!made.ok) return refused(BAD_QUERY, made.message)
-    if (asks.across) return this.across(p, asking, tool, { asks, made, tables: askable.tables, input, query })
+    if (asks.across) return this.across(p, asking, tool, { asks, made, askable, input, query })
     const { operation } = made
     const note = (sent: AskedDatabase): Promise<void> => this.writeAsked(p, tool, made, sent, query)
     return this.systems.read({ ...asking, asked: note }, { ...tool, operation: operation as unknown as JsonObject }, input, forPerson)
@@ -493,7 +494,7 @@ export class Gateway implements ActionGateway {
    * A question that may go to several sources (docs/agents/questions-across.md). What the gateway has looked at before holds for every one of them: the stops, the rights, the settings and the
    * access of the person. Here each source gets its own part, over the way of every other read, and the record says what each of them was asked and how it was put together.
    */
-  private async across(p: Passage, asking: Asking, tool: PreparedRead, { asks, made, tables, input, query }: { asks: Asks; made: Extract<Made, { ok: true }>; tables: readonly AskableTable[]; input: JsonObject; query: AskedQuery }): Promise<Seen> {
+  private async across(p: Passage, asking: Asking, tool: PreparedRead, { asks, made, askable: { tables, overThings }, input, query }: { asks: Asks; made: Extract<Made, { ok: true }>; askable: Askable; input: JsonObject; query: AskedQuery }): Promise<Seen> {
     const { question, operation: whole } = made
     const { forPerson } = p.request
     const sourceOf = (name: string): PreparedRead => {
@@ -505,12 +506,12 @@ export class Gateway implements ActionGateway {
       // the rules of a database about rows hold for a person whom it knows, and it knows nobody who comes with the account of the connection
       others: (name) => ({ ...(asks.person && sourceOf(name).connection.access === 'person' && { person: asks.person }), ...(asks.behind && { behind: asks.behind }) }),
     }
-    const planned = planOf(all)
-    if (!planned.ok) return notPlanned(planned)
-    const { plan } = planned
-    const [only] = plan.parts
+    const isOfNumbers = isAcross(question) && overThings !== undefined
+    const planned = isOfNumbers ? null : planOf(all)
+    if (planned?.ok === false) return notPlanned(planned)
+    const only = planned?.plan.last === null && question.chosen === undefined ? planned.plan.parts[0] : undefined
     // one source knows all of it, and it is asked as if there were no other
-    if (plan.last === null && question.chosen === undefined && only) {
+    if (only) {
       const source = sourceOf(only.connection)
       const operation = { ...asks.others, ...operationOf(only, all) }
       const seen = await this.systems.read({ ...asking, asked: (sent) => this.writeAsked(p, source, { ...made, operation }, sent, query) }, { ...source, operation: operation as unknown as JsonObject }, input, personOf(source, forPerson))
@@ -522,7 +523,8 @@ export class Gateway implements ActionGateway {
       sourceOf,
       asked: (source, operation, part, sent) => this.writeAsked(p, source, { ...made, operation }, sent, query, part),
       work: async (sources, signal) => {
-        const { outcome, failed, told } = await askAcross(all, plan, sources, { signal, now: () => this.parts.clock.now() })
+        const options = { signal, now: () => this.parts.clock.now() }
+        const { outcome, failed, told } = await (isOfNumbers ? askNumbers({ ...all, question, overThings }, sources, options) : askAcross(all, planned!.plan, sources, options))
         if (told) await this.writeTogether(p, [...new Set(everyTableOf(question).map(({ id }) => id))].filter((id) => tables.some((table) => table.id === id && table.thing !== undefined)), told)
         return { outcome, failed }
       },

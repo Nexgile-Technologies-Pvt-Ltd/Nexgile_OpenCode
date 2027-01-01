@@ -1696,6 +1696,8 @@ interface DatabasePutTogether {
     /** That came from the source, and the signs in them. */
     rows: number
     bytes: number
+    /** What it read for them, as it says itself. Null: it does not say it. */
+    readBytes: number | null
     /** How often it was asked. 0: the part before had no key, so there was nothing to ask for. */
     times: number
     /** Only for what belongs to so many keys of another part. Null: for all of its rows. */
