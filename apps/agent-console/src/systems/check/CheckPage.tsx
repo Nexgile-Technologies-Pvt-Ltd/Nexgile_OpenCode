@@ -4,10 +4,11 @@
  */
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { useEffect, useRef, useState } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
-import { KindsTried } from '../../proofs/Tried.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -28,6 +29,8 @@ import { Results } from './Results.tsx'
 import { Running } from './Running.tsx'
 import { countsOf, endWords, isAtWork, leftWords, mayChange, refusedKey } from './words.ts'
 
+/** It stands below the command and has texts of its own, so the page does not wait for it. */
+const TRIED = { path: 'proofs/tried', load: async () => (await withLateTexts(import('../../proofs/Tried.tsx'), 'connections.check', 'proofs')).KindsTried }
 /** While it runs, somebody waits for the next line. */
 const AT_WORK_MS = 1_500
 const USUAL_MS = 30_000
@@ -173,7 +176,7 @@ function Others({ area }: { area: string }) {
   const known = useAnswer('proofs.list', { params: { area } })
   return (
     <KnownPart known={known} isSecond>
-      {known.data && <KindsTried area={area} known={known.data} />}
+      {known.data && <OpenPage page={TRIED} area={area} known={known.data} />}
     </KnownPart>
   )
 }
