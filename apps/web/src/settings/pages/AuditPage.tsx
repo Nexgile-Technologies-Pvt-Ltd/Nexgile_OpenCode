@@ -59,7 +59,7 @@ import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
 import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from './audit-names'
+import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails, placeOf } from './audit-names'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
@@ -234,7 +234,7 @@ export default function AuditPage() {
         <div className="flex min-w-0 flex-col">
           <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>
           <code className="[overflow-wrap:anywhere] font-mono text-caption text-secondary lg:hidden" data-audit-action-narrow="">{e.action}</code>
-          {e.target && e.names?.[e.target.id] && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
+          {e.target && (e.names?.[e.target.id] || placeOf(e)) && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
         </div>
       ),
     },

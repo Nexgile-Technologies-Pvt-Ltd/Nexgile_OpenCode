@@ -236074,6 +236074,16 @@
               }
             }
           },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "not_signed_in",
             "content": {

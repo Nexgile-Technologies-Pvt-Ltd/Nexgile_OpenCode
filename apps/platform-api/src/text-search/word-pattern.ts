@@ -59,8 +59,8 @@ function signsOf(): Signs {
 /** Letters, numbers and pictures beyond the first 65,536 signs that are compared as others, such as a bold "A" of mathematics; the pictures of chats are not among them. */
 const BEYOND = '\\U00010000-\\U0001F2FF\\U0001FB00-\\U0010FFFF'
 
-/** `finds`: the expression. `unsure`: a text that has one of these signs, and in which the expression finds nothing, is compared in the other way. Null: each text is. */
-export function patternOf(word: string): { finds: string; unsure: string } | null {
+/** `finds`: the expression. `unsure`: a text that has one of these signs, and in which the expression finds nothing, is compared in the other way. Null: each text is. `between`: what is left out, as it can stand between two letters. */
+export function patternOf(word: string): { finds: string; unsure: string; between: string } | null {
   const typed = wordForm(word)
   const { as, begin, end, leftOut, long } = signsOf()
   if (typed === '' || /[\ud800-\udfff\s\0]/.test(typed)) return null
@@ -96,5 +96,5 @@ export function patternOf(word: string): { finds: string; unsure: string } | nul
     parts.push(all.length === 1 ? all[0]! : `(?:${all.join('|')})`)
     from = to
   }
-  return { finds: parts.join(between), unsure: `[${within(long.filter((one) => [...one.as].some((letter) => typed.includes(letter))).map(({ sign }) => sign).join(''))}${BEYOND}]` }
+  return { finds: parts.join(between), between, unsure: `[${within(long.filter((one) => [...one.as].some((letter) => typed.includes(letter))).map(({ sign }) => sign).join(''))}${BEYOND}]` }
 }

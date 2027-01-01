@@ -659,7 +659,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
     'specs.repositoryCreations.cancel': {
       authz: ofProject,
       rateLimit: WRITES,
-      audit: { none: OWN_AUDIT },
+      audit: { none: 'gives up what specs.repository.creation_started recorded, and changes nothing at the Git host; a repository that is connected is recorded as specs.repository.created_from_template' },
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         await lockOpen(tx, params.projectId, params.creationId)

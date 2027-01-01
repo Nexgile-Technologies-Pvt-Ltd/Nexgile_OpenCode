@@ -613,7 +613,7 @@ describe('audit.export', () => {
     expect(res.headers.get('content-disposition')).toEndWith('.csv"')
     const text = await res.text()
     const lines = text.split('\n')
-    expect(lines[0]).toBe('seq,timestamp,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,ip,user_agent,request_id,details,chain_seq,chain_hash')
+    expect(lines[0]).toBe('seq,timestamp,actor_type,actor_id,actor_name,action,target_type,target_id,outcome,ip,user_agent,request_id,details,chain_seq,chain_hash,target_name')
     expect(lines.filter(Boolean)).toHaveLength(2501)
     const withFormula = lines.find((l) => l.includes('req-7,'))!
     expect(withFormula).toContain(`'=SUM(A1:A9)`)

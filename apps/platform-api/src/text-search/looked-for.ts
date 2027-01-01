@@ -43,11 +43,18 @@ export function wordsStandIn(q: string | null | undefined, ...texts: readonly st
   return typedWords(folded(q ?? '').trim()).every((word) => all.includes(word))
 }
 
-/** Whether the text begins with what was typed, for a list that shows those first. Nothing typed: no text does more than another. */
+/**
+ * Whether the text begins with what was typed, for a list that shows those first. Nothing typed: no text does more than another. A list asks it of everything that it found, so
+ * most texts are answered without bringing them into the form that is compared: one of plain letters loses its apostrophes only, and another must begin with the first word.
+ */
 export function beginsWith(tx: OrgTx, text: SqlFragment, q: string | null | undefined): SqlFragment {
   const begin = folded((q ?? '').replaceAll('\0', '')).trim()
   // written as a cast, because PostgreSQL takes no bare word to order by
-  return begin === '' ? tx.fragment`false::boolean` : tx.fragment`coalesce(starts_with(${foldedIn(tx, text)}, ${begin}::text), false)`
+  if (begin === '') return tx.fragment`false::boolean`
+  const first = patternOf(begin.split(/\s/)[0]!)
+  const mayBegin = first ? tx.fragment`one.text ~ ${`^${first.between}(?:${first.finds})`}::text or one.text ~ ${first.unsure}::text` : tx.fragment`true`
+  return tx.fragment`(select case when octet_length(one.text) = length(one.text) then starts_with(lower(translate(one.text, ${"'`"}::text, '')), ${begin}::text)
+    when ${mayBegin} then starts_with(${foldedIn(tx, tx.fragment`one.text`)}, ${begin}::text) else false end from (select coalesce(${text}, '') as text offset 0) one)`
 }
 
 /** How many of the words stand in the text, for a list that shows first what has the most of them. */

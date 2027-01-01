@@ -114,13 +114,19 @@ so an organisation sees who of support acted for it.
 The page, `audit.list` and the CSV file say what an entry is about in words, although the log holds only ids:
 
 - `means` of `audit.list` is what the action means, in a sentence or a few: the last column of the table [below](#what-is-recorded).
-- `names` has the names of the people, the groups, the units and the things of Studio (projects and their branches, skills and texts, tables, judges, Runtimes, apps of the store,
-  test sets, releases and so on) that the target and the details name, by id. Everything else keeps its number. `name` is what it is called now. `was` is there when it was called
-  otherwise until after the entry was written, so the entry of a new name has the old one in `was`. `isGone` says that it is deleted, and that this was its last name.
-- **Nobody sees more than they may open.** The names are read while somebody asks, with their rights. A project of Studio that they may not open has its number here, and no name.
+- `names` has the names of the people, the groups, the units, the things of Studio (projects and their branches, skills and texts, tables, judges, Runtimes, apps of the store,
+  test sets, releases and so on) and the things of Specs (projects, specs and their documents, tickets, test cases, files of Knowledge and so on) that the target and the details name, by
+  id. Everything else keeps its number. `name` is what it is called now. `was` is there when it was called otherwise until after the entry was written, so the entry of a new name has the
+  old one in `was`. `isGone` says that it is deleted, and that this was its last name; what waits in the bin is deleted too.
+- What people know by its number has the number before its name: `SHOP-12 Print the label`, `TC-3 Pay by card`, `BUG-4`, `OP-5` (an open point), `CR-6` (a change request). A document of a
+  spec has the name of the spec before it: `Pay by card: Requirements`.
+- What has no name of its own, as a comment, an approval or a source, is shown with the document that it belongs to, or with its project: the page takes them from the details.
+- **Nobody sees more than they may open.** The names are read while somebody asks, with their rights. A project of Studio or of Specs that they may not open has its number here, and no
+  name, and so has everything in it. The same holds for somebody's private area, for a file that only some people may read, and for a project of which the reader has only a part.
 - **Of what is deleted, and of a name that was changed**, the table `audit_names` keeps the name, since the version that brought it: of what was deleted before, only the number
   is known. A name of a project, and of what belongs to it, goes when the project is deleted for good; the name of the project itself stays when everybody in the
-  organisation could open it. [The retention](#retention) takes the names with the entries of their time. They are in no sealed row, so a name that has to go can be deleted without breaking the chain.
+  organisation could open it. Nothing is kept of a private area, of files of Knowledge and attachments (somebody may have deleted one to have it forgotten), of what customers wrote, and of
+  a list of demands that only some people see: an entry about one that is deleted has its number and its project. [The retention](#retention) takes the names with the entries of their time. They are in no sealed row, so a name that has to go can be deleted without breaking the chain.
 
 ## The overview
 
@@ -769,6 +775,7 @@ audit rows until the retention, or its deletion for good, removes them.
 | `specs.expert_interview.answered` | `expert_interview` | `project_id`, `answer` |  | The person answered a question, or said that they do not know. |
 | `specs.expert_interview.passed_on` | `expert_interview` | `project_id`, `questions` |  | A question that the person does not know was asked of somebody else. |
 | `specs.expert_interview.decided` | `expert_interview` | `project_id`, `answer` |  | The person read a sentence that an agent made of their answer: it is right, and becomes a proposed rule, or it is not. |
+| `specs.expert_interview.left` | `expert_interview` | `project_id` |  | Somebody left a sentence that the person had confirmed as it is: it becomes no rule. |
 | `specs.expert_interview.done` | `expert_interview` | `project_id` |  | No question waits any more, and the person has read everything. |
 | `specs.new_code.left_out` | `spec_project_repository` | `project_id`, `folder_id`, `files` |  | A folder of new code that no document links was left out of the list (RPO-8): its entry and how many files it had. Never the folder or the reason. |
 | `specs.new_code.put_back` | `spec_project_repository` | `project_id`, `folder_id`, `files` |  | A folder of new code that was left out is on the list again (RPO-8): its entry and how many files it has. Never the folder. |
@@ -954,6 +961,7 @@ audit rows until the retention, or its deletion for good, removes them.
 | `specs.question_set.sent` | `question_set` | `project_id`, `questions`, `people`, `outside`, `due_on` |  | A set of questions was sent: how many questions, to how many people, how many of them outside the organisation, and the last day of an answer. |
 | `specs.question_set.answered` | `question_set` | `project_id`, `again` |  | A person who was asked answered all their questions of a set; `again`: they had before, and others were added since, or they changed an answer. |
 | `specs.question_set.closed` | `question_set` | `project_id`, `early`, `missing` |  | A set of questions was closed: by a person (`early`), or because its last day was over. How many answers were missing. |
+| `specs.question_set.reminded` | `question_set` | `project_id`, `outside` |  | Somebody reminded a person of the questions that wait for them; `outside`: the person is not of the organisation, and got an email. The reminders that go out by themselves are not recorded. |
 | `specs.question_set.until_changed` | `question_set` | `project_id`, `due_on`, `reopened` |  | A sent set of questions got another last day; `reopened`: it was closed and is answered again. |
 | `specs.question_set.people_changed` | `question_set` | `project_id`, `added`, `removed`, `outside`, `passed_on` |  | Somebody was added to a set of questions that was sent, or taken out of it; `outside`: they are not of the organisation; `passed_on`: a person who was asked said that they know. |
 | `specs.question.settled` | `question_set` | `project_id`, `outcome`, `answers`, `by_itself` |  | What became of the answers to a question: a requirement was suggested, an open point was made or got a comment, or a person settled it. `by_itself`: the answers differ, and the point was made without a person. |
@@ -1077,7 +1085,7 @@ audit rows until the retention, or its deletion for good, removes them.
 | `specs.standards.file_added` | `design_standard` | `standardId`, `fileId`, `ownerId` |  | An Owner or Admin made a knowledge file of the organisation one of its standards (its numbered rules are what designs are checked against), and said who owns its rules. |
 | `specs.standards.file_removed` | `design_standard` | `standardId`, `fileId` |  | An Owner or Admin took a file off the standards: its rules, their results and their exceptions are gone; the file itself stays. |
 | `specs.standards.owner_changed` | `design_standard` | `standardId`, `fileId`, `ownerId` |  | An Owner or Admin gave a standards file's rules another owner, who decides about their exceptions. |
-| `specs.standards.rule_changed` | `design_standard` | `standardId`, `ruleId`, `level`, `kinds`, `ownerId` |  | An Owner or Admin changed one rule: must or should, how many kinds of project it is for (0: every project), or its owner (null: the file's). A rule's words change with its file only. |
+| `specs.standards.rule_changed` | `design_standard` | `standardId`, `fileId`, `ruleId`, `level`, `kinds`, `ownerId` |  | An Owner or Admin changed one rule: must or should, how many kinds of project it is for (0: every project), or its owner (null: the file's). A rule's words change with its file only. |
 | `specs.standards.project_kinds_changed` | `spec_project` | `projectId`, `kinds` |  | An Admin or Owner of a project changed which of the organisation's kinds of project it is (how many now), and so which standards its designs are checked against. |
 | `specs.standards.exception_requested` | `design_standard_exception` | `projectId`, `exceptionId`, `ruleId`, `documentId`, `until` |  | Someone asked for an exception from a rule of the standards, for one design (documentId) or the whole project, until a day. |
 | `specs.standards.exception_decided` | `design_standard_exception` | `projectId`, `exceptionId`, `ruleId`, `decision`, `until` |  | The rule's owner approved or rejected an exception (for a rule without an owner in the organisation, an Owner or Admin of it). |

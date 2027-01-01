@@ -5,7 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AuditThing } from '@nexgile/platform-client'
 import { beginsWith, holdsWords } from '../text-search/looked-for.ts'
-import { calledNow, idsIn, namesIn, UUID, type NamedRow } from './named.ts'
+import { calledBefore, calledNow, idsIn, namesIn, UUID, type NamedRow } from './named.ts'
 import { planWithValues } from './search.ts'
 
 /** How many things an answer has, and how many of those with such a name are looked at for what happened to them: what the log says nothing of any more is left out. */
@@ -34,7 +34,7 @@ export async function thingsCalled(tx: OrgTx, words: string): Promise<AuditThing
       with called as (
         select n.id, n.name, ${STILL}::timestamptz as until, true as is_now from (${calledNow(tx, ids)}) n where n.name is not null and ${isIt('n.name')}
         union all
-        select id, name, until, false from audit_names where org_id = ${tx.orgId} and ${ids ? tx.fragment`id = ${ids[0]!}::uuid` : isIt('name')}
+        select id, name, until, false from audit_names where ${calledBefore(tx)} and ${ids ? tx.fragment`id = ${ids[0]!}::uuid` : isIt('name')}
       ), each as (
         select distinct on (id) id, name, until from called order by id, is_now desc, until desc
       ), first as materialized (
