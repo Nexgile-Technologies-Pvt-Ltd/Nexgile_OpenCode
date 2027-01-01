@@ -19,7 +19,7 @@ import { localStack } from './support/notifications.ts'
 import { signedInRequestContext, signInEnds } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
-import { makeGroup } from './support/roles.ts'
+import { makeGroup, rolesOn } from './support/roles.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 import { steady } from './support/waits.ts'
@@ -662,6 +662,8 @@ test('the switch off: no page and no route of it, and nothing asks for one', asy
   const asked: string[] = []
   page.on('request', (one) => { if (/^\/api\/.*\/budgets(\/|$)/.test(new URL(one.url()).pathname)) asked.push(one.url()) })
   const client = platformClient(page.request)
+  // a group is there for another part, which is on
+  await rolesOn(org)
   const group = await makeGroup(client, org, 'Mobile', [mia])
   await page.goto(usagePage(org))
   await expect(page.locator('[data-usage-meters]')).toBeVisible()
