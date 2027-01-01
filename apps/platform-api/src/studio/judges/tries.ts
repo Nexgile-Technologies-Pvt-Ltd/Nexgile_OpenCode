@@ -1,5 +1,5 @@
 /**
- * "Try it" of a judge that is a program (EVA-5, docs/agents/judges.md#try-a-program): what it says to the last runs of a project, before anybody saves it.
+ * "Try it" of a judge that is a program (EVA-5, docs/agents/judges.md#a-program-of-your-own): what it says to the last runs of a project, before anybody saves it.
  *
  * Studio runs no program. It is an order like the measurement of a judge (`measure.ts`): the Runtime gets the text and what the program sees of each run, and lets it run in the sealed box of an
  * area for tests, without a network. The runs are the last tests, as a Runtime sent them beside its report, or the last tries of the project's drafts, which Studio has step by step.
