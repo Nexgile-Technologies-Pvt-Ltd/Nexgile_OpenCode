@@ -217,8 +217,13 @@ function ofNoTable(askable: Askable, question: Question): string[] {
   return lines.length === 0 ? [] : [lines.join('\n')]
 }
 
-const acrossLine = ({ name, title, description, unit, also: words, written: { formula, where } }: AskableAcross): string =>
-  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.`
+/** Whoever names its days by hand gets a number of other days, so its line says which day it wants. */
+const backLine = (number: AskableAcross['number'], id: string): string => {
+  const back = number?.parts.find((part) => part.number === id)?.looksBack
+  return back === undefined ? '' : ` It counts over the ${back} up to the day that you ask for, by itself. So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.`
+}
+const acrossLine = ({ id, name, title, description, unit, also: words, written: { formula, where }, number }: AskableAcross): string =>
+  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(number, id)}`
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */
 function splitsLine({ tables, overThings }: Askable, { number }: AskableAcross): string {

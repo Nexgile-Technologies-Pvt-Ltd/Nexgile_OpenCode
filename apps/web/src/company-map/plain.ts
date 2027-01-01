@@ -7,7 +7,8 @@ import { namedInNumber } from '@nexgile/agent-ontology/entry'
 import { MAP_MATCH_FIELDS } from '@nexgile/platform-client'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
-import { formatList, formatNumber } from '../format'
+import { lengthInWords } from '@nexgile/shared/databases/answer-words'
+import { activeLanguage, formatList, formatNumber } from '../format'
 import * as v from '../studio/changes/values'
 import { speakerOf } from '../studio/data-words'
 import { missingWords, rowsOfPart, titlesOfColumns } from '../studio/ontology/entry-words'
@@ -129,7 +130,7 @@ const number: Sentences = (about) => {
   if ((object === '' && ofThing === null) || textOf(content.formula) === null) return []
   const titles = titlesOfNumber(about, object, ofThing)
   const say = { ...speakerOf(t, 'action'), titles }
-  const day = textOf(content.day)
+  const [day, back] = [textOf(content.day), textOf(content.looks_back)]
   const rates = textOf(fieldsOf(content.rates).object)
   const inIt = namedInNumber(content)
   const of = { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }
@@ -144,6 +145,7 @@ const number: Sentences = (about) => {
     textOf(content.where) !== null && t(ofThing === null ? 'companyMap.plain.numberWhere' : 'companyMap.plain.numberOnly', { condition: v.rowsCondition(content.where as Json, say) }),
     rates !== null && t(isShort ? 'companyMap.plain.numberRatesShort' : 'companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
     day !== null && t(isShort ? 'companyMap.plain.numberDayShort' : 'companyMap.plain.numberDay', { day: titles.columns.get(day) ?? day }),
+    back !== null && t(isShort ? 'companyMap.plain.numberLooksBackShort' : 'companyMap.plain.numberLooksBack', { time: lengthInWords(back, activeLanguage()) }),
   ]
 }
 

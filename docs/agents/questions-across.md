@@ -173,6 +173,8 @@ SELECT turnover FROM customer c
 WHERE during('2026') AND EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open')
 ```
 
+A number that [looks back](questions.md#a-number-over-several-sources) 90 days or 12 months is asked with days that the program worked out from the end of the time in the question. By months or quarters the times of two lines overlap, and a row that counts in both cannot be in one sum with groups. So each line is asked by itself, and a question that would have more than 12 of them is refused.
+
 What the answer says by itself, without a word of a model: that amounts were changed and with which table of rates, since when a source has something, and for how many lines there is no number, and why.
 
 ## In a Runtime

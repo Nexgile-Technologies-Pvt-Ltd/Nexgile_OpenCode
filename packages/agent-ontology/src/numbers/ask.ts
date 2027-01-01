@@ -7,6 +7,7 @@
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/meanings'
+import { daysOfPart } from '@nexgile/agent-spec/meanings'
 import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
 
@@ -43,6 +44,8 @@ export interface RatesQuestion { object: string; rates: Rates; where: Expr | nul
 export interface RateLine { currency: string; since: string; rate: string }
 
 export interface Ask {
+  /** The day on which somebody asks, by the clock of the sources. */
+  readonly today: string
   part(question: PartQuestion): Promise<readonly PartLine[]>
   rates(question: RatesQuestion): Promise<readonly RateLine[]>
   /** The first day that stands in this column, among the rows of the person: `2026-01-02`. Null: there is no row with a day. */
@@ -62,7 +65,7 @@ const and = (all: readonly (Expr | null | undefined)[]): Expr | null =>
   all.reduce<Expr | null>((left, right) => (!right ? left : left === null ? right : { kind: 'logic', op: 'and', left, right, from: 0, to: 0 }), null)
 
 /** The question for one sum, without what it takes to change currencies. */
-export function questionFor(number: AcrossNumber, part: NumberPart, wanted: WantedOf): Omit<PartQuestion, 'calls'> {
+export function questionFor(number: AcrossNumber, part: NumberPart, wanted: WantedOf, today: string): Omit<PartQuestion, 'calls'> {
   const ways = new Map(part.ways)
   const lead = (more: ReadonlyMap<string, readonly Step[]> | undefined): void => { for (const [object, way] of more ?? []) if (object !== part.object) ways.set(object, way) }
   for (const split of wanted.splits) lead(new Map([[split.object, split.ways.get(part.name)!]]))
@@ -70,10 +73,13 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   for (const { at, ways: own } of wanted.chosen ?? []) lead(new Map([[at.object, own.get(part.name)!]]))
   const needsDay = wanted.day !== null || wanted.days !== null
   if (needsDay && number.noDays !== null) throw new NoNumber(number.noDays)
+  // the days of one would count beside those of the other, and somebody who ordered in both twice or once
+  if (part.looksBack !== undefined && (wanted.days?.length ?? 0) > 1) throw new NoNumber(`A number that looks back ${part.looksBack} is asked for one day at a time.`)
+  const spans = daysOfPart(part, wanted.days, today)
   return {
     object: part.object, ...(part.once !== undefined && { once: part.once }), ways,
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
-    days: wanted.days === null ? null : { of: part.day!, spans: wanted.days },
+    days: spans === null ? null : { of: part.day!, spans },
     ...(wanted.chosen && { chosen: wanted.chosen.map(({ at, choice }) => ({ at, choice })) }),
     keys: [...wanted.splits.map(({ object, field, over, by }): PartKey => ({ by: by ?? 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
   }

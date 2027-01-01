@@ -154,6 +154,24 @@ rates: { object: rate }                                     # an amount in dolla
 - **Before a source begins there is no number, and not 0.** When the warehouse has parcels since January 2026, the share of the shipping cost in 2025 has none. Without a time the
   answer says since when each source counts.
 
+**A number that looks back.** "Active customers" are those with an order in the last 90 days. That is a rule of the company, and not a time that somebody asks for, so it
+stands in the number and not in the head of whoever asks:
+
+```yaml
+id: active-customers
+title: Active customers
+thing: order
+formula: count_different(customer)
+day: ordered_on
+looks_back: 90 days                                         # or 4 weeks, 12 months, 2 quarters, 1 year
+```
+
+- **The days are set by the program, and no model works them out.** They end with the last day that somebody asks for, and with today when nobody names one or the time is not over yet.
+  "Active customers in December" counts the 90 days up to December 31, and not the customers with an order in December.
+- **By months, each line looks back from its own last day.** Each of them is a question of its own, so there are at most 12 lines.
+- **The answer says it:** the time, and the days that were counted.
+- It needs a `thing`, and a `day` by which it looks back. A number that is made of other numbers alone takes `looks_back` from them and has none itself. A known answer (`known`) names the last day (`to`).
+
 ### What it can be split by
 
 The map says it, so no agent guesses: every field to which each row leads, over links that have one partner on the other side. An order leads to its customer

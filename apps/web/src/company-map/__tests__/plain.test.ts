@@ -77,6 +77,8 @@ describe('a number over a thing', () => {
     expect(ofOrder({ formula: '100 * count(state == "X") / count()' })).toEqual(['Turnover is 100 × (the number of “Order” where State is “cancelled” (X)) ÷ the number of “Order”. Each “Order” counts once.'])
     expect(ofOrder({ formula: 'sum(amount)' })).toEqual(['Turnover is the sum of Net amount. Each “Order” counts once.'])
   })
+  test('says how far it looks back', () =>
+    expect(ofOrder({ formula: 'count()', day: 'since', looks_back: '90 days' }).at(-1)).toBe('It looks back 90 days from the day that somebody asks for, and from today when nobody names one.'))
   test('says of which table a field is that has the name of one in front of it, in the condition and as the day too', () =>
     expect(ofOrder({ formula: 'sum(amount) - sum(order_line.pieces)', where: 'not one_of(state, "X", "N") and not buyer.is_test', day: 'buyer.since' })).toEqual([
       'Turnover is the sum of Net amount − the sum of Pieces of “Lines of orders”. It is about “Order”, and no row is added twice.',

@@ -6,7 +6,7 @@
  * Whatever would count a row twice, or leave a source out without a word, is refused with the reason.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
@@ -308,6 +308,12 @@ class Numbers {
     return `Here, name the day that is meant: ${name} FILTER (WHERE during(${days[0]}, 'last month')), with ${table.name} in FROM or JOIN.${days.length > 1 ? ` Its days are ${listOf(days)}.` : ''} Without a time it counts all rows: ${name}.`
   }
 
+  /** The program knows which days count for a number that looks back, and a condition over them would take some of them out. */
+  private looksBackItself({ object, field, title }: FieldAt & { title: string }, spot: Spot, numbers: readonly AcrossNumber[]): void {
+    const part = numbers.flatMap(({ parts }) => parts).find(({ looksBack, day }) => looksBack !== undefined && day?.object === object && day.field === field)
+    if (part) this.fail('not_allowed', `"${this.titleOf(part.number)}" counts over the ${part.looksBack!} up to the day that is asked for. So name only that day, such as during('2026-12-31') for the last one of 2026, and take the condition about "${title}" out.`, spot)
+  }
+
   /** `during('last month')` is about the own day of each number, and everything else about columns. Behind FILTER it is about one number, and the others of the query need no day for it. */
   private conditions(asked: readonly AskedExpr[], numbers: readonly AcrossNumber[] = [...this.numbers.values()]): Conditions {
     let spans: DaySpan[] | null = null
@@ -327,7 +333,7 @@ class Numbers {
         }
       }
       const expr = this.rows.condition(part)
-      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used, this.scope)?.is === 'day') this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part, numbers) }
+      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used, this.scope)?.is !== 'day') continue; this.looksBackItself(this.fieldAt(column), part, numbers); this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part, numbers) }
       others.push(expr)
     }
     return { spans, only: both(others), chosen }
@@ -539,13 +545,17 @@ class Numbers {
 
   private across(where: Conditions): NonNullable<CheckedQuestion['across']> {
     const sums = this.entries.reduce((sum, { number }) => sum + number.parts.length, 0)
-    if (sums > MOST_SUMS) this.fail('too_large', `These numbers are made of ${sums} sums together, and one question takes ${MOST_SUMS}. Ask for fewer of them at once.`, this.query.items[0]!)
+    let more = 0
+    const few = (): void => { if (sums + more > MOST_SUMS) this.fail('too_large', `These numbers are made of ${sums + more} sums together, and one question takes ${MOST_SUMS}. Ask for fewer of them at once.`, this.query.items[0]!) }
+    few()
     const splits = this.keys.filter(({ of }) => of !== 'own day')
     const asked = this.entries.map(({ number, spans, only, chosen }): AskedNumber => {
       const [day] = this.keys.flatMap(({ key, of }) => (of === 'own day' && key.kind === 'part' ? [key.part as DaySplit] : []))
       const expr = both([where.only, only].filter((one) => one !== null))
       for (const object of objectsOfNumber(number)) this.asked.add(object)
       const known: Ways = { ...this.leadsFor(expr), ways: new Map(number.parts.map((part) => [part.name, new Map(part.ways)])) }
+      const days = where.spans === null || spans === null ? (spans ?? where.spans) : this.inBoth(where.spans, spans, this.query.where!)
+      more += this.lookBack(number, { day: day ?? null, days })
       const choices = [...new Set([...where.chosen, ...chosen])].map((one) => this.choice(number, one, known))
       const wanted: AskedNumber['wanted'] = {
         splits: splits.map(({ of, spot }) => {
@@ -554,14 +564,37 @@ class Numbers {
           if (why !== null) this.fail('counted_twice', `${why} Ask for it without "${title}", or split it by something else.`, spot)
           return { ...at, name: `${at.object}.${at.field}`, title, ...(by !== undefined && { by }), ways: new Map(number.parts.map((part) => [part.name, this.way(part, at, title, spot, known)])) }
         }),
-        day: day ?? null, days: where.spans === null || spans === null ? (spans ?? where.spans) : this.inBoth(where.spans, spans, this.query.where!), where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
+        day: day ?? null, days, where: expr === null ? null : this.onlyWhere(number, expr, known), ...(choices.length > 0 && { chosen: choices }), known: false,
       }
       return { number, wanted }
     })
+    few()
     let split = 0
     return { asked, places: this.keys.map(({ of }) => (of === 'own day' ? splits.length : split++)), objects: [...this.asked].sort() }
   }
 
+  /** One that looks back is asked from the last day of each line, so it needs to hear of which days somebody speaks. So many sums are asked beside those that it has anyway. */
+  private lookBack({ parts }: AcrossNumber, wanted: Pick<WantedOf, 'day' | 'days'>): number {
+    const { day, days } = wanted
+    let more = 0
+    for (const part of parts) {
+      if (part.looksBack === undefined) continue
+      const [title, spot] = [this.titleOf(part.number), this.query.where ?? this.query.items[0]!]
+      const lines = linesBack(part, wanted, this.today())
+      const says = `"${title}" counts over the ${part.looksBack} up to the day that is asked for`
+      if (lines === null) {
+        if ((days?.length ?? 0) > 1) this.fail('not_allowed', `${says}, so several times are several numbers. Write GROUP BY date_trunc('day'), which gives a line for each of them, or ask for each of them behind its own FILTER (WHERE during(…)).`, spot)
+        const [{ from, to }] = daysOfPart(part, days, this.today()) as [DaySpan]
+        this.notes.add(`"${title}" looks back ${part.looksBack}. It counts ${from} to ${to} here.`)
+        continue
+      }
+      if (days === null) this.fail('not_allowed', `${says}, and here nobody says for which ${day!}s. Add them: WHERE during('this year').`, spot)
+      if (lines.length > MOST_LINES_BACK) this.fail('too_large', `${says}, so each ${day!} is a question of its own, and one answer has ${MOST_LINES_BACK} of them at most. Ask for a shorter time, or for longer spans.`, spot)
+      this.notes.add(`"${title}" looks back ${part.looksBack} from the last day of each line.`)
+      more += Math.max(0, lines.length - 1)
+    }
+    return more
+  }
   private leadsFor(only: Expr | null): Leads {
     const fixed = new Map<string, Set<string>>()
     for (const path of onlyOneIn(only)) {

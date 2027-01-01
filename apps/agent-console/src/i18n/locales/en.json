@@ -1020,6 +1020,7 @@
   "agents.change.number.day": "Which time a row belongs to",
   "agents.change.number.formula": "How it is worked out",
   "agents.change.number.known": "Known answer that is checked",
+  "agents.change.number.looks_back": "How far it looks back",
   "agents.change.number.object": "Whose rows it counts",
   "agents.change.number.rates": "Table of rates for other currencies",
   "agents.change.number.thing": "Thing in several sources that it counts",

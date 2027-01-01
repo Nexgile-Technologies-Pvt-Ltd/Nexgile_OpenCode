@@ -21,6 +21,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
   ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'In none of these rows is what belongs to no "Region": "Turnover" 120.50 EUR.'],
   ['The first row of "Claims" is of 2026-11-28. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.', '“Claims” begins on Nov 28, 2026. Nothing is known of it before that day, so a part of the time is missing in this number.'],
+  ['"Active customers" looks back 90 days. It counts 2026-10-03 to 2026-12-31 here.', '“Active customers” looks back 90 days: here it counts Oct 3, 2026 to Dec 31, 2026.'],
+  ['"Active customers" looks back 1 quarter from the last day of each line.', '“Active customers” looks back 3 months from the last day of each line.'],
   ['"Order" stands here only for the rows of "Orders of the North" that the person who asks may see. Say so.', '“Order” stands here only for the rows of “Orders of the North” that you may see.'],
   ['What "Invoice" says about customer stands here only for the rows that the person who asks may see there. For the others it is empty. Say so.', 'What “Invoice” says about customer stands here only for the rows that you may see there. For the others it is empty.'],
   ['ERP: Hidden in customer: "email", "phone".', 'Hidden for you in ERP, customer: "email", "phone".'],

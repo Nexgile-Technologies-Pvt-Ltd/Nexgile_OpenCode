@@ -3,6 +3,8 @@
  * programs that work an answer out say it in English for an agent ("Say so."). Whoever reads the card gets the same in the language of the app. Browser-safe: no Node imports.
  */
 
+import { lengthInWords } from './answer-words.ts';
+
 type Values = Record<string, string | number>;
 type Read = (found: readonly string[], language: string) => Values;
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
@@ -10,6 +12,7 @@ const number = (text: string, language: string): string => new Intl.NumberFormat
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
 /** `"ERP" and "CRM"`, without the quotation marks. */
 const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(text.slice(1, -1).split(/", "|" and "/));
+const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** What one source says of itself begins with its name. */
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
 /** Why something has no number: what is said where it is the only line, and where it is some of many. */
@@ -37,7 +40,12 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.changed', is: /^Amounts in (.{1,200}) were changed into (\S{1,20}) with the rates of "(.+)"\.$/, read: ([, from, into, rates], language) => ({ from: listed(from!, language), into: into!, rates: rates! }) },
-  { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`)) }) },
+  { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: dayOf(day!, language) }) },
+  {
+    key: 'dataAnswer.says.looksBack', is: /^"(.+)" looks back (\d+ [a-z]+)\. It counts (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d) here\.$/,
+    read: ([, of, length, from, to], language) => ({ of: of!, time: lengthInWords(length!, language), from: dayOf(from!, language), to: dayOf(to!, language) }),
+  },
+  { key: 'dataAnswer.says.looksBackLines', is: /^"(.+)" looks back (\d+ [a-z]+) from the last day of each line\.$/, read: ([, of, length], language) => ({ of: of!, time: lengthInWords(length!, language) }) },
   {
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),

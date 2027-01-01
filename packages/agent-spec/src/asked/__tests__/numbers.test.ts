@@ -286,6 +286,44 @@ describe('refused, with the reason', () => {
   })
 })
 
+describe('a number that looks back from a day', () => {
+  const over = (more: Partial<Parameters<typeof number>[1]> = {}) => {
+    const map = company()
+    map.numbers['active-buyers'] = number('active-buyers', { title: 'Active buyers', thing: 'order', formula: 'count_different(buyer_no)', where: 'state != "cancelled"', day: 'ordered_on', looks_back: '90 days', ...more })
+    map.numbers['turnover-each'] = number('turnover-each', { title: 'Turnover for each active buyer', thing: 'customer', formula: 'turnover / active_buyers' })
+    return askable(map)
+  }
+  const notes = (query: string, one = over()): string[] => asked(query, one).notes
+
+  test('counts the days that end with the last one that is asked for, whatever somebody writes for them', () => {
+    const days = '"Active buyers" looks back 90 days. It counts 2026-10-03 to 2026-12-31 here.'
+    for (const when of ["during('2026-12-31')", "during('2026-10-03 to 2026-12-31')", "during('2026')", "during('this month')"]) expect([when, notes(`SELECT active_buyers FROM order WHERE ${when}`)]).toEqual([when, [days]])
+    // whoever names no day asks how many there are now, and a year that is not over yet ends today
+    expect(notes('SELECT active_buyers FROM order')).toEqual([days])
+    expect(asked("SELECT turnover_each WHERE during('2026-12')", over()).notes).toEqual([days])
+    expect(notes("SELECT active_buyers FILTER (WHERE during('2026-12-31')) AS now, active_buyers FILTER (WHERE during('2025-12-31')) AS before FROM order")).toEqual([days, '"Active buyers" looks back 90 days. It counts 2025-10-03 to 2025-12-31 here.'])
+  })
+  test('has months, which are as many questions', () => {
+    expect(notes("SELECT date_trunc('month'), active_buyers WHERE during('this year') GROUP BY 1")).toEqual(['"Active buyers" looks back 90 days from the last day of each line.'])
+    expect(refused("SELECT date_trunc('month'), active_buyers WHERE during('2025', '2026') GROUP BY 1", over())).toContain('one answer has 12 of them at most. Ask for a shorter time, or for longer spans.')
+    expect(refused("SELECT date_trunc('day'), active_buyers WHERE during('2026') GROUP BY 1", over())).toContain('so each day is a question of its own')
+    expect(refused("SELECT date_trunc('month'), active_buyers GROUP BY 1", over())).toContain("here nobody says for which months. Add them: WHERE during('this year').")
+    expect(refused("SELECT date_trunc('month'), active_buyers, active_buyers FILTER (WHERE channel = 'web') AS web, orders FROM order WHERE during('2026') GROUP BY 1", over())).toContain('too_large: These numbers are made of 25 sums together')
+  })
+  test('is refused for two times in one line, and with a condition over its own days', () => {
+    expect(refused("SELECT active_buyers FROM order WHERE during('2026-12-31', '2025-12-31')", over())).toContain("so several times are several numbers. Write GROUP BY date_trunc('day'), which gives a line for each of them")
+    expect(refused("SELECT active_buyers FROM order WHERE ordered_on >= '2026-10-03'", over())).toContain('So name only that day, such as during(\'2026-12-31\') for the last one of 2026, and take the condition about "ordered_on" out.')
+    expect(refused("SELECT active_buyers FILTER (WHERE ordered_on = '2026-12-31') AS now FROM order", over())).toContain('take the condition about "ordered_on" out.')
+    // another day than its own chooses rows like any other column
+    expect(asked("SELECT active_buyers FROM order WHERE sent_on <= '2026-12-31'", over()).notes).toHaveLength(1)
+  })
+  test('is told with the day that it wants, and with its months', () => {
+    const { text } = tellTables(over(), ['How many active buyers are there?'])
+    expect(text).toContain("It counts over the 90 days up to the day that you ask for, by itself. So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.")
+    expect(tellTables(askable(), ['orders']).text).not.toContain('It counts over the')
+  })
+})
+
 describe('whoever may not ask every source', () => {
   const closed = (id: string) => { const map = company(); map.objects[id] = { ...map.objects[id]!, questions: { ...map.objects[id]!.questions!, rows: [{ who: 'role:finance', all: true }] } }; return map }
 

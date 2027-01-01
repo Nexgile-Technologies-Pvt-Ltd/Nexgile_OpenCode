@@ -152,6 +152,10 @@ const freightShare = number('freight-share', {
   thing: customer, formula: ({ of }) => of(freightCost).times('100').dividedBy(of(turnover)), unit: '%', also: ['freight ratio'],
   known: { from: '2026-10-01', to: '2026-12-31', is: '2.5' }, ...said('The head of finance'), owner: role('finance-head'),
 })
+const depotsInUse = number('depots-in-use', {
+  description: 'The depots from which something was sent in the 30 days up to the one that somebody asks about.',
+  thing: lineOfOrder, formula: ({ row, countDifferent }) => countDifferent(row.depot), unit: 'depots', day: 'sent_on', looksBack: '30 days', known: { from: '2026-12-02', to: '2026-12-31', is: '3' }, ...said('The head of the warehouse'), owner: role('finance-head'),
+})
 
 export default agentPackage({
   name: 'one-customer', version: '1.0.0', title: 'One customer in three systems', description: 'How the numbers of three systems become one customer, which system counts for which field, and the words that the company uses.', owner: SALES,
@@ -160,7 +164,7 @@ export default agentPackage({
     freight: { kind: 'sql', title: 'The system of the freight company', access: 'itself' },
   },
   contents: [
-    customer, lineOfOrder, plant, turnover, freightShare,
+    customer, lineOfOrder, plant, turnover, freightShare, depotsInUse,
     number('credit-given', {
       description: 'The credit limits of all customers that the sales people talk with.', thing: customer, formula: ({ row, sum }) => sum(row.credit_limit), where: ({ row }) => row.key_account.is(true), unit: 'EUR',
       known: { is: '3600000.00' }, ...said('The head of finance'), owner: role('finance-head'),

@@ -2351,6 +2351,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `rates.object` | yes | text | The table of rates: an object with "rates", a file in ontology/objects/. |
 | `rates.day` |  | text | The field with the day whose rate counts, such as the day of the order. Without it, it is the "day" of the number. |
 | `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". Over a thing it can be one of another table, with its name in front: order.ordered_on. |
+| `looks_back` |  | text | It counts over the time that ends with the day somebody asks for, such as "90 days" or "12 months" for the customers who have ordered in them. So "on 31 December" are the 90 days up to that day, and "by month" are the 90 days up to the end of each. Needs "day". Only for a number over a thing. |
 | `also` |  | list: text | Other words that people use for it, such as "sales" and "revenue" for turnover. |
 | `known` |  | fields | One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. |
 | `known.from` |  | day | The first day of the rows that count for this answer. |
