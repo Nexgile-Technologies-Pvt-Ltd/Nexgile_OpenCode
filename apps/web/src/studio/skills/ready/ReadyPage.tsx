@@ -14,7 +14,6 @@ import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
-import { useShellTitle } from '../../../shell/titles'
 import { useTypedSearch } from '../../../shell/use-typed-search'
 import { useMedia } from '../../../specs/hooks/use-media'
 import { FOCUS, LINK, Problem, SaidHere } from '../../changes/parts'
@@ -29,6 +28,7 @@ import { SkillTabs } from '../from/SkillTabs'
 import { Badge } from '../parts'
 import { AREA, findReady, languageFor, type ReadyLanguage } from './ready-words'
 import { ReadyDetail } from './ReadyDetail'
+import { useEntryTitle } from '../../project/title'
 
 /** Cards at first, and with each press of the button below them. */
 const CARDS = 60
@@ -82,7 +82,6 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.ready.title')
   const query = new URLSearchParams(useShellSearch())
   const [search, area] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', areaIn(query.get('area'))]
   const from = query.get('project')
@@ -92,6 +91,7 @@ function OpenReady({ client, readyId }: { client: StudioClient; readyId: string 
   const isWide = useMedia(WIDE)
   const { again, reading, ...answer } = useRead(useCallback((signal: AbortSignal) => client.call('studio.readySkills.list', { params: { orgId } }, { signal }), [client, orgId]))
   const { value: list, error } = useKeptAnswer({ ...answer, reading })
+  useEntryTitle(list?.skills.find(({ id }) => id === readyId)?.words[words].title, t('studio.skills.ready.title'))
   const [most, setMost] = useState(CARDS)
   const [cards, goOn] = useFirstNew<HTMLUListElement>()
   /** Set by a press on a card: what opens below it may be out of sight. */

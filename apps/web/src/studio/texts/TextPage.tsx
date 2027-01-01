@@ -36,6 +36,7 @@ import { EMPTY, fieldsOf, isSame, keptOf, placeOf, type Fields } from './fields'
 import { Refused, VersionMark } from './parts'
 import { textProblem } from './text-words'
 import { TextForm } from './TextForm'
+import { useEntryTitle } from '../project/title'
 
 const Words = ({ children }: { children: string }) => <pre dir="auto" tabIndex={0} className={`max-h-[32rem] min-w-0 overflow-auto rounded-lg border border-border bg-sunken p-3 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere ${FOCUS}`} data-text-words="">{written(children)}</pre>
 
@@ -154,13 +155,13 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.texts.title')
   const press = usePress()
   const params = { orgId: org.orgId, textId }
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.get', { params: { orgId: org.orgId, textId } }, { signal }), [client, org.orgId, textId])
   const { value, error, reading, again } = useRead(read)
   /** What the last save answered: newer than what was read. */
   const [after, setAfter] = useState<StudioText | null>(null)
+  useEntryTitle((after ?? value)?.text.title, t('studio.texts.title'))
   const [isDeleting, setIsDeleting] = useState(false)
   const off = useWhileOn(error, org.orgId)
   if (off) return off

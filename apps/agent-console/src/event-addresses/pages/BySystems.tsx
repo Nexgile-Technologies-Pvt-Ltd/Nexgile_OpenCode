@@ -71,7 +71,7 @@ export function BySystems({ area, me, tabs, others }: { area: AreaOfMe; me: { id
   const below = { area, me, asked, refreshList: refresh, say }
   return (
     <Page
-      title={t('starts.title')}
+      title={t('starts.title')} open={t('starts.tab.systems')}
       actions={
         mayChange &&
         open.kind !== 'new' && (

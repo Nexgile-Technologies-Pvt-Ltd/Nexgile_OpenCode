@@ -125,6 +125,7 @@ test('a try goes out as the person who is signed in, and shows what a program se
   const { path } = await own(bench, parcel(), { area: 'lexicon' })
   const page = await open(bench, context, path, { area: 'lexicon', query: '?way=wait', roles: ['operator'], name: 'Olga Operator' })
   await expect(main(page)).toContainText('Goes out as Olga Operator. It starts a real run with these values.')
+  await expect(page).toHaveTitle(/^(?!Use it).+ · Use it from a program$/)
   await press(page, 'Try it here')
   await expect(answer(page)).toContainText('201 Created')
   await expect(answer(page)).toContainText('event: run.finished')

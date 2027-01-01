@@ -16,7 +16,6 @@ import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-hea
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { Problem, SaidHere } from '../changes/parts'
@@ -29,6 +28,7 @@ import { useWhileOn } from '../while-on'
 import { finds } from './library-words'
 import { TableList } from './TableList'
 import { TableView } from './TableView'
+import { useEntryTitle } from '../project/title'
 
 /** What somebody else writes or approves shows without a reload. */
 const REFRESH_MS = 30_000
@@ -68,7 +68,6 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.tableLibrary.title')
   const query = new URLSearchParams(useShellSearch())
   const [search, waits] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
   const isWide = useMedia(WIDE)
@@ -76,6 +75,7 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
   /** While the list is read again, the one of before stays. */
   const known = useRef<StudioDecisionTableList | null>(null)
   if (value) known.current = value
+  useEntryTitle(known.current?.tables.find(({ id }) => id === tableId)?.title, t('studio.tableLibrary.title'))
   usePeriodicRefresh(again, REFRESH_MS)
   const isAlone = tableId !== null && !isWide
   const tableHeading = useOpenedHeadingFocus(tableId, isAlone)

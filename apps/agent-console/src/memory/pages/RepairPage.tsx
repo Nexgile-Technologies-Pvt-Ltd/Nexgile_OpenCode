@@ -64,7 +64,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
   }, [what, lookedAt, open])
   const left = now ? [undecidedText(texts, now), notReadText(texts, now, serverNow())].filter((text) => text !== null) : []
   return (
-    <Page title={t('memory.title')}>
+    <Page title={t('memory.title')} open={t('keeps.parts.repair')}>
       <MemoryTabs area={ofPerson} shown="repair" />
       <div className="max-w-4xl">
         <p className="mb-4 max-w-prose text-secondary">{t('memoryRepair.explained')}</p>

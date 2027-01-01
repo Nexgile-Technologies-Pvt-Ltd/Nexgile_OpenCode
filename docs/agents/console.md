@@ -42,7 +42,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Somebody writes an amount of money as 1.500 or 1,500: fifteen hundred to one person, and one and a half to another | The form asks again, and nothing is sent. With two or four digits behind the sign, or with none, it is clear. The price of a model is the exception: it is for a million tokens, so 1.500 is one and a half |
 | A file is dragged onto the page and falls beside the field that takes it | Nothing happens, and what was written stays. In a conversation and in a knowledge base it may fall anywhere on the page |
 
-The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. Only the language and the last area are kept in the browser. A language that somebody has chosen also stands in the cookie `nexgile_console_language`, so that the few pages of the Runtime itself, such as the one on which an account is connected, speak it too. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
+The address says which area and which page are open, `<address>/areas/<area>/<page>`, so each tab can have another area. The title of the tab names what is open first: a page gives `Page` the name as `open`, also the name of its part when it has several. Only the language and the last area are kept in the browser. A language that somebody has chosen also stands in the cookie `nexgile_console_language`, so that the few pages of the Runtime itself, such as the one on which an account is connected, speak it too. The page shows what a person's roles allow; what they may do, the Runtime decides with each request.
 
 ### Short tours
 

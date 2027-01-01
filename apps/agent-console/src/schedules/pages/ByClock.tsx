@@ -76,7 +76,7 @@ export function ByClock({ area, me, tabs }: { area: AreaOfMe; me: { id: string }
   const nothing = nothingOn(t, asked.after, t(isSearched ? 'schedules.nothing' : mayChange ? 'schedules.none' : 'schedules.none.see'))
   return (
     <Page
-      title={t('starts.title')}
+      title={t('starts.title')} open={t('starts.tab.clock')}
       actions={
         mayChange &&
         open.kind !== 'new' && (

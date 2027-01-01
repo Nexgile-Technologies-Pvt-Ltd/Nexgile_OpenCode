@@ -56,7 +56,7 @@ test('a page of HTML is shown in a closed window: nothing in it runs, and the pa
   await expect(view).toContainText('Shown in a closed window: no program, no network, no forms.')
   await expect(inList(on, 'turnover.html')).toContainText('Web page, from the template “product” · version 2')
   // it is a page of nobody: not of the Console, whose title and address it wanted
-  await expect(on).toHaveTitle(/Nexgile Console|Runs/)
+  await expect(on).toHaveTitle(/^Files · /)
   await expect(on).toHaveURL(new RegExp(`${files[2]}$`))
   expect(await on.evaluate(() => 'x' in window)).toBe(false)
   expect(await on.frames().at(-1)!.evaluate(() => [origin, document.scripts.length])).toEqual(['null', 0])

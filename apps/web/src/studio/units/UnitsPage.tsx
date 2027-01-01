@@ -17,7 +17,6 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { ACCESS_FLAG } from '../access/access-words'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import { useReadAgain } from '../changes/use-read'
@@ -33,6 +32,7 @@ import { CloseUnitDialog, MoveUnitDialog, NewUnitDialog, RenameUnitDialog } from
 import { UnitCard } from './UnitCard'
 import { UnitPeopleCard } from './UnitPeople'
 import { runsAbove, type UnitId } from './unit-words'
+import { useEntryTitle } from '../project/title'
 
 const REFRESH_MS = 15_000
 
@@ -116,9 +116,9 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.unit.title')
   const ask = useCallback(() => askList(client, org.orgId), [client, org.orgId])
   const [{ value: list, error, reading }, store] = useStore(ask)
+  useEntryTitle(unitId && list?.units.find(({ id }) => id === unitId)?.name, t('studio.unit.title'))
   const [isMaking, setIsMaking] = useState(false)
   const [said, setSaid] = useState('')
   const pane = useRef<HTMLDivElement>(null)

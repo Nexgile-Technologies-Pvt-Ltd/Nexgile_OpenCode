@@ -17,7 +17,6 @@ import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-hea
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { Problem, SaidHere } from '../changes/parts'
@@ -31,6 +30,7 @@ import { fits } from './skill-words'
 import { SkillTabs } from './from/SkillTabs'
 import { SkillTable } from './SkillTable'
 import { SkillView } from './SkillView'
+import { useEntryTitle } from '../project/title'
 
 const ZipDialog = lazyPart(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
 const GitDialog = lazyPart(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
@@ -83,7 +83,6 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.title')
   const query = new URLSearchParams(useShellSearch())
   const [search, waits, newer] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1', query.get('newer') === '1']
   const isWide = useMedia(WIDE)
@@ -92,6 +91,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
   /** While the list is read again, the one of before stays. */
   const known = useRef<StudioSkillList | null>(null)
   if (value) known.current = value
+  useEntryTitle(known.current?.skills.find(({ id }) => id === textId)?.title, t('studio.skills.title'))
   usePeriodicRefresh(again, REFRESH_MS)
   const [dialog, setDialog] = useState<'zip' | 'git' | null>(null)
   const isAlone = textId !== null && !isWide

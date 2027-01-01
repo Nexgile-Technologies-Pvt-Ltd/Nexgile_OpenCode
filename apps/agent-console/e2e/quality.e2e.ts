@@ -468,6 +468,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
 
   // the runs come in pages
   await page.goto(`${bench.address}/areas/symphony/quality/service/help-desk?order=newest`)
+  await expect(page).toHaveTitle(/^(?!Quality).+ · Quality$/)
   await expect(runs(page).getByRole('rowheader')).toHaveCount(20)
   await expect(runs(page)).toContainText('ticket-1')
   await runs(page).getByRole('button', { name: 'Older ones' }).click()

@@ -37,6 +37,7 @@ import { nameOfField, OutsideForm } from './OutsideForm'
 import { Header, Noted, Said, Section } from './parts'
 import { conflictOf, registryProblem } from './registry-words'
 import { DoesMark, OtherPlatform, StateMark } from './Rows'
+import { useEntryTitle } from '../../project/title'
 
 /** What was refused. A password or a key in a field: which field it is. */
 function FormRefused({ error }: { error: unknown }) {
@@ -219,12 +220,12 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.registry.page.title')
   const press = usePress()
   const params = { orgId, outsideId }
   const answer = useRead(useCallback(async (signal: AbortSignal) => ({ page: await client.call('studio.registry.outside', { params: { orgId, outsideId } }, { signal }), at: serverNow() }), [client, orgId, outsideId]))
   const { reading, again } = answer
   const { value, error } = useKeptAnswer(answer)
+  useEntryTitle(value?.page.item.outside?.name, t('studio.registry.page.title'))
   /** What a change answered: newer than what was read, until it is read again. */
   const [after, setAfter] = useState<{ page: StudioOutsidePage; of: unknown } | null>(null)
   const [isChanging, setChanging] = useState(() => keptOf(outsideId) !== null)

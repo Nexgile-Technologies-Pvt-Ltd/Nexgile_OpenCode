@@ -178,7 +178,8 @@ CI.
 
 What is open in a view stands in its address, so a link leads somebody else to the same place, and the title of the tab names it: what is open,
 the view, the project, the organisation. `useNameInTitle` (`apps/web/src/studio/project/title.ts`) says what is open; it takes `undefined` as
-long as the name is not read yet, so that a screen reader does not hear the name of the view between two entries.
+long as the name is not read yet, so that a screen reader does not hear the name of the view between two entries. A page outside of a project
+that shows one entry, such as an agent or a person, says its name with `useEntryTitle`.
 
 | The link names | What the page does |
 | --- | --- |

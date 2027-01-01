@@ -55,7 +55,7 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
     return `${areaPath(area.id, 'quality', ...parts)}${query.size > 0 ? `?${query.toString()}` : ''}`
   }
   return (
-    <Page title={t('quality.title')} actions={
+    <Page title={t('quality.title')} open={isNamed && shown ? agentName({ t }, shown, all) : null} actions={
         <div className="flex flex-wrap gap-2">
           {maySee({ needs: 'quality_rounds.start' }, area.roles) && <LinkButton to={choosePath(area)}>{t('rounds.choose')}</LinkButton>}
           <LinkButton to={areaPath(area.id, 'quality', 'judged')}>{t('quality.judged')}</LinkButton>

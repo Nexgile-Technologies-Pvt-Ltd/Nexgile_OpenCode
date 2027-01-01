@@ -32,7 +32,7 @@ export function WaitingPage({ area: ofPerson }: { area: AreaOfMe }) {
   // one of which nothing waits any more is still what the address asks for
   const agents = [...new Set([...(data?.agents.map((one) => `${one.package}/${one.agent}`) ?? []), ...(agent ? [agent] : [])])].sort()
   return (
-    <Page title={t('memory.title')}>
+    <Page title={t('memory.title')} open={t('memories.waits.title')}>
       <MemoryTabs area={ofPerson} shown="waiting" />
       <div className="max-w-3xl">
         <p className="mb-4 max-w-prose text-secondary">{t('memories.waits.explained')}</p>

@@ -110,6 +110,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   const isPrint = depth === 'print'
   const mayDraw = isHere({ feature: 'runs' }, area)
   const isPicture = depth === 'picture' && mayDraw
+  const shownDepth = DEPTHS.find(([path]) => path !== '' && path === depth)
   /** How often it was played from its start. */
   const [starts, setStarts] = useState(0)
   const isOpen = run !== undefined && run.endedAt === null
@@ -149,6 +150,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   return (
     <Page
       title={run ? visible(nameOfRun(run)) : t('runs.one')}
+      open={isPicture ? t('runs.show.picture') : shownDepth ? t(shownDepth[1]) : null}
       known={known}
       actions={
         !isPrint && (

@@ -18,7 +18,6 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -49,6 +48,7 @@ import { type Said, SayDismissed, SayRepaired } from './SayDialogs'
 import { WatchCard } from './WatchCard'
 import { Where } from './Where'
 import { agentName, factWords, isSoon, MISSES } from './words'
+import { useEntryTitle } from '../project/title'
 
 /** Another look, or another person, can have changed it. */
 const REFRESH_MS = 60_000
@@ -68,10 +68,10 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const { orgId, slug } = useCurrentOrg()
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.findings.title')
   const page = useKeptFresh(useCallback((signal: AbortSignal) => client.call('studio.findings.get', { params: { ...params, findingId } }, { signal }), [client, params, findingId]))
   const { value: look, again } = page
   const finding = look?.finding ?? null
+  useEntryTitle(finding?.name, t('studio.findings.title'))
   usePeriodicRefresh(() => { if (!page.reading) again() }, REFRESH_MS)
   useAgain(!!look?.watch && isSoon(look.watch, serverNow()), again, LOOKING_MS)
 

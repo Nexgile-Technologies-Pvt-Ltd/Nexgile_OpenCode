@@ -18,7 +18,6 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { MoreButton, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
@@ -32,6 +31,7 @@ import { Find, forgetGroupWords, GroupDialog, useParts } from './AccessPage'
 import { afterSent, Avatar, because, NextWhy, Refused } from './parts'
 import { WhoPicker } from './WhoPicker'
 import { useWordsInAddress } from '../find-in-address'
+import { useEntryTitle } from '../project/title'
 
 const REFRESH_MS = 15_000
 const peopleOf = ({ people }: StudioGroupDetail): StudioGroupPerson[] => people
@@ -62,11 +62,11 @@ function OpenGroup({ groupId, client }: { groupId: string; client: StudioClient 
   const org = useCurrentOrg()
   const id = useId()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.access.groups.title')
   const params = { orgId: org.orgId, groupId }
   const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.get', { params: { orgId: org.orgId, groupId }, query }), [client, org.orgId, groupId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  useEntryTitle(value?.first.group.name, t('studio.access.groups.title'))
   const [dialog, setDialog] = useState<'change' | 'delete' | null>(null)
   usePeriodicRefresh(() => { if (dialog === null) void again() }, REFRESH_MS)
   const { busy, error: refused, run } = useStep(() => void again(), accessProblem)

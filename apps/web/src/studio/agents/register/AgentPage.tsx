@@ -18,7 +18,6 @@ import { platform } from '../../../shell/platform'
 import { ShellLink } from '../../../shell/ShellLink'
 import { UseItLink } from '../../programs/UseItLink'
 import { SECONDARY_BUTTON_CLASS } from '../../../pages/page-parts'
-import { useShellTitle } from '../../../shell/titles'
 import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import { LINK, Problem } from '../../changes/parts'
 import { useKeptAnswer, useRead } from '../../changes/use-read'
@@ -33,6 +32,7 @@ import { languageWords } from './filter-words'
 import { nameOfItem, shareWords, usedWords } from './registry-words'
 import { Header, Noted, Said, Section } from './parts'
 import { DoesMark, StateMark } from './Rows'
+import { useEntryTitle } from '../../project/title'
 
 const Chart = lazyPart(() => import('../../../settings/pages/UsageChart'))
 export const REFRESH_MS = 60_000
@@ -212,11 +212,11 @@ export function OpenAgent({ client, projectId, agent }: { client: StudioClient; 
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.registry.page.title')
   const read = useCallback(async (signal: AbortSignal) => ({ page: await client.call('studio.registry.agent', { params: { orgId: org.orgId, projectId, agent } }, { signal }), at: serverNow() }), [client, org.orgId, projectId, agent])
   const answer = useRead(read)
   const { reading, again } = answer
   const { value, error } = useKeptAnswer(answer)
+  useEntryTitle(value && nameOfItem(value.page.item), t('studio.registry.page.title'))
   usePeriodicRefresh(() => { if (!reading) again() }, REFRESH_MS)
   const off = useWhileOn(error, org.orgId)
   if (off) return off
