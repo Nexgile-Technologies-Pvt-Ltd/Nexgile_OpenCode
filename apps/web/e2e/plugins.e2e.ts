@@ -318,6 +318,18 @@ test('what cannot be taken says why, two people at once, no answer, and a sign-i
   expect(sent).toBe(1)
   await page.unroute(post)
 
+  // what holds in general is saved without a button, so a slow answer is said there
+  const which = /\/plugin-rules$/
+  const held2 = new Promise<void>((resolve) => { goOn = resolve })
+  await page.route(which, async (route) => { await held2; return route.fallback() })
+  await card(page).locator('[data-segment="list"]').click()
+  await expect(card(page).locator('[data-plugins-saving]')).toHaveText(en('web.settings.network.saving'))
+  await expect(card(page).locator('[data-plugins-which]')).toHaveAttribute('data-plugins-which', 'all')
+  goOn()
+  await expect(card(page).locator('[data-plugins-which]')).toHaveAttribute('data-plugins-which', 'list')
+  await expect(card(page).locator('[data-plugins-saving]')).toBeEmpty()
+  await page.unroute(which)
+
   await adds(page, 'repository')
   const typed = 'https://github.com/acme/a-long-address-of-a-repository'
   await dialog(page).locator('[data-plugin-address]').fill(typed)

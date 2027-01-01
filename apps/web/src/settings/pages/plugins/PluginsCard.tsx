@@ -11,6 +11,7 @@ import { guidePath } from '../../../guides/guides'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { platform } from '../../../shell/platform'
 import { ShellLink } from '../../../shell/ShellLink'
+import { useIsLate } from '../../../shell/use-is-late'
 import { Chips, Segments } from '../../components/Segments'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { LoadFailed } from '../../components/LoadFailed'
@@ -194,6 +195,7 @@ function Which({ orgId, rules, here, onSaid }: { orgId: string; rules: OrgPlugin
   const { t } = useTranslation()
   const [sending, setSending] = useState<PluginsAllowed | null>(null)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
+  const isLate = useIsLate(sending !== null)
   async function pick(allowed: PluginsAllowed) {
     if (sending) return
     setSending(allowed)
@@ -212,6 +214,7 @@ function Which({ orgId, rules, here, onSaid }: { orgId: string; rules: OrgPlugin
   return (
     <div className="flex min-w-0 flex-col items-start gap-2 lg:items-end">
       <Segments name="plugins" label={t('web.settings.plugins.which.label')} value={sending ?? rules.allowed} options={PLUGINS_ALLOWED.map((one) => [one, t(ALLOWED_KEYS[one].name)] as const)} onChange={(one) => void pick(one)} />
+      <p role="status" className="text-label-sm text-secondary empty:hidden" data-plugins-saving="">{isLate ? t('web.settings.network.saving') : ''}</p>
       <ProblemNotice problem={problem} inline />
     </div>
   )

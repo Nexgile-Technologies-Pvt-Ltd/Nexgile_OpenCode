@@ -1,7 +1,8 @@
 /** The plugins of an organisation (CTL-14): what is said about them, what the routes refuse, new versions, and marketplaces on made-up Git hosts. */
 import { describe, expect, test } from 'bun:test'
 import { ORG_PLUGIN_LIMITS } from '@nexgile/platform-client'
-import { BASE } from '../../../../test/helpers/two-orgs.ts'
+import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
+import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { connectedAt } from '../../../studio/skills/connected-place.ts'
 import { orgPluginsEnv } from '../handlers.ts'
 import { lookAtDue } from '../jobs.ts'
@@ -571,6 +572,30 @@ describe('who may', () => {
     expect(await asked('DELETE', `plugin-marketplaces/${id}?expectedVersion=2`)).toEqual(no)
     expect(await asked('PATCH', `plugin-marketplaces/${id}`, { standing: null, expectedVersion: 2 })).toEqual(no)
     expect((await events()).filter(({ action }) => action === 'org_plugin.changed')).toMatchObject([{ actor_id: (made.body as { id?: string; apiToken?: { id: string } }).apiToken?.id ?? expect.any(String), details: { standing: 'forbidden' } }])
+  })
+
+  test('with a token: the scope opens the list, also for a token of the organisation; without it each route names it, and a role below an admin gets nothing from it', async () => {
+    const mint = (who: Person, scopes: string[], service?: 'admin' | 'viewer') => mintToken(w, A(), who, scopes, { service })
+    const at = (rest: string) => `/api/v1/orgs/${A()}/${rest}`
+    const { plugin } = await fromFile('house-style')
+    for (const [name, token] of [['mine', await mint(ctx.members.A.admin, ['rules:write'])], ['of-us', await mint(ctx.members.A.owner, ['rules:write'], 'admin')]] as const) {
+      expect([name, (await callWith(app, token, 'POST', at('plugins/forbidden'), { name })).status]).toEqual([name, 201])
+      expect((await callWith(app, token, 'GET', at('plugins'))).body.plugins.map((one: { name: string }) => one.name)).toContain(name)
+    }
+    const without = await mint(ctx.members.A.admin, ['org:read'])
+    const routes: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string, unknown?]> = [
+      ...reads.map((rest) => ['GET', rest] as ['GET', string]), ['GET', `plugins/${plugin.id}`], ['PATCH', 'plugin-rules', { allowed: 'none', expectedVersion: 1 }],
+      ['PATCH', `plugins/${plugin.id}`, { standing: 'forbidden', expectedVersion: 1 }], ['DELETE', `plugins/${plugin.id}?expectedVersion=1`], ['POST', 'plugins/take-over', { plugins: [{ id: plugin.id, number: 1 }] }],
+      ['POST', 'plugins/from-repository', { address: 'acme/tools' }], ['POST', 'plugin-marketplaces', { address: 'acme/tools' }],
+    ]
+    for (const [method, rest, body] of routes) {
+      const answer = await callWith(app, without, method, at(rest), body)
+      expect([method, rest, answer.status, JSON.stringify(answer.body).includes('rules:write')]).toEqual([method, rest, 403, true])
+    }
+    for (const token of [await mint(ctx.members.A.editor, ['rules:write']), await mint(ctx.members.A.owner, ['rules:write'], 'viewer')]) {
+      expect((await callWith(app, token, 'POST', at('plugins/forbidden'), { name: 'no' })).status).toBe(403)
+    }
+    expect((await names()).sort()).toEqual(['house-style', 'mine', 'of-us'])
   })
 
   test('wrong bodies are 400', async () => {
