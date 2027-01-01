@@ -132,6 +132,8 @@ test('from what is missing to a signed file, and back again', async ({ page, org
     await chooseReport(theirs, await reportOf(draft))
     await expect(theirs.locator('[data-add-report]')).toContainText('This report is about other files than the newest version.')
     await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
+    await chooseReport(theirs, '')
+    await expect(theirs.locator('[data-add-report]')).toContainText('This file isn’t a test report.')
     // The tests fail today: the report of yesterday, when they passed, does not hide it (#1482)
     await chooseReport(theirs, await reportOf(files, { failed: testsOf(files).slice(0, 1), at: new Date(Date.now() - 2 * 3_600_000) }))
     await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
