@@ -168,7 +168,7 @@ test('the whole way: prove a target, agree, stop a run in the middle, run to the
     await shot(page, 'attack-3-agreement')
     await dialog(page).locator('[data-save]').click()
     await expect(dialog(page)).toHaveCount(0)
-    await expect(target(page).locator('[data-agreed-by]')).toContainText('Olivia Owner')
+    await expect(target(page).locator('[data-agreed-by]')).toContainText(org.owner.email.split('@')[0]!)
     await expect(target(page).locator('[data-agreement-summary]')).toContainText('tester@shop.test')
   })
 
@@ -305,7 +305,7 @@ test('an Admin runs it, an Editor stops it, a Viewer reads it, and nobody of ano
     await signInAs(page, org.owner.email, pathOf(org), { fresh: true })
     await platformClient(page.request).call('attackTests.agreement.accept', { params: { orgId: org.id, targetId }, body: agreementOf(shop) })
     await signInAs(page, 'admin@acme.test', pathOf(org))
-    await expect(target(page).locator('[data-agreed-by]')).toContainText('Olivia Owner')
+    await expect(target(page).locator('[data-agreed-by]')).toContainText(org.owner.email.split('@')[0]!)
     await startRun(page)
     await expect(run(page).locator('[data-findings="2"]')).toBeVisible({ timeout: 30_000 })
     runId = (await run(page).getAttribute('data-run'))!
