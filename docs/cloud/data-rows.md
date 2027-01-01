@@ -107,7 +107,7 @@ them refuses, there is no sum that leaves it out without saying so.
 ## Try it as somebody
 
 Choose a person under **Try it as somebody**. For each database you see how many rows of each table this person would get, and what the rows have to have: "402 of
-3,391, only region North". The rows themselves are never shown. It is a question like every other one: it counts for your own day, it stands in the record of the
+3,391, only region North". A database that gives everybody the same rows says "all", and one that could not be counted "not counted". The rows themselves are never shown. It is a question like every other one: it counts for your own day, it stands in the record of the
 connection, and who looked at whom stands in the [audit log](audit-log.md). It counts up to 20 tables of a database.
 
 Where each person has an account of their own, nobody can try it for somebody else.

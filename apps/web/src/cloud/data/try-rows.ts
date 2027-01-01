@@ -22,6 +22,9 @@ export interface TryLine {
 
 const WHOLE: Readonly<Record<Exclude<DataRowsTry['state'], 'counted'>, Holds['is']>> = { same: 'same', may_not: 'may_not', not_ready: 'not_ready', own_account: 'own_account' }
 
+/** What stands under "Rows" when nothing was counted. Of a database that gives everybody the same rows nothing has to be counted: this person gets them all, and "none" would say the opposite. */
+export const uncounted = ({ is }: Holds): 'web.data.try.all' | 'web.data.try.notCounted' => (is === 'same' ? 'web.data.try.all' : 'web.data.try.notCounted')
+
 export function linesOf({ connection: { id, name }, found }: Tried): TryLine[] {
   const whole = { key: id, source: name, table: null, of: null }
   if (!found) return [{ ...whole, rows: null, holds: { is: 'not_tried' }, message: null }]
