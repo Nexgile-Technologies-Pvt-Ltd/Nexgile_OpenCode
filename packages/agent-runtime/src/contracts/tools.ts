@@ -325,6 +325,8 @@ export interface ReadUse {
   ms: number
   /** So many documents were looked at, from a database that keeps documents and says it. */
   documents?: number
+  /** So many calls were made for it, to a system that is no database and lets a company make only so many in a day. */
+  calls?: number
 }
 
 /** The terms of a system do not allow to keep what it answered. */

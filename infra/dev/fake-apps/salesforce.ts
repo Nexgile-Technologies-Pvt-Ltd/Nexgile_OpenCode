@@ -40,6 +40,7 @@ const JWT_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
 /** Those who work in this Salesforce. A viewer reads and writes nothing. */
 const USERS = PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('@acme.test'))
 const READS_ONLY = 'victor'
+const ADMINISTRATOR = 'adam'
 /** Everybody else has the right "Marketing User", which whoever changes a campaign needs. */
 const NO_MARKETING = 'eddie'
 /** "The search index is updated a little later" */
@@ -47,6 +48,7 @@ const SEARCH_BEHIND_MS = 60_000
 const MOST_AT_ONCE = 200
 /** Mails to addresses outside, in one day. */
 const DAY_MAILS = 5_000
+const ADDED = ['string', 'currency', 'double', 'date', 'datetime', 'boolean', 'int', 'reference'] as const
 const QUEUES = [['Support', 'Support'], ['Reklamationen', 'Returns']] as const
 
 interface Problem { code: string; message: string; field?: Field }
@@ -57,7 +59,7 @@ const endOfQuarter = (now: Date): string => new Date(Date.UTC(now.getUTCFullYear
 
 export function createSalesforce(around: Around): AppService {
   const { now } = around
-  const signIn = new DeskSignIn(now, { system: 'salesforce', title: 'Salesforce', clientId: DEV_SALESFORCE.clientId, clientSecret: DEV_SALESFORCE.clientSecret, scopes: DEV_SALESFORCE.scopes, between: ' ', lasts: 7200, itself: 'adam' })
+  const signIn = new DeskSignIn(now, { system: 'salesforce', title: 'Salesforce', clientId: DEV_SALESFORCE.clientId, clientSecret: DEV_SALESFORCE.clientSecret, scopes: DEV_SALESFORCE.scopes, between: ' ', lasts: 7200, itself: ADMINISTRATOR })
   let rows: Map<string, Map<string, Row>>
   let files: Map<string, Uint8Array>
   let mails: Array<{ to: string; cc?: string; subject: string; text: string; from: string; record: string | null; html?: true; files?: string[] }>
@@ -66,6 +68,8 @@ export function createSalesforce(around: Around): AppService {
   let hidden: Set<string>
   /** What an administrator has not turned on: for everybody who asks, there is no such kind. */
   let off: Set<string>
+  /** Of these kinds, somebody sees only the records that they own ("Private" under the sharing settings). An administrator sees all. */
+  let owned: Set<string>
   /** Fields that an administrator has added since. */
   let added: Map<string, Field[]>
   let certificates: KeyObject[]
@@ -150,6 +154,8 @@ export function createSalesforce(around: Around): AppService {
     once = new Map()
     hidden = new Set(PEOPLE.filter(({ key }) => key !== 'olivia').map(({ key }) => `${key}/Case.Margin__c`))
     off = new Set()
+    owned = new Set()
+    signIn.program.itself = ADMINISTRATOR
     added = new Map()
     certificates = []
     locators = new Map()
@@ -349,7 +355,8 @@ export function createSalesforce(around: Around): AppService {
       // "This object is for multicurrency organizations only", and only questions find it
       if (name.toLowerCase() === 'currencytype') return Object.keys(currencies).length < 2 ? null : { name: 'CurrencyType', fields: [{ name: 'Id', type: 'id' }, { name: 'IsoCode', type: 'picklist' }, { name: 'ConversionRate', type: 'double' }, { name: 'IsActive', type: 'boolean' }, { name: 'IsCorporate', type: 'boolean' }], rows: Object.entries(currencies).map(([code, rate], index) => new Map<string, Value>([['Id', wholeId('01L', index + 1)], ['IsoCode', code], ['ConversionRate', rate], ['IsActive', true], ['IsCorporate', index === 0]])) }
       const kind = kindSeen(name)
-      return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()] }
+      const isMine = (row: Row): boolean => !owned.has(name.toLowerCase()) || person.key === ADMINISTRATOR || row.get('OwnerId') === userId(person)
+      return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()].filter(isMine) }
     },
     row(id: string) {
       const found = find(id)
@@ -635,7 +642,7 @@ export function createSalesforce(around: Around): AppService {
     const more = parts('/query/{locator}')
     if (method === 'GET' && more) return part(more.locator!.split('-')[0]!, Number(more.locator!.split('-')[1] ?? Number.NaN) || 0, most)
     if (method === 'GET' && path === `${DATA}/limits`) return json(200, { DailyApiRequests: { Max: DAY_CALLS, Remaining: DAY_CALLS - day.used }, SingleEmail: { Max: DAY_MAILS, Remaining: mailsLeft } })
-    if (method === 'GET' && path === `${DATA}/sobjects`) return json(200, { encoding: 'UTF-8', maxBatchSize: 200, sobjects: KINDS.filter(({ name }) => !off.has(name)).map((kind) => ({ ...described(kind, [], mayChange(person, kind)), fields: undefined, recordTypeInfos: undefined, urls: { sobject: `${DATA}/sobjects/${kind.name}` } })) })
+    if (method === 'GET' && (path === `${DATA}/sobjects` || path === `${DATA}/sobjects/`)) return json(200, { encoding: 'UTF-8', maxBatchSize: 200, sobjects: KINDS.filter(({ name }) => !off.has(name)).map((kind) => ({ ...described(kind, [], mayChange(person, kind)), fields: undefined, recordTypeInfos: undefined, urls: { sobject: `${DATA}/sobjects/${kind.name}` } })) })
     if (path.startsWith(`${DATA}/analytics/`)) {
       const answer = reports.answer(person.key, method, path.slice(DATA.length), call.query, () => bodyOf(call))
       if (answer) return answer
@@ -790,7 +797,7 @@ export function createSalesforce(around: Around): AppService {
     guide: {
       follows: [`${DOCS}/platform/api-rest/guide/errorcodes.html`, `${DOCS}/atlas.en-us.soql_sosl.meta/soql_sosl/sforce_api_calls_soql_select.htm`, `${DOCS}/platform/api-rest/guide/resources-sobject-describe.html`, `${DOCS}/platform/api-rest/guide/resources-sobject-retrieve-patch.html`, `${DOCS}/platform/user-interface/references/user-interface`, `${DOCS}/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm`, `${DOCS}/platform/object-reference/references/standard-objects/object-case.html`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_get_reportmetadata.htm`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_limits_limitations.htm`, `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/analytics_api_dashboard_get_results.htm`, `${DOCS}/atlas.en-us.chatterapi.meta/chatterapi/connect_responses_features.htm`, 'https://help.salesforce.com/s/articleView?id=sf.remoteaccess_oauth_jwt_flow.htm'],
       read: '2026-12-30',
-      notPlayed: ['login.salesforce.com as the place of the data: every company has its own address', 'SOSL as a language; of SOQL questions in the list of columns, TYPEOF, FIELDS(), distances, WITH and FOR; its days go by UTC, and its years begin in January', 'who may see which record: everybody sees all of them, and a field can be hidden', 'approvals themselves (a record can be locked by one), knowledge, orders, quotes', 'reports that join several blocks (their run is refused), reports of kinds that somebody made, buckets and formulas in a report', 'messages that Salesforce sends by itself: whoever wants news asks for them', 'a sandbox'],
+      notPlayed: ['login.salesforce.com as the place of the data: every company has its own address', 'SOSL as a language; of SOQL questions in the list of columns, TYPEOF, FIELDS(), distances, WITH and FOR; its days go by UTC, and its years begin in January', 'who may see which record by roles and rules: everybody sees all of them, or of a kind that is private only their own, and a field can be hidden', 'approvals themselves (a record can be locked by one), knowledge, orders, quotes', 'reports that join several blocks (their run is refused), reports of kinds that somebody made, buckets and formulas in a report', 'messages that Salesforce sends by itself: whoever wants news asks for them', 'a sandbox'],
       refusals: [
         { what: 'A session that ended, or a token without the right "api"', answer: '401 or 403 INVALID_SESSION_ID', document: `${DOCS}/platform/api-rest/guide/errorcodes.html` },
         { what: 'A field that nobody has made, or that this account may not see', answer: '400 INVALID_FIELD, with its name', document: `${DOCS}/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html` },
@@ -880,15 +887,26 @@ export function createSalesforce(around: Around): AppService {
           else off.add(kind)
         },
       },
-      add_field: {
-        takes: '{ "kind": "Case", "name": "Floor__c", "label"?: "Floor" }: an administrator adds a field for a text',
+      program: {
+        takes: '{ "person": "victor" }: with its own sign-in, the app works as this person ("Run As" of its client credentials flow). Victor only reads',
         run(input) {
-          onlyFields(input, 'kind', 'name', 'label')
-          const kind = kindOf(textIn(input, 'kind'))
-          const name = textIn(input, 'name')
-          if (!kind || !/^[A-Za-z][A-Za-z0-9_]*__c$/.test(name) || fieldsOf(kind, null).some((one) => one.name === name)) throw new BadCommand('kind is a kind of record, and name a new name that ends in __c')
-          added.set(kind.name, [...(added.get(kind.name) ?? []), { name, label: maybeText(input, 'label') ?? name, type: 'string', length: 255 }])
+          onlyFields(input, 'person')
+          signIn.program.itself = personOf(input.person).key
         },
+      },
+      private: {
+        takes: '{ "kind": "Opportunity", "back"?: true }: an administrator lets each person see only the records of this kind that they own',
+        run(input) {
+          onlyFields(input, 'kind', 'back')
+          const kind = kindOf(textIn(input, 'kind'))
+          if (!kind?.fields.some(({ name }) => name === 'OwnerId')) throw new BadCommand('kind is a kind of record that somebody owns')
+          if (input.back === true) owned.delete(kind.name.toLowerCase())
+          else owned.add(kind.name.toLowerCase())
+        },
+      },
+      add_field: {
+        takes: '{ "kind": "Case", "name": "Floor__c", "label"?: "Floor", "type"?: "string" | "currency" | "double" | "int" | "date" | "datetime" | "boolean" | "reference", "to"?: "Account" }: an administrator adds a field, for a text when nothing else is said',
+        run: addField,
       },
       lock: {
         takes: '{ "record": "<number>", "back"?: true }: an approval over there holds the record, so nobody changes it until it is back',
@@ -957,13 +975,53 @@ export function createSalesforce(around: Around): AppService {
     messages: () => [...rows.get('EmailMessage')!.values()].map((row) => ({ at: String(row.get('CreatedDate')), from: String(row.get('FromName') ?? row.get('FromAddress')), place: String(row.get('Subject')), text: String(row.get('TextBody') ?? row.get('HtmlBody') ?? '') })),
     account: (person) => signIn.account(person),
     begin(start) {
-      if (!isRecord(start) || Object.keys(start).some((name) => name !== 'cases') || !Array.isArray(start.cases) || start.cases.some((one) => !isRecord(one))) throw new BadCommand('salesforce begins with { "cases": [{ "customer", "subject", "text"?, … }] }')
-      rows.get('Case')!.clear()
-      for (const one of start.cases as Input[]) beginCase(one)
+      const isList = (list: unknown): list is Input[] => Array.isArray(list) && list.every(isRecord)
+      if (!isRecord(start) || Object.keys(start).some((name) => !['cases', 'fields', 'records'].includes(name)) || (start.cases === undefined && start.records === undefined) || !(start.cases === undefined || isList(start.cases)) || [start.fields, start.records].some((all) => all !== undefined && !(isRecord(all) && Object.values(all).every(isList)))) {
+        throw new BadCommand('salesforce begins with { "cases"?: [{ "customer", "subject", "text"?, … }], "fields"?: { "Account": [{ "name": "Region__c", "type"?: "string" }, { "name": "Partner__c", "type": "reference", "to": "Account" }] }, "records"?: { "Account": [{ "key"?: "C-1001", "Name": "Lumina" }], "Opportunity": [{ "AccountId": "@C-1001", "CreatedDate": "2026-12-31T23:00:00Z", … }] } }')
+      }
+      if (start.cases) {
+        rows.get('Case')!.clear()
+        for (const one of start.cases as Input[]) beginCase(one)
+      }
+      // a company of its own: of each kind that it names there is nothing else, and "@C-1001" stands for the record with this key
+      const keys = new Map<string, string>()
+      for (const [name, all] of Object.entries((start.fields ?? {}) as Record<string, Input[]>)) for (const one of all) addField({ kind: name, ...one })
+      for (const [name, all] of Object.entries((start.records ?? {}) as Record<string, Input[]>)) {
+        const kind = kindOf(name)
+        if (!kind) throw new BadCommand(`there is no kind ${JSON.stringify(name.slice(0, 40))}`)
+        rowsOf(kind).clear()
+        const fields = new Set(fieldsOf(kind, null).map((field) => field.name))
+        all.forEach(({ key, ...given }, index) => {
+          const unknown = Object.keys(given).find((field) => !fields.has(field))
+          if (unknown !== undefined) throw new BadCommand(`${kind.name} has no field ${unknown.slice(0, 40)}`)
+          const values = Object.fromEntries(Object.entries(given).map(([field, value]) => {
+            if (typeof value !== 'string' || !value.startsWith('@')) return [field, value as Value]
+            const id = keys.get(value.slice(1))
+            if (id === undefined) throw new BadCommand(`no record before this one has the key ${value.slice(1, 60)}`)
+            return [field, id]
+          }))
+          const row = put(kind, {}, null, wholeId(kind.prefix, 100_000 + index))
+          // what is there has been written long ago, also what nobody can write
+          for (const [field, value] of Object.entries(values)) row.set(field, value === '' ? null : value)
+          if (typeof key === 'string') keys.set(key, String(row.get('Id')))
+        })
+      }
     },
     reset,
   }
 
+  function addField(input: Input): void {
+    onlyFields(input, 'kind', 'name', 'label', 'type', 'to')
+    const kind = kindOf(textIn(input, 'kind'))
+    const name = textIn(input, 'name')
+    if (!kind || !/^[A-Za-z][A-Za-z0-9_]*__c$/.test(name) || fieldsOf(kind, null).some((one) => one.name === name)) throw new BadCommand('kind is a kind of record, and name a new name that ends in __c')
+    const type = ADDED.find((one) => one === (maybeText(input, 'type') ?? 'string'))
+    const to = type === 'reference' ? kindOf(textIn(input, 'to')) : null
+    if (type === undefined || (type === 'reference' && !to)) throw new BadCommand(`type is one of ${ADDED.join(', ')}, and a reference has "to" with a kind of record`)
+    added.set(kind.name, [...(added.get(kind.name) ?? []), {
+      name, label: maybeText(input, 'label') ?? name, type, ...(type === 'string' && { length: 255 }), ...(['currency', 'double'].includes(type) && { digits: [16, 2] as const }), ...(to && { to: [to.name], way: name.replace(/__c$/, '__r') }),
+    }])
+  }
   function valuesIn(kind: Kind, fields: Record<string, unknown>, isNew: boolean, row: Row | null = null): Record<string, Value> {
     try {
       const { values, problems } = problemsOf(kind, fields, null, isNew, row)

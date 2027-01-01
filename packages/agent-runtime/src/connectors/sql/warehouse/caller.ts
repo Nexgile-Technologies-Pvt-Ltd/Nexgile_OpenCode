@@ -25,6 +25,7 @@ export interface Said {
   status: number
   /** Undefined when the answer was no JSON. */
   body: unknown
+  headers?: Headers
 }
 
 export interface CallerOptions {
@@ -40,6 +41,10 @@ export interface CallerOptions {
   mayPass?(said: Said): boolean | 'too_many'
   /** Whether a 401 or another answer means that the token ran out. Without it, each 401. */
   isSignedOut?(said: Said): boolean
+  /** Reads the text of an answer. Without it, as JSON does. It throws for a text that is none. */
+  read?(text: string): unknown
+  /** Before each call to the service, also one that is made again. It throws when no other one may be made. */
+  before?(): void
 }
 
 /** The answer did not come: the call may have arrived. */
@@ -108,7 +113,8 @@ export class Caller {
   }
 
   private async once({ method, path, query }: Ask, { headers, body }: { headers: Record<string, string>; body?: string }, signal: AbortSignal): Promise<{ said: Said; retryAfterMs: number | null }> {
-    const { base, fetch, now, title } = this.options
+    const { base, fetch, now, title, read: readText = JSON.parse, before } = this.options
+    before?.()
     const url = `${base}${path}${query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`
     try {
       const response = await fetch(url, {
@@ -122,10 +128,10 @@ export class Caller {
       for await (const part of textOf(response.body, { maxBytes: MOST_BYTES, system: title })) text += part
       const { status } = response
       if (status >= 300 && status < 400) throw new SqlFailure('refused', 'redirected', `${title} sends the call to another address, which the settings of the connection do not name. It was not called.`)
-      const read = jsonOf(text)
+      const read = jsonOf(text, readText)
       // half of an answer is none
       if (read === undefined && status === 200) throw new LostAnswer(title)
-      return { said: { status, body: read }, retryAfterMs: retryAfterOf(response.headers, now()) }
+      return { said: { status, body: read, headers: response.headers }, retryAfterMs: retryAfterOf(response.headers, now()) }
     } catch (error) {
       signal.throwIfAborted()
       if (error instanceof SqlFailure || error instanceof LostAnswer) throw error
@@ -140,9 +146,9 @@ export class Caller {
 /** Half of the pause is chance, so that those that were sent away together do not come back together. */
 export const growing = (attempt: number, firstMs: number, mostMs: number): number => Math.min(firstMs * 2 ** (attempt - 1), mostMs) * (0.5 + Math.random() / 2)
 
-function jsonOf(text: string): unknown {
+function jsonOf(text: string, read: (text: string) => unknown): unknown {
   try {
-    return JSON.parse(text)
+    return read(text)
   } catch {
     return undefined
   }
