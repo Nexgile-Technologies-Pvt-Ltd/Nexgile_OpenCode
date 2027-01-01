@@ -77,7 +77,7 @@ const MOST_LETTERS = 1_000
 const SEVERAL: ReadonlySet<Field> = new Set(['phone', 'mail'])
 
 /** The table that the map means. Of two with its name, the one in the schema where the connection is at home. */
-async function tableOf(tx: OrgTx, row: store.ConnectionRow, { table }: Pick<ListOf, 'table'>) {
+export async function tableOf(tx: OrgTx, row: store.ConnectionRow, { table }: Pick<ListOf, 'table'>) {
   const tables = await store.tablesCalled(tx, row.id, table, 2, { orNotSet: true })
   return (tables.length === 2 ? tables.find(({ schema }) => schema === row.cataloguePlace?.schema) : tables[0]) ?? null
 }

@@ -11382,6 +11382,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapVersions.entry': companyMapVersionFixture({ query: (entry, at) => ({ entry, at }) }),
   'companyMapVersions.back': companyMapVersionFixture({ body: (at) => ({ to: at, seen: at }) }),
   'companyMapVersions.uses': companyMapVersionFixture({ query: (entries) => ({ entries }) }),
+  'companyMapVersions.values': companyMapVersionFixture({ body: (at) => ({ id: 'a-secret-number', before: { at }, after: { at } }) }),
   'studio.map.list': studioMapFixture(),
   'studio.map.settings': studioMapFixture({ body: () => ({ peopleForFinal: 1 }) }),
   'studio.map.reviewers': studioMapFixture(),

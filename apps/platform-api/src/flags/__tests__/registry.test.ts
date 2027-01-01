@@ -215,6 +215,7 @@ describe('the registry', () => {
       'companyMapVersions.entry': 'cloud.company_map',
       'companyMapVersions.list': 'cloud.company_map',
       'companyMapVersions.uses': 'cloud.company_map',
+      'companyMapVersions.values': 'cloud.company_map',
       // USE-10: questions to the company map
       'companyMap.ask': 'cloud.company_map',
       'companyMap.ask.forget': 'cloud.company_map',
@@ -1228,6 +1229,7 @@ describe('the registry', () => {
       'companyMapVersions.entry',
       'companyMapVersions.list',
       'companyMapVersions.uses',
+      'companyMapVersions.values',
       // CMP-3: the sources of the company map
       'companySources.apart',
       'companySources.create',

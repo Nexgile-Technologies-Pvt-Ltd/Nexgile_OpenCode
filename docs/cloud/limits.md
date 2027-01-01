@@ -205,6 +205,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapVersions.entry` (GET /api/v1/orgs/:orgId/company-map/versions/entry) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.list` (GET /api/v1/orgs/:orgId/company-map/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companyMapVersions.uses` (GET /api/v1/orgs/:orgId/company-map/uses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.values` (POST /api/v1/orgs/:orgId/company-map/values) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companySources.apart` (POST /api/v1/orgs/:orgId/company-map/sources/apart) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `companySources.create` (POST /api/v1/orgs/:orgId/company-map/sources) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `companySources.delete` (DELETE /api/v1/orgs/:orgId/company-map/sources/:source) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |

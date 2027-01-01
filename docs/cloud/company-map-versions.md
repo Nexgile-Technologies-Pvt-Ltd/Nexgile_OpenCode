@@ -18,6 +18,27 @@ For each entry: whether it is new, changed, outdated or gone, and each field bef
 
 **A change alters numbers** unless it is only in words that people read: the name, the description, who is responsible, where the entry was found, the other words for a number, and its known answer. Everything else counts as one, also where it is not sure. So a change of words is never announced to people who use the entry.
 
+## What does this change?
+
+Before somebody approves a number they see what it was and what it will be: for the last whole month and the last whole year, by the clock that the object names (`questions.time_zone`). A number without a day has one value, over everything. Two versions of the map are compared in the same way.
+
+Both values are counted now, in the source, and with the rights of the person who looks. Each question stands in the record of questions as theirs, under "Before and after: Turnover", and counts for their limits. Nothing of a value is kept. Where the source shows somebody only some of the rows (docs/cloud/data-rows.md), the values are theirs and not those of the company, and the page says so.
+
+A side without a value says why:
+
+| Reason | What it means |
+| --- | --- |
+| `not_there` | This text did not count then |
+| `not_complete` | Something is missing in the text or in its object, or the source shows no such table or column |
+| `closed` | The person may not ask for something in it, such as a hidden column |
+| `away` | The source did not answer. It is not asked for the other values then |
+| `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
+| `several_sources` | It is counted over several sources: ask for it in a chat |
+| `no_day` | The text does not say on which day a row counts, and the other side has one |
+| `other` | The message says it, such as: questions to databases are switched off |
+
+A number for which no row counts, or in which something is divided by zero, has no value and no reason. Approving stays possible without values.
+
 ## Who uses it
 
 | Where | What is in the list | Who sees it there |

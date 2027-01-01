@@ -20,7 +20,8 @@ import { changedIn, differences, versionAt, versionRows, type ChangedIn, type Di
 
 const madeBy = (decision: string): CompanyMapVersion['made'] => (COMPANY_MAP_VERSION_MADE as readonly string[]).includes(decision) ? decision as CompanyMapVersion['made'] : 'approve'
 
-const textsOf = async (tx: OrgTx, open: OpenSources, version: number, keys: readonly CompanyMapKey[]): Promise<Map<string, TextRow & { shown: EntryContent }>> => {
+/** The texts of a version with these names, as this person may see them, by their names. */
+export const textsOf = async (tx: OrgTx, open: OpenSources, version: number, keys: readonly CompanyMapKey[]): Promise<Map<string, TextRow & { shown: EntryContent }>> => {
   const rows = version === 0 ? [] : await readTexts(tx, open, { keys, version })
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   return new Map(rows.map((row, index) => [nameOf({ kind: row.kind, id: row.content.id }), { ...row, shown: cut[index]!.content }]))

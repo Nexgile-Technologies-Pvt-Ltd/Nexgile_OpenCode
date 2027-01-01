@@ -66,7 +66,7 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
   }
   const isHidden = new Set(tables.filter(({ hidden, others }) => Object.keys(hidden).length > 0 || others.length > 0).map(tableKey))
   return {
-    connectionId, name: row.name, tables: tables.flatMap((table) => describe(table, row.system) ?? []), firstRows: (table) => isHidden.has(tableKey(table)),
+    connectionId, name: row.name, tables: tables.flatMap((table) => describeTable(table, row.system) ?? []), firstRows: (table) => isHidden.has(tableKey(table)),
     ask: keyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => (OVER.has(code as DataReason) ? 'too_much' : WHY[code as DataReason] ?? null) }),
   }
 }
@@ -79,7 +79,7 @@ function failureOf(reason: DataReason | null, message: string | null): Error {
 const recordedOf = (text: string, values: number): string => (values === 0 ? text : `${text}\n-- ${values === 1 ? 'One value was' : `${values} values were`} asked with it and ${values === 1 ? 'is' : 'are'} not written down, because ${values === 1 ? 'it' : 'they'} can be a key of a record.`)
 
 /** What the catalogue knows of a table, without the columns that are hidden. Null for a part of another table, and where nothing is left. */
-function describe({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
+export function describeTable({ schema, name, kind, about, rows, columns, hidden, primaryKey, references, isPartOf }: store.TableRow, system: store.ConnectionRow['system']): TableDescription | null {
   const shown = columns.filter((column) => !Object.hasOwn(hidden, column.name))
   if (isPartOf.length > 0 || shown.length === 0) return null
   const has = new Set(shown.map((column) => column.name))
