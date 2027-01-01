@@ -10,7 +10,7 @@ way it is says [decision 0055](../adr/0055-own-drawing-of-the-company-map.md).
 | | |
 | --- | --- |
 | A box | One entry: a sign for its kind, its name, and where it stands. Nearer, a box shows its fields, and a thing shows its objects. |
-| A line | A link between two entries, with its word. An arrow says in which direction the word is read: an order *was placed by* a customer. A thin line leads from a number or a word to what it speaks about. |
+| A line | A link between two entries, with its word. An arrow says in which direction the word is read: an order *was placed by* a customer. A thin line leads from a number or a word to what it speaks about. Where another box is in the way and there is room beside it, the line goes past it, so that its word is seen. |
 | A solid border | Somebody approved it. |
 | A broken border | Nobody has approved it yet. Of a proposed link the word says how sure the proposal is, from 0 to 1. |
 | A dotted border | It was approved, and its source has changed since. |

@@ -87,8 +87,9 @@ export function MenuAt({ at, isByKeys, entry, open, onPut, onAct, onNew, onClose
     const soon = setTimeout(() => content.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus())
     return () => clearTimeout(soon)
   }, [isByKeys])
+  // with the page hidden behind it, a screen reader in Firefox does not say where the focus is when the menu has closed
   return (
-    <DropdownMenu open onOpenChange={(isOpen) => { if (!isOpen) onClosed() }}>
+    <DropdownMenu open modal={!isByKeys} onOpenChange={(isOpen) => { if (!isOpen) onClosed() }}>
       <DropdownMenuTrigger asChild><span aria-hidden="true" className="pointer-events-none fixed size-0" style={{ left: at.x, top: at.y }} /></DropdownMenuTrigger>
       <StyledDropdownMenuContent ref={content} align="start" sideOffset={2} aria-label={entry ? t('companyMap.graph.edit.menuOf', { title: nameOf(entry) }) : t('companyMap.graph.edit.new')} onCloseAutoFocus={(event) => { event.preventDefault(); if (before.current instanceof HTMLElement && before.current.isConnected) before.current.focus({ preventScroll: true }); closed() }} data-map-menu={entry ? graphKey(entry) : ''}>
         {entry ? <Acts entry={entry} open={open} onPut={onPut && (() => choose(onPut))} onAct={(act, other) => choose(() => onAct(entry, act, other))} /> : <Kinds onNew={(kind) => choose(() => onNew(kind))} />}

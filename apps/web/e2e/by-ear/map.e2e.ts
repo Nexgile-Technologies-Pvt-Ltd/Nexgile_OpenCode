@@ -30,7 +30,7 @@ async function hears(page: Page, key: string): Promise<string> {
   return all
 }
 
-test('the company map: from box to box, a link, a step back, the list, and what somebody else changes', async ({ page: first, org }) => {
+test('the company map: from box to box, a link, a step back, the list, and what somebody else changes', async ({ page: first, org, browserName }) => {
   ;({ shop } = await askable(first, org, { notes: false }))
   await connectHelpDesk(first, org, shop)
   await smallMap(first, org)
@@ -55,7 +55,8 @@ test('the company map: from box to box, a link, a step back, the list, and what 
   expect(await hears(page, 'l')).toContain(word('pick.link', { title: 'Parcel' }))
   await box(page, 'object/shop-order').focus()
   const asked = await hears(page, 'Enter')
-  expect(asked).toMatch(/dialog/)
+  // Firefox says what the dialog is called, and that it is a region
+  expect(asked).toMatch(browserName === 'firefox' ? /New link .*region/ : /dialog/)
   await expect(dialog(page, 'link').locator('[data-link-tried]')).toHaveAttribute('data-link-tried', '1.000', { timeout: 30_000 })
   await dialog(page, 'link').locator('[data-link-word]').fill('brings')
   await press(page, dialog(page, 'link').locator('[data-draw-link]'), /Done, and not saved yet: .*Parcel.*brings.*Shop order/, { isCutOff: false })
@@ -67,6 +68,8 @@ test('the company map: from box to box, a link, a step back, the list, and what 
 
   // taken out with the menu: that it is done, and where the keyboard is now
   expect(await hears(page, 'm')).toContain(word('act.join'))
+  expect(await hears(page, 'Escape')).toMatch(/Parcel, Object in company, 0 links, Approved/)
+  await hears(page, 'm')
   expect(await hears(page, 'End')).toContain(word('act.out'))
   const out = await hears(page, 'Enter')
   expect(out).toMatch(/Done, and not saved yet: .*Parcel/)
@@ -78,7 +81,7 @@ test('the company map: from box to box, a link, a step back, the list, and what 
   expect(await hears(page, 't')).toMatch(/List with 10 items.*Shop order link/)
   expect(await hears(page, 'ArrowUp')).toMatch(/Parcel link/)
   expect(await hears(page, 'Enter')).toMatch(/Parcel heading/)
-  expect(await hears(page, 'Escape')).toMatch(/Parcel link/)
+  expect(await hears(page, 'Escape')).toMatch(/Parcel (visited )?link/)
   expect(await hears(page, 't')).toMatch(/Parcel, Object in company, 0 links, Approved/)
 
   // somebody else changes an entry: it is said once, and the focus stays where it is

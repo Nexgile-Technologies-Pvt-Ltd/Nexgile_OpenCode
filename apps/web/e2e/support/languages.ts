@@ -73,7 +73,8 @@ function isLeft(code: string): (shown: string) => boolean {
     if (same.has(shown)) return false
     const text = told(shown)
     if (known.has(text)) return true
-    const words = text.toLowerCase().match(/[\p{L}'’]+/gu) ?? []
+    // "be" in the made-up name "E2E 0 310be500" is no word
+    const words = (text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? []).filter((word) => !/\p{N}/u.test(word))
     const isEnglish = words.filter((word) => ENGLISH_WORDS.includes(word)).length
     return isEnglish >= (words.length > 3 ? 2 : 1)
   }

@@ -7,7 +7,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { company, CORNERS, EXAMPLE } from '../../../dev/map-sample'
 import { filterOf, isFiltered, NOTHING_WANTED, searchOf, type Wanted, wantedOf } from '../address'
 import { Beside } from '../Beside'
-import { MapList } from '../MapList'
+import { isByKey, MapList } from '../MapList'
 import { type Shown, useShown, whereIs } from '../picture'
 import { findWay } from '../use-way'
 import type { MapAnswer } from '../source'
@@ -107,6 +107,10 @@ describe('what is in the picture', () => {
     expect(scene.box.get('object/order')).toMatchObject(at)
     expect(fresh.has('object/order')).toBe(false)
     expect(fresh.size).toBe(7)
+  })
+  // measured: Chromium says 0 presses for Enter on a link, Firefox 1, and both put it at 0, 0
+  test.each([['Enter in Chromium', 0, 0, 0, true], ['Enter in Firefox', 1, 0, 0, true], ['the mouse', 1, 72, 329, false], ['a finger at the left edge', 1, 0, 329, false]] as const)('a row opened with %s', (_, detail, clientX, clientY, is) => {
+    expect(isByKey({ detail, clientX, clientY })).toBe(is)
   })
   test('the list and the picture hold the same entries, whatever is chosen', () => {
     const many = company(190)

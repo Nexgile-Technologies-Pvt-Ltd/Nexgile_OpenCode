@@ -117,8 +117,10 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
     onGone: (keys) => {
       const next = besideGone(keys)
       if (lastMiddle.current !== null && keys.includes(lastMiddle.current)) lastMiddle.current = next
-      // the menu or the dialog is closed by then, and has given the focus back to what is not there any more
-      if (next !== null) setTimeout(() => focusOn(next))
+      if (next === null) return
+      // before the old one is gone, or a screen reader in Firefox says nothing; and once more when a menu or a dialog has given the focus back to what is not there any more
+      focusOn(next)
+      setTimeout(() => focusOn(next), SOON_MS)
     },
     putOf: (key) => (mayMove && standing.current.has(key) ? () => { way.stop(); editing.stop(); setPlacing(key); if (!isWide && isOpen) change({ entry: null }, true) } : null),
     onShowChanges: () => {

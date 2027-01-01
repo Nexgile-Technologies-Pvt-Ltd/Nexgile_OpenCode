@@ -1,5 +1,5 @@
 /** The same as the picture, as a list (GRF-1): made of the same graph, so that neither has anything that the other does not have. */
-import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { entriesIn, findIn, type Folded, type Graph, type GraphBox, type GraphEntry, graphKey, type GraphLine, type GroupBy } from '@nexgile/agent-ontology/graph'
@@ -50,6 +50,8 @@ function onKey(event: KeyboardEvent<HTMLElement>): void {
   event.preventDefault()
   stops[step(at, stops.length - 1)]?.focus()
 }
+/** Firefox counts Enter on a link as one press of the mouse, but it has no place on the screen. */
+export const isByKey = ({ detail, clientX, clientY }: Pick<MouseEvent, 'detail' | 'clientX' | 'clientY'>): boolean => detail === 0 || (clientX === 0 && clientY === 0)
 
 interface Row {
   key: string
@@ -96,7 +98,7 @@ export function MapList({ graph, folded, by, words, more, all, chosen, near, nam
   return (
     <div className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-raised ${isInScrollingPage ? '' : 'min-h-0'}`} data-map-list={shown}>
       <p role="status" className={`border-b border-border px-4 pb-2 text-label-sm text-secondary ${isBare ? 'pt-2' : 'pt-14'}`}>{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
-      <div className={isInScrollingPage ? '' : 'min-h-0 flex-1 overflow-y-auto'} data-keeps-place="map-list" onKeyDown={onKey} onClickCapture={({ detail, target }) => { if (detail === 0 && (target as Element).closest('a')) onByKeys() }}>
+      <div className={isInScrollingPage ? '' : 'min-h-0 flex-1 overflow-y-auto'} data-keeps-place="map-list" onKeyDown={onKey} onClickCapture={(event) => { if (isByKey(event) && (event.target as Element).closest('a')) onByKeys() }}>
         {shown === 0 && nothing}
         {rows.map(({ key, title, isFolded, rows: own }) => {
           const some = isFolded ? [] : own.slice(0, Math.max(left, 0))

@@ -8,7 +8,7 @@
 import { type Camera, inPicture, onScreen, type Point, type Size } from '../stage/camera.ts'
 import type { IconName } from './icons.ts'
 import { BOX } from './arrange.ts'
-import { ABOVE, BETWEEN, type MapState, type Scene, type SceneBox, type SceneGroup, type SceneLine } from './scene.ts'
+import { ABOVE, asideOf, BETWEEN, type MapState, type Scene, type SceneBox, type SceneGroup, type SceneLine } from './scene.ts'
 
 export type Shape =
   | { is: 'dots'; x: number; y: number; gap: number; fill: string }
@@ -103,7 +103,7 @@ export function rectOf(box: SceneBox, camera: Camera, size: Size, marked: MapMar
   return { x: x - width / 2, y: y - height / 2, width, height }
 }
 
-/** How a line goes, from edge to edge: with a point that bends it when there are several between the same two. Null: the boxes lie on each other. */
+/** How a line goes, from edge to edge: with a point that bends it when there are several between the same two, or a box is in the way. Null: the boxes lie on each other. */
 export function wayOf(line: SceneLine, zoom: number, marked: MapMarked = UNMARKED): [Point, Point, Point] | null {
   const [a, b] = [spotOf(line.a, marked), spotOf(line.b, marked)]
   const [ha, hb] = [heightAt(line.a, zoom), heightAt(line.b, zoom)]
@@ -116,9 +116,7 @@ export function wayOf(line: SceneLine, zoom: number, marked: MapMarked = UNMARKE
   const [x, y] = [b.x - a.x, b.y - a.y]
   const long = Math.hypot(x, y)
   if (long < 1) return null
-  // the same side for both directions: the second one of two must not lie on the first
-  const turned = line.from < line.to ? 1 : -1
-  const aside = (line.nth - (line.of - 1) / 2) * 56 * turned
+  const aside = asideOf(line)
   const middle = { x: (a.x + b.x) / 2 - (y / long) * aside, y: (a.y + b.y) / 2 + (x / long) * aside }
   const from = leaves(a, line.a.width, ha, middle)
   const to = leaves(b, line.b.width, hb, middle)
