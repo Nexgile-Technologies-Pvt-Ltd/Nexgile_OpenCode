@@ -116,6 +116,8 @@ export const TEST_HOST_ANSWERS: Record<string, TestAnswer> = {
   [RPC_CHANNELS.screen.STATE]: { status: 'off', size: { width: 1440, height: 900 }, programs: [] },
   // And whose phones are (MCH-8)
   [RPC_CHANNELS.phone.STATE]: { status: 'off', phones: [] },
+  // And that does not look back at its chats (WIS-6)
+  [RPC_CHANNELS.lookBack.GET_STATE]: null,
   [RPC_CHANNELS.releaseNotes.GET_LATEST_VERSION]: undefined,
   [RPC_CHANNELS.deeplink.LISTENER_READY]: [],
   [RPC_CHANNELS.keybindings.GET]: { path: `${TEST_CONFIG_DIR}/keybindings.json`, overrides: {}, issues: [], editable: false },
