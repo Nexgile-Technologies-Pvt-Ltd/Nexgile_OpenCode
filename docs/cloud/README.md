@@ -191,6 +191,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Settings as code](settings-as-code.md)
 - [The switches of Cowork: which one first, for whom, and what to watch](switches.md)
 - [Feature flags and kill switches](feature-flags.md)
+- [A proposal: which switches to turn on first](switches-to-turn-on.md)
 
 ## Platform, infrastructure and operations
 

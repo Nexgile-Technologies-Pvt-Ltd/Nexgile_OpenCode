@@ -8,6 +8,9 @@ Every Cloud and Specs feature that may need to be turned off without a deploy, o
 first, uses one mechanism in platform-api. The platform's own check is the control; the web app reads the flags only to
 hide what would be refused.
 
+For an ordered proposal of which of the 61 Cowork rollout switches to turn on first, for whom, and what to watch, see
+[switches-to-turn-on.md](switches-to-turn-on.md).
+
 ## What a flag is
 
 A flag is declared once, in `apps/platform-api/src/flags/registry.ts`, and its key is in `FLAG_KEYS`
