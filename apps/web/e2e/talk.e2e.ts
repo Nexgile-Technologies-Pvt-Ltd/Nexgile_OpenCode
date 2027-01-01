@@ -103,7 +103,7 @@ test('the walk of the issue on a phone: what waits, an interruption, a question,
 
   await speaks(page, 'Tell it:', 'only new ones.')
   await isAt(page, 'open')
-  await expect(deed(page)).toContainText(`I tell “${TITLE}”: No, only new ones Shall I?`)
+  await expect(deed(page)).toContainText(`I tell “${TITLE}”: No, only new ones. Shall I?`)
   await isNow(page, 'listening')
   expect(deeds).toEqual([])
   for (const scheme of ['light', 'dark'] as const) {

@@ -216,6 +216,15 @@ describe('a yes', () => {
     return t
   }
 
+  test.each([
+    ['No, only new ones', 'I tell “The export”: No, only new ones.'],
+    ['Is it done?', 'I tell “The export”: Is it done?'],
+    ['はい', 'I tell “The export”: はい。'],
+  ])('"Shall I?" never runs into the words before it: %s', async (words, said) => {
+    const t = await asked({ ...tell(), deed: { ...tell().deed, text: words } as TalkProposal['deed'] })
+    expect(t.state.entries.at(-1)).toMatchObject({ kind: 'deed', words: said, proposal: { deed: { text: words } } })
+  })
+
   test('counts only once the question was read: before it, everything is read again', async () => {
     const t = await asked()
     expect(t.voice.heard.at(-1)).toBe('I can tell it.')

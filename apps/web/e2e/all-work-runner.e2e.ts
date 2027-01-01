@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test'
 import { offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
+import { onlyOf } from './support/all-work.ts'
 import { bash, inContainer, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
@@ -39,6 +40,7 @@ test.describe('the list of all work with real workspaces', () => {
   })
 
   test('a thread asks here and a chat there: both are answered from the list, and only the answer wakes a workspace @slow', async ({ page, org, fakeGithub, scriptedModel }) => {
+    await onlyOf(page, org)
     test.setTimeout(600_000)
     const thread = plays((body, done, text) => {
       if (done === 0) {
