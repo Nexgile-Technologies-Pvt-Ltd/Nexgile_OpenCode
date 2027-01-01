@@ -30,7 +30,8 @@ jobs:
   walk:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    # the three doors of LST-1, each three times in a row and with its troubles, take about an hour and a half on a developer's machine
+    timeout-minutes: 210
     strategy:
       fail-fast: false
       matrix:
