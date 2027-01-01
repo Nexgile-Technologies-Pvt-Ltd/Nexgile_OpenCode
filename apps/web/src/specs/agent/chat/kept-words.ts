@@ -5,6 +5,7 @@
  */
 import { KEPT_CHAT_KEY as KEY } from '../../../security/clear-browser-data'
 import { sessionStore } from '../../../shell/session'
+import { lastFilled, type Filled } from './last-filled'
 import type { ChatState, DraftFile } from './store'
 
 /** Of a file in these states a part is only in this tab. */
@@ -12,13 +13,14 @@ const ON_ITS_WAY: ReadonlySet<DraftFile['status']> = new Set(['waiting', 'hashin
 type Words = Pick<ChatState, 'draft' | 'skill' | 'references' | 'summaryDrafts'>
 interface Kept {
   userId: string
-  stores: Record<string, Words>
+  /** `filled`: what a button put into the box, while it still begins with it. */
+  stores: Record<string, Words & { filled?: Filled }>
 }
 
 const personHere = () => sessionStore.snapshot().session?.user.id
 
 /** What is kept for the person; nothing where somebody else was here, or something else wrote it. */
-function keptFor(userId: string): Record<string, Words> {
+function keptFor(userId: string): Kept['stores'] {
   try {
     const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Kept | null
     return (kept?.userId === userId && kept.stores) || {}
@@ -33,12 +35,14 @@ function keptFor(userId: string): Record<string, Words> {
  */
 export function keepWords(stores: Iterable<readonly [string, ChatState]>, userId = personHere()): boolean {
   let isAll = true
-  const kept: Record<string, Words> = userId ? keptFor(userId) : {}
+  const kept = userId ? keptFor(userId) : {}
   for (const [key, { draft, skill, references, summaryDrafts, files }] of stores) {
     // a file that is there already belongs to its chat, and is read again with it
     if (files.some(({ status }) => ON_ITS_WAY.has(status))) isAll = false
-    if (draft.trim() !== '' || skill || references.length > 0 || Object.keys(summaryDrafts ?? {}).length > 0) kept[key] = { draft, skill, references, summaryDrafts }
-    else delete kept[key]
+    if (draft.trim() !== '' || skill || references.length > 0 || Object.keys(summaryDrafts ?? {}).length > 0) {
+      const filled = lastFilled.get(key)
+      kept[key] = { draft, skill, references, summaryDrafts, ...(filled && draft.startsWith(filled.request) ? { filled } : {}) }
+    } else delete kept[key]
   }
   const isEmpty = Object.keys(kept).length === 0
   if (!userId) return isAll && isEmpty
@@ -60,7 +64,10 @@ export function takeWords(key: string, userId = personHere()): Partial<Words> {
     const { [key]: own, ...others } = kept.userId === userId ? kept.stores : {}
     if (Object.keys(others).length > 0) sessionStorage.setItem(KEY, JSON.stringify({ ...kept, stores: others }))
     else sessionStorage.removeItem(KEY)
-    return own ?? {}
+    if (!own) return {}
+    const { filled, ...words } = own
+    if (filled) lastFilled.set(key, filled)
+    return words
   } catch {
     return {}
   }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { keepWords, takeWords } from '../kept-words'
+import { lastFilled } from '../last-filled'
 import type { ChatState } from '../store'
 
 const real = globalThis.sessionStorage
@@ -8,6 +9,7 @@ let kept = new Map<string, string>()
 
 beforeEach(() => {
   kept = new Map()
+  lastFilled.clear()
   put({ getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) })
 })
 afterEach(() => put(real))
@@ -24,6 +26,17 @@ test('the words, the items beside them and a summary being corrected come back o
   expect(takeWords('a', 'ana')).toEqual({})
   expect(takeWords('b', 'ana')).toMatchObject({ draft: 'Second' })
   expect(kept.size).toBe(0)
+})
+
+test('what a button put into the box is still known as its request after the load, until the person wrote something else', () => {
+  const ofButton = { request: 'Write the designs.', skillId: 'skill-1' }
+  lastFilled.set('a', ofButton)
+  lastFilled.set('b', ofButton)
+  keepWords([['a', box({ draft: 'Write the designs.\n\nOnly of the shop' })], ['b', box({ draft: 'My own words' })]], 'ana')
+  lastFilled.clear()
+  expect(takeWords('a', 'ana')).toEqual({ draft: 'Write the designs.\n\nOnly of the shop', skill: null, references: [] })
+  expect(takeWords('b', 'ana')).toMatchObject({ draft: 'My own words' })
+  expect([...lastFilled]).toEqual([['a', ofButton]])
 })
 
 test('an empty box keeps nothing, also when only spaces stand in it', () => {
