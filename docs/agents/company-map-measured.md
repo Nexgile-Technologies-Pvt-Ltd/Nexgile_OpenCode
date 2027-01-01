@@ -162,7 +162,7 @@ bun run map:wrong                                                 # the programs
 bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model for what the programs do not find, three runs
 ```
 
-`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
+`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. With `--language de` somebody asks and says it in German (also `fr`, `hi`, `ja` and `ar`), over the same English map. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
 
 - **Found and repaired:** after the change was approved, the same question gets the right answer. At least 8 of 10 are wanted.
 - **By a program alone:** nobody asked a model for it, because one small change of the entry gave the right number and made no known answer wrong.
