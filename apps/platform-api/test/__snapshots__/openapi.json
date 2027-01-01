@@ -33512,7 +33512,7 @@
                           "additionalProperties": false
                         },
                         "parts": {
-                          "maxItems": 20,
+                          "maxItems": 60,
                           "type": "array",
                           "items": {
                             "type": "object",
