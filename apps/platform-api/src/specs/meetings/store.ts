@@ -176,6 +176,16 @@ const WITH_PEOPLE = (tx: OrgTx) => tx.fragment`spec_meeting_points p left join u
 export const pointsOf = (tx: OrgTx, readingId: string): Promise<PointRow[]> =>
   tx.named('specs.meetings.points')<PointRow>`select ${POINT(tx)} from ${WITH_PEOPLE(tx)} where p.org_id = ${tx.orgId} and p.reading_id = ${readingId} and p.decision_id is null order by p.position, p.id`
 
+/**
+ * The same, held until the transaction ends, for whoever changes or deletes several of them: a point that somebody takes over in this moment is
+ * read as it is afterwards. A row that was read before would be written back whole ({@link updatePoint}), and what stands on its page already would
+ * be a card again, which the next press takes over a second time.
+ */
+export async function heldPointsOf(tx: OrgTx, readingId: string): Promise<PointRow[]> {
+  await tx.named('specs.meetings.hold_decisions')`select id from spec_meeting_points where org_id = ${tx.orgId} and reading_id = ${readingId} and decision_id is null order by position, id for update`
+  return pointsOf(tx, readingId)
+}
+
 /** SOU-4: every criterion that the decisions of a reading need, in the order of each. */
 export const criteriaOf = (tx: OrgTx, readingId: string): Promise<PointRow[]> =>
   tx.named('specs.meetings.criteria')<PointRow>`select ${POINT(tx)} from ${WITH_PEOPLE(tx)} where p.org_id = ${tx.orgId} and p.reading_id = ${readingId} and p.decision_id is not null order by p.position, p.id`

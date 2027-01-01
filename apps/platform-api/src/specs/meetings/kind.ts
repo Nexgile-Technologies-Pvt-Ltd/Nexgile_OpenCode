@@ -31,7 +31,7 @@ import { standing } from './edits.ts'
 import type { MeetingsEnv } from './env.ts'
 import { meetingPassages, saidAt, secondOf, withName } from './passages.ts'
 import { pageText, placesFor, type Page, type PageText } from './places.ts'
-import { deletePoints, insertPoint, lockReading, MEETING_POINTS_KIND, moveAnswers, pointsOf, readingById, updatePoint, updateReading, wordsHash, type NewPoint, type PointRow, type ReadingRow } from './store.ts'
+import { deletePoints, heldPointsOf, insertPoint, lockReading, MEETING_POINTS_KIND, moveAnswers, pointsOf, readingById, updatePoint, updateReading, wordsHash, type NewPoint, type PointRow, type ReadingRow } from './store.ts'
 
 /** What `onResult` needs from the time the prompt was made. */
 interface PartContext {
@@ -190,7 +190,7 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
   const reading = (await readingById(tx, context.readingId)) as ReadingRow
   if (reading.jobId !== job.id || reading.partsRead !== context.part) return null
   const at = new Date(env.now())
-  const there = await pointsOf(tx, reading.id)
+  const there = await heldPointsOf(tx, reading.id)
   let leftOut = refused
   let made = 0
   let position = Math.max(0, ...there.map((p) => p.position))

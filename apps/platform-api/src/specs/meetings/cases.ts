@@ -36,7 +36,7 @@ import { isClean, pagesOfPrompt, placed } from './kind.ts'
 import { meetingPassages, saidAt, withName } from './passages.ts'
 import { pageText, placesFor, type Page, type PageText } from './places.ts'
 import { refusalOf } from './reading.ts'
-import { casesJobsOf, criteriaOf, deleteOpenQuestions, deletePoints, holdPoint, insertPoint, insertQuestion, lockReading, MEETING_CASES_KIND, MEETING_POINTS_KIND, pointsOf, questionsOf, readingById, readingOf, readingOfJob, updatePoint, wordsHash, type PointRow, type ReadingJob, type ReadingRow } from './store.ts'
+import { casesJobsOf, criteriaOf, deleteOpenQuestions, deletePoints, heldPointsOf, holdPoint, insertPoint, insertQuestion, lockReading, MEETING_CASES_KIND, MEETING_POINTS_KIND, pointsOf, questionsOf, readingById, readingOf, readingOfJob, updatePoint, wordsHash, type PointRow, type ReadingJob, type ReadingRow } from './store.ts'
 
 /** Whether a decision can need more than its own statement: not a time alone, and not what the meeting took back. */
 export const needsCases = (p: Pick<PointRow, 'kind' | 'state' | 'text'>): boolean => isDecision(p.kind) && p.state !== 'dropped' && (p.text !== '' || p.kind === 'page' || p.kind === 'remove')
@@ -79,7 +79,7 @@ interface By {
 
 /** One job for the next few decisions; false when none is left. A refusal of the job is thrown, and nothing is changed then. */
 async function startNext(env: MeetingsEnv, tx: OrgTx, reading: ReadingRow, by: By, source: 'person' | 'automation', only: ReadonlySet<string> | null): Promise<boolean> {
-  const points = await pointsOf(tx, reading.id)
+  const points = await heldPointsOf(tx, reading.id)
   const jobs = await casesJobsOf(tx, points)
   const isAtWork = (p: PointRow) => { const job = p.casesJobId === null || p.casesAt !== null ? undefined : jobs.get(p.casesJobId); return job !== undefined && !isFinalAgentJobStatus(job.status) }
   const wanted = points.filter((p) => (only ? only.has(p.id) && needsCases(p) && !isAtWork(p) : isToDo(p, jobs)))
@@ -140,7 +140,7 @@ export async function startCases(env: MeetingsEnv, at: { orgId: string; projectI
         async (tx) => {
           const reading = await held(tx)
           if (!reading) return
-          const points = await pointsOf(tx, reading.id)
+          const points = await heldPointsOf(tx, reading.id)
           const jobs = await casesJobsOf(tx, points)
           for (const p of points) if (isToDo(p, jobs)) await updatePoint(tx, p, { casesJobId: null, casesProblem: refusalOf(err) })
         },
