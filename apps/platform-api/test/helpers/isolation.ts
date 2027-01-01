@@ -517,6 +517,12 @@ async function deniedRowsOfA(ctx: TwoOrgContext, actorId: string, action: Action
   return (row as { n: number }).n
 }
 
+/** Nor is a place closed for somebody because the set-up of an earlier route made A go by what each person may read at the Git host (CTL-5). */
+async function everybodyByTheList(ctx: TwoOrgContext): Promise<void> {
+  const changed = await ctx.world.t.admin`update org_git_settings set repositories_by = 'list' where org_id = ${ctx.orgA.id} and repositories_by = 'person' returning org_id`
+  if (changed.length > 0) await ctx.world.deps.rights.settle(ctx.orgA.id)
+}
+
 /** A's own members call each organisation route whose action their role does not have: 403, and nothing changes. */
 export async function roleMatrixPass(input: PassInput): Promise<PassResult & { pairs: string[] }> {
   const problems: string[] = []
@@ -526,6 +532,7 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
     if (route.scope !== 'org') continue
     // a role of the organisation's own that the set-up of an earlier route gave to somebody (CTL-3) is not what their role may do
     await input.ctx.world.t.admin`delete from org_role_grants where org_id = ${input.ctx.orgA.id}`
+    await everybodyByTheList(input.ctx)
     const stand = standingFor(input.fixtures[id], input.ctx)
     let clean = true
     for (const role of ORG_ROLES) {

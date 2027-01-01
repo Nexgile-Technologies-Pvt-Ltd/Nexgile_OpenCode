@@ -970,6 +970,8 @@ async function aClosedPlace(ctx: TwoOrgContext, workspaceId: string, userId: str
   await ctx.world.t.admin`
     insert into workspace_access_held (org_id, workspace_id, user_id, role, added_by, created_at, held_at, why, provider, base_url)
     values (${ctx.orgA.id}, ${workspaceId}, ${userId}, 'editor', ${ctx.members.A.owner.userId}, ${at}, ${at}, 'no_access', 'github', 'https://github.com')`
+  // the others in A, who have no account at the Git host either, lose their places now and not with the call that is looked at
+  await ctx.world.deps.rights.settle(ctx.orgA.id)
 }
 
 /** AUT-1: a scheduled task of one of A's workspaces, its address with a secret for signatures, and a message that waits. */
