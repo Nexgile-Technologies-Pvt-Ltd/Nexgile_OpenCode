@@ -6,7 +6,7 @@
  * asked. Personal data is "never" from the beginning.
  */
 import type { ColumnRight, ColumnType } from '@nexgile/agent-spec/schema'
-import type { ColumnDescription, TableDescription } from './describe.ts'
+import { isMasked, type ColumnDescription, type TableDescription } from './describe.ts'
 import { wordsOf } from './names.ts'
 import { FREE_TEXT, looksPersonal } from './personal.ts'
 import { holdsDay } from './written-days.ts'
@@ -30,7 +30,8 @@ export type ProposedRight = 'never' | ColumnRight[]
 
 /** `joins`: the column is a part of the key or of a link to another table. Null: nobody can say it from here, and the person is asked. */
 export function proposedRight(table: Pick<TableDescription, 'name'>, column: ColumnDescription, joins: boolean): ProposedRight | null {
-  if (looksPersonal(table, column)) return 'never'
+  // somebody has decided already that this account does not see it
+  if (looksPersonal(table, column) || isMasked(column)) return 'never'
   // by month, also where a table of the days stands beside it
   if (joins) return holdsDay(column) ? ['show', 'group', 'join'] : ['show', 'join']
   const words = wordsOf(column.name)

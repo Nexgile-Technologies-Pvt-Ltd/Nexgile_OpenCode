@@ -21,7 +21,7 @@ export type Way = 'input' | 'less' | 'absent' | 'once_more' | 'not_now' | 'silen
 
 const WAYS: Readonly<Record<Exclude<Way, 'look'>, readonly string[]>> = {
   input: [
-    'bad_input', 'bad_operation', 'bad_query', 'several_rows', 'not_for_case', 'value_not_allowed', 'unknown_column', 'unknown_table', 'no_column', 'needs_key', 'needs_condition', 'wrong_content',
+    'bad_input', 'bad_operation', 'bad_query', 'several_rows', 'not_for_case', 'value_not_allowed', 'unknown_column', 'unknown_table', 'no_column', 'needs_key', 'needs_condition', 'wrong_content', 'values_hidden',
     'branch_moved', 'branch_not_allowed', 'author_not_allowed', 'file_not_allowed', 'holds_secret', 'repository_not_allowed', 'nothing_prepared', 'no_question', 'exists', 'other_kind', 'no_pull_request',
   ],
   less: ['too_large', 'too_long', 'too_many', 'too_many_rows', 'too_many_files', 'too_many_groups', 'too_many_to_add', 'too_much', 'too_expensive', 'cut_off', 'not_all', 'needs_index'],

@@ -2,6 +2,8 @@
 import { askedTests } from './asked-tests.ts'
 import { byNumberTests } from './by-number-tests.ts'
 import { farDaysTests } from './far-days-tests.ts'
+import { hiddenTests } from './hidden-tests.ts'
+import { hiddenOnOracle } from './hiding-places.ts'
 import { keyRuleTests } from './key-rules-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import { placeOn } from './meanings-servers.ts'
@@ -19,3 +21,4 @@ keyRuleTests('oracle', () => placeOn('oracle'), null)
 keySqlTests('oracle', () => placeOn('oracle'))
 partsTests('oracle', () => placeOn('oracle'))
 writtenDaysTests('oracle', () => placeOn('oracle'))
+hiddenTests('oracle', hiddenOnOracle, { hasMasks: true })

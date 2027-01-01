@@ -80,6 +80,11 @@ export interface ColumnDescription {
   written?: { as: WrittenDay; filled: number; odd: number }
   /** Its values say who somebody is, or it points at a column that does, whatever its name is. */
   aboutPerson?: boolean
+  /**
+   * The database has a mask for it: it shows this account something else in the place of the value, such as 0 or "xxxx". `shown`: only in what comes back, and a condition still goes by the real value.
+   * `everywhere`: in a condition too. `maybe`: it says that there is a mask, and not what the mask does for this account.
+   */
+  masked?: 'shown' | 'everywhere' | 'maybe'
   /** Of a field of documents: what was noticed in those that were looked at. Absent: each of them has it, with a value of one kind. */
   seen?: SeenInDocuments
 }
@@ -112,7 +117,7 @@ export interface TableDescription extends TableName {
   foreignKeys: ForeignKey[]
   rows: RowCount
   readable: boolean
-  /** The database shows this account only some of the rows, because the table has rules for rows. What is counted there is about those only. */
+  /** The table has rules for its rows, and the database shows this account only those that they let through. What is counted there is about those only. */
   someRowsOnly?: true
   /**
    * This is a list inside of documents, and each of its items is a row: `orders.lines[]` is the list `lines[]` in the documents of `orders`. Its columns are places in
@@ -241,6 +246,8 @@ export const placeOf = (table: TableName): string => `${table.schema}.${table.na
 export const tableKey = (table: TableName): string => JSON.stringify([table.schema, table.name])
 export const columnsPlace = (side: TableName & { columns: readonly string[] }): string => (side.columns.length === 1 ? `${placeOf(side)}.${side.columns[0]}` : `${placeOf(side)}.(${side.columns.join(', ')})`)
 
+/** True where the database says for sure that this account gets something else in the place of the value. */
+export const isMasked = ({ masked }: Pick<ColumnDescription, 'masked'>): boolean => masked === 'shown' || masked === 'everywhere'
 export const columnOf = (table: TableDescription, name: string): ColumnDescription | undefined => table.columns.find((column) => column.name === name)
 
 /** True when these columns together are different in each row, because the database says so. */

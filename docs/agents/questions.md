@@ -393,7 +393,8 @@ What is refused, each time with a sentence that says what to write instead:
   `avg(days_between(order.day, parcel.arrived))`. A table with a row for each language, whose key is the number and the language, brings one row
   once the query takes one of them: `name.language = 'E'`;
 - a sum of a column without `add_up`, and a sum over several currencies;
-- a table of which the person sees no row.
+- a table of which the person sees no row;
+- a number, a group or a condition of a value that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login). Its sum would be a plain 0, and nobody would notice.
 
 ### How a question runs
 
@@ -441,6 +442,7 @@ What is refused, each time with a sentence that says what to write instead:
 | `no_person` | Nobody is named for whom it is asked. An agent that starts by a clock has no rows to see, so a question needs a person |
 | `too_expensive` | It would read more than the connection allows |
 | `no_partner` | Of several sources: so many rows of one have [no partner](questions-across.md#in-a-runtime) in another that a number would be wrong. The sentence says how many, and what has an answer |
+| `values_hidden` | The database has said after the question that it [put something else in the place of a value](databases.md#what-the-database-hides-from-the-login), and the answer would be made of it |
 | `timeout` | The database needed longer than it may |
 | `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
 
@@ -799,7 +801,7 @@ chooses some, and a draft comes back:
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A column that looks like personal data is
   `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
-  is linked to such a column;
+  is linked to such a column. A column that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login) is `never` too, and the draft asks whether an agent needs it;
 - with a model, what the columns are called and mean, other words that people use, and a few numbers. The model sees names, comments and at most
   20 example values, and those only when all of them are short codes, such as `DE` or `in_transit`. The draft shows no other values either. A comment that is written like an order to the model is quoted to it as data and marked in the
   draft.

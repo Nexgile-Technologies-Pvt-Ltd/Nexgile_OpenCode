@@ -6,6 +6,7 @@
 import { asNumber, orNull, SqlFailed, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { columnOf, isAppEngine, tableKey, type AccountReport, type ColumnDescription, type AskedEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
+import { MASK_ROWS, withMasks } from './masks.ts'
 import { countDays, type DayQuestion } from './written-days.ts'
 
 /** What a query has to know about a column. */
@@ -49,6 +50,8 @@ export interface PlainSql {
   fromNothing: string
   /** The system knows a query inside of a query only in "where", so values are looked for with a join. */
   joins?: true
+  /** The system can show an account something else in the place of a value, and its catalogue does not say so. */
+  hides?: true
   /** Two texts with different orders of letters, which the system does not compare. */
   areDifferentOrders(error: unknown): boolean
   whyOf: WhyOf
@@ -128,7 +131,12 @@ export function plainReader(connection: SqlConnection, name: string, engine: Ask
         const columns = known.get(tableKey(view))!.columns
         await connection.query(`select count(*) as ${as('done')}${columns.map((column, index) => `, count(${sql.value(sql.quoted(column.name), column)}) as ${as(`v${index}`)}`).join('')} from (${sql.limited(`select * from ${tableIn(sql, view)}`, 1)}) f`, [])
       }
-      return await withoutBroken(remember(await catalogue.describe(wanted)), (table) => table.kind === 'view', look, catalogue.brokenView)
+      const answer = await withoutBroken(remember(await catalogue.describe(wanted)), (table) => table.kind === 'view', look, catalogue.brokenView)
+      if (!sql.hides) return answer
+      const tables: TableDescription[] = []
+      const masks = (table: TableDescription) => ({ quoted: as, value: (column: ColumnDescription) => sql.value(sql.quoted(column.name), column), rows: (columns: string) => sql.limited(`select ${columns} from ${tableIn(sql, table)}`, MASK_ROWS) })
+      for (const table of answer.tables) tables.push(table.readable ? await withMasks(connection, table, masks(table)) : table)
+      return remember({ ...answer, tables })
     },
 
     async matches({ from, to, when }: LinkQuestion): Promise<Matches | null> {

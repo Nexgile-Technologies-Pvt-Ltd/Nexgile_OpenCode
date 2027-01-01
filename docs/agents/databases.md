@@ -516,6 +516,33 @@ grant view definition on object::rules.tickets to agent_reader;
 
 SQL Server compares in its own way in a rule or a query, and can take a letter for a similar one. So a person whose name has other signs than those of English gets such a read refused. With `person: { column: owner }` it works for every name.
 
+## What the database hides from the login
+
+A database can hide something from a login, and its answer does not say so. A **rule for rows** lets only some of them through, so a sum is the sum of those. A **mask** puts something else in the place of
+a value: the sum of hidden amounts is a plain 0 on SQL Server and Oracle, and their newest day is one of the year 1900 or 2001. The Runtime therefore asks the database what it hides before an agent uses
+a table, and [the check of the business map](map-checks.md) and [a draft](questions.md#draft-from-the-database) say it too.
+
+- **Rows are missing:** the question is answered, and the agent is told of which table only some rows count, and says so. The rules are the decision of whoever looks after the database.
+- **A value is hidden:** nobody gets a number or a group that is made of it, and no hidden number or day is shown. The question is refused with the name of the column (`bad_query`, or `values_hidden` when the database says it only
+  after the question). A hidden text such as `j***@acme.test` may be shown, and the agent says that it is hidden. SQL Server and Oracle still choose rows by the real value, so a condition on it works there.
+- **The login may see everything**, by `UNMASK`, `EXEMPT REDACTION POLICY` or `BYPASSRLS`: nothing is hidden, and nothing is said.
+
+To let agents use such a column, give the login the right to see it. Otherwise say `agents_may: never` for it in the business map, which a draft does by itself. Each system tells another part of it:
+
+| System | Rules for rows | Masks |
+| --- | --- | --- |
+| PostgreSQL | Said, also behind a view. A rule that lets everything through does not count | It has none of its own. A view that puts `'xxxx'` in a column is a column with this text |
+| SQL Server | Said, also behind a view whose tables the login may see. A table of up to 100,000 rows is counted, so a rule that hides nothing from this login is not said. A table without any statistics says nothing | Said, also behind a view |
+| Oracle | Said, also behind views | Said, also behind a view, by how 1,000 rows are counted |
+| Snowflake | It tells an ordinary login nothing | It names the mask of a column, and not whether this role gets the real value. The agent then says that it can be hidden. A mask that a tag brings is not named |
+| Databricks | Said, when a filter stands at the table itself | As Snowflake. A mask or a filter of a policy for a whole catalogue is not named |
+| BigQuery | Said after each question | Said after each question, and then an answer that is made of it is not given |
+| Redshift | Said, also behind a view | It tells an ordinary login nothing |
+| MySQL, MariaDB, MongoDB, DynamoDB | They have neither. A view can do the same, and then the table that agents ask is the view | |
+
+Where the table says "nothing", look yourself once: ask for a few rows with the login of the connection, and hold them against what you know. A fixed read of a package gives what the database
+gives, also a hidden value, and only BigQuery says so then. PostgreSQL, SQL Server and Oracle were tried as real servers. The four warehouses were tried as made-up ones that follow their documentation.
+
 ## The newest rows of a large table
 
 A read such as "the newest 50 tickets" (`order: [{ column: created_at, direction: down }]`, `limit: 50`) is there in a few thousandths of a second when the table has an index on this column. Without

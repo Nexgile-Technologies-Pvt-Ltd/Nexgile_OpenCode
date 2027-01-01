@@ -10,7 +10,7 @@ import type { Actor, BusinessMap } from '../entry/entry.ts'
 import { keyOf } from '../entry/entry.ts'
 import { mergeDrafts, withStanding, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
-import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
+import { isMasked, placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { isShortCode, looksPersonal, mayGiveExamples, saysWho } from './personal.ts'
 import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, textTableGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
@@ -250,11 +250,23 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     }
   } else decided = { ...decided, questions: [...decided.questions, ...asked.questions] }
 
-  for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and this account sees only some of them, or none. What was found here is about those. Does an agent need the others?` })
+  for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and the database shows this account only those that they let through. What was found here is about those. Does an agent need the others?` })
+  for (const table of tables) decided.questions.push(...maskQuestions(table))
   for (const table of tables) if (isNamedLikeCopy(table)) decided.questions.push({ code: 'maybe_copy', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" is named like a copy, and no table was found that it is a copy of. Is it still in use?` })
   for (const table of unread) decided.questions.push({ code: 'unreadable', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `Nobody has looked at a row of "${placeOf(table)}", because the account may not read it. This draft says only what the database says about the table. Is it needed for this process? Then somebody has to give the account the right to read it.` })
   for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
   return { tables: [...described, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+}
+
+/** Columns in whose place the database shows something else. Nobody who reads the draft could see it: a hidden amount is a plain 0. */
+function maskQuestions(table: TableDescription): OpenQuestion[] {
+  const named = (is: (column: ColumnDescription) => boolean) => new Intl.ListFormat('en').format(table.columns.filter(is).map(({ name }) => `"${name}"`))
+  const [sure, maybe] = [named(isMasked), named(({ masked }) => masked === 'maybe')]
+  const question = (text: string): OpenQuestion => ({ code: 'masked', table: { schema: table.schema, name: table.name }, place: placeOf(table), text })
+  return [
+    ...(sure === '' ? [] : [question(`The database does not show this account what stands in ${sure} of "${placeOf(table)}": it gives something else in its place, such as 0 or "xxxx" (a mask). Does an agent need it? Then somebody has to give the account the right to see it.`)]),
+    ...(maybe === '' ? [] : [question(`The database has a mask for ${maybe} of "${placeOf(table)}", and does not say whether this account gets the real value. Look at a few rows with this account: is it the real one?`)]),
+  ]
 }
 
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

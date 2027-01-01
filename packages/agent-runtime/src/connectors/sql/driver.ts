@@ -106,6 +106,8 @@ export interface RawAnswer {
   kinds?: ColumnKind[][]
   /** What a reader has to know about this answer, in the words of the system. */
   notes?: string[]
+  /** Of a system that says it after each question: whether rules left rows out, and whether something else stood in the place of a value (a mask). Undefined: it does not say. */
+  hides?: { rows: boolean; values: boolean }
   /** There were more rows than the limit. */
   more: boolean
   /** What the question took over there, from a system that says it. */

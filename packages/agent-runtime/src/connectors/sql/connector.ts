@@ -16,7 +16,7 @@ import { notNamed, whyNoSettings } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
-import { answerOf, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
+import { answerOf, hidingIn, KnownTables, madeFor, type MadeQuestion, unseenIn } from './asked.ts'
 import { askOver } from './asking.ts'
 import { CHECK_SAYS } from './check-says.ts'
 import { type Contents, contentsOf, describedContents, isAskedSystem } from './contents.ts'
@@ -200,9 +200,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   }
 
   /** The query of this database for a question that a model asks. */
-  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes: string[] }> {
+  async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes(said: RawAnswer['hides']): string[] }> {
     const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings, isPlain), isKept, notes: unseenIn(asks, unseen) }
+    return { ...madeFor(asks, tables, found.settings, isPlain), isKept, notes: (said) => [...hidingIn(asks, tables, said), ...unseenIn(asks, unseen)] }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -291,7 +291,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             const last = hasGiven ? [] : made.lines([])
             if (last.length > 0) await call.rowsInto!.take(last)
           }
-          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes(answer.hides)] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes], ...(used && { used }), ...sent }
         } catch (error) {
           if (!(error instanceof SqlFailure)) throw error
@@ -473,7 +473,7 @@ function asking(session: Session): Session & Required<Pick<Session, 'askDocument
 }
 
 /** What a reader has to know about where the rows come from. */
-export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more }: Pick<RawAnswer, 'behindSeconds' | 'more'>): string[] {
+export function notesAbout(operation: Operation | AskedOperation, { behindSeconds, more, hides }: Pick<RawAnswer, 'behindSeconds' | 'more' | 'hides'>): string[] {
   const notes: string[] = []
   // what the database measures now is better than what the package says in general
   if (typeof behindSeconds === 'number') notes.push(behindSeconds > 0 ? `The database is a copy and can be ${secondsInWords(behindSeconds)} behind.` : 'The database is a copy and is not behind.')
@@ -482,6 +482,11 @@ export function notesAbout(operation: Operation | AskedOperation, { behindSecond
     if (operation.behind !== undefined) notes.push(`The database is a copy, and what stands in it can be ${behindInWords(operation.behind)} old.`)
   }
   if (more && 'columns' in operation && !operation.order) notes.push(`There are more rows than the ${operation.limit} that are asked for. The read names no order, so these are any of them.`)
+  // a question of a model says it itself, with the names of the map (`hidingIn`)
+  if (hides && !('asks' in operation)) {
+    if (hides.rows) notes.push('The database has rules for rows, and gives this connection only those that they let through.')
+    if (hides.values) notes.push('The database hides a value from this connection (a mask), and something else stands in its place. It does not say which. Do not take a number or a day of it for the real one.')
+  }
   return notes
 }
 

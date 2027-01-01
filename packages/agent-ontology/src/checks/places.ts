@@ -3,9 +3,10 @@ import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
 import { rowsNote } from '../entry/rows-note.ts'
 import { databaseEvidence, findNeeded, tablesNeeded, type DatabaseNow } from '../evidence/database.ts'
-import { placeOf, type DatabaseReader, type TableDescription } from '../from-sql/describe.ts'
-import { failed, fieldsAt, namesIn, notRun, passed, type Checked } from './look.ts'
+import { columnOf, placeOf, type DatabaseReader, type TableDescription } from '../from-sql/describe.ts'
+import { failed, fieldsAt, namesIn, notRun, passed, type Checked, type Finding, type FindingCode } from './look.ts'
 import type { RowQuestions } from './rows.ts'
+import { listed } from './say.ts'
 
 export interface DatabaseToCheck {
   reader: DatabaseReader
@@ -74,5 +75,32 @@ function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string
     const isRare = look.evidence.isOfSome === true && wrong.length === 0 && unseen.length > 0 && !unseen.includes(undefined)
     return { result, table: null, ...(isRare && { unseen: { table: table!, columns: unseen as string[] } }) }
   }
-  return { result: passed('table', [], rowsIn(object, table)), table }
+  const { findings, isWrong } = table === null ? { findings: [], isWrong: false } : hiddenOf(object, table)
+  // an answer needs the table also then: the query says itself what of it nobody can ask
+  return { result: (isWrong ? failed : passed)('table', findings, rowsIn(object, table)), table }
+}
+
+/** What the database hides from the account. `isWrong`: agents may use a field whose real value the account never gets, so a wrong number or a wrong record would come of it. */
+function hiddenOf(object: EntryContent, table: TableDescription): { findings: Finding[]; isWrong: boolean } {
+  const key = new Set(namesIn(object.key))
+  const shapes = (object.fields ?? {}) as Record<string, { agents_may?: unknown } | null>
+  const used = fieldsAt(object).flatMap(({ field, column }) => {
+    const { masked, kind } = columnOf(table, column) ?? {}
+    const may = shapes[field]?.agents_may
+    if (masked === undefined || (may === 'never' && !key.has(field))) return []
+    const counted = Array.isArray(may) && (may.includes('group') || (masked === 'everywhere' && may.includes('join')))
+    return [{ field, masked, isWrong: masked !== 'maybe' && (kind !== 'text' || key.has(field) || counted) }]
+  })
+  const finding = (code: FindingCode, fields: string[], text: string): Finding[] => (code !== 'some_rows' && fields.length === 0 ? [] : [{ code, fields, count: 0, of: 0, text }])
+  const of = (is: (one: (typeof used)[number]) => boolean): string[] => used.filter(is).map(({ field }) => field)
+  const [wrong, shown, maybe] = [of((one) => one.isWrong), of((one) => !one.isWrong && one.masked !== 'maybe'), of(({ masked }) => masked === 'maybe')]
+  return {
+    findings: [
+      ...(table.someRowsOnly ? finding('some_rows', [], `"${placeOf(table)}" has rules for its rows, and the database shows this account only those that they let through. Every number of it is about those rows alone.`) : []),
+      ...finding('masked', wrong, `The database does not show this account what stands in ${listed(wrong)}: it gives something else in its place, such as 0 or "xxxx" (a mask). Give the account the right to see it, or say that agents never use it.`),
+      ...finding('mask_there', shown, `The database does not show this account what stands in ${listed(shown)}: it gives something else in its place, such as "xxxx" (a mask).`),
+      ...finding('mask_there', maybe, `The database has a mask for ${listed(maybe)}, and does not say whether this account gets the real value. Look at a few rows with this account.`),
+    ],
+    isWrong: wrong.length > 0,
+  }
 }

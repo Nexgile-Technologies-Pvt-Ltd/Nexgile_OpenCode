@@ -10,6 +10,7 @@ import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-s
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
+import { hiddenIn } from './hidden.ts'
 import { bare, functionOf, isNumber, keyRead, lastOf, nameOf, numberRead, readFormula, type FunctionKind, type ReadFormula } from './read.ts'
 import type { QuestionSql } from './sql.ts'
 import { NotWritten, type Portion, RowsWriter, type AskedRows, type Asking } from './write.ts'
@@ -42,6 +43,8 @@ export interface WrittenQuestion {
 const MARK = '\u0001'
 
 export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, tables: ReadonlyMap<string, QuestionTable>, asking: Asking, { isPlain = true }: { /** False: in the order of an index, where there can be one. See `early`. */ isPlain?: boolean } = {}): WrittenQuestion {
+  const { refused } = hiddenIn(question, tables)
+  if (refused !== null) throw new NotWritten(refused)
   // where a value stands is only known when the whole query is there
   const marked: QuestionSql = { ...sql, place: (at) => `${MARK}${at - 1}${MARK}` }
   const values: string[] = []
