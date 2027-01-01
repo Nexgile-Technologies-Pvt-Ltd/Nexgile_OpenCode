@@ -20,7 +20,7 @@
  *   switch for the organisation takes away Publish, Add from library and the notice (the API answers 403
  *   `feature_disabled`), and Keep mine still works.
  */
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { LIBRARY_BUNDLE_CONTENT_TYPE, type PlatformClient, type SkillSummary } from '@nexgile/platform-client'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
@@ -30,7 +30,7 @@ import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, skillDeeds, skillRow } from './support/skills-page.ts'
 import { inDocumentMenu } from './support/document-actions.ts'
-import { caretAtEndOf, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { caretAtEndOf, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -69,6 +69,22 @@ async function skillNamed(team: SpecsTeam, projectId: string, name: string): Pro
 
 async function attachScreenshot(page: Page, name: string): Promise<void> {
   await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' })
+}
+
+/**
+ * The team writes its next version on the skill's own page: publishing wrote a version of the text, and from then on the text is the one that the
+ * editor holds, which no seed replaces. `changes`: what stood there, and what stands there after.
+ */
+async function writeNextVersion(context: BrowserContext, team: SpecsTeam, skill: { id: string; key: string; name: string }, changes: ReadonlyArray<readonly [was: string, now: string]>): Promise<void> {
+  const writing = await context.newPage()
+  await writing.goto(`${skillsPage(team, skill.key)}/${skill.name}`)
+  await expect(writing.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  for (const [was, now] of changes) {
+    await selectText(writing, was)
+    await writing.keyboard.type(now)
+  }
+  await untilStored(team, skill.id, (markdown) => changes.every(([was, now]) => markdown.includes(now) && !markdown.replaceAll(now, '').includes(was)), 'the next version')
+  await writing.close()
 }
 
 test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge with mine as suggestions, Update from source, Keep mine; Specs agent skills never load in desktop apps; a Viewer reads only', async ({ page, browser, specsTeam }) => {
@@ -178,7 +194,7 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
 
   // B's team edits its copy; A's team writes version 2 and publishes it; the Owner approves it
   await seedDocument(team, bCopy.id, skillText(NAME, B_EDIT))
-  await seedDocument(team, own.id, skillText(NAME, V2))
+  await writeNextVersion(editor.context, team, { id: own.id, key: 'ALP', name: NAME }, [[V1[1]!, V2[1]!], [V1[3]!, V2[3]!]])
   const second = await asEditor.call('specs.skills.publish', { params: { orgId: team.orgId, projectId: a.id, documentId: own.id } })
   expect(second.version).toMatchObject({ version: 2, review: 'pending' })
   await owner.call('skills.library.approve', { params: { orgId: team.orgId, skillId: librarySkillId!, version: 2 } })
@@ -341,7 +357,7 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   expect(await storedMarkdown(team, copies[0]!.id)).toBe(await storedMarkdown(team, intlDoc.id))
 
   // version 2, approved: B's copy says so; then the library's kill switch for this organisation
-  await seedDocument(team, intlDoc.id, intlText.replace('✅', '✅✅'))
+  await writeNextVersion(editor.context, team, { id: intlDoc.id, key: 'ONE', name: intl }, [['vérifier chaque critère ✅', 'vérifier chaque critère ✅✅']])
   await asEditor.call('specs.skills.publish', { params: { orgId: team.orgId, projectId: a!.id, documentId: intlDoc.id } })
   await owner.call('skills.library.approve', { params: { orgId: team.orgId, skillId: intlSkill.id, version: 2 } })
   await editor.page.reload()
