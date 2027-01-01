@@ -241,6 +241,8 @@ kubectl exec deployment/agents -- nexgile-agent-runtime try-models
 3. Say for each agent [who answers for it and which systems it may use](identities.md#what-an-administrator-sets). Until then, nothing leaves for it.
 4. [Start a run](starts.md), and look at it in the Console.
 
+Until the first release is active, [the first page of the area](console.md#the-first-day-of-an-area) says which of these things are there, and who does the rest.
+
 ## Let programs run
 
 Some agents and steps work with a program: they add up a table, draw a chart, or bring a file into another form. The Runtime never runs such a program itself. It needs the service of the sealed boxes, which is off in the chart. [Turn it on](sealed-box.md#in-a-cluster) when somebody needs it: it asks for nodes with gVisor. Until then a program is refused, and everything else works.

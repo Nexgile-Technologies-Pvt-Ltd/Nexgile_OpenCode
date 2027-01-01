@@ -96,6 +96,7 @@ export const LATE = [
   'evidence',
   'figures',
   'files.password',
+  'firstSteps',
   'guard',
   'help',
   'identities',

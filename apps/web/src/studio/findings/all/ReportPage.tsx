@@ -68,6 +68,9 @@ function Sums({ report: { sums, open, late } }: { report: StudioFindingsReport }
   )
 }
 
+/** Nothing was found, nothing repaired, no look cost anything and nothing waits: a day before the first look, or a filter under which nothing ever was. */
+export const isBlank = ({ sums, open, late }: StudioFindingsReport): boolean => sums.found === 0 && sums.repaired === 0 && Number(sums.lookUsd) === 0 && late === 0 && STUDIO_SEVERITIES.every((severity) => open[severity] === 0)
+
 const BARS = [['found', 'studio.findings.report.found', 'bg-info-solid'], ['repaired', 'studio.findings.report.repaired', 'bg-accent-solid']] as const
 /** So high is the highest bar, in rem. */
 const HIGH = 9
@@ -194,9 +197,13 @@ function OpenReport({ client }: { client: FindingsClient }) {
       {!report && error === null && <LoadingRows label={t('studio.findings.report.reading')} />}
       {report && (
         <div aria-busy={isOther || undefined} className={`flex min-w-0 flex-col gap-4 sm:gap-6 ${isOther ? 'opacity-60' : ''}`}>
-          <Sums report={report} />
-          <Bars months={report.months} />
-          <Months report={report} />
+          {isBlank(report) ? <p className="max-w-3xl text-label text-secondary" data-report-blank="">{t('studio.findings.report.blank')}</p> : (
+            <>
+              <Sums report={report} />
+              <Bars months={report.months} />
+              <Months report={report} />
+            </>
+          )}
         </div>
       )}
     </div>

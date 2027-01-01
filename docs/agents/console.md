@@ -72,6 +72,18 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
   NEXGILE_E2E_CHROMIUM=/tmp/chromium-1060/chrome-linux/chrome bun run test:e2e --project=chromium
   ```
 
+### The first day of an area
+
+As long as no release is active in an area, its first page begins with **What comes first** (`src/pages/FirstSteps.tsx`). It names the three things that an agent needs before it can work there, says of each whether it is there, and leads whoever may do it to the page for it. Everybody else reads who does it.
+
+| What | It is there when | Who does it |
+| --- | --- | --- |
+| Somebody who installs agents | somebody has the role `operator` in the area. Whoever gets it through a group counts from the first sign-in | An administrator, on the page [People and keys](#people-and-keys) |
+| A model | a role such as `main` has one | An administrator on the page [Models](#models), in an area with the parts `models` and `settings`. Elsewhere the [settings file](runtime.md) names it |
+| A release that is active | the list goes away | An operator, on the page [Releases](#releases), from a file or from Studio |
+
+`GET /api/v1/areas/<area>` says the same under `firstSteps`, and leaves it out once a release is active. Which connections an agent needs depends on its release, so [the page of the release](#releases) says that.
+
 ### Short tours
 
 The first time somebody opens Knowledge bases, Cost, Quality or the pages for employees, a card offers to show the page in a few steps. It comes once, and stands under **Help** at the top of the page afterwards ([Short tours](tours.md)). An area has them with the switch `tours`.
@@ -755,6 +767,7 @@ An answer can get lost, a request may never arrive, and a session can be over at
 - The name of the sentence for "nobody knows" ends in `.unsure`, by which the test finds it.
 - After each button a sentence is read out that says what became of it. The entry of the button in `e2e/support/buttons.ts` has it in `hears`, and the test fails when the page does not say it, says it twice, or moves the keyboard after it.
 - A button that stands there may be pressed. Who may press it is asked of its route, with `maySee({ needs: 'limits.set' }, area.roles)`, and not of a list of roles in the page. Somebody who reads that there is something to do, and may not do it, reads also who can: an administrator sees no memories, so the page says that it takes the role “Operator” or “Auditor” as well. `e2e/each-role.e2e.ts` opens one or two places of each part of the Console as somebody who has another role and no more; `NEXGILE_E2E_EACH_ROLE=all bunx playwright test --config e2e/playwright.config.ts each-role --project=chromium` opens every button with every such role, which takes an hour. A new part gets a line in its `ONE_OF_EACH`.
+- A sentence that says who does something, such as "An operator installs one", names a role that may do it, and in German by the name that the role has on the first page: “Verwaltung” (or *Administrator*), “Betrieb”, “Freigabe”, “Prüfung”, “Entwicklung”. `src/i18n/__tests__/who-does-it.test.ts` holds both. Where a new kind of sentence belongs to one route, add a line to its `DOES`.
 
 ### What stays in its place
 

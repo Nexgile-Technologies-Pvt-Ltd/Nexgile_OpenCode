@@ -5254,6 +5254,32 @@
                           "workbench"
                         ]
                       }
+                    },
+                    "firstSteps": {
+                      "type": "object",
+                      "properties": {
+                        "hasOperator": {
+                          "type": "boolean"
+                        },
+                        "hasModel": {
+                          "type": "boolean"
+                        },
+                        "installed": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "hasStudio": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "hasOperator",
+                        "hasModel",
+                        "installed",
+                        "hasStudio"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [

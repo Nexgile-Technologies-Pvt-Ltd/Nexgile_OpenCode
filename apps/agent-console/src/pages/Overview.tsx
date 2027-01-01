@@ -24,6 +24,9 @@ const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(i
 /** Six numbers of the runs of this area, only where this part is on. */
 const CARDS = { path: 'overview/runs', load: async () => (await withLateTexts(import('../runs/pages/CardsOfRuns.tsx'), 'runs.cards', 'runs.find')).CardsOfRuns }
 
+/** Only as long as no release is active in the area. */
+const FIRST_STEPS = { path: 'overview/first-steps', load: async () => (await withLateTexts(import('./FirstSteps.tsx'), 'firstSteps')).FirstSteps }
+
 const NEW_PARTS = { path: 'overview/new-parts', load: async () => (await import('../new-parts/pages/PartsThatAreOn.tsx')).PartsThatAreOn }
 
 export function Overview({ area, me }: ConsolePageProps) {
@@ -32,6 +35,7 @@ export function Overview({ area, me }: ConsolePageProps) {
   const now = useNow()
   return (
     <Page title={area.name} known={known}>
+      {known.data?.firstSteps && <OpenPage page={FIRST_STEPS} area={area} steps={known.data.firstSteps} />}
       {known.data?.features?.includes('runs') && <OpenPage page={CARDS} area={area} />}
       <section aria-labelledby="roles" className="max-w-prose">
         <h2 id="roles" className="mb-2 text-label-lg font-semibold">

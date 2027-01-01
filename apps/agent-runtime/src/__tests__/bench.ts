@@ -411,6 +411,8 @@ BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
 for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer', 'hygrometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
 BUDGET_AREAS[NO_MODEL] = { parts: ['files'], settings: '    locked: [parts.web]\n' }
+// nothing is installed there, and nobody has a role: the first day of a customer (#2215)
+BUDGET_AREAS.daybreak = { parts: [] }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {

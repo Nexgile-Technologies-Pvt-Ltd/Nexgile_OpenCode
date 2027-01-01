@@ -746,6 +746,12 @@ test('nothing there yet, slow answers, and a service that is away: a waiting sta
   await isThere(page)
   await expect(press(page, 'findings-never')).toContainText('No agent does real work yet.')
   await expect(page.locator('[data-findings-card], [data-look-at-many]')).toHaveCount(0)
+  // the report says it in a sentence, and draws no chart of zeros
+  await page.goto(allPath(org, {}, '/report'))
+  await expect(page.locator('[data-report-blank]')).toHaveText(/^No look has found a mistake in these months, and none waits\./)
+  await expect(page.locator('[data-report-bars], [data-sum], table')).toHaveCount(0)
+  await page.goto(allPath(org))
+  await isThere(page)
   await threeAgents(page, org)
   const gate = Promise.withResolvers<void>()
   const read = /\/studio\/findings\/agents/
