@@ -10,7 +10,7 @@ import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, 
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
-import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { inSpaceWording, renderBody, sentence, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 import { asReadBy, readerLocale } from './reader.ts'
 
 const P = 'web.notifications.email'
@@ -2791,8 +2791,7 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
 export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
   const ctx = inSpaceWording(given)
   const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx))
-  const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
-  return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
+  return { subject: sentence(ctx, subject), about: about ? sentence(ctx, about) : null, path: action?.href ?? null }
 }
 
 export interface DigestItem {
@@ -2808,7 +2807,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
     const { subject, about, action } = asReadBy(ctx, () => (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx))
     // five times "Dana accepted your suggestion" says nothing without where
-    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
+    const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: sentence(ctx, subject), about: sentence(ctx, about) } } : subject
     return { ...line, href: action?.href ?? null }
   })
   const rest = items.length - lines.length

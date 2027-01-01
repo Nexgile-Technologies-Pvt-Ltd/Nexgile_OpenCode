@@ -927,6 +927,20 @@ describe('escaping and header values', () => {
     for (const words of domains) expect(words).not.toContain('\u200c')
   })
 
+  test('a name in Arabic keeps its place beside a number in the subject, the text and the HTML part, and the email runs from the left in every mail program (#2509)', () => {
+    const { ctx } = ctxRecording({ orgName: 'شركة' })
+    const name = 'المبيعات "كل"'
+    const sent = renderEmail('data.answer', { ...SAMPLE_PAYLOADS['data.answer'], title: name }, ctx)
+    expect(sent.subject).toStartWith(`\u200e${name}\u200e: `)
+    expect(sent.html).toContain('المبيعات &quot;كل&quot;\u200e')
+    expect(sent.html).toContain('<table role="presentation" dir="ltr" width="100%"')
+    // the name of the sender is no sentence, and a program that looks for spam reads it
+    expect(renderEmail('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], orgName: 'شركة' }, { ...ctx, guest: true }).from ?? '').not.toContain('\u200e')
+    // in a list each line is a sentence within a sentence
+    const digest = renderDigest([{ type: 'data.answer', data: { ...SAMPLE_PAYLOADS['data.answer'], title: name } }, { type: 'data.answer', data: SAMPLE_PAYLOADS['data.answer'] }], ctx).text
+    expect(digest).toContain(`- \u200e${name}\u200e: `)
+  })
+
   test('a subject is at most 120 characters', () => {
     const { ctx } = ctxRecording()
     const e = renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], title: 'x'.repeat(200) }, ctx)
