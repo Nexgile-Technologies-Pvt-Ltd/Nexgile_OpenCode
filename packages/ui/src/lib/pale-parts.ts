@@ -198,9 +198,11 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
         ink ??= seen
       }
       const signs = [...one.querySelectorAll('svg, img')].filter(isSeen)
+      // the browser draws the tick of a box that is ticked
+      const ticks = [...one.querySelectorAll(':is(input[type="checkbox"], input[type="radio"]):checked')].filter(isSeen).length
       const sign = signs[0]?.querySelector('path, line, rect, circle, polyline, polygon')
       const filled = sign ? getComputedStyle(sign).fill : 'none'
-      return { bold, size, strong, ink, words, decorated, signs: signs.length, filled: filled !== 'none', ground: area(one), isNamed: ((one as HTMLElement).innerText ?? '').trim() !== '' }
+      return { bold, size, strong, ink, words, decorated, signs: signs.length + ticks, filled: filled !== 'none', ground: area(one), isNamed: ((one as HTMLElement).innerText ?? '').trim() !== '' }
     }
     const isOther = (one: Element, like: Element) =>
       one !== like && one.tagName === like.tagName && one.getAttribute('role') === like.getAttribute('role') && !one.contains(like) && !like.contains(one) && !isOff(one) && isSeen(one)

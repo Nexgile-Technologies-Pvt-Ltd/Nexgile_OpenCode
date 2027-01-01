@@ -106,6 +106,10 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     // the row draws the line, and a link says which page is open
     expect(await chosen('<ul><li style="border-left: 3px solid #00857a"><a href="#a" aria-current="page">A</a></li><li style="border-left: 3px solid transparent"><a href="#b">B</a></li></ul>')).toEqual([])
     expect(await chosen('<ul><li style="background: #eee"><a href="#a" aria-current="page">A</a></li><li><a href="#b">B</a></li></ul>')).toEqual(['what says that it is chosen is too pale (1.2 on #eeeeee): a "A" (.)'])
+    // a row that is selected has its tick
+    const rows = (tick: string) => `<div role="grid"><div role="row" aria-selected="true" style="background: #e2f1f1"><input type="checkbox" aria-label="A" ${tick}> A</div><div role="row" aria-selected="false"><input type="checkbox" aria-label="B"> B</div></div>`
+    expect(await chosen(rows('checked'))).toEqual([])
+    expect(await chosen(rows(''))).toHaveLength(1)
     // a part of a drawing has its line in the drawing
     const boxes = (line: string) => `<svg width="200" height="60"><g role="button" aria-current="true" aria-label="A"><rect x="5" y="5" width="60" height="40" fill="#fff" ${line}/></g><g role="button" aria-label="B"><rect x="90" y="5" width="60" height="40" fill="#fff" stroke="#777"/></g></svg>`
     expect(await chosen(boxes('stroke="#00857a" stroke-width="2.5"'))).toEqual([])
