@@ -149,11 +149,18 @@ test('a package is asked for, a push changes the answer, and a new weakness come
   await expect(hit(page, 'billing-demo').locator('[data-owners]')).toHaveText(words('nobody'))
 
   // a weakness becomes known: it stands on the page, and a message says so once
+  // (what the first look at the open database brings is old: nobody is told of it)
+  const age = page.locator('[data-database]')
+  await readWeaknesses(org.id)
+  await expect(async () => {
+    await open(page, org)
+    await expect(age).toHaveAttribute('data-database', /^20/, { timeout: 1_000 })
+  }).toPass({ timeout: 90_000 })
   const known = weakness(stream, '2.4.1', { summary: 'Sends files to a stranger', level: 'CRITICAL', aliases: [`CVE-2027-${Date.now() % 1_000_000}`] })
   const beside = weakness(tools, '5.0.0', { level: 'MODERATE', summary: 'Reads too much' })
   numbers = [known.id, beside.id]
   await advisories({ put: [known, beside] })
-  await readWeaknesses()
+  await readWeaknesses(org.id)
   await open(page, org)
   await expect(page.locator(`[data-news-of="${known.id}"]`)).toContainText(words('news.hits_other', { number: 2 }), { timeout: 100_000 })
   await expect(page.locator(`[data-news-of="${known.id}"] [data-mark="told"]`)).toBeVisible({ timeout: 100_000 })
@@ -182,8 +189,7 @@ test('a package is asked for, a push changes the answer, and a new weakness come
   await fakeGithub.pushCommit(policy, { 'Gemfile.lock': `GEM\n  remote: https://rubygems.org/\n  specs:\n    ${tools} (1.0.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  ${tools}\n` }, 'Another system')
   await fakeGithub.sendWebhook('push', undefined, { repo: policy })
   await allRead(page, org, 4)
-  await readWeaknesses('RubyGems')
-  const age = page.locator('[data-database]')
+  await readWeaknesses(org.id, 'RubyGems')
   await expect(async () => {
     await open(page, org, known.id)
     await expect(age).toHaveAttribute('data-database', /^20/, { timeout: 1_000 })
@@ -193,7 +199,7 @@ test('a package is asked for, a push changes the answer, and a new weakness come
   // what did not change is not opened again, so something new has to be in the broken file
   await advisories({ put: [gem], state: 'broken', system: 'RubyGems' })
   try {
-    await readWeaknesses('RubyGems')
+    await readWeaknesses(org.id, 'RubyGems')
     await expect(async () => {
       await open(page, org, known.id)
       await expect(page.locator('[data-database="broken"]')).toContainText(words('database.broken'), { timeout: 1_000 })
@@ -203,7 +209,7 @@ test('a package is asked for, a push changes the answer, and a new weakness come
     await expect(answer(page).getByRole('heading')).toHaveText(words('answer.unknown'))
   } finally {
     await advisories({ state: 'ok', system: 'RubyGems' })
-    await readWeaknesses('RubyGems')
+    await readWeaknesses(org.id, 'RubyGems')
   }
   await expect(async () => {
     await open(page, org, gem.id)
