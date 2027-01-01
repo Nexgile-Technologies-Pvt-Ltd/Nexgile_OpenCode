@@ -93,7 +93,7 @@ function Asked({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone:
   return (
     <>
       <p className="wrap-anywhere whitespace-pre-line" data-ask-words="">
-        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">“{r.reason}”</span></>}
+        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">{t('web.budgets.asks.quoted', { text: r.reason })}</span></>}
       </p>
       <p className="text-secondary wrap-anywhere">
         {t('web.budgets.asks.for', { whose: whoseWords(r, t), period: t(PERIOD_KEYS[r.period].name) })}

@@ -18463,6 +18463,7 @@
   "web.budgets.asks.problem.nobody": "나 외에는 이 예산을 결정할 수 있는 사람이 없습니다. 설정, 사용량 및 요금제에서 예산을 올리세요.",
   "web.budgets.asks.problem.over": "요청한 기간이 지났습니다.",
   "web.budgets.asks.problem.own": "자신의 요청은 자신이 답할 수 없습니다. 다른 사람이 답해야 합니다.",
+  "web.budgets.asks.quoted": "“{{text}}”",
   "web.budgets.asks.saidNo": "{{name}} 님이 거절했습니다.",
   "web.budgets.asks.search": "요청 검색",
   "web.budgets.asks.title": "추가 요청한 사람",

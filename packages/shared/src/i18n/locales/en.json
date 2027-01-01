@@ -75708,6 +75708,7 @@
   "web.budgets.asks.problem.nobody": "Nobody but you could decide about this. Raise the budget under Settings, Usage and plan.",
   "web.budgets.asks.problem.over": "The time that this was asked for is over.",
   "web.budgets.asks.problem.own": "Nobody answers their own request. Somebody else has to.",
+  "web.budgets.asks.quoted": "“{{text}}”",
   "web.budgets.asks.saidNo": "{{name}} said no.",
   "web.budgets.asks.search": "Search the requests",
   "web.budgets.asks.title": "Who asks for more",

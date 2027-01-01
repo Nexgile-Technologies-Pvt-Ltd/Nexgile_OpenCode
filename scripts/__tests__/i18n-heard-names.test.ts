@@ -53,6 +53,16 @@ describe('a translation of a name', () => {
     expect(holds('打开 {{title}} 的预览', '打开预览')).toBe(false)
     expect(holds('<b>Tout accepter</b> : les modifications', 'tout accepter…')).toBe(true)
     expect(holds('再サインイン', '再サインイン')).toBe(true)
+    expect(holds('{{person}} の {{name}} を終了', '終了')).toBe(true)
+  })
+  it('holds whole words: somebody who says "Ende" does not reach "beenden"', () => {
+    expect(holds('{{name}} beenden', 'Ende')).toBe(false)
+    expect(holds('{{name}} beenden', 'Beenden')).toBe(true)
+    expect(holds('Fincas: {{name}}', 'Fin')).toBe(false)
+    expect(holds('Fincas y fin de {{name}}', 'Fin')).toBe(true)
+    // a value stands right beside the words
+    expect(holds('{{count}}x öffnen', '{{count}}')).toBe(true)
+    expect(holds('irgendetwas', '…')).toBe(true)
   })
   it('is a mistake of the language when it does not, and the check names the button', () => {
     const german: Messages = { 'a.end': 'Beenden', 'a.endOf': 'Ende: {{name}}' }

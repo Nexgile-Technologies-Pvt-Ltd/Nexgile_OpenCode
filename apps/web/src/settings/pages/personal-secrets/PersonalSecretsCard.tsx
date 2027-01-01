@@ -15,6 +15,7 @@ import { SettingsGuide } from '../../components/SettingsGuide'
 import { Choice } from '../../components/form-fields'
 import { LoadFailed } from '../../components/LoadFailed'
 import { ProblemNotice } from '../../components/ProblemNotice'
+import { SecretName } from '../../components/SecretName'
 import { SettingsCard } from '../../components/SettingsCard'
 import { ListCount, ListEmpty, ListSearch } from '../../components/SettingsList'
 import { SettingsTableSkeleton } from '../../components/SettingsLoading'
@@ -154,12 +155,12 @@ function WhoHasWhich({ orgId, mayChange, rulesVersion }: { orgId: string; mayCha
     {
       key: 'name',
       header: t('web.settings.secrets.name'),
-      className: 'align-top',
+      className: 'align-top max-sm:w-[38%]',
       cell: (one) => {
         const state = stateKey(one.state)
         return (
           <span className="flex min-w-0 flex-col gap-0.5" data-personal-secret={one.name} data-state={one.state}>
-            <span dir="ltr" className="font-mono font-medium wrap-anywhere">{one.name}</span>
+            <SecretName name={one.name} className="font-medium" />
             {state && <span className="text-destructive">{t(state)}</span>}
             <span className="text-secondary @lg:hidden"><Age one={one} /></span>
           </span>

@@ -20075,6 +20075,7 @@
   "web.budgets.asks.problem.nobody": "Só você poderia decidir sobre isto. Aumente o orçamento em Configurações, Uso e plano.",
   "web.budgets.asks.problem.over": "O prazo deste pedido acabou.",
   "web.budgets.asks.problem.own": "Ninguém responde ao próprio pedido. Outra pessoa precisa responder.",
+  "web.budgets.asks.quoted": "“{{text}}”",
   "web.budgets.asks.saidNo": "{{name}} disse não.",
   "web.budgets.asks.search": "Buscar os pedidos",
   "web.budgets.asks.title": "Quem pede mais",
