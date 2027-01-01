@@ -11,7 +11,6 @@
  * That a thread of a thread starts no third one is tested without a browser (mcp/cowork/__tests__/rights.integration.ts and
  * packages/server-core/src/sessions/outside-caller.test.ts): the public address of this stack is one that no container reaches.
  */
-import { randomBytes } from 'node:crypto'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { COWORK_MCP_TOOL_NAMES, type CodeThread, type CoworkMcpToolInput, type CoworkMcpToolName, type CoworkMcpToolOutput } from '@nexgile/platform-client/cowork-mcp-tools'
@@ -21,7 +20,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, note, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
-import { authorize, consentPath, decide, pkce, REDIRECT, registerClient, token, type Client } from './support/oauth-client.ts'
+import { authorize, decide, exchange, opens, pkce, registerClient, type Client } from './support/oauth-client.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -38,25 +37,6 @@ const words = (key: string, values?: Record<string, string | number>) => en(`web
 const right = (name: string) => en(`web.oauth.scope.${name}`)
 const card = (page: Page) => page.locator('[data-oauth-tool-consent]')
 const buttons = (page: Page) => page.locator('[data-oauth-actions] button')
-
-type SignInAs = (page: Page, email: string, returnTo?: string) => Promise<unknown>
-
-/** The page that a tool opens, for `email`. */
-async function opens(page: Page, signInAs: SignInAs, email: string, scope: string, client?: Client) {
-  const tool = client ?? (await registerClient('Desk assistant'))
-  const { verifier, challenge } = pkce()
-  const state = randomBytes(12).toString('base64url')
-  await signInAs(page, email, await consentPath(tool, challenge, state, scope))
-  await expect(page.locator('[data-oauth-consent]')).toBeVisible()
-  return { tool, verifier }
-}
-
-/** What the tool has after the person pressed Allow. */
-async function exchange(back: URL, tool: Client, verifier: string) {
-  const { status, body } = await token({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, client_id: tool.clientId, redirect_uri: REDIRECT, code_verifier: verifier })
-  expect(status).toBe(200)
-  return { access: String(body.access_token), scope: String(body.scope) }
-}
 
 /** The other tool with its token: its connection to the endpoint. */
 async function connected(access: string) {

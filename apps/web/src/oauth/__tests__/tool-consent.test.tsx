@@ -7,7 +7,7 @@ import { ToolConsent } from '../ToolConsent'
 
 const MAP: OAuthScope[] = ['company_map:read', 'data:read', 'company_map:write']
 const asks = (scopes: OAuthScope[], more: Partial<OAuthConsentRequest> = {}): OAuthConsentRequest => ({
-  id: '0193a0a0-0000-7000-8000-000000000001', client: { id: 'c1', name: 'Desk <b>assistant</b>', kind: 'dynamic', host: null, verified: false }, redirectHost: '127.0.0.1', loopbackOnly: true,
+  id: '0193a0a0-0000-7000-8000-000000000001', client: { id: 'c1', name: 'Desk <b>assistant</b>', kind: 'registered', host: null, verified: false }, redirectHost: '127.0.0.1', loopbackOnly: true,
   scopes: scopes.map((scope) => ({ scope, granted: false })), resources: ['/mcp'], covered: false, expiresAt: '2027-01-01T10:00:00.000Z', ...more,
 })
 const card = (request: OAuthConsentRequest, busy = false) => render(<ToolConsent request={request} email="mia@acme.test" busy={busy} heading={createRef()} onDecide={() => {}} />)

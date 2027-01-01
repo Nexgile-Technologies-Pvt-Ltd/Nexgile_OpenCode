@@ -53,6 +53,12 @@ describe('asking', () => {
     expect(told.length).toBeGreaterThan(0)
     expect(told.join(' ')).toContain('being asked')
   })
+  test('the number of the company as it was approved is named as one, and what a tool adds up by itself is none', async () => {
+    const { answer, text } = await a.use(eddie, 'data_ask', { question: 'select turnover from invoice' })
+    expect(answer.columns).toEqual([{ name: 'Turnover', kind: 'decimal', unit: 'EUR', number: 'number/turnover' }])
+    expect(text).toContain('Checked: Turnover is number/turnover, as the company approved it.')
+    expect((await a.use(eddie, 'data_ask', { question: 'select sum(amount) as turnover from invoice' })).answer.columns[0]).toMatchObject({ number: null })
+  })
   test('how it was worked out: each step, each system, and what the entries said', async () => {
     const { answer: { question } } = await a.use(eddie, 'data_ask', { question: TURNOVER_OF_OPEN })
     const { answer, text } = await a.use(eddie, 'data_explain', { question })

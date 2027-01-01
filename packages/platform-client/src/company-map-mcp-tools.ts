@@ -106,7 +106,8 @@ export const DataAskOutput = z.strictObject({
   askedAt: z.string(),
   version: Version,
   sources: z.array(z.string()),
-  columns: z.array(z.strictObject({ name: z.string(), kind: z.string(), unit: z.string().nullable() })),
+  /** `number`: the approved number of the map that stands there as it is, and nothing that was worked out beside it. */
+  columns: z.array(z.strictObject({ name: z.string(), kind: z.string(), unit: z.string().nullable(), number: z.string().nullable() })),
   note: z.string(),
   rows: z.array(z.array(Cell)).max(MAP_MCP_LIMITS.rows),
   /** Of the whole answer, over all pages. `isCut`: the systems have more, and nobody may count or add up these. */

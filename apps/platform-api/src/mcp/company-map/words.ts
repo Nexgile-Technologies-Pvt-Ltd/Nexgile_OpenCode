@@ -74,8 +74,10 @@ export interface Shown { from: number; parts: number }
 export function answeredText(answer: Omit<Answered, 'organisation' | 'note'>, { from, parts }: Shown): string {
   const { sources, rows, of, columns, page, facts, say, uses, version, next } = answer
   const units = columns.flatMap(({ name, unit }) => (unit === null ? [] : [`${oneLine(name)} is in ${oneLine(unit)}`]))
+  const approved = columns.flatMap(({ name, number }) => (number === null ? [] : [`${oneLine(name)} is ${number}, as the company approved it`]))
   const said = [
     ...(units.length > 0 ? [`Units: ${units.join(', ')}.`] : []),
+    ...(approved.length > 0 ? [`Checked: ${approved.join(', ')}.`] : []),
     ...(say.length > 0 ? ['Say beside the numbers:', ...say.map((one) => `- ${oneLine(one)}`)] : []),
     ...(facts.length > 0 ? ['Worked out from all rows:', ...facts.map((one) => `- ${oneLine(one)}`)] : []),
     ...(uses.length > 0 ? ['Out of the company map:', ...uses.map((one) => `- ${meansOf(one)}`)] : []),

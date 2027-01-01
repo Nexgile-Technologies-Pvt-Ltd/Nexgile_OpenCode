@@ -81,7 +81,7 @@ There are five, and their descriptions take less than 1,500 tokens of a conversa
 In several organisations the tools ask which one is meant (`organisation`).
 
 **An answer** has the same in words and as fields (`structuredContent`). The short part comes first: which systems answered, in how many parts, how long it took, and how many rows there are.
-Then come the units, what did not match, what was left out, sums and differences that a program worked out, the entries that it goes by, and the rows. `version` is the version of the map; its
+Then come the units, which value is a number that the company approved (`number` of a column), what did not match, what was left out, sums and differences that a program worked out, the entries that it goes by, and the rows. `version` is the version of the map; its
 number is there for whoever sees all of the map, and everybody else gets its time.
 
 **No answer** says which system or which entry is the reason, and that no number may be made up out of the others. Half an answer is never given.
