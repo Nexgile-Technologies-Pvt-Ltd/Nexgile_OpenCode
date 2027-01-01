@@ -11,6 +11,7 @@
  */
 import type { Page } from '@playwright/test'
 import type { Workspace } from '@nexgile/platform-client'
+import { budgetAmount } from '@nexgile/shared/budgets'
 import { sayInTones, type MadeUpSentence } from '../../../infra/dev/made-up-speech.ts'
 import { autoModeVerdict, lastUserText, offeredToolName, type FakeResponder } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
@@ -42,7 +43,7 @@ const composer = (page: Page) => page.locator('[contenteditable="true"]').first(
 const route = (page: Page) => new URL(page.url()).searchParams.get('route')
 const sign = (page: Page) => page.locator('[data-use-sign]')
 const part = (page: Page) => page.locator('[data-own-part]')
-const partWords = (used: number, today = used) => en('web.budgets.part.some', { used, today })
+const partWords = (used: number, today = used) => en('web.budgets.part.some', { used: budgetAmount(used, 'en'), today: budgetAmount(today, 'en') })
 const line = (page: Page, name: string) => page.locator('[data-use-places] [data-use-line]').filter({ hasText: name })
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 const answers = (page: Page, words: string) => page.getByRole('paragraph').filter({ hasText: words })
