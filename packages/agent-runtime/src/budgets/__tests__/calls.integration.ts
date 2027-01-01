@@ -9,9 +9,9 @@ import type { ModelAnswer, ModelClient, ModelRequest } from '../../contracts/ind
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { EXPERT_INPUT } from '../../interpreter/__tests__/two-packages.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
-import { listAreaEvents } from '../../store/index.ts'
+import { type AreaTx, listAreaEvents } from '../../store/index.ts'
 import { MemoryGateway } from '../../testing/index.ts'
-import type { Budget, BudgetSeen } from '../index.ts'
+import { type Budget, BudgetDesk, type BudgetSeen } from '../index.ts'
 
 const SECOND = 1_000
 const MINUTE = 60 * SECOND
@@ -207,6 +207,53 @@ describe('one at a time', () => {
     for (const run of runs) expect((await world.over(run, 30_000)).result).toBe('done')
     expect([slow.asked.length, slow.atOnce.most, await rests(), await turns()]).toEqual([18, 1, 0, 0])
   }, 90_000)
+
+  test('a call that begins to wait while the last one ends is told at once, whichever of the two is written down first', async () => {
+    // only a run that goes on can wait. Its own call is not counted: there are no budgets yet
+    const model = loops(0, { takesMs: 20_000 })
+    const run = await start()
+    await world.until(() => model.asked.length === 1, 'its model is asked')
+    world.budgets = { slow: anHour({ money: '0.01', atEnd: 'slow' }) }
+    const call = (key: string): CallToAsk => ({ areaId: 'finance', runId: run, step: 'step-1', agentId: 'clerk', callKey: key, place: key, most: { usd: '0.10', tokens: 1000 }, lastsMs: MINUTE, hasWaited: false })
+    const options = world.desk['options']
+    const told: string[] = []
+    /** What happens when everything of a transaction was asked and it is not written down yet. */
+    let atTheEndOf: { name: string; goesOn(): void; other: Promise<unknown> } | null = null
+    const store: typeof options.store = Object.assign(Object.create(options.store) as typeof options.store, {
+      inArea: <T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string, more?: Parameters<typeof options.store.inArea>[3]) => options.store.inArea(area, async (tx) => {
+        const done = await work(tx)
+        const now = atTheEndOf
+        if (now?.name === name) {
+          atTheEndOf = null
+          now!.goesOn()
+          await now!.other
+        }
+        return done
+      }, name, more),
+    })
+    const desk = new BudgetDesk({ ...options, store, wake: async (_, { place }) => void told.push(place) })
+    try {
+      for (const [name, one, other] of [
+        ['budgets.ask_call', () => desk.askCall(call('next')), () => desk.endCall(call('first'))],
+        ['budgets.end_call', () => desk.endCall(call('first')), () => desk.askCall(call('next'))],
+      ] as const) {
+        expect(await desk.askCall(call('first'))).toEqual({ kind: 'goes', isCounted: true })
+        // begun out here, because a transaction does not ask for a second connection
+        const { promise, resolve } = Promise.withResolvers<void>()
+        atTheEndOf = { name, goesOn: resolve, other: promise.then(async () => void (await other())) }
+        await one()
+        expect({ name, told: told.splice(0), hasCome: atTheEndOf === null }).toEqual({ name, told: ['next'], hasCome: true })
+        expect(await desk.askCall({ ...call('next'), hasWaited: true })).toEqual({ kind: 'goes', isCounted: true })
+        // and nobody is told for nothing
+        expect(await desk.askCall(call('third'))).toMatchObject({ kind: 'waits' })
+        expect(told).toEqual([])
+        await world.sql`delete from budget_turns`
+        await world.sql`delete from budget_rests`
+      }
+    } finally {
+      await world.cancel(run)
+    }
+  })
 })
 
 describe('a program that ends in the middle', () => {
