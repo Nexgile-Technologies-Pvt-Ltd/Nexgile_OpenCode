@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, type AgentChatAnswers, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
 import { KEPT_ANSWERS_PREFIX } from '../../../../security/clear-browser-data'
-import { answerOfPick, chosenOf, courseAnswers, decisionsOf, hasWays, isSameAnswer, isTooLong, keepDraft, keptDraft, NO_DRAFT, OWN, pickOfAnswer, standOf, wentOnWith, type CourseDraft } from '../course'
+import { answerOfPick, chosenOf, courseAnswers, decisionsOf, hasWays, isSameAnswer, isTooLong, keepDraft, keptDraft, NO_DRAFT, OWN, pickOfAnswer, standOf, unsentWords, wentOnWith, type CourseDraft } from '../course'
 
 const APPROVES: AgentChatQuestion = {
   id: 'q1',
@@ -21,6 +21,17 @@ const id = () => `01a2273d-97a2-7000-9e62-${String(++made).padStart(12, '0')}`
 const message = (more: Partial<AgentChatMessage>): AgentChatMessage => ({ id: id(), role: 'agent', status: 'done', text: '', proposals: [], ...more }) as AgentChatMessage
 const card = (questions: AgentChatQuestion[] = [APPROVES], more: Partial<AgentChatMessage> = {}) => message({ questions, ...more })
 const answers = (of: AgentChatMessage, given: Partial<AgentChatAnswers>) => message({ role: 'person', answers: { messageId: of.id, skipped: false, answers: [], ...given } })
+
+test('#2231: the own words of a card that closed before they were sent', () => {
+  const draft = (q1: CourseDraft['picks'][string], q2?: CourseDraft['picks'][string]): CourseDraft => ({ at: 0, picks: { q1, ...(q2 ? { q2 } : {}) } })
+  const both = [APPROVES, OWNER]
+  expect(unsentWords(both, draft({ choice: OWN, text: ' Three people ' }, { text: 'Marta', done: true }), [])).toEqual(['Three people', 'Marta'])
+  // one of them arrived; the other tab said something else to the other
+  expect(unsentWords(both, draft({ choice: OWN, text: 'Three people' }, { text: 'Marta' }), [{ questionId: 'q1', optionId: 'a' }, { questionId: 'q2', text: 'Marta' }])).toEqual(['Three people'])
+  // went past it themselves, chose an answer after typing, or typed nothing
+  for (const pick of [{ choice: OWN, text: 'Three people', instead: { as: 'unknown' as const } }, { choice: 'b', text: 'Three people' }, { choice: OWN, text: ' ' }, { text: '' }]) expect(unsentWords(both, draft(pick), [])).toEqual([])
+  expect(unsentWords(both, NO_DRAFT, [])).toEqual([])
+})
 
 describe('what is chosen', () => {
   test('the recommended answer, until the person chooses one or types; words that are gone choose nothing', () => {

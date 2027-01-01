@@ -75,6 +75,17 @@ export function courseAnswers(messageId: string, questions: readonly AgentChatQu
   return { messageId, answers, ...(enough ? { enough: true as const } : {}) }
 }
 
+/**
+ * The own words of a card that was closed before they were sent: the person answered in another tab, or went on with a message. Not those they
+ * went past with **Skip** or **Decide for me**, and none that are among the answers.
+ */
+export const unsentWords = (questions: readonly AgentChatQuestion[], draft: CourseDraft, sent: readonly AgentChatAnswer[]): string[] =>
+  questions.flatMap((q) => {
+    const pick = draft.picks[q.id]
+    const words = pick && !pick.instead && chosenOf(q, pick) === OWN ? pick.text.trim() : ''
+    return words === '' || sent.some((a) => a.questionId === q.id && a.text === words) ? [] : [words]
+  })
+
 /** The pick that stands for an answer, to change it. */
 export function pickOfAnswer(answer: AgentChatAnswer | null): CoursePick {
   if (!answer || answer.as) return NO_PICK
