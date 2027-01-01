@@ -495,7 +495,7 @@ test('how large files can be: an administrator says it, a start then has a limit
   await expect(kinds.getByRole('row', { name: 'Scan' })).toContainText('100 MB, 500 pages')
   await expect(kinds.getByRole('row', { name: 'ZIP' })).toContainText('100 MB, 1 GB inside')
   await expectAccessible(page)
-  await page.getByRole('region', { name: 'Kinds and sizes' }).screenshot({ path: test.info().outputPath('kinds.png'), scale: 'css' })
+  if (process.env.PICTURES) await page.getByRole('region', { name: 'Kinds and sizes' }).screenshot({ path: `${process.env.PICTURES}/files-kinds.png`, scale: 'css' })
   const kept = await ask(bench, context, 'sideboard', 'GET', 'files-space')
   expect((await kept.json()).sizes).toEqual({ file: 100 * 1024 * 1024, start: 300 * 1024 * 1024 })
   await page.goto(`${bench.address}/areas/sideboard/changes`)
