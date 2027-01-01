@@ -66,6 +66,51 @@ test('a new limit is read before it is activated, open runs stay with the old on
   expect(((await (await page.request.get(`${at}?only=active`)).json()) as { releases: unknown[] }).releases).toMatchObject([{ id: first, before: { id: second }, activated: { reason: 'It was too much' } }])
 })
 
+test('what stands still without its agent or its workflow is read before a release is activated or retired, and is a problem afterwards', async ({ context, bench }) => {
+  const area = 'orrery'
+  await bench.tell('bookings', { area, sponsor: 'Paula Sponsor' })
+  const { releaseId: other } = await bench.tell('bookingRelease', { area, agent: 'refund-clerk', booker: 'Pays back' })
+  const page = await open(bench, context, area, `/${other}`, ['administrator', 'operator'], 'Ada Lang')
+  const keep = async (setting: string, value: object) => {
+    const answer = await page.request.put(`${bench.address}/api/v1/areas/${area}/settings/${setting}`, { headers: { origin: new URL(bench.address).origin }, data: { value, replaces: null, reason: 'For a test' } })
+    expect([answer.status(), (await answer.json()).error ?? null]).toEqual([200, null])
+  }
+  const limit = { for: 'agent', package: 'bookings', agent: 'refund-booker', atEnd: 'warn' }
+  await keep('budgets.a-month', { ...limit, per: 'month', money: '50.00' })
+  await keep('budgets.a-day', { ...limit, per: 'day', money: '5.00' })
+  await keep('alerts.fails', { on: true, when: { kind: 'runs_failed', percent: 5, package: 'bookings', agent: 'refund-booker' }, forMinutes: 5, tell: [{ by: 'webhook', address: 'https://on-call.example/hook' }] })
+  await keep('schedules.bookings_mail__k3f9a2xy', { title: 'Each morning', at: ['0 7 * * *'], timeZone: 'Europe/Berlin', input: { invoiceId: { value: 'INV-1' }, amount: { value: '10.00' } }, case: 'each_time' })
+
+  // the other version has the workflow, and an agent with another name
+  await page.reload()
+  const notice = 'This stands still then, because its agent or its workflow is not there any more'
+  await main(page).getByRole('button', { name: /^Activate 1\.0\.\d+$/ }).click()
+  await expect(dialog(page)).toContainText(notice)
+  await expect(dialog(page)).toContainText('2 limits for “Books refunds” stop nobody.')
+  await expect(dialog(page)).toContainText('An alert about “Books refunds” never comes.')
+  await expect(dialog(page)).not.toContainText('Each morning')
+  await expectAccessible(page)
+  await confirm(page, 'The agent has a better name', 'Activate now')
+  await expect(dialog(page)).toHaveCount(0)
+  await page.goto(`${bench.address}/areas/${area}/problems`)
+  await expect(main(page)).toContainText('The budget "a-day" stops nobody: the active release of "bookings" has no agent "refund-booker".')
+  await expect(main(page)).toContainText('The budget "a-month" stops nobody')
+  await expect(main(page)).toContainText('The alert "fails" never comes')
+  await expect(main(page)).not.toContainText('Each morning')
+
+  // without any version the schedule stands still too; what does so already is not said again
+  await page.goto(`${bench.address}/areas/${area}/releases/${other}`)
+  await main(page).getByRole('button', { name: 'Retire it' }).click()
+  await expect(dialog(page)).toContainText(notice)
+  await expect(dialog(page)).toContainText('The schedule “Each morning” starts nothing.')
+  await expect(dialog(page)).not.toContainText('Books refunds')
+  await fits(page)
+  await confirm(page, 'Nobody needs it', 'Retire now')
+  await expect(dialog(page)).toHaveCount(0)
+  await page.goto(`${bench.address}/areas/${area}/problems`)
+  await expect(main(page)).toContainText('Each morning')
+})
+
 test('a release whose agents may not use a system yet says so before and after it is activated, until somebody gives the access', async ({ context, bench }) => {
   const { releaseId: first } = await bench.tell('bookings', { area: 'chapel' })
   const { releaseId: second } = await bench.tell('bookingRelease', { area: 'chapel', limit: LIMIT('8000.00') })

@@ -13,7 +13,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { rolesOf } from '../runs/may-see.ts'
-import { thereNow, whyGone } from '../names-gone.ts'
+import { subjectGone, thereNow, whyGone } from '../names-gone.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import type { Runtime } from '../runtime.ts'
 import type { AlertAnswer, WrongSecret } from '../saved-alerts.ts'
@@ -211,7 +211,7 @@ export const alertRoutes = [
       const titles = titlesIn(packages)
       const budgets = areaSettings.of(area, 'budgets')
       const there = Object.values(rules).some(({ when }) => 'package' in when && when.package !== undefined) ? await thereNow(runtime.releases, store, area) : null
-      const isGone = ({ when }: AlertRule): boolean => ('package' in when && when.package !== undefined && whyGone({ package: when.package, agent: when.agent }, there!) !== null) || (when.kind === 'budget' && when.budget !== undefined && !Object.hasOwn(budgets, when.budget)) || (when.kind === 'connection_away' && when.connection !== undefined && !connections.has(when.connection))
+      const isGone = ({ when }: AlertRule): boolean => ('package' in when && when.package !== undefined && whyGone({ package: when.package, agent: when.agent }, there!) !== null) || subjectGone({ when }, { connections, budgets }) !== null
       const short = ({ id, since, openedAt, overAt, about, takenBy }: AlertTimeRow) => ({ id, since, openedAt: openedAt!, overAt, about, isTaken: takenBy !== null })
       const fresh = settingsDesk.one(area, 'alerts.new')
       return {

@@ -7,7 +7,7 @@ import { formsOfArea } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
 import { SECRET_NAME, type ShownSecret } from '@nexgile/agent-runtime/secrets'
-import { type ConnectionEventRow, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
+import { type ConnectionEventRow, countPersonAccess, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { isInsteadOfFile } from '../area-settings/connections.ts'
 import { CONNECTION_NAME } from '../connectors-part.ts'
@@ -483,7 +483,7 @@ export const connectionRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/connections/:connection/uses',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-    feature: ['connections', 'a2a'],
+    feature: ['connections', 'a2a', 'mcp'],
     summary: 'What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, what begins when something happens there, and the runs that wait until it works again.',
     params,
     answer: z.object({
@@ -508,13 +508,15 @@ export const connectionRoutes = [
       bases: z.array(Named),
       /** The knowledge base that is searched in this index of the company, or keeps its vectors there, or whose facts lie in this Neo4j or are asked together with it. Null: it is no such connection. */
       index: Named.nullable(),
+      /** So many people have connected an account of their own, with which agents work for them. It ends when the connection is removed. */
+      people: z.int(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const { settings, store, releases } = runtime
       const mayRead = seesAllRuns(caller, area)
       const found = await store.inArea(area, async (tx) => {
         if (!(await listConnections(tx)).some(({ name }) => name === connection)) return null
-        return { identities: await listIdentities(tx), waiting: mayRead ? await listConnectionWaits(tx, connection, WAITING) : [] }
+        return { identities: await listIdentities(tx), waiting: mayRead ? await listConnectionWaits(tx, connection, WAITING) : [], people: (await countPersonAccess(tx)).get(connection) ?? 0 }
       }, 'connections.uses')
       if (!found) throw notThere()
       const open = settings.areas.some(({ id, forTests }) => id === area && forTests)
@@ -530,6 +532,7 @@ export const connectionRoutes = [
         schedules: (await callsOver(runtime, area)).flatMap(({ connection: over, ...one }) => (over === connection ? [one] : [])),
         bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await basesOfConnections(runtime, area)).get(connection) ?? null,
+        people: found.people,
       }
     },
   }),

@@ -25,7 +25,7 @@ import { CARD } from '../../ui/card.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { Losing } from './Losing.tsx'
 import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
 
@@ -221,25 +221,5 @@ function InPlainLanguage({ area, name }: { area: string; name: string }) {
       </div>
       <LinkButton to={questionsPath(area, name)}>{t('connect.asking.open')}</LinkButton>
     </section>
-  )
-}
-
-/** Which agents and workflows can no longer work, before somebody removes it. */
-function Losing({ area, name, kind }: { area: string; name: string; kind: string | undefined }) {
-  const { t, language } = useTexts()
-  const known = useAnswer('connections.uses', { params: { area, connection: name } })
-  const titles = (known.data?.packages ?? []).filter(({ isActive }) => isActive).map(({ title }) => visible(title))
-  const bases = (known.data?.bases ?? []).map(({ title }) => visible(title))
-  const schedules = (known.data?.schedules ?? []).map(({ title }) => visible(title))
-  const index = known.data?.index
-  return (
-    <KnownPart known={known} isSecond>
-      {index && <p className="mb-2 text-label font-medium wrap-anywhere">{t('connect.remove.index', { base: visible(index.title) })}</p>}
-      <p className="text-label wrap-anywhere">
-        {titles.length === 0 ? !index && t('connect.remove.unused') : t('connect.remove.used', { packages: new Intl.ListFormat(language).format(titles), count: titles.length })} {t('connect.remove.secret')}
-      </p>
-      {bases.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t(kind === 'document_system' ? 'connect.remove.documents' : 'connect.remove.bases', { bases: new Intl.ListFormat(language).format(bases), count: bases.length })}</p>}
-      {schedules.length > 0 && <p className="mt-2 text-label wrap-anywhere">{t('connect.remove.schedules', { schedules: new Intl.ListFormat(language).format(schedules), count: schedules.length })}</p>}
-    </KnownPart>
   )
 }

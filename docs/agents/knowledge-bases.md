@@ -605,7 +605,7 @@ The record of the area names every change of a base and of a right with who did 
 
 **What must not be kept**, such as the data of a person, goes out of every version for ever, with its files: `DELETE …/document?name=…`. To take a document out of the next version only, name it under `remove` of a change.
 
-A base in which an agent or a workflow searches, or into which a workflow brings documents, cannot be deleted. The answer names them. Its documents, versions and files go with it. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
+A base in which an agent or a workflow searches, or into which a workflow brings documents, cannot be deleted. The answer names them. Its documents, versions and files go with it, and so do its sources and its known questions with what was measured. The numbers of a new base with the same name go on after those of the deleted one, so the record of an old run never opens another document.
 
 ## Tests and tries
 

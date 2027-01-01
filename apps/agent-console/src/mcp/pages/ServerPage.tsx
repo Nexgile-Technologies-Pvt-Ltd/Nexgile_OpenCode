@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
+import { Losing } from '../../http-services/pages/Losing.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
@@ -112,6 +113,7 @@ function One({ area, connection, servers, known, onLeave }: { area: AreaOfMe; co
                 void known.refresh()
               }}
             >
+              <Losing area={area.id} name={connection.name} kind="mcp" />
               <p className="text-label">{t('mcp.remove.more')}</p>
             </ReasonDialog>
           )}

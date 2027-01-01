@@ -12,6 +12,7 @@ import { Tick } from '../../ui/Tick.tsx'
 import { useSaw } from '../../ui/use-saw.ts'
 import { ASKS_ONCE_MORE, refusalText } from '../changes.ts'
 import { Comparison } from './Comparison.tsx'
+import { StandsStill } from './StandsStill.tsx'
 
 export type Release = Answer<'releases.list'>['releases'][number]
 /** What a button needs to know of a release. */
@@ -67,6 +68,7 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       <div role="region" aria-label={t('agents.changes')} tabIndex={0} className="max-h-[45vh] overflow-auto rounded-lg border bg-paper px-4 py-3">
         <Comparison area={area} release={release.id} from={compared?.id} />
       </div>
+      <StandsStill area={area} release={release.id} by="activate" />
       <p className="text-label">{t('agents.release.activate.more')}</p>
       {old && old.openRuns > 0 && <p className="text-label">{t('agents.release.activate.open', { count: old.openRuns, version: old.version })}</p>}
     </ReasonDialog>
@@ -98,6 +100,7 @@ export function RetireButton({ area, package: name, release, at, refresh, isActi
         {openRuns > 0 && <p>{t('agents.release.retire.open', { count: openRuns })}</p>}
         {isActive && <p className="font-medium">{t('agents.release.retire.active')}</p>}
       </div>
+      {isActive && <StandsStill area={area} release={release.id} by="retire" />}
     </ReasonDialog>
   )
 }

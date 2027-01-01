@@ -101,6 +101,7 @@ public final class Api {
         releases.get GET /api/v1/areas/{area}/releases/{release}
         releases.report GET /api/v1/areas/{area}/releases/{release}/report
         releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+        releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
         releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
         releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete

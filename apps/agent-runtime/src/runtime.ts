@@ -90,6 +90,7 @@ import type { IndexDesk } from './index-desk.ts'
 import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
+import type { NamesGone } from './names-gone.ts'
 import type { Programs } from './programs-part.ts'
 import type { PublicAgents } from './public-agents-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
@@ -122,6 +123,8 @@ export interface Runtime {
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** What of an area names an agent that is not there any more, or would not be there with another release. */
+  readonly namesGone: Pick<NamesGone, 'soon' | 'would'>
   /** The parts of the areas that go on and off (RDY-1): what the settings file names, what each one needs, and what stands still without it. */
   readonly newParts: PartsInProgram
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */

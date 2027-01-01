@@ -1171,6 +1171,7 @@ export interface ApiRoutes {
         id: string
         title: string
       } | null
+      people: number
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -8622,6 +8623,29 @@ export interface ApiRoutes {
         }>
         isCut: boolean
       }>
+    }
+  }
+  /** What the area has set up for agents and workflows of the package, works now, and would stand still if somebody activated this release (`by=activate`) or retired it (`by=retire`), because the agent or the workflow is not there any more then: schedules, addresses for events, budgets, alerts, the judging of its work, chat programs, pages for visitors, and what agents of other platforms ask. It changes nothing. */
+  'releases.stands_still': {
+    params: {
+      area: string
+      release: string
+    }
+    query: {
+      by: "activate" | "retire"
+    }
+    body: undefined
+    answer: {
+      things: Array<{
+        kind: "schedule" | "event_address" | "budget" | "alert" | "quality" | "channel" | "public_agent" | "offer"
+        id: string
+        title: string | null
+        package: string
+        agent?: string
+        workflow?: string
+        program?: string
+      }>
+      total: number
     }
   }
   /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. So is one whose agent has tools and gets a model that calls none, as its maker says, with `missing_tools`. One that does not give other active packages what they expect is refused with `breaks_others`. */
@@ -35716,6 +35740,7 @@ releases.list 1releases bpoua
 .get 2{release} bpoua
 .report 3* bpoua
 .changes 3* boua
+.stands_still 3* boua
 .activate +3* o
 .retire +3* o
 .delete +3* o

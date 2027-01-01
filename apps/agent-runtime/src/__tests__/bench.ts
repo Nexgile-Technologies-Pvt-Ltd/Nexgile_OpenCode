@@ -364,6 +364,8 @@ BUDGET_AREAS.mohur = { parts: REPORT_PARTS, settings: '    locked: [reports]\n  
 // and those of the schedules (FLW-1): the normal way, a new one, what an operator does, who may what, what goes wrong, a telephone, where two people have to agree, where only the file may, with a thousand of the file, and with none yet. The buttons are pressed in `metronome`
 const SCHEDULE_PARTS = ['alerts', 'budgets', 'schedules', 'settings']
 for (const id of ['sundial', 'pendulum', 'hourglass', 'clepsydra', 'stopwatch', 'cuckoo', 'carillon', 'metronome']) BUDGET_AREAS[id] = { parts: SCHEDULE_PARTS }
+// and the one whose release is activated and retired while a schedule, limits and an alert name its agent
+BUDGET_AREAS.orrery = { parts: SCHEDULE_PARTS }
 BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [schedules]\n' }
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
