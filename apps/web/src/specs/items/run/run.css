@@ -321,7 +321,8 @@ video ~ .run-film-says { position: absolute; inset: 0; justify-content: center; 
   cursor: pointer;
 
   &:focus-visible { outline: 3px solid var(--film-text); outline-offset: 3px; }
-  @media (forced-colors: active) { border: 2px solid; }
+  /* the button keeps its colours there and the ground does not: a light line on a white page */
+  @media (forced-colors: active) { border: 2px solid; &:focus-visible { outline-color: CanvasText; box-shadow: 0 0 0 3px Canvas; } }
 }
 /* While it plays the button is out of the way, until somebody looks for it */
 .run-film-screen[data-playing] .run-film-play:not(:focus-visible, [aria-disabled]) { opacity: 0; }
