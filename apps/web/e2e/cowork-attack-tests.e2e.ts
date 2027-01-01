@@ -549,7 +549,7 @@ test('on a phone and with the keyboard alone, with many targets, and with the sw
   })
 })
 
-test('a thousand targets, a thousand runs and two hundred holes: the page opens within a second, and everything is found', async ({ page, org }) => {
+test('@speed a thousand targets, a thousand runs and two hundred holes: the page opens within a second, and everything is found', async ({ page, org }) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   const { targetId, runId } = JSON.parse(await platformScript(['scripts/seed-attack-tests.ts', '--org', org.id, '--targets', '1000', '--runs', '1000', '--requests', '400', '--holes', '200'])) as { targetId: string; runId: string }

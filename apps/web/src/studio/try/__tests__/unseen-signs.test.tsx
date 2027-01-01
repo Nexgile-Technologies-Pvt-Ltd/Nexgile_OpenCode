@@ -36,7 +36,7 @@ test('the page on which an agent works, what it presses and why, and its files',
     page: { site: 'parts.example.test', address: `https://parts.example.test/${TURNS}`, title: `Prices${TURNS}`, lines: [`12.40 EUR${TURNS}`] },
   }
   const box = html(<ComputerBox step={step({ key: 'fetch', kind: 'computer', computer })} title="Fetch prices" />)
-  for (const words of [`Prices${OUT}`, `12.40 EUR${OUT}`, `Pay${OUT}`, `It says so${OUT}`, `a${OUT}gpj.exe`, `test/${OUT}"`]) expect(box).toContain(words)
+  for (const words of [`Prices${OUT}`, `12.40 EUR${OUT}`, `Pay${OUT}`, `It says so${OUT}`, `a${OUT}gpj.exe`, `test/${OUT}</p>`]) expect(box).toContain(words)
   expect(computerLine(i18n.t, computer)).toContain(`a${OUT}gpj.exe`)
 })
 
