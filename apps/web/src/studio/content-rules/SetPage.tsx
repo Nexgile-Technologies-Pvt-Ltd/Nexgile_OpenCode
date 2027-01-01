@@ -12,7 +12,6 @@ import {
 import type { PlatformClient, StudioContentRulesPage, StudioRuleSetArea, StudioRulesReportFormat } from '@nexgile/platform-client'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { serverNow } from '../../server-clock'
 import { saveBlobAs } from '../../settings/audit-export'
 import { fileNameOf } from '../../specs/demands/model'
 import { consolePath } from '../all-runtimes/words'
@@ -24,7 +23,7 @@ import { useUnsentFields } from '../unsent'
 import { readWords } from './LawsPage'
 import { answerOf, factOf, proofLines, whyWords } from './laws'
 import { Card, type CardProps, ChangeDialog, placeOf, Refused, SMALL_BUTTON } from './parts'
-import { Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
+import { Answered, type Opened, RuleButtons, RuleDialog, State, today as todayHere } from './RuleParts'
 import { type Rules, withLawyer } from './rules'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
@@ -275,7 +274,7 @@ function LawyerDialog({ id, was, edit, onClose }: { id: LawSetId; was: { name: s
   const field = useId()
   const { fields: { name, on }, type, forget } = useUnsentFields(placeOf(edit, 'lawyer', id), { name: was?.name ?? '', on: was?.on ?? '' })
   const [isTried, setTried] = useState(false)
-  const today = new Date(serverNow()).toISOString().slice(0, 10)
+  const today = todayHere()
   // both empty takes it out
   const isEmpty = name.trim() === '' && on === '' && was !== undefined
   const nameProblem = !isEmpty && name.trim() === '' ? t('studio.contentRules.sets.lawyer.nameMissing') : null
