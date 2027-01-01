@@ -10,7 +10,7 @@
  *   name), always rendered as text.
  */
 import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, TASK_FULL_BY, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
-import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { exactInWords, heldInWords, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { formatDate, formatDateTime, formatDollars, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -609,8 +609,10 @@ function numberTold(payload: Record<string, unknown>, locale: string): Notificat
   if (textOf(payload, 'title') === null) return by === null ? null : { key: 'web.notifications.inbox.numberTold.closed', values: { name: by } }
   if (typeof is !== 'string' || !Object.hasOwn(NUMBER_TOLD_KEYS, is)) return null
   const unit = textOf(payload, 'unit')
-  const amount = (field: string): string => { const value = textOf(payload, field); return value === null ? '' : [numberInWords(value, unit, locale), unitBeside(unit)].filter(Boolean).join(' ') }
-  return { key: NUMBER_TOLD_KEYS[is]!, values: { value: amount('value'), limit: amount('limit'), before: amount('before') } }
+  const [value, limit, before] = [textOf(payload, 'value'), textOf(payload, 'limit'), textOf(payload, 'before')]
+  const amount = (words: string): string => [words, unitBeside(unit)].filter(Boolean).join(' ')
+  const held = (number: string | null, against: string | null): string => (number === null ? '' : amount(heldInWords(number, against ?? number, unit, locale)))
+  return { key: NUMBER_TOLD_KEYS[is]!, values: { value: held(value, is === 'changes' ? before : limit), limit: limit === null ? '' : amount(exactInWords(limit, is === 'changes' ? null : unit, locale)), before: held(before, value) } }
 }
 const WATCH_STOPPED_KEYS: Readonly<Record<string, string>> = {
   no_right: 'web.notifications.inbox.watchStopped.noRight', not_there: 'web.notifications.inbox.watchStopped.notThere', meaning: 'web.notifications.inbox.watchStopped.meaning', own_rows: 'web.notifications.inbox.watchStopped.ownRows', no_answer: 'web.notifications.inbox.watchStopped.noAnswer',

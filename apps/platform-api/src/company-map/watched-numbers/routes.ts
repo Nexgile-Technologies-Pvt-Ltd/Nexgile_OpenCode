@@ -52,8 +52,9 @@ const isSame = (one: unknown, other: unknown): boolean => JSON.stringify(one) ==
 
 // ── how it is shown ──────────────────────────────────────────────────────────
 
-const lookView = ({ id, dueAt, state, from, to, value, before, rows, sources, message, endedAt, nextTryAt }: store.LookRow): NumberWatchLook => ({
+const lookView = ({ id, dueAt, state, from, to, value, before, rows, sources, message, endedAt, nextTryAt }: store.LookRow, { ruleAt }: Pick<store.WatchRow, 'ruleAt'>): NumberWatchLook => ({
   id, dueAt: dueAt.toISOString(), state, from, to, value, before, rows, sources, message, endedAt: endedAt && endedAt.toISOString(), nextTryAt: nextTryAt && nextTryAt.toISOString(),
+  isOld: endedAt !== null && ruleAt !== null && endedAt < ruleAt,
 })
 const ruleOf = ({ is, limit }: Pick<store.WatchRow, 'is' | 'limit'>): NumberWatchRule => (is === 'no_value' ? { is } : is === 'changes' ? { is, percent: Number(limit) } : { is, limit: limit! })
 const limitOf = (rule: NumberWatchRule): string | null => (rule.is === 'no_value' ? null : rule.is === 'changes' ? String(rule.percent) : rule.limit)
@@ -96,14 +97,14 @@ async function viewsOf(env: WatchEnv, tx: OrgTx, userId: string, rows: readonly 
     const offer = offers.get(row.numberId)!
     const last = lasts.get(row.id)?.[0]
     views.push({
-      id: row.id, number: { id: row.numberId, title: offer && offer.title, unit: offer && offer.unit },
+      id: row.id, number: { id: row.numberId, title: offer && offer.title, unit: offer && offer.unit, noDays: offer && offer.noDays, hasRows: offer !== null && offer.table !== null },
       days: row.days, rule: ruleOf(row), leastRows: row.leastRows, twice: row.twice, quietDays: row.quietDays, when: store.whenOf(row), time: timeOf(row.minute), timeZone: row.timeZone,
       me: row.me, people: await people(hearers.get(row.id)!.people, row.numberId), rooms: hearers.get(row.id)!.rooms.flatMap((id) => rooms.get(id) ?? []),
       tasks: (tasks.get(row.id) ?? []).slice(0, 100).map(({ watchId: _, workspace, name, ...task }) => ({ ...task, workspace: workspace.slice(0, 300), name: name.slice(0, 300) })),
       paused: row.paused, nextAt: row.nextAt && row.nextAt.toISOString(), toldAt: row.toldAt && row.toldAt.toISOString(),
       quietUntil: row.toldDue && quietUntil(row.toldDue, row.quietDays).toISOString(),
       // what its value was is for whoever may ask for it
-      last: last && offer ? lookView(last) : null, version: row.version, createdAt: row.createdAt.toISOString(),
+      last: last && offer ? lookView(last, row) : null, version: row.version, createdAt: row.createdAt.toISOString(),
     })
   }
   return views
@@ -157,9 +158,10 @@ export function companyMapWatchedHandlers(deps: AppDeps, env: WatchEnv = dataEnv
     return row
   }
   const answer = async (tx: OrgTx, userId: string, id: string) => {
-    const [watch] = await viewsOf(env, tx, userId, [await mine(tx, userId, id)])
+    const row = await mine(tx, userId, id)
+    const [watch] = await viewsOf(env, tx, userId, [row])
     const looks = (await store.looksOf(tx, [id], L.looks)).get(id) ?? []
-    return { watch: watch!, looks: watch!.number.title === null ? [] : looks.map(lookView) }
+    return { watch: watch!, looks: watch!.number.title === null ? [] : looks.map((look) => lookView(look, row)) }
   }
 
   return {
@@ -264,8 +266,9 @@ export function companyMapWatchedHandlers(deps: AppDeps, env: WatchEnv = dataEnv
         const isMoved = fields.some((field) => field === 'when' || field === 'time' || field === 'timeZone')
         const paused = isPaused ? (row.paused ?? 'person') : null
         // what was seen with another limit, over other days, or before a break says nothing about the next look
-        const isNew = isLooked || (row.paused !== null && !isPaused) || settings.hourly !== row.hourly || fields.some((field) => field === 'rule' || field === 'days' || field === 'leastRows')
-        await store.updateWatch(tx, { id: row.id, ...settings, meaning, paused, nextAt: paused ? null : isMoved || row.nextAt === null ? store.nextLook(settings, now()) : row.nextAt }, { isNew, at: now() })
+        const isOther = isLooked || settings.hourly !== row.hourly || fields.some((field) => field === 'rule' || field === 'days' || field === 'leastRows')
+        const isNew = isOther || (row.paused !== null && !isPaused)
+        await store.updateWatch(tx, { id: row.id, ...settings, meaning, paused, nextAt: paused ? null : isMoved || row.nextAt === null ? store.nextLook(settings, now()) : row.nextAt }, { isNew, isOther, at: now() })
         if (fields.includes('people') || fields.includes('rooms')) await store.setHearers(tx, row.id, { people: next.people, rooms: next.rooms })
         if (paused && row.paused === null) await store.leaveOutWaiting(tx, row.id, now())
         await noted(ctx, tx, 'company_map.watch_changed', row.numberId, { watch: row.id, fields, rule: settings.is, people: next.people, rooms: next.rooms })

@@ -103,6 +103,8 @@ export const NumberWatchLook = z.strictObject({
   /** Why there is no value, for a person. */
   message: z.string().max(2_000).nullable(),
   endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable(),
+  /** The watch had another rule then, so it says nothing about the one of now. */
+  isOld: z.boolean(),
 })
 export type NumberWatchLook = z.infer<typeof NumberWatchLook>
 
@@ -120,7 +122,13 @@ const TaskOf = z.strictObject({ workspaceId: Id, workspace: z.string().max(300),
 export const NumberWatch = z.strictObject({
   id: Id,
   /** Without a title it does not count any more, or not for this person. */
-  number: z.strictObject({ id: NumberId, title: z.string().max(titleChars).nullable(), unit: z.string().max(200).nullable() }),
+  number: z.strictObject({
+    id: NumberId, title: z.string().max(titleChars).nullable(), unit: z.string().max(200).nullable(),
+    /** Why its value cannot be over some days. Null: it can. */
+    noDays: z.string().max(1_000).nullable(),
+    /** It is counted over the rows of one table, so a least number of them can be asked for. */
+    hasRows: z.boolean(),
+  }),
   days: fields.days, rule: NumberWatchRule, leastRows: fields.leastRows, twice: z.boolean(), quietDays: fields.quietDays, when: NumberWatchWhen, time: Time, timeZone: z.string().max(100),
   me: z.boolean(), people: z.array(Hears).max(L.people), rooms: z.array(RoomOf).max(L.rooms), tasks: z.array(TaskOf).max(100),
   paused: z.enum(NUMBER_WATCH_PAUSES).nullable(), nextAt: Timestamp.nullable(),

@@ -334,6 +334,7 @@ describe('linesOf', () => {
     const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
     const number = { title: 'Delivered on time', by: null, is: 'under', value: '93.1', limit: '95', before: '95.6', unit: '%' }
     expect(words('company_map.number_told', number)).toMatchObject({ subject: 'Delivered on time', detail: { key: 'web.notifications.inbox.numberTold.under', values: { value: '93.1%', limit: '95%' } } })
+    expect(words('company_map.number_told', { ...number, value: '94.996' }).detail!.values.value).toBe('94.996%')
     for (const [is, key] of [['over', 'over'], ['changes', 'changes'], ['no_value', 'noValue']] as const) expect(words('company_map.number_told', { ...number, is }).detail!.key).toBe(`web.notifications.inbox.numberTold.${key}`)
     const closed = words('company_map.number_told', { ...number, title: null, value: null, limit: null, before: null, unit: null, by: 'Olivia Owner' })
     expect(closed).toMatchObject({ detail: { key: 'web.notifications.inbox.numberTold.closed', values: { name: 'Olivia Owner' } } })

@@ -23,11 +23,22 @@ function digitsFor(value: number, unit: string | null): Intl.NumberFormatOptions
 }
 
 /** `2,914`, `€1,234.50`, `12.5%`, in the language of the app. The unit of anything else stands beside it (`unitBeside`). */
-export function numberInWords(value: string, unit: string | null, language: string): string {
-  const number = Number(value)
+export const numberInWords = (value: string, unit: string | null, language: string): string => written(value, unit, language, digitsFor(Number(value), unit)).map((part) => part.value).join('')
+function written(value: string, unit: string | null, language: string, digits: Intl.NumberFormatOptions): Intl.NumberFormatPart[] {
   const style: Intl.NumberFormatOptions = unit === null ? {} : isCurrency(unit) ? { style: 'currency', currency: unit } : PERCENT.test(unit) ? { style: 'unit', unit: 'percent' } : {}
   // the text of the number, and not the number, so that one with more digits than a program keeps loses none
-  return new Intl.NumberFormat(language, { ...style, ...digitsFor(number, unit) }).format((isSafe(value) ? number : value) as Intl.StringNumericLiteral)
+  return new Intl.NumberFormat(language, { ...style, ...digits }).formatToParts((isSafe(value) ? Number(value) : value) as Intl.StringNumericLiteral)
+}
+/** A number that a person set, such as a limit: with every digit that it has. */
+export const exactInWords = (value: string, unit: string | null, language: string): string => written(value, unit, language, { maximumFractionDigits: 20 }).map((part) => part.value).join('')
+/**
+ * A number beside another one that it is held against. `94.996%` under a limit of `95%` would be written as `95%`, and nobody would believe what is said of it: where the digits that are left out
+ * say which side of the limit it is on, it keeps them all.
+ */
+export function heldInWords(value: string, against: string, unit: string | null, language: string): string {
+  const parts = written(value, unit, 'en', { ...digitsFor(Number(value), unit), useGrouping: false })
+  const shown = Number(parts.filter(({ type }) => type === 'integer' || type === 'decimal' || type === 'fraction' || type === 'minusSign').map((part) => part.value).join(''))
+  return Math.sign(shown - Number(against)) === Math.sign(Number(value) - Number(against)) ? numberInWords(value, unit, language) : exactInWords(value, unit, language)
 }
 export const unitBeside = (unit: string | null): string | null => (unit === null || isCurrency(unit) || PERCENT.test(unit) ? null : unit)
 export const isPercent = (unit: string | null): boolean => unit !== null && PERCENT.test(unit)

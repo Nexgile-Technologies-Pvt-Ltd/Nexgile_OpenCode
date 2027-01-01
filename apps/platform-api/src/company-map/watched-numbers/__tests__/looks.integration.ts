@@ -144,6 +144,25 @@ describe('a fall is told', () => {
     expect((await m.told()).map(({ payload }) => [payload.before, payload.value, payload.change, payload.limit])).toEqual([['110', '122', '10.9', '10'], ['122', '0', '-100', '10'], ['0', '122', null, '10']])
     expect((await m.one(one.id)).looks[0]).toMatchObject({ state: 'fine', value: '130', before: '122' })
   })
+  test('what a look found by the limit of before says nothing about the limit of now, and a pause or another person to tell changes nothing of it', async () => {
+    const one = await m.watch()
+    await isFall(YESTERDAY)
+    await m.to(SEVEN)
+    expect(await m.work()).toEqual(['told'])
+    const isOld = async () => { const { watch, looks } = await m.one(one.id); return [watch.last!.isOld, looks.map((look) => look.isOld)] }
+    expect(await isOld()).toEqual([false, [false]])
+    for (const more of [{ people: [colleague.userId] }, { isPaused: true }, { isPaused: false }, { time: '08:00' }, { quietDays: 1 }, { time: '07:00' }]) await m.changeWatch(one.id, more)
+    expect(await isOld()).toEqual([false, [false]])
+    await m.to(SEVEN, HOUR)
+    for (const more of [{ rule: { is: 'under', limit: '40' } as const }, { days: 7 }]) {
+      await m.changeWatch(one.id, more)
+      expect(await isOld()).toEqual([true, [true]])
+    }
+    await isFall(dayOf(SEVEN))
+    await m.to(SEVEN, DAY)
+    expect(await m.work()).toEqual(['fine'])
+    expect(await isOld()).toEqual([false, [false, true]])
+  })
   test('a day without a value is no change: the next one is held against the last value that there was', async () => {
     const one = await m.watch({ rule: { is: 'changes', percent: 10 }, quietDays: 1 })
     const states: string[] = []

@@ -589,6 +589,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // USE-10: Ask of the company map: an example by its kind, a step by what it does, what is missing before one can ask, and why there is no answer.
+  'companyMap.watched.column.*': 'apps/web/src/company-map/watched/WatchRow.tsx',
+  'companyMap.watched.every.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
+  'companyMap.watched.is.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
+  'companyMap.watched.look.*': 'apps/web/src/company-map/watched/words.ts',
+  'companyMap.watched.part.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
+  'companyMap.watched.rule.*': 'apps/web/src/company-map/watched/words.ts',
+  'companyMap.watched.state.*': 'apps/web/src/company-map/watched/words.ts',
+  'companyMap.watched.stopped.*': 'apps/web/src/company-map/watched/WatchRow.tsx',
+  'companyMap.watched.wrong.*': 'apps/web/src/company-map/watched/WatchForm.tsx',
   'companyMap.agent.asks.sign.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.agent.count.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.agent.group.*': 'apps/web/src/company-map/drafts/agent/RunView.tsx',

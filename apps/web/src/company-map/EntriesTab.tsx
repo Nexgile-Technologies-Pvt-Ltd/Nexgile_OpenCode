@@ -47,6 +47,8 @@ import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from '.
 import { mapPath, notesPath, PROPOSALS } from './paths'
 import { problemWords } from './problem-words'
 import { type NumbersClient, SplitBy } from './SplitBy'
+import type { WatchClient } from './watched/tasks'
+import { WatchCard } from './watched/WatchCard'
 import { Uses, placesIn } from './versions/Uses'
 import { useUses, type VersionsClient } from './versions/use-versions'
 import type { ValuesSeen } from './versions/Values'
@@ -74,6 +76,8 @@ export interface EntriesTabProps {
   notes?: NotesClient
   /** What says by what a number can be split. The made-up company has no sources that could say it. */
   numbers?: NumbersClient
+  /** Asks for the numbers that this person watches (USE-6). Left out: nothing of it is there. */
+  watches?: WatchClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** The made-up company, whose decisions stand in no audit log. */
@@ -84,7 +88,7 @@ export function EntriesTab(props: EntriesTabProps) {
   return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
 }
 
-function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf, isExample = false }: EntriesTabProps) {
+function Entries({ org, client, matches, leads, versions, notes, numbers, watches, pathOf, isExample = false }: EntriesTabProps) {
   const leadOn = useWayFromHere()
   const t = useMapText()
   const search = useShellSearch()
@@ -226,7 +230,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
               if (kind === 'thing' && leads && state !== 'removed') {
                 return <>{card()}<LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={change} /></>
               }
-              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}</>
+              return <>{card(null, kind === 'number' && counts && numbers && memberAllows(org, 'data.ask') && <SplitBy key={openText} id={id} revision={revision} orgId={org.orgId} client={numbers} />)}{kind === 'number' && versions && mayAsk && state !== 'removed' && <WhatItChanges key={`${openText} ${revision}`} entry={shown.entry!} client={versions} orgId={org.orgId} isOpen onSeen={setSeen} />}{kind === 'number' && counts && watches && memberAllows(org, 'data.ask') && <WatchCard key={`${openText} watched`} place={{ orgId: org.orgId, slug: org.slug, client: watches, isPersonal: org.personal }} id={id} revision={revision} hasRows={typeof shown.entry!.content.object === 'string'} />}</>
             }}
             uses={!versions ? <p className="text-secondary">{t('companyMap.uses.notKnown')}</p> : (
               <>

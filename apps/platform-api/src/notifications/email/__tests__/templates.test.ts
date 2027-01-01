@@ -311,6 +311,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('company_map.number_told', { ...told, by: 'Olivia Owner', from: null, to: null, before: null, sources: [] }, ctx)
   one('company_map.number_told', { ...told, by: 'Olivia Owner', numberId: null, title: null, value: null, unit: null, limit: null, before: null, from: null, to: null, sources: [] }, ctx)
   one('company_map.number_told', told, { ...ctx, detail: 'minimal' })
+  for (const from of ['2027-01-03', '2027-01-09']) one('company_map.number_told', { ...told, from, to: '2027-01-09' }, ctx)
   for (const why of ['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer'] as const) for (const detail of ['full', 'minimal'] as const) one('company_map.watch_stopped', { ...SAMPLE_PAYLOADS['company_map.watch_stopped'], why, message: why === 'no_answer' ? 'The database did not answer.' : null }, { ...ctx, detail })
   // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
   for (const detail of ['full', 'minimal'] as const) {
@@ -637,6 +638,13 @@ describe('a number of the company map that somebody watches (USE-6)', () => {
     expect(text).not.toContain('watches this number')
     expect(new Set(NUMBER_WATCH_IS.flatMap((is) => [false, true].map((isStill) => mail({ is, isStill }).subject))).size).toBe(NUMBER_WATCH_IS.length * 2)
     expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('a value close to its limit is not written as if it were the limit, and one day is one day', () => {
+    expect(mail({ value: '94.996', before: '95.004' }).subject).toBe('“Deliveries on time” is 94.996%, under the limit of 95%')
+    expect(mail({ is: 'over', unit: 'JPY', value: '100.4', limit: '100' }).subject).toContain('¥100.4')
+    expect(mail({ limit: '95.125', value: '94.6666666667' }).subject).toContain('is 94.67%, under the limit of 95.125%')
+    expect(mail({ from: '2027-01-09', to: '2027-01-09' }).text).toContain('It is of 9 Jan 2027.')
+    expect(mail({ from: '2027-01-03', to: '2027-01-09' }).text).toContain('It is over the days from 3 Jan 2027 to 9 Jan 2027.')
   })
   test('whoever may not ask for it hears who watches it, and neither its name nor a value', () => {
     const { subject, text, html } = mail({ by: 'Olivia Owner', numberId: null, title: null, value: null, unit: null, limit: null, before: null, from: null, to: null, sources: [] })

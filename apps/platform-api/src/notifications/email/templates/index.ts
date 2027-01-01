@@ -6,7 +6,7 @@
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
-import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, exactInWords, heldInWords, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -2189,15 +2189,19 @@ function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, c
     const subject: Msg = { key: `${base}.minimal.subject` }
     return { subject, heading: subject, paragraphs: [...(ctx.detail === 'minimal' ? [] : watchedBy), { key: title === null ? `${base}.closed` : `${base}.minimal.body` }], action, reason: reason(ctx) }
   }
-  const amount = (value: string | null) => (value === null ? '' : [numberInWords(value, unit, readerLocale()), unitBeside(unit)].filter(Boolean).join(' '))
-  const params = { title, value: amount(data.value), limit: is === 'changes' ? numberInWords(data.limit ?? '', null, readerLocale()) : amount(data.limit), before: amount(data.before) }
+  const amount = (words: string) => [words, unitBeside(unit)].filter(Boolean).join(' ')
+  const against = is === 'changes' ? data.before : data.limit
+  const params = {
+    title, value: data.value === null ? '' : amount(heldInWords(data.value, against ?? data.value, unit, readerLocale())), before: data.before === null ? '' : amount(heldInWords(data.before, data.value ?? data.before, unit, readerLocale())),
+    limit: data.limit === null ? '' : is === 'changes' ? exactInWords(data.limit, null, readerLocale()) : amount(exactInWords(data.limit, unit, readerLocale())),
+  }
   const subject: Msg = { key: `${base}.${is}.${data.isStill ? 'still' : 'now'}`, params }
   const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.lookedAt))} (${data.timeZone})`
   return {
     subject, heading: subject,
     paragraphs: [
       { key: `${base}.${is}.body`, params },
-      ...(data.from !== null && data.to !== null ? [{ key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
+      ...(data.from !== null && data.to !== null ? [data.from === data.to ? { key: `${base}.day`, params: { day: dayWords(data.from) } } : { key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
       ...(data.before !== null && is !== 'changes' ? [{ key: `${base}.before`, params }] : []),
       { key: data.sources.length > 0 ? `${base}.asked` : `${base}.askedAt`, params: { time, sources: data.sources.join(', ') } },
       ...watchedBy,

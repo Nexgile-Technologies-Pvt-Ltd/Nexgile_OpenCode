@@ -17,5 +17,5 @@ const searchOf = (query: Record<string, string | null>): string => new URLSearch
 export default function EntriesPage() {
   const org = useCurrentOrg()
   const client = platform as typeof platform & MapClient & EventsClient & MatchClient & LeadsClient & VersionsClient & NotesClient & NumbersClient
-  return <EntriesTab org={org} client={client} matches={client} leads={client} versions={client} notes={client} numbers={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
+  return <EntriesTab org={org} client={client} matches={client} leads={client} versions={client} notes={client} numbers={client} watches={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
 }

@@ -2857,6 +2857,8 @@ The base tables:
   of a number stands there, and no row of a source. Gone with the person's membership. Expand only: new tables, which the previous release does not know.
 - `0837_references_without_an_index.sql` (no transaction) gives two references of 0833 and 0836 an index, as `0384` did for others: what names a workspace in `pull_requests`, and who hears of a watched
   number in `company_map_number_hears`. Expand only.
+- `0838_company_map_watch_rule.sql` (USE-6, [watched numbers](company-map-watched-numbers.md)) adds `company_map_number_watches.rule_at`: since when a watch has its limit and its days, so that what it found
+  before is not read as if it had been judged by them. Null where it has always had them. Expand only: one column that is empty at first.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

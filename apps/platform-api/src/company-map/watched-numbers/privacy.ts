@@ -16,7 +16,7 @@ const FILES: Record<keyof typeof WATCHED_ORG_COLUMNS, TableFile> = {
   company_map_number_watches: {
     columns: WATCHED_ORG_COLUMNS.company_map_number_watches,
     page: (tx, after, limit) => tx.named('privacy.export_t_company_map_number_watches')<Row>`
-      select org_id, id, person_id, number_id, days, rule, rule_limit, least_rows, twice, quiet_days, hourly, to_jsonb(week_days) as week_days, month_day, minute, time_zone, tells_me, last_value, told_at, answered_at, paused, next_at, version, created_at, updated_at
+      select org_id, id, person_id, number_id, days, rule, rule_limit, least_rows, twice, quiet_days, hourly, to_jsonb(week_days) as week_days, month_day, minute, time_zone, tells_me, last_value, told_at, answered_at, paused, next_at, version, created_at, updated_at, rule_at
       from company_map_number_watches where org_id = ${tx.orgId} and (${at(after)}::uuid is null or id > ${at(after)}::uuid) order by id limit ${limit}`,
   },
   company_map_number_hears: {

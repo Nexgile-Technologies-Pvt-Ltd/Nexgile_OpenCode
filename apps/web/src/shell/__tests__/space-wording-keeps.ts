@@ -225,6 +225,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'companyMap.ask.waits.source.others': 'team',
   'companyMap.quality.refused.notAllowed': 'team',
   'companyMap.refused.no_right': 'team',
+  'companyMap.watched.noRight': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
