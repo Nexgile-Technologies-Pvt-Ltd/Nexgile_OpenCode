@@ -16,7 +16,7 @@ import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
 import type { RowAction, RowWords } from '../../components/ListRow'
 import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
@@ -90,6 +90,7 @@ export function TestDataView({ list, at, me, onEdit, onDelete }: TestDataViewPro
 }
 
 function TestData({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const wanted = new URLSearchParams(useShellSearch()).get('new')
   const way = TEST_DATA_WAYS.find((w) => w === wanted) ?? null
@@ -129,7 +130,7 @@ function TestData({ org, project, client }: { org: CurrentOrg; project: SpecProj
         />
       )}
       {mayMake && (way === 'harmless' || (way === 'real' && list.real === 'allowed')) && (
-        <UploadDialog key={way} way={way} params={params} client={client} onClose={back} onMade={(set) => navigateShell(testDataSetPath(org.slug, project.key, set.id), { replace: true })} />
+        <UploadDialog key={way} way={way} params={params} client={client} onClose={back} onMade={(set) => leadOn(testDataSetPath(org.slug, project.key, set.id), { replace: true })} />
       )}
       {editing && (
         <EditSetDialog

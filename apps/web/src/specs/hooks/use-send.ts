@@ -19,7 +19,7 @@ export function useSendOf<P extends SpecsProblem & { stale?: boolean }>(problemO
     } catch (error) {
       const found = problemOf(error)
       if (open.current) setProblem(found)
-      failed(isSaid?.(found) ? null : found)
+      failed(isSaid?.(found) ? null : found, error)
       if (found.stale) onStale(found)
     } finally {
       running.current = false

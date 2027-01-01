@@ -4,7 +4,7 @@ import type { CloudRun, SpecProjectDetail, WorkItemNext } from '@nexgile/platfor
 import { isActiveCloudRunStatus } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../../pages/page-parts'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
-import { navigateShell } from '../../../shell/router'
+import { useWayFromHere } from '../../../shell/router'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { cloudRunPath } from '../../paths'
 import { ItemLink } from '../ItemLink'
@@ -14,8 +14,9 @@ import { whyWords } from './next-words'
 import { useNextAnswer, useNextRun } from './use-next'
 
 export function NextAfterRun({ client, org, project, run, seen }: { client: SpecsClient; org: CurrentOrg; project: SpecProjectDetail; run: CloudRun; /** Another one: it is asked again. */ seen: string }) {
+  const leadOn = useWayFromHere()
   const answer = useNextAnswer(client, org.orgId, isActiveCloudRunStatus(run.status) ? null : project.id, seen)
-  const { isAsking, start, dialog } = useNextRun({ client, org, project, onStarted: (itemKey, started) => navigateShell(cloudRunPath(org.slug, project.key, itemKey, started.id)) })
+  const { isAsking, start, dialog } = useNextRun({ client, org, project, onStarted: (itemKey, started) => leadOn(cloudRunPath(org.slug, project.key, itemKey, started.id)) })
   return (
     <>
       {answer && saysNext(answer.next) && <NextLine org={org} project={project} next={answer.next} isAsking={isAsking} onBuild={() => start()} />}

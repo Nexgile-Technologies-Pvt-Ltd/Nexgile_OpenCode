@@ -16,7 +16,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { reasonOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, wayFromHere } from '../../shell/router'
+import { navigateShell, wayFromHere, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -65,6 +65,7 @@ interface JudgesPageProps {
 type Take = Omit<StudioJudgeTake, 'base' | 'message'>
 
 export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, heading, project, files, model, findings, version, mayEdit, onReload }: JudgesPageProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, name: orgName, slug } = org
@@ -180,7 +181,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const program = !hasPrograms ? undefined : place.judge === 'code' ? null
     : place.file !== null && (programIn(files, model, place.file) !== null || hasUnsavedProgram(projectId, place.file)) ? place.file : undefined
   const taken = useMemo(() => new Set([...Object.keys(model.judges), ...(has ?? []).map((one) => one.name), ...(judges ?? []).map((one) => one.name), ...READY.map((one) => one.id)]), [model, has, judges])
-  const goOn = useCallback((to: JudgePlace) => navigateShell(hrefOfJudge(to), { replace: true }), [hrefOfJudge])
+  const goOn = useCallback((to: JudgePlace) => leadOn(hrefOfJudge(to), { replace: true }), [hrefOfJudge, leadOn])
   useEffect(() => {
     if (isReady) onShown()
   }, [isReady, open, onShown])

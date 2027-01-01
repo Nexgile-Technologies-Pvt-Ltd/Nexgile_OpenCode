@@ -14,7 +14,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -63,6 +63,7 @@ function Tools({ tables, search, waits, onChange }: { tables: readonly StudioDec
 }
 
 function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: string | null }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -118,7 +119,7 @@ function OpenLibrary({ client, tableId }: { client: StudioClient; tableId: strin
             <TableView
               key={openId} client={client} tableId={openId} stamp={info ? stampOf(info) : ''} heading={tableHeading} version={tableId === null ? null : numberIn(query.get('version'))}
               pathOf={(version) => studioTableLibraryPath(slug, openId, { ...place, version: version === null ? null : String(version) })}
-              onChanged={again} onGone={() => { again(); navigateShell(studioTableLibraryPath(slug, null, place)) }}
+              onChanged={again} onGone={() => { again(); leadOn(studioTableLibraryPath(slug, null, place)) }}
             />
           )}
         </div>

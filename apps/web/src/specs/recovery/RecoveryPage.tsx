@@ -13,7 +13,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -60,6 +60,7 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
 }
 
 function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { session } = useSession()
   const search = useShellSearch()
@@ -132,7 +133,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
     own.current = run.id
     setOther(null)
     setPlanning(null)
-    navigateShell(`${path}${recoverySearch({ run: run.id })}`)
+    leadOn(`${path}${recoverySearch({ run: run.id })}`)
     readAgain()
   }
   const Dialog = planning === 'check' ? CheckDialog : PlanDialog

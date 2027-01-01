@@ -19,7 +19,7 @@ import type { CloudRepositoryStatus, TrustSummary } from '@nexgile/shared/protoc
 import { formatList } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { webCrashReporter } from '../../host/shell-host'
 import { platform as platformClient } from '../../shell/platform'
 import { WorkInLine } from '../line/WorkInLine'
@@ -277,6 +277,7 @@ export function RepositoryRow({ repo, syncing, mayRetry, onSync }: { repo: Cloud
 }
 
 export function WorkspaceStartup({ orgId, orgSlug, who, workspaceId, runner = null, onOpen, onReady, onRunning, goesBack = false, startProblem = null, seen = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const [model] = useState(() => new StartupModel({ client, orgId, workspaceId, now, crash, onWorkspace: ws => workspacesStoreFor(orgId).upsert(ws) }))
@@ -482,7 +483,7 @@ export function WorkspaceStartup({ orgId, orgSlug, who, workspaceId, runner = nu
           onDeleted={() => {
             setDeleting(false)
             workspacesStoreFor(orgId).remove(ws.id)
-            navigateShell(agentsPath(orgSlug))
+            leadOn(agentsPath(orgSlug))
           }}
         />
       )}

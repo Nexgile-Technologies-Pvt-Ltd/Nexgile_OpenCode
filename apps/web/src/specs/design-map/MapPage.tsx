@@ -25,7 +25,7 @@ import { useFlagOffByDefault } from '../../shell/flags'
 import { useScrollableMenu } from '../../shell/menu-scroll'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useLateHeadingFocus } from '../../shell/page-heading'
-import { navigateShell, useShellHash, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellHash, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useIsLate } from '../../shell/use-is-late'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -120,6 +120,7 @@ export interface MapPageProps {
 }
 
 export function MapPage({ org, project, client, documents }: MapPageProps) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   useFetchedAhead(boxCode, true, SHEET_AHEAD_MS)
@@ -488,7 +489,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
       {placing !== null && system.map && index?.byId.has(placing) && <PlaceFeature key={placing} orgId={org.orgId} client={client} system={system.map} feature={index.byId.get(placing)!} locale={locale} onClose={() => setPlacing(null)} onPlaced={(places: MapFeaturePlaces) => { put(places); setPlacing(null) }} onStale={() => void features.reload()} />}
       {ghost}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}
-      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
+      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => leadOn(designDocPath(org.slug, project.key, doc.name))} />}
     </ProjectFrame>
   )
 }

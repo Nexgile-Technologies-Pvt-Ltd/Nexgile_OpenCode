@@ -26,7 +26,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, wayFromHere } from '../../shell/router'
+import { navigateShell, wayFromHere, useWayFromHere } from '../../shell/router'
 import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -132,6 +132,7 @@ async function startOf(client: ChangesClient, { orgId, projectId }: Ids, about: 
 }
 
 function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ChangesClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const on = useFlag('specs.change_requests', org.orgId)
   const mayWrite = project.allowed.includes('document.edit')
@@ -163,7 +164,7 @@ function NewRequest({ org, project, client }: { org: CurrentOrg; project: SpecPr
       ) : start === null ? (
         <SkeletonRows rows={4} label={t('specs.changes.loading')} />
       ) : (
-        <NewForm ids={ids} client={client} start={start} onMade={(number) => navigateShell(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
+        <NewForm ids={ids} client={client} start={start} onMade={(number) => leadOn(changePath(org.slug, project.key, number), { replace: true })} onCancel={() => navigateShell(changesPath(org.slug, project.key))} />
       )}
     </Frame>
   )

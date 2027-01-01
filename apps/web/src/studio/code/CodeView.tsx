@@ -16,7 +16,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { statusOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
+import { guardLeaving, navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK } from '../changes/parts'
@@ -103,11 +103,12 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   /** Where the cursor goes as soon as the editor has the file. */
   const wanted = useRef<{ path: string; line?: number; words?: Words } | null>(null)
   const [turn, setTurn] = useState(0)
+  const leadOn = useWayFromHere()
   const open = useCallback((file: string, line?: number, words?: Words) => {
     wanted.current = { path: file, line, words }
     setTurn((last) => last + 1)
-    navigateShell(hrefOf(file, line), { replace: true })
-  }, [hrefOf])
+    leadOn(hrefOf(file, line), { replace: true })
+  }, [hrefOf, leadOn])
   const show = useCallback((file: string) => {
     navigateShell(hrefOf(file), { replace: true })
   }, [hrefOf])

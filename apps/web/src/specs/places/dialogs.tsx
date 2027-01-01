@@ -51,7 +51,7 @@ export function useSend(onStale: () => void) {
     } catch (error) {
       const found = placesProblem(error, names)
       if (open.current) setProblem(found)
-      failed(found)
+      failed(found, error)
       if (found.stale) onStale()
     } finally {
       running.current = false

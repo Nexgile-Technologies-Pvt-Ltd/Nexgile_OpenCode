@@ -19,7 +19,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -112,6 +112,7 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
 const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => projects
 
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const [q, setQ] = useWordsInAddress('project')
@@ -145,7 +146,7 @@ function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string;
         </ul>
       )}
       {value && value.items.length < value.first.total && <MoreButton reading={reading} onMore={more} className="self-center">{t('studio.access.more', { number: formatNumber(value.first.total - value.items.length) })}</MoreButton>}
-      {wanted && <LetIn client={client} orgId={orgId} project={wanted} onClose={() => setWanted(null)} onRefused={() => void again()} onDone={() => navigateShell(studioProjectPath(orgSlug, wanted.id, 'members'))} />}
+      {wanted && <LetIn client={client} orgId={orgId} project={wanted} onClose={() => setWanted(null)} onRefused={() => void again()} onDone={() => leadOn(studioProjectPath(orgSlug, wanted.id, 'members'))} />}
     </section>
   )
 }

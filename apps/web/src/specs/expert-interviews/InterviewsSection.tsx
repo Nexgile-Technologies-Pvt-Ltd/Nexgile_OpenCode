@@ -6,7 +6,7 @@ import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -36,6 +36,7 @@ export function InterviewRow({ interview, href }: { interview: ExpertInterviewSu
 }
 
 export function InterviewsSection({ client, org, project }: { client: SpecsClient; org: CurrentOrg; project: SpecProjectDetail }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const [starting, setStarting] = useState(false)
   const params = { orgId: org.orgId, projectId: project.id }
@@ -63,7 +64,7 @@ export function InterviewsSection({ client, org, project }: { client: SpecsClien
           onRetry={areas.reload}
           onStart={(body) => client.call('specs.expertInterviews.start', { params, body })}
           onClose={() => setStarting(false)}
-          onStarted={(interview) => navigateShell(expertInterviewPath(org.slug, project.key, interview.id))}
+          onStarted={(interview) => leadOn(expertInterviewPath(org.slug, project.key, interview.id))}
         />
       )}
     </section>

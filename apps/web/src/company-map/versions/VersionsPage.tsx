@@ -10,7 +10,7 @@ import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { type CurrentOrg, useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useAnswer } from '../../cloud/use-answer'
 import { EmptyState } from '../../studio/EmptyState'
@@ -45,6 +45,7 @@ export default function VersionsPage() {
 }
 
 export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPageClient }) {
+  const leadOn = useWayFromHere()
   const t = useMapText()
   const { orgId, slug } = org
   const search = useShellSearch()
@@ -96,7 +97,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
             <Comparison
               key={`${place.entry} ${place.from} ${place.to}`} org={org} client={client} place={place} versions={versions.map(({ version }) => version)} now={versions.find(({ isNow }) => isNow)?.version ?? null} turn={turn}
               isLast={list.value.next === null} onOlder={list.more} isOlder={list.isMore} hrefOf={hrefOf} onOld={() => look.current()}
-              onWent={(version) => { setDone(t('companyMap.goBack.done', { version })); look.current(); navigateShell(hrefOf({})) }}
+              onWent={(version) => { setDone(t('companyMap.goBack.done', { version })); look.current(); leadOn(hrefOf({})) }}
             />
           </div>
         </div>

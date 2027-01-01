@@ -19,7 +19,7 @@ export function useOneAction<P extends SpecsProblem>(problemOf: (error: unknown)
     } catch (error) {
       const found = problemOf(error)
       if (open.current) setProblem(found)
-      failed(found)
+      failed(found, error)
     } finally {
       running.current = false
       if (open.current) setBusy(false)

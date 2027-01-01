@@ -15,7 +15,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform as platformClient } from '../../shell/platform'
-import { navigateShell, wayFromHere } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -80,6 +80,7 @@ type Dialog = { kind: 'edit' } | { kind: 'delete' } | { kind: 'say'; component: 
 const TESTERS: ReadonlyArray<SpecProjectMember['role']> = ['owner', 'admin', 'editor']
 
 function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; upgradeId: string }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const { orgId } = org
@@ -236,7 +237,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
           people={dialog.people}
           start={{ name: t('specs.upgrades.plan.runName', { name: value.name }), cases: dialog.cases }}
           onClose={() => setDialog(null)}
-          onCreated={(answer) => navigateShell(testRunPath(org.slug, project.key, answer.run.id))}
+          onCreated={(answer) => leadOn(testRunPath(org.slug, project.key, answer.run.id))}
         />
       )}
       {dialog?.kind === 'delete' && value && (
@@ -250,7 +251,6 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
           describe={upgradesProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.platform.upgrades.delete', { params: { ...params, upgradeId } }))
             leadOn(platformUpgradesPath(org.slug, project.key), { isGone: true })
           }}

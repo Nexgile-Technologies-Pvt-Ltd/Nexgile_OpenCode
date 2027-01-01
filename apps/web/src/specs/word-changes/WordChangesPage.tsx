@@ -14,7 +14,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PageBar } from '../components/PageBar'
@@ -55,6 +55,7 @@ export function EarlierChanges({ changes, open, hrefOf }: { changes: readonly Wo
 }
 
 function WordChangesHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const drawer = useAgentDrawer()
@@ -65,7 +66,7 @@ function WordChangesHome({ org, project, client }: { org: CurrentOrg; project: S
   const [form, setForm] = useState<Form>(emptyForm)
   const path = wordChangesPath(org.slug, project.key)
   const hrefOf = (id: string | 'new' | null) => `${path}${changeSearch(id, search)}`
-  const go = useCallback((id: string | 'new' | null, replace = false) => navigateShell(`${path}${changeSearch(id, window.location.search)}`, { replace }), [path])
+  const go = useCallback((id: string | 'new' | null, replace = false) => leadOn(`${path}${changeSearch(id, window.location.search)}`, { replace }), [path, leadOn])
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const changes = view?.changes ?? []
   const underWay = changes.find(isUnderWay) ?? null

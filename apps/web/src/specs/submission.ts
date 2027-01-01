@@ -5,7 +5,7 @@
  * changed values, or a success, start a new key. What fails when its person is on another page is said there.
  */
 import { createIdempotencyKey } from '@nexgile/platform-client'
-import { pressedHere } from '../notifications/left-behind'
+import { isTold, pressedHere } from '../notifications/left-behind'
 
 export type SubmitOutcome<R> = { kind: 'done'; value: R } | { kind: 'busy' } | { kind: 'failed'; error: unknown }
 
@@ -34,7 +34,10 @@ export class Submitter<B, R> {
       this.last = null
       return { kind: 'done', value }
     } catch (error) {
-      if (pressed.isMissed(error)) void import('./missed-submission').then(({ tellMissedSubmission }) => tellMissedSubmission(pressed, error), () => {})
+      if (pressed.isMissed(error)) {
+        isTold(error)
+        void import('./missed-submission').then(({ tellMissedSubmission }) => tellMissedSubmission(pressed, error), () => {})
+      }
       return { kind: 'failed', error }
     } finally {
       this.inFlight = false

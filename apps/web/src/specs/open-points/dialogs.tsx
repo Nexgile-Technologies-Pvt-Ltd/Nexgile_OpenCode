@@ -56,7 +56,7 @@ export function useSend<B>({ onSend, onDone }: Pick<DialogProps<B>, 'onSend' | '
       onDone(detail)
     } catch (error) {
       const found = pointProblem(error)
-      failed(found)
+      failed(found, error)
       if (!open.current) return
       // against the point as it is now, the same words are a new request
       if (found.current) last.current = null

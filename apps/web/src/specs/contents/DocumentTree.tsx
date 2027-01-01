@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, FilePlus2, FolderInput, FolderMinus, FolderPlus, IndentDecrease, IndentIncrease, Layers3, ListTree, Pencil, ScrollText, Trash2 } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, SPEC_TREE_LIMITS, type MoveContentsBody, type SpecFolder, type SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { navigateShell, useShellHash, useShellPath } from '../../shell/router'
+import { navigateShell, useShellHash, useShellPath, useWayFromHere } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
 import type { RowAction } from '../components/ListRow'
@@ -402,6 +402,7 @@ function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, proje
   onDialog(dialog: Dialog | null): void
   onChanged(): void
 }) {
+  const leadOn = useWayFromHere()
   const { folders } = tree.tree
   const close = () => onDialog(null)
   switch (dialog.is) {
@@ -426,7 +427,7 @@ function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, proje
             const { node } = dialog.row
             const to = name === null ? null : hrefNamed(orgSlug, project.key, node, name)
             // the page of the open document has another address now
-            if (to !== null && node.href !== null && (path === node.href || path.startsWith(`${node.href}/`))) navigateShell(to + path.slice(node.href.length), { replace: true })
+            if (to !== null && node.href !== null && (path === node.href || path.startsWith(`${node.href}/`))) leadOn(to + path.slice(node.href.length), { replace: true })
           }}
         />
       )

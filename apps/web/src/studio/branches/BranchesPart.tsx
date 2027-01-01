@@ -9,7 +9,7 @@ import type { SpecsRepositoryProvider, StudioGit, StudioGitMake, StudioProject }
 import { SecondaryButton } from '../../pages/page-parts'
 import { hostNameKey } from '../../shell/git-host-name'
 import { LoadingRows } from '../../shell/LoadingState'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { stepTitles } from '../changes/comparison'
 import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -50,6 +50,7 @@ export interface BranchesPartProps {
 }
 
 export default function BranchesPart({ client, orgId, orgSlug, project, git, model, files, mayManage, onMake, onReload, children }: BranchesPartProps) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { id: projectId, version } = project
   const connection = git?.connection ?? null
@@ -92,7 +93,7 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
   const brought = (words: string, promotion: string | null) => {
     done(words)
     setPresses((count) => count + 1)
-    navigateShell(bringPath(orgSlug, projectId, { bring: promotion }), { replace: true })
+    leadOn(bringPath(orgSlug, projectId, { bring: promotion }), { replace: true })
   }
   const { repository } = connection ?? {}
   const host = t(hostNameKey(repository?.provider as SpecsRepositoryProvider | undefined))

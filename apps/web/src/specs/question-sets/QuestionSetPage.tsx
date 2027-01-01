@@ -9,7 +9,7 @@ import type { QuestionSet, QuestionSetList, SpecProjectDetail } from '@nexgile/p
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -36,6 +36,7 @@ interface Ready {
 type State = { status: 'loading' } | { status: 'error'; error: unknown } | Ready
 
 function Screen({ org, project, setId, client }: { org: CurrentOrg; project: SpecProjectDetail; setId: string | null; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { orgId } = org
   const me = useSession().session?.user.id ?? null
@@ -117,14 +118,14 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
             onStored={(next) => {
               const isNew = state.set === null
               put(next)
-              if (isNew) navigateShell(questionSetPath(org.slug, project.key, next.id), { replace: true })
+              if (isNew) leadOn(questionSetPath(org.slug, project.key, next.id), { replace: true })
             }}
             onSaid={setSaid}
             onSent={() => {
               void load(false).then(() => focusSoon(() => document.querySelector<HTMLElement>('[data-sent-set] [data-set-heading]')))
             }}
             onAgain={() => void load(false)}
-            onDeleted={() => navigateShell(questionSetsPath(org.slug, project.key), { isGone: true })}
+            onDeleted={() => leadOn(questionSetsPath(org.slug, project.key), { isGone: true })}
           />
         ))}
       </div>

@@ -15,7 +15,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { ACCESS_FLAG } from '../access/access-words'
@@ -110,6 +110,7 @@ function Pane({ client, orgId, orgName, orgSlug, list, unitId, roleMay, onChange
 }
 
 export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: UnitId }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
@@ -177,7 +178,7 @@ export function OpenUnits({ client, unitId }: { client: StudioClient; unitId: Un
                 setIsMaking(false)
                 say(t('studio.unit.said.made', { name: written(unit.name) }), unit.id)
                 void store.read()
-                navigateShell(studioUnitsPath(org.slug, unit.id))
+                leadOn(studioUnitsPath(org.slug, unit.id))
               }}
             />
           )}

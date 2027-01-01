@@ -44,7 +44,7 @@ export function useChange(onStale: () => void) {
         setProblem(found)
         onError?.(error)
       }
-      failed(found)
+      failed(found, error)
       if (found.stale) onStale()
     } finally {
       running.current = false

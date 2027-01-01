@@ -7,10 +7,13 @@ import { withRequestToasts } from './request-toasts'
 
 const told = new WeakSet<object>()
 
-/** For a page that says it itself wherever its person is. */
+/** For whoever says it themselves wherever the person is. */
 export function isTold(error: unknown): void {
   if (typeof error === 'object' && error !== null) told.add(error)
 }
+
+/** Somebody has said it, or says it now. */
+export const wasTold = (error: unknown): boolean => typeof error === 'object' && error !== null && told.has(error)
 
 /** Where something was pressed. `isMissed`, later and with the error: nobody would hear of it, because the person has left the page and nothing has said it yet.
  * Whoever came back has the page anew, without what they pressed. */
@@ -29,7 +32,7 @@ export function pressedHere(): Pressed {
   return {
     to: addressNow(),
     page: document.querySelector('main h1')?.textContent ?? '',
-    isMissed: (error) => visitNow() !== visit && !(typeof error === 'object' && error !== null && told.has(error)),
+    isMissed: (error) => visitNow() !== visit && !wasTold(error),
   }
 }
 

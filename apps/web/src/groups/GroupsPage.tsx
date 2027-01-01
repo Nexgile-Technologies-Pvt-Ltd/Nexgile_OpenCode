@@ -20,7 +20,7 @@ import { settingsPath } from '../settings/registry'
 import { apart, nameProps } from '../shell/display'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { currentPath, navigateShell, useShellSearch } from '../shell/router'
+import { currentPath, useShellSearch, useWayFromHere } from '../shell/router'
 import { GroupCard } from './GroupCard'
 import { AddPeople, DeleteGroup, GroupForm, TakeOut } from './GroupDialogs'
 import { GROUP_QUERY } from './model'
@@ -37,6 +37,7 @@ export default function GroupsPage() {
 }
 
 function Loaded() {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -78,7 +79,7 @@ function Loaded() {
     const query = new URLSearchParams(window.location.search)
     if (id === null) query.delete(GROUP_QUERY)
     else query.set(GROUP_QUERY, id)
-    navigateShell(currentPath() + (query.size > 0 ? `?${query}` : ''))
+    leadOn(currentPath() + (query.size > 0 ? `?${query}` : ''))
   }
   /** With `where`: the button that opened the dialog is gone with what it did, and the keyboard goes on at the words. */
   function done(words: string, where?: 'atTheWords') {

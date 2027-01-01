@@ -20,7 +20,7 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -75,6 +75,7 @@ function Loader({ org, project, importId, client }: PageProps) {
 }
 
 function ImportView({ org, project, item, asked, client, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; item: CodeImportDetail; asked: number | null; client: SpecsClient; onChanged(): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const on = useFlag('specs.code_imports', org.orgId)
@@ -130,7 +131,7 @@ function ImportView({ org, project, item, asked, client, onChanged }: { org: Cur
           item={item}
           client={client}
           onClose={() => setDeleting(false)}
-          onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { isGone: true })}
+          onDeleted={() => leadOn(designTextPath(org.slug, project.key), { isGone: true })}
         />
       )}
     </div>

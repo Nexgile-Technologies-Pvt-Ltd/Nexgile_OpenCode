@@ -15,7 +15,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useOpenedHeadingFocus, usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
@@ -78,6 +78,7 @@ function Tools({ list, search, waits, newer, onChange }: Wanted & { list: Studio
 }
 
 function OpenSkills({ client, textId }: { client: StudioClient; textId: string | null }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -158,7 +159,7 @@ function OpenSkills({ client, textId }: { client: StudioClient; textId: string |
             <SkillView
               key={openId} client={client} textId={openId} stamp={info ? stampOf(info) : ''} heading={skillHeading} version={textId === null ? null : numberIn(query.get('version'))} file={textId === null ? null : query.get('file')} line={textId === null ? null : numberIn(query.get('line'))}
               pathOf={({ version, file, line }) => studioSkillPath(slug, openId, { ...place, version: version ? String(version) : null, file: file ?? null, line: line ? String(line) : null })}
-              onChanged={again} onGone={() => { again(); navigateShell(studioSkillsPath(slug, place)) }}
+              onChanged={again} onGone={() => { again(); leadOn(studioSkillsPath(slug, place)) }}
             />
           )}
         </div>

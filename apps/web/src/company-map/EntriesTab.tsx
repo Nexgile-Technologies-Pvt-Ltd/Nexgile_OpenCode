@@ -10,7 +10,7 @@ import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
 import { LoadingRows } from '../shell/LoadingState'
 import type { CurrentOrg } from '../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
 import { EmptyState } from '../studio/EmptyState'
@@ -73,6 +73,7 @@ export function EntriesTab(props: EntriesTabProps) {
 }
 
 function Entries({ org, client, matches, versions, pathOf, isExample = false }: EntriesTabProps) {
+  const leadOn = useWayFromHere()
   const t = useMapText()
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
@@ -241,7 +242,7 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
             onMade={(entry, approve) => {
               setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
               void list.read(list.getSnapshot().filters)
-              navigateShell(hrefOf(entry), { replace: true })
+              leadOn(hrefOf(entry), { replace: true })
               if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })
             }}
           />

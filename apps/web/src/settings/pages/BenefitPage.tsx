@@ -33,7 +33,7 @@ import { serverNow } from '../../server-clock'
 import { apart, shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -49,6 +49,7 @@ export default function BenefitPage() {
 }
 
 function Benefit() {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -89,7 +90,7 @@ function Benefit() {
 
   const show = (next: Partial<View>) => {
     if (!('by' in next)) setLineSearch('')
-    navigateShell(`${settingsPath(org.slug, 'benefit')}${addressOf({ ...view, ...next }, org.personal)}`)
+    leadOn(`${settingsPath(org.slug, 'benefit')}${addressOf({ ...view, ...next }, org.personal)}`)
   }
   const saveSettings = useCallback(async (body: SettingsChange) => {
     const { settings } = await platform.call('benefit.settings.set', { params: { orgId }, body })
