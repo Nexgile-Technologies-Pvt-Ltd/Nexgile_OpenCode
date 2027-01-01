@@ -17,8 +17,8 @@ import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { listOf, usableText } from '../../from-sql/model.ts'
 import { nameKey, stemsOf, standsIn } from '../../papers/stems.ts'
-import { lookingBack } from './back.ts'
-import { evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
+import { daysBack, lookingBack } from './back.ts'
+import { countsFirstDay, evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
 import { happenedIn, saysItsDay } from './happened.ts'
 import { calledIn, isQuantity, namesMoney } from './names.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
@@ -238,7 +238,7 @@ class Reader {
 
     const ownDay = dayAt && this.nameOf(home, dayAt)
     // "in the last 90 days" is counted up to the day that somebody asks for, and so this day is the one of the number
-    const back = isOfOthers(formula) ? null : lookingBack({ ...(home.thing && { thing: home.thing.id }), formula: filled(inFormula.text), ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) })
+    const back = isOfOthers(formula) ? null : this.fromFirstDay(lookingBack({ ...(home.thing && { thing: home.thing.id }), formula: filled(inFormula.text), ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) }), sentences)
     const backFrom = back?.looks_back === undefined ? null : back.day!
     const objects = this.withNeeds(inFormula.expr, { home, used, dayAt: dayAt ?? (backFrom === null ? null : at(backFrom)), rates })
     const currencies = new Set(added.flatMap(({ schema }) => ('currency' in schema && schema.currency ? [schema.currency] : [])))
@@ -342,6 +342,11 @@ class Reader {
     const { objects, things } = this.given.map
     const around = [objects[own.object]!.title, ...Object.values(things).filter((thing) => isPartOf(thing, objects[own.object]!)).map((thing) => thing.title)]
     return saysItsDay(this.sentences.values(), { title, day: own.schema.title ?? own.field.replaceAll('_', ' '), around }) ? day : one.happened
+  }
+  /** "At most 90 days old, and the day on which we count is the first of them" is 90 days. The first half alone is 91, and a small model stops there. */
+  private fromFirstDay(said: SaidNumber, sentences: readonly string[]): SaidNumber {
+    const days = said.looks_back === undefined ? null : daysBack(said.looks_back)
+    return days === null || !countsFirstDay(sentences.map((id) => this.sentences.get(id)!), days - 1) ? said : { ...said, looks_back: `${days - 1} days` }
   }
   /** The different customers, over the orders: where nothing else speaks of an order, it would count everybody, also who never ordered anything. */
   private ofItsRows(home: HomeOfOne, names: readonly NameAt[], day: string): string {

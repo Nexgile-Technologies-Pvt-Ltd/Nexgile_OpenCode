@@ -254,6 +254,19 @@ describe('what code takes of the answer', () => {
     expect(content).toMatchObject({ day: 'DAT', looks_back: '90 days' })
     expect(open![0]).toMatchObject({ code: 'guessed_number', value: `${now.formula} where not pupil.guest and ST != "C" and days_between(DAT, today()) < 90` })
   })
+  test('"at most 90 days old" with the day on which we count as the first of them is 90 days, and 91 without that word', () => {
+    const active = { name: 'active_pupils', title: 'Active pupils', formula: 'count_different(pupil.pupil_no)', unit: 'pupils', sentences: ['s2'] }
+    const said = (text: string, where: string) => one({ ...active, where }, { given: { ...given, sentences: [{ id: 's2', word: 'Active pupils', text, paper: 'handbook.md', dated: null }] } }).said.looks_back
+    const AT_MOST = 'A pupil is active when the last lesson is at most 90 days old.'
+    for (const where of ['days_between(held_on, today()) <= 90', 'days_between(held_on, today()) < 91']) {
+      expect(said(`${AT_MOST} The day on which we count is the first of these 90 days.`, where)).toBe('90 days')
+      expect(said('Aktiv ist, wessen letzte Stunde höchstens 90 Tage her ist. Der Tag der Zählung ist der erste dieser 90 Tage.', where)).toBe('90 days')
+      expect(said(AT_MOST, where)).toBe('91 days')
+      expect(said(`${AT_MOST} The first lesson is free.`, where)).toBe('91 days')
+      expect(said(`${AT_MOST} The first 900 are in a book.`, where)).toBe('91 days')
+    }
+    expect(said(`${AT_MOST} The day on which we count is the first of these 90 days.`, 'days_between(held_on, today()) < 90')).toBe('90 days')
+  })
   test('over a table that is no thing of its own it goes over the thing to which its rows lead, and without one it counts from today', () => {
     const paid = { title: 'Bills paid lately', over: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90', sentences: ['s2'] }
     const lately = { ...given, sentences: [{ id: 's2', word: 'Bills paid lately', text: 'A bill was paid lately when that is less than 90 days ago.', paper: 'handbook.md', dated: null }] }
