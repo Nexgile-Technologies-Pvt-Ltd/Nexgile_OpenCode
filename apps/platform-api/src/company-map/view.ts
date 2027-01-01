@@ -3,6 +3,7 @@
  * approve it, and for everybody else the text that counts. What somebody may not see is not there, and only people who may write are told that there is more.
  */
 import type { OrgTx } from '@nexgile/db'
+import { checkRule, wholeRuleOf } from '@nexgile/agent-spec/tables'
 import { aloneBecause, diffContents, fieldOf, referencesIn, riskOf, withKnown, type EntryContent, type Proposal } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_LIMITS as L, type CompanyMapBlock, type CompanyMapDecision, type CompanyMapEntry, type CompanyMapKey, type CompanyMapState, type StudioMapProblem, type StudioMapSource, type StudioPerson,
@@ -41,6 +42,8 @@ const lookIn = (tx: OrgTx, open: OpenSources): Look => ({
 })
 /** A number and an example say by themselves what is not there, in the field that names it. */
 const SAY_IT_THEMSELVES: ReadonlySet<string> = new Set(['number', 'example'])
+/** What a rule says that nobody could decide with: a value that does not fit its field, or a case without an answer. */
+const mistakesInRule = (content: EntryContent): StudioMapProblem[] => asProblems(checkRule(wholeRuleOf(content, () => null) as unknown as Parameters<typeof checkRule>[0]).errors)
 /** What keeps a content from being complete. What it names has to be in the map: an end of a link that was taken out leads nowhere. */
 export async function problemsOf(tx: OrgTx, open: OpenSources, { kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
   const look = lookIn(tx, open)
@@ -48,6 +51,7 @@ export async function problemsOf(tx: OrgTx, open: OpenSources, { kind, content }
     ? asProblems(await matchProblems(content, async (id) => (await look.entries([{ kind: 'object', id }]))[0]?.content ?? null))
     : await problemsIn(look, asEntry({ kind, content } as CompanyEntry))
   if (problems.length > 0 || SAY_IT_THEMSELVES.has(kind)) return problems
+  if (kind === 'rule') return mistakesInRule(content)
   const named = referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [{ field, key: { kind: to, id } }] : [] })
   const there = new Set((await look.entries(named.map(({ key }) => key))).map((other) => `${other.kind}/${other.content.id}`))
   return asProblems(named.filter(({ key }) => !there.has(`${key.kind}/${key.id}`)).map(({ field, key }) => ({ path: field.split('.'), message: `The map has no ${key.kind} "${key.id}", or it was taken out.` })))

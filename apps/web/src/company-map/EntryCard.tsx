@@ -64,11 +64,12 @@ function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
   const { read, named } = useOthers(entry, calls)
   return { named, read, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
 }
-/** Of a thing each place is a line of its own, because somebody compares them. */
+/** Of a thing each place is a line of its own, and of a rule each case, because somebody compares them. */
+const IN_LINES: ReadonlySet<MapKind> = new Set(['thing', 'rule'])
 export function Sentences({ kind, of }: { kind: MapKind; of: readonly string[] }) {
   if (of.length === 0) return null
   const [first, ...others] = of
-  return kind !== 'thing' || others.length === 0 ? <p dir="auto" className="text-label wrap-anywhere" data-entry-plain="">{of.join(' ')}</p> : (
+  return !IN_LINES.has(kind) || others.length === 0 ? <p dir="auto" className="text-label wrap-anywhere" data-entry-plain="">{of.join(' ')}</p> : (
     <div className="flex min-w-0 flex-col gap-1 text-label" data-entry-plain="">
       <p dir="auto" className="wrap-anywhere">{first}</p>
       <ul role="list" className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">{others.map((one, index) => <li key={index} dir="auto" className="wrap-anywhere">{one}</li>)}</ul>

@@ -1082,6 +1082,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.state.*': 'apps/web/src/company-map/graph/words.ts',
   'companyMap.why.*': 'apps/web/src/company-map/EntryCard.tsx',
   'companyMap.write.about.*': 'apps/web/src/company-map/write/NewEntry.tsx',
+  'companyMap.write.call.*': 'apps/web/src/company-map/write/EntryForm.tsx',
   'companyMap.write.link.*': 'apps/web/src/company-map/write/LinkFields.tsx',
   'companyMap.write.titleHint.*': 'apps/web/src/company-map/write/EntryForm.tsx',
   'studio.map.about.*': 'apps/web/src/studio/ontology/EntryView.tsx',

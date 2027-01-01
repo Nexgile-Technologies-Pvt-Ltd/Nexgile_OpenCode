@@ -13,6 +13,7 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.kind.example': 'companyMap.kind.example',
   'studio.map.state.draft': 'companyMap.state.toDecide',
   'studio.map.state.tested': 'companyMap.state.toDecide',
+  'studio.map.empty.map': 'companyMap.find.nothingYet',
   'studio.map.alone.access': 'companyMap.alone.access',
   'studio.map.decide.inUse': 'companyMap.decide.inUse',
   'studio.map.decide.inUseBack': 'companyMap.decide.inUseBack',

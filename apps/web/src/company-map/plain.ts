@@ -14,6 +14,7 @@ import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
 import { keyText } from '../studio/ontology/place'
 import { USUAL } from './matches/match-fields'
 import { fieldsIn, type ReadEntries } from './read'
+import { casesInWords } from './rule-words'
 
 type Fields = Readonly<Record<string, Json | undefined>>
 type Content = Readonly<Record<string, unknown>>
@@ -123,7 +124,7 @@ const rule: Sentences = ({ t, content }) => {
   return [
     needs.length > 0 && gives.length > 0 && t('companyMap.plain.rule', { needs: formatList(needs), gives: formatList(gives) }),
     content.decided_by !== undefined && t('companyMap.plain.ruleBy', { who: v.who(content.decided_by as Json, say) }),
-    rows > 0 && t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) }),
+    ...(rows > 0 ? casesInWords(t, content) ?? [t('companyMap.plain.ruleTable', { count: rows, number: formatNumber(rows) })] : []),
     ...expressions.map(([name, value]) => t('companyMap.plain.ruleSays', { name, value: v.condition(value, say) })),
   ]
 }

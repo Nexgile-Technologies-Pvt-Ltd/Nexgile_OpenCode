@@ -110,7 +110,8 @@ describe('an entry', () => {
     const names = [...table.matchAll(/^\|[^|]*\| `([a-z ]+)` \|/gm)].map(([, name]) => name!)
     expect(names.length).toBeGreaterThan(14)
     // one check can have a row for each thing that it asks
-    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source'].toSorted())
+    // and those of the company map (apps/platform-api/src/company-map/checks.ts)
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...new Set(names), 'source', 'complete', 'names', 'tables', 'days'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {

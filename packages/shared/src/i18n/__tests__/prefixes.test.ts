@@ -160,6 +160,7 @@ describe("prefix registry", () => {
       "companyMap.state.*": "apps/web/src/company-map/graph/words.ts",
       "companyMap.why.*": "apps/web/src/company-map/EntryCard.tsx",
       "companyMap.write.about.*": "apps/web/src/company-map/write/NewEntry.tsx",
+      "companyMap.write.call.*": "apps/web/src/company-map/write/EntryForm.tsx",
       "companyMap.write.link.*": "apps/web/src/company-map/write/LinkFields.tsx",
       "companyMap.write.titleHint.*": "apps/web/src/company-map/write/EntryForm.tsx",
       "specs.editor.toolbar.*": "apps/web/src/specs/editor/DocumentActions.tsx",
