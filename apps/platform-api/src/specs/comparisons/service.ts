@@ -248,6 +248,8 @@ export async function removeFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const id = documentId.toLowerCase()
   const rest = open.members.filter((m) => m.id !== id)
   if (rest.length < open.members.length && new Set(rest.map((m) => m.projectId)).size < 2) throw refused('needs_two', 'A comparison needs features of two systems. Delete the comparison instead.')
+  // the pages before the table, as whoever writes in one of them has them: the answer below reads the rules of those that stay
+  await rulesOf(tx, rest, new Date(ctx.now()))
   if (!(await store.takeOut(tx, comparisonId, id, new Date(ctx.now())))) throw new ApiError('not_found')
   await said(tx, ctx, actor, comparisonId, 'feature_removed', { features: 1 })
   return openComparison(tx, actor.userId, comparisonId)

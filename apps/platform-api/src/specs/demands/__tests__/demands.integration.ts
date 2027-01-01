@@ -7,7 +7,8 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Demand, DEMAND_LIMITS, DemandList, DemandLists, DemandPage, DemandSectionDetail, DemandSectionList, type DemandState } from '@nexgile/platform-client'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { chunkMarkdown } from '../../../knowledge/chunker.ts'
 import { piecesOf } from '../../../knowledge/text.ts'
@@ -126,6 +127,22 @@ const answerAll = (at: At, ids: string[], state: DemandState) => w.t.admin`
 const SMALL = '# 1 Orders\n\n1.1 The system must list orders.\n\n1.2 The system should sort orders by date.\n\n1.3 Orders shall be kept for ten years.\n\n# 2 The town\n\nThe town has 12,000 people and a railway station.'
 
 describe('making a list and reading its source', () => {
+  test('sections are read while somebody deletes their file: neither waits for the other', async () => {
+    const projectId = await aProject()
+    const fileId = await aFile(projectId, '# 1 The town\n\nThe town has 12,000 people and a railway station.\n\n# 2 Orders\n\n2.1 The system must list orders.')
+    const at = await aList(projectId, [fileId])
+    let sent: Promise<Answer> | undefined
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from knowledge_files where id = ${fileId} for update`
+      sent = read(at)
+      expect(await answeredOrWaiting(w, sent)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      // what the database does by itself to the sections of a file that is removed
+      await theirs`update demand_sections set file_id = file_id where file_id = ${fileId}`
+    })
+    expect((await sent!).body).toMatchObject({ found: 1, left: 0 })
+  })
+
   test.each([
     ['Word', word],
     ['Excel', async (version?: 1 | 2) => excel(version)],
