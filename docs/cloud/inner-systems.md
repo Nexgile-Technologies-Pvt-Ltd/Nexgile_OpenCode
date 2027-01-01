@@ -101,6 +101,9 @@ leave the relay.
 An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
 Commands in those workspaces reach it within seconds.
 
+The machine that builds an [environment](environments.md) ahead reaches what is open for the repositories of that environment, so a step such as
+`npm ci` gets the packages of your company. A system that is open only for single workspaces is not open for a build.
+
 Where sets of rules are turned on, a system can be open for a set, such as "Payments". Then it is open in each workspace that has this set, itself
 or through one of its repositories, and it is closed there within 20 seconds when the set is taken away or deleted. A set that somebody has through
 a group, and one of a scheduled task, an automation or a door, opens nothing: a system is open for everybody in a workspace, or for nobody.

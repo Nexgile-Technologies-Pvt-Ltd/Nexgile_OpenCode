@@ -105,6 +105,8 @@ belongs in the folder of the project. A step that tries it fails with a sentence
   watched file. At most one build of an environment runs: what comes meanwhile becomes one build after it.
 - **A build that fails changes nothing.** New workspaces go on with the last good one. When an address did not answer, it is tried again after 15
   minutes, one hour and four hours. When its machine is lost, the build begins again on a new one, three times in all.
+- **Packages of your company.** A step reaches the [systems in your network](inner-systems.md) that are open for the environment's repositories, such as
+  the server for your own packages. When one is closed, the build fails and names it.
 - **Limits.** One step has 30 minutes unless it says more (60 at most), the whole build 120. A disk that is 97 % full ends it, and so does a step that asks
   a question: nobody is there to answer.
 - **Its place.** The machine counts among the workspaces that run at the same time, and its time among the hours of the month

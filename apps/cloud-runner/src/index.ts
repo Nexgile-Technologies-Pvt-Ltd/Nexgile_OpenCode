@@ -1159,7 +1159,7 @@ if (environment) setPlainCommandEnv(() => environment.variables)
 const environmentBuilds = building && github && workspaceSecrets
   ? new EnvironmentBuilds({
     newDisk: volume?.firstStart ?? false,
-    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices }),
+    host: buildHost(cfg, { github, secrets: () => workspaceSecrets.commandEnv(), diskUsed: () => disk.check().data.usedRatio, machine: () => machine, services: () => sideServices, systemsKnown: async () => { await innerSystems?.known() } }),
   })
   : null
 if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
@@ -1267,8 +1267,8 @@ if (sandboxForced) {
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
     ...(building || cfg.system ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
-  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11)
-  if (platformApi && session && !building && !cfg.system) {
+  // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11). A build has those that are open for its repositories
+  if (platformApi && session && !cfg.system) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
     paths.systemsFolder = innerSystemsFolder(cfg)
     innerSystems = new InnerSystems({

@@ -8,12 +8,14 @@
  * - What the relay's file does not name stays out of reach: other hosts, a redirect, another method or path, an address, another port.
  * - A system that is open for a set of rules is open while the workspace's repository has this set (CTL-6).
  * - The relay stops: a sentence within seconds. The system is closed: the next command hears it. Who used what is on the settings page.
+ * - An environment that is built ahead installs the company's packages too; while the system is closed its build fails and says so.
  * - `@slow`: Maven, .NET, yarn, pnpm and the PostgreSQL client that people use, each with an empty cache, from the company's own servers.
  */
 import type { Page } from '@playwright/test'
 import { AgentShell } from './support/agent-shell.ts'
 import { CompanySystems, turnSystemsOn } from './support/company-systems.ts'
 import { gotoReady } from './support/load.ts'
+import { setFlag } from './support/admin.ts'
 import { giveSet, makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
@@ -172,6 +174,48 @@ test('npm, pip, an API and a database of the company, in a workspace that was th
     await expect(uses.locator('[data-row-key]').first()).toContainText('Olivia Owner')
     await expect(uses.locator('[data-row-key]').first()).toContainText('hello-world')
   } finally {
+    company.close()
+  }
+})
+
+test('an environment that is built ahead gets the packages of the company, and says so while they are closed', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(600_000)
+  const company = new CompanySystems()
+  const team = await specsTeam(browser, [])
+  try {
+    await company.open()
+    const { packages } = company.at.addresses
+    await turnSystemsOn(team)
+    await company.connect(team, 'berlin-1')
+    await expect.poll(async () => (await systems(team)).length, { timeout: 60_000 }).toBeGreaterThan(0)
+    await setFlag('cloud.environments', '--allow-org', team.orgSlug)
+    const { repositories: [repository] } = await fakeGithub.installApp(team.org, { repositories: ['shop-demo'] })
+    await fakeGithub.pushCommit(repository!.fullName, {
+      '.gitignore': 'node_modules/\n',
+      '.npmrc': `@acme:registry=${packages}/npm/\n`,
+      'package.json': '{ "name": "shop", "private": true, "dependencies": { "@acme/prices": "*" } }\n',
+      '.nexgile/environment.yaml': `steps:\n  - npm install --no-audit --no-fund\ncheck: test "$(node -p "require('@acme/prices').priceOf('chair')")" != undefined\n`,
+    }, 'A package of the company')
+
+    await page.goto(`/o/${team.orgSlug}/settings/environments`)
+    await page.getByRole('button', { name: en('web.settings.environments.add') }).click()
+    const dialog = page.locator('dialog[data-settings-dialog="add-environment"]')
+    await dialog.locator(`[data-repository="${repository!.fullName}"]`).click()
+    await dialog.getByRole('button', { name: en('web.settings.environments.addAndBuild') }).click()
+    const build = (number: number, state: string) => page.locator(`[data-build="${number}"][data-build-state="${state}"]`)
+    await expect(build(1, 'failed')).toBeVisible({ timeout: 300_000 })
+    await expect(build(1, 'failed')).toContainText('packages.acme.internal, a system in your network that is not open for this repository')
+
+    await open(team, ['Packages'], 'some', [repository!.id])
+    await page.getByRole('button', { name: en('web.settings.environments.buildNow') }).click()
+    await expect(build(2, 'good')).toBeVisible({ timeout: 300_000 })
+    expect((await company.asked()).asked.some(({ path }) => path.endsWith('.tgz'))).toBe(true)
+    // what the build used stands beside what people used; nobody was signed in
+    await gotoReady(page, `/o/${team.orgSlug}/settings/network`, () => expect(page.locator('[data-system-uses]:visible').first()).toBeVisible())
+    await page.locator('[data-settings-table="systems"] [data-row-key]').filter({ hasText: 'Packages' }).locator('[data-system-uses]:visible').click()
+    await expect(page.locator('[data-settings-table="system-uses"] [data-row-key]').first()).toContainText('Environment build 2')
+  } finally {
+    await setFlag('cloud.environments', '--remove-allow-org', team.orgSlug)
     company.close()
   }
 })

@@ -358,6 +358,22 @@ describe('the list', () => {
     expect(text).not.toContain('\nwiki')
   })
 
+  test('is known once the first answer was looked at, whatever it said, and a build does not wait for ever', async () => {
+    const fresh = () => new InnerSystems({ folder: join(work, `known-${Math.random()}`), runtime: process.execPath, token: () => 'nrs_test', personOf: () => null, api: { baseUrl: 'http://platform.test', call: (async () => LIST) as never } })
+    const [told, none, never] = [fresh(), fresh(), fresh()]
+    let isKnown = false
+    const waiting = told.known().then(() => (isKnown = true))
+    await Bun.sleep(20)
+    expect(isKnown).toBe(false)
+    await told.onHeartbeat('one')
+    await waiting
+    expect(existsSync(told.certificates)).toBe(true)
+    await none.onHeartbeat(undefined)
+    await none.known()
+    await never.known(20)
+    for (const one of [told, none, never]) await one.stop()
+  })
+
   test('without systems every sandbox is as it was, in both kinds', async () => {
     await systems.onHeartbeat(undefined)
     expect(new SandboxSystems(folder, 'x').forSandbox()).toBeNull()
