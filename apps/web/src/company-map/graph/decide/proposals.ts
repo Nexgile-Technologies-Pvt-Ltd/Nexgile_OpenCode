@@ -11,7 +11,7 @@ export const TOGETHER: number = COMPANY_MAP_LIMITS.together
 
 /** What the picture draws with a broken line. What is outdated, or is to leave the map, waits too: it stands in the list of entries. */
 export const isProposal = ({ state, leaving }: Pick<GraphEntry, 'state' | 'leaving'>): boolean => (state === 'draft' || state === 'tested') && !leaving
-/** Everything about which somebody decides. */
+/** Everything about which somebody decides here. A change beside an entry that counts (`proposed`) is decided on the page of the entry. */
 export const waits = ({ state, leaving }: Pick<GraphEntry, 'state' | 'leaving'>): boolean => state !== 'approved' || leaving === true
 
 const KINDS: readonly GraphEntry['kind'][] = ['thing', 'object', 'link', 'word', 'number', 'rule', 'read', 'action', 'example']

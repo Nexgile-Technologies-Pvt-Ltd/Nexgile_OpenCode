@@ -63,6 +63,8 @@ export interface MapRow extends Pick<About, 'removed' | 'documents' | 'writers' 
   countsFrom: number
   needs: readonly string[]
   sources: readonly string[]
+  /** It counts as it is written, and a change waits beside it that this person may see. Without a person: any. */
+  proposed: boolean
   updatedAt: Date
 }
 
@@ -198,6 +200,7 @@ interface EntryRow {
   countsFrom: number
   needs: string[]
   sources: string[]
+  proposed: boolean
   updatedAt: Date
 }
 
@@ -210,15 +213,20 @@ function fromRow({ kind, state, content, about, ...row }: EntryRow): MapRow {
   }
 }
 
-const entriesWith = (tx: OrgTx) => tx.fragment`
-  e.kind, e.state, e.revision, e.content::text as content, e.digest, e.about::text as about, e.area, e.counts_from as "countsFrom", to_jsonb(e.needs) as needs, to_jsonb(e.sources) as sources, e.updated_at as "updatedAt"
+/** Whether it counts as it is written, and a change waits beside it that this person may see. */
+const isProposed = (tx: OrgTx, open: OpenSources | undefined, e: SqlFragment): SqlFragment => tx.fragment`(${e}.state = 'approved' and ${e}.beside is not null and ${!open || open.all ? tx.fragment`true` : tx.fragment`exists (
+  select 1 from jsonb_array_elements(${e}.beside) p where ${isVisibleHere(tx, open, tx.fragment`array(select jsonb_array_elements_text(p->'own'))`)} and not exists (
+    select 1 from jsonb_array_elements_text(p->'names') name join company_map_entries n on n.org_id = ${tx.orgId} and n.kind = split_part(name, '/', 1) and n.entry_id = substr(name, strpos(name, '/') + 1)
+    where not ${isVisibleHere(tx, open, tx.fragment`n.needs`)}))`})`
+const entriesWith = (tx: OrgTx, open?: OpenSources) => tx.fragment`
+  e.kind, e.state, e.revision, e.content::text as content, e.digest, e.about::text as about, e.area, e.counts_from as "countsFrom", to_jsonb(e.needs) as needs, to_jsonb(e.sources) as sources, ${isProposed(tx, open, tx.fragment`e`)} as proposed, e.updated_at as "updatedAt"
   from company_map_entries e`
 const amongKeys = (tx: OrgTx, keys: readonly CompanyMapKey[], row: SqlFragment) => tx.fragment`(${row}.kind, ${row}.entry_id) in (select k->>'kind', k->>'id' from jsonb_array_elements((${{ keys: keys.map(({ kind, id }) => ({ kind, id })) }}::jsonb)->'keys') k)`
 
 /** An entry as it is written now, or null when this person does not see it. Without `open`: for a program that decides itself what it tells. */
 export async function readEntry(tx: OrgTx, { kind, id }: CompanyMapKey, open?: OpenSources): Promise<MapRow | null> {
   const [row] = await tx.named('company_map.entry')<EntryRow>`
-    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind = ${kind} and e.entry_id = ${id} and ${open ? isVisibleHere(tx, open, tx.fragment`e.needs`) : tx.fragment`true`}`
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind = ${kind} and e.entry_id = ${id} and ${open ? isVisibleHere(tx, open, tx.fragment`e.needs`) : tx.fragment`true`}`
   return row ? fromRow(row) : null
 }
 
@@ -226,7 +234,7 @@ export async function readEntry(tx: OrgTx, { kind, id }: CompanyMapKey, open?: O
 export async function readEntries(tx: OrgTx, keys: readonly CompanyMapKey[] | null, open?: OpenSources): Promise<MapRow[]> {
   if (keys?.length === 0) return []
   const rows = await tx.named('company_map.entries')<EntryRow>`
-    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`e`)}
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`e`)}
       and ${open ? isVisible(tx, open, 'entries', tx.fragment`e.needs`) : tx.fragment`true`}
     order by e.kind, e.entry_id`
   return rows.map(fromRow)
@@ -236,7 +244,7 @@ export async function readEntries(tx: OrgTx, keys: readonly CompanyMapKey[] | nu
 export async function objectsOfSources(tx: OrgTx, keys: readonly string[], open: OpenSources): Promise<MapRow[]> {
   if (keys.length === 0) return []
   const rows = await tx.named('company_map.objects_of_sources')<EntryRow>`
-    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind = 'object' and e.state <> 'removed' and e.sources && ${textList(tx, keys.map((key) => `${DATABASE}${key}`))} and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind = 'object' and e.state <> 'removed' and e.sources && ${textList(tx, keys.map((key) => `${DATABASE}${key}`))} and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
     order by e.entry_id`
   return rows.map(fromRow)
 }
@@ -259,7 +267,7 @@ export async function keysInCode(tx: OrgTx, open: OpenSources, { after, written,
 export async function linksAmong(tx: OrgTx, objects: readonly string[], open: OpenSources): Promise<MapRow[]> {
   if (objects.length === 0) return []
   const rows = await tx.named('company_map.links_among')<EntryRow>`
-    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind = 'link' and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind = 'link' and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
       and e.content->'from'->>'object' = any(${textList(tx, objects)}) and e.content->'to'->>'object' = any(${textList(tx, objects)})`
   return rows.map(fromRow)
 }
@@ -278,7 +286,7 @@ export async function namersOf(tx: OrgTx, open: OpenSources, table: MapTable, na
 export async function entriesBeside(tx: OrgTx, names: readonly string[], open: OpenSources): Promise<MapRow[]> {
   if (names.length === 0) return []
   const rows = await tx.named('company_map.beside')<EntryRow>`
-    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.kind in ('link', 'thing') and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)} and e.names && ${textList(tx, names)}`
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind in ('link', 'thing') and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)} and e.names && ${textList(tx, names)}`
   return rows.map(fromRow)
 }
 
@@ -332,7 +340,7 @@ export async function countProposals(tx: OrgTx, open: OpenSources): Promise<{ ri
 }
 
 /** What a caller writes: the revision counts up by itself. `restart`: what people approved before does not count any more. */
-export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsFrom' | 'needs' | 'sources'> & { restart?: true }
+export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsFrom' | 'needs' | 'sources' | 'proposed'> & { restart?: true }
 
 const PART = 200
 const inParts = <T>(rows: readonly T[]): T[][] => Array.from({ length: Math.ceil(rows.length / PART) }, (_, part) => rows.slice(part * PART, (part + 1) * PART))
@@ -358,6 +366,11 @@ function columnsOf(entry: CompanyEntry, objects: ReadonlyMap<string, Node>) {
     title: titleOf(content), owner: typeof content.owner === 'string' ? clip(content.owner, 400) : null, risk: riskOf(asEntry(entry)), rank: reviewRank(asEntry(entry)), alone: aloneBecause(asEntry(entry)),
     sources: sourceNames(kind, content, objects), words: wordsOf(content), names: namesOf(kind, both, objects), own: [...new Set(both.flatMap((one) => ownNeeds(kind, one, objects)))].sort(),
   }
+}
+/** What each change that waits beside the entry rests on by itself: whoever may see one of them is told that there is one. */
+function besideOf({ kind, proposals = [] }: CompanyEntry): { own: string[]; names: string[] }[] | null {
+  const rests = proposals.map(({ content }) => ({ own: [...ownNeeds(kind, content)].sort(), names: [...new Set(namesIn(kind, content).map(nameOf))].sort() }))
+  return rests.length === 0 ? null : [...new Map(rests.map((one) => [JSON.stringify(one), one])).values()]
 }
 
 const namesOf = (kind: CompanyMapKind, contents: readonly EntryContent[], known: ReadonlyMap<string, Node>): string[] =>
@@ -486,20 +499,20 @@ export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRo
       if (digest === null) throw new Error(`${entry.kind}/${entry.content.id} holds a value that no entry can have`)
       return {
         kind: entry.kind, entry_id: entry.content.id, state: removed ? 'removed' : entry.state, content: JSON.stringify(entry.content), digest, about: aboutText(row), restart: restart === true, area,
-        counts: countsNow({ entry, removed }), leaving: !removed && row.leaving !== undefined, ...columnsOf(entry, objects),
+        counts: countsNow({ entry, removed }), leaving: !removed && row.leaving !== undefined, beside: besideOf(entry), ...columnsOf(entry, objects),
       }
     }))
     // `name`: what stands there is new, or needs something else by itself than before
     const changed = await tx.named('company_map.write')<{ name: string }>`
       with r as (
         select r.*, array(select jsonb_array_elements_text(r.sources)) as source_list, array(select jsonb_array_elements_text(r.names)) as name_list, array(select jsonb_array_elements_text(r.own)) as own_list
-        from jsonb_to_recordset((${{ values }}::jsonb)->'values') as r(kind text, entry_id text, state text, content text, digest text, about text, restart boolean, area text, counts boolean, leaving boolean, title text, owner text, risk text,
+        from jsonb_to_recordset((${{ values }}::jsonb)->'values') as r(kind text, entry_id text, state text, content text, digest text, about text, restart boolean, area text, counts boolean, leaving boolean, beside jsonb, title text, owner text, risk text,
           rank smallint, alone text, sources jsonb, words text, names jsonb, own jsonb)),
       before as (select e.kind, e.entry_id, e.own, e.names from company_map_entries e join r on r.kind = e.kind and r.entry_id = e.entry_id where e.org_id = ${tx.orgId}),
       written as (
-        insert into company_map_entries as e (org_id, kind, entry_id, state, content, digest, about, area, counts, leaving, title, owner, risk, rank, alone, sources, words, names, own, needs_before, changed, updated_at)
-        select ${tx.orgId}, r.kind, r.entry_id, r.state, r.content::json, r.digest, r.about::json, r.area, r.counts, r.leaving, r.title, r.owner, r.risk, r.rank, r.alone, r.source_list, r.words, r.name_list, r.own_list, ${NEW}, ${write.changed}, ${write.at} from r
-        on conflict (org_id, kind, entry_id) do update set state = excluded.state, revision = e.revision + 1, content = excluded.content, digest = excluded.digest, about = excluded.about, area = excluded.area, counts = excluded.counts, leaving = excluded.leaving,
+        insert into company_map_entries as e (org_id, kind, entry_id, state, content, digest, about, area, counts, leaving, beside, title, owner, risk, rank, alone, sources, words, names, own, needs_before, changed, updated_at)
+        select ${tx.orgId}, r.kind, r.entry_id, r.state, r.content::json, r.digest, r.about::json, r.area, r.counts, r.leaving, r.beside, r.title, r.owner, r.risk, r.rank, r.alone, r.source_list, r.words, r.name_list, r.own_list, ${NEW}, ${write.changed}, ${write.at} from r
+        on conflict (org_id, kind, entry_id) do update set state = excluded.state, revision = e.revision + 1, content = excluded.content, digest = excluded.digest, about = excluded.about, area = excluded.area, counts = excluded.counts, leaving = excluded.leaving, beside = excluded.beside,
           title = excluded.title, owner = excluded.owner, risk = excluded.risk, rank = excluded.rank, alone = excluded.alone, sources = excluded.sources, words = excluded.words, names = excluded.names, own = excluded.own,
           changed = excluded.changed, updated_at = excluded.updated_at,
           counts_from = case when (select r.restart from r where r.kind = e.kind and r.entry_id = e.entry_id) then e.revision + 1 else e.counts_from end
@@ -521,6 +534,10 @@ export async function writeAbout(tx: OrgTx, rows: readonly NewRow[]): Promise<vo
     await tx.named('company_map.write_about')`
       update company_map_entries e set about = r.about::json from jsonb_to_recordset((${{ values }}::jsonb)->'values') as r(kind text, id text, about text) where e.org_id = ${tx.orgId} and e.kind = r.kind and e.entry_id = r.id`
   }
+}
+/** What the code said is no longer said by anybody: these are entries like the others. */
+export async function forgetCode(tx: OrgTx): Promise<void> {
+  await tx.named('company_map.forget_code')`update company_map_entries set about = (about::jsonb - 'inCode')::json where org_id = ${tx.orgId} and about->'inCode' is not null`
 }
 
 /** Somebody approved these entries, and somebody else still has to: an open page reads them again. */
@@ -656,8 +673,8 @@ export async function setArea(tx: OrgTx, write: Write, keys: readonly CompanyMap
 
 export interface ListFilter {
   states: readonly CompanyMapState[]
-  /** Also those that somebody wants out, whatever their state is. */
-  leaving?: boolean
+  /** Also those that count, and that somebody wants out or beside which a change waits. */
+  waiting?: boolean
   kind: CompanyMapKind | null
   risk: StudioMapRisk | null
   /** `none`: nobody is responsible. */
@@ -695,12 +712,13 @@ interface ItemRow {
   area: string | null
   counts: boolean
   leaving: boolean
+  proposed: boolean
   revision: number
   digest: string
   updatedAt: Date
 }
 
-const ofText = (tx: OrgTx) => tx.fragment`t.kind, t.entry_id, t.title, t.state, t.risk, t.rank, t.alone, t.owner, t.sources, t.area, t.state = 'approved' as counts, false as leaving, t.revision, t.digest, t.updated_at, t.words
+const ofText = (tx: OrgTx) => tx.fragment`t.kind, t.entry_id, t.title, t.state, t.risk, t.rank, t.alone, t.owner, t.sources, t.area, t.state = 'approved' as counts, false as leaving, false as proposed, t.revision, t.digest, t.updated_at, t.words
   from company_map_texts t where t.org_id = ${tx.orgId} and t.to_version is null`
 
 /**
@@ -709,7 +727,7 @@ const ofText = (tx: OrgTx) => tx.fragment`t.kind, t.entry_id, t.title, t.state, 
  */
 function seen(tx: OrgTx, viewer: Viewer, open: OpenSources): { first: SqlFragment; rows: SqlFragment } {
   const texts = tx.fragment`select ${ofText(tx)}`
-  const entries = tx.fragment`select w.kind, w.entry_id, w.title, w.state, w.risk, w.rank, w.alone, w.owner, w.sources, w.area, w.counts, w.leaving, w.revision, w.digest, w.updated_at, w.words from company_map_entries w where w.org_id = ${tx.orgId}`
+  const entries = tx.fragment`select w.kind, w.entry_id, w.title, w.state, w.risk, w.rank, w.alone, w.owner, w.sources, w.area, w.counts, w.leaving, ${isProposed(tx, open, tx.fragment`w`)} as proposed, w.revision, w.digest, w.updated_at, w.words from company_map_entries w where w.org_id = ${tx.orgId}`
   if (open.all) return { first: tx.fragment``, rows: seesDrafts(viewer) ? tx.fragment`(${entries})` : tx.fragment`(${texts})` }
   if (!seesDrafts(viewer)) return { first: tx.fragment`closed as materialized (select ${closedNeeds(tx, open, 'texts')} as texts),`, rows: tx.fragment`(${texts} and not (t.needs && (select closed.texts from closed)))` }
   return {
@@ -734,8 +752,8 @@ const listRank = (tx: OrgTx, search: string): SqlFragment => {
   return patterns.length === 0 ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when lower(e.title) = ${plainWords(search).trim()} then 0 when lower(e.title) like all(${textList(tx, patterns)}) then 1000 else 2000 end)::smallint`
 }
 
-/** What waits for a decision is a draft, or something that somebody wants out, whatever its state is. */
-const inStates = (tx: OrgTx, { states, leaving }: Pick<ListFilter, 'states' | 'leaving'>): SqlFragment => tx.fragment`(e.state = any(${textList(tx, states)}) or (${leaving === true} and e.leaving))`
+/** What waits for a decision is a draft, something that somebody wants out, or something beside which a change waits. */
+const inStates = (tx: OrgTx, { states, waiting }: Pick<ListFilter, 'states' | 'waiting'>): SqlFragment => tx.fragment`(e.state = any(${textList(tx, states)}) or (${waiting === true} and (e.leaving or e.proposed)))`
 const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => tx.fragment`
   ${inStates(tx, f)} and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
@@ -753,6 +771,8 @@ export interface Facets {
   states: Record<CompanyMapState, number>
   /** Approved ones that somebody wants out. */
   leaving: number
+  /** Approved ones beside which a change waits, and that nobody wants out. */
+  proposed: number
   kinds: Array<{ value: CompanyMapKind; count: number }>
   risks: Array<{ value: StudioMapRisk; count: number }>
   owners: Array<{ value: string | null; count: number }>
@@ -784,6 +804,7 @@ export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, 
     select 'total' as facet, null as value, count(*)::int as count, null::json as item from fits
     union all select 'state', state, count(*)::int, null from every group by state
     union all select 'leaving', null, count(*)::int, null from every where leaving and state = 'approved'
+    union all select 'proposed', null, count(*)::int, null from every where proposed and not leaving
     union all select 'kind', kind, count(*)::int, null from chosen group by kind
     union all select 'risk', risk, count(*)::int, null from chosen group by risk
     union all (select 'owner', owner, count(*)::int, null from chosen group by owner order by 3 desc, 2 limit 50)
@@ -791,7 +812,7 @@ export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, 
     union all (select 'source', source, count(*)::int, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
     union all select 'item', null, e.place::int, json_build_object(
       'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', u.display_name, 'ownerIsHere', m.user_id is not null,
-      'sources', e.sources, 'area', e.area, 'counts', e.counts, 'leaving', e.leaving, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at,
+      'sources', e.sources, 'area', e.area, 'counts', e.counts, 'leaving', e.leaving, 'proposed', e.proposed, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at,
       'waits', case when e.state in ('draft', 'tested', 'outdated') and w.digest = e.digest and w.revision = e.revision then json_build_object(
         'open', w.about->'open', 'source', w.content->'source', 'hasFailed', exists (select 1 from json_array_elements(w.about->'checks'->'results') r where r->>'outcome' = 'failed')) end)
     from page e left join company_map_entries w on w.org_id = ${tx.orgId} and w.kind = e.kind and w.entry_id = e.entry_id left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id`
@@ -800,7 +821,7 @@ export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, 
   return {
     page: rows.filter(({ item }) => item !== null).sort((a, b) => a.count - b.count).map(({ item }) => ({ ...item!, updatedAt: new Date(item!.updatedAt) })),
     facets: {
-      total: of('total')[0]!.count, states: Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, counted.get(state) ?? 0])) as Record<CompanyMapState, number>, leaving: of('leaving')[0]!.count,
+      total: of('total')[0]!.count, states: Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, counted.get(state) ?? 0])) as Record<CompanyMapState, number>, leaving: of('leaving')[0]!.count, proposed: of('proposed')[0]!.count,
       kinds: of('kind'), risks: of('risk'), owners: of('owner'), sources: of('source'), areas: of('area'),
     },
   }

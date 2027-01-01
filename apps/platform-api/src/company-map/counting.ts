@@ -206,6 +206,8 @@ export interface SeenEntry extends CompanyMapKey {
   leaving: boolean
   /** Of what waits for a decision: how sure a machine is of it, what it counted, and why it is decided by itself (`keepsAlone`). */
   proposal?: Proposal
+  /** It counts, and a change waits beside it. */
+  proposed: boolean
 }
 export interface Proposal {
   sure: number | null
@@ -219,8 +221,8 @@ function proposalOf({ entry, removed }: MapRow): Proposal | undefined {
   return { sure: sureOf(asEntry(entry)), keys: counted[0]?.keys ?? null, keeps: keepsAlone(asEntry(entry)) }
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row), proposal: proposalOf(row) })
-const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false, proposal: undefined })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row), proposal: proposalOf(row), proposed: row.proposed })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false, proposal: undefined, proposed: false })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {

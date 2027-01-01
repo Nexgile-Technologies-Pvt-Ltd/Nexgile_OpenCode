@@ -155,7 +155,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
   const [isTall, setIsTall] = useState(false)
   const hues = useMemo(() => huesOf(entries), [entries])
   const [problem, setProblem] = useState<'png' | 'places' | null>(null)
-  const waiting = useMemo(() => answer.entries.filter(({ state, leaving }) => state !== 'approved' || leaving).length, [answer.entries])
+  const waiting = useMemo(() => answer.entries.filter(({ state, leaving, proposed }) => state !== 'approved' || leaving || proposed).length, [answer.entries])
   useSayFacts({ entries: answer.entries.length, waiting: mayWrite ? waiting : null, mayWrite })
 
   const at = useMemo(() => (wanted.entry === null ? null : whereIs(entries, graph, wanted.entry, own.keys.has(wanted.entry) ? undefined : details)), [entries, graph, wanted.entry, details, own])

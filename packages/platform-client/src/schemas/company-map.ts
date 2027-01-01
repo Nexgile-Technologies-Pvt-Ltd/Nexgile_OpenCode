@@ -120,6 +120,8 @@ export const CompanyMapItem = CompanyMapKey.extend({
   counts: z.boolean(),
   /** Somebody wants it out of the map, and nobody has decided yet: it waits like a draft, and counts as before. Only people who write or approve are told. */
   leaving: z.boolean(),
+  /** It counts, and a change waits beside it: what somebody or a program proposed. Only people who write or approve are told. */
+  proposed: z.boolean(),
   revision: Revision,
   digest: Digest,
   updatedAt: Timestamp,
@@ -171,6 +173,8 @@ export const CompanyMapList = z.strictObject({
   states: z.record(z.enum(COMPANY_MAP_STATES), Count),
   /** How many of the approved ones somebody wants out. They wait for a decision, beside the drafts, the tested and the outdated ones. */
   leaving: Count,
+  /** Beside how many of the other approved ones a change waits. */
+  proposed: Count,
   /** How many there are of each in the chosen state, for the other filters. The 50 most frequent owners, sources and areas. */
   facets: z.strictObject({
     kinds: facet(Kind),

@@ -21070,6 +21070,9 @@
                           "leaving": {
                             "type": "boolean"
                           },
+                          "proposed": {
+                            "type": "boolean"
+                          },
                           "revision": {
                             "type": "integer",
                             "minimum": 1,
@@ -21099,6 +21102,7 @@
                           "area",
                           "counts",
                           "leaving",
+                          "proposed",
                           "revision",
                           "digest",
                           "updatedAt"
@@ -21143,6 +21147,11 @@
                       ]
                     },
                     "leaving": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "proposed": {
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
@@ -21389,6 +21398,7 @@
                     "total",
                     "states",
                     "leaving",
+                    "proposed",
                     "facets",
                     "settings",
                     "may",
@@ -22003,6 +22013,9 @@
                       "type": "boolean"
                     },
                     "leaving": {
+                      "type": "boolean"
+                    },
+                    "proposed": {
                       "type": "boolean"
                     },
                     "revision": {
@@ -23120,6 +23133,7 @@
                     "area",
                     "counts",
                     "leaving",
+                    "proposed",
                     "revision",
                     "digest",
                     "updatedAt",
@@ -24797,6 +24811,10 @@
                           "leaving": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "proposed": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
@@ -25336,6 +25354,10 @@
                             ]
                           },
                           "leaving": {
+                            "type": "boolean",
+                            "const": true
+                          },
+                          "proposed": {
                             "type": "boolean",
                             "const": true
                           }
@@ -29539,6 +29561,9 @@
                           "leaving": {
                             "type": "boolean"
                           },
+                          "proposed": {
+                            "type": "boolean"
+                          },
                           "revision": {
                             "type": "integer",
                             "minimum": 1,
@@ -30654,6 +30679,7 @@
                           "area",
                           "counts",
                           "leaving",
+                          "proposed",
                           "revision",
                           "digest",
                           "updatedAt",
@@ -30901,6 +30927,9 @@
                       "type": "boolean"
                     },
                     "leaving": {
+                      "type": "boolean"
+                    },
+                    "proposed": {
                       "type": "boolean"
                     },
                     "revision": {
@@ -32018,6 +32047,7 @@
                     "area",
                     "counts",
                     "leaving",
+                    "proposed",
                     "revision",
                     "digest",
                     "updatedAt",

@@ -20,15 +20,21 @@ import { forFile, withoutPapers } from '../papers/hide.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { memberNamed } from '../people.ts'
 import { bare, isApproved, mapIsFull, record, type MapEnv } from '../service.ts'
-import { asEntry, beginWrite, countEntries, endWrite, insertDecisions, keyOfRow, keysInCode, lockMap, readEntry, readEntries, readTexts, titleOf, writeAbout, writeEntries, type CompanyEntry, type InCode, type MapHead, type MapRow, type NewDecision, type NewRow } from '../store.ts'
+import { asEntry, beginWrite, countEntries, endWrite, insertDecisions, keyOfRow, keysInCode, lockMap, readEntry, readEntries, readTexts, titleOf, writeAbout, writeEntries, type CompanyEntry, type InCode, type MapHead, type MapRow, type NewDecision, type NewRow, type TextRow } from '../store.ts'
 import { closedFor, openOnes } from '../view.ts'
-import { coming, findOf, look, mistakesIn, type BringingIn } from './bring-in.ts'
+import { coming, findOf, look, mistakesIn, type BringingIn, type Filed, type Found } from './bring-in.ts'
 import { fileOf, readContent, type FileMistake } from './format.ts'
+import { hasHome } from './home/store.ts'
 
 /** The program that these drafts are from. */
 const FROM = 'code'
 
-const refused = (reason: 'taken_out' | 'refused' | 'more', message: string): ApiError => new ApiError('conflict', message, { details: { reason } })
+const refused = (reason: 'taken_out' | 'refused' | 'more' | 'home', message: string): ApiError => new ApiError('conflict', message, { details: { reason } })
+
+/** One program says what the code says. Where the map has its home in a repository, that is the repository. */
+async function refuseAtHome(tx: OrgTx): Promise<void> {
+  if (await hasHome(tx)) throw refused('home', 'A repository of your organisation is the home of the map. Change the file of this entry there.')
+}
 
 // ── what the map says, as far as the code is concerned ───────────────────────
 
@@ -53,6 +59,12 @@ function sayingOf(row: MapRow | undefined, approved: (Saying & { at: string }) |
   if ((isDraft && row.digest === digest) || proposals?.some((one) => one.whole && one.digest === waits)) return { ...said, state: 'waits' }
   if (approved && approved.at > at) return approved
   return isDraft && writtenBy.kind === 'person' ? { ...said, state: 'in_work' } : approved
+}
+
+/** Whether the code waits for a person with this entry: what it said last is not decided on, or it took out what counts. Then nothing else is written there. */
+export function isOpenWithCode(row: MapRow, text: Pick<TextRow, 'content' | 'digest' | 'state' | 'approved'>): boolean {
+  const saying = sayingOf(row, { content: text.content, digest: text.digest, state: text.state, at: text.approved.at })
+  return saying === null || saying.state === 'waits' || saying.state === 'in_work'
 }
 
 /** These entries as a program reads them that keeps them in code. One that is not there for it is left out. */
@@ -122,20 +134,21 @@ export async function digestOfContent(tx: OrgTx, { kind, id }: CompanyMapKey, se
   return digestOf(asEntry({ kind, content: { ...read.content, ...(person && { owner: `person:${person.id}` }) } } as CompanyEntry))
 }
 
+type Step = { decision: NewDecision['decision']; audit: 'company_map.entry_brought_back' | 'company_map.entry_kept' | 'company_map.entry_wanted_out' | 'company_map.entry_taken_out' | 'company_map.proposal_turned_down'; digestAfter: string | null }
+interface Change { row: MapRow; next: NewRow; steps: readonly Step[] }
 /** One write of the map that is made before what the code says now comes in, or when it goes. */
-async function write(env: MapEnv, tx: OrgTx, head: MapHead, by: BringingIn, row: MapRow, next: NewRow, steps: ReadonlyArray<{ decision: NewDecision['decision']; audit: 'company_map.entry_brought_back' | 'company_map.entry_kept' | 'company_map.entry_wanted_out' | 'company_map.entry_taken_out' | 'company_map.proposal_turned_down'; digestAfter: string | null }>): Promise<void> {
+async function write(env: MapEnv, tx: OrgTx, head: MapHead, by: BringingIn, changes: readonly Change[]): Promise<void> {
   const write = beginWrite(head, env.now())
-  const key = keyOfRow(row)
-  await writeEntries(tx, write, [next])
-  await insertDecisions(tx, write, steps.map(({ decision, digestAfter }) => ({ key, decision, digest: row.digest, digestAfter, revision: row.revision, personId: null, note: '' })), null, new Map([[nameOf(key), row.needs]]))
-  await endWrite(tx, write, { by: by.writer, decision: steps[0]?.decision ?? 'drafts', entries: 1, note: '' })
-  for (const { audit, digestAfter } of steps) await record(env, tx, by.doer, audit, { entry: nameOf(key), digest: audit === 'company_map.entry_brought_back' ? null : row.digest, digestAfter, version: null })
+  await writeEntries(tx, write, changes.map(({ next }) => next))
+  await insertDecisions(tx, write, changes.flatMap(({ row, steps }) => steps.map(({ decision, digestAfter }) => ({ key: keyOfRow(row), decision, digest: row.digest, digestAfter, revision: row.revision, personId: null, note: '' }))), null, new Map(changes.map(({ row }) => [nameOf(keyOfRow(row)), row.needs])))
+  await endWrite(tx, write, { by: by.writer, decision: changes[0]?.steps[0]?.decision ?? 'drafts', entries: changes.length, note: '' })
+  for (const { row, steps } of changes) for (const { audit, digestAfter } of steps) await record(env, tx, by.doer, audit, { entry: nameOf(keyOfRow(row)), digest: audit === 'company_map.entry_brought_back' ? null : row.digest, digestAfter, version: null })
 }
 
 const withProposals = ({ proposals: _proposals, ...entry }: CompanyEntry, proposals: CompanyEntry['proposals']): CompanyEntry => (proposals && proposals.length > 0 ? { ...entry, proposals } : entry)
 
 /** What the code said before does not wait beside what it says now, an entry that it gave up stays, and one that it took out by itself is there again. Null: there is nothing of it. */
-function before(row: MapRow, digest: string): { next: NewRow; steps: Parameters<typeof write>[6] } | null {
+function before(row: MapRow, digest: string): Change | null {
   const said = saidIn(row)
   const { removed, leaving, ...rest } = bare(row)
   const waits = said && said.digest !== digest ? row.entry.proposals?.filter((one) => one.digest !== said.waits) : row.entry.proposals
@@ -143,6 +156,7 @@ function before(row: MapRow, digest: string): { next: NewRow; steps: Parameters<
   const stays = leaving?.by === null
   if (!isBack && !stays && waits?.length === row.entry.proposals?.length) return null
   return {
+    row,
     next: { ...rest, ...(leaving && !stays && { leaving }), entry: withProposals(row.entry, waits), ...(isBack && { restart: true as const }) },
     steps: [
       ...(isBack ? [{ decision: 'bring_back' as const, audit: 'company_map.entry_brought_back' as const, digestAfter: row.digest }] : []),
@@ -152,65 +166,88 @@ function before(row: MapRow, digest: string): { next: NewRow; steps: Parameters<
 }
 
 const fieldsOf = (mistakes: readonly FileMistake[]) => mistakes.slice(0, L.mistakes).map(({ field, message }) => ({ path: field === '' ? 'body.content' : `body.content.${field}`, message }))
-const isOfCode = ({ removed }: MapRow): boolean => removed?.by.kind === 'program' && removed.by.name === FROM
+/** The code took it out, and nobody else did. */
+export const isOfCode = ({ removed }: MapRow): boolean => removed?.by.kind === 'program' && removed.by.name === FROM
+
+/** What the code said and goes on with: not what somebody refused, and not what it had from before. */
+const isSaid = ({ becomes, again }: Filed): boolean => again === true || (becomes !== 'refused' && becomes !== 'older' && becomes !== 'out')
+
+/** What the code says about these entries now, in as few writes of the map as it takes. `head`, `found`: of the map as it is held. */
+export async function keepThese(env: MapEnv, tx: OrgTx, head: MapHead, by: BringingIn, viewer: Viewer, found: Found): Promise<void> {
+  // of an entry with parts that are not for them nobody says what it is
+  const own = found.filed.filter(({ row }) => row === undefined || found.whole.own.has(row))
+  const first = new Map(own.flatMap((one) => { const change = one.row && one.becomes !== 'out' ? before(one.row, one.digest) : null; return change ? [[one, change] as const] : [] }))
+  if (first.size > 0) await write(env, tx, head, by, [...first.values()])
+  const comes = new Set(coming(found))
+  const finds = found.filed.filter((one) => comes.has(one) || (first.has(one) && isSaid(one)))
+  if (finds.length > 0) {
+    const { drafted } = await putFinds(env, tx, by.doer, viewer, { from: FROM, finds: finds.map(findOf), writer: by.writer, named: true })
+    if (drafted.added + drafted.updated + drafted.proposed + drafted.unchanged !== finds.length) throw new Error(`${finds.length} entries of the code did not all come in`)
+  }
+  const said = own.filter((one) => isSaid(one) && (comes.has(one) || first.has(one) || !one.row || saidIn(one.row)?.digest !== one.digest))
+  const rows = new Map((await readEntries(tx, said.map(({ kind, id }) => ({ kind, id })))).map((row) => [nameOf(keyOfRow(row)), row]))
+  await writeAbout(tx, await Promise.all(said.map(async (one) => {
+    const row = rows.get(nameOf(one))!
+    return { ...bare(row), inCode: { content: one.content, digest: one.digest, waits: await textDigest(contentText(one.content)), at: new Date(Math.max(env.now(), row.updatedAt.getTime())).toISOString() } }
+  })))
+}
+
+/** The code took an entry out before, and has it again. Only then it comes back by itself. */
+export function bringBack(one: Filed): boolean {
+  if (one.becomes !== 'out' || !isOfCode(one.row!)) return false
+  one.becomes = 'new'
+  return true
+}
 
 /** What the code says about an entry now. Said again it changes nothing. */
 export async function keep(env: MapEnv, tx: OrgTx, by: BringingIn, key: CompanyMapKey, sent: Record<string, unknown>): Promise<CompanyMapKept> {
   const head = await lockMap(tx)
+  await refuseAtHome(tx)
   const read = readContent(key, withDays(sent))
   const found = await look(tx, { ...by, decider: null }, read, false)
   const [one] = found.filed
   if (one?.becomes === 'out') {
-    if (!isOfCode(one.row!)) throw refused('taken_out', `Somebody took "${one.id}" out of the map. Only a person brings it back, on its page.`)
+    if (!bringBack(one)) throw refused('taken_out', `Somebody took "${one.id}" out of the map. Only a person brings it back, on its page.`)
     if ((await countEntries(tx)) >= M.entries) throw mapIsFull()
-    one.becomes = 'new'
   }
   if (one?.becomes === 'refused') throw refused('refused', `Somebody said no to exactly this text of "${one.id}". Say something else, or ask them on its page.`)
   // whoever says it again that was once approved means it
   if (one?.becomes === 'older') one.again = true
   const mistakes = [...read.mistakes, ...(await mistakesIn(found, read)).map(({ mistake }) => mistake)]
   if (!one || mistakes.length > 0) throw new ApiError('validation_failed', undefined, { details: fieldsOf(mistakes) })
-
   const viewer = await by.viewerNow(tx)
-  const at = { kind: one.kind, id: one.id }
-  const first = one.row && found.whole.own.has(one.row) ? before(one.row, one.digest) : null
-  if (first) await write(env, tx, head, by, one.row!, first.next, first.steps)
-  if (first || coming(found).length > 0) {
-    const { drafted } = await putFinds(env, tx, by.doer, viewer, { from: FROM, finds: [findOf(one)], writer: by.writer, named: true })
-    if (drafted.added + drafted.updated + drafted.proposed + drafted.unchanged !== 1) throw new Error(`${nameOf(at)} did not come in`)
-  }
-  const row = (await readEntry(tx, at))!
-  // of an entry with parts that are not for them nobody says what it is
-  if (one.row === undefined || found.whole.own.has(one.row)) {
-    if (saidIn(row)?.digest !== one.digest || first || coming(found).length > 0) {
-      await writeAbout(tx, [{ ...bare(row), inCode: { content: one.content, digest: one.digest, waits: await textDigest(contentText(one.content)), at: new Date(Math.max(env.now(), row.updatedAt.getTime())).toISOString() } }])
-    }
-  }
-  return keptOne(tx, viewer, at)
+  await keepThese(env, tx, head, by, viewer, found)
+  return keptOne(tx, viewer, { kind: one.kind, id: one.id })
 }
 
-/** The code has no such file any more. What nobody approved and no person wrote is out. What counts goes on until a person takes it out, and what a person writes is theirs. */
+/** What happens to an entry of which the code has no file any more. What nobody approved and no person wrote is out. What counts goes on until a person takes it out, and what a person writes is theirs. */
+function gone(env: MapEnv, row: MapRow): Change {
+  const at = new Date(env.now()).toISOString()
+  const own = saidIn(row)?.waits
+  const proposals = row.entry.proposals?.filter(({ digest }) => digest !== own)
+  const next = { ...bare(row), entry: withProposals(row.entry, proposals), inCode: { at, gone: true as const } }
+  if (isApproved(row)) return { row, next: { ...next, leaving: row.leaving ?? { by: null, at, note: '' } }, steps: [{ decision: 'want_out', audit: 'company_map.entry_wanted_out', digestAfter: row.digest }] }
+  // what another program wrote, or a person, is theirs
+  if (row.entry.writtenBy.kind === 'program' && row.entry.writtenBy.name === FROM) return { row, next: { ...next, removed: { at, by: { kind: 'program', name: FROM } }, restart: true }, steps: [{ decision: 'take_out', audit: 'company_map.entry_taken_out', digestAfter: null }] }
+  return { row, next, steps: proposals?.length !== row.entry.proposals?.length ? [{ decision: 'turn_down', audit: 'company_map.proposal_turned_down', digestAfter: row.digest }] : [] }
+}
+
+/** The code has no file of these entries any more. */
+export async function leaveThese(env: MapEnv, tx: OrgTx, head: MapHead, by: BringingIn, rows: readonly MapRow[]): Promise<void> {
+  const changes = rows.map((row) => gone(env, row))
+  const written = changes.filter(({ steps }) => steps.length > 0)
+  if (written.length > 0) await write(env, tx, head, by, written)
+  await writeAbout(tx, changes.filter(({ steps }) => steps.length === 0).map(({ next }) => next))
+}
+
 export async function leave(env: MapEnv, tx: OrgTx, by: BringingIn, key: CompanyMapKey): Promise<{ waits: boolean }> {
   const head = await lockMap(tx)
+  await refuseAtHome(tx)
   const viewer = await by.viewerNow(tx)
   const open = await openSources(tx, viewer)
   if ((await keptOnes(tx, viewer, open, [key])).length === 0) throw new ApiError('not_found')
   const row = await readEntry(tx, key, open)
   if (!row || (await withoutClosedParts(tx, open, 'entries', [row.entry]))[0]!.more) throw refused('more', 'There is more in this entry than you may see. Somebody who may ask all of its sources has to take it out.')
-  const at = new Date(env.now()).toISOString()
-  const own = saidIn(row)?.waits
-  const proposals = row.entry.proposals?.filter(({ digest }) => digest !== own)
-  const gone = { ...bare(row), entry: withProposals(row.entry, proposals), inCode: { at, gone: true as const } }
-  if (isApproved(row)) {
-    await write(env, tx, head, by, row, { ...gone, leaving: row.leaving ?? { by: null, at, note: '' } }, [{ decision: 'want_out', audit: 'company_map.entry_wanted_out', digestAfter: row.digest }])
-    return { waits: true }
-  }
-  // what another program wrote, or a person, is theirs
-  if (row.entry.writtenBy.kind === 'program' && row.entry.writtenBy.name === FROM) {
-    await write(env, tx, head, by, row, { ...gone, removed: { at, by: { kind: 'program', name: FROM } }, restart: true }, [{ decision: 'take_out', audit: 'company_map.entry_taken_out', digestAfter: null }])
-    return { waits: false }
-  }
-  if (proposals?.length !== row.entry.proposals?.length) await write(env, tx, head, by, row, gone, [{ decision: 'turn_down', audit: 'company_map.proposal_turned_down', digestAfter: row.digest }])
-  else await writeAbout(tx, [gone])
-  return { waits: false }
+  await leaveThese(env, tx, head, by, [row])
+  return { waits: isApproved(row) }
 }

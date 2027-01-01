@@ -2858,6 +2858,12 @@
   "company_map_gates": {
     "optional": true
   },
+  "company_map_home_files": {
+    "optional": true
+  },
+  "company_map_homes": {
+    "optional": true
+  },
   "company_map_measured": {
     "optional": true
   },

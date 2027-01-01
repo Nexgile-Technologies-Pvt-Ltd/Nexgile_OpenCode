@@ -423,6 +423,11 @@ import { notesEnv, registerCompanyNoteJobs } from './company-map/notes/jobs.ts'
 import { registerCompanyNoteExportParts } from './company-map/notes/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
+import { COMPANY_MAP_FLAG } from './company-map/flag.ts'
+import { homeEnv } from './company-map/files/home/env.ts'
+import { registerHomeJobs } from './company-map/files/home/jobs.ts'
+import { registerHomePushes } from './company-map/files/home/pushes.ts'
+import { MapFiles } from './company-map/files/thread.ts'
 import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
 import { lookAfterRead, registerMapWatchJobs } from './company-map/watch/jobs.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
@@ -1602,6 +1607,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCompanyMapTellJob(registry, () => tellEnv(deps))
     // CMP-8: what changed in a source stops the entries of the map that rest on it
     registerMapWatchJobs(registry, () => mapWatchEnv(deps))
+    // USE-9: a repository as the home of the company map
+    const homeFiles = new MapFiles()
+    registerHomeJobs(registry, () => homeEnv(deps, homeFiles))
+    const removeHomePushes = registerHomePushes({ bus: deps.git.bus, db, queue: deps.git.queue, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }) })
+    deps.lifecycle.onShutdown('company_map.home', async () => { removeHomePushes(); homeFiles.close() })
     // PRV-2: questions with known answers
     registerQualityJobs(registry, () => qualityEnv(deps))
     // DRF-5: why an answer that somebody called wrong is as it is

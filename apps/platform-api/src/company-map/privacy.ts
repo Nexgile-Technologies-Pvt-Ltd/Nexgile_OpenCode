@@ -86,6 +86,12 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
         and (${at(after, 'kind')}::text is null or (kind, entry_id) > (${at(after, 'kind')}::text, ${at(after, 'entry_id')}::text collate "C"))
       order by kind, entry_id limit ${limit}`,
   },
+  // USE-9: which repository the map has as its home. What its files say stands in the repository
+  company_map_homes: {
+    columns: COLUMNS.company_map_homes,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_homes')<Row>`
+      select org_id, repository_id, branch, folder, chosen_by, chosen_at, commit_id, came_at, looked_at, request from company_map_homes where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
+  },
   api_token_numbers: {
     columns: COLUMNS.api_token_numbers,
     page: (tx, after, limit) => tx.named('privacy.export_t_api_token_numbers')<Row>`

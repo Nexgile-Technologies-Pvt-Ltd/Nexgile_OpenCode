@@ -181,6 +181,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
   'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'the repository that is the home of the company map, and which entry each file there is, and no knowledge file': `company_map_homes company_map_home_files`,
   'for which numbers of the company map a token is, and by what they may be split, and no knowledge file': `api_token_numbers`,
   'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_table_prints company_map_key_counts`,
   'which lists of two databases were compared, what came out in numbers, the keys of the pairs, encrypted, what people said about them, and no knowledge file': `company_match_answers company_match_keeps company_match_pairs company_match_runs`,

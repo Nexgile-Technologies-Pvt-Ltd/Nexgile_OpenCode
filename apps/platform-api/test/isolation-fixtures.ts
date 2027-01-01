@@ -5599,6 +5599,22 @@ function companyMapFixture(request: { entry?: true; makes?: true; namesNothing?:
   }
 }
 
+/** USE-9: the company map of A has its home in a repository of A. `isChosen`: the request names that repository. */
+function companyMapHomeFixture({ isChosen = false }: { isChosen?: boolean }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { repoId, fullName } = await aInstallation(ctx)
+      const [folder, commit, at] = [`a-secret-folder-${++n}`, n.toString(16).padStart(40, 'a'), new Date(ctx.world.clock.now)]
+      const request = { state: 'open', branch: 'nexgile/company-map', commit, before: null, files: {}, number: 7, url: `https://github.com/${fullName}/pull/7`, wants: '', entries: 1, isTakenOver: false }
+      await ctx.world.t.admin`delete from company_map_homes where org_id = ${A(ctx)}`
+      await ctx.world.t.admin`
+        insert into company_map_homes (org_id, repository_id, branch, folder, chosen_by, chosen_at, commit_id, next_at, asked_at, request) values (${A(ctx)}, ${repoId}, 'main', ${folder}, ${ctx.members.A.admin.userId}, ${at}, ${commit}, ${at}, ${at}, ${request}::json)`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId }, ...(isChosen && { body: { repositoryId: repoId, folder } }) })
+      return { input: make(A(ctx)), ids: [repoId, fullName, folder, commit], ...(isChosen && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** CMP-6: a term of A that says something else than an entry of A's company map, with what became of it. */
 function companyMapNoteFixture(request: { row?: true; query?: (word: string) => Record<string, string>; body?: unknown } = {}): IsolationFixture {
   return {
@@ -11696,6 +11712,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMapFiles.entry': companyMapFixture({ entry: true }),
   'companyMapFiles.keep': companyMapFixture({ entry: true, makes: true, body: () => ({ content: { title: 'Kept by B' } }) }),
   'companyMapFiles.leave': companyMapFixture({ entry: true }),
+  'companyMapHome.get': companyMapHomeFixture({}),
+  'companyMapHome.choose': companyMapHomeFixture({ isChosen: true }),
+  'companyMapHome.look': companyMapHomeFixture({}),
+  'companyMapHome.leave': companyMapHomeFixture({}),
   'companyMapGraph.get': companyMapFixture({ namesNothing: true }),
   'companyMapGraph.place': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ view: 'none', places: [{ key: `object/${id}`, x: 40, y: 40 }] }) }),
   'companyMapGraph.here': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ window: crypto.randomUUID(), entry: `object/${id}` }) }),

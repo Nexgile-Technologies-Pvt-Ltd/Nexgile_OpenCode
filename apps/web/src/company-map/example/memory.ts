@@ -183,7 +183,7 @@ export class MapInMemory {
     return {
       kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
       keeps: !mayWork || row.state === 'approved' || row.state === 'removed' ? null : keepsAlone({ ...asked, state: row.state }),
-      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, revision, digest: digestOf(content), updatedAt: this.options.now(),
+      owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, proposed: mayWork && countsNow(row) && row.proposals.length > 0, revision, digest: digestOf(content), updatedAt: this.options.now(),
     }
   }
 
@@ -248,7 +248,7 @@ export class MapInMemory {
     const all = [...this.rows.values()].filter((row) => !row.hiddenFrom.includes(who.id) && (who.write || who.approve || row.approved !== null))
     const items = all.map((row) => ({ row, item: this.itemOf(who, row) }))
     const states = Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, items.filter(({ item }) => item.state === state).length])) as CompanyMapList['states']
-    const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) || item.leaving : item.state === query.state))
+    const inState = items.filter(({ item }) => (query.state === 'all' ? item.state !== 'removed' : query.state === 'open' ? isOpen(item.state) || item.leaving || item.proposed : item.state === query.state))
     /** The riskiest first, and in a search what is called so before what only speaks of it. */
     const rankOf = ({ kind, id, title }: CompanyMapItem): number => { const { content, open, origins } = this.rows.get(`${kind}/${id}`)!; const name = title.toLowerCase(); return (words.length === 0 || name === words.join(' ') ? 0 : words.every((word) => name.includes(word)) ? 1000 : 2000) + reviewRank(asEntry(kind, { ...content, source: origins.map(({ foundBy }) => ({ found_by: foundBy })) as never }, open)) }
     const words = query.search.toLowerCase().split(/\s+/).filter(Boolean)
@@ -264,7 +264,7 @@ export class MapInMemory {
       return [...counts].map(([value, number]) => ({ value, count: number })).sort((a, b) => b.count - a.count)
     }
     return {
-      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states, leaving: items.filter(({ item }) => item.leaving && item.state === 'approved').length,
+      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states, leaving: items.filter(({ item }) => item.leaving && item.state === 'approved').length, proposed: items.filter(({ item }) => item.proposed && !item.leaving).length,
       facets: { kinds: count(({ kind }) => [kind]), risks: count(({ risk }) => [risk]), owners: count(({ owner }) => [owner]), sources: count(({ sources }) => sources), areas: count(({ area }) => [area]) },
       settings: { peopleForFinal: this.options.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone(), otherTools: true },
       may: { write: who.write, approve: who.approve }, approvedByYou: { total: 0, keys: [] },

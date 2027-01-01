@@ -14,7 +14,7 @@ import { ChangeForm, type ChangeFormProps } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
 import { approveWords } from './entry-words'
 import type { MapDecide, MapEntry } from './map-entry'
-import { canApprove, waits } from './map-store'
+import { canApprove, isUndecided, waits } from './map-store'
 import type { MapCalls } from './map-calls'
 import { useMapText } from './map-text'
 import { isChosenOwner, NOBODY, OwnerChoice, ownerOf, type ChosenOwner } from './OwnerChoice'
@@ -141,7 +141,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   const mayStop = mayApprove && inUse && state !== 'outdated'
   const mayNote = mayApprove && canApprove(entry)
   /** In a project a rejection takes an approved entry out. */
-  const mayReject = mayApprove && (may === undefined || (waits(entry) && !(state === 'outdated' && entry.approved?.changes.length === 0))) && (isAll || rejectMeans === 'back')
+  const mayReject = mayApprove && (may === undefined || (isUndecided(entry) && !(state === 'outdated' && entry.approved?.changes.length === 0))) && (isAll || rejectMeans === 'back')
   /** What nobody approved yet counts for nobody, so whoever writes may drop it. */
   const mayTakeOut = may !== undefined && (inUse ? mayApprove : mayWrite && !mayReject)
   /** Whoever writes and does not decide can want one out that counts. */

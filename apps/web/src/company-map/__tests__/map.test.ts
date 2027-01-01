@@ -1,7 +1,7 @@
 /** The calls of the company map, and the stores of Studio's map over them (CMP-4), against a map in memory that keeps to the schemas of the routes. */
 import { describe, expect, test } from 'bun:test'
 import { EntryStore } from '../../studio/ontology/entry-store'
-import { MapStore } from '../../studio/ontology/map-store'
+import { entriesOf, MapStore, waitingOf } from '../../studio/ontology/map-store'
 import { conflictOf } from '../../studio/ontology/map-words'
 import { companyMap } from '../map'
 import { ALL, type CompanyFilters } from '../place'
@@ -12,6 +12,7 @@ const storesOf = (server: CompanyServer, who: Person) => {
   return { calls, list: new MapStore<CompanyFilters>(calls, 0, ALL), one: new EntryStore(calls) }
 }
 const nobody = () => { throw new Error('Nobody missed anything.') }
+const CHANGE = `sha256:${'a'.repeat(64)}`
 const REFUND = { kind: 'rule', id: 'refund-allowed' } as const
 
 describe('the list of the company map', () => {
@@ -46,6 +47,32 @@ describe('the list of the company map', () => {
     expect(new Set(list.getSnapshot().entries.map(({ state }) => state))).toEqual(new Set(['approved']))
     expect(list.getSnapshot().about?.states.draft).toBe(0)
   })
+})
+
+test('an approved entry beside which a change waits is among those to decide, until somebody decided about the change', async () => {
+  const server = madeUpMap()
+  const row = server.row('rule', REFUND.id)
+  Object.assign(row, { state: 'approved', approved: { by: ADAM.id, at: '2027-01-01T08:00:00Z', content: row.content, note: null }, proposals: [] })
+  const { list, one } = storesOf(server, EDDIE)
+  await list.read(ALL)
+  const before = list.getSnapshot().about!
+  row.proposals = [{ digest: CHANGE, content: { ...row.content, title: 'Refunds, as the repository says it' } }]
+  await list.read({ ...ALL, state: 'open' })
+  const about = list.getSnapshot().about!
+  expect(list.getSnapshot().entries.filter(({ proposed }) => proposed)).toMatchObject([{ ...REFUND, state: 'approved' }])
+  expect([about.proposed, waitingOf(about) - waitingOf(before), entriesOf(about) - entriesOf(before), waitingOf(about)]).toEqual([1, 1, 0, list.getSnapshot().entries.length])
+
+  // the list goes on without asking again
+  await one.open(REFUND)
+  const decided = await one.decide(REFUND, { decision: 'turn_down', revision: one.getSnapshot().entry!.revision, proposal: CHANGE, note: '' }, nobody)
+  list.changed(decided!.entry)
+  expect(list.getSnapshot().entries.filter(({ proposed }) => proposed)).toEqual([])
+  expect([list.getSnapshot().about!.proposed, waitingOf(list.getSnapshot().about!)]).toEqual([0, waitingOf(before)])
+
+  const victor = storesOf(server, VICTOR).list
+  row.proposals = [{ digest: CHANGE, content: row.content }]
+  await victor.read({ ...ALL, state: 'open' })
+  expect(victor.getSnapshot()).toMatchObject({ entries: [], about: { proposed: 0 } })
 })
 
 describe('two people at once', () => {

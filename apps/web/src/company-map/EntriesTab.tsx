@@ -21,7 +21,7 @@ import { EntryStore } from '../studio/ontology/entry-store'
 import { EntryView } from '../studio/ontology/EntryView'
 import { MapList } from '../studio/ontology/MapList'
 import type { MapKey } from '../studio/ontology/map-entry'
-import { MapStore, waitingOf, waits } from '../studio/ontology/map-store'
+import { entriesOf, MapStore, waitingOf, waits } from '../studio/ontology/map-store'
 import { MapWords, useMapText } from '../studio/ontology/map-text'
 import { LINK, Problem } from '../studio/ontology/parts'
 import { keyText, sameKey } from '../studio/ontology/place'
@@ -145,7 +145,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? waitingOf(about) : 0
-  useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
+  useSayFacts(about && { entries: entriesOf(about), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   /** Somebody came for a group of a draft, and nothing of it waits any more. */
   const isDraftDecided = filters.draft !== null && filters.state === 'open' && filters.search === ''
   const isBeside = openKey !== null || page !== null || isFinished

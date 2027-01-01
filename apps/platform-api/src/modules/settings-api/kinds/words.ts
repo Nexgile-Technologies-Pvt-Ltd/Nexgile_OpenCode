@@ -200,6 +200,12 @@ export const NOT: readonly NotByCode[] = [
     routes: ['companyMap.match.keep'],
   },
   {
+    name: 'The repository that is the home of the company map',
+    page: null,
+    why: 'whoever reads that repository reads the whole map, so somebody who may ask every source looks at who that is',
+    routes: ['companyMapHome.choose', 'companyMapHome.look', 'companyMapHome.leave'],
+  },
+  {
     name: 'What people say about doubtful pairs of a match',
     page: null,
     why: 'somebody has looked at both records and answers for what they say: a program that could write it would teach the match its own mistakes',

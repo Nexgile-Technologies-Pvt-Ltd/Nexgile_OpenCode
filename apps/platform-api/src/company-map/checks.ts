@@ -116,7 +116,7 @@ export async function recordResults(env: MapEnv, tx: OrgTx, act: Doer, { from, k
   if (!row || row.removed || row.digest !== digest) return false
   const write = beginWrite(head, env.now())
   const given = results.slice(0, L.checks).map((one) => (one.note === undefined ? one : { ...one, note: one.note.slice(0, L.checkNote) }))
-  const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...rest } = row
+  const { revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...rest } = row
   // without a source nobody could say what it was held against: the results are kept, and it stays a draft
   const report = { at: write.at.toISOString(), by: { kind: 'program' as const, name: from }, digest, results: given }
   const checked = hasSource(row.entry.content) ? await recordChecks(asEntry(row.entry), report) : { ok: true as const, entry: { ...asEntry(row.entry), checks: report } }

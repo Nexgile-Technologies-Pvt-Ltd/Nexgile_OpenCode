@@ -106,10 +106,10 @@ export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow,
 }
 
 /** In words, with the same sign as the border of its box: nothing is said by colour alone. */
-export function State({ entry: { state, leaving } }: { entry: Pick<GraphEntry, 'state' | 'leaving'> }) {
+export function State({ entry: { state, leaving, proposed } }: { entry: Pick<GraphEntry, 'state' | 'leaving' | 'proposed'> }) {
   const { t } = useTranslation()
   const look = state === 'approved' && !leaving ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
-  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving })}</span>
+  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving, proposed })}</span>
 }
 
 function Facts({ entry, sources, names, hasShare }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined; hasShare: boolean }) {
@@ -207,7 +207,7 @@ export function Sentence({ line, from, to, at, hrefOf }: { line: GraphLine; from
       {end(from)}{' '}
       {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className="text-secondary underline decoration-border underline-offset-2 hover:text-foreground" data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
       {end(to)}
-      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
+      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving || line.entry?.proposed) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
     </span>
   )
 }

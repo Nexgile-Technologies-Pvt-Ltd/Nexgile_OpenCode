@@ -13,7 +13,7 @@ export const KIND_SIGN: Readonly<Record<Exclude<GraphKind, 'link'>, IconName>> =
 
 export const kindWord = (t: TFunction, kind: GraphKind): string => t(`companyMap.kind.${kind}`)
 /** `of`: the entry, when it is known: one that counts can be on its way out. */
-export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving'>): string => t(`companyMap.state.${state === 'approved' && of?.leaving ? 'leaving' : state}`)
+export const stateWord = (t: TFunction, state: GraphState, of?: Pick<GraphEntry, 'leaving' | 'proposed'>): string => t(`companyMap.state.${state === 'approved' ? (of?.leaving ? 'leaving' : of?.proposed ? 'proposed' : state) : state}`)
 /** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
 export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
 

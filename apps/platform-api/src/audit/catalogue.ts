@@ -11135,6 +11135,30 @@ export const AUDIT_ACTIONS = {
     description: 'A person or a program got the company map as files: how many entries stand in them. They hold what was approved and what this person may see.',
     sample: { entries: 348 },
   },
+  'company_map.home_chosen': {
+    targetType: 'organization',
+    details: z.strictObject({ repositoryId: z.uuid(), again: z.boolean() }),
+    description: 'A person who may approve, and who may ask every source, chose a repository as the home of the company map: everybody who may read that repository reads the whole map from now on. `again`: it had another one before.',
+    sample: { repositoryId: '00000000-0000-4000-8000-000000000001', again: false },
+  },
+  'company_map.home_left': {
+    targetType: 'organization',
+    details: z.strictObject({ repositoryId: z.uuid() }),
+    description: 'A person took the home of the company map away. The files stay in the repository, and nothing of the map comes there any more.',
+    sample: { repositoryId: '00000000-0000-4000-8000-000000000001' },
+  },
+  'company_map.home_read': {
+    targetType: 'organization',
+    details: z.strictObject({ commit: CommitSha, files: Count, gone: Count }),
+    description: 'A commit in the home of the company map came in: so many files were read, and so many entries have none any more. What they say waits as a draft (`company_map.drafts_put`) until a person decides.',
+    sample: { commit: '3f2a9c1e5b7d4c8a9e0f1b2c3d4e5f6a7b8c9d0e', files: 3, gone: 0 },
+  },
+  'company_map.home_pull_request': {
+    targetType: 'organization',
+    details: z.strictObject({ number: z.number().int().min(1), entries: Count, isNew: z.boolean() }),
+    description: 'What people approved went into the home of the company map as a pull request (`isNew`), or as a further commit of the one that is open. It is about so many entries, and a person merges it.',
+    sample: { number: 41, entries: 2, isNew: true },
+  },
   'company_map.drafts_put': {
     targetType: 'organization',
     details: z.strictObject({ from: ProgramOfMap, added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),

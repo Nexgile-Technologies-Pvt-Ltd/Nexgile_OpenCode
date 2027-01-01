@@ -107,13 +107,13 @@ export async function lookingFor(env: MapEnv, tx: OrgTx, viewer: Viewer): Promis
 export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.output<typeof CompanyMapQuery>): Promise<CompanyMapList> {
   const place = placeOf(query.after)
   const { open, people, head } = await lookingFor(env, tx, viewer)
-  const filter: ListFilter = { states: statesOf(query.state), leaving: query.state === 'open' && seesDrafts(viewer), kind: query.kind ?? null, risk: query.risk ?? null, owner: query.owner ?? null, source: query.source ?? null, area: query.area ?? null, draft: query.draft === undefined ? null : { id: query.draft, group: query.group ?? null }, search: query.search }
-  const { page: rows, facets: { total, states, leaving, ...facets } } = await listEntries(tx, viewer, open, filter, place, query.limit + 1)
+  const filter: ListFilter = { states: statesOf(query.state), waiting: query.state === 'open' && seesDrafts(viewer), kind: query.kind ?? null, risk: query.risk ?? null, owner: query.owner ?? null, source: query.source ?? null, area: query.area ?? null, draft: query.draft === undefined ? null : { id: query.draft, group: query.group ?? null }, search: query.search }
+  const { page: rows, facets: { total, states, leaving, proposed, ...facets } } = await listEntries(tx, viewer, open, filter, place, query.limit + 1)
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined
   const digests = await digestsOfParts(tx, viewer, open, page)
   return {
-    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, row.kind === 'thing' && digests.has(row.id))), next: last ? cursorOf(last) : null, total, states, leaving, facets,
+    version: await seenVersion(tx, open, head), entries: page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, row.kind === 'thing' && digests.has(row.id))), next: last ? cursorOf(last) : null, total, states, leaving, proposed, facets,
     settings: { peopleForFinal: isAlone(people) ? 1 : head.peopleForFinal, approvers: people.approvers, alone: isAlone(people), otherTools: head.otherTools },
     may: { write: viewer.isPerson && mayWrite(viewer), approve: viewer.isPerson && mayApprove(viewer) },
     approvedByYou: seesDrafts(viewer) && viewer.userId !== null ? await approvedBy(tx, open, viewer.userId, L.page) : { total: 0, keys: [] },
@@ -299,7 +299,7 @@ async function withOwner(tx: OrgTx, content: EntryContent, before?: string): Pro
 
 const mine = (row: Pick<MapRow, 'writers'>, userId: string): boolean => row.writers?.length === 1 && row.writers[0] === userId
 export const wrote = (row: Pick<MapRow, 'writers'> | null, ...ids: ReadonlyArray<string | null | undefined>): string[] => [...new Set([...(row?.writers ?? []), ...ids.filter((id) => typeof id === 'string')])]
-export const bare = ({ revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...row }: MapRow): NewRow => row
+export const bare = ({ revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, proposed: _proposed, updatedAt: _updatedAt, ...row }: MapRow): NewRow => row
 
 /** A changed content. Is it what was approved before the change again, that one counts on as if nothing had been. */
 function rewritten(now: Situation, row: MapRow, entry: MapEntry, ...writers: ReadonlyArray<string | null | undefined>): NewRow {

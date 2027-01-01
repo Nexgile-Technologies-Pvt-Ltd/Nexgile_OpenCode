@@ -12,7 +12,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import type { MapItem, MapKey } from './map-entry'
-import { waitingOf, waits, type MapSnapshot } from './map-store'
+import { isUndecided, waitingOf, type MapSnapshot } from './map-store'
 import { useMapText } from './map-text'
 import { FIELD, Marks, Problem } from './parts'
 import './rule-pair.css'
@@ -22,7 +22,7 @@ import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters,
 const IF_THERE: ReadonlySet<string> = new Set(['thing', 'word', 'match'])
 
 /** An entry that may be approved together with others: nothing that acts, no rule about money and no guess. The company map says itself which ones may (`keeps`). */
-export const mayGoTogether = (item: MapItem): boolean => (item.keeps === undefined ? item.alone : item.keeps) === null && waits(item) && item.digest !== null
+export const mayGoTogether = (item: MapItem): boolean => (item.keeps === undefined ? item.alone : item.keeps) === null && isUndecided(item) && item.digest !== null
 
 export interface MapListProps {
   snapshot: MapSnapshot

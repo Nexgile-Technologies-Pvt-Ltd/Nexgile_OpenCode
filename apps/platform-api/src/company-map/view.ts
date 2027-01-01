@@ -187,7 +187,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
     open: more ? [] : pointsJson(entry.open), problems,
     checks: !more && entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
-    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined, inCode: row.inCode && 'content' in row.inCode ? row.inCode.at : null,
+    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined, proposed: stateOf(row) === 'approved' && proposals.length > 0, inCode: row.inCode && 'content' in row.inCode ? row.inCode.at : null,
     leave: row.leaving ? { by: nameFor(row.leaving.by), byCode: row.leaving.by === null, at: row.leaving.at, note: isCut ? '' : row.leaving.note } : null,
     approved: inForce
       ? {
@@ -221,7 +221,7 @@ async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: T
     area: text.area, counts: text.state === 'approved', revision: text.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : text.digest, updatedAt: text.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter || (seesDrafts(viewer) && more),
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),
-    open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null, leaving: false, inCode: null, leave: null,
+    open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null, leaving: false, proposed: false, inCode: null, leave: null,
     approved: { by: nameFor(approverOf(text.approved)), others: text.approvers.filter((id) => id !== approverOf(text.approved)).map(nameFor), at: text.approved.at, tested: text.approved.tested, note: more ? null : text.approved.note ?? null, changes: [] },
     from: null, proposals: [], approvals: { needed: 1, given: [] }, blocks: [...(mayApprove(viewer) ? [] : ['no_right' as const]), ...(isWriter ? ['more' as const] : ['nothing_to_approve' as const])], rejectMeans: 'out', decides: 'nothing',
     may: { write: false, approve: false }, history, olderHistory,

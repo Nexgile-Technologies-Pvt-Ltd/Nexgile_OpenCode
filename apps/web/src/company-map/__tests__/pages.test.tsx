@@ -7,6 +7,8 @@ import { COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@n
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { Decisions } from '../../studio/ontology/Decisions'
+import type { MapItem } from '../../studio/ontology/map-entry'
+import { mayGoTogether } from '../../studio/ontology/MapList'
 import { EntryView } from '../../studio/ontology/EntryView'
 import { MapWords } from '../../studio/ontology/map-text'
 import { Problem } from '../../studio/ontology/parts'
@@ -126,6 +128,8 @@ describe('an entry of the company map', () => {
     expect(/data-entry-leaving="">([^<]+)/.exec(said)?.[1]).toMatch(/^Eddie Editor wants this entry out of the map, .+ It counts as before until somebody decides\.$/)
     expect(said).toContain('Nobody &lt;b&gt;asks&lt;/b&gt; this.')
     expect(page(server, VICTOR, await entryOf(server, VICTOR, 'rule', 'refund-allowed'))).not.toContain('data-entry-leaving')
+    // there is nothing written to reject
+    expect(await states(ADAM)).not.toContain('reject')
     rule.leaving = undefined
     expect(await states(VICTOR)).toEqual([])
     Object.assign(rule, { state: 'removed', approved: null })
@@ -188,6 +192,8 @@ describe('what is not right yet', () => {
   })
 })
 
+const REFUND_ITEM: MapItem = { kind: 'rule', id: 'refund', title: 'Refunds', state: 'approved', risk: 'low', alone: null, owner: null, sources: ['database crm'], area: null, revision: 1, digest: 'sha256:x', updatedAt: NOW }
+
 describe('the list', () => {
   test('a row says the name, the kind and the state, each in words', async () => {
     const server = madeUpMap()
@@ -197,6 +203,15 @@ describe('the list', () => {
       expect(text).toContain(item.title)
       expect(text).not.toMatch(RAW)
     }
+  })
+
+  test('one that counts and has a change beside it, or that somebody wants out, says so, and is not among those to approve or reject together', () => {
+    const item = { ...REFUND_ITEM, state: 'approved' as const, counts: true }
+    const says = (more: Partial<MapItem>) => textOf(html(<Row item={{ ...item, ...more }} isWithOthers={false} />)).trim()
+    expect([says({}), says({ proposed: true }), says({ leaving: true }), says({ leaving: true, proposed: true }), says({ proposed: true, state: 'draft' })].map((text) => /(?:· (a change waits|somebody wants it out).*)?(Approved|To decide|Wanted out)$/.exec(text)?.slice(1))).toEqual([
+      [undefined, 'Approved'], ['a change waits', 'To decide'], ['somebody wants it out', 'Wanted out'], ['somebody wants it out', 'Wanted out'], ['a change waits', 'To decide'],
+    ] as never)
+    expect([{}, { proposed: true }, { leaving: true }, { state: 'draft' as const }].map((more) => mayGoTogether({ ...item, ...more }))).toEqual([false, false, false, true])
   })
 })
 

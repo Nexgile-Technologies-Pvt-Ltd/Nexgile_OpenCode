@@ -20,6 +20,12 @@ const put = async (entries: unknown[], more: Record<string, unknown> = {}, who: 
 }
 const compare = async (entries: unknown[], who: Person = m.editor) => CompanyMapCompared.parse((await m.w.call(who, 'POST', m.url('/drafts/compare'), { from: 'from-sql', entries })).body).entries
 const head = async () => (await m.w.t.admin`select version, changes::int as changes from company_maps where org_id = ${m.c.orgA.id}`)[0] as { version: number; changes: number }
+/** What waits for a decision in the list of this person, with the numbers that the first page says. */
+const open = async (who: Person = m.editor) => {
+  const { entries, proposed, states, leaving, facets } = await m.list('?state=open', who)
+  return { proposed, entries: entries.filter((one) => one.proposed).map(({ kind, id, state }) => `${kind}/${id} ${state}`), adds: entries.length === states.draft + states.tested + states.outdated + leaving + proposed, kinds: facets.kinds.reduce((sum, { count }) => sum + count, 0) === entries.length }
+}
+const shows = (...entries: string[]) => ({ proposed: entries.length, entries: entries.map((one) => `${one} approved`), adds: true, kinds: true })
 const nothing = { added: 0, updated: 0, proposed: 0, unchanged: 0, stayRemoved: 0, withoutSource: 0, notReadable: 0, noSuchSource: 0, sameNames: [] }
 
 test('what a program finds is a draft, also when it says that somebody approved it', async () => {
@@ -47,9 +53,13 @@ test('what a person wrote or approved stays, and the find waits beside it', asyn
   const waits = await m.entry('object/order')
   expect([waits.state, waits.title, waits.proposals[0]!.changes.map(({ path, after }) => [path, after])]).toEqual(['approved', 'Orders', [[['title'], 'Sales orders']]])
   expect((await compare([find('order', { title: 'Sales orders' })])).map(({ becomes }) => becomes)).toEqual(['unchanged'])
+  // so there is something to decide, for whoever may: and whoever only reads is not told
+  expect([await open(), await open(m.owner), await open(m.viewer)]).toEqual([shows('object/order'), shows('object/order'), shows()])
+  expect([waits.proposed, (await m.entry('object/order', m.viewer)).proposed]).toEqual([true, false])
 
   const taken = await m.decide('object/order', { decision: 'take', revision: waits.revision, proposal: waits.proposals[0]!.digest }, m.editor)
   expect([taken.entry.state, taken.entry.title, taken.entry.counts, taken.entry.proposals]).toEqual(['draft', 'Sales orders', true, []])
+  expect(await open()).toEqual(shows())
   // whoever took it has written it, and whoever put it in could have chosen the words
   for (const who of [m.owner]) expect((await m.entry('object/order', who)).blocks).toEqual(['you_wrote'])
   expect((await m.entry('object/order', m.admin)).blocks).toEqual([])
@@ -57,9 +67,10 @@ test('what a person wrote or approved stays, and the find waits beside it', asyn
   await m.approve('object/order')
 
   expect((await put([find('order', { title: 'Wrong' })])).proposed).toBe(1)
+  expect(await open()).toEqual(shows('object/order'))
   const wrong = await m.entry('object/order')
   const down = await m.decide('object/order', { decision: 'turn_down', revision: wrong.revision, proposal: wrong.proposals[0]!.digest, note: 'No' }, m.editor)
-  expect([down.entry.state, down.entry.proposals, down.entry.title]).toEqual(['approved', [], 'Sales orders'])
+  expect([down.entry.state, down.entry.proposals, down.entry.title, down.entry.proposed, await open()]).toEqual(['approved', [], 'Sales orders', false, shows()])
   expect(await put([find('order', { title: 'Wrong' })])).toEqual({ ...nothing, unchanged: 1 })
   expect((await m.refused(m.send('object/order', { decision: 'take', revision: down.entry.revision, proposal: wrong.proposals[0]!.digest }, m.editor))).reason).toBe('no_such_proposal')
 })
@@ -73,6 +84,30 @@ test('a find about a source that somebody may not ask waits for the others alone
   const { proposals, more, title } = CompanyMapEntry.parse(answer.body)
   // that something is there which is not for them is said, because they cannot decide about all of it
   expect([proposals, more, title, /wages|pay/i.exec(answer.text)]).toEqual([[], true, 'Object depot', null])
+  // the list tells it to those who can decide it: also to somebody who may ask these two sources and no other
+  expect([await open(m.owner), await open()]).toEqual([shows('object/depot'), shows()])
+  await m.openFor('payroll', [m.editor])
+  await m.source('Archive', [])
+  expect([await open(), (await m.entry('object/depot')).proposed]).toEqual([shows('object/depot'), true])
+  await m.openFor('payroll', [])
+
+  // and one that names an entry which is not for them is not for them either, while another one beside it is
+  await m.addApproved('object/wages', { source: from('payroll', 'pay.wages') }, m.owner)
+  await m.addApproved('link/depot-order', { source: from('crm', 'sales.depot'), from: { object: 'depot', fields: ['customer'] }, to: { object: 'order', fields: ['number'] } })
+  const link = (more: Record<string, unknown>) => find('depot-order', { source: from('crm', 'sales.depot'), from: { object: 'depot', fields: ['customer'] }, to: { object: 'order', fields: ['number'] }, ...more }, 'link')
+  const before = await open()
+  expect(await put([link({ to: { object: 'wages', fields: ['number'] } })], {}, m.owner)).toEqual({ ...nothing, proposed: 1 })
+  expect([await open(), (await open(m.owner)).entries]).toEqual([before, ['object/depot approved', 'link/depot-order approved']])
+  expect(await put([link({ title: 'Orders of a depot' })], { from: 'from-docs' }, m.owner)).toEqual({ ...nothing, proposed: 1 })
+  expect(await open()).toEqual(shows('link/depot-order'))
+  const { revision, proposals: [theirs, ...others] } = await m.entry('link/depot-order', m.editor)
+  expect(others).toEqual([])
+  await m.decide('link/depot-order', { decision: 'turn_down', revision, proposal: theirs!.digest, note: '' }, m.editor)
+  const both = { ...shows('object/depot', 'link/depot-order'), proposed: 2 }
+  expect([await open(), await open(m.owner)]).toEqual([shows(), both])
+  // one that somebody wants out besides is counted once
+  await m.decide('object/depot', { decision: 'want_out', revision: (await m.entry('object/depot')).revision, note: '' }, m.editor)
+  expect(await open(m.owner)).toEqual({ ...both, proposed: 1 })
 })
 
 test('what somebody took out stays out, and it is said that it was found again', async () => {

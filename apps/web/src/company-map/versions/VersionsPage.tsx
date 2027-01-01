@@ -17,6 +17,7 @@ import { useAnswer } from '../../cloud/use-answer'
 import { EmptyState } from '../../studio/EmptyState'
 import { CARD } from '../../studio/layout'
 import { MoreButton } from '../../studio/changes/parts'
+import { entriesOf, waitingOf } from '../../studio/ontology/map-store'
 import { MapWords, useMapText } from '../../studio/ontology/map-text'
 import { FIELD, LINK, Problem } from '../../studio/ontology/parts'
 import { CHIP } from '../Chips'
@@ -58,8 +59,8 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   // at the same time as the list, and not after it
   const changes = useChanges(client, orgId, place)
   const facts = useAnswer(orgId, (signal) => client.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
-  const waiting = facts.value ? facts.value.states.draft + facts.value.states.tested + facts.value.states.outdated : 0
-  useSayFacts(facts.value && { entries: waiting + facts.value.states.approved - (facts.value.leaving ?? 0), waiting: facts.value.may?.write || facts.value.may?.approve ? waiting : null, mayWrite: facts.value.may?.write === true })
+  const waiting = facts.value ? waitingOf(facts.value) : 0
+  useSayFacts(facts.value && { entries: entriesOf(facts.value), waiting: facts.value.may?.write || facts.value.may?.approve ? waiting : null, mayWrite: facts.value.may?.write === true })
   /** Another version may count by now. Many changes at once are one look. */
   const [turn, setTurn] = useState(0)
   const look = useRef(() => {})

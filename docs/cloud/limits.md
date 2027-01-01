@@ -249,6 +249,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMapGraph.save` (POST /api/v1/orgs/:orgId/company-map/graph/changes) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
 | `companyMapGraph.texts` (GET /api/v1/orgs/:orgId/company-map/graph/texts) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
 | `companyMapGraph.tryLink` (POST /api/v1/orgs/:orgId/company-map/graph/try-link) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-2 |
+| `companyMapHome.choose` (PUT /api/v1/orgs/:orgId/company-map/home) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapHome.get` (GET /api/v1/orgs/:orgId/company-map/home) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapHome.leave` (DELETE /api/v1/orgs/:orgId/company-map/home) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapHome.look` (POST /api/v1/orgs/:orgId/company-map/home/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
 | `companyMapModels.compare` (POST /api/v1/orgs/:orgId/company-map/models/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
 | `companyMapModels.folder` (GET /api/v1/orgs/:orgId/company-map/models/folder) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
 | `companyMapModels.list` (GET /api/v1/orgs/:orgId/company-map/models) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DRF-4 |
@@ -4802,6 +4806,8 @@ CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes,
 | Decisions of the past in one answer | request | 50 | — | the answer says that there are more | CMP-1 |
 | Open pages that hear what changes | person and instance | 10 | — | 429 `limit_reached` (`details.limit`: `company_map_streams`) | CMP-1 |
 | Changes that an open page is told one by one | moment | 100 | — | it is told to read the map again | CMP-1 |
+| Files that changed in the home of the map since the last look | commit | 2,000 | — | nothing of it comes in, and the page says so (`too_many`): bring the map in as an archive first | USE-9 |
+| Time between two looks at the home of the map, when nobody tells of a push | organisation | 15 min | — | **Look now** on its page | USE-9 |
 | The length of a reason, of the name of an area and of a search | request | 1,000, 60 and 200 characters | — | 400 `validation_failed` | CMP-1 |
 | Boxes of the graph that are moved at once | request | 2,000 | — | 400 `validation_failed` | GRF-1 |
 | Entries of which the graph says at once what is in them | request | 2,000 | — | with more it comes short, and `…/graph/parts` says it of the ones that are asked for | GRF-5 |

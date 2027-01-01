@@ -55,6 +55,8 @@ export interface GraphEntry {
   keeps?: Keeps | 'more'
   /** It counts, and somebody wants it out of the map: that waits for a yes. */
   leaving?: true
+  /** It counts, and a change waits beside it. */
+  proposed?: true
 }
 
 export const graphKey = ({ kind, id }: { kind: GraphKind; id: string }): string => `${kind}/${id}`

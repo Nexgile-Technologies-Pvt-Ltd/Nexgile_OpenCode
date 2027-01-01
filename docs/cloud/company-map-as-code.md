@@ -259,6 +259,57 @@ Before anything comes in, the page shows each entry that would change, with what
 
 Limits: a zip or tar.gz up to 32 MB with up to 64 MB in it, files up to 1 MB, 30 requests a minute for each token. A map of 10,000 entries takes a few seconds each way.
 
+## A repository as the home of the map
+
+The files of the map can lie in a repository of your organisation for good. Then both sides keep up with each other by themselves:
+
+- **What somebody changes in the repository waits in the map** as a draft, or beside what counts, as with everything that a program brings. The map answers as before until a person approves it.
+- **What people approve in the map goes into the repository** as a pull request. It counts already; the merge only brings the files up to date. Nexgile never merges it, and never writes on your branch.
+- **Nobody overwrites anybody.** As long as a change of the repository waits for a decision, its entry is in no pull request. Say no to it, and the pull request puts the file back.
+
+### Choose it
+
+Under **Map**, **Drafts**, the card **A repository as the home of the map** has the button **Choose a repository**. Name the repository, the folder and the branch. Who may do it: somebody who may approve entries and may ask every source of the map. A token may not.
+
+**Whoever may read the repository reads the whole map**, whatever sources they may ask here. So take a repository that only the right people see. And protect its branch, so that somebody looks at each change before it is merged: a commit says who wrote it, and nobody can prove that. That is why the map calls each change of the repository one of a program, and a person has to approve it.
+
+The connection of the repository ([Git settings](git-hosts.md)) needs the right to write branches and pull requests. GitHub, GitLab, Azure DevOps and Bitbucket work.
+
+- **Is the folder empty?** The first pull request brings every entry that somebody approved.
+- **Are there files of the map already?** What they say and the map does not waits for a decision. Entries without a file come with the pull request.
+- **More than 2,000 files that are new to the map?** Bring them in with [the files](#the-map-as-files) first, and approve them. After that the folder is known.
+
+### What happens with what
+
+| In the repository | In the map |
+| --- | --- |
+| A file is changed or new | It waits as a draft, or beside what counts |
+| A file is gone | The entry waits for somebody who takes it out, and counts until then. A draft that only the repository wrote goes |
+| A file of an entry that somebody took out is there again | Nothing. Only a person brings it back, and the next pull request takes the file away |
+| The files have a mistake | Nothing of this commit comes in, and nothing goes there. The card shows each mistake with its file and line |
+| All files are gone at once | Nothing. That looks like a mistake: the card says so, and goes on when they are back |
+| `company-map.yaml` names another area | It counts for an entry that is new. Of the others the page decides, and the pull request says so |
+| A remark, another order of the fields, or other ends of lines | Nothing, and a later pull request keeps them |
+
+| In the map | In the repository |
+| --- | --- |
+| Somebody approves an entry | Its file is in the pull request |
+| Somebody takes an entry out | Its file goes with the pull request |
+| A draft | Nothing, until somebody approves it |
+| An entry rests on a document that not everybody may open | The file says so in its place, as [for everybody who may not open it](#who-sees-and-may-do-what) |
+
+There is **one pull request at a time**, on the branch `nexgile/company-map`. What is approved while it is open goes onto it as a further commit. When somebody else pushes to that branch, it is theirs: nothing more goes onto it, and the next approvals wait for the next pull request. When somebody closes it, the same one is not opened again. The card says that the two differ, and **Look now** opens another one.
+
+Nexgile hears of a push from the host, and looks every 15 minutes besides. Something that was approved goes there after about three minutes, so that ten approvals in a row are one commit.
+
+**Change** chooses another place, and **Stop** ends it. Files and entries stay where they are, and a pull request stays open.
+
+One program at a time says what the code says: as long as the map has a home, [Terraform and the settings API](#the-map-in-terraform-and-one-entry-at-a-time) may read entries but not write them (409, `details.reason`: `home`). Bringing in a zip or a folder goes on working.
+
+### When it does not go on
+
+The card says why, and since when. `mistakes`, `folder_gone`, `no_branch`, `no_right`, `branch_protected` and the like need somebody. After that, a push or **Look now** goes on at once. When the host does not answer or wants a pause, it goes on by itself.
+
 ## The map in Terraform, and one entry at a time
 
 Does your company keep its settings in [Terraform or OpenTofu](settings-as-code.md)? Then the map can stand there too: each file is a resource, `plan` shows what the files would change, and people approve in the map as always. With the folder `map` from [Out](#out):
@@ -402,6 +453,7 @@ The last one answers `{ "waits": true }` when the entry counts, and a person sti
 - `company_map.number_asked`: each question of a token, with the days, the split and the version, and the reason when it got nothing. Never the value.
 - Each question to a database is `data.asked` as well, in the name of whoever chose the numbers.
 - `company_map.files_given`: who got the map as files, and how many entries. `company_map.drafts_put` with `from: files`: who brought some in, and what became of them.
+- `company_map.home_chosen` and `company_map.home_left`: who chose a repository as the home of the map, or took it away. `company_map.home_read`: which commit came in, with how many files. `company_map.home_pull_request`: what went there, and how many entries.
 - On the page of a number, **Who uses it** names the token, so that whoever changes the number knows who is waiting for it.
 
 Limits: 60 values and 120 lists a minute for each token, besides the limits of each [database](data-connections.md).

@@ -3,13 +3,10 @@
  * webhooks as in production, and a person who works in the repository with Git itself, past the platform.
  */
 import { expect } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { StudioGit, StudioPackage, StudioProject, StudioSaved, StudioSittingList, StudioVersionList, type StudioFileInput, type StudioGitConnect, type StudioGitConnection, type StudioGitDecide } from '@nexgile/platform-client'
-import { gitEnv } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
+import { gitPerson, type Edit, type PushOptions } from '../../../../test/helpers/git-person.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -27,22 +24,6 @@ import { studioGitEnv } from '../routes.ts'
 
 export const REPO = 'octo-org/alpha'
 const PERMISSIONS = { contents: 'write', metadata: 'read', pull_requests: 'write' }
-
-/** What a person does to the files of a branch: a text, bytes, a link to another path, or gone. */
-export type Edit = string | Uint8Array | { link: string } | null
-interface PushOptions {
-  branch?: string
-  message?: string
-  author?: string
-  /** The commit it is made on; the branch's head without it. */
-  onto?: string
-  /** GitHub's id of the account that pushed. */
-  sender?: number
-  /** Whether GitHub tells of it. */
-  told?: boolean
-  /** Another repository than the connected one. */
-  repo?: string
-}
 
 export interface GitWorld {
   w: OrgsWorld
@@ -112,7 +93,6 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
   const A = c.orgA.id
   const queue = createJobQueue(w.t.db)
   const log = createCapturingLogger({ env: 'test', version: 'test' })
-  const temp = mkdtempSync(join(tmpdir(), 'studio-git-'))
 
   const [installation, repositoryId, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date()]
   await w.t.admin`
@@ -152,15 +132,11 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
     return out
   }
 
-  const git = (args: string[], input?: string | Uint8Array, repo = REPO, more: Record<string, string> = {}): string => {
-    const done = Bun.spawnSync(['git', ...args], { cwd: gh.state.gitDir(repo), env: gitEnv(more), ...(input !== undefined && { stdin: Buffer.from(input) }) })
-    if (done.exitCode !== 0) throw new Error(`git ${args[0]}: ${done.stderr.toString()}`)
-    return done.stdout.toString()
-  }
-  let n = 0
+  const person = gitPerson(gh, REPO)
+  const { git } = person
 
   const world: GitWorld = {
-    w, c, gh, A, repositoryId, env, queue, git: (args, input, repo) => git(args, input, repo),
+    w, c, gh, A, repositoryId, env, queue, git,
     lines: log.lines,
     async project(files = [], title = 'Refunds') {
       return StudioProject.parse(await ok(w.call(c.members.A.editor, 'POST', base, { title, files }), 201)).id
@@ -200,35 +176,10 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
       await w.t.admin`update jobs set run_at = now() where kind = ${kind} and status in ('queued', 'failed')`
       return claimAndRun([kind])
     },
-    async push(files, { branch = 'main', message = 'A person changes files', author = 'Robin Repository', onto, sender = 5001, told = true, repo = REPO } = {}) {
-      const before = gh.state.sha(repo, branch)
-      const parent = onto ?? before!
-      const index = { GIT_INDEX_FILE: join(temp, `index-${++n}`) }
-      git(['read-tree', parent], undefined, repo, index)
-      for (const [path, edit] of Object.entries(files)) {
-        if (edit === null) git(['update-index', '--index-info'], `0 ${'0'.repeat(40)}\t${path}\n`, repo, index)
-        else {
-          const isLink = typeof edit === 'object' && 'link' in edit
-          const blob = git(['hash-object', '-w', '--stdin'], isLink ? edit.link : edit, repo).trim()
-          git(['update-index', '--add', '--cacheinfo', `${isLink ? '120000' : '100644'},${blob},${path}`], undefined, repo, index)
-        }
-      }
-      const tree = git(['write-tree'], undefined, repo, index).trim()
-      const [name, email] = [author, 'robin@octo.test']
-      const commit = git(['commit-tree', tree, '-p', parent, '-F', '-'], message, repo, { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email }).trim()
-      git(['update-ref', `refs/heads/${branch}`, commit], undefined, repo)
-      if (told) {
-        const payload = gh.webhookPayload('push', { repo, branch, ...(before && { before }) }) as Record<string, unknown>
-        await fetch(`${gh.apiUrl}/_dev/webhooks/push`, { method: 'POST', body: JSON.stringify({ payload: { ...payload, forced: onto !== undefined, sender: { id: sender, login: 'octo-person', type: 'User' } } }) })
-      }
-      return commit
-    },
-    folder(folder, ref = 'main', repo = REPO) {
-      const listed = git(['ls-tree', '-r', '--name-only', '-z', ref, '--', folder === '' ? '.' : `${folder}/`], undefined, repo).split('\0').filter(Boolean)
-      return Object.fromEntries(listed.map((path) => [folder === '' ? path : path.slice(folder.length + 1), git(['show', `${ref}:${path}`], undefined, repo)]))
-    },
+    push: person.push,
+    folder: person.folder,
     head: (branch = 'main', repo = REPO) => gh.state.sha(repo, branch)!,
-    log: (range, repo) => git(['log', '--format=%s', range], undefined, repo).split('\n').filter(Boolean),
+    log: person.log,
     async drop(branch, repo = REPO) {
       const before = gh.state.sha(repo, branch)!
       git(['update-ref', '-d', `refs/heads/${branch}`], undefined, repo)
@@ -240,7 +191,7 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
       // no text of a package and no token is ever in a line of the log
       const all = log.lines.join('\n')
       expect(all).not.toMatch(/ghs_[A-Za-z0-9]{20,}/)
-      rmSync(temp, { recursive: true, force: true })
+      person.close()
       await w.close()
       await gh.stop()
       forwarder.stop(true)

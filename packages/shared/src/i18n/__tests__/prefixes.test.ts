@@ -185,6 +185,7 @@ describe("prefix registry", () => {
       "companyMap.graph.edit.why.*": "apps/web/src/company-map/graph/edit/Effects.tsx",
       "companyMap.graph.keys.*": "apps/web/src/company-map/graph/KeysCard.tsx",
       "companyMap.graph.legend.*": "apps/web/src/company-map/graph/GraphView.tsx",
+      "companyMap.home.problem.*": "apps/web/src/company-map/files/HomeCard.tsx",
       "companyMap.keys.*": "apps/web/src/company-map/KeyTable.tsx",
       "companyMap.leading.*": "apps/web/src/company-map/leads/LeadingFields.tsx",
       "companyMap.leading.both.*": "apps/web/src/company-map/leads/leads-words.ts",

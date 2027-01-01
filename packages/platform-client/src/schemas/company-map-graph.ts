@@ -104,6 +104,8 @@ export const CompanyMapGraphEntry = z.strictObject({
   keeps: z.enum(COMPANY_MAP_KEEPS).optional(),
   /** It counts, and somebody wants it out of the map, which waits for a yes. Only for whoever writes or approves. */
   leaving: z.literal(true).optional(),
+  /** It counts, and a change waits beside it. Only for whoever writes or approves. */
+  proposed: z.literal(true).optional(),
 })
 export type CompanyMapGraphEntry = z.infer<typeof CompanyMapGraphEntry>
 

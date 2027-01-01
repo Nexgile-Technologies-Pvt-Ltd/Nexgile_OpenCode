@@ -1,0 +1,139 @@
+/** What can go wrong with the home of the company map (USE-9): files with mistakes, folders that go, hosts that refuse, and programs that stop at any moment. */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { CompanyMapHomeProblem } from '@nexgile/platform-client'
+import { GitHubAuthError, GitHubError, GitHubRateLimitError } from '../../../../modules/git/github/client.ts'
+import type { GitHostClient } from '../../../../specs/repo-sync/git-host.ts'
+import { hostWith } from '../../../../studio/git/__tests__/git-world.ts'
+import { smallMap } from '../../__tests__/files-world.ts'
+import { lookAtHome } from '../run.ts'
+import { LEASE_MS } from '../store.ts'
+import { homeWorld, REPO, withoutRemarks, type HomeWorld } from './home-world.ts'
+
+setDefaultTimeout(110_000)
+let h: HomeWorld
+let host: HomeWorld['env']['host']
+beforeAll(async () => {
+  h = await homeWorld('homebreak')
+  host = h.env.host
+  await smallMap(h)
+}, 180_000)
+afterAll(async () => { await h?.end() }, 60_000)
+beforeEach(async () => { h.env.host = host; await h.inStep() })
+
+const CLIENT = 'ontology/words/client.yaml'
+const TURNOVER = 'ontology/numbers/turnover.yaml'
+const ORDER = 'ontology/objects/order.yaml'
+const branch = 'nexgile/company-map'
+const problem = async () => (await h.shown()).problem
+const proposals = async (key: string) => (await h.entry(key, h.owner)).proposals
+/** At the first call with this name. */
+const failing = (name: string, error: () => Error, times = 1): void => {
+  let left = times
+  h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, called) => { if (when === 'before' && called === name && left-- > 0) throw error() })
+}
+
+describe('files with mistakes', () => {
+  test('nothing of their commit comes in, and each mistake is shown with its line; repaired, all of it comes in', async () => {
+    const before = h.folder()
+    const writes = await h.writes()
+    await h.push({
+      [CLIENT]: before[CLIENT]!.replace(/^description: .*$/m, 'description: This one is fine.'),
+      [TURNOVER]: before[TURNOVER]!.replace(/^object: .*$/m, 'object: nothing-like-that'),
+      [ORDER]: `${before[ORDER]!}colour: red\n`,
+      'ontology/numbers/broken.yaml': 'id: broken\ntitle: [open\n',
+      'ontology/numbres/typo.yaml': 'id: typo\n',
+    })
+    await h.work()
+    const found = await problem()
+    expect(found).toMatchObject({ code: 'mistakes', commit: { id: h.gh.state.sha(REPO, 'main')! }, total: 4 })
+    expect(found!.mistakes.map(({ file, line }) => [file, typeof line])).toEqual([['ontology/numbers/broken.yaml', 'number'], ['ontology/numbers/turnover.yaml', 'number'], ['ontology/numbres/typo.yaml', 'object'], ['ontology/objects/order.yaml', 'number']])
+    expect(await h.writes()).toBe(writes)
+    // what people approve waits until somebody repaired the files, and nothing is read over and over
+    await h.approved('thing/customer', { description: 'This waits.' })
+    await h.later(5)
+    expect(h.open()).toEqual([])
+    await h.push({ [TURNOVER]: before[TURNOVER]!, [ORDER]: before[ORDER]!, 'ontology/numbers/broken.yaml': null, 'ontology/numbres/typo.yaml': null })
+    await h.work()
+    expect(await h.shown()).toMatchObject({ problem: null, waits: 1, request: { state: 'open', entries: 1 } })
+    expect(await proposals('word/client')).toHaveLength(1)
+    await settle('word/client')
+  })
+
+  test('a link, a file twice and a file that is too large are mistakes, and a file as Windows writes it is not', async () => {
+    await h.push({ 'ontology/words/linked.yaml': { link: 'client.yaml' }, 'ontology/words/large.yaml': `id: large\ntitle: Large\ndescription: ${'x'.repeat(1024 * 1024)}\n`, [CLIENT.replace('.yaml', '.yml')]: h.folder()[CLIENT]! })
+    await h.work()
+    expect((await problem())!.mistakes.map(({ file, message }) => [file, message])).toEqual([
+      [CLIENT.replace('.yaml', '.yml'), `"${CLIENT}" is there as well. The two are one file.`], ['ontology/words/large.yaml', 'This file is larger than 1 MB.'], ['ontology/words/linked.yaml', 'This is a link and no file.'],
+    ])
+    await h.push({ 'ontology/words/linked.yaml': null, 'ontology/words/large.yaml': null, [CLIENT.replace('.yaml', '.yml')]: null, [CLIENT]: `\uFEFF${h.folder()[CLIENT]!.replaceAll('\n', '\r\n')}` })
+    await h.work()
+    expect([await problem(), await proposals('word/client')]).toEqual([null, []])
+    await h.approved('word/client', { description: 'With the ends of lines as they were.' })
+    await h.later()
+    const file = h.folder(branch)[CLIENT]!
+    expect(file).toStartWith('\uFEFF')
+    expect(file).toContain('description: With the ends of lines as they were.\r\n')
+    expect(file.replaceAll('\r\n', '')).not.toContain('\n')
+    await h.merge(h.open()[0]!.number)
+    await h.work()
+    await h.push({ [CLIENT]: h.folder()[CLIENT]!.replaceAll('\r\n', '\n').replace('\uFEFF', '') })
+    await h.work()
+  })
+})
+
+test('a folder that goes in one commit takes nothing with it, and is there again as soon as it is', async () => {
+  const before = h.folder()
+  await h.push(Object.fromEntries(Object.keys(before).map((path) => [path, null])))
+  await h.work()
+  expect(await problem()).toMatchObject({ code: 'folder_gone', commit: { id: h.gh.state.sha(REPO, 'main')! } })
+  expect((await h.list('', h.owner)).entries.filter(({ leaving }) => leaving)).toEqual([])
+  await h.later(16)
+  expect([(await problem())!.code, h.open()]).toEqual(['folder_gone', []])
+  await h.push(before)
+  await h.work()
+  expect(await h.shown()).toMatchObject({ problem: null, waits: 0 })
+})
+
+/** Nobody wants what waits there. */
+async function settle(key: string): Promise<void> {
+  for (const { digest } of await proposals(key)) await h.decide(key, { decision: 'turn_down', proposal: digest, revision: (await h.entry(key, h.owner)).revision, note: '' }, h.owner)
+  await h.later()
+}
+
+describe('the host', () => {
+  const cases: Array<[CompanyMapHomeProblem, string, () => Error, { soon: boolean }]> = [
+    ['not_answering', 'getBranchHead', () => new GitHubError('GET /branch', 502, 'Bad gateway'), { soon: true }],
+    ['no_right', 'createBranch', () => new GitHubAuthError('POST /refs', 403, 'Resource not accessible by integration'), { soon: false }],
+    ['branch_protected', 'createCommit', () => new GitHubAuthError('POST /commits', 403, 'Repository rule violations found: changes must be made through a pull request'), { soon: false }],
+  ]
+  for (const [code, name, error, { soon }] of cases) {
+    test(`says ${code}: it is shown, and it goes on by itself once that is over`, async () => {
+      await h.approved('word/client', { description: `Kept for after ${code}.` })
+      failing(name, error, 1)
+      await h.later()
+      expect(await problem()).toMatchObject({ code, mistakes: [], total: 0 })
+      const { since } = (await problem())!
+      await h.later(1)
+      expect((await problem())?.since).toBe(since)
+      await h.later(soon ? 2 : 16)
+      expect(await problem()).toBeNull()
+      expect(h.open()).toHaveLength(1)
+      expect(h.said(CLIENT, branch)).toBe(`Kept for after ${code}.`)
+    })
+  }
+
+  test('wants a pause: nobody asks it before', async () => {
+    await h.approved('word/client', { description: 'After the pause.' })
+    let asked = 0
+    const until = h.w.clock.now + 40 * 60_000
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when) => { if (when === 'after') return; asked++; if (h.w.clock.now < until) throw new GitHubRateLimitError('GET /branch', 403, 'API rate limit exceeded', until) })
+    await h.later()
+    expect(await problem()).toMatchObject({ code: 'rate_limited' })
+    expect(asked).toBe(1)
+    await h.later(20)
+    expect(asked).toBe(1)
+    await h.later(25)
+    expect(await problem()).toBeNull()
+    expect(h.said(CLIENT, branch)).toBe('After the pause.')
+  })
+})

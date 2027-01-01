@@ -4,7 +4,7 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_FILE_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_FILE_ROUTES, COMPANY_MAP_HOME_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
 import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
@@ -25,8 +25,9 @@ test('the tables of the map are written in one file, and read by few', () => {
   // a document that was deleted takes its sentences out of every text, and changes nothing else (DRF-3)
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/papers/forget.ts', 'company-map/store.ts'])
   expect(code.get('company-map/papers/forget.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(|\bstate\s*=|insert into company_map_(?:entries|texts|decisions)/)
-  // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, and a run of the drafting agent shows how the entries stand that it wrote
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
+  // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, a run of the drafting agent shows how the entries stand that it
+  // wrote, and the home in a repository asks which entries say something else than their file (USE-9): both for themselves, and only somebody who may ask every source gets their answer
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/files/home/store.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 
@@ -124,7 +125,7 @@ test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setSettings', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'forgetCode', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setSettings', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
@@ -140,6 +141,20 @@ test('files come in as drafts by whoever may write, and nothing in them is a dec
   expect(having(/\b(?:settle|countFrom|lockMapFor)\(|\bdecision: 'approve'|SignedIn/, /^company-map\/files\//)).toEqual([])
   // and whoever sends them is asked for their rights once more when it is written
   expect(bodyOf('company-map/files/bring-in.ts', 'put')).toMatch(/^async function put\([\s\S]*?\{\n {2}const viewer = await by\.viewerNow\(tx\)/)
+})
+
+test('the home in a repository: a person chooses it who may approve and may ask every source, and what comes of it is a draft or a pull request', () => {
+  const text = code.get('company-map/files/home/routes.ts')!
+  for (const { id, auth, method } of Object.values(COMPANY_MAP_HOME_ROUTES)) {
+    expect([id, auth]).toEqual([id, 'session'])
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapHome\./)[0]!
+    expect([id, /\bviewerOf\(ctx\)/.test(handler)]).toEqual([id, true])
+    // looking now changes nothing by itself
+    if (method === 'PUT' || method === 'DELETE') expect([id, /authz: (?:DECIDE|\{ \.\.\.DECIDE,)/.test(handler), /await assertAll\(tx, viewer\)[\s\S]*?await (?:put|delete)Home\(/.test(handler)]).toEqual([id, true, true])
+  }
+  // and whoever may not ask every source gets no name of it
+  expect(bodyOf('company-map/files/home/routes.ts', 'homeFor')).toMatch(/const isAll = \(await openSources\(tx, viewer\)\)\.all\n[\s\S]*?isAll \? await repositoriesByIds/)
+  expect(having(/\bmergePullRequest\(|\bapprovePullRequest\(/, /^company-map\//)).toEqual([])
 })
 
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */

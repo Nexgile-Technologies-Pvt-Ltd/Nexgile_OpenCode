@@ -22,6 +22,7 @@ import { MapWords } from '../../studio/ontology/map-text'
 import { LINK, Problem } from '../../studio/ontology/parts'
 import { useNameInTitle } from '../../studio/project/title'
 import { FilesCard } from '../files/FilesCard'
+import { HomeCard } from '../files/HomeCard'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
 import { COMPANY_WORDS } from '../words'
@@ -140,6 +141,7 @@ function Start() {
       </section>
       {mayWrite && <CameIn orgId={orgId} slug={slug} />}
       <FilesCard client={platform} orgId={orgId} inHref={mayWrite ? mapPath(slug, `${DRAFTS}/${FILES}`) : null} />
+      {mayWrite && <HomeCard client={platform} org={{ orgId, slug }} />}
       {mayWrite && (
         <section aria-labelledby={`${id}-hand`} className={CARD}>
           <div className="flex min-w-0 items-start gap-4 max-sm:flex-col">

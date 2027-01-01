@@ -2836,6 +2836,9 @@ The base tables:
 - `0828_company_wrong_answers.sql` (DRF-5, ["This is wrong"](company-map-wrong-answers.md)) adds `company_wrong_answers` and `company_wrong_said`, both on the tenant convention with `guest_limit`: an answer about data
   that somebody called wrong, how it was counted, and which change of the company map the agent found for it; and what each person said of it, once for each person. The answer itself is not kept. The same question waits
   there once at a time, and so does the same change. Expand only: new tables, which the previous release does not know.
+- `0830_company_map_home.sql` (USE-9, [a repository as the home of the map](company-map-as-code.md#a-repository-as-the-home-of-the-map)) adds `company_map_homes` and `company_map_home_files`, on the tenant
+  convention with `guest_limit`: the repository, the branch and the folder in which the files of the company map lie, how far the two are, and which entry each file is. No word of an entry stands there. To
+  `company_map_entries` it adds `beside`: changes wait beside what counts, so the entry is among those to decide. It has what each of them rests on, because only whoever may see one of them is told. Expand only: two new tables, and a column that can be empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

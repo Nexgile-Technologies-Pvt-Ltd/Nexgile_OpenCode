@@ -21,6 +21,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'company_match_answers.person_id',
     // DRF-4: who took a model of another program into the company map
     'company_map_models.taken_by',
+    // USE-9: who chose the repository that is the home of the company map
+    'company_map_homes.chosen_by',
     // PRV-2: who wrote a question with its known answer, and who had them asked
     'company_map_questions.added_by',
     'company_map_gates.person_id',

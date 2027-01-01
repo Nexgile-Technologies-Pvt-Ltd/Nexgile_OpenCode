@@ -1152,6 +1152,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.files.notPacked.*': 'apps/web/src/company-map/files/BringFiles.tsx',
   'companyMap.files.note.*': 'apps/web/src/company-map/files/BringFiles.tsx',
   'companyMap.files.says.*': 'apps/web/src/company-map/files/BringFiles.tsx',
+  'companyMap.home.problem.*': 'apps/web/src/company-map/files/HomeCard.tsx',
   'companyMap.model.already.before.*': 'apps/web/src/company-map/drafts/CompareStep.tsx',
   'companyMap.model.already.then.*': 'apps/web/src/company-map/drafts/CompareStep.tsx',
   'companyMap.model.choose.*': 'apps/web/src/company-map/drafts/CompareStep.tsx',

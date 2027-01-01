@@ -31,7 +31,9 @@ describe('the made-up company', () => {
     expect(may).toEqual({ write: true, approve: true })
     expect(settings!.alone).toBe(true)
     expect([states.draft, states.outdated]).toEqual([12, 1])
-    for (const item of entries) expect({ id: item.id, blocks: (await calls.get(item)).blocks }).toEqual({ id: item.id, blocks: [] })
+    // beside one that counts something else was found: there is that to take over, and nothing to approve
+    for (const item of entries) expect({ id: item.id, blocks: (await calls.get(item)).blocks }).toEqual({ id: item.id, blocks: item.proposed ? ['nothing_to_approve'] : [] })
+    expect(entries.filter(({ proposed }) => proposed).map(({ id, state }) => [id, state])).toEqual([['product', 'approved']])
   })
   test('is drawn with the names of its sources', async () => {
     const { company } = begin()
