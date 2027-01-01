@@ -8,14 +8,15 @@
  * - its person has come through the same provider under another number. A provider never gives a number to somebody else, and nobody has two (OpenID
  *   Connect Core 1.0, 2; SAML 2.0 Core, 8.3.7). A number that was given under other settings of the provider says nothing: some give everybody
  *   another one for each application;
- * - or the company's directory has the address with one person, and this account with another.
+ * - or the company's directory has the address with one person, and this account with another;
+ * - or nobody ever proved the address, and somebody outside the company signs in to the account (`onlySaid`).
  *
  * Then the company, which has proved that the domain is its own, says that the address is not that person's any more: their account goes on without
  * it, and nobody gets in there with a code sent to it. Everything else of the account stays as it is.
  *
  * Runs as the system task `identity.lookup`, in the transaction of the sign-in.
  */
-import type { Tx } from '@nexgile/db'
+import type { SqlFragment, Tx } from '@nexgile/db'
 import { EMAIL_PROVIDER_ID } from './provider.ts'
 
 /** What an organisation's provider says about whoever signs in, with an address at a domain that the organisation has confirmed. */
@@ -33,6 +34,18 @@ export interface CompanyWord {
 /** Whether the provider knows the person by more than the address of today. */
 export const hasNumber = ({ subject, email }: Pick<CompanyWord, 'subject' | 'email'>): boolean => !subject.startsWith('email:') && subject.toLowerCase() !== email.toLowerCase()
 
+/**
+ * Whether the address of the account `u` was only said, by somebody whom this organisation does not know: at the account server, or through the provider of
+ * another organisation, which says any address it likes of its people. Joined to the person of that address, the account would let whoever opened it in as
+ * them. An account that the organisation's own provider made is theirs, whenever the domain was proved; one of a provider that is gone counts as its own
+ * while the person is a member.
+ */
+export const onlySaid = (tx: Tx, orgId: string): SqlFragment => tx.fragment`(not u.email_verified
+  and not exists (select 1 from user_identities i where i.user_id = u.id and i.provider = ${EMAIL_PROVIDER_ID} and i.subject = lower(u.primary_email::text))
+  and exists (select 1 from user_identities i left join org_identity_providers p on i.provider = 'org:' || p.id::text
+    where i.user_id = u.id and i.provider not like 'directory:%' and p.org_id is distinct from ${orgId}::uuid
+      and not (p.id is null and i.provider like 'org:%' and exists (select 1 from memberships m where m.org_id = ${orgId}::uuid and m.user_id = u.id))))`
+
 /** Whether the person of this account is known to be somebody else than the one of whom the company speaks. */
 export async function isSomebodyElse(tx: Tx, userId: string, word: CompanyWord): Promise<boolean> {
   const [found] = await tx.sql`
@@ -44,6 +57,8 @@ export async function isSomebodyElse(tx: Tx, userId: string, word: CompanyWord):
     select 1 from org_directory_people theirs
     where theirs.org_id = ${word.orgId} and theirs.active and theirs.user_id is distinct from ${userId}::uuid and (theirs.email = ${word.email} or theirs.user_name = ${word.email})
       and exists (select 1 from org_directory_people p where p.org_id = theirs.org_id and p.user_id = ${userId})
+    union all
+    select 1 from users u where u.id = ${userId} and u.primary_email = ${word.email} and ${onlySaid(tx, word.orgId)}
     limit 1`
   return found !== undefined
 }

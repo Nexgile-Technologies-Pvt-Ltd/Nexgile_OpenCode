@@ -45,6 +45,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **What holds it:** state, nonce and PKCE with a cookie of their own; a code by email has 8 digits and works for 10 minutes, once and for 5 tries; the answer is the same whether there is an account or not; every change needs `Origin` and the CSRF token of the session.
 - **Tests:** [`identity.integration.ts`](../../apps/platform-api/test/identity.integration.ts), [`email-sign-in.integration.ts`](../../apps/platform-api/test/email-sign-in.integration.ts), [`csrf.test.ts`](../../apps/platform-api/src/modules/identity/csrf.test.ts)
 - **Tried:** dev223, 1 January 2027: ran the sign-in suites against a local database — `identity.integration.ts`, `email-sign-in.integration.ts` (an 8-digit code that works for 10 minutes, once and for 5 tries, and the same answer whether the account is there or not) and `csrf.test.ts` (every change needs `Origin` and the session's CSRF token). 0 failures.
+  dev172, 1 January 2027, who did not write it: read the whole way from the first request to the session and to its end (state, binding cookie, the code and its tries, joining by address, what a sign-out, a switched-off account and a new sign-in end). Nothing to repair.
 - **Open:** nothing
 
 ### Single sign-on
@@ -54,9 +55,10 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Who may come:** everybody. An answer counts only from the identity provider that the organisation entered.
 - **What is behind it:** a session in that organisation.
 - **The worst:** a made-up or repeated answer of a provider opens an organisation, or the provider of one organisation signs people in to another.
-- **What holds it:** the signature of that provider, an answer that counts once, its audience and its time, and a domain that the organisation has proved.
+- **What holds it:** the signature of that provider, an answer that counts once, its audience and its time, and a domain that the organisation has proved and nobody else has proved since; an account whose address was never proved is joined only when the same organisation made it.
 - **Tests:** [`sso-oidc.integration.ts`](../../apps/platform-api/test/sso-oidc.integration.ts), [`sso-saml.integration.ts`](../../apps/platform-api/test/sso-saml.integration.ts), [`sso-enforcement.integration.ts`](../../apps/platform-api/test/sso-enforcement.integration.ts), [`sso-domains.integration.ts`](../../apps/platform-api/test/sso-domains.integration.ts)
 - **Tried:** dev223, 1 January 2027: ran `sso-oidc`, `sso-saml`, `sso-enforcement` and `sso-domains` against a local database — a forged or replayed assertion, a wrong audience or time, an unproven domain and a bypass of enforcement are each refused. 73 checks, 0 failures.
+  dev172, 1 January 2027, who did not write it: read the way of both protocols, and who an answer signs in. Four repairs, each with a test that failed before: an account that somebody opened elsewhere with an address of the company, which nobody had proved, was joined to the person whom the company's provider signed in, so whoever opened it was inside as them (now they stay two accounts, and the address goes to the person); the directory let such an account in when it switched the person off and on; it gave a guest whose own provider had given them an address of the company the role of that person; and the provider of an organisation went on signing people in after another organisation had proved their domain.
 - **Open:** nothing
 
 ### Pages of a signed-in person
@@ -179,6 +181,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **What holds it:** tokens are kept as hashes and shown once; each has an end, and a list of what it may do that the binder asks at every route; the place of the person is asked with every call, so a person who left takes their tokens with them.
 - **Tests:** [`api-tokens.integration.ts`](../../apps/platform-api/test/api-tokens.integration.ts), [`right-routes.integration.ts`](../../apps/platform-api/test/right-routes.integration.ts), [`tenant-isolation.integration.ts`](../../apps/platform-api/test/tenant-isolation.integration.ts)
 - **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`api-extra`) — the ids of 100 spec projects are not sequential or guessable, Globex's answer for an Acme id is byte-for-byte an unknown id's under both organisations, and Globex's lists and search with Acme's names, slugs and emails hold nothing of Acme's. 0 failed.
+  dev172, 1 January 2027, who did not write it: read how a token is made, checked and ended, and called each of the 793 addresses that take one with a token of an owner that has no right there: 403 from all of them, with the name of the missing right. What a token may do follows the person's place of that moment; a token of somebody who was removed, suspended or switched off, and of an organisation that was deleted, is refused. Nothing to repair.
 - **Open:** nothing
 
 ### Threads for scripts, and the calls to their address

@@ -40,7 +40,7 @@ export interface DirectoryEnv {
   notifier: Notifier
   limits: OrgLimits
   now: () => number
-  identities: Pick<IdentityStore, 'personFor' | 'personOfDirectory' | 'rememberDirectoryNumber' | 'revokeProviderSessions'>
+  identities: Pick<IdentityStore, 'isAddressOnlySaid' | 'personFor' | 'personOfDirectory' | 'rememberDirectoryNumber' | 'revokeProviderSessions'>
 }
 
 /** The token that called, for the audit rows. */
@@ -63,7 +63,8 @@ const addressesOf = (p: Pick<DirectoryPerson, 'email' | 'userName'>): string[] =
  * The account of somebody of the directory, looked for before the change begins: a member or guest of the organisation with their address;
  * who signed in through the company's provider under the id the directory gives them; or the account of an address at a domain the
  * organisation confirmed, since its directory speaks for those mailboxes. Not by the address when the directory had this account under
- * another number: whoever has left gives their address to somebody else.
+ * another number: whoever has left gives their address to somebody else. And not when the address of the account was only said, as the provider of a
+ * partner's company can say any of its people.
  */
 export async function accountOf(env: DirectoryEnv, orgId: string, p: Pick<DirectoryPerson, 'email' | 'userName' | 'externalId'>): Promise<Account | null> {
   const addresses = addressesOf(p)
@@ -71,14 +72,13 @@ export async function accountOf(env: DirectoryEnv, orgId: string, p: Pick<Direct
     orgId,
     async (tx) => {
       const [known] = await tx.named('directory.account_here')<{ id: string }>`select id::text as id from users where primary_email = any(${textArray(addresses)}::citext[]) order by (primary_email = ${p.email}::citext) desc nulls last limit 1`
-      if (known) return { known: known.id, providers: [] as string[], confirmed: [] as string[] }
       const domains = [...new Set(addresses.flatMap((a) => emailDomainOf(a) ?? []))]
       const rows = await tx.named('directory.domains')<{ domain: string }>`select domain::text as domain from org_domains where org_id = ${tx.orgId} and state = 'verified' and domain = any(${textArray(domains)}::citext[])`
-      return { known: null, providers: (await listProviders(tx)).map((one) => one.id), confirmed: rows.map((r) => r.domain.toLowerCase()) }
+      return { known: known?.id ?? null, providers: (await listProviders(tx)).map((one) => one.id), confirmed: rows.map((r) => r.domain.toLowerCase()) }
     },
     { name: 'directory.account_here' },
   )
-  if (here.known) return { userId: here.known, proven: true }
+  if (here.known && !(await env.identities.isAddressOnlySaid(orgId, here.known))) return { userId: here.known, proven: true }
   if (p.externalId) {
     for (const id of here.providers) {
       const userId = await env.identities.personFor({ provider: `org:${id}`, subject: p.externalId, email: null }, null)

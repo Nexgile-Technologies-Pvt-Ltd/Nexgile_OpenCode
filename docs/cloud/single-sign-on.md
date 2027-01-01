@@ -292,6 +292,8 @@ the person, and the provider tells two people apart by the number that it gives 
 | The directory deletes somebody and adds them again | Their account is the same one, also with another address |
 | An administrator deletes an account at the provider and makes a new one for the same person | That is a new number, so it is a new person here as well, with an account of their own |
 | The provider gets another client, or the organisation another provider | Everybody can have another number then, so an account is found by its address once more |
+| Somebody elsewhere has an account with the address, which nobody proved: the provider of another organisation says any address it likes | The person of the company gets an account of their own. Whoever opened the other one keeps it, without the address. An account that this organisation's own provider made is theirs, also from before the domain was verified |
+| Another organisation has verified the domain since | The provider of the one before no longer signs these people in: `/sign-in?error=domain_not_allowed`. A domain that only lapsed changes nothing for whoever signed in before |
 
 The audit row of the sign-in (`auth.sso.sign_in.succeeded`) names the account that had the address until then as `address_from`.
 
