@@ -45,7 +45,7 @@ C, on 2027-01-01, in `packages/data-across/src/match`. Added to the known method
 
 1. **Neighbours are a third kind of pair**, beside "the same" and "two strangers": people of one family, companies of one group, two names in one house. What they share they share for one reason, and so it does not count three times.
 2. **What strangers share is counted**, in all records of both lists, and is no guess from a sample. A phone number that 400 records have says nothing.
-3. **Some pairs are never taken by the program alone**, whatever else agrees: two forms (GmbH and AG), jun. and sen., two days of birth, two tax numbers, two names of which no word agrees. Somebody looks at them.
+3. **Some pairs are never taken by the program alone**, whatever else agrees: two forms (GmbH and AG), jun. and sen., two days of birth, two tax numbers, two names of which no word agrees, and since 2027-01-01 a name with nothing beside it, because whoever writes a record in one system can give it the name of another company. Somebody looks at them. The last one makes about 1 of 100 records more to look at, and no true pair is lost.
 
 The borders come from the measurement: from 0.92 on more than 99 of 100 pairs are right, between 0.60 and 0.92 about 80 of 100, and under 0.60 every second one.
 

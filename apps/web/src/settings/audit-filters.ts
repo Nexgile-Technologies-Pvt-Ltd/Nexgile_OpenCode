@@ -72,6 +72,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'wiki',
   'company_source',
   'data',
+  'company_map',
   'work_item',
   'role',
   'cloud_sign_in',

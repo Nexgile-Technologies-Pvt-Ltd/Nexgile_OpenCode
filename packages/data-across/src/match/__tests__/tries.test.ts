@@ -21,9 +21,10 @@ describe('somebody who writes his own record wants to be another company', () =>
     ['its house under another name', { name: 'Evil Trading', street: victim.street!, postalCode: victim.postalCode!, town: victim.town! }],
   ]
   test.each(refused)('with %s, the program never says "the same" by itself', (_, one) => { expect(resultOf(one)?.result).not.toBe('same') })
-  // A rare name is the same name, also when somebody took it. So a pair is no right, and no proof of who wrote a record (docs/security/company-map.md, K2).
-  test('with its name, he is the same: signs that nobody sees and letters that look alike make it neither surer nor less sure', () => {
+  // A rare name is the same name, also when somebody took it: a person looks. A pair is no right, and no proof of who wrote a record (docs/security/company-map.md, K2).
+  test('with its name alone, a person looks: signs that nobody sees and letters that look alike make it neither surer nor less sure', () => {
     const plain = resultOf({ name: victim.name!, mail: 'x@evil.test' })!
+    expect(plain.result).toBe('look')
     for (const name of ['Lu\u200Bmina Lam\u00ADpen GmbH', '\u202ELumina Lampen\u2069 GmbH', 'Lumin\u0430 L\u0430mpen GmbH', '\uFEFFLUMINA   LAMPEN  GMBH']) expect(resultOf({ name, mail: 'x@evil.test' })?.sure).toBeCloseTo(plain.sure, 6)
   })
   test('the record with the same name, house, phone and number is the same', () => { expect(resultOf(victim)).toMatchObject({ result: 'same', right: 0 }) })

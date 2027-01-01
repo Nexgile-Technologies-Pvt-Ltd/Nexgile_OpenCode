@@ -1,6 +1,6 @@
 /**
  * A match as an entry of the company map: which two lists, by which fields, from where on a pair is sure. Somebody approves it, and from then on a question may go from the one list to
- * the other. What a run found stands beside the entry and not in it, so a new client does not make a new entry.
+ * the other. What a run found, and whether its pairs are kept, stands beside the entry and not in it, so a new client does not make a new entry.
  *
  * Both lists are objects of the map, so where they lie, their keys and what may be seen of them is said there, once.
  */
@@ -38,7 +38,6 @@ export const MatchEntrySchema = z
       .max(FIELDS.length),
     sure: z.number().min(0.5).max(0.999).describe(`From here on two records are the same thing. Without it, ${BORDERS.sure}.`).optional(),
     look: z.number().min(0.05).max(0.998).describe(`From here on somebody should look. Below it, they are two things. Without it, ${BORDERS.look}.`).optional(),
-    keep: z.boolean().describe('Keep the two keys of each pair, encrypted. Without it, the match is made anew for each question.').optional(),
     ...entryFields,
   })
   .superRefine((value, ctx) => {

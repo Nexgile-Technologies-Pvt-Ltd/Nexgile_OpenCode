@@ -15,6 +15,7 @@ import { comesSecond, endFirst, roomInContainer } from './memory.ts'
 import { atWork, type AtWork, look, MOST_WITH_WAITING_MS, placesFor, TOLD_TO_STOP, WorkTime } from './watch.ts'
 
 export { NoRoomOnDisk } from './disk.ts'
+export { roomInContainer } from './memory.ts'
 export { talkingProcess, type Talk, type TalkAnswer, type TalkingProcess, type TalkOptions } from './talk.ts'
 
 export interface OwnProcessOptions {

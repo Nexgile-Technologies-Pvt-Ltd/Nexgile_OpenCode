@@ -397,6 +397,7 @@ import { registerCompanySourceJobs } from './company-map/sources/jobs.ts'
 import { registerSourcesExportParts } from './company-map/sources/privacy.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
 import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
+import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -1692,6 +1693,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerMapAskExportParts()
     // CMP-3: the sources of the company map
     registerSourcesExportParts()
+    registerMatchExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

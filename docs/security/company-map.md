@@ -272,7 +272,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **What holds it back:** pairs are kept only where a person switched it on for this match, encrypted with the key of the organisation and bound to their match. A digest of a key is made with a secret, never plain. They are read for a question only by whoever may ask both sources, and go with the person, the source, the match and the organisation.
 - **Built by:** ONE-3 (#2443), ONE-4 (#2444), USE-11 (#2475), ACR-5 (#2460)
 - **Test:** waits for #2443
-- **Left:** who has our database and our master key. Who can write a record in one of the two systems, such as a customer in a portal, can give it the name of another company, and the pair is as sure as an honest one: a pair says that two records look the same, and gives nobody a right.
+- **Left:** who has our database and our master key. Who can write a record in one of the two systems, such as a customer in a portal, can give it the name of another company. With the name alone the pair waits for a person; with its address or phone as well it is as sure as an honest one: a pair says that two records look the same, and gives nobody a right.
 
 #### K3. The address of a source, or its account
 

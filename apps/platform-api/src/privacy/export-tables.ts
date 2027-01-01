@@ -30,6 +30,7 @@ import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { SOURCES_ORG_COLUMNS, SOURCES_PERSONAL_COLUMNS } from '../company-map/sources/export-columns.ts'
+import { MATCH_ORG_COLUMNS, MATCH_PERSONAL_COLUMNS } from '../company-map/matches/export-columns.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
@@ -862,6 +863,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...MAP_ASK_ORG_COLUMNS,
     // CMP-3's part (company-map/sources/privacy.ts): without the secret of the marks, and without what is in the sources
     ...SOURCES_ORG_COLUMNS,
+    ...MATCH_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -978,6 +980,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...MAP_ASK_PERSONAL_COLUMNS,
     // company-sources.json (CMP-3, company-map/sources/privacy.ts): those that the person is responsible for, or brought into the list
     ...SOURCES_PERSONAL_COLUMNS,
+    // map-matches.json (ONE-3): which matches the person started, and whose pairs are kept with their rights
+    ...MATCH_PERSONAL_COLUMNS,
     // pull-request-*.json (PRQ-4, PRQ-5, pull-requests/privacy.ts): the files of pull requests that the person marked as read, which ones they had explained, and what they wrote, asked and had repaired
     ...PULL_REQUEST_PERSONAL_COLUMNS,
     ...BENEFIT_PERSONAL_COLUMNS,

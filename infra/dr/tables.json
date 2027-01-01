@@ -2762,6 +2762,15 @@
   "company_map_asked": {
     "optional": true
   },
+  "company_match_keeps": {
+    "optional": true
+  },
+  "company_match_pairs": {
+    "optional": true
+  },
+  "company_match_runs": {
+    "optional": true
+  },
   "data_connections": {
     "optional": true
   },

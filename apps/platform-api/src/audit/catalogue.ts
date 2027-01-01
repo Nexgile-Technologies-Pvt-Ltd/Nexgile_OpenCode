@@ -8785,6 +8785,25 @@ export const AUDIT_ACTIONS = {
     description: 'A person took such a source out of the list. Its key is never given to another one.',
     sample: { source: 'erp-old', ways: ['cowork'] },
   },
+  // ONE-3: matches of the company map (docs/agents/matching.md)
+  'company_map.match_started': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ run: Uuid }),
+    description: 'A person started a match: the records of two sources are read with their rights and compared, to find which ones mean the same thing. What was read is `data.asked`, once for each question. Neither a record nor how many were found is here.',
+    sample: { run: '01a2273d-97a2-7000-9e62-918f72541c9c' },
+  },
+  'company_map.match_kept': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ from: Uuid, to: Uuid }),
+    description: 'A person wants the pairs of a match to be kept, which are the two keys of each pair, encrypted, and made again each night with their rights. `from` and `to`: the connections of the two sources.',
+    sample: { from: '01a2273d-97a2-7000-9e62-918f72541c9d', to: '01a2273d-97a2-7000-9e62-918f72541c9e' },
+  },
+  'company_map.match_forgotten': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ person: Uuid.nullable(), why: z.enum(['person', 'no_right', 'entry']) }),
+    description: 'The kept pairs of a match were deleted: a person switched it off, or (actor `system`) the one with whose rights they were found may not ask both sources any more (`no_right`), or the match does not count in the map any more (`entry`). `person`: that one.',
+    sample: { person: '01a2273d-97a2-7000-9e62-918f72541c9b', why: 'no_right' },
+  },
   // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
   'code_index.scope_updated': {
     targetType: ORG,

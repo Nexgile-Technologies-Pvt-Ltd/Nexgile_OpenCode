@@ -800,6 +800,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
     write: (tx, r, next) => tx.named('keys.sealed_company_source_marks_write')`
       update company_source_secrets set secret_encrypted = ${next} where org_id = ${tx.orgId} and org_id = ${r.id}::uuid and secret_encrypted = ${r.value}`,
   },
+  {
+    // bound to the match and to the row (company-map/matches/pairs.ts)
+    name: 'company_match_pairs.pairs_encrypted',
+    label: 'company-match-pairs',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_match_pairs_read')<SealedRow>`
+      select entry_id || ':' || id::text as id, id::text as row, pairs_encrypted as value from company_match_pairs
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(pairs_encrypted from 2 for 4) < ${before} order by 2 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_match_pairs_write')`
+      update company_match_pairs set pairs_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and pairs_encrypted = ${r.value}`,
+  },
 ]
 
 const versionBytes = (version: number): Uint8Array => {

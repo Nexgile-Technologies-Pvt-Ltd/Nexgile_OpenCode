@@ -12,6 +12,8 @@ const RUNNING = 'Work of the moment, which ends by itself.'
 
 export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [MADE]: [
+    // ONE-3: who started a match of the company map
+    'company_match_runs.person_id',
     'agent_commits.user_id',
     'ai_test_results.created_by',
     'ai_test_set_versions.imported_by',
@@ -752,6 +754,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'studio_chats.user_id', 'studio_chat_documents.user_id', 'objects.owner_user_id', 'spec_projects.private_to', 'knowledge_files.only_opened_by'],
   [ACCESS]: [
     'company_source_people.user_id',
+    // ONE-3: a match at night runs with their rights. When those end its pairs go, and the page asks somebody else to switch it on
+    'company_match_keeps.person_id',
     'data_connection_people.user_id',
     'demand_list_members.user_id',
     'knowledge_principals.user_id',
@@ -825,5 +829,6 @@ export const ENDED_BY: Record<string, string> = {
   'studio_runtimes.code_made_by': 'signed-link/pairing.ts',
   'memberships.user_id': 'It is the membership.',
   'org_guests.user_id': 'A guest has no membership; the stay has its own end (specs/guests/service.ts).',
+  'company_match_keeps.person_id': 'company-map/matches/work.ts: the next night deletes the pairs, and the page says that somebody else can switch it on.',
   'knowledge_principals.user_id': 'Who a source says that a person is, by their address: it is read again with the source.',
 }
