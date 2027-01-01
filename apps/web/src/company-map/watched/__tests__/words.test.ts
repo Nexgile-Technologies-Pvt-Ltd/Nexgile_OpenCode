@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { NUMBER_LOOK_STATES, NUMBER_WATCH_IS, NUMBER_WATCH_PAUSES, PlatformApiError, type NumberWatchRule } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { becameWords, daysWords, overDays, overWords, ruleWords, stateOf, thenOf, triedWords, valueWords, watchProblem, whenWords } from '../words'
+import { becameWords, byNumber, daysWords, overDays, overWords, ruleWords, stateOf, thenOf, triedWords, valueWords, watchProblem, whenWords } from '../words'
 import { look, speak, tried, watch } from './watches'
 
 setupI18n()
@@ -11,6 +11,12 @@ afterEach(() => speak('en'))
 const ruled = (rule: NumberWatchRule, unit: string | null = '%') => watch({ rule, number: { ...watch().number, unit } })
 const plain = (text: string | null) => text?.replace(/[\u00a0\u202f]/g, ' ') ?? null
 
+test('fifty watches stand by the name of their number, of one number as they came, and those without a name are last', () => {
+  const of = (id: string, title: string | null, number = id) => watch({ id, number: { ...watch().number, id: number, title } })
+  const came = [of('9', 'turnover', 'a'), of('1', null), of('5', 'Line 10'), of('2', 'Ärger'), of('3', 'Zero stock'), of('8', 'turnover', 'a'), of('4', 'Line 2'), of('7', null), of('6', 'turnover', 'b'), of('0', 'turnover', 'a')]
+  expect(byNumber(came).map(({ id }) => id)).toEqual(['2', '4', '5', '9', '8', '0', '6', '3', '1', '7'])
+  expect(came[0]!.id).toBe('9')
+})
 describe('a watch in words', () => {
   test('its rule', () => {
     const says = (rule: NumberWatchRule, unit: string | null) => plain(ruleWords(t, rule, unit))

@@ -185,7 +185,11 @@ describe('the lists', () => {
   test('are their own, by number, in pages of 50, the last one first', async () => {
     await m.to(START)
     const ids: string[] = []
-    for (let count = 0; count < 50; count++) ids.push((await m.watch({ numberId: count === 7 ? 'pieces' : 'on-time' })).id)
+    // The page makes the ids up, without a time in them.
+    for (let count = 0; count < 50; count++) {
+      await m.to(new Date(Date.parse(START) + count * 1_000).toISOString())
+      ids.push((await m.watch({ id: crypto.randomUUID(), numberId: count === 7 ? 'pieces' : 'on-time' })).id)
+    }
     const list = await m.must(m.editor, 'GET', m.at())
     expect([list.total, list.next, list.watches.map(({ id }: { id: string }) => id)]).toEqual([50, null, [...ids].reverse()])
     expect((await m.must(m.editor, 'GET', m.at(`?after=${ids[10]}`))).watches).toHaveLength(10)
