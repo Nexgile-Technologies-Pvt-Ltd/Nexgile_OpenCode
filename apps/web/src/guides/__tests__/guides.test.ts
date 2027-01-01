@@ -215,7 +215,7 @@ describe('the links of settings pages', () => {
     const folder = join(REPO, 'apps/web/src/settings')
     const links = [...new Bun.Glob('**/*.tsx').scanSync(folder)].flatMap((file) =>
       [...readFileSync(join(folder, file), 'utf8').matchAll(/<SettingsGuide guide="([\w-]+)"(?: section="([\w-]+)")? \/>/g)].map(([, id, section]) => ({ file, id: id as GuideId, section })))
-    expect(links.map(({ file }) => file).sort()).toEqual(['OrgContainersPanel.tsx', 'OrgPhonesPanel.tsx', ...['BrowserSignInsPage', 'EnvironmentsPage', 'MachinesPage', 'PreviewsPage', 'PublishedPagesPage', 'SharedChatsPage'].map((page) => `pages/${page}.tsx`)])
+    expect(links.map(({ file }) => file).sort()).toEqual(['DictationPanel.tsx', 'OrgContainersPanel.tsx', 'OrgPhonesPanel.tsx', 'OrgPushPanel.tsx', 'TalkPanel.tsx', ...['BrowserSignInsPage', 'EnvironmentsPage', 'LanguagesPage', 'MachinesPage', 'PreviewsPage', 'PublishedPagesPage', 'SharedChatsPage'].map((page) => `pages/${page}.tsx`)])
     for (const { id, section } of links) expect(guide(id).blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))).toContain(section!)
   })
 })
