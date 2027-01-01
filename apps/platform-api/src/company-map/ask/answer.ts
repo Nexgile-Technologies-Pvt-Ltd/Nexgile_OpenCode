@@ -64,6 +64,8 @@ export interface MapAsking {
   timeZone: string
   modelId?: string | undefined
   rules?: CoworkRulesKnown | undefined
+  /** It belongs to a measurement (quality/work.ts): the model works it out anew, whatever was counted for these words before, and it is in nobody's list. */
+  isMeasured?: boolean
   /** Whether the person is still signed in and may still ask. */
   mayGoOn(): Promise<boolean>
   signal: AbortSignal
@@ -165,7 +167,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       ;[putBack, hasSigns] = [looked.putBack ?? putBack, looked.hasSigns]
       const follows = earlier.at(-1)?.id ?? null
       const text = question.message.slice(0, 2 * MAP_ASK_LIMITS.questionChars)
-      const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now() }))
+      const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now(), isMeasured: q.isMeasured === true }))
       row = (await inOrg('begun', (tx) => asked.askedById(tx, id)))!
       if (!row) throw new Lost()
       if (row.personId !== userId) return fail({ error: 'gone' })
@@ -235,7 +237,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return { source, plan: one.plan, isOld: age > SAID_HOLDS_MS }
     }
     const own = usable({ connectionId: row.connectionId, plan: row.plan, notes: row.planNotes, at: row.createdAt })
-    if (own) return own
+    if (own || q.isMeasured) return own
     const page = row.follows === null ? await inOrg('page', (tx) => asked.pageFor(tx, asker, row.question)) : null
     const kept = page && usable({ ...page, notes: null, at: null })
     // whoever keeps a page decides how it is counted, and not what stands beside the number of somebody else

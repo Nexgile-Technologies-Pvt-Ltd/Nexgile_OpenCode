@@ -2822,7 +2822,16 @@
   "company_map_models": {
     "optional": true
   },
+  "company_map_measured": {
+    "optional": true
+  },
+  "company_map_measures": {
+    "optional": true
+  },
   "company_map_places": {
+    "optional": true
+  },
+  "company_map_questions": {
     "optional": true
   },
   "company_match_keeps": {

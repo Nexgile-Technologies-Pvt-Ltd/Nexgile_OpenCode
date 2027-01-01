@@ -1,0 +1,33 @@
+/**
+ * PRV-2 (#2477): the jobs that measure the company map (work.ts, docs/cloud/company-map-quality.md). With `cloud.company_map` or `cloud.data_agent` off for an organisation nothing of it is asked; what
+ * waits goes on when both are on again.
+ */
+import type { JobRegistry } from '../../jobs/registry.ts'
+import type { QualityEnv } from './env.ts'
+import { lookForMeasures, MEASURE_DUE_JOB, MEASURE_JOB, workOnMeasure } from './work.ts'
+
+export function registerQualityJobs(registry: JobRegistry, envOf: () => QualityEnv): void {
+  if (registry.has(MEASURE_JOB)) return
+  registry.register(MEASURE_JOB, {
+    samplePayload: { measureId: '0190a0a0-0000-7000-8000-000000000001' },
+    maxAttempts: 3,
+    // it waits for a model for minutes: others have work too
+    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
+    async handler({ measureId }, ctx) {
+      const env = envOf()
+      const { orgId } = ctx
+      if (!orgId || typeof measureId !== 'string' || !env.isOn(orgId) || !env.mapOn(orgId)) return
+      const state = await workOnMeasure(env, orgId, measureId, ctx.signal)
+      ctx.log.info('Questions with known answers were asked', { event: MEASURE_JOB, measure_id: measureId, state })
+    },
+  })
+  registry.register(MEASURE_DUE_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: 60 },
+    maxAttempts: 1,
+    async handler(_payload, ctx) {
+      const { again, dropped } = await lookForMeasures(envOf())
+      if (again + dropped > 0) ctx.log.info('Measurements of the company map', { event: MEASURE_DUE_JOB, again, dropped })
+    },
+  })
+}

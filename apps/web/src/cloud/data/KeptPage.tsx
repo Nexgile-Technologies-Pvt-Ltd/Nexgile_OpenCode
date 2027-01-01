@@ -22,7 +22,7 @@ import { CARD, LINK } from '../looks'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
 import { type KeptPlace, keptPagesPath, placeWords, runWords, scheduleState, whenWords, zoneWords } from './kept'
-import { Refusal, WhyNot } from './kept-parts'
+import { Ask, Refusal, WhyNot } from './kept-parts'
 import { NotRead, Pill } from './parts'
 import { ScheduleDialog } from './ScheduleDialog'
 import { dataProblem } from './words'
@@ -285,17 +285,6 @@ function ChangePage({ place: { client, orgId }, page, onSaved, onOld, onClose }:
         </fieldset>
         <Refusal error={error} />
       </div>
-    </SettingsDialog>
-  )
-}
-
-/** Asks once before something goes away. */
-export function Ask({ name, title, about, button, act, onClose }: { name: string; title: string; about: string; button: string; act(): Promise<unknown>; onClose(): void }) {
-  const { t } = useTranslation()
-  const { busy, error, run } = useStep()
-  return (
-    <SettingsDialog name={name} title={title} description={<p>{about}</p>} busy={busy} onClose={onClose} onSubmit={() => run(act)} actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><DangerButton type="submit" disabled={busy} data-confirm="">{button}</DangerButton></>}>
-      <Refusal error={error} />
     </SettingsDialog>
   )
 }

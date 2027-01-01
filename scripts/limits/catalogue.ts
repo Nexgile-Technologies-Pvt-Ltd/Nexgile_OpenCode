@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS, MAP_QUALITY_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -545,6 +545,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
   ['companyMap.match.*', 'ONE-3'],
+  ['companyMap.quality.*', 'PRV-2'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
@@ -2861,6 +2862,25 @@ function mapMatchArea(): LimitArea {
   }
 }
 
+/** PRV-2: questions whose answer somebody knows (docs/cloud/company-map-quality.md). */
+function mapQualityArea(): LimitArea {
+  const m = MAP_QUALITY_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'PRV-2' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'How right the company map is',
+    intro: 'PRV-2 ([company-map-quality.md](company-map-quality.md)): the questions whose answer somebody knows. Asking them is asked and paid for like any other question to the company map.',
+    limits: [
+      row('Questions with a known answer', 'organisation', num(m.questions), '422 `limit_reached` (`details.limit`: `company_map_questions`)'),
+      row('The length of a question', 'request', `${num(m.questionChars)} characters`, invalid),
+      row('Rows of a known answer, and the length of a name in it', 'request', `${num(m.rows)}, and ${num(m.labelChars)} characters`, invalid),
+      row('Numbers that are right too', 'question', num(m.also), invalid),
+      row('Sources that a question needs', 'question', num(m.sources), invalid),
+      row('How long it is kept what came out of a question', 'question', `${num(m.keptDays)} days`, 'it is deleted, except what came out last'),
+    ],
+  }
+}
+
 /** DOR-1 and DOR-2: threads that somebody starts from outside the app. Money and threads at once are those of cloud runs, counted together. */
 function threadsArea(c: PlatformConfig): LimitArea {
   const [t, a, h] = [COWORK_THREAD_LIMITS, COWORK_THREAD_API_LIMITS, c.handoff]
@@ -3752,6 +3772,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     companyMapArea(),
     companyModelArea(),
     mapMatchArea(),
+    mapQualityArea(),
     threadsArea(config),
     studioArea(),
   ]

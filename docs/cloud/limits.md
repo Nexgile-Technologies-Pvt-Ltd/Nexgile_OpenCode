@@ -197,6 +197,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.match.pairs` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId/pairs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.run` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/runs) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.stop` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.quality.add` (POST /api/v1/orgs/:orgId/company-map/quality/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.change` (PATCH /api/v1/orgs/:orgId/company-map/quality/questions/:questionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.get` (GET /api/v1/orgs/:orgId/company-map/quality) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.measure` (POST /api/v1/orgs/:orgId/company-map/quality/measures) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.now` (POST /api/v1/orgs/:orgId/company-map/quality/questions/:questionId/now) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.questions` (GET /api/v1/orgs/:orgId/company-map/quality/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.remove` (DELETE /api/v1/orgs/:orgId/company-map/quality/questions/:questionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
+| `companyMap.quality.stop` (POST /api/v1/orgs/:orgId/company-map/quality/measures/:measureId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.settings` (PATCH /api/v1/orgs/:orgId/company-map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.sourceChanges` (GET /api/v1/orgs/:orgId/company-map/source-changes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.try` (POST /api/v1/orgs/:orgId/company-map/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
@@ -4752,6 +4760,19 @@ ONE-3 ([matching.md](../agents/matching.md)): how large two lists may be that ar
 | Questions to one source for one list | match | 500 | — | the match ends and says so, with what to do | ONE-3 |
 | Pairs on one page | request | 50 | — | the next page has the others | ONE-3 |
 | How long the numbers of a match are kept | match | 90 days | — | they are deleted | ONE-3 |
+
+## How right the company map is
+
+PRV-2 ([company-map-quality.md](company-map-quality.md)): the questions whose answer somebody knows. Asking them is asked and paid for like any other question to the company map.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Questions with a known answer | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `company_map_questions`) | PRV-2 |
+| The length of a question | request | 1,000 characters | — | 400 `validation_failed` | PRV-2 |
+| Rows of a known answer, and the length of a name in it | request | 100, and 200 characters | — | 400 `validation_failed` | PRV-2 |
+| Numbers that are right too | question | 3 | — | 400 `validation_failed` | PRV-2 |
+| Sources that a question needs | question | 20 | — | 400 `validation_failed` | PRV-2 |
+| How long it is kept what came out of a question | question | 400 days | — | it is deleted, except what came out last | PRV-2 |
 
 ## Threads from outside
 

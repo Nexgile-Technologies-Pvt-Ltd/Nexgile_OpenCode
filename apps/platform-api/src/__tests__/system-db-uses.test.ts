@@ -42,6 +42,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'code_index.hosted',
       'company.lookup',
       'company_map.match_due',
+      'company_map.measure_due',
       'company_map.tell',
       'company_map.watch_due',
       'company_sources.due',

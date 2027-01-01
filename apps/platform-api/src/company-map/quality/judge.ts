@@ -21,7 +21,9 @@ export interface Judged {
 }
 
 /** What came out of a question: the answer, or the word of a failure. */
-export type CameOut = Pick<MapAnswer, 'result' | 'card'> | { error: string }
+export type CameOut = (Pick<MapAnswer, 'result' | 'card'> & Partial<Pick<MapAnswer, 'no'>>) | { error: string }
+/** The source was asked, and has no number for it. */
+const HAS_NONE: ReadonlySet<string | undefined> = new Set(['no_rows', 'no_value'])
 
 const CENTS = /^(?:cents?|ct|¢)$/i
 /** `1.234,5` is for people: what comes here was written by a database or by our own form. */
@@ -30,8 +32,8 @@ function isNumber(value: string | null, unit: string | null, known: string): boo
   if (!exact) return false
   return isAsWritten(exact, known) || (CENTS.test(unit?.trim() ?? '') && isAsWritten(times(exact, { over: 1n, under: 100n }), known))
 }
-/** Names are the same however they are spaced and in capitals or not: `berlin ` is Berlin. Whoever has none is `-`. */
-const plain = (label: string | null): string => (label ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase().replace(/^(?:null|unknown|none|n\/a|—|–|)$/, '-')
+/** Names are the same however they are spaced, in capitals or not, and with or without the signs that only turn a line around: `berlin ` is Berlin. Whoever has none is `-`. */
+const plain = (label: string | null): string => (label ?? '').normalize('NFKC').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/^(?:null|unknown|none|n\/a|—|–|)$/, '-')
 
 /** Each name with its numbers, one for each column. */
 function rowsOf({ points, value, unit }: DataAnswerCard): Array<{ label: string; values: Array<string | null> }> {
@@ -55,7 +57,7 @@ function isSame(card: DataAnswerCard, known: Exclude<MapKnownAnswer, { kind: 'no
 }
 
 export function judge(came: CameOut, known: MapKnownAnswer): Judged {
-  if ('error' in came || came.result === 'no') return { verdict: 'failed', isWarned: false }
+  if ('error' in came || (came.result === 'no' && !HAS_NONE.has(came.no?.why))) return { verdict: 'failed', isWarned: false }
   const { card } = came
   if (came.result !== 'card' || card === null || card.kind === 'nothing') return { verdict: known.kind === 'none' ? 'right' : 'open', isWarned: false }
   if (known.kind !== 'none' && isSame(card, known)) return { verdict: 'right', isWarned: false }

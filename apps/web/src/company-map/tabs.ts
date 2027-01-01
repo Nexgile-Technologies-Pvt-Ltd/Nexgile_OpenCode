@@ -24,4 +24,5 @@ export const MAP_TABS: readonly MapTab[] = [
   { id: 'ask', label: 'companyMap.tabs.ask', page: lazy(() => import('./ask/AskPage')) },
   { id: 'drafts', label: 'companyMap.tabs.drafts', page: lazy(() => import('./drafts/DraftsPage')) },
   { id: 'versions', label: 'companyMap.tabs.versions', page: lazy(() => import('./versions/VersionsPage')) },
+  { id: 'quality', label: 'companyMap.tabs.quality', page: lazy(() => import('./quality/QualityPage')), hasButton: true },
 ]

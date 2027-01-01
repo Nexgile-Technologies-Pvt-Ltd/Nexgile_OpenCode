@@ -261,6 +261,18 @@ export async function countEntries(tx: OrgTx): Promise<number> {
   return row!.n
 }
 
+/** PRV-2: of the entries that somebody has decided on and that no person wrote first, so many were approved as they were drafted. */
+export async function countProposals(tx: OrgTx, open: OpenSources): Promise<{ right: number; of: number }> {
+  const [row] = await tx.named('company_map.proposals_right')<{ right: number; of: number }>`
+    select count(*)::int as of, (count(*) filter (where first.decision = 'approve'))::int as right
+    from company_map_entries e cross join lateral (
+      select d.decision from company_map_decisions d where d.org_id = e.org_id and d.kind = e.kind and d.entry_id = e.entry_id and d.decision in ('approve', 'reject', 'change', 'take_out') order by d.decided_at, d.id limit 1
+    ) first
+    where e.org_id = ${tx.orgId} and ${isVisibleHere(tx, open, tx.fragment`e.needs`)}
+      and not exists (select 1 from company_map_decisions w where w.org_id = e.org_id and w.kind = e.kind and w.entry_id = e.entry_id and w.decision = 'write')`
+  return { ...row! }
+}
+
 /** What a caller writes: the revision counts up by itself. `restart`: what people approved before does not count any more. */
 export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsFrom' | 'needs' | 'sources'> & { restart?: true }
 

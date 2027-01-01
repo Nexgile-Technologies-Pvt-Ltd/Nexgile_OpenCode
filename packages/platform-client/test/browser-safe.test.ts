@@ -1221,6 +1221,7 @@
  * The ways in for threads that an administrator closes (the epic DOR: two routes, 1 KB) make it 2,274 KB and 559 KB.
  * An organisation's own key (CTL-9: six routes, a key at each of three clouds, what lies under it, and what a check and a change-over say, 5 KB) makes it
  * 2,279 KB and 561 KB.
+ * How right the company map is (PRV-2: eight routes, a question with its known answer, a measurement and what came out, 5 KB) makes it 2,284 KB and 563 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1236,7 +1237,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2279 * 1024, gzipBytes: 561 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2284 * 1024, gzipBytes: 563 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

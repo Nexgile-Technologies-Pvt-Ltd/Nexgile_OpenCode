@@ -54,14 +54,14 @@ export async function chainOf(tx: OrgTx, personId: string, id: string): Promise<
 }
 
 /** False: there is one with this id. */
-export async function beginAsked(tx: OrgTx, row: Pick<AskedRow, 'id' | 'personId' | 'question' | 'follows'> & { heldBy: string; heldUntil: Date; at: Date }): Promise<boolean> {
+export async function beginAsked(tx: OrgTx, row: Pick<AskedRow, 'id' | 'personId' | 'question' | 'follows'> & { heldBy: string; heldUntil: Date; at: Date; /** It belongs to a measurement (quality/work.ts), and is in nobody's list. */ isMeasured?: boolean }): Promise<boolean> {
   const made = await tx.named('map_ask.begin')<{ id: string }>`
-    insert into company_map_asked (org_id, id, person_id, question, question_key, follows, state, held_by, held_until, created_at)
-    values (${tx.orgId}, ${row.id}, ${row.personId}, ${row.question}, ${keyOf(row.question, row.follows)}, ${row.follows}, 'running', ${row.heldBy}, ${row.heldUntil}, ${row.at}) on conflict do nothing returning id`
+    insert into company_map_asked (org_id, id, person_id, question, question_key, follows, state, held_by, held_until, created_at, measured)
+    values (${tx.orgId}, ${row.id}, ${row.personId}, ${row.question}, ${keyOf(row.question, row.follows)}, ${row.follows}, 'running', ${row.heldBy}, ${row.heldUntil}, ${row.at}, ${row.isMeasured === true}) on conflict do nothing returning id`
   if (made.length === 0) return false
   await tx.named('map_ask.most')`
     delete from company_map_asked where org_id = ${tx.orgId} and id in (
-      select id from company_map_asked where org_id = ${tx.orgId} and person_id = ${row.personId} and state <> 'running' order by created_at desc, id desc offset ${MAP_ASK_LIMITS.kept - 1})`
+      select id from company_map_asked where org_id = ${tx.orgId} and person_id = ${row.personId} and state <> 'running' and not measured order by created_at desc, id desc offset ${MAP_ASK_LIMITS.kept - 1})`
   return true
 }
 
@@ -111,7 +111,7 @@ export const dropAsked = (tx: OrgTx, id: string, by: string) => tx.named('map_as
 /** How this person's same question was counted the last times. */
 export async function samePlans(tx: OrgTx, personId: string, key: string): Promise<AskedRow[]> {
   const rows = await tx.named('map_ask.same')<AskedRow>`
-    select ${columns(tx)} from company_map_asked a where a.org_id = ${tx.orgId} and a.person_id = ${personId} and a.question_key = ${key} and a.state in ('card', 'no') and a.plan is not null order by a.created_at desc, a.id desc limit 1`
+    select ${columns(tx)} from company_map_asked a where a.org_id = ${tx.orgId} and a.person_id = ${personId} and a.question_key = ${key} and a.state in ('card', 'no') and a.plan is not null and not a.measured order by a.created_at desc, a.id desc limit 1`
   return rows.map((row) => ({ ...row }))
 }
 
@@ -123,7 +123,7 @@ export async function pageOfAsked(tx: OrgTx, { personId, query, after, limit }: 
   const rows = await tx.named('map_ask.page')<AskedEntry>`
     select a.id, a.question, a.state, a.created_at as "createdAt", case when b.id is null then null else jsonb_build_object('id', b.id, 'question', b.question) end as before
     from company_map_asked a left join company_map_asked b on b.org_id = a.org_id and b.id = a.follows
-    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and (${like}::text is null or a.question ilike ${like}::text)
+    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured and (${like}::text is null or a.question ilike ${like}::text)
       and (${after?.at ?? null}::timestamptz is null or (a.created_at, a.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by a.created_at desc, a.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -132,7 +132,7 @@ export async function pageOfAsked(tx: OrgTx, { personId, query, after, limit }: 
 /** Without `ids`: all of them. One that is being answered goes too, and its answer ends. */
 export async function forgetAsked(tx: OrgTx, personId: string, ids?: readonly string[]): Promise<number> {
   const gone = await tx.named('map_ask.forget')<{ id: string }>`
-    delete from company_map_asked where org_id = ${tx.orgId} and person_id = ${personId} and (${ids === undefined} or id = any(${uuidArray(ids ?? [])}::uuid[])) returning id`
+    delete from company_map_asked where org_id = ${tx.orgId} and person_id = ${personId} and not measured and (${ids === undefined} or id = any(${uuidArray(ids ?? [])}::uuid[])) returning id`
   return gone.length
 }
 

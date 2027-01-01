@@ -593,6 +593,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.ask.step.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.why.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.waits.*': 'apps/web/src/company-map/ask/AskPage.tsx',
+  // PRV-2: how right the company map is: a verdict, its reason, what came out, and how a measurement ended.
+  'companyMap.quality.came.*': 'apps/web/src/company-map/quality/known.ts',
+  'companyMap.quality.why.*': 'apps/web/src/company-map/quality/known.ts',
+  'companyMap.quality.column.*': 'apps/web/src/company-map/quality/QuestionsCard.tsx',
+  'companyMap.quality.only.*': 'apps/web/src/company-map/quality/QuestionsCard.tsx',
+  'companyMap.quality.verdict.*': 'apps/web/src/company-map/quality/QuestionsCard.tsx',
+  'companyMap.quality.kind.*': 'apps/web/src/company-map/quality/QuestionDialog.tsx',
+  'companyMap.quality.rest.*': 'apps/web/src/company-map/quality/QualityPage.tsx',
+  'companyMap.quality.ended.*': 'apps/web/src/company-map/quality/QualityPage.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // CTL-3: the name of a right, and what it opens, by the id of the right.

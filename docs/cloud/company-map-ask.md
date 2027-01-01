@@ -79,6 +79,8 @@ way: the one that was not right took "the week of 2 December" from that day on. 
 
 "This year" and "this month" are the ones of today, also on their first day, when the number is 0 or there is none yet. The test asks for them as if it were 1 January.
 
+An organisation measures its own questions on the page [Quality](company-map-quality.md).
+
 ## Twice, and when something goes away
 
 Whoever asks makes the id of the question. The same request sent twice, also to two copies of the service, is answered once: the second one waits and then counts with the

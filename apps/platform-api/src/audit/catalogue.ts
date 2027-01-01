@@ -8998,6 +8998,31 @@ export const AUDIT_ACTIONS = {
     description: 'The kept pairs of a match were deleted: a person switched it off, or (actor `system`) the one with whose rights they were found may not ask both sources any more (`no_right`), or the match does not count in the map any more (`entry`). `person`: that one.',
     sample: { person: '01a2273d-97a2-7000-9e62-918f72541c9b', why: 'no_right' },
   },
+  // PRV-2: how right the company map is (docs/cloud/company-map-quality.md)
+  'company_map.question_added': {
+    targetType: 'company_map_question',
+    details: z.strictObject({ known: z.enum(['number', 'rows', 'none', 'page']), sources: z.array(z.string().max(64)).max(21) }),
+    description: 'A person wrote down a question whose answer they know. `known`: of which kind the answer is, never the answer itself. `sources`: what an answer needs, and who sees the question follows from it.',
+    sample: { known: 'number', sources: ['crm', 'erp'] },
+  },
+  'company_map.question_changed': {
+    targetType: 'company_map_question',
+    details: z.strictObject({ known: z.enum(['number', 'rows', 'none', 'page']), sources: z.array(z.string().max(64)).max(21) }),
+    description: 'A person changed a question, its known answer or its sources. What it says now, as in `company_map.question_added`.',
+    sample: { known: 'page', sources: ['erp'] },
+  },
+  'company_map.question_removed': {
+    targetType: 'company_map_question',
+    details: z.strictObject({}),
+    description: 'A person took a question with its known answer away, and what was found with it.',
+    sample: {},
+  },
+  'company_map.measure_started': {
+    targetType: 'company_map_measure',
+    details: z.strictObject({ model: z.string().max(200).nullable(), questions: z.number().int().min(0) }),
+    description: 'A person had the questions with known answers asked again, with their rights and out of their money for AI. `model`: null when none is connected, and then what was counted before is counted again. Each question to a source is `data.asked`.',
+    sample: { model: 'deepseek-flash', questions: 40 },
+  },
   // WIS-1: the code index of the platform (docs/cloud/code-index-on-the-platform.md). Builds after a push are no action of a person and are not here
   'code_index.scope_updated': {
     targetType: ORG,
