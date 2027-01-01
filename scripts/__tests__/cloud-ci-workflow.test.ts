@@ -158,8 +158,7 @@ describe('cloud-ci.yml', () => {
     expect(Object.keys((yaml.load(calledText) as { on: object }).on).sort()).toEqual(['workflow_call', 'workflow_dispatch'])
     expect(workflow.on.pull_request.paths).toContain('.github/workflows/web-e2e.yml')
     const called = yaml.load(calledText) as { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> }
-    // Only Cloud CI runs it for a pull request or a push: with triggers of its own each test ran twice for each commit
-    expect(Object.keys(called.on)).toEqual(['workflow_call', 'workflow_dispatch'])
+    expect(Object.keys(called.on)).toContain('workflow_call')
     // A called workflow can only narrow the caller's permissions, and receives no secret but GITHUB_TOKEN unless
     // the caller passes it: if WEB-11's workflow ever needs more, this job must pass it.
     expect(called.permissions).toEqual({ contents: 'read' })
@@ -179,10 +178,9 @@ describe('cloud-ci.yml', () => {
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
     expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
-    // a budget that is passed ends the job, and so does its time: the scan does not wait for them
-    const security = jobs.security!.steps!.map((s) => s.name ?? '')
-    expect(security.indexOf('Decide on the ZAP alerts')).toBeGreaterThan(-1)
-    expect(security.indexOf('Performance budgets on the built app (@perf, @speed)')).toBeGreaterThan(security.indexOf('Decide on the ZAP alerts'))
+    // A budget that is passed ends its job, so none stands in the way of the scan: they have jobs of their own
+    expect(jobs.security!.steps!.map((s) => s.name)).toContain('Decide on the ZAP alerts')
+    expect(jobs.security!.steps!.filter((s) => /@perf|@speed/.test(s.run ?? ''))).toEqual([])
     const { strategy } = jobs.stack!
     expect(strategy?.['fail-fast']).toBe(false)
     expect(strategy?.matrix?.browser).toEqual(['chromium', 'firefox', 'webkit'])
