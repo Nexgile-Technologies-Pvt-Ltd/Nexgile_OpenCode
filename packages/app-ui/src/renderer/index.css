@@ -396,6 +396,10 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   /* An open dialog takes the pointer from the whole page: a toast over it can still be closed, and its button pressed */
   pointer-events: auto;
 }
+/* Of more than three at once the oldest wait, and nobody sees them. The keyboard does not stop at them either. */
+[data-sonner-toast][data-visible="false"] {
+  visibility: hidden;
+}
 
 /* Enter on the base spring, fades for opacity; never height (transform/opacity only). */
 :root [data-sonner-toast] {

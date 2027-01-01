@@ -7,7 +7,8 @@
  * - A press that began on a notice's button and ended elsewhere (the notice went, or the pointer was
  *   moved off it) never tells the list of its end.
  *
- * Both left the notices open for as long as nobody touched them. This tells the list what it missed.
+ * Both left the notices open for as long as nobody touched them. So did Alt+T, which opens them for the keyboard, when the
+ * person then went on to another part of the page. This tells the list what it missed.
  */
 const LIST = '[data-sonner-toaster]'
 
@@ -41,16 +42,23 @@ export function watchToastHover(doc: Document = document): () => void {
     if (inList(event.target) && !inList(doc.activeElement)) leave()
   }
 
+  const wentOn = ({ target, relatedTarget }: FocusEvent) => {
+    // Not when the window itself lost the keyboard: the focus is where it was then
+    if (inList(target) && !inList(relatedTarget)) setTimeout(() => { if (!inList(doc.activeElement)) leave() }, 0)
+  }
+
   doc.addEventListener('pointermove', moved, true)
   doc.addEventListener('pointerdown', down, true)
   doc.addEventListener('pointerup', up, true)
   doc.addEventListener('pointercancel', up, true)
   doc.addEventListener('transitionend', slid, true)
+  doc.addEventListener('focusout', wentOn)
   return () => {
     doc.removeEventListener('pointermove', moved, true)
     doc.removeEventListener('pointerdown', down, true)
     doc.removeEventListener('pointerup', up, true)
     doc.removeEventListener('pointercancel', up, true)
     doc.removeEventListener('transitionend', slid, true)
+    doc.removeEventListener('focusout', wentOn)
   }
 }

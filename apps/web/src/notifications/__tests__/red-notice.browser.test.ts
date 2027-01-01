@@ -1,6 +1,6 @@
 /**
  * A red notice (`notifications/notices.css`): each button in it shows that the keyboard stands on it, in light and in dark. On the red, the colour that the line of
- * the focus has on a page cannot be seen.
+ * the focus has on a page cannot be seen. And a notice that waits behind three others is passed over by the keyboard.
  *
  * Needs Chromium (`npx playwright install chromium`); without it the test is skipped with that reason.
  */
@@ -61,3 +61,18 @@ describe.skipIf(typeof browser === 'string')('a red notice', () => {
     }
   }, 60_000)
 })
+
+test.skipIf(typeof browser === 'string')('the keyboard does not stop at a notice that waits unseen behind three others', async () => {
+  const page = await (browser as Browser).newPage()
+  try {
+    await page.setContent(`<style>${styles}</style><ol data-sonner-toaster>${['true', 'false'].map((isVisible) => `<li data-sonner-toast data-styled="true" data-mounted="true" data-visible="${isVisible}" tabindex="0"><button>${isVisible}</button></li>`).join('')}</ol><a href="#">after</a>`)
+    const reached: string[] = []
+    for (let press = 0; press < 3; press++) {
+      await page.keyboard.press('Tab')
+      reached.push(await page.evaluate(() => document.activeElement!.textContent!))
+    }
+    expect(reached).toEqual(['true', 'true', 'after'])
+  } finally {
+    await page.close()
+  }
+}, 60_000)

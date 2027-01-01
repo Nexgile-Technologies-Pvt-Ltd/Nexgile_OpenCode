@@ -5,7 +5,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
-import { watchToastFocus } from "@/lib/toast-focus"
+import { useFocusInToasts, watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
 import { COUNTED_HERE, useToastTimes } from "@/lib/toast-time"
 import { TOAST_BOTTOM, TOAST_INSET, toastBottomOver, toastBottomOverDialog } from "@/lib/toast-place"
@@ -133,6 +133,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   useToastTimes()
   useEffect(() => watchToastHover(), [])
   useEffect(() => watchToastFocus(), [])
+  const isReadByKeyboard = useFocusInToasts()
 
   return createPortal(
     <Sonner
@@ -142,6 +143,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       offset={compact ? undefined : overDialog ? { bottom: dialogBottom } : { left: `calc(var(${ANCHOR_LEFT_VAR}, 0px) + ${TOAST_INSET}px)`, bottom: cardBottom }}
       swipeDirections={compact ? ["top"] : overDialog ? ["bottom"] : ["left"]}
       visibleToasts={3}
+      expand={isReadByKeyboard}
       duration={COUNTED_HERE}
       closeButton
       containerAriaLabel={t('common.toasts')}
