@@ -4,7 +4,7 @@
  *
  * It decides whether there is a review, and writes its row with two jobs: `review.show` (the check on the host) and `review.run` (run.ts).
  * There is none when the switch or the repository is off, for a draft or a closed pull request, and for a commit that is not the newest. The settings of the
- * repository (PRQ-2) leave out more: branches, of which nobody hears anything, and accounts and forks, for which the check says why nobody reads them: a
+ * repository (PRQ-2) leave out more: branches, of which nobody hears anything, and accounts, forks and strangers, for which the check says why nobody reads them: a
  * branch that asks for the check would else wait for ever. A person who asks gets every review but that of a fork, which only an owner or admin allows.
  *
  * One row for a pull request and commit, decided under a lock: whatever the host sends again adds nothing. A newer commit ends the reviews of the older
@@ -16,6 +16,7 @@ import { RetryJobAt } from '../jobs/registry.ts'
 import { takeAnswers } from './answers.ts'
 import type { ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
+import { mayBeOfStranger } from '../drift/strangers.ts'
 import { HostTrouble, type PullRequestData, type ReviewHost } from './host.ts'
 import { hostOf } from './hosts.ts'
 import { isAccountOf, isBranchOf } from './patterns.ts'
@@ -43,7 +44,7 @@ export interface PullRequestJobPayload {
   makeUp?: true
 }
 
-export type PullRequestOutcome = 'disabled' | 'no_app' | 'off' | 'not_found' | 'access_lost' | 'closed' | 'draft' | 'outdated' | 'branch' | 'author' | 'fork' | 'fork_unreadable' | 'exists' | 'queued' | 'restarted'
+export type PullRequestOutcome = 'disabled' | 'no_app' | 'off' | 'not_found' | 'access_lost' | 'closed' | 'draft' | 'outdated' | 'branch' | 'author' | 'fork' | 'stranger' | 'fork_unreadable' | 'exists' | 'queued' | 'restarted'
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -76,15 +77,21 @@ export async function handlePullRequest(env: ReviewEnv, ctx: Pick<JobContext, 'a
 }
 
 /** What the settings of the repository say about a pull request: null, or why it is left out. */
-export function leftOut(s: Pick<ReviewRepositoryRow, 'forks' | 'branches' | 'authors' | 'authorsNot'>, pr: Pick<PullRequestData, 'fork' | 'baseRef' | 'author'>, trigger: ReviewTrigger): 'branch' | 'author' | 'fork' | null {
+export function leftOut(
+  s: Pick<ReviewRepositoryRow, 'forks' | 'branches' | 'authors' | 'authorsNot'>,
+  pr: Pick<PullRequestData, 'fork' | 'baseRef' | 'author'> & { isOfStranger?: boolean },
+  trigger: ReviewTrigger,
+): 'branch' | 'author' | 'fork' | 'stranger' | null {
   // who asks for one on the code host may be anybody who can write there, and a review of a stranger's code is for owners and admins to allow
   if (trigger === 'host' && !isBranchOf(s.branches, pr.baseRef)) return 'branch'
   if (pr.fork && !s.forks) return 'fork'
+  // here the code is our own, so somebody who may write there can ask for it
+  if (trigger === 'host' && pr.isOfStranger && !s.forks) return 'stranger'
   const author = pr.author ?? null
   if (trigger === 'host' && (isAccountOf(s.authorsNot, author) || (s.authors.some((a) => a.trim() !== '') && !isAccountOf(s.authors, author)))) return 'author'
   return null
 }
-const LEFT_OUT_REASON = { author: 'author_left_out', fork: 'fork_left_out', fork_unreadable: 'fork_unreadable' } as const
+const LEFT_OUT_REASON = { author: 'author_left_out', fork: 'fork_left_out', stranger: 'stranger_left_out', fork_unreadable: 'fork_unreadable' } as const
 
 async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: string, input: PullRequestJobPayload): Promise<PullRequestOutcome> {
   const { repositoryId, prNumber } = input
@@ -106,8 +113,10 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
     return 'closed'
   }
   let pr
+  let isOfStranger = false
   try {
     pr = await host.readPullRequest(prNumber)
+    if (pr?.state === 'open' && mayBeOfStranger(pr, repository.isPrivate)) isOfStranger = (await host.mayWrite({ login: pr.author, accountId: '' })) === false
   } catch (err) {
     if (err instanceof HostTrouble && err.kind === 'lost') return 'access_lost'
     if (err instanceof HostTrouble && err.kind === 'wait') throw new RetryJobAt(new Date(err.until ?? env.now() + 60_000), 'the code host asks for patience')
@@ -121,6 +130,8 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
     return 'outdated'
   }
   const { headSha, baseRef } = pr
+  // what the author of such a one answers teaches the reviews nothing (learning.ts)
+  const isOutside = pr.fork || isOfStranger
 
   return env.db.withOrg(
     orgId,
@@ -132,7 +143,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
       if (!now?.isOn || now.isRemoved) return 'off'
       await endOpen(env, tx, repositoryId, prNumber, headSha, 'newer_commit')
       const row = await reviewOf(tx, repositoryId, prNumber, headSha)
-      const said = leftOut(now, pr, input.trigger)
+      const said = leftOut(now, { ...pr, isOfStranger }, input.trigger)
       // a host that keeps the commits of a fork to itself: no setting changes that
       const why = said !== 'branch' && host.checkoutOf(pr) === null ? 'fork_unreadable' : said
       const at = new Date(env.now())
@@ -141,7 +152,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
         if (row || why === 'branch') return why
         await tx.named('review.insert_left_out')`
           insert into pull_request_reviews (id, org_id, repository_id, pr_number, head_sha, base_ref, is_private, from_fork, trigger, requested_by, status, max_cost_usd, created_at, updated_at)
-          values (${id}, ${tx.orgId}, ${repositoryId}, ${prNumber}, ${headSha}, ${baseRef.slice(0, 255)}, ${now.isPrivate}, ${pr.fork}, ${input.trigger}, ${input.requestedBy}, 'queued', ${env.limits.maxCostUsd}, ${at}, ${at})`
+          values (${id}, ${tx.orgId}, ${repositoryId}, ${prNumber}, ${headSha}, ${baseRef.slice(0, 255)}, ${now.isPrivate}, ${isOutside}, ${input.trigger}, ${input.requestedBy}, 'queued', ${env.limits.maxCostUsd}, ${at}, ${at})`
         await finishReview(env, tx, id, { status: 'skipped', reason: LEFT_OUT_REASON[why] })
         return why
       }
@@ -149,13 +160,13 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
       if (row) {
         // what it cost before still counts: the day's limit sees the whole of it as long as the review is open
         await tx.named('review.restart')`
-          update pull_request_reviews set trigger = ${input.trigger}, requested_by = ${input.requestedBy}, base_ref = ${baseRef.slice(0, 255)}, from_fork = ${pr.fork}, status = 'queued', step = 'look', reason = null, tries = 0, asked = least(asked + 1, 1000), taken_over = 0,
+          update pull_request_reviews set trigger = ${input.trigger}, requested_by = ${input.requestedBy}, base_ref = ${baseRef.slice(0, 255)}, from_fork = ${isOutside}, status = 'queued', step = 'look', reason = null, tries = 0, asked = least(asked + 1, 1000), taken_over = 0,
             holder = null, held_until = null, waits_until = null, work = null, check_run_id = null, host_error = null, max_cost_usd = cost_usd + ${env.limits.maxCostUsd}, limited_by = null, rules = null, created_at = ${at}, started_at = null, updated_at = ${at}, finished_at = null, reported_at = null
           where org_id = ${tx.orgId} and id = ${id}`
       } else {
         await tx.named('review.insert')`
           insert into pull_request_reviews (id, org_id, repository_id, pr_number, head_sha, base_ref, is_private, from_fork, trigger, requested_by, status, max_cost_usd, created_at, updated_at)
-          values (${id}, ${tx.orgId}, ${repositoryId}, ${prNumber}, ${headSha}, ${baseRef.slice(0, 255)}, ${now.isPrivate}, ${pr.fork}, ${input.trigger}, ${input.requestedBy}, 'queued', ${env.limits.maxCostUsd}, ${at}, ${at})`
+          values (${id}, ${tx.orgId}, ${repositoryId}, ${prNumber}, ${headSha}, ${baseRef.slice(0, 255)}, ${now.isPrivate}, ${isOutside}, ${input.trigger}, ${input.requestedBy}, 'queued', ${env.limits.maxCostUsd}, ${at}, ${at})`
       }
       const tag = `${input.trigger}:${input.deliveryId}`.slice(0, 200)
       await enqueueShow(tx, id, `queued:${tag}`)
@@ -170,7 +181,7 @@ async function decide(env: ReviewEnv, ctx: Pick<JobContext, 'attempt'>, orgId: s
 /** Whether the host's word is enough for a second review of the same commit: when the first one was not done, for a reason that is gone. */
 function mayBeginAgain(row: { status: string; reason: string | null }, isMakeUp: boolean): boolean {
   if (row.status === 'canceled') return true
-  if (row.status === 'skipped' && (row.reason === 'author_left_out' || row.reason === 'fork_left_out')) return true
+  if (row.status === 'skipped' && (row.reason === 'author_left_out' || row.reason === 'fork_left_out' || row.reason === 'stranger_left_out')) return true
   return isMakeUp && row.reason !== null && MAKE_UP_REASONS.includes(row.reason)
 }
 

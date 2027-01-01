@@ -177,6 +177,7 @@ const REASON_WORDS: Readonly<Record<string, string>> = {
   draft: 'The pull request became a draft.',
   author_left_out: 'The settings of this repository leave out the pull requests of this account. It is reviewed all the same when {again}.',
   fork_left_out: 'It comes from a fork, and an Owner or Admin has not allowed reviews of those (Nexgile, Settings, Git, Automatic review).',
+  stranger_left_out: 'Whoever opened it may not write to this repository, and an Owner or Admin has not allowed reviews of pull requests from outside (Nexgile, Settings, Git, Automatic review). It is reviewed all the same when {again}.',
   fork_unreadable: 'It comes from a fork, and this code host does not give its commits to a connection of this repository.',
   pr_cost_limit: `It reached what the reviews of this pull request may cost. They begin again ${RAISE_LIMIT}`,
 }
