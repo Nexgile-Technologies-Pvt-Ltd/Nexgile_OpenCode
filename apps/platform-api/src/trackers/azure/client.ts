@@ -22,6 +22,7 @@ import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import type { ReadTicket, TicketQuery, TrackerClient, TrackerProjectRef } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { idOf, isObject, lineOf, listOf, numberIdOf, type Json } from '../jira/fields.ts'
+import { azureLabelsPut } from '../sync/labeled.ts'
 import { attachmentOf, idOfKey, itemOf, shapeOf, statesOf, ticketOf, typesOf, type AzureTypes, type ItemThere } from './fields.ts'
 
 const PAGE_BYTES = 32 * 1024 * 1024
@@ -179,17 +180,18 @@ export function azureClient(session: ConnectionSession): TrackerClient {
     return (await batch(ids)).flatMap((item) => (here(item) ? (itemOf(item) ?? []) : [])).sort((a, b) => Number(a.id) - Number(b.id))
   }
 
+  /** What is asked of one work item; null: it went away since the list was made, which the next look finds out. */
+  const within = (project: string) => async (path: string): Promise<Json | null> => {
+    const res = await session.request(`/${encodeURIComponent(project)}/_apis/wit/workItems/${path}`, { timeoutMs: PAGE_TIMEOUT_MS, maxBytes: PAGE_BYTES })
+    return res.status === 404 ? null : read(res)
+  }
+
   /** The tickets with their changes and comments; fewer than were given when that would take more than `most` requests. */
   async function whole(items: readonly ItemThere[], q: Pick<TicketQuery, 'project' | 'fields' | 'comments'>, most: number): Promise<ReadTicket[]> {
     const known = await typesIn(q.project)
     let calls = 0
     const fits = items.findIndex((item) => (calls += Number(item.moved) + Number(q.comments && item.comments > 0)) > most)
-    const at = `/${encodeURIComponent(q.project)}/_apis/wit/workItems`
-    const get = async (path: string) => {
-      const res = await session.request(`${at}/${path}`, { timeoutMs: PAGE_TIMEOUT_MS, maxBytes: PAGE_BYTES })
-      // it went away since the list was made: the next look finds that out
-      return res.status === 404 ? null : read(res)
-    }
+    const get = within(q.project)
     const one = async (item: ItemThere) => {
       const updates = item.moved ? await updatesOf(item.id, get) : null
       const comments = q.comments && item.comments > 0 ? await commentsBehind(item, get) : null
@@ -277,6 +279,9 @@ export function azureClient(session: ConnectionSession): TrackerClient {
     },
     async some(ids, q) {
       return whole(await itemsOf(ids.map(Number), q.project), q, Number.POSITIVE_INFINITY)
+    },
+    async labelsPut(project, ticket) {
+      return listOf((await updatesOf(ticket, within(project)))?.value).flatMap((update) => azureLabelsPut(update) ?? [])
     },
     async file(file, maxBytes) {
       const id = idOfKey(file.ticket)
