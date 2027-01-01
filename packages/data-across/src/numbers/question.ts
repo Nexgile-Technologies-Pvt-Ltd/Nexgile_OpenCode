@@ -59,7 +59,16 @@ class Tables {
   }
 
   private next(at: At, { from, to, link: id }: Step): At {
-    if (!isObjectPlace(from)) { const part = this.partOf(placeId(from), placeId(to)); return this.partner(placeId(to), { own: keyOfPart(part), other: at.key! }, at, this.name(), null, part) }
+    if (!isObjectPlace(from)) {
+      // two things that are one: they have the same common key
+      if (!isObjectPlace(to)) return at
+      const object = placeId(to)
+      if (id === null) { const part = this.partOf(placeId(from), object); return this.partner(object, { own: keyOfPart(part), other: at.key! }, at, this.name(), null, part) }
+      // no part of the thing, and the map says that it has at most one of them
+      const link = this.map.links[id]!
+      const [side, as] = [this.holds(link.from, object) ? link.from : link.to, this.name()]
+      return this.partner(object, { own: this.keyOf(side, object), other: at.key! }, at, as, link.when === undefined ? null : this.when(link.when, side === link.from ? as : at.as), link, id)
+    }
     // what the object is a part of: its key is that of the thing
     if (id === null) return { ...at, key: keyOfPart(this.partOf(placeId(to), at.object)) }
     const link = this.map.links[id]!

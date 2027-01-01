@@ -248,6 +248,13 @@ describe('a number of three sources', () => {
     rows.ticket = [ticket(1, '12', '10', '1', null, 'about invoice'), ticket(2, '12', '10', '1'), ticket(3, '12', '10', '2', null, 'about invoice')]
     expect((await worth(some, 'tickets', { by: ['invoice.is_paid'] }, rows)).values).toEqual({ false: 1, true: 1, '': 1 })
   })
+  test('goes from a thing to what belongs to it once, and is no part of it', async () => {
+    const one = (when?: object) => withNumbers(numbers, (own) => { own.links['ticket-customer'] = { ...own.links['ticket-customer']!, many: 'none', ...(when && { when }) } as never })
+    const rows = small()
+    rows.ticket = [ticket(1, '12', '10', '1', null, 'first'), ticket(2, '13', '10', '2', null, 'second'), ticket(3, null)]
+    expect((await worth(one(), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ first: 100.1, second: 20 })
+    expect((await worth(one({ field: 'state', equals: 'second' }), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ '': 100.1, second: 20 })
+  })
   test('asks nothing when a part of it lies where this person may not ask, and does not say where', async () => {
     const own = withNumbers({ ...numbers, 'of-each': { thing: 'customer', formula: '1 + each' }, 'of-of-each': { thing: 'customer', formula: 'of_each * 2' } })
     for (const id of ['each', 'of-each', 'of-of-each']) {
