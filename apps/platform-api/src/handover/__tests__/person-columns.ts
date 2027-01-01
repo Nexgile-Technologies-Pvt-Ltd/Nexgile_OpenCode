@@ -17,6 +17,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     // DRF-1: who let the agent draft the company map, and who answered its questions
     'company_draft_runs.person_id',
     'company_draft_questions.answered_by',
+    // ONE-4: who said that two records are the same, or two things
+    'company_match_answers.person_id',
     // DRF-4: who took a model of another program into the company map
     'company_map_models.taken_by',
     // PRV-2: who wrote a question with its known answer, and who had them asked

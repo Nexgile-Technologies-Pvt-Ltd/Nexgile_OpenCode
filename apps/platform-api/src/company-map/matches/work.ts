@@ -9,14 +9,15 @@
  * any more, the pairs go at once, and the page says why.
  */
 import { randomUUID } from 'node:crypto'
-import type { MatchedPair } from '@nexgile/data-across/match'
+import { type AnsweredPair, asksAgain, bordersNow, type Learned, type Lessons, type MatchedPair, resorted, untaught } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { type AnswerOfPair, answersOf, type Asks, saidOf, setAsks, withAnswers } from './answers.ts'
 import { closedFor, type Reader } from './lists.ts'
-import { dropPairs, keptPairs, putPairs } from './pairs.ts'
-import { digestOf } from './resolve.ts'
+import { dropPairs, type KeptPair, keptPairs, putPairs } from './pairs.ts'
+import { digestOf, listsOf } from './resolve.ts'
 import { type MatchOf, type Ran, type RunOptions, runMatch, type Step } from './run.ts'
 import * as store from './store.ts'
 import { isForLater, NoMatch } from './why.ts'
@@ -75,6 +76,9 @@ interface Taken {
   reader: Reader
   match: MatchOf
   keep: store.KeepRow | null
+  /** What people said about these lists, and what it taught: it holds also in a match whose pairs nobody keeps. */
+  answers: AnswerOfPair[]
+  lessons: Lessons | null
   holder: string
 }
 type Nothing = { ends: 'no_right' | 'no_entry' | 'lost' | NoMatch; run: store.RunRow; holder: string }
@@ -98,8 +102,9 @@ async function take(env: MatchEnv, orgId: string, runId: string): Promise<Taken 
         if (!found || digestOf(found.match) !== run.gist) continue
         const closed = await closedList(tx, reader, found.match)
         if (closed?.reason === 'some_rows') return nothing(closed)
-        const keep = which === 'counts' ? await store.keepOf(tx, run.entryId) : null
-        return { run, reader, match: found.match, keep: keep?.paused === null ? keep : null, holder }
+        const known = await store.keepOf(tx, run.entryId)
+        const keep = which === 'counts' && known?.paused === null ? known : null
+        return { run, reader, match: found.match, keep, answers: await answersOf(env, tx, run.entryId, listsOf(found.match)), lessons: known?.lessons ?? null, holder }
       }
     } catch (error) {
       if (error instanceof NoMatch) return nothing(error)
@@ -114,7 +119,7 @@ export async function workOnMatch(env: MatchEnv, orgId: string, runId: string, s
   const taken = await take(env, orgId, runId)
   if (!taken) return 'nothing'
   if ('ends' in taken) return env.db.withOrg(orgId, (tx) => end(env, tx, taken, taken.ends), { name: 'company_map.match_end' })
-  const { run, reader, match, keep, holder } = taken
+  const { run, reader, match, keep, answers, lessons, holder } = taken
   const stop = new AbortController()
   let step: Step | null = null
   const seen = setInterval(() => {
@@ -126,7 +131,7 @@ export async function workOnMatch(env: MatchEnv, orgId: string, runId: string, s
   let outcome: Ran | NoMatch
   try {
     const mayBeNews = run.why === 'night' && keep !== null && keep.gist === run.gist && keep.fullAt !== null && env.now() - keep.fullAt.getTime() < FULL_AGAIN_MS
-    outcome = await runMatch(env, reader, match, { ...env.matching, isKept: keep !== null, before: mayBeNews ? keep.before : null, onStep: (now) => { step = now } }, AbortSignal.any([signal, stop.signal]))
+    outcome = await runMatch(env, reader, match, { ...env.matching, isKept: keep !== null, before: mayBeNews ? keep.before : null, said: saidOf(answers), lessons, onStep: (now) => { step = now } }, AbortSignal.any([signal, stop.signal]))
   } catch (error) {
     // the program is being stopped, or the run is not ours any more: whoever finds it goes on
     if (signal.aborted) throw error
@@ -183,7 +188,7 @@ async function end(env: MatchEnv, tx: OrgTx, { run: before, holder, ...taken }: 
   const isKept = keep !== null && keep.paused === null && (taken as Taken).keep !== null && keep.since.getTime() === (taken as Taken).keep!.since.getTime()
   const old = isKept && keep.gist === run.gist && keep.matchedAt !== null ? await keptPairs(env, tx, run.entryId) : []
   if (outcome.kind === 'nothing') {
-    await store.keepFound(tx, run.entryId, { gist: run.gist, match, before: { ...keep!.before!, ...outcome.states }, numbers: keep!.numbers!, at, isFull: false })
+    await store.keepFound(tx, run.entryId, { gist: run.gist, match, before: { ...keep!.before!, ...outcome.states }, numbers: keep!.numbers!, at })
     await store.runEnds(tx, run.id, { state: 'done', kind: 'nothing', numbers: keep!.numbers!, news: { from: 0, to: 0, gone: 0 } }, at)
     return 'done'
   }
@@ -193,20 +198,46 @@ async function end(env: MatchEnv, tx: OrgTx, { run: before, holder, ...taken }: 
     await enqueue(env, tx, run.id, new Date(at.getTime() + 60_000))
     return 'waiting'
   }
-  const pairs: MatchedPair[] = outcome.kind === 'all' ? outcome.pairs : [...old.filter(({ left }) => !outcome.again.has(left)), ...outcome.pairs]
+  const isOfMatch = (left: string): boolean => outcome.kind === 'all' || outcome.again.has(left)
+  const { pairs, isNews }: { pairs: MatchedPair[]; isNews: boolean } = isKept ? await asPeopleSay(env, tx, { ...(taken as Taken), run }, keep, outcome, old, isOfMatch) : { pairs: outcome.pairs, isNews: false }
   const now = new Map(pairs.map((pair) => [pair.left, pair]))
   const gone = old.filter((pair) => now.get(pair.left)?.right !== pair.right).length
   const same = pairs.filter(({ result }) => result === 'same').length
   const { ms, without } = outcome.numbers
   const numbers: store.Numbers = outcome.kind === 'all'
-    ? { lefts: outcome.numbers.lefts, rights: outcome.numbers.rights, without, same, look: outcome.numbers.look, none: outcome.numbers.none, ms }
+    ? { lefts: outcome.numbers.lefts, rights: outcome.numbers.rights, without, same, look: pairs.length - same, none: Math.max(0, outcome.numbers.lefts - pairs.length), ms }
     : { lefts: outcome.states.from.rows - keep!.numbers!.without.lefts, rights: keep!.numbers!.rights, without: keep!.numbers!.without, same, look: pairs.length - same, none: Math.max(0, outcome.states.from.rows - keep!.numbers!.without.lefts - pairs.length), ms }
   if (isKept) {
-    await putPairs(env, tx, run.entryId, pairs)
-    await store.keepFound(tx, run.entryId, { gist: run.gist, match, before: { ...outcome.states, learned: outcome.learned }, numbers, at, isFull: outcome.kind === 'all' })
+    await putPairs(env, tx, run.entryId, pairs as KeptPair[])
+    await store.keepFound(tx, run.entryId, { gist: run.gist, match, before: { ...outcome.states, learned: outcome.learned }, numbers, at, ...(outcome.kind === 'all' && { readAll: isNews ? null : at }) })
   }
   await store.runEnds(tx, run.id, { state: 'done', kind: outcome.kind, numbers, news: isKept && old.length > 0 ? { from: outcome.news?.from ?? null, to: outcome.news?.to ?? null, gone } : null }, at)
   return 'done'
+}
+
+/**
+ * The pairs of a match that is over, as people see them (ONE-4): what somebody has answered or taken back while it was on its way counts too, and what was learned meanwhile. When the
+ * records speak against an answer now, it is written down that somebody has to be asked once more; until then the answer holds. `isNews`: since the match began somebody said that two records
+ * are two things, or took an answer back. Each of them may have another partner, which only the next match finds.
+ */
+async function asPeopleSay(env: MatchEnv, tx: OrgTx, { run, match, answers: given, lessons }: Taken, keep: store.KeepRow, outcome: { pairs: MatchedPair[]; answered: AnsweredPair[]; learned: Learned }, old: readonly KeptPair[], isOfMatch: (left: string) => boolean): Promise<{ pairs: KeptPair[]; isNews: boolean }> {
+  const now = await answersOf(env, tx, run.entryId, listsOf(match))
+  const alone = <P extends { sure: number; pattern: number }>(pair: P): P => ({ ...pair, sure: untaught(pair.sure, pair.pattern, lessons) })
+  const isTaughtSince = keep.lessons !== null && JSON.stringify(keep.lessons) !== JSON.stringify(lessons)
+  const found = isTaughtSince ? resorted(outcome.pairs.map(alone), outcome.learned, keep.lessons!, bordersNow(match.borders, keep.lessons, { isWritten: match.isSureWritten })) : outcome.pairs
+  const pairs = withAnswers([...old.filter(({ left }) => !isOfMatch(left)), ...found], { given: saidOf(given), answered: outcome.answered, now, isOfMatch, old })
+
+  const byItself = new Map(outcome.answered.map((pair) => [JSON.stringify([pair.left, pair.right]), pair]))
+  const asks: Array<{ id: string; asks: Asks | null }> = []
+  for (const answer of now) {
+    const own = byItself.get(JSON.stringify([answer.left, answer.right]))
+    if (!own) continue
+    const next: Asks | null = asksAgain(answer.said, answer, own) ? { sure: alone(own).sure, pattern: own.pattern, result: own.result } : null
+    if (next !== null || answer.asks !== null) asks.push({ id: answer.id, asks: next })
+  }
+  await setAsks(tx, asks)
+  const [began, holds] = [new Set(given.map(({ id }) => id)), new Set(now.map(({ id }) => id))]
+  return { pairs, isNews: isTaughtSince || now.some(({ id, said }) => said === 'other' && !began.has(id)) || given.some(({ id }) => !holds.has(id)) }
 }
 
 // ── the pairs for a question ─────────────────────────────────────────────────
@@ -222,15 +253,19 @@ export interface PairsNow {
  * Throws `NoMatch`.
  */
 export async function pairsFor(env: MatchEnv, reader: Reader, entryId: string, match: MatchOf, signal: AbortSignal, onStep?: (step: Step) => void): Promise<PairsNow | null> {
-  const kept = await env.db.withOrg(reader.orgId, async (tx) => {
+  const kept = await env.db.withOrg(reader.orgId, async (tx): Promise<'closed' | PairsNow | Required<Pick<RunOptions, 'said' | 'lessons'>>> => {
     const closed = await closedList(tx, reader, match)
-    if (closed) return closed.reason === 'no_source' ? 'closed' : null
+    if (closed?.reason === 'no_source') return 'closed'
     const keep = await store.keepOf(tx, entryId)
-    return keep && keep.paused === null && keep.matchedAt !== null && keep.gist === digestOf(match) ? { pairs: await keptPairs(env, tx, entryId), at: keep.matchedAt } : null
+    if (!closed && keep && keep.paused === null && keep.matchedAt !== null && keep.gist === digestOf(match)) {
+      return { pairs: (await keptPairs(env, tx, entryId)).map(({ left, right, sure, result, pattern, others }) => ({ left, right, sure, result, pattern, others })), at: keep.matchedAt }
+    }
+    // what people said holds here too. Of a record that this person does not see, the match says nothing
+    return { said: saidOf(await answersOf(env, tx, entryId, listsOf(match))), lessons: keep?.lessons ?? null }
   }, { name: 'company_map.match_pairs_for' })
   if (kept === 'closed') return null
-  if (kept) return kept
-  const ran = await runMatch(env, reader, match, { ...env.matching, isKept: false, onStep }, signal)
+  if ('pairs' in kept) return kept
+  const ran = await runMatch(env, reader, match, { ...env.matching, ...kept, isKept: false, onStep }, signal)
   return ran.kind === 'nothing' ? null : { pairs: ran.pairs, at: null }
 }
 /**
@@ -258,7 +293,8 @@ export async function lookForMatches(env: MatchEnv): Promise<{ due: number; agai
   const at = new Date(env.now())
   const found = await env.db.system('company_map.match_due', async (tx) => {
     const on = (await store.organisationsWithMatches(tx)).filter((orgId) => env.isOn(orgId) && env.matchesOn(orgId))
-    const dropped = await store.dropOldRuns(tx, new Date(at.getTime() - RUNS_KEPT_MS), 5_000)
+    const before = new Date(at.getTime() - RUNS_KEPT_MS)
+    const dropped = (await store.dropOldRuns(tx, before, 5_000)) + (await store.dropLeftAnswers(tx, before, 5_000))
     return on.length === 0 ? { due: [], waiting: [], dropped } : { due: await store.dueKeeps(tx, on, at, IN_A_LOOK), waiting: await store.waitingRuns(tx, on, at, IN_A_LOOK), dropped }
   }, { name: 'company_map.match_clock' })
   let due = 0

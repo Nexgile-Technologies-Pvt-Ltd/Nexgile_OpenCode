@@ -327,6 +327,7 @@ import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { EVENTS_AT_ONCE as COMPANY_MAP_EVENTS_AT_ONCE } from '../../apps/platform-api/src/company-map/events.ts'
+import { TEACHES_EVERY } from '../../packages/data-across/src/match/teach.ts'
 import { MOST_QUESTIONS as MATCH_QUESTIONS } from '../../apps/platform-api/src/company-map/matches/lists.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
@@ -546,6 +547,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['installation.*', 'CTL-10'],
   ['companyMap.ask', 'USE-10'],
   ['companyMap.ask.*', 'USE-10'],
+  ['companyMap.match.look', 'ONE-4'],
+  ['companyMap.match.answer', 'ONE-4'],
+  ['companyMap.match.answers', 'ONE-4'],
+  ['companyMap.match.back', 'ONE-4'],
   ['companyMap.match.*', 'ONE-3'],
   ['companyMap.quality.*', 'PRV-2'],
   ['data.notes', 'WIS-5'],
@@ -2867,7 +2872,7 @@ function companyModelArea(): LimitArea {
 /** ONE-3: lists without a common number that are matched (docs/agents/matching.md). */
 function mapMatchArea(): LimitArea {
   const m = MAP_MATCH_LIMITS
-  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'ONE-3' })
+  const row = (what: string, key: string, limit: string, over: string, owner = 'ONE-3'): Limit => ({ what, key, limit, window: '—', over, owner })
   const says = 'the match ends and says so, with what to do'
   return {
     title: 'Matches of the company map',
@@ -2877,6 +2882,8 @@ function mapMatchArea(): LimitArea {
       row('Records of each list, when its pairs are kept', 'match', num(m.rowsKept), says),
       row('Questions to one source for one list', 'match', num(MATCH_QUESTIONS), says),
       row('Pairs on one page', 'request', num(m.pairs), 'the next page has the others'),
+      row('Doubtful pairs that are read from both sources at once', 'request', num(m.looks), 'the next request has the others', 'ONE-4'),
+      row('Answers after which the program learns from them', 'match', num(TEACHES_EVERY), 'the next ones are counted from 0', 'ONE-4'),
       row('How long the numbers of a match are kept', 'match', `${num(m.keptDays)} days`, 'they are deleted'),
     ],
   }

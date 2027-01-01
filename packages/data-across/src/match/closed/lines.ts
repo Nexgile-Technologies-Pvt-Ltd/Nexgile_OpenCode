@@ -5,6 +5,7 @@
 import type { Borders } from '../decide.ts'
 import type { MatchRow } from '../fields.ts'
 import type { Learned } from '../learn.ts'
+import type { Lessons, Said } from '../teach.ts'
 
 /** Rows that wait to be given to the closed process. They lie here as bytes, in which nobody looks, and one list of 200,000 takes about 30 MB. */
 export class RowsForMatch {
@@ -32,7 +33,14 @@ export interface GivenHead {
   borders: Borders
   /** What an earlier match of these lists has learned. Without it, it is learned from these rows. */
   learned: Learned | null
+  /** What the answers of people have taught about these lists. */
+  lessons: Lessons | null
+  said: readonly SaidOfPair[]
 }
+/** What somebody has said about two records, by their keys. Of two partners of one record the last one counts. */
+export type SaidOfPair = readonly [left: string, right: string, said: Said]
+/** What the program would say of them by itself. `result` null: two things, or another record fits better. */
+export interface AnsweredPair { left: string; right: string; sure: number; pattern: number; result: 'same' | 'look' | null }
 
 /** What a match says beside its pairs. Only numbers, no value of a record. */
 export interface MatchNumbers {
@@ -62,6 +70,8 @@ export interface MatchAnswer {
   numbers: MatchNumbers
   learned: Learned
   pairs: MatchedPair[]
+  /** Of the pairs that people have answered, those whose two records are both there. */
+  answered: AnsweredPair[]
 }
 
 export function givenOf(head: GivenHead, left: RowsForMatch, right: RowsForMatch): Uint8Array {
@@ -91,7 +101,7 @@ export const pairLine = ({ left, right, sure, result, pattern, others }: Matched
 
 export function answerOf(said: string): MatchAnswer {
   const end = said.indexOf('\n')
-  const { numbers, learned } = JSON.parse(said.slice(0, end < 0 ? undefined : end)) as Omit<MatchAnswer, 'pairs'>
+  const { numbers, learned, answered } = JSON.parse(said.slice(0, end < 0 ? undefined : end)) as Omit<MatchAnswer, 'pairs'>
   const pairs: MatchedPair[] = []
   for (let at = end < 0 ? said.length : end + 1; at < said.length; ) {
     const next = said.indexOf('\n', at)
@@ -100,5 +110,5 @@ export function answerOf(said: string): MatchAnswer {
     at = next < 0 ? said.length : next + 1
   }
   if (pairs.length !== numbers.same + numbers.look) throw new Error('The match ended before it had said everything.')
-  return { numbers, learned, pairs }
+  return { numbers, learned, answered, pairs }
 }

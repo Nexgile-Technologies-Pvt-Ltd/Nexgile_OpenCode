@@ -43,7 +43,7 @@ export async function listsWorld(of: ListsOf, more: Parameters<typeof dataWorld>
   const fields: ListOf['fields'] = FIELDS.map((as) => ({ as, columns: [COLUMNS[as]] }))
   const from: ListOf = { connectionId: supportDb.id, title: 'Clients of Support', table: 'sales.clients', key: ['No'], fields, changed: 'changed_at' }
   const to: ListOf = { connectionId: crmDb.id, title: 'Customers of the CRM', table: 'sales.customers_of_crm', key: ['No'], fields, changed: 'changed_at' }
-  const match: MatchOf = { from, to, borders: { sure: 0.92, look: 0.6 } }
+  const match: MatchOf = { from, to, borders: { sure: 0.92, look: 0.6 }, isSureWritten: false }
   const editor: Reader = { orgId: x.A, userId: x.P.editor.userId, manages: false }
   return {
     x, support, crm, supportDb, crmDb, lists, match, editor,

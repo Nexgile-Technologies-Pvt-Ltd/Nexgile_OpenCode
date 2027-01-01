@@ -26,7 +26,7 @@ const IN_DIGITS: Readonly<Record<SystemKind, (value: string) => string>> = {
 
 const PLAIN = /^[^\p{Cc}\p{Cf}\u2028\u2029'\\]*$/u
 /** SQL Server takes a text between simple quotes in the letters of the database, which may not have all of them. */
-const valueOf = (system: SystemKind, value: string): string => (PLAIN.test(value) && (system !== 'sqlserver' || KEYBOARD.test(value)) ? WRITING[system].text(value) : IN_DIGITS[system](value))
+export const valueOf = (system: SystemKind, value: string): string => (PLAIN.test(value) && (system !== 'sqlserver' || KEYBOARD.test(value)) ? WRITING[system].text(value) : IN_DIGITS[system](value))
 
 /** Texts and names of the statement itself, in which nothing is a place, and then the places as `QUESTION_SQL` of the package writes them. */
 const SIMPLE = String.raw`'(?:[^']|'')*'`

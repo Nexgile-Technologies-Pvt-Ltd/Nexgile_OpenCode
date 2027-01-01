@@ -5562,8 +5562,8 @@ function companyMapNoteFixture(request: { row?: true; query?: (word: string) => 
   }
 }
 
-/** ONE-3: a fixture of a route of a match in A's company map: two tables of a source of A, whose words only A knows. */
-function mapMatchFixture(request: { query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
+/** ONE-3: a fixture of a route of a match in A's company map: two tables of a source of A, whose words only A knows. With `back`, somebody of A has decided one of its pairs (ONE-4). */
+function mapMatchFixture(request: { query?: Record<string, string>; body?: unknown; back?: true } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const { key: source, ids: ofSource } = await aCompanySource(ctx)
@@ -5574,7 +5574,15 @@ function mapMatchFixture(request: { query?: Record<string, string>; body?: unkno
         const made = await ctx.world.call(ctx.members.A.editor, 'POST', `/api/v1/orgs/${A(ctx)}/company-map/entries`, { kind, content })
         if (made.status !== 201) throw new Error(`a match of A: ${made.status} ${made.text.slice(0, 300)}`)
       }
-      const make = (orgId: string): FixtureRequest => ({ params: { orgId, entryId: words[2]! }, ...(request.query && { query: request.query }), ...(request.body !== undefined && { body: request.body }) })
+      const answer = Bun.randomUUIDv7()
+      if (request.back) {
+        const { id } = await aDatabase(ctx)
+        await ctx.world.t.admin`
+          insert into company_match_answers (org_id, id, entry_id, lists, from_connection_id, to_connection_id, answer, was, sure, pattern, person_id, answered_at, keys_encrypted)
+          values (${A(ctx)}, ${answer}, ${words[2]!}, ${'0'.repeat(64)}, ${id}, ${id}, 'same', 'look', 0.9, 1, ${ctx.members.A.admin.userId}, ${new Date(ctx.world.clock.now)}, ${crypto.getRandomValues(new Uint8Array(48))})`
+        words.push(answer)
+      }
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, entryId: words[2]!, ...(request.back && { answerId: answer }) }, ...(request.query && { query: request.query }), ...(request.body !== undefined && { body: request.body }) })
       return { input: make(A(ctx)), ids: [...ofSource, ...words], mixed: make(B(ctx)) }
     },
   }
@@ -8014,6 +8022,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.match.stop': mapMatchFixture({ body: { run: '01a2ac83-0000-7000-8000-000000000000' } }),
   'companyMap.match.keep': mapMatchFixture({ body: { keep: true } }),
   'companyMap.match.pairs': mapMatchFixture({ query: { result: 'same' } }),
+  'companyMap.match.look': mapMatchFixture({ body: {} }),
+  'companyMap.match.answer': mapMatchFixture({ body: { from: ['1'], to: ['1'], answer: 'same' } }),
+  'companyMap.match.answers': mapMatchFixture(),
+  'companyMap.match.back': mapMatchFixture({ back: true, body: {} }),
   'companyMap.quality.get': knownQuestionFixture(),
   'companyMap.quality.questions': knownQuestionFixture(() => ({ query: { query: 'Secret' } })),
   'companyMap.quality.add': knownQuestionFixture(({ source }) => ({ body: { id: Bun.randomUUIDv7(), question: 'What does A have?', known: { kind: 'number', is: '1' }, sources: [source] } })),

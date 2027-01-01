@@ -75,6 +75,46 @@ Kept pairs go by themselves when one of the two sources is taken out of the plat
 
 **Who sees it.** Pairs and numbers are for people who may ask both sources. Anybody else hears neither how many there are nor that somebody keeps them.
 
+## Doubtful pairs: somebody looks
+
+Where pairs are kept, whoever may approve in the map and may ask both sources can look at the doubtful ones. Two records stand beside each other, field by field, and what differs is marked. They say **The same**, **Two things** or **Later**, with a button or with the keys Y, N and S.
+
+- **The records come from both sources at that moment**, with the rights and the limits of whoever looks, and nobody keeps them. In the list of questions stands that they were read, without the keys. When a source is away the page says so and shows nothing. A record that is gone is named as gone.
+- **Of a phone and of a mail address only a part is shown**, "…4711" and "e…@example.com", and more of it only where the two would look alike although they differ.
+- **An answer holds in every later match**, whatever the program finds, and for every question. It is written down with who gave it and when. "Two things" frees both records: the next night looks for another partner.
+- **"Later" is no answer.** The pair waits, and the page says how many wait, until somebody asks for those that were put off.
+- **Everybody who may look can take an answer back**, today or later, under "What people said".
+- **When two people look at the same pair**, the first answer counts, and the second person hears who said what before they say something else.
+- **When the records change** so that they speak clearly against an answer, the pair is asked once more. The answer holds until somebody says something else.
+
+An agent, a program with a token and an automation can do none of this: it is for a person who is signed in.
+
+### Which pair comes first
+
+The one whose answer teaches the program the most: of a kind that many pairs have, and whose outcome is open. Every third one is a pair that the program is sure of, and after 60 answers every tenth one, because nobody would find its mistakes otherwise. The page counts them: *Measured on 46 pairs that people looked at: 15 of 15 sure pairs are right.*
+
+### What the program learns
+
+After each 20 answers the border between "surely" and "somebody should look" is worked out anew for these two lists, and how much each field says. The border stands where at most 3 of 1,000 sure pairs are expected to be wrong. A border that stands in the match itself, because somebody wrote it there and another person approved it, does not move. What people taught is kept in numbers with the pairs, and it is used for these two lists and no others.
+
+Measured on 1 January 2027 with made-up lists of eight kinds (eight lists of each, none of them used while this was built) and a made-up person who looks at 40 pairs and is wrong in one of a hundred:
+
+| Lists | Sure pairs that are right, before | After 40 answers |
+| --- | --- | --- |
+| Companies and people of five countries | 99.77 % | 99.69 % |
+| Companies alone | 99.76 % | 99.73 % |
+| People alone | 99.60 % | 99.62 % |
+| Small lists of 400 | 99.61 % | 99.61 % |
+| One in four has a partner | 98.43 % | 99.22 % |
+| One in thirteen has a partner | 96.86 % | 99.20 % |
+| One in thirteen people has a partner | 93.88 % | 99.11 % |
+
+Where the lists have little in common, more pairs have to be looked at afterwards: in the last row 1,040 in place of 388. With a person who is wrong in two of a hundred, the last row comes to 98.4 %.
+
+### How long answers stay
+
+As long as the pairs are kept. Whoever switches that off is asked first, with the number of answers that go. They stay when the person who gave them is deleted, without a name, and when the nights only wait because somebody lost a right. They go with each of the two sources. When the match is taken out of the map they are there again if it comes back within 90 days of its last run.
+
 ## Again each night
 
 A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on.
@@ -111,7 +151,7 @@ Stop ends a match that is on its way. What it read is gone with it.
 - **Memory.** The comparison runs in a process of its own: about 100 MB and 4.5 KB for each record, which is 500 MB for two lists of 50,000 and 1.9 GB for two of 200,000. When the container has no room for it, the match says so and reads nothing.
 - **Time.** 4,000 and 4,000 records: 1 second. 50,000 and 50,000: 11 seconds. 200,000 and 200,000: 47 seconds, on 4 cores. Reading comes on top, and depends on the source.
 - **The source** is asked as everywhere: with the account of the connection that may only read, the check of each statement, the limits and the record ([Databases for Cowork](../cloud/data-connections.md)). Each question of a match stands in the list of questions of its person. No statement holds a value of a record: lists are read from one key to the next, and the key goes beside the statement.
-- **Tables.** `company_match_runs`, `company_match_keeps` and `company_match_pairs` ([what each holds](../privacy/data-inventory.md)). The export of an organisation has the runs and that pairs are kept, without the keys; somebody's own export has the matches that they started.
+- **Tables.** `company_match_runs`, `company_match_keeps`, `company_match_pairs` and `company_match_answers` ([what each holds](../privacy/data-inventory.md)). The export of an organisation has the runs, that pairs are kept, and who said what about a doubtful one, without the keys; somebody's own export has the matches that they started and the answers that they gave.
 - **Off.** With `cloud.company_map` off for an organisation, or its databases switched off, no match is made and no page shows one. Kept pairs stay encrypted where they are until the switch is on again or somebody forgets them.
 
 ## For developers

@@ -199,6 +199,12 @@ export const NOT: readonly NotByCode[] = [
     routes: ['companyMap.match.keep'],
   },
   {
+    name: 'What people say about doubtful pairs of a match',
+    page: null,
+    why: 'somebody has looked at both records and answers for what they say: a program that could write it would teach the match its own mistakes',
+    routes: ['companyMap.match.look', 'companyMap.match.answer', 'companyMap.match.back'],
+  },
+  {
     name: 'Who sees which rows of a database that can be asked',
     page: 'databases',
     why: 'one wrong word opens the rows of others, so a person looks first at what somebody else would get',

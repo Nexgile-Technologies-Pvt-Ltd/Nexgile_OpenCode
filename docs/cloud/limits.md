@@ -197,8 +197,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.history` (GET /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/history) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.list` (GET /api/v1/orgs/:orgId/company-map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.lookAgain` (POST /api/v1/orgs/:orgId/company-map/source-changes/:source/look) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.match.answer` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/answers) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-4 |
+| `companyMap.match.answers` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId/answers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-4 |
+| `companyMap.match.back` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/answers/:answerId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-4 |
 | `companyMap.match.get` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.keep` (PUT /api/v1/orgs/:orgId/company-map/matches/:entryId/kept) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.match.look` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/look) | person | 40 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-4 |
 | `companyMap.match.pairs` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId/pairs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.run` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/runs) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.stop` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
@@ -4784,6 +4788,8 @@ ONE-3 ([matching.md](../agents/matching.md)): how large two lists may be that ar
 | Records of each list, when its pairs are kept | match | 200,000 | — | the match ends and says so, with what to do | ONE-3 |
 | Questions to one source for one list | match | 500 | — | the match ends and says so, with what to do | ONE-3 |
 | Pairs on one page | request | 50 | — | the next page has the others | ONE-3 |
+| Doubtful pairs that are read from both sources at once | request | 10 | — | the next request has the others | ONE-4 |
+| Answers after which the program learns from them | match | 20 | — | the next ones are counted from 0 | ONE-4 |
 | How long the numbers of a match are kept | match | 90 days | — | they are deleted | ONE-3 |
 
 ## How right the company map is

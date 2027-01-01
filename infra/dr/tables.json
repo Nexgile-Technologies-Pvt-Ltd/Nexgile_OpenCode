@@ -2852,6 +2852,9 @@
   "company_map_questions": {
     "optional": true
   },
+  "company_match_answers": {
+    "optional": true
+  },
   "company_match_keeps": {
     "optional": true
   },

@@ -9003,9 +9003,22 @@ export const AUDIT_ACTIONS = {
   },
   'company_map.match_forgotten': {
     targetType: 'company_map_entry',
-    details: z.strictObject({ person: Uuid.nullable(), why: z.enum(['person', 'no_right', 'entry']) }),
-    description: 'The kept pairs of a match were deleted: a person switched it off, or (actor `system`) the one with whose rights they were found may not ask both sources any more (`no_right`), or the match does not count in the map any more (`entry`). `person`: that one.',
+    details: z.strictObject({ person: Uuid.nullable(), why: z.enum(['person', 'no_right', 'entry']), answers: z.number().int().min(0).optional() }),
+    description: 'The kept pairs of a match were deleted: a person switched it off, or (actor `system`) the one with whose rights they were found may not ask both sources any more (`no_right`), or the match does not count in the map any more (`entry`). `person`: that one. `answers`: so many answers of people about its pairs were deleted with them.',
     sample: { person: '01a2273d-97a2-7000-9e62-918f72541c9b', why: 'no_right' },
+  },
+  // ONE-4: doubtful pairs, decided by people
+  'company_map.match_answered': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ answer: z.enum(['same', 'other']), id: Uuid, instead: Uuid.optional(), taught: z.number().min(0).max(1).optional() }),
+    description: 'A person looked at two records of a match and said that they are one thing (`same`) or two (`other`). That holds in every later match. `instead`: the answer that it replaces. `taught`: with this answer it was worked out again from where on a pair is sure, and this is where. The keys of the two records are not here.',
+    sample: { answer: 'same', id: '01a2273d-97a2-7000-9e62-918f72541ca1', taught: 0.94 },
+  },
+  'company_map.match_answer_back': {
+    targetType: 'company_map_entry',
+    details: z.strictObject({ answer: z.enum(['same', 'other']), id: Uuid, person: Uuid.nullable() }),
+    description: 'A person took back what somebody had said about a pair: `answer` is what it said, `person` who had said it. From then on the program decides again, or asks.',
+    sample: { answer: 'other', id: '01a2273d-97a2-7000-9e62-918f72541ca1', person: '01a2273d-97a2-7000-9e62-918f72541c9b' },
   },
   // PRV-2: how right the company map is (docs/cloud/company-map-quality.md)
   'company_map.question_added': {

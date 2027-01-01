@@ -832,6 +832,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update company_match_pairs set pairs_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and pairs_encrypted = ${r.value}`,
   },
   {
+    // bound to the match and to the row (company-map/matches/answers.ts)
+    name: 'company_match_answers.keys_encrypted',
+    label: 'company-match-answer',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_match_answers_read')<SealedRow>`
+      select entry_id || ':' || id::text as id, id::text as row, keys_encrypted as value from company_match_answers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(keys_encrypted from 2 for 4) < ${before} order by 2 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_match_answers_write')`
+      update company_match_answers set keys_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and keys_encrypted = ${r.value}`,
+  },
+  {
     name: 'data_person_accounts.secret_encrypted',
     label: 'data-person-account',
     read: (tx, before, after, limit) => tx.named('keys.sealed_person_account_read')<SealedRow>`

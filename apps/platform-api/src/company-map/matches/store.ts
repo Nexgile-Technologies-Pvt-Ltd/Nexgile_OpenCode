@@ -1,5 +1,5 @@
 /** ONE-3 (#2443): matches of the company map and what came out, in the database of the platform (migration 0781_company_matches.sql says what the rows mean). */
-import type { MatchNumbers } from '@nexgile/data-across/match'
+import type { Lessons, MatchNumbers } from '@nexgile/data-across/match'
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { textArray } from '../../modules/directory/store.ts'
@@ -113,33 +113,45 @@ export interface KeepRow {
   matchedAt: Date | null
   fullAt: Date | null
   nextAt: Date | null
+  /** What the answers of people have taught (ONE-4), when, and how many answers came since. */
+  lessons: Lessons | null
+  taughtAt: Date | null
+  answersSince: number
 }
 export async function keepOf(tx: OrgTx, entryId: string, { lock = false } = {}): Promise<KeepRow | null> {
   if (lock) await tx.named('company_map.match_keep_lock')`select 1 from company_match_keeps where org_id = ${tx.orgId} and entry_id = ${entryId} for update`
   const [row] = await tx.named('company_map.match_keep')<KeepRow>`
     select k.entry_id as "entryId", k.gist, k.from_connection_id as "from", k.to_connection_id as "to", jsonb_build_object('id', k.person_id, 'name', (select u.display_name from users u where u.id = k.person_id)) as person, k.since, k.paused,
-      k.before, k.numbers, k.matched_at as "matchedAt", k.full_at as "fullAt", k.next_at as "nextAt" from company_match_keeps k where k.org_id = ${tx.orgId} and k.entry_id = ${entryId}`
+      k.before, k.numbers, k.matched_at as "matchedAt", k.full_at as "fullAt", k.next_at as "nextAt",
+      k.lessons, k.taught_at as "taughtAt", k.answers_since as "answersSince" from company_match_keeps k where k.org_id = ${tx.orgId} and k.entry_id = ${entryId}`
   return row ? { ...row } : null
 }
-/** Switched on by this person. Nothing is found yet, so the next match reads everything. */
+/** Switched on by this person. Nothing is found yet, so the next match reads everything. What people taught before stays, as their answers do. When the keeping ended with its person, the next answer teaches anew what all of them say. */
 export async function putKeep(tx: OrgTx, { entryId, match, gist, personId, at, nextAt }: Omit<NewRun, 'why'> & { nextAt: Date }): Promise<void> {
+  const was = await keepOf(tx, entryId)
   await dropKeep(tx, entryId)
   await tx.named('company_map.match_keep_in')`
-    insert into company_match_keeps (org_id, entry_id, gist, from_connection_id, to_connection_id, person_id, since, next_at)
-    values (${tx.orgId}, ${entryId}, ${gist}, ${match.from.connectionId}, ${match.to.connectionId}, ${personId}, ${at}, ${nextAt})`
+    insert into company_match_keeps (org_id, entry_id, gist, from_connection_id, to_connection_id, person_id, since, next_at, lessons, taught_at, answers_since)
+    values (${tx.orgId}, ${entryId}, ${gist}, ${match.from.connectionId}, ${match.to.connectionId}, ${personId}, ${at}, ${nextAt}, ${was?.lessons ? json(was.lessons) : null}::text::jsonb, ${was?.taughtAt ?? null}, ${was?.answersSince ?? tx.fragment`(select count(*)::int from company_match_answers where org_id = ${tx.orgId} and entry_id = ${entryId})`})`
 }
 /** With all its pairs. */
 export const dropKeep = async (tx: OrgTx, entryId: string): Promise<boolean> =>
   (await tx.named('company_map.match_keep_out')`delete from company_match_keeps where org_id = ${tx.orgId} and entry_id = ${entryId} returning 1`).length > 0
 
-/** What a match of the kept pairs left for the next one. */
-export async function keepFound(tx: OrgTx, entryId: string, to: { gist: string; match: MatchOf; before: Before; numbers: Numbers; at: Date; isFull: boolean }): Promise<void> {
+/** What a match of the kept pairs left for the next one. `readAll`: when everything was read last, null: the next one reads everything, and nothing: as it was. */
+export async function keepFound(tx: OrgTx, entryId: string, to: { gist: string; match: MatchOf; before: Before; numbers: Numbers; at: Date; readAll?: Date | null }): Promise<void> {
   await tx.named('company_map.match_keep_found')`
     update company_match_keeps set gist = ${to.gist}, from_connection_id = ${to.match.from.connectionId}, to_connection_id = ${to.match.to.connectionId}, before = ${json(to.before)}::text::jsonb, numbers = ${json(to.numbers)}::text::jsonb,
-      matched_at = ${to.at}, full_at = ${to.isFull ? to.at : tx.fragment`full_at`} where org_id = ${tx.orgId} and entry_id = ${entryId}`
+      matched_at = ${to.at}, full_at = ${to.readAll === undefined ? tx.fragment`full_at` : to.readAll} where org_id = ${tx.orgId} and entry_id = ${entryId}`
 }
 export const pauseKeep = (tx: OrgTx, entryId: string, why: 'no_right' | 'entry') => tx.named('company_map.match_keep_paused')`
   update company_match_keeps set paused = ${why}, next_at = null, before = null, numbers = null, matched_at = null, full_at = null where org_id = ${tx.orgId} and entry_id = ${entryId}`
+/** What an answer changes at once: the numbers, how many answers there are since the last lesson, and with `lessons` what was learned. The next night reads everything, because a record may have another partner now. */
+export async function keepAnswered(tx: OrgTx, entryId: string, to: { numbers: Numbers; answersSince: number; lessons?: Lessons; at: Date; readsAll: boolean }): Promise<void> {
+  await tx.named('company_map.match_keep_answered')`
+    update company_match_keeps set numbers = ${json(to.numbers)}::text::jsonb, answers_since = ${to.answersSince}, full_at = ${to.readsAll ? null : tx.fragment`full_at`}
+      ${to.lessons ? tx.fragment`, lessons = ${json(to.lessons)}::text::jsonb, taught_at = ${to.at}` : tx.fragment``} where org_id = ${tx.orgId} and entry_id = ${entryId}`
+}
 export const setNext = (tx: OrgTx, entryId: string, next: Date) => tx.named('company_map.match_keep_next')`update company_match_keeps set next_at = ${next} where org_id = ${tx.orgId} and entry_id = ${entryId} and paused is null`
 
 /** Between one and five at night where the organisation is, each match at a minute of its own, so that not all of them ask at once. */
@@ -168,4 +180,19 @@ export const waitingRuns = async (tx: Tx, orgIds: readonly string[], at: Date, l
     select org_id as "orgId", id from company_match_runs where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and org_id = any(${textArray(orgIds)}::uuid[]) order by next_try_at limit ${limit}`)]
 export async function dropOldRuns(tx: Tx, before: Date, limit: number): Promise<number> {
   return (await tx.named('company_map.match_runs_old')`delete from company_match_runs where (org_id, id) in (select org_id, id from company_match_runs where ended_at < ${before} limit ${limit}) returning 1`).length
+}
+/**
+ * What people said about the pairs of a match that is gone from the map, and that the pairs were kept: as long as its last run is remembered, a match that comes back has its answers again.
+ * Then nobody could open or forget them any more.
+ */
+export async function dropLeftAnswers(tx: Tx, before: Date, limit: number): Promise<number> {
+  const answers = await tx.named('company_map.match_answers_gone')`
+    delete from company_match_answers where (org_id, id) in (select a.org_id, a.id from company_match_answers a where a.answered_at < ${before}
+      and not exists (select 1 from company_map_entries e where e.org_id = a.org_id and e.kind = 'match' and e.entry_id = a.entry_id and e.counts)
+      and not exists (select 1 from company_match_runs r where r.org_id = a.org_id and r.entry_id = a.entry_id) limit ${limit}) returning 1`
+  const keeps = await tx.named('company_map.match_keeps_gone')`
+    delete from company_match_keeps where (org_id, entry_id) in (select k.org_id, k.entry_id from company_match_keeps k where k.paused = 'entry' and k.since < ${before}
+      and not exists (select 1 from company_map_entries e where e.org_id = k.org_id and e.kind = 'match' and e.entry_id = k.entry_id and e.counts)
+      and not exists (select 1 from company_match_runs r where r.org_id = k.org_id and r.entry_id = k.entry_id) limit ${limit}) returning 1`
+  return answers.length + keeps.length
 }

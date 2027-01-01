@@ -116,7 +116,8 @@ describe('a match of the map, over its routes', () => {
     const before = await match()
     await w.flag(false)
     for (const { method, path } of Object.values(MAP_MATCH_ROUTES)) {
-      const answer = await w.x.api.call(w.x.P.admin, method, path.replace(':orgId', w.x.A).replace(':entryId', ENTRY), method === 'GET' ? undefined : path.endsWith('/stop') ? { run: Bun.randomUUIDv7() } : path.endsWith('/kept') ? { keep: false } : {})
+      const answer = await w.x.api.call(w.x.P.admin, method, path.replace(':orgId', w.x.A).replace(':entryId', ENTRY).replace(':answerId', Bun.randomUUIDv7()),
+        method === 'GET' ? undefined : path.endsWith('/stop') ? { run: Bun.randomUUIDv7() } : path.endsWith('/kept') ? { keep: false } : path.endsWith('/answers') ? { from: ['1'], to: ['1'], answer: 'same' } : {})
       expect([path, answer.status, answer.body.error.code]).toEqual([path, 403, 'feature_disabled'])
     }
     w.x.w.clock.now = new Date(before.kept!.nextAt!).getTime() + 1_000

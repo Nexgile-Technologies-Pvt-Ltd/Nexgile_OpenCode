@@ -57,7 +57,7 @@ const audited = async () => ((await w.x.w.t.admin`select action, actor_id as who
 
 describe('the match on the page', () => {
   test('from nothing to its numbers, which never name a record', async () => {
-    expect(await view()).toEqual({ entryId: ENTRY, borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [], kept: null, may: { run: true, keep: false } })
+    expect(await view()).toEqual({ entryId: ENTRY, borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [], kept: null, answers: null, may: { run: true, keep: false, decide: false } })
     await start()
     const [waits] = (await view()).runs
     expect(waits).toMatchObject({ state: 'waiting', by: 'person', person: { id: w.editor.userId }, isOfNow: true, numbers: null, why: null })
@@ -83,7 +83,7 @@ describe('the match on the page', () => {
   }, 30_000)
 
   test('whoever reads alone sees the numbers and may press nothing', async () => {
-    expect((await view({ ...eddie, write: false })).may).toEqual({ run: false, keep: false })
+    expect((await view({ ...eddie, write: false })).may).toEqual({ run: false, keep: false, decide: false })
   })
 
   test('one that nobody has is not there', async () => {
@@ -93,7 +93,7 @@ describe('the match on the page', () => {
 
   test('one that does not fit the map says why, and nothing begins', async () => {
     map.now = new NoMatch('closed_field', { list: 'Clients of Support', field: 'phone' })
-    expect(await view()).toEqual({ entryId: ENTRY, borders: null, counts: true, why: { reason: 'closed_field', details: { list: 'Clients of Support', field: 'phone' } }, runs: [], kept: null, may: { run: false, keep: false } })
+    expect(await view()).toEqual({ entryId: ENTRY, borders: null, counts: true, why: { reason: 'closed_field', details: { list: 'Clients of Support', field: 'phone' } }, runs: [], kept: null, answers: null, may: { run: false, keep: false, decide: false } })
     expect(await refused(start())).toMatchObject({ code: 'conflict', message: expect.stringContaining('“phone”') as unknown as string, details: { reason: 'no_match', why: 'closed_field' } })
     expect(await work()).toEqual([])
     // the approved one beside it is kept: whoever may can always forget
