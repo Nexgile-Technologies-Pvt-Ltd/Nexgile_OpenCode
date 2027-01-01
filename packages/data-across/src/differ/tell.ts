@@ -130,7 +130,7 @@ export function sayCounted({ used: { table, field, isAdded }, numbers, things, i
   const said: string[] = []
   if (numbers && numbers.differ > 0) said.push(`${title}: the systems say two different things about ${count(numbers.differ)} of ${records(numbers.compared)}. ${whose} Counted on ${on}.`)
   else if (isOpen) said.push(`${title}: several systems have it. ${whose}`)
-  const alone = numbers ? Math.max(0, ...Object.values(numbers.parts).map((one) => one.alone)) : 0
-  if (numbers && alone > 0 && numbers.beside === from[field]!.part) said.push(`${title}: ${count(alone)} of ${records(things)} have none in ${part} and one in another system. That one is not in this answer, because ${isOpen ? `it has the values of ${part}` : `${part} counts`}.`)
+  const missing = numbers?.parts[from[field]!.part]?.missing ?? 0
+  if (missing > 0) said.push(`${title}: ${count(missing)} of ${records(things)} have none in ${part} and one in another system. That one is not in this answer, because ${isOpen ? `it has the values of ${part}` : `${part} counts`}.`)
   return said
 }

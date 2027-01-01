@@ -89,8 +89,10 @@ export function isStillTheirs(then: ThingHere, now: ThingHere | null, parts: rea
 }
 export const objectsIn = (content: EntryContent): CompanyMapKey[] => partsIn(content).map(({ object }) => ({ kind: 'object', id: object }))
 
+/** Counts up when something else is counted: what was kept before is counted again, and until then nothing is said of it. */
+const COUNTED = 2
 /** What the numbers of a thing hang on: its systems, its key and its tables. Who leads for a field is not in it, because that changes no number of two systems. */
 export async function shapeOf(tx: OrgTx, { content }: Pick<TextRow, 'content'>): Promise<string> {
   const objects = await readTexts(tx, EVERYTHING, { keys: objectsIn(content) })
-  return textDigest(canonicalText([content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted()]))
+  return textDigest(canonicalText([COUNTED, content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted()]))
 }

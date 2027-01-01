@@ -21,7 +21,7 @@ describe('the numbers', () => {
     expect([fields.things, fields.part, fields.rows]).toEqual([CLIENTS, null, { crm: { all: CLIENTS + PLANTED.withoutKey, without: PLANTED.withoutKey, twice: 0 }, erp: { all: inBoth, without: 0, twice: 0 } }])
     const { name, country, in_charge: inCharge } = await fieldsOf()
     expect(name).toMatchObject({ beside: 'crm', compared: inBoth, differ: PLANTED.name, spelling: PLANTED.spelling, apart: 0 })
-    expect(country).toMatchObject({ beside: 'erp', compared: inBoth - PLANTED.countryEmpty, differ: PLANTED.country, spelling: 0, parts: { erp: { there: inBoth, filled: inBoth - PLANTED.countryEmpty }, crm: { filled: inBoth, alone: PLANTED.countryEmpty + PLANTED.onlyInCrm } } })
+    expect(country).toMatchObject({ beside: 'erp', compared: inBoth - PLANTED.countryEmpty, differ: PLANTED.country, spelling: 0, parts: { erp: { there: inBoth, filled: inBoth - PLANTED.countryEmpty, missing: PLANTED.countryEmpty + PLANTED.onlyInCrm }, crm: { filled: inBoth, missing: 0 } } })
     // nobody has decided: the one that leads the thing is held beside the other
     expect(inCharge).toMatchObject({ beside: 'crm', differ: PLANTED.inCharge, parts: { crm: { newest: PLANTED.newerInCrm }, erp: { newest: PLANTED.inCharge - PLANTED.newerInCrm } } })
   }, 60_000)

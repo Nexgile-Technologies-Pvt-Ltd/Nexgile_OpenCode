@@ -31,22 +31,22 @@ describe('how many records differ', () => {
     expect(rows).toEqual({ crm: { all: 5, without: 0, twice: 0 }, erp: { all: 5, without: 0, twice: 0 } })
     expect(name).toEqual({
       field: 'name', beside: 'crm', compared: 4, differ: 1, spelling: 1, apart: 0,
-      parts: { crm: { there: 4, filled: 4, alone: 0, differ: 0, spelling: 0, apart: 0, newest: 1 }, erp: { there: 4, filled: 4, alone: 0, differ: 1, spelling: 1, apart: 0, newest: 0 } },
+      parts: { crm: { there: 4, filled: 4, missing: 0, differ: 0, spelling: 0, apart: 0, newest: 1 }, erp: { there: 4, filled: 4, missing: 1, differ: 1, spelling: 1, apart: 0, newest: 0 } },
     })
     // the CRM has no country of C-3: nothing that differs, but something that is missing. The ERP, which counts, has no such record as the fifth one, whose country the CRM has
-    expect(country).toMatchObject({ beside: 'erp', compared: 3, differ: 1, spelling: 0, parts: { crm: { there: 4, filled: 3, alone: 1, differ: 1, newest: 1 }, erp: { filled: 4, differ: 0 } } })
+    expect(country).toMatchObject({ beside: 'erp', compared: 3, differ: 1, spelling: 0, parts: { crm: { there: 4, filled: 3, missing: 1, differ: 1, newest: 1 }, erp: { filled: 4, missing: 1, differ: 0 } } })
     // one part alone has it, so there is nothing to hold it against
     expect(limit).toMatchObject({ compared: 0, differ: 0, parts: { erp: { there: 0 } } })
   })
 
   test('the value of the part that counts is missing, and another one has it', () => {
     const { fields: [, country] } = look([[['C-1', 'a', 'DE', OLD]], [['1', 'a', ' ', null, OLD]]])
-    expect(country).toMatchObject({ compared: 0, differ: 0, parts: { crm: { filled: 1, alone: 1 }, erp: { filled: 0, alone: 0 } } })
+    expect(country).toMatchObject({ compared: 0, differ: 0, parts: { crm: { filled: 1, missing: 0 }, erp: { filled: 0, missing: 1 } } })
   })
 
   test('one system for each country: of each record the one that has it is heard, and how many the one that counts does not have', () => {
     const { fields: [, country, limit] } = look([[['C-1', 'a', null, OLD], ['C-2', 'b', null, OLD], ['C-3', 'c', null, OLD]], [['1', 'a', 'DE', '5', OLD]], [['2', 'FR', '7', 'EUR'], ['3', 'FR', '9', 'EUR']]])
-    for (const one of [country, limit]) expect(one).toMatchObject({ beside: 'erp', compared: 0, differ: 0, parts: { shop: { alone: 2 }, erp: { alone: 0 } } })
+    for (const one of [country, limit]) expect(one).toMatchObject({ beside: 'erp', compared: 0, differ: 0, parts: { shop: { missing: 1 }, erp: { missing: 2 } } })
     // the share of filled ones stays a share of the records that a system has
     expect(country!.parts['erp']).toMatchObject({ there: 1, filled: 1 })
   })
@@ -60,7 +60,7 @@ describe('how many records differ', () => {
 
   test('the part that counts has none, and the two others differ', () => {
     const { fields: [, country], list } = look([[['C-1', 'a', 'DE', OLD]], [['1', 'a', null, '5', OLD]], [['1', 'PL', '5', 'EUR']]], { list: { field: 'country', kinds: ['different'], most: 10 } })
-    expect(country).toMatchObject({ beside: 'erp', compared: 1, differ: 1, parts: { crm: { alone: 1, differ: 0 }, shop: { alone: 1, differ: 1 } } })
+    expect(country).toMatchObject({ beside: 'erp', compared: 1, differ: 1, parts: { crm: { missing: 0, differ: 0 }, erp: { missing: 1 }, shop: { missing: 0, differ: 1 } } })
     expect(list!.items[0]).toMatchObject({ values: ['DE', null, 'PL'], counts: null })
   })
 

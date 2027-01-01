@@ -86,7 +86,7 @@ function fieldView(table: AskableTable, here: Readable, field: string, found: Fi
   return {
     field, title: table.fields[field]?.title ?? field, parts: [first, ...all.filter((part) => part !== first)], state,
     ...(waits !== null && all.length > 1 && state !== 'elsewhere' && written !== leading && { waits: written }),
-    numbers: numbers && { compared: numbers.compared, differ: numbers.differ, spelling: numbers.spelling, apart: numbers.apart, empty: numbers.beside === first ? Math.max(0, ...Object.values(numbers.parts).map(({ alone }) => alone)) : 0 },
+    numbers: numbers && { compared: numbers.compared, differ: numbers.differ, spelling: numbers.spelling, apart: numbers.apart, empty: numbers.parts[first]?.missing ?? 0 },
     proposal: state === 'open' || state === 'decided' ? proposeLeading({ parts: all, leading: parts[0]!.name }, numbers) : null,
   }
 }

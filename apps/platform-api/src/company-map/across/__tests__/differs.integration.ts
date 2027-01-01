@@ -117,6 +117,25 @@ test('the card of an answer on a page says it too, and a page that is kept does 
   expect(JSON.stringify(keptOf(card))).not.toContain('9999')
 })
 
+test('a card with a list of records: what each one is, its amount, and what the systems say differently', async () => {
+  const look = { question: 'What are the credit limits?', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'all' as const, checkColumn: null, checkedHow: null, because: 'There is one way.' }
+  const cardOf = async (query: string, more: object = {}) => {
+    const answered = await askMapForAnswer(a.x.env, { orgId: a.x.A, userId: a.editor.userId, manages: false }, { title: 'Credit limits', query, checkQuery: null, look: { ...look, ...more }, noteIds: [], isAgain: false }, new AbortController().signal)
+    return 'card' in answered ? answered.card : answered
+  }
+  const of = (two: string) => `select ${two} from firm where no in ('${no(1)}', '${no(2)}') order by no`
+  const expected = { value: null, unit: 'EUR', points: { labels: ['Nordwerk GmbH', 'Lind AG'], series: [{ values: ['1000', '250.5'] }] } }
+  expect(await cardOf(of('name, credit'))).toMatchObject({ ...expected, differs: [expect.stringContaining('CRM says "Lind AG"'), expect.stringContaining('ERP says "250.5 EUR"')] })
+  // named, as a model may, and with the country as the colour
+  expect(await cardOf(of('name, credit'), { valueColumn: 'credit_limit' })).toMatchObject(expected)
+  expect(await cardOf(of('name, country, credit'))).toMatchObject({ points: { labels: ['Nordwerk GmbH', 'Lind AG'] } })
+  // two amounts of which nobody reads whose they are are no answer, and one record is one
+  expect(await cardOf(of('credit'))).toMatchObject({ no: { message: expect.stringContaining('what each of them is') }, isForModel: true })
+  expect(await cardOf(about(2, 'credit'))).toMatchObject({ unit: 'EUR', differs: [expect.stringContaining('ERP says "250.5 EUR"')] })
+  // nothing in it is a number
+  expect(await cardOf(of('name, country'))).toEqual({ no: { why: 'other', message: 'No column of the question has numbers.' }, isForModel: true })
+}, 60_000)
+
 describe('who hears it', () => {
   test('whoever may not ask the other system hears whose value they have, and neither what the other one says nor that it says something', async () => {
     await a.set(a.erp, { audience: { of: 'people', people: [a.admin.userId] } })

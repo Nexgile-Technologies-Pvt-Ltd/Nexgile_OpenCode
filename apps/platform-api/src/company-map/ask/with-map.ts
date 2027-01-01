@@ -164,8 +164,13 @@ function nameIn({ columns }: Pick<AcrossAnswer, 'columns'>, said: string | null)
 }
 /** What each row is does not have to be said: these are the columns by which the question groups. Of two, one is the colour. */
 function withNames(look: DataAnswerLook, answer: AcrossAnswer, check: AcrossAnswer | null): DataAnswerLook {
-  const groups = answer.columns.filter(({ from }) => 'key' in from).map(({ title }) => title)
+  const value = nameIn(answer, look.valueColumn)
+  // in a list of records nothing is added up: the amount in it is the number that is asked for and no group, or else the whole number behind what says which record it is
+  const isList = value === null && answer.columns.every(({ from }) => 'key' in from)
+  const amounts = answer.columns.filter(({ kind }) => kind === 'number')
+  const numbers = !isList ? [] : amounts.length > 0 ? amounts : answer.columns.filter(({ kind }, at) => kind === 'whole' && (at > 0 || answer.columns.length === 1))
+  const groups = answer.columns.filter((column) => 'key' in column.from && column.title !== value && !numbers.includes(column)).map(({ title }) => title)
   const label = nameIn(answer, look.labelColumn) ?? (groups.length > 0 && (answer.rows.length > 1 || look.row === 'all') ? groups[0]! : null)
   const series = nameIn(answer, look.seriesColumn) ?? (look.row === 'all' && groups.length === 2 ? (groups.find((one) => one !== label) ?? null) : null)
-  return { ...look, labelColumn: label, seriesColumn: series === label ? null : series, valueColumn: nameIn(answer, look.valueColumn), checkColumn: check && nameIn(check, look.checkColumn) }
+  return { ...look, labelColumn: label, seriesColumn: series === label ? null : series, valueColumn: value, checkColumn: check && nameIn(check, look.checkColumn) }
 }

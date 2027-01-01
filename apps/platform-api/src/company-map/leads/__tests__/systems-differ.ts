@@ -80,12 +80,12 @@ export function differTests(title: DataSystem, open: () => Promise<{ shop: AnySh
     test('the same numbers are counted', async () => {
       await a.sql`update company_map_key_counts set fields_next_at = ${new Date(a.x.w.clock.now)} where entry_id = 'partner'`
       expect(await countFields(watchEnv(a.deps), a.x.A, 'partner', AbortSignal.timeout(50_000))).toBe('counted')
-      const [{ fields }] = (await a.sql`select fields from company_map_key_counts where entry_id = 'partner' and kind = 'thing'`) as unknown as [{ fields: { things: number; fields: Array<Record<string, unknown> & { field: string; parts: Record<string, { newest: number; alone: number }> }> } }]
+      const [{ fields }] = (await a.sql`select fields from company_map_key_counts where entry_id = 'partner' and kind = 'thing'`) as unknown as [{ fields: { things: number; fields: Array<Record<string, unknown> & { field: string; parts: Record<string, { newest: number; missing: number }> }> } }]
       expect(fields.things).toBe(PARTNERS)
-      expect(fields.fields.map(({ field, compared, differ, spelling, parts: { old, erp } }) => [field, compared, differ, spelling, old!.newest, erp!.newest, old!.alone, erp!.alone])).toEqual([
+      expect(fields.fields.map(({ field, compared, differ, spelling, parts: { old, erp } }) => [field, compared, differ, spelling, old!.newest, erp!.newest, old!.missing, erp!.missing])).toEqual([
         // of the first two the old system was changed last, and of the third one the ERP
         ['name', PARTNERS, 3, 3, 2, 1, 0, 0],
-        ['country', PARTNERS - 2, 2, 0, 2, 0, 1, 0],
+        ['country', PARTNERS - 2, 2, 0, 2, 0, 1, 1],
         ['credit', PARTNERS, 1, 0, 1, 0, 0, 0],
       ])
     }, 60_000)
