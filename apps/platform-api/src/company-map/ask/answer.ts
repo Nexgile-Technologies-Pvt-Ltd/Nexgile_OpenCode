@@ -157,6 +157,13 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       open: ending.no || ending.closest ? new Set((await store.connectionsFor(tx, asker)).filter(isReady).map(({ name }) => name)) : new Set<string>(),
     }))
     if (!ended) throw new Lost()
+    // what hangs on a column that is gone was stopped a moment ago, after the offers were read: it has no answer now, so it is not offered either
+    if (ending.no?.why === 'changed' || ending.no?.why === 'stopped') {
+      await inOrg('offers_anew', async (tx) => {
+        const { sources } = await sourcesFor(tx, asker, row.question, now(), q.mapAt)
+        ;[offered, asks] = [await offersFor(tx, asker, sources, row.question), sources]
+      })
+    }
     const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(ending.no, broken ?? (ending.no.why === 'away' ? ending.connection?.name : undefined))) : [])).filter(({ connection }) => open.has(connection))
     deps.logger.info('A question to the company map was answered', { event: 'company_map.asked', org_id: orgId, question_id: id, result: ending.result, rounds: took.rounds, is_again: ending.isAgain === true, ms: Math.round(performance.now() - begun) })
     q.emit({ answer: answerOf(row, { ...ending, closest }) })
