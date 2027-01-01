@@ -156,6 +156,7 @@ Everything that can be known before is asked before the first record is read: wh
 | The person may not read so much in this database today | The same: fewer questions read less |
 | A list changes again and again while it is read | A quieter time. A list in two states would miss records |
 | A list has no key | The object of the map has to name the field that is different in each record |
+| Two records of a list have the same key, or a record has none | They take no part, because nobody could say which of them was found. The other records keep their pairs. Give each record a key of its own in the source |
 | It takes longer than three minutes | Fewer fields, or smaller lists |
 
 Stop ends a match that is on its way. What it read is gone with it.
