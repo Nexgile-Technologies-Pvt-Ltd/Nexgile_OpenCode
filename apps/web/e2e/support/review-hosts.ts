@@ -3,6 +3,7 @@
  * Bitbucket Data Center of the local stack, and what a person does there and sees there.
  */
 import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
 import { fakeGitlabRequest } from './gitlab.ts'
 import { BEFORE, PATH } from './review-model.ts'
 import { stack } from './stack.ts'
@@ -41,6 +42,9 @@ export interface Made {
   news?(body: object): Promise<{ id: number | string }>
   /** Takes the right to comment away from the connection; not there where whoever reads may comment. */
   weaken?(): Promise<void>
+  /** What an Owner enters so that people sign in there (PRQ-6), where the host takes them back to `redirect`, and a person who may write in the repository. */
+  people(redirect: string): Promise<{ app: { clientId: string; clientSecret: string; tenant?: string }; login: string; name: string }>
+  isMerged(number: number): Promise<boolean>
   /** Merges as a person does on the page of a host that lets no token merge. */
   mergeByHand?(n: number): Promise<void>
   /** Takes away what the made-up host would keep for its next start. */
@@ -69,6 +73,7 @@ async function onGitlab(): Promise<Made> {
   await command('commit', { project, files: { [PATH]: greet(BEFORE) }, message: 'A greeting' })
   interface Request {
     iid: number
+    state: string
     sourceBranch: string
     targetBranch: string
     discussions: Array<{ notes: Array<{ body: string; position?: { path: string; line: number }; resolved?: boolean }> }>
@@ -94,7 +99,14 @@ async function onGitlab(): Promise<Made> {
     into: async (branch) => (await requests()).flatMap((mr) => (mr.targetBranch === branch ? [mr.iid] : [])),
     comments: async (n) => (await request(n)).discussions.map((d) => d.notes[0]!).flatMap((c) => (c.position ? [{ path: c.position.path, line: c.position.line, text: c.body, isResolved: c.resolved === true }] : [])),
     check: async (n) => (await request(n)).statuses.findLast((s) => s.name === 'Nexgile review')?.status,
+    isMerged: async (n) => (await request(n)).state === 'merged',
     news: (body) => command('news', { project, ...body }),
+    people: async (redirect) => {
+      const [app, login] = [{ clientId: randomUUID().replaceAll('-', ''), clientSecret: `made-up-${randomUUID()}` }, `olga-${randomUUID().slice(0, 8)}`]
+      await command('sign_in', { clientId: app.clientId, secret: app.clientSecret, redirect })
+      await command('member', { project, username: login, role: 'maintainer' })
+      return { app, login, name: login }
+    },
     weaken: () => command('token', { token, project, scopes: ['read_api', 'read_repository', 'write_repository'] }),
     end: async () => {
       await command('token', { token, revoke: true })
@@ -113,6 +125,7 @@ async function onAzureDevOps(): Promise<Made> {
   await command('user', { organisation, identity: app.clientId, level: 'express', projects: { Shop: 'contributor' } })
   interface Request {
     id: number
+    status: string
     source: string
     target: string
     threads: Array<{ status: string; comments: Array<{ content: string }>; file?: { path: string; line: number } }>
@@ -136,13 +149,20 @@ async function onAzureDevOps(): Promise<Made> {
     into: async (branch) => (await requests()).flatMap((pr) => (pr.target.replace('refs/heads/', '') === branch ? [pr.id] : [])),
     comments: async (n) => (await request(n)).threads.flatMap((t) => (t.file ? [{ path: t.file.path.replace(/^\//, ''), line: t.file.line, text: t.comments[0]!.content, isResolved: t.status !== 'active' && t.status !== 'pending' }] : [])),
     check: async (n) => (await request(n)).statuses.at(-1)?.state,
+    isMerged: async (n) => (await request(n)).status === 'completed',
     news: (body) => command('news', { ...at, ...body }),
+    people: async (redirect) => {
+      const [people, login] = [{ clientId: randomUUID(), clientSecret: `made-up-${randomUUID()}`, tenant: 'fabrikam.onmicrosoft.com' }, `olga-${randomUUID().slice(0, 8)}@people.test`]
+      await command('sign_in', { clientId: people.clientId, secret: people.clientSecret, redirect, organisation, email: login, name: 'Olga Owner', projects: { Shop: 'contributor' } })
+      return { app: people, login, name: 'Olga Owner' }
+    },
     weaken: () => command('user', { organisation, identity: app.clientId, projects: { Shop: 'reader' } }),
   }
 }
 
 interface BitbucketRequest {
   id: number
+  state: string
   source: string
   /** Bitbucket and its server have a name of their own for it. */
   destination?: string
@@ -191,13 +211,37 @@ async function onBitbucket(server: boolean): Promise<Made> {
         const spot = c.inline ? { path: c.inline.path, line: c.inline.to ?? null } : c.anchor ? { path: c.anchor.path, line: c.anchor.line } : null
         return spot && c.parent === undefined ? [{ ...spot, text: c.body ?? c.text ?? '', isResolved: c.resolved === true }] : []
       }),
+    people: async (redirect) => {
+      const [app, login] = [{ clientId: randomUUID().replaceAll('-', ''), clientSecret: `made-up-${randomUUID()}` }, `olga-${randomUUID().slice(0, 8)}`]
+      await command('sign_in', { clientId: app.clientId, secret: app.clientSecret, redirect, ...('project' in at ? { project: target } : { workspace: target }), user: login, name: 'Olga Owner' })
+      return { app, login, name: 'Olga Owner' }
+    },
     check: async (n) => {
       const pr = await request(n)
       return (pr.statuses ?? pr.builds ?? []).at(-1)?.state
     },
+    isMerged: async (n) => (await request(n)).state === 'MERGED',
     // no token merges on a server of Bitbucket (docs/cloud/bitbucket-server.md)
     ...(server ? { mergeByHand: async (n) => void (await command('pull_request', { ...at, merge: n })) } : { weaken: () => command<void>('token', { token, target, scopes: ['repository:write'] }) }),
   }
+}
+
+/** The pages on which people sign in (PRQ-6), each at the real address of its host: whoever opens one is signed in there as `login` and allows it. */
+export async function signedInThere(page: Page, login: string): Promise<void> {
+  const answeredBy: Record<string, string> = { [new URL(stack.fakeGitlab).host]: stack.fakeGitlab, 'login.microsoftonline.com': stack.fakeAzureDevOps, 'bitbucket.org': stack.fakeBitbucket, 'bitbucket.contoso.test': stack.fakeBitbucket }
+  await page.context().route((url) => url.pathname.endsWith('/authorize') && Object.hasOwn(answeredBy, url.host), async (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('login', login)
+    const at = new URL(answeredBy[url.host]!).origin
+    // its certificate is its own, which only this helper knows
+    const answer = at === new URL(stack.fakeGitlab).origin
+      ? await fakeGitlabRequest('GET', `${url.pathname}${url.search}`)
+      : await fetch(`${at}${url.pathname}${url.search}`, { headers: { 'x-fake-host': url.host }, redirect: 'manual' }).then(async (r) => ({ status: r.status, body: await r.text(), location: r.headers.get('location') ?? undefined }))
+    const { location } = answer
+    if (!location) throw new Error(`the made-up ${url.host} sent nobody back: ${answer.status} ${String(answer.body).slice(0, 300)}`)
+    // a page that sends the browser on: a browser test cannot answer with a redirect everywhere (#822)
+    await route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>Sign in</title><meta http-equiv="refresh" content="0;url=${location.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">` })
+  })
 }
 
 /** The hosts, and what differs between them. */
