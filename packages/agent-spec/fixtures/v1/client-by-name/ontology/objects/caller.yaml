@@ -1,0 +1,17 @@
+id: caller
+title: Callers of the support
+description: The companies that have called at least once, as the support wrote them down.
+table: support.callers
+key: [id]
+fields:
+  id: { type: integer, title: Number of the caller, description: A number of the support alone., agents_may: [show, join] }
+  name: { type: string, title: Name, agents_may: [show, join] }
+  town: { type: string, title: Town, agents_may: [show, group, join] }
+questions:
+  connection: support
+  rows:
+    - { who: role:sales-head, all: true }
+state: approved
+source: { kind: database, ref: support, place: support.callers }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

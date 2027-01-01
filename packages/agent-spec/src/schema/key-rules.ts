@@ -15,6 +15,7 @@ export type KeyOnly = (typeof KEY_ONLY)[number]
 
 const inQuotes = (value: number) => `A key is a text. Put it in quotes: "${value}".`
 const piece = () => text({ max: PACKAGE_LIMITS.keyPiece, lines: 'one', notNumber: inQuotes })
+const aPiece = piece()
 /** One character that a person sees, such as "-" or "/". A letter with an accent can be two for a computer, and an emoji is two for some databases. */
 const sign = () =>
   z
@@ -78,7 +79,8 @@ function keyRuleProblems(rule: KeyRule, ctx: Report, before: Path = []): void {
   }
   for (const part of ['strip', 'strip_end'] as const) {
     const text = rule[part]
-    if (text === undefined) continue
+    // what is no piece of a key at all was said already
+    if (text === undefined || !aPiece.safeParse(text).success) continue
     const edge = part === 'strip' ? text.trimStart() : text.trimEnd()
     if (edge !== text) say(`A key never ${part === 'strip' ? 'begins' : 'ends'} with a blank, because blanks at both ends are left out first. Write "${edge}".`, part)
     else if (readKey(text) !== text.trim()) say(NEVER_READ, part)
@@ -89,6 +91,7 @@ function keyRuleProblems(rule: KeyRule, ctx: Report, before: Path = []): void {
   rule.values?.forEach(({ from }, index) => {
     if (seen.has(from)) say(`"${from}" stands here twice.`, 'values', index, 'from')
     seen.add(from)
+    if (!aPiece.safeParse(from).success) return
     if (readKey(from) !== from) say(NEVER_READ, 'values', index, 'from')
     else if (leaves(from) !== from) say(`The table is looked up last, and the rest of the rule never leaves "${from}"${leaves(from) === null ? '' : `: it makes "${leaves(from)}" of it`}. Write the key as it is then.`, 'values', index, 'from')
   })
