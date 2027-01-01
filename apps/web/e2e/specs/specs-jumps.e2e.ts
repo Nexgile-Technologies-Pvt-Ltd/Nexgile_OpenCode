@@ -56,9 +56,12 @@ test('the buttons at the end of a bar, and what stands in a line above a list, d
   const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
   const found: string[] = []
   await page.setViewportSize({ width: 1440, height: 900 })
-  for (const path of ['tests', 'tests/runs', 'topics', 'question-sets', 'automations', 'product', 'demands', 'scope', 'requirements', 'features', 'design', 'open-points', 'progress/requirements', 'progress/designs']) {
+  for (const path of ['tests', 'tests/runs', 'topics', 'question-sets', 'automations', 'product', 'demands', 'scope', 'requirements', 'features', 'design', 'open-points', 'progress/requirements', 'progress/designs', 'features/saved-basket', `s/${shop.specs[0]!.slug}/requirements`, 'skills/draft-test-cases']) {
     await test.step(path, async () => found.push(...(await moves(page, `${project}/${path}`, 7, 'main'))))
   }
+  // on a phone the time of the count goes into the menu, which comes with it
+  await page.setViewportSize(PHONE)
+  await test.step('results', async () => found.push(...(await moves(page, `${project}/results`, 8, 'main'))))
   expect(found).toEqual([])
 })
 
