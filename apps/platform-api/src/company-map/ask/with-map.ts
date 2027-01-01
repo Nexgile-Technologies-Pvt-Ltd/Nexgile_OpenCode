@@ -4,12 +4,13 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type CheckedColumn, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, inWords, LOOKED_IN_MORE, parseQuery, queryName } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, inWords, LOOKED_IN_MORE, ONE_CURRENCY, parseQuery, queryName } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
-import { onlyOne } from '@nexgile/shared/databases/answer-notes'
+import { notOfTime, onlyOne } from '@nexgile/shared/databases/answer-notes'
+import { yearOverIn } from '@nexgile/shared/databases/model-words'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { RowsPart } from '../../data-connections/ask.ts'
@@ -22,6 +23,7 @@ import { type MapAt, markOfTried } from '../tried.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
+import { neverThere } from './never-there.ts'
 import { type Counted, firstDayOfAll, lastDayOf } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
@@ -65,7 +67,7 @@ export interface MapQuestion {
 }
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
-  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null }
+  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null; /** That amounts of one currency are in it, and those of another one are not. */ isOne: string | null; /** Why it counts to 0: texts of the query that stand in no row. */ never: string[] }
   | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** Which source that was. */ broken?: string; /** It was counted in these days, and there was nothing yet. */ days?: string }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
@@ -110,19 +112,23 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const shownOne = made.card.look?.valueColumn ?? null
   const at = isCount || beside !== null || shownOne === null ? -1 : columns.findIndex(({ title }) => title === shownOne)
   const others = at < 0 ? [] : columns.filter(({ from, title, kind }) => !('key' in from) && (kind === 'number' || kind === 'whole') && title !== shownOne)
-  // the sources say it with their names before it, and the card says it as of one source (ACR-5)
-  const card = { ...made.card, ...(others.length > 0 && { says: [onlyOne(called(columns[at]!), others.map(called)), ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   const [days, numbers] = [daysOf(asked.answer), asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))]
-  if (card.kind === 'number' && Number(card.value) === 0) {
+  const isZero = made.card.kind === 'number' && Number(made.card.value) === 0
+  if (isZero) {
     const begins = await beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
     if (begins !== null) return { no: { why: 'no_rows', message: `The first row of what was counted is of ${begins}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.` }, isForModel: false, days }
   }
+  const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
+  const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
+  const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never]
+  // the sources say it with their names before it, and the card says it as of one source (ACR-5)
+  const card = { ...made.card, ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   // a page that asks again finds the same row, and puts its numbers below each other again
   if (beside !== null && card.look) card.look = { ...card.look, labelColumn: null, valueColumn: null }
   const names = numbers.map(queryName)
   const isEach = isCount || asked.answer.rows.length < 2 || (look.labelColumn !== null && look.row !== 'last') ? [] : eachIn(query, names, look.row === 'last')
   const isTimed = beside === null ? isOfSomeTime(query, at < 0 ? null : at) : beside.every((one) => isOfSomeTime(query, one))
-  return { card, part, numbers: names, days, isTimed, question: asked.question, isMore: noted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isEach, isTwice: noted(asked, COUNTED_NUMBERS) }
+  return { card, part, numbers: names, days, isTimed, question: asked.question, isMore: noted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), never }
 }
 
 /** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */

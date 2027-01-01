@@ -15,7 +15,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { chosenByNothing, slipsIn } from './slips.ts'
+import { changedIn, chosenByNothing, oneCurrency, slipsIn } from './slips.ts'
 import { columnsNamed, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
 
@@ -561,12 +561,15 @@ class Check {
         // the currency can stand in another table than the amount, and that one does not have to be in the query
         const dot = holder!.indexOf('.')
         const away = holder!.slice(dot + 1)
-        if (away.includes('.')) this.fail('wrong_currency', `These amounts are in the currency that "${away}" names, and "${away.slice(0, away.indexOf('.'))}" does not stand in this query. Take a number of the company that changes them, or join this table and write WHERE ${away} = 'EUR', or GROUP BY ${away}.`, of)
+        const all = value.column ? changedIn(this.scope.askable, value.column) : null
+        if (away.includes('.')) this.fail('wrong_currency', `These amounts are in the currency that "${away}" names, and "${away.slice(0, away.indexOf('.'))}" does not stand in this query. Take ${all === null ? 'a number of the company that changes them' : `${all.name}, the number of the company that has them all, changed into ${all.unit}`}, or join this table and write WHERE ${away} = 'EUR', or GROUP BY ${away}.`, of)
         // another table of the query can have a column with this name too
         const { used, name } = this.columnAt(holder!)
         const written = this.scope.used.length > 1 ? `${used.called}.${name}` : name
-        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. Write WHERE ${written} = 'EUR', or GROUP BY ${written}.`, of)
+        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. ${all === null ? 'Write' : `When all of them are meant, take ${all.name}, the number of the company that changes them into ${all.unit} first. For one currency alone, write`} WHERE ${written} = 'EUR', or GROUP BY ${written}.`, of)
       }
+      // whoever chooses one of them leaves the others out, and a sum says nothing of it by itself
+      if (currency !== undefined && value.column) this.notes.add(oneCurrency(this.scope.askable, value.column, currency))
       money = { currency: currency ?? null, holder }
     }
     return this.made(how, value.expr, conditions, expr, { money, isWhole: value.type.isWhole && how !== 'average', title, unit: money?.currency ?? null })

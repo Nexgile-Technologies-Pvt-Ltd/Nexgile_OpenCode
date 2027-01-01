@@ -42,6 +42,13 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.countedNumbers', isBeside: true, is: /^Counted by "(.+?)" of (.+?): two of them can stand for one and the same of "(.+)", and then it counts twice\. To count each once, join \S+ and take \S+\.$/,
     read: ([, field, of, thing]) => ({ field: field!, of: of!, thing: thing! }),
   },
+  {
+    key: ([, , , , all]) => (all === undefined ? 'dataAnswer.says.oneCurrency' : 'dataAnswer.says.oneCurrencyOf'), isBeside: true,
+    is: /^Only amounts in (\S{1,20}) count here, and what "(.+?)" has in another currency is left out\.(?: (\S{1,200}) \((.+)\) has all of them, changed into (\S{1,20})\.)?$/,
+    read: ([, currency, of, , number, into]) => ({ currency: currency!, of: of!, ...(number !== undefined && { number, into: into! }) }),
+  },
+  { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
+  { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.changed', is: /^Amounts in (.{1,200}) were changed into (\S{1,20}) with the rates of "(.+)"\.$/, read: ([, from, into, rates], language) => ({ from: listed(from!, language), into: into!, rates: rates! }) },
   { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: dayOf(day!, language) }) },
@@ -75,6 +82,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
 
 /** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
 export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
+
+/** A number of today below a question for 2025. */
+export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
+/** 0 for "L-20", where the source writes "Lamp L-20". */
+export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
 
 /** What only an agent has to hear. */
 const FOR_AGENTS = /(?<=\.) Say (?:so|this right beside the number)\.$/;

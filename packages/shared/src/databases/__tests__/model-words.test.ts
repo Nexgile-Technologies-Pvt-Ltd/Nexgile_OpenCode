@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -62,6 +62,13 @@ describe('words of a model on a card', () => {
     ] as const) expect([question, splitNotIn(question, query)]).toEqual([question, wanted])
     expect(splitNotIn('What were the opportunities worth that we won in 2026, by branch of the customer?', 'SELECT branch, won FROM customer GROUP BY branch')).toBeNull()
     expect(splitNotIn('Turnover by countries', 'select c.country, turnover from customer c group by 1')).toBeNull()
+  })
+  test('a year that is over, when the question names no other one', () => {
+    for (const [question, year] of [
+      ['How many pieces of lamp L-20 did we have on 31 December 2025?', '2025'], ['What was our turnover in 2022?', '2022'], ['2024 and 2025 in one number', '2024, 2025'], ['Stand 31.12.2025', '2025'],
+      ['Turnover in 2025 and in 2026', null], ['How many did we sell in 2026?', null], ['What will it be in 2027?', null], ['How many are open now?', null], ['Order 12025, lamp L2025 and A-2025', null], ['More than 2025.50 euros', null], ['', null],
+    ] as const) expect([question, yearOverIn(question, '2026-12-31')]).toEqual([question, year])
+    expect(yearOverIn('What was our turnover in 2026?', '2027-01-01')).toBe('2026')
   })
   test('a period has only days and years that the question or the statement has', () => {
     const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))

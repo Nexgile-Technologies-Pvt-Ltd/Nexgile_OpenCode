@@ -107,6 +107,12 @@ const A_TIME = /(?<!\d)(?:19|20)\d\d(?!\d)|\b(?:last|this|past|previous)\s+(?:\d
 /** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
 export const timeIn = (question: string): string | null => A_TIME.exec(question)?.[0] ?? null
 
+/** The year that a question names, when it is over: "2025" in 2026. What says only how things are now says nothing about it. Null: it names none, or also one that is not over. */
+export function yearOverIn(question: string, today: string): string | null {
+  const years = [...question.matchAll(/(?<![\p{L}\p{N}-])(?:19|20)\d\d(?![\p{L}\p{N}]|[.,]\d)/gu)].map(([year]) => year)
+  return years.length > 0 && years.every((year) => year < today.slice(0, 4)) ? years.join(', ') : null
+}
+
 const THIS_ONE = /\bthis\s+(?:(year)|month)\b|(?<!\p{L})diese[nmrs]?\s+(?:(Jahr)|Monat)[es]{0,2}(?!\p{L})/iu
 /** "This year" or "this month" in a question, and the year or the month of today (`2027-01-01`). Null: the question names none. */
 export function thisOneIn(question: string, today: string): { said: string; is: string } | null {

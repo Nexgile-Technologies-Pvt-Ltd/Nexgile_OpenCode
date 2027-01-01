@@ -43,7 +43,7 @@ import { isOfSomeTime } from './its-time.ts'
 import { namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, yearOverIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -373,6 +373,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfShare = false
     let isToldOfEach = false
     let isToldOfTwice = false
+    let isToldOfOne = false
     let isToldOfSplit = false
     let isToldOfMore = false
     let isToldOfChosen = false
@@ -536,7 +537,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const ofThisOne = thisOne === null ? '' : ` ${itIs(thisOne)} When there is nothing in it yet, 0 is the answer: count it as one number, with coalesce(…, 0).`
       if (meant !== null && !isToldOfTime && !choosesDays(statement)) {
         isToldOfTime = true
-        return { tell: `The question names a time ("${meant}"), and nothing in sql chooses these days: it would count everything that there ever was. Put the days into WHERE, in check_sql too. When what is counted has no day, or the number says how things are today, count again as it is.${ofThisOne}` }
+        const over = yearOverIn(wholeOf(args, time), dayIn(now(), q.timeZone))
+        return { tell: `The question names a time ("${meant}"), and nothing in sql chooses these days: it would count everything that there ever was. Put the days into WHERE, in check_sql too. ${over === null ? 'When what is counted has no day, or the number says how things are today, count again as it is.' : `When what is counted has no day, or the number says how things are today, then nobody kept how it was in ${over}: end with cannot_answer, and say that this is missing. Only when ${over} is a part of a name and no time, count again as it is.`}${ofThisOne}` }
       }
       // told each time: the numbers of the year before under "this year" are worse than none
       if (thisOne !== null && missesThisOne(thisOne.is, statement)) {
@@ -591,7 +593,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const meant = timeIn(look.question)
       if (meant !== null && !isOfSomeTime(query) && !isToldOfTime) {
         isToldOfTime = true
-        return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). When what is counted has no day, or the number says how things are today, count again as it is.` }
+        const over = yearOverIn(look.question, dayIn(now(), q.timeZone))
+        return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). ${over === null ? 'When what is counted has no day, or the number says how things are today, count again as it is.' : `When what is counted has no day, or the number says how things are today, then nobody kept how it was in ${over}: end with cannot_answer, and say that this is missing. Only when ${over} is a part of a name and no time, count again as it is.`}` }
       }
       const thisOne = thisOneIn(look.question, dayIn(now(), q.timeZone))
       if (thisOne !== null && missesThisOne(thisOne.is, query)) {
@@ -618,7 +621,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, never } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -639,6 +642,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (chosen !== null) {
           isToldOfChosen = true
           hints.push(`The question chooses ${chosen.words}, and query never looks at them: it takes what has such a row itself, and leaves out everything else of the same ${chosen.words}. Write FROM ${chosen.name}, and let EXISTS look for what belongs to ${chosen.name}. When something else is meant after all, count again as it is.`)
+        }
+        if (!isToldOfOne && isOne !== null) {
+          isToldOfOne = true
+          hints.push(`${isOne} When only these were asked for, count again as it is.`)
         }
         if (!isToldOfTwice && isTwice !== null) {
           isToldOfTwice = true
@@ -662,6 +669,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       }
       if (hints.length > 0) return { tell: hints.join('\n') }
       if (isWrittenDown(countedIn(query, plan.isCount === true).isCount ? `select count(*) from (${countedIn(query, true).query})` : countsOf(query, numbers), card.value, null)) { isUnsure = true; return { tell: 'The number stands in your query itself, so nothing was counted. Let the sources count it.' } }
+      if (!isToldOfZero && !isLast && never.length > 0) {
+        isToldOfZero = true
+        return { tell: `${never.join(' ')} It can be written in another way there. Look at the different values of that column with look_with_map, such as those with LIKE '%…%', and count again with what you find. When nothing is called so and 0 is right, count again as it is.` }
+      }
       const unseen = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? unseenIn(query.replace(/\bduring\s*\([^)]*\)/gi, ' '), seen) : []
       if (unseen.length > 0) {
         isToldOfZero = true
