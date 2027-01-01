@@ -49,7 +49,7 @@ test('a thing whose parts nobody can read is no thing that everybody sees', () =
 test('an example over several sources rests on every table in its query, also on those behind EXISTS and IN, and on the thing', () => {
   const fields = (...names: string[]) => Object.fromEntries(names.map((name) => [name, { type: 'text' }]))
   const known = asNodes([
-    { kind: 'object', content: { id: 'account', fields: fields('no', 'name') } as unknown as EntryContent }, { kind: 'object', content: { id: 'open-invoice', fields: fields('customer', 'state') } as unknown as EntryContent },
+    { kind: 'object', content: { id: 'account', fields: fields('no', 'name', 'city') } as unknown as EntryContent }, { kind: 'object', content: { id: 'open-invoice', fields: fields('customer', 'state') } as unknown as EntryContent },
     { kind: 'thing', content: thing({ in: { crm: { object: 'account', key: 'no', fields: { town: 'city' } } } }) },
   ])
   const names = (query: string) => namesIn('example', { id: 'e', title: 'e', query } as unknown as EntryContent, known).map(({ kind, id }) => `${kind}/${id}`)
