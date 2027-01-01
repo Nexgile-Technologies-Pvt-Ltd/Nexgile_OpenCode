@@ -1,4 +1,5 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
+import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
@@ -17,6 +18,7 @@ export interface Console {
   /** For a file that the Runtime makes when somebody asks for it. */
   fetchFile: FetchFile
   connection: Connection
+  leaving: Leaving
   answers: Answers
   address: Address
   memory: Memory
@@ -48,10 +50,11 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   }
   // also when no answer came: it may have been done
   const client: Client = (id, ...rest) => (API_ROUTES[id].method === 'GET' ? ask(id, ...rest) : ask(id, ...rest).finally(() => answers.changed()))
-  const connection = new Connection({ build, probe: () => client('me.get'), ...options.connection })
+  const leaving = new Leaving(options.window ?? (globalThis.window as LeavingWindow | undefined))
+  const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, answers, address, memory, voice }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, memory, voice }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -151,6 +154,8 @@ export function usePlace(): Place {
 
 /** How old an answer may be when a page opens and shows it without asking anew, unless something was changed since. */
 const FRESH_MS = 2000
+/** Several parts of a page that show the same answer hear the same news one after the other: the first of them asks for all. */
+const SAME_MOMENT_MS = 50
 export const EVERY_MS = 30_000
 
 export interface Shown<T> extends Known<T> {
@@ -176,7 +181,9 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   const every = typeof options.every === 'function' ? options.every(known.data) : (options.every ?? EVERY_MS)
   useEffect(() => {
     if (waits) return
-    if (!answers.isFresh(key, FRESH_MS)) void ask()
+    // several parts of a page may show the same answer, and one question is enough for them. One that takes longer than others has its own time
+    if (!answers.isFresh(key, FRESH_MS) && (timeoutMs !== undefined || !answers.isComing(key))) void ask()
+    const askForAll = () => void (answers.isComing(key, SAME_MOMENT_MS) || ask())
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
       // an answer that takes longer than the time between two questions would never count, because the next question is there already
@@ -184,10 +191,10 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     }, every)
     const seen = () => {
       const last = answers.get(key).at
-      if (document.visibilityState === 'visible' && (last === null || Date.now() - last > every)) void ask()
+      if (document.visibilityState === 'visible' && (last === null || Date.now() - last > every)) askForAll()
     }
     document.addEventListener('visibilitychange', seen)
-    const off = connection.onBack(() => void ask())
+    const off = connection.onBack(askForAll)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', seen)

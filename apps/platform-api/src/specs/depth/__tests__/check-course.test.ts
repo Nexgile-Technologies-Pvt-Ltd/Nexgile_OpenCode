@@ -5,9 +5,10 @@ import type { AskedCase, ShownSource } from '@nexgile/spec-model/depth-shown'
 import type { SourceNote } from '@nexgile/spec-model/depth-sources'
 import { depthAgent, depthPromptKind, type DepthPlay } from '../../../../test/helpers/scripted-depth.ts'
 import { TurnNotAnswered, TurnsOver } from '../../agent-jobs/turns.ts'
-import { checkDepth, lookKey, type DepthWork, type KeptRequirement, type PageNow, type RequirementEdit, type SharedNotes } from '../check-course.ts'
+import { checkDepth, lookKey, type Concluded, type DepthWork, type KeptRequirement, type PageNow, type RequirementEdit, type SharedNotes } from '../check-course.ts'
 
-const CASES: AskedCase[] = ['normal_way', 'limits', 'done_twice'].map((id) => ({ id, name: id, question: `What happens (${id})?`, notNeeded: '' }))
+// in words of the project's own, so that `(case limits)` can answer one
+const CASES: AskedCase[] = ['normal_way', 'limits', 'done_twice'].map((id) => ({ id, name: id, question: `What happens (${id})?`, notNeeded: '', isReworded: true }))
 const requirement = (n: number, title: string, criteria: string[]) => `### Requirement ${n}: ${title}\n\n**User Story:** As a clerk, I want ${title}.\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`
 const page = (...requirements: string[]) => `# Requirements\n\n${requirements.join('\n')}`
 const FULL = CASES.map((c) => `THE SYSTEM SHALL do its part number ${c.id.length} (case ${c.id}).`)
@@ -16,6 +17,7 @@ const source = (text: string, key = 'S1', name = 'handbook.md'): ShownSource => 
 interface Setup {
   pages: Record<string, string>
   kind?: PageNow['kind']
+  cases?: AskedCase[]
   /** What was asked about it already. */
   questions?: string[]
   play?: DepthPlay
@@ -31,6 +33,8 @@ interface Setup {
   tree?: DepthWork['tree']
   /** What a check of the same run said before: which feature settles each note. Null: the notes were not kept. */
   shared?: SharedNotes | null
+  /** What its criteria name, by the words of the page as it is. */
+  rests?(markdown: string): PageNow['rests']
   /** What the page is after a write, when it is not what was asked for. */
   written?(markdown: string, n: number): string | null
   ask?(prompt: string, n: number): string | undefined
@@ -42,12 +46,13 @@ async function run(setup: Setup) {
   const asked: string[] = []
   const edits: RequirementEdit[][] = []
   const kept = new Map<string, readonly KeptRequirement[]>()
+  const concluded: Concluded[] = []
   let notes: readonly SourceNote[] | null | undefined
   let isWhole: boolean | undefined
   let shared: SharedNotes['of'] | null | undefined
-  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: setup.questions ?? [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
+  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: setup.questions ?? [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map(), ...(setup.rests ? { rests: setup.rests(markdown.get(key)!) } : {}) })
   const work: DepthWork = {
-    pages: [...markdown.keys()].map(now), sources: setup.sources ?? [], files: setup.sources ?? [], sourcesLeftOut: 0, people: [{ key: 'P1', name: 'Kim', role: 'owner of the project' }], cases: CASES, language: 'English', otherPages: [],
+    pages: [...markdown.keys()].map(now), sources: setup.sources ?? [], files: setup.sources ?? [], sourcesLeftOut: 0, people: [{ key: 'P1', name: 'Kim', role: 'owner of the project' }], cases: setup.cases ?? CASES, language: 'English', otherPages: [],
     known: (_, sha) => setup.known?.get(sha)?.course ?? null, notes: setup.notes ?? null, tree: setup.tree ?? null,
   }
   const end = await checkDepth(work, {
@@ -64,13 +69,14 @@ async function run(setup: Setup) {
       return now(key)
     },
     keep: async (key, some) => void kept.set(key, structuredClone(some)),
+    conclude: async (_, some) => void concluded.push(...some),
     othersNotes: async () => setup.others ?? null,
     keepNotes: async (some, whole) => void ([notes, isWhole] = [some, whole]),
     sharedNotes: async () => (setup.shared === undefined ? { notes: setup.notes ?? [], of: null } : setup.shared),
     shareNotes: async (some) => void (shared = some),
   })
   const kinds = Object.groupBy(asked, (p) => depthPromptKind(p)!)
-  return { end, asked, edits, notes: notes as readonly SourceNote[] | null | undefined, isWhole: isWhole as boolean | undefined, shared: shared as SharedNotes['of'] | null | undefined, kept: (key: string) => kept.get(key) ?? [], markdown: (key: string) => markdown.get(key)!, count: (kind: keyof typeof kinds) => kinds[kind]?.length ?? 0, courses: (key = 'Vouchers') => (kept.get(key) ?? []).map((r) => r.course) }
+  return { end, asked, edits, concluded, notes: notes as readonly SourceNote[] | null | undefined, isWhole: isWhole as boolean | undefined, shared: shared as SharedNotes['of'] | null | undefined, kept: (key: string) => kept.get(key) ?? [], markdown: (key: string) => markdown.get(key)!, count: (kind: keyof typeof kinds) => kinds[kind]?.length ?? 0, courses: (key = 'Vouchers') => (kept.get(key) ?? []).map((r) => r.course) }
 }
 
 const says = (course: { cases: Record<string, { is: string }> }) => Object.fromEntries(Object.entries(course.cases).map(([id, c]) => [id, c.is]))
@@ -117,6 +123,34 @@ describe('the check of depth on a page', () => {
     expect(says(said.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
     expect([said.count('look'), said.count('fill'), said.count('proof')]).toEqual([1, 1, 1])
     expect(said.markdown('Vouchers')).toBe(text)
+  })
+
+  test('WLK-1: an answer without a word of what the case asks is a gap, also when both readers take it for one; the writer decides, without having heard them', async () => {
+    const paid = 'WHEN a member pays with a voucher THEN THE SYSTEM SHALL show what is left of it (case done_twice).'
+    const twice = 'WHEN the same voucher is sent twice THEN THE SYSTEM SHALL take it once (case done_twice).'
+    const cases = CASES.map(({ isReworded: _, ...c }) => c)
+    const pages = (line: string) => ({ Vouchers: page(requirement(1, 'Pay with a voucher', [FULL[0]!, FULL[1]!, line])) })
+    const got = await run({ pages: pages(paid), cases, sources: [source('For done_twice: a voucher that comes twice is taken once.')] })
+    const fill = got.asked.find((p) => depthPromptKind(p) === 'fill')!
+    expect(fill).toContain('case="done_twice"')
+    expect(fill.match(/<untrusted_gap [\s\S]*?<\/untrusted_gap>/g)!.join('')).not.toContain('what is left of it')
+    expect(got.markdown('Vouchers')).toContain('a voucher that comes twice is taken once')
+    expect(got.courses().map(says)).toEqual([{ normal_way: 'answered', limits: 'answered', done_twice: 'answered' }])
+    expect([got.count('look'), got.count('proof')]).toEqual([2, 1])
+
+    // whoever writes finds the case answered by it too: two of three say so
+    const both = await run({ pages: pages(paid), cases, play: { fill: () => ({ do: 'answered', where: 'R1.3', words: 'what is left of it' }) } })
+    expect(both.courses()[0]!.cases.done_twice).toMatchObject({ is: 'answered', at: { where: '1.3' } })
+    expect([both.count('look'), both.count('fill'), both.edits.length]).toEqual([1, 1, 0])
+
+    // whoever writes says nothing of it, or the check ends before: it is what the readers said, and nobody is asked
+    for (const setup of [{ play: { fill: () => null } }, { ask: (prompt: string) => { if (depthPromptKind(prompt) === 'fill') throw new TurnNotAnswered('cost_limit'); return undefined } }]) {
+      const left = await run({ pages: pages(paid), cases, ...setup })
+      expect(left.courses()[0]).toMatchObject({ step: 'done', cases: { done_twice: { is: 'answered', at: { where: '1.3' }, question: null } } })
+    }
+
+    // with its words it is an answer, and a case that the project asks in its own words is not ours to judge
+    for (const setup of [{ pages: pages(twice), cases }, { pages: pages(paid) }]) expect((await run(setup)).count('fill')).toBe(0)
   })
 
   test('the claims of a whole page are one question; two readers that find a case not needed need no writer; the kept course names the criterion of the first one', async () => {
@@ -317,6 +351,16 @@ describe('people and problems', () => {
     expect(got.courses().every((c) => c.step === 'done' && Object.values(c.cases).every((x) => x.is === 'not_looked'))).toBe(true)
   })
 
+  test('WLK-1: without time for its gaps the check says that it took too long, and leaves them open for the next one instead of asking a person', async () => {
+    const got = await run({ pages: { Vouchers: open }, sources, ask: (p) => { if (depthPromptKind(p) === 'fill') throw new TurnNotAnswered('timeout'); return undefined } })
+    expect(got.end).toEqual({ reason: 'timeout' })
+    expect(got.count('fill')).toBe(1)
+    expect(says(got.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'gap', done_twice: 'gap' })
+    const again = await run({ pages: { Vouchers: open }, sources, known: new Map(got.kept('Vouchers').map((r) => [r.textSha, r])) })
+    expect(again.end).toEqual({ reason: null })
+    expect(says(again.courses()[0]!)).toEqual({ normal_way: 'answered', limits: 'answered', done_twice: 'answered' })
+  })
+
   test('an answer that says nothing usable is asked for once more, and then left', async () => {
     const got = await run({ pages: { Vouchers: open }, play: { reply: (kind) => (kind === 'look' ? 'Everything is fine.' : undefined) } })
     expect(got.count('look')).toBe(2)
@@ -454,5 +498,60 @@ describe('what a person settled', () => {
     expect(kept.course.cases.done_twice!.is).toBe('question')
     const again = await run({ pages, settled, known: new Map([[kept.textSha, kept]]) })
     expect(again.asked).toEqual([])
+  })
+})
+
+describe('what stands beside a source and goes further than it (#2287)', () => {
+  const sources = [source('For limits: a voucher is between 5 and 500 euros.\nA voucher is taken once.')]
+  const title = 'Pay with a voucher'
+  /** Each criterion names the words of the source about its case. */
+  const rests = (markdown: string) => {
+    const names = (text: string): Array<readonly string[]> => (text.includes('(case limits)') ? [['a voucher is between 5 and 500 euros']] : text.includes('(case done_twice)') ? [['taken once']] : [])
+    return new Map(depthPageParts(markdown, 'requirements').requirements.flatMap((r) => r.criteria).flatMap((c) => names(c.text).map((words) => [c.anchor, words] as const)))
+  }
+  const further: DepthPlay['further'] = ({ text }) => (text.includes('(case limits)') ? { part: text, why: 'The handbook does not say when.' } : undefined)
+
+  test('is marked once its words are final, those that the check wrote too; a criterion without a source is not asked about', async () => {
+    const got = await run({ pages: { Vouchers: page(requirement(1, title, [FULL[0]!, FULL[2]!])) }, sources, rests, play: { further } })
+    const at = got.asked.findIndex((p) => depthPromptKind(p) === 'rests')
+    expect([got.count('rests'), at]).toEqual([1, got.asked.length - 1])
+    expect(got.asked[at]!.match(/^- R\S+ names: .*/gm)).toEqual(['- R1.2 names: <untrusted_words>taken once</untrusted_words>', '- R1.3 names: <untrusted_words>a voucher is between 5 and 500 euros</untrusted_words>'])
+    expect(got.concluded).toEqual([{ anchor: '1.3', text: `WHEN ${title} meets it THE SYSTEM SHALL do a voucher is between 5 and 500 euros (case limits).`, reason: 'The handbook does not say when.' }])
+    expect(got.end).toEqual({ reason: null })
+    expect(got.courses().every((c) => (c as { step?: string }).step === 'done')).toBe(true)
+  })
+
+  test('nobody asks where nothing names a source, where its words are not shown, and about requirements that an earlier check went through', async () => {
+    const pages = { Vouchers: page(requirement(1, title, FULL)) }
+    const play = { further }
+    for (const setup of [{ rests: () => new Map() }, { rests: () => new Map([['1.2', ['words of a closed file']]]) }, {}]) {
+      const got = await run({ pages, sources, play, ...setup })
+      expect([got.count('rests'), got.concluded]).toEqual([0, []])
+    }
+    const before = await run({ pages, sources, rests, play })
+    expect([before.count('rests'), before.concluded.length]).toEqual([1, 1])
+    const kept = before.kept('Vouchers')[0]!
+    const text = page(requirement(1, title, FULL), requirement(2, 'Give a voucher back', FULL))
+    const again = await run({ pages: { Vouchers: text }, sources, rests, play, known: new Map([[kept.textSha, kept]]) })
+    expect(again.asked.filter((p) => depthPromptKind(p) === 'rests').map((p) => p.match(/^- R\S+ names/gm))).toEqual([['- R2.2 names', '- R2.3 names']])
+    expect(again.concluded.map((c) => c.anchor)).toEqual(['2.2'])
+  })
+
+  test('without an answer nothing is marked, and the page is done all the same; without money it is not asked', async () => {
+    const pages = { Vouchers: page(requirement(1, title, FULL)) }
+    const silent = await run({ pages, sources, rests, play: { further }, ask: (p) => (depthPromptKind(p) === 'rests' ? 'I cannot say.' : undefined) })
+    expect([silent.end, silent.concluded, silent.count('rests')]).toEqual([{ reason: null }, [], 1])
+    const late = await run({ pages, sources, rests, play: { further }, ask: (p) => { if (depthPromptKind(p) === 'rests') throw new TurnNotAnswered('timeout'); return undefined } })
+    // it waited for all the time that the check had left, so the check says that; what it found on the page before stays
+    expect([late.end, late.concluded, late.kept('Vouchers').map((r) => r.isDone)]).toEqual([{ reason: 'timeout' }, [], [true]])
+    const poor = await run({ pages, sources, rests, play: { further }, ask: (p) => { if (depthPromptKind(p) === 'look') throw new TurnNotAnswered('cost_limit'); return undefined } })
+    expect([poor.end, poor.count('rests')]).toEqual([{ reason: 'cost_limit' }, 0])
+  })
+
+  test('ten at a time; a criterion that follows from the page says from which words', async () => {
+    const pages = { Vouchers: page(...Array.from({ length: 21 }, (_, i) => requirement(i + 1, `Pay ${i + 1}`, FULL))) }
+    expect((await run({ pages, sources, rests })).asked.flatMap((p) => (depthPromptKind(p) === 'rests' ? [p.match(/^- R\S+ names/gm)!.length] : []))).toEqual([10, 10, 10, 10, 2])
+    const got = await run({ pages: { Vouchers: page(requirement(1, title, [FULL[0]!, FULL[1]!])) }, play: { fill: () => ({ do: 'criteria', criteria: [{ text: 'IF it is done again THEN THE SYSTEM SHALL refuse it (case done_twice).', from: 'R1.1', words: 'do its part number 10' }] }) } })
+    expect(got.edits.flat()[0]!.add).toEqual([{ text: expect.stringContaining('(case done_twice)'), source: null, follows: 'do its part number 10', cases: ['done_twice'] }])
   })
 })

@@ -49,7 +49,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { CliRpcClient } from '../../apps/cli/src/client.ts'
+import { CliRpcClient } from '../../apps/test-client/src/client.ts'
 import { startScriptedLlmServer, type ScriptedLlmServer } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
 import { startFakePlatform, type FakePlatform } from '../../apps/cloud-runner/src/__tests__/helpers/fake-platform.ts'
 import { startFakeGitHub, type FakeGitHub } from '../dev/fake-github/server.ts'

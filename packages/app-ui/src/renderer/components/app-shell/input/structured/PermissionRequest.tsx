@@ -149,7 +149,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           {alwaysAsk && (
             <div className="mt-2 flex flex-wrap gap-1">
               <span className={cn('inline-flex h-5 items-center rounded-full px-2 text-label-sm font-medium', alwaysAsk === 'rules' ? 'bg-foreground-5 text-foreground' : 'bg-destructive-tint text-destructive')}>
-                {alwaysAsk === 'rules' ? t('chat.alwaysAskRules') : alwaysAsk === 'deletion' ? t('chat.alwaysAskDeletion') : t('chat.alwaysAskProtectedPath')}
+                {alwaysAsk === 'rules' ? t('chat.alwaysAskRules') : alwaysAsk === 'deletion' ? t('chat.alwaysAskDeletion') : alwaysAsk === 'own_rights' ? t('chat.alwaysAskOwnRights') : t('chat.alwaysAskProtectedPath')}
               </span>
             </div>
           )}
@@ -243,7 +243,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
 
       {/* Why this asks in every mode */}
       {alwaysAsk && (
-        <DecisionFoot icon={<Lock />}>{t(alwaysAsk === 'rules' ? 'chat.alwaysAskRulesTip' : 'chat.alwaysAskTip')}</DecisionFoot>
+        <DecisionFoot icon={<Lock />}>{t(alwaysAsk === 'rules' ? 'chat.alwaysAskRulesTip' : alwaysAsk === 'own_rights' ? 'chat.alwaysAskOwnRightsTip' : 'chat.alwaysAskTip')}</DecisionFoot>
       )}
 
       {/* What "Always Allow" does */}

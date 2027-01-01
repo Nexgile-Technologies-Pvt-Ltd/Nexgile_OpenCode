@@ -9,13 +9,13 @@ import { oftenIn } from '../../inbox/often.ts'
 import { Others } from '../../inbox/pages/Others.tsx'
 import { Until } from '../../inbox/pages/parts.tsx'
 import { nameOfEntry } from '../../inbox/own-question.ts'
-import { Inbox } from '../../pages/Inbox.tsx'
-import { type AreaOfMe, beginsAtWork } from '../../pages/index.ts'
-import { caseInWords, nameOfRun } from '../../runs/name.ts'
+import { type AreaOfMe, beginsAtWork, PAGES } from '../../pages/index.ts'
+import { caseInWords } from '../../runs/name.ts'
 import { StateMark } from '../../runs/pages/StateMark.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { Waits } from '../../runs/pages/Waits.tsx'
 import { NoSuchPage } from '../../shell/NoSuchPage.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { workPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -30,6 +30,9 @@ import type { WorkPageProps } from '../work-pages.ts'
 import { Main } from '../WorkFrame.tsx'
 import { OneCase } from './OneCase.tsx'
 import { ToCases } from './ToCases.tsx'
+
+/** The same as in the Console, loaded when somebody opens a request: the list of the cases shows only the way there. */
+const INBOX = PAGES.find(({ path }) => path === 'inbox')!
 
 const EVERY_MS = 5000
 /** So many requests stand above the cases, and the rest behind a link. */
@@ -50,7 +53,7 @@ export function Cases({ area, me, rest }: WorkPageProps) {
     if (first === 'asked' && more.length <= 1 && more[0] !== 'unknown') return (
         <>
           <ToCases area={area.id} />
-          <Inbox area={area} me={me} rest={more} />
+          <OpenPage page={INBOX} area={area} me={me} rest={more} />
         </>
       )
     return more.length > 0 ? <NoSuchPage /> : <OneCase key={first} area={area} me={me} id={first} />
@@ -160,7 +163,7 @@ function OwnCases({ area }: { area: string }) {
               <li key={run.id} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
                 <div className="min-w-0">
                   <Link to={workPath(area, 'cases', run.id)} className="font-medium break-words underline-offset-2 hover:underline">
-                    <bdi>{visible(nameOfRun(run))}</bdi>
+                    <bdi>{visible(caseInWords(t, run, false))}</bdi>
                   </Link>
                   <p className="text-label break-words text-secondary">
                     {visible(run.workflowTitle ?? run.workflow)} · <time dateTime={run.createdAt}>{times.moment(run.createdAt)}</time>

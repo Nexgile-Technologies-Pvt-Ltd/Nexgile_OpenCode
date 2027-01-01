@@ -331,3 +331,16 @@ it("a time zone's name is read without its underscores", () => {
   expect(zoneName('America/Port_of_Spain')).toBe('America/Port of Spain')
   expect(zoneName('UTC')).toBe('UTC')
 })
+
+it('a moment in the hour that comes twice when summer time ends says which of the two it is, and no other does (#2215)', () => {
+  const at = (d: string, timeZone = 'Europe/Berlin', locale = 'en-GB') => formatDateTime(d, { locale, timeZone })
+  expect(['2026-10-24T23:59:59Z', '2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T02:30:00Z'].map(d => at(d))).toEqual(['25 Oct 2026, 01:59', '25 Oct 2026, 02:30 (GMT+2)', '25 Oct 2026, 02:30 (GMT+1)', '25 Oct 2026, 03:30'])
+  // when the clocks go forward an hour is missing, and none is there twice
+  expect(['2027-03-28T00:59:00Z', '2027-03-28T01:00:00Z'].map(d => at(d))).toEqual(['28 Mar 2027, 01:59', '28 Mar 2027, 03:00'])
+  expect(at('2026-11-01T06:30:00Z', 'America/New_York')).toBe('1 Nov 2026, 01:30 (GMT-5)')
+  expect(at('2026-10-25T01:30:00Z', 'Europe/Berlin', 'de')).toBe('25.10.2026, 02:30 (GMT+1)')
+  expect(at('2026-10-25T01:30:00Z', 'UTC')).toBe('25 Oct 2026, 01:30')
+  const range = (from: string, to: string) => formatDateTimeRange(from, to, { locale: 'en-GB', timeZone: 'Europe/Berlin' })
+  expect(range('2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z')).toBe('25 Oct 2026, 02:30 (GMT+2) – 25 Oct 2026, 02:30 (GMT+1)')
+  expect([range('no day', '2026-10-25T01:30:00Z'), range('2026-10-25T01:30:00Z', '')]).toEqual(['', ''])
+})

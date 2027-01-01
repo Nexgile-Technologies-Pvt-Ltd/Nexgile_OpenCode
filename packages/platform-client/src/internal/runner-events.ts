@@ -7,9 +7,10 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`;
- * AUT-7 `workstream_goal.changed`; MCH-5
- * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; AUT-4 `task_event.seen`;
+ * AUT-7 `workstream_goal.changed`; WIS-6 `look_back.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; AUT-8 `workstream.news`; MCH-5
+ * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6);
+ * LST-3 `work.refused`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -21,6 +22,7 @@ import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
 import { IncidentReport } from '../schemas/incidents.ts'
 import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIMITS } from '../schemas/message-rules.ts'
+import { ACTS_THAT_NEED_A_RIGHT, RULES_THAT_REFUSE } from '../schemas/rule-sets.ts'
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
@@ -186,6 +188,9 @@ export const BrowserProjectFileChangedData = z.strictObject({
   path: CheckoutPath.optional(),
   contentHash: z.string().regex(/^[0-9a-f]{64}$/),
 })
+
+/** CLI-9: somebody took over what they had set up in other tools: how many of each kind (`command 4, hook 1`), never a name or a path */
+export const SetupTakenData = z.strictObject({ kinds: z.string().regex(/^[a-z]+ \d+(?:, [a-z]+ \d+)*$/).max(200) })
 
 // --- HND-02 ---------------------------------------------------------------------------------------------------------
 
@@ -375,6 +380,22 @@ export const TaskStartChangedData = z.strictObject({
   at: iso,
 })
 
+/** AUT-4: events of GitHub that a task sees from inside its workspace (`GITHUB_EVENT_KINDS` of packages/shared, which a test compares). */
+export const TASK_EVENT_KINDS = ['pr_opened', 'pr_updated', 'pr_merged', 'pr_draft', 'ci_finished', 'push', 'release_published'] as const
+/**
+ * AUT-4: a task that looks at what comes in before it starts a run saw something at GitHub by itself: it goes to the platform, which asks its check. `key`
+ * is the event's own, the same each time it is told; `mark` the words in which a trigger on the platform knows it. The fields are texts of the pull request, the branch or the release, cut so that the event keeps
+ * to `RUNNER_EVENT_DATA_MAX_BYTES`; they stand with the message in the list of the task, and not in `runner_events`.
+ */
+export const TaskEventSeenData = z.strictObject({
+  taskId: z.string().min(1).max(100),
+  kind: z.enum(TASK_EVENT_KINDS),
+  key: z.string().min(1).max(500),
+  mark: z.string().min(1).max(500).optional(),
+  title: z.string().max(300),
+  fields: z.record(z.string().min(1).max(50), z.string().max(6_000)),
+})
+
 /**
  * AUT-5: a limit of a task skipped starts (`skipped`, once a day at most), or the task switched itself off (`off`) because so many starts in a
  * row were skipped or failed. The envelope's `title` is the name of the task, `projectSlug` its project. For the owners of the workspace.
@@ -423,6 +444,86 @@ export const WorkstreamGoalChangedData = z.strictObject({
 })
 
 /**
+ * AUT-8: news of a workstream that lives in a channel of a chat program: how it stands, what a thread of it came to, what its coordinator answered to words
+ * from a channel, a card on which it waits, what happened to its goal. A workstream that lives nowhere tells nothing. Secrets are masked and long words
+ * cut by the runner, and platform-api masks once more. Never what somebody wrote in the app, nor the coordinator's answers to it.
+ */
+const Conversation = z.string().min(1).max(200)
+const WorkstreamId = z.string().min(1).max(200)
+const WorkstreamThread = OutsideThreadChangedData.pick({ threadId: true, state: true, question: true, report: true, stopReason: true, pr: true, changedNothing: true, branch: true, landed: true, spentUsd: true, withoutPrice: true, budgetUsd: true, at: true }).extend({
+  title: z.string().max(300),
+  startedAt: iso,
+  /** When it came to this. */
+  since: iso,
+  /** The person, by their id. */
+  worksFor: z.string().min(1).max(200).optional(),
+})
+export const WorkstreamNewsData = z.strictObject({
+  projectId: WorkstreamId,
+  news: z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('now'),
+      now: z.strictObject({
+        projectId: WorkstreamId,
+        slug: z.string().min(1).max(200),
+        name: z.string().max(500),
+        isPaused: z.boolean(),
+        isArchived: z.boolean(),
+        goal: z
+          .strictObject({
+            id: WorkstreamId,
+            title: z.string().max(400),
+            state: z.enum(['active', 'paused', 'over']),
+            way: z.enum(['under', 'over']),
+            target: z.number().finite(),
+            unit: z.string().max(100),
+            values: z.array(z.strictObject({ at: iso, value: z.number().finite() })).max(100),
+            report: z.strictObject({ at: iso, text: z.string().max(2_000) }).optional(),
+          })
+          .nullable(),
+        spentUsd: z.number().min(0).finite(),
+        homes: z.array(z.strictObject({ id: WorkstreamId, report: z.string().min(1).max(200).optional() })).max(10),
+      }),
+    }),
+    z.strictObject({ kind: z.literal('thread'), thread: WorkstreamThread }),
+    z.strictObject({ kind: z.literal('said'), id: WorkstreamId, conversation: Conversation, text: z.string().max(6_000), isCut: z.literal(true).optional() }),
+    z.strictObject({ kind: z.literal('silent'), id: WorkstreamId, conversation: Conversation, why: z.enum(['failed', 'stopped', 'budget', 'nothing']), until: iso.optional() }),
+    z.strictObject({
+      kind: z.literal('card'),
+      conversation: Conversation.optional(),
+      card: z.strictObject({
+        id: WorkstreamId,
+        what: z.enum(['threads', 'choice', 'app']),
+        text: z.string().max(2_000),
+        options: z.array(z.string().max(300)).max(50),
+        recommended: z.int().min(0).max(50).optional(),
+        done: z.union([z.enum(['started', 'dismissed']), z.strictObject({ chose: z.string().max(300) })]).optional(),
+      }),
+    }),
+    z.strictObject({
+      kind: z.literal('goal'),
+      id: WorkstreamId,
+      what: z.enum(['reached', 'no_change', 'until', 'money', 'not_measured', 'paused']),
+      title: z.string().max(400),
+      value: z.string().max(200).optional(),
+      target: z.string().max(200).optional(),
+      why: z.string().max(200).optional(),
+    }),
+  ]),
+})
+export type WorkstreamNewsData = z.infer<typeof WorkstreamNewsData>
+
+/**
+ * WIS-6: a person took a proposal of a look back over, said no to it or took it back, or turned the look back at every chat on or off. `target`: where the
+ * proposal goes to. The event's `userId` is the person. No words of the proposal. Audit row `workspace.look_back_changed`.
+ */
+export const LookBackChangedData = z.strictObject({
+  change: z.enum(['taken', 'declined', 'undone', 'on_for_all', 'off_for_all']),
+  target: z.enum(['workstream', 'folder', 'memory', 'skill', 'rule', 'service', 'packages', 'ask']).optional(),
+  sessionId: z.string().min(1).max(200).optional(),
+})
+
+/**
  * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
  * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
  */
@@ -462,7 +563,6 @@ export const SideServiceChangedData = z.strictObject({
   version: z.string().min(1).max(20),
 })
 
-/** Every event type and the schema of its `data`. */
 /** CTL-13: a rule for messages found something. Never what it was; the event's `userId` is whoever the work was for. */
 export const MessageRuleHitData = z.strictObject({
   ruleId: z.uuid(),
@@ -477,6 +577,18 @@ export const MessageRuleHitData = z.strictObject({
   of: z.uuid().optional(),
 })
 
+/**
+ * LST-3: an agent, somebody at a terminal or a schedule was kept from something, by a right that the person does not have (CTL-3) or by a set of rules
+ * (CTL-6); the event's `userId` is that person, where one is known. The same thing comes once an hour. Audit row `workspace.work_refused`.
+ */
+const Typed = z.literal(true).optional()
+export const WorkRefusedData = z.discriminatedUnion('by', [
+  z.strictObject({ by: z.literal('right'), what: z.enum(ACTS_THAT_NEED_A_RIGHT), typed: Typed }),
+  /** `host`: the address, for a rule for the network. */
+  z.strictObject({ by: z.literal('rules'), what: z.enum(RULES_THAT_REFUSE), host: z.string().min(1).max(253).optional(), typed: Typed }),
+])
+
+/** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
   'repository.untrusted': RepositoryUntrustedData,
@@ -501,18 +613,25 @@ export const RUNNER_EVENT_TYPES = {
   'browser_secret.deleted': BrowserSecretChangedData,
   'browser_project_file.approved': BrowserProjectFileChangedData,
   'browser_project_file.revoked': BrowserProjectFileChangedData,
+  'setup.taken': SetupTakenData,
+  'setup.keys_saved': z.strictObject({}),
+  'setup.commands_allowed': z.strictObject({}),
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
   'work_item_thread.tried': WorkItemThreadTriedData,
   'outside_thread.changed': OutsideThreadChangedData,
   'task_start.changed': TaskStartChangedData,
+  'task_event.seen': TaskEventSeenData,
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
   'workstream_goal.changed': WorkstreamGoalChangedData,
+  'workstream.news': WorkstreamNewsData,
+  'look_back.changed': LookBackChangedData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,
   'message_rule.hit': MessageRuleHitData,
+  'work.refused': WorkRefusedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

@@ -115,6 +115,10 @@ type Client struct {
 	mu    sync.Mutex
 	// settings that a resource of this run stands for
 	claimed map[string]bool
+
+	offMu sync.Mutex
+	// kinds that the organisation has switched off, once somebody asked
+	off map[string]bool
 }
 
 type held struct {
@@ -190,6 +194,13 @@ func (c *Client) Org(ctx context.Context) (string, error) {
 		Items []struct{ ID, Slug, Name string }
 	}
 	if err := c.send(ctx, http.MethodGet, "/api/v1/orgs", nil, nil, &orgs); err != nil {
+		var r *Refusal
+		if errors.As(err, &r) && r.Code == "insufficient_scope" {
+			why := *r
+			why.Message = fmt.Sprintf("To find the organisation %q by its name the token needs the scope org:read too. With the id of the organisation instead of the name it does not.", c.org)
+			why.Details = nil
+			return "", &why
+		}
 		return "", err
 	}
 	names := []string{}
@@ -361,7 +372,27 @@ func (c *Client) Kinds(ctx context.Context) ([]KindInfo, error) {
 	var is struct {
 		Kinds []KindInfo `json:"kinds"`
 	}
-	return is.Kinds, c.send(ctx, http.MethodGet, path, nil, nil, &is)
+	if err := c.send(ctx, http.MethodGet, path, nil, nil, &is); err != nil {
+		return nil, err
+	}
+	return is.Kinds, nil
+}
+
+// IsOff says whether the organisation has the part of the platform with this kind switched off. It asks once.
+func (c *Client) IsOff(ctx context.Context, kind string) (bool, error) {
+	c.offMu.Lock()
+	defer c.offMu.Unlock()
+	if c.off == nil {
+		infos, err := c.Kinds(ctx)
+		if err != nil {
+			return false, err
+		}
+		c.off = map[string]bool{}
+		for _, info := range infos {
+			c.off[info.Kind] = !info.IsOn
+		}
+	}
+	return c.off[kind], nil
 }
 
 func (c *Client) held(kind string) *held {

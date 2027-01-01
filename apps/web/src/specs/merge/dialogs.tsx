@@ -23,9 +23,10 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion, useEditVersions } from '../edit-version'
 import { everyPage, pageAt } from '../every-page'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { OwnerOptions, type Members } from '../open-points/parts'
-import { Text, useKey, useSave } from '../parity/closing/dialogs'
+import { Text, useSave } from '../parity/closing/dialogs'
 import { FolderSelect, useOnce } from '../parity/dialogs'
 import { describedBy, Field } from '../parity/parts'
 import { andMore, NAMED_IN_SENTENCE } from '../some-of'
@@ -107,7 +108,7 @@ export function StartDialog({ orgId, project, client, onClose, onStarted }: { or
   const words = useWords()
   const id = useId()
   const { busy, problem, run } = useSave(() => undefined, mergeProblem)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const [touched, setTouched] = useState(false)
   const [name, setName] = useState('')
   const [sides, setSides] = useState<readonly SideForm[]>([{ key: 0, project: '', folder: '' }, { key: 1, project: '', folder: '' }])

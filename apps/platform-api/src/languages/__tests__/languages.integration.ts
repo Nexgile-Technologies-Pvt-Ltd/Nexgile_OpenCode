@@ -93,6 +93,23 @@ describe('the organisation', () => {
     expect(rows).toHaveLength(2)
     expect((await w.call(owner, 'GET', standardOf(org.id))).body.language).toBe(rows[1]!.details.language)
   })
+
+  test('two people who both saw the same one: the second is told and changes nothing, until they have seen the new one', async () => {
+    const { owner, admin, org } = await company()
+    const set = (who: typeof owner, language: string | null, was: string | null) => w.call(who, 'PUT', standardOf(org.id), { language, was })
+    const answers = await Promise.all([set(owner, 'it', null), set(admin, 'ko', null)])
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409])
+    const late = answers.find(({ status }) => status === 409)!
+    expect(late.body.error).toMatchObject({ code: 'conflict', details: { reason: 'version_conflict' } })
+    const first = answers.find(({ status }) => status === 200)!.body.language as string
+    expect((await w.call(owner, 'GET', standardOf(org.id))).body.language).toBe(first)
+    expect(await w.t.admin`select 1 from audit_events where org_id = ${org.id} and action = 'org.language_changed'`).toHaveLength(1)
+    // the same choice as somebody else's is no conflict; a choice after a look at the new one counts
+    expect((await set(admin, first, null)).status).toBe(200)
+    expect((await set(admin, 'fr', first)).body).toEqual({ language: 'fr' })
+    expect((await set(admin, null, 'fr')).body).toEqual({ language: null })
+    expect((await w.call(owner, 'PUT', standardOf(org.id), { language: 'fr', was: 'xx' })).status).toBe(400)
+  })
 })
 
 describe('the switch', () => {

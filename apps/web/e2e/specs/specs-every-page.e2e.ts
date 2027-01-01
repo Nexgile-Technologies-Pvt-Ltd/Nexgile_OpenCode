@@ -12,6 +12,7 @@
  *   sideways, and the bars above the page leave it most of the window, also the list of the documents beside a text.
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
  * - No two buttons or fields of a page say the same (`support/same-names.ts`).
+ * - In the built app a page looks the same whichever of the style files was loaded last (`support/style-order.ts`).
  * - On paper (Ctrl+P) each page says its name, fits the sheet and cuts nothing off (`support/on-paper.ts`).
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
  * - For who asked the system for less motion (the Editor) all of this holds too, and nothing slides, turns or goes round for ever, from
@@ -32,6 +33,7 @@ import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sameNames } from '../support/same-names.ts'
 import { sideways } from '../support/sideways.ts'
@@ -43,6 +45,7 @@ import { openStill } from './support/measure.ts'
 import { clientOf, expect, isInDepth, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { lostOnPaper } from './support/on-paper.ts'
+import { looksDifferent } from './support/style-order.ts'
 import { missedByThumb } from './support/thumb.ts'
 import { typedIsLost } from './support/typed-stays.ts'
 
@@ -93,11 +96,13 @@ interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
   /** `widths`: only whether it fits. */
-  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'writing'
+  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'writing' | 'styles'
   /** What axe says of these pages is a test of its own, whose `look` is `axe`. */
   isAxeElsewhere?: true
   /** For a person who asked the system for less motion. */
   isCalm?: true
+  /** A finger and a phone, where `look` does not say so. */
+  isPhone?: true
 }
 const onPhone = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 844 })), look: 'phone' })
 const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 900 })), look: 'computer' })
@@ -116,6 +121,10 @@ const CALM: readonly Windows[] = [{ ...onPhone(390, 320), isCalm: true }, { ...o
 const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0.4 }, { width: 320, height: 256, room: 0.9 }, { width: 1280, height: 900, letters: 200 }, { width: 390, height: 844, letters: 200 }], look: 'zoomed' }]
 
 const WRITING: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'writing' }]
+const STYLES: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'styles' }, { sizes: [{ width: 390, height: 844 }], look: 'styles', isPhone: true }]
+
+/** The style files of the built app that the walks came across. */
+const styles = new Set<string>()
 
 /** What is left to look at, and what was seen: the pages lead to each other. */
 class Pages {
@@ -233,6 +242,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         isOpen = false
         return
       }
+      if (look === 'styles') return say(first, 'looks different with its style files in another order', await looksDifferent(page, styles))
       for (const size of sizes) {
         await resize(page, size)
         say(size, 'wider than the window', await sideways(page))
@@ -280,8 +290,9 @@ async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page,
   const found: Found = { problems: [], seen: new Set(), outside: new Set() }
   for (const one of windows) {
     const pages = new Pages(first)
+    const isPhone = one.look === 'phone' || one.isPhone === true
     await Promise.all(Array.from({ length: LANES }, async () => {
-      const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: one.look === 'phone', isMobile: one.look === 'phone' })
+      const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: isPhone, isMobile: isPhone })
       try {
         await walk(context, base, pages, one, found, notTheirs)
       } finally {
@@ -314,6 +325,14 @@ test('made larger by 200 and 400 percent, and with letters twice as large, every
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
   expect((await walkAs(browser, shop, 'the Owner, made larger', shop.team.owner.page, ZOOMED, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+// `@perf`: the tests of the built app
+test('every page looks the same whichever of its style files was loaded last @perf', async ({ browser, browserName, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  test.skip((await isDevelopmentVersion(shop.team.owner.page)) || browserName !== 'chromium', 'for the files of the built app; the rule is the same in every browser')
+  expect((await walkAs(browser, shop, 'the Owner, by another way', shop.team.owner.page, STYLES, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 test('a minute goes by, or somebody comes back from another tab: on every page what they are typing stays, and the caret with it', async ({ browser, specsTeam }) => {

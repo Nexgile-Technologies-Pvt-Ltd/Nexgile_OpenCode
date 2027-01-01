@@ -63,6 +63,23 @@ test('a yes on the card books exactly what stands on it, once, also when it is p
   await expect.poll(async () => (await heardOn(page)).filter(({ text }) => text.includes(`EUR 48.05 for ${number} is on its way.`)).length).toBe(1)
 })
 
+test('the file that came with the message stands behind the card, for whoever wants to know more before the yes', async ({ bench, context }) => {
+  const number = invoice()
+  const { page, card } = await talking(bench, context, 'Hello', { invoices: { [number]: '48.06' } })
+  await page.locator('input[type=file]').setInputFiles({ name: 'letter.txt', mimeType: 'text/plain', buffer: Buffer.from('The lamp came broken.') })
+  await expect(page.getByRole('list', { name: 'Files for this message' }).or(page.getByRole('group', { name: 'Files for this message' })).first()).toContainText('letter.txt')
+  await page.getByRole('textbox', { name: /^Write to/ }).fill(`Please pay 48.06 back for ${number}.`)
+  // the file has to be there first
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  const one = card('Book a refund: EUR 48.06')
+  await expect(one).toContainText('Waits for your yes')
+  await one.getByText('More about it').click()
+  await expect(one.getByRole('listitem').filter({ hasText: 'letter.txt' })).toBeVisible()
+  await expect(yes(one)).toBeEnabled()
+  await expectAccessible(page)
+})
+
 test('a no with a reason: nothing is booked, and the card says who said no', async ({ bench, context }) => {
   const { page, card, number, title } = await small(bench, context, '12.00')
   await read(yes(card(title)))

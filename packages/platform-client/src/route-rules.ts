@@ -26,6 +26,8 @@ export const NON_API_PUBLIC_PATHS: Readonly<Record<string, string>> = {
   '/readyz': 'readiness probe (PLT-01)',
   '/mcp': 'MCP endpoint (HND-01)',
   '/.well-known/oauth-authorization-server': 'RFC 8414 fixes this path (HND-06)',
+  '/.well-known/openid-configuration': 'OpenID Connect Discovery 1.0 fixes this path (MCH-13)',
+  '/.well-known/jwks.json': 'the keys beside it (MCH-13)',
   '/.well-known/oauth-protected-resource/mcp': 'RFC 9728 fixes this path (HND-06)',
   '/.well-known/oauth-protected-resource/api': 'RFC 9728 fixes this path (HND-06)',
   '/.well-known/oauth-protected-resource/gateway': 'RFC 9728 fixes this path (HND-05)',

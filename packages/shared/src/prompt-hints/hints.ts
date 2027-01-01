@@ -142,6 +142,28 @@ function taskOf(sentence: string, asked: boolean): PromptTask | null {
   return null
 }
 
+const sentenceIn = (text: string): string => text.split(/[.!?:\n](?:\s|$)/, 1)[0]!
+
+/** Whether a message asks for work of its own. */
+export const asksForWork = (message: string): boolean => taskOf(sentenceIn(message.trim().slice(0, PROMPT_HINT_MAX_CHARS)), message.includes('?')) !== null
+
+/** What the words of a message say of each part, and how surely. */
+function saidOf(text: string, all: readonly string[] = tokens(text)) {
+  const value = VALUE.test(text)
+  return {
+    value,
+    result: value || all.some(word => RESULT.has(word)) ? 2 : 0,
+    problem: all.some(word => SYMPTOM.has(word)) ? 1 : 0,
+    place: NAMED_PLACE.test(text) ? 2 : NEAR_PLACE.test(text) ? 1 : 0,
+    check: CHECK.test(text) ? 1 : 0,
+  }
+}
+
+/** Whether a message says this part. */
+export function saysPart(message: string, part: PromptPart): boolean {
+  return part !== 'repository' && message.length <= PROMPT_HINT_MAX_CHARS && saidOf(message)[part] > 0
+}
+
 /**
  * The one hint for a first message, or null: when nothing important is missing, and whenever the rules are not sure.
  * Pure and quick: it reads at most `PROMPT_HINT_MAX_CHARS` characters.
@@ -156,7 +178,7 @@ export function promptHintFor(message: string, { hasCode = true, files = 0 }: Pr
   if (all.length < 2 || GOES_ON.has(all[all.length - 1]!)) return null
   if (all.some(word => OTHER_LANGUAGE.has(word))) return null
 
-  const sentence = text.split(/[.!?:\n](?:\s|$)/, 1)[0]!
+  const sentence = sentenceIn(text)
   const task = taskOf(sentence, text.includes('?'))
   if (!task) return null
   const reference = REFERENCE.test(text)
@@ -164,11 +186,8 @@ export function promptHintFor(message: string, { hasCode = true, files = 0 }: Pr
   if (!hasCode && !reference) return { task, asks: 'repository', form }
   if (reference || text.split('\n').length > 4) return null
 
-  const value = VALUE.test(text)
-  const result = value || all.some(word => RESULT.has(word)) ? 2 : 0
-  const problem = all.some(word => SYMPTOM.has(word)) ? 1 : 0
-  const place = NAMED_PLACE.test(text) ? 2 : NEAR_PLACE.test(text) ? 1 : 0
-  const check = task !== 'tests' && CHECK.test(text) ? 1 : 0
+  const { value, result, problem, place, ...said } = saidOf(text, all)
+  const check = task !== 'tests' ? said.check : 0
   const length = all.length >= 20 ? 2 : all.length >= 12 ? 1 : 0
   if (result + problem + place + check + length >= ENOUGH) return null
   // "Change the title to "Welcome"", "Remove `legacyMode`"

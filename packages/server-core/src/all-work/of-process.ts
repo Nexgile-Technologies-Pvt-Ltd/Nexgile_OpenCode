@@ -1,9 +1,10 @@
 /** The list of all work (CLI-8) of this process: its chats and its threads, in the desktop app and on a runner. */
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { getThreadsService, whenThreadsServiceStarts } from '../threads/service'
+import { deliverToChat } from './deliver'
 import { WorkHere, type WorkHereDeps } from './here'
 
-type Chats = Pick<ISessionManager, 'chatsNow' | 'onChatEvent' | 'respondToPermission' | 'respondToUserQuestion'>
+type Chats = Pick<ISessionManager, 'chatsNow' | 'onChatEvent' | 'respondToPermission' | 'respondToUserQuestion' | 'sendMessage' | 'getSession'>
 
 /** Null: these chats can not be listed (a stand-in of a test). */
 export function workOfProcess(chats: Chats, { home, log }: Pick<WorkHereDeps, 'home' | 'log'>): WorkHere | null {
@@ -26,6 +27,8 @@ export function workOfProcess(chats: Chats, { home, log }: Pick<WorkHereDeps, 'h
       }
     },
     tellThread: (workspaceId, projectId, threadId, text, author) => getThreadsService().sendToThread(workspaceId, projectId, threadId, text, author ? { author } : undefined),
+    hasMessage: async (chatId, sentAs) => (await chats.getSession(chatId))?.messages.some(message => message.sentAs === sentAs) ?? false,
+    say: (workspaceId, chatId, text, options) => deliverToChat(chats, workspaceId, chatId, text, options),
   })
 }
 

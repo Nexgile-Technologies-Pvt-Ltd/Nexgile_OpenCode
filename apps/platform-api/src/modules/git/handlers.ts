@@ -16,7 +16,9 @@
  * The module writes its own audit rows in the transaction of each change.
  */
 import { REPOSITORY_SYNC_MIN_SECONDS, type ROUTES } from '@nexgile/platform-client'
-import { orgScope } from '../../authz/authorize.ts'
+import { showRepositoriesOf } from '@nexgile/db'
+import { isServiceToken, memberIdOf, orgScope } from '../../authz/authorize.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { actingPerson } from '../../http/acting.ts'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -346,7 +348,11 @@ export function gitHandlers(deps: AppDeps): {
       async handle(ctx, { query }) {
         const { tx } = orgScope(ctx)
         const after = decodeRepositoryCursor(query.cursor)
-        const rows = await listRepositories(tx, { limit: query.limit, ...(query.query ? { query: query.query } : {}), ...(query.installationId ? { installationId: query.installationId } : {}), ...(after ? { after } : {}) })
+        // the pages that set something for a repository name every one, to whoever connects them
+        const isWhole = query.whole === 'true' && memberAllows(ctx.org!.standing, 'git.installation.manage')
+        const readable = isWhole ? null : await deps.rights.limitIn(tx, isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal))
+        const list = () => listRepositories(tx, { limit: query.limit, readable, ...(query.query ? { query: query.query } : {}), ...(query.installationId ? { installationId: query.installationId } : {}), ...(after ? { after } : {}) })
+        const rows = isWhole ? await showRepositoriesOf(tx, null, list) : await list()
         const page = rows.slice(0, query.limit)
         const more = rows.length > query.limit
         const c = await repositoryContext(tx, git.github.webUrl, deps.now())

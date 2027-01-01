@@ -19,7 +19,7 @@
  *   reads the Context without Add or Unlink; Unlink removes a link and the history names it; axe on both pages.
  * - QAL-2: a new item is for a feature that the product has and for one of its rules.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { fullWorkItems, type WorkItem, type WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -73,6 +73,13 @@ async function approveThroughTasks(team: SpecsTeam, target: EditorSpec): Promise
 /** The cross of a link of an item. */
 const UNLINK = '[data-item-rest-off]'
 
+/** With Enter. Safari keeps the first Enter for the keys that it proposes under the field, and its engine here keeps every one: there it is the button beside it. */
+async function addDependency(field: Locator, key: string): Promise<void> {
+  await field.fill(key)
+  if (field.page().context().browser()?.browserType().name() !== 'webkit') return await field.press('Enter')
+  await field.page().locator('form', { has: field }).getByRole('button', { name: en('specs.workItems.page.add'), exact: true }).click()
+}
+
 async function openItem(page: Page, team: SpecsTeam, projectKey: string, key: string): Promise<void> {
   await page.goto(specsPaths.item(team.orgSlug, projectKey, key))
   await expect(workItem(page)).toHaveAttribute('data-work-item', key)
@@ -113,8 +120,7 @@ test('AC1, AC6: approving the tasks phase makes WI-1 to WI-5, listed, chipped an
   // the refused add (409 dependency_cycle) is logged by the browser as a failed load of this address
   team.people[EDITOR]!.consoleGuard.allow(/\/work-items\/WI-1\/dependencies$/)
   const dependency = await itemBox(editor, 'waitsFor', '[data-item-add-dependency]')
-  await dependency.fill('WI-2')
-  await dependency.press('Enter')
+  await addDependency(dependency, 'WI-2')
   await expect(editor.locator('[data-item-problem]')).toContainText(en('specs.workItems.errors.dependencyCycle'))
   expect((await itemOf(team, 'WI-1')).waitsFor).toEqual([])
 })
@@ -286,11 +292,9 @@ test('#1116: a parent that is refused stays said after another refusal was put r
   await expect(problem).toContainText(en('specs.workItems.errors.parent'))
 
   const waitsFor = await itemBox(editor, 'waitsFor', '[data-item-add-dependency]')
-  await waitsFor.fill(made.key)
-  await waitsFor.press('Enter')
+  await addDependency(waitsFor, made.key)
   await expect(problem).toContainText(en('specs.workItems.errors.dependencyCycle'))
-  await waitsFor.fill(other.key)
-  await waitsFor.press('Enter')
+  await addDependency(waitsFor, other.key)
   await expect.poll(async () => (await itemOf(team, made.key)).waitsFor.map((item) => item.key)).toEqual([other.key])
 
   await expect(problem).not.toContainText(en('specs.workItems.errors.dependencyCycle'))
@@ -309,7 +313,7 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   const url = form.locator('[data-item-external-url]')
   const add = form.getByRole('button', { name: en('specs.workItems.page.add') })
   await expect(add).toBeDisabled()
-  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'example.com/ABC-1', `https://example.com/${'a'.repeat(2_100)}`]) {
+  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'the page of ABC-1', `https://example.com/${'a'.repeat(2_100)}`]) {
     await url.fill(refused)
     await url.press('Enter')
     await expect(form.getByRole('alert'), refused).toHaveText(en('specs.workItems.page.externalLinkRefused', { max: '2,048' }))
@@ -349,7 +353,8 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(form).toHaveCount(0)
   await openForm()
   await expect(url).toHaveValue('')
-  await url.fill('https://www.figma.com/file/abc?node-id=1')
+  // as people write an address: without https://
+  await url.fill(' www.figma.com/file/abc?node-id=1')
   await add.click()
   await expect(row).toHaveCount(2)
   await expect(row.nth(1).locator('[data-item-link-url]')).toHaveText('https://www.figma.com/file/abc?node-id=1')
@@ -374,6 +379,14 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(row).toHaveCount(1)
   await expect(row.first().locator('[data-item-link-url]')).toContainText('www.figma.com')
   expect((await itemOf(team, made.key)).links.map(l => l.kind === 'external' ? l.ref.url : null)).toEqual(['https://www.figma.com/file/abc?node-id=1'])
+
+  // somebody else took the last one away a moment ago: that is what was wanted, and nothing went wrong
+  const [left] = (await itemOf(team, made.key)).links
+  await clientOf(team).call('specs.workItems.removeLink', { params: { orgId: team.orgId, key: made.key, linkId: left!.id } })
+  team.people[EDITOR]!.consoleGuard.allow(/\/links\/[^/]+$/)
+  await row.first().locator(UNLINK).click()
+  await expect(row).toHaveCount(0)
+  await expect(editor.getByRole('alert')).toHaveCount(0)
 })
 
 /** WI-3: the requirements of the Context test, with the heading an item links to. */

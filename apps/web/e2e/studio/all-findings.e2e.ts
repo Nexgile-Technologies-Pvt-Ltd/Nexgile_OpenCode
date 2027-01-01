@@ -9,6 +9,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { platformClient } from '../support/platform.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -20,7 +21,7 @@ import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, stat
 import { serverAway } from './support/lost-answers.ts'
 import type { TextFile } from './support/projects.ts'
 import { ADMIN, as } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -342,6 +343,7 @@ test('who is told, and how: what a person chooses, what is set for everybody, an
   await expect(fixed.locator('[data-saved]')).toHaveText('Saved.')
   await expect(way(mine, 'critical', 'email')).toBeDisabled()
   await expect(mine.locator('[data-news="critical"]')).toContainText('for everybody')
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   const row = page.locator('[data-preferences-type="studio.finding.critical"]')
   await page.locator('[data-preferences-scope]').click()
@@ -429,7 +431,7 @@ test('the report and its file say the same as the page, and a repair of weeks ag
   await press(page, 'report-file').click()
   const file = await saving
   expect(file.suggestedFilename()).toMatch(/\.csv$/)
-  const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+  const rows = (await readFile(await savedAt(file), 'utf8')).trim().split(/\r?\n/)
   expect(rows).toHaveLength(1 + 6 + 1)
   expect(rows[0]).toContain('Month')
   expect(rows.at(-1)).toMatch(new RegExp(`^"?All months"?,3,1,1,0,2,.*,${about}`))
@@ -468,7 +470,7 @@ test('what each role sees: a viewer changes nothing, an auditor reads every find
     await shot(page, 'auditors')
     const saving = page.waitForEvent('download')
     await press(page, 'audit-file').click()
-    const text = await readFile(await (await saving).path(), 'utf8')
+    const text = await readFile(await savedAt(await saving), 'utf8')
     expect(text.trim().split(/\r?\n/)).toHaveLength(8)
     expect(text).not.toMatch(/other tickets|whole invoice/)
     await filterBy(page, 'severity', 'critical')
@@ -540,6 +542,7 @@ test('with the switch off nothing of it is there, and what was found is still th
     await expect(page.locator('[data-findings-of-all], [data-findings], [data-findings-report], [data-findings-messages], [data-findings-audit]')).toHaveCount(0)
   }
   for (const path of ['findings/agents', 'findings/told', 'findings/report', 'findings/audit']) expect((await page.request.get(`/api/v1/orgs/${org.id}/studio/${path}`)).status(), path).toBe(403)
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   await expect(page.locator('[data-preferences-category]').first()).toBeVisible()
   await page.locator('[data-preferences-scope]').click()

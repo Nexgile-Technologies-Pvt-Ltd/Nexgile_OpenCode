@@ -1,25 +1,40 @@
-/** What stays open ends when its caller is outside (CTL-4): the event streams of an organisation, for http/bind-routes.ts. */
+/** What stays open ends when its caller may not have it any longer: the event streams of an organisation, for http/bind-routes.ts. */
 import type { Principal } from '../../http/context.ts'
 import type { AddressLists } from './address-lists.ts'
 
-/** The stream as it is, until a list keeps its caller out: then it ends, and the page that asks again hears why. */
-export function untilOutside<T>(body: ReadableStream<T>, lists: Pick<AddressLists, 'onLook' | 'outside'>, principal: Principal, orgId: string): ReadableStream<T> {
+/** Something that can end a stream: it calls `end` once, and forgets the stream when its answer is called. */
+export type StreamEnd = (end: () => void) => () => void
+
+/** CTL-4: an address list keeps the caller out by now. */
+export const onceOutside =
+  (lists: Pick<AddressLists, 'onLook' | 'outside'>, principal: Principal, orgId: string): StreamEnd =>
+  (end) =>
+    lists.onLook(() => {
+      if (lists.outside(principal, orgId)) end()
+    })
+
+/** The stream as it is, until one of these ends it: the page that asks again hears why. */
+export function untilEnded<T>(body: ReadableStream<T>, ends: readonly StreamEnd[]): ReadableStream<T> {
   const reader = body.getReader()
   let isOver = false
-  let forget = () => {}
+  const forget: Array<() => void> = []
   const over = (close?: () => void) => {
     if (isOver) return
     isOver = true
-    forget()
+    for (const one of forget) one()
     close?.()
   }
   return new ReadableStream<T>({
     start(controller) {
-      forget = lists.onLook(() => {
-        if (isOver || !lists.outside(principal, orgId)) return
-        over(() => controller.close())
-        void reader.cancel().catch(() => undefined)
-      })
+      for (const one of ends) {
+        forget.push(
+          one(() => {
+            if (isOver) return
+            over(() => controller.close())
+            void reader.cancel().catch(() => undefined)
+          }),
+        )
+      }
     },
     async pull(controller) {
       try {

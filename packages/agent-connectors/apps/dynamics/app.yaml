@@ -263,6 +263,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: user_impersonation
     input:
@@ -453,6 +454,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: user_impersonation
     input:
@@ -654,6 +656,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: user_impersonation
     input:
@@ -844,6 +847,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: user_impersonation
     input:
@@ -965,6 +969,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: user_impersonation
     input:
@@ -994,6 +999,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: user_impersonation
     input: { type: object, properties: { object: { type: string, title: "Kind of record: its name in an address of Dynamics 365, such as incidents or new_machines", maxLength: 128 }, record: { type: string, title: Number of the record, maxLength: 36 } }, required: [object, record] }
@@ -1015,6 +1021,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: user_impersonation
     input: { type: object, properties: { case: { type: string, title: Number of the case, maxLength: 36 } }, required: [case] }
@@ -1035,6 +1042,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: user_impersonation
     input: { type: object, properties: { contact: { type: string, title: Number of the contact, maxLength: 36 } }, required: [contact] }
@@ -1055,6 +1063,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: user_impersonation
     input: { type: object, properties: { company: { type: string, title: Number of the company, maxLength: 36 } }, required: [company] }
@@ -1075,6 +1084,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: user_impersonation
     input: { type: object, properties: { opportunity: { type: string, title: Number of the deal, maxLength: 36 } }, required: [opportunity] }
@@ -1095,6 +1105,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/dynamics365/customer-service/develop/case-entities
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: user_impersonation
     input:
@@ -1120,6 +1131,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/model-driven-apps/clientapi/reference/xrm-webapi/online/execute
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: user_impersonation
     input:
@@ -1189,6 +1201,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: user_impersonation
     input:
@@ -1215,6 +1228,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: key
     right: user_impersonation
     input:
@@ -1285,6 +1299,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: key
     right: user_impersonation
     input:
@@ -1335,6 +1350,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/update-delete-entities-using-web-api
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: user_impersonation
     input: { type: object, properties: { task: { type: string, title: Number of the task, maxLength: 36 } }, required: [task] }

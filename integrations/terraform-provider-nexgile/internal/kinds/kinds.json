@@ -11,6 +11,7 @@
   "version": "Any number. Another one writes `{name}_wo` again.",
   "details": "What the platform says besides, and nobody can set.",
   "organization": "The id of the organisation.",
+  "person": "The id of the person, as `id` here, by the name that it has where the files keep the person.",
   "all": "The ids of all of them.",
   "ids": "The id of each, by its `{key}`. A name that several have is left out."
  },
@@ -719,6 +720,27 @@
      "as": "approve_own",
      "words": "Whether people may approve a pull request of their own here, or one that an agent opened for them.",
      "type": "bool",
+     "required": true
+    },
+    {
+     "name": "repositories",
+     "as": "repositories",
+     "words": "Which repositories a person sees.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "by",
+       "as": "by",
+       "words": "The ones of the list for everybody, or for each person what they may read at the Git server.",
+       "type": "string",
+       "enum": [
+        "list",
+        "person"
+       ],
+       "required": true,
+       "more": "One of `list` or `person`."
+      }
+     ],
      "required": true
     }
    ]
@@ -1949,6 +1971,32 @@
    ]
   },
   {
+   "kind": "file-limit",
+   "name": "file_limit",
+   "title": "The largest file that a person may put into a workspace, in MB",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "mb",
+     "as": "mb",
+     "words": "The largest file in MB, for everybody in the organisation. Empty: the most that the platform takes.",
+     "type": "int",
+     "min": 1,
+     "nullable": true,
+     "default": null,
+     "more": "At least 1."
+    }
+   ]
+  },
+  {
    "kind": "previews",
    "name": "previews",
    "title": "How far people may share an app that runs in a workspace",
@@ -2074,6 +2122,35 @@
       "nobody",
       "read",
       "write"
+     ],
+     "required": true
+    }
+   ]
+  },
+  {
+   "kind": "own-computers",
+   "name": "own_computers",
+   "title": "How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_network:read",
+    "write": "settings_network:write"
+   },
+   "fields": [
+    {
+     "name": "reach",
+     "as": "reach",
+     "words": "What the chats of a person may do in the folders of their own computer that they picked, at most: `off` (nothing), `read`, `write` (also change files) or `commands` (also run commands).",
+     "type": "string",
+     "enum": [
+      "off",
+      "read",
+      "write",
+      "commands"
      ],
      "required": true
     }
@@ -2489,6 +2566,12 @@
      "required": true
     },
     {
+     "name": "allowLookBack",
+     "as": "allow_look_back",
+     "words": "Whether a chat can be looked back at: what it cost, what went well, and what to do better.",
+     "type": "bool"
+    },
+    {
      "name": "defaultConnectionSlug",
      "as": "default_connection_slug",
      "words": "The short name of the connection that is used when a workspace has none.",
@@ -2684,6 +2767,72 @@
       }
      ],
      "required": true
+    }
+   ]
+  },
+  {
+   "kind": "talk",
+   "name": "talk",
+   "title": "Who speaks in a talk with the agent, and for how long",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_tools:read",
+    "write": "settings_tools:write"
+   },
+   "fields": [
+    {
+     "name": "place",
+     "as": "place",
+     "words": "Who speaks the answers in a talk with the agent.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "kind",
+       "as": "kind",
+       "words": "Any connection that has a voice, one connection only, or the browser only.",
+       "type": "string",
+       "enum": [
+        "any",
+        "connection",
+        "browser"
+       ],
+       "required": true,
+       "more": "One of `any`, `connection` or `browser`."
+      },
+      {
+       "name": "connection",
+       "as": "connection",
+       "words": "With `connection`: its short name.",
+       "type": "string",
+       "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+       "when": {
+        "by": "kind",
+        "in": [
+         "connection"
+        ],
+        "needed": [
+         "connection"
+        ]
+       },
+       "more": "Only with `kind` = `connection`, and needed there."
+      }
+     ],
+     "required": true
+    },
+    {
+     "name": "minutesPerDay",
+     "as": "minutes_per_day",
+     "words": "How many minutes each person may talk in a day. Empty: no limit.",
+     "type": "int",
+     "min": 1,
+     "max": 1440,
+     "nullable": true,
+     "default": null,
+     "more": "From 1 to 1,440."
     }
    ]
   },
@@ -4263,12 +4412,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -4362,12 +4512,13 @@
       "specs",
       "studio",
       "transcription",
+      "talk",
       "typing",
       "other"
      ],
      "default": "all",
      "fixed": true,
-     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
+     "more": "One of `all`, `chat`, `thread`, `automation`, `cloud_run`, `review`, `scan`, `specs`, `studio`, `transcription`, `talk`, `typing` or `other`. Left out: `\"all\"`. Another one makes a new one and deletes the old one."
     },
     {
      "name": "period",
@@ -5248,6 +5399,337 @@
      "words": "Whether the record keeps some words around what was found.",
      "type": "bool",
      "required": true
+    }
+   ]
+  },
+  {
+   "kind": "cloud-sign-ins",
+   "name": "cloud_sign_in",
+   "title": "For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key",
+   "why": "the page also shows what to enter in the cloud, and tries it",
+   "one": false,
+   "may": [
+    "create",
+    "change",
+    "delete"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_secrets:read",
+    "write": "settings_secrets:write"
+   },
+   "key": {
+    "as": "name",
+    "from": "name"
+   },
+   "fields": [
+    {
+     "name": "name",
+     "as": "name",
+     "words": "The name.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 60,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true,
+     "more": "At most 60 characters."
+    },
+    {
+     "name": "settings",
+     "as": "settings",
+     "words": "The cloud, and the names that it gave.",
+     "type": "object",
+     "fields": [
+      {
+       "name": "cloud",
+       "as": "cloud",
+       "words": "Which cloud it is; the other fields belong to one cloud each.",
+       "type": "string",
+       "enum": [
+        "aws",
+        "google",
+        "azure",
+        "vault",
+        "other"
+       ],
+       "required": true,
+       "more": "One of `aws`, `google`, `azure`, `vault` or `other`."
+      },
+      {
+       "name": "role",
+       "as": "role",
+       "words": "With `aws`: the ARN of the role. With `vault`: the name of the role.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "aws",
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `aws` or `vault`. Left out: `\"\"`."
+      },
+      {
+       "name": "region",
+       "as": "region",
+       "words": "With `aws`: the region that commands use.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "aws"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `aws`. Left out: `\"\"`."
+      },
+      {
+       "name": "provider",
+       "as": "provider",
+       "words": "With `google`: the full name of the provider.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "google"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `google`. Left out: `\"\"`."
+      },
+      {
+       "name": "account",
+       "as": "account",
+       "words": "With `google`: the service account whose rights the work gets. Empty: the subject itself has the rights.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "google"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `google`. Left out: `\"\"`."
+      },
+      {
+       "name": "project",
+       "as": "project",
+       "words": "With `google`: the project that commands use.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "google"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `google`. Left out: `\"\"`."
+      },
+      {
+       "name": "tenant",
+       "as": "tenant",
+       "words": "With `azure`: the id of the tenant.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "azure"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `azure`. Left out: `\"\"`."
+      },
+      {
+       "name": "client",
+       "as": "client",
+       "words": "With `azure`: the client id of the application or the managed identity.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "azure"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `azure`. Left out: `\"\"`."
+      },
+      {
+       "name": "subscription",
+       "as": "subscription",
+       "words": "With `azure`: the subscription that commands use.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "azure"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `azure`. Left out: `\"\"`."
+      },
+      {
+       "name": "address",
+       "as": "address",
+       "words": "With `vault`: the address of Vault.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `vault`. Left out: `\"\"`."
+      },
+      {
+       "name": "mount",
+       "as": "mount",
+       "words": "With `vault`: the path of its sign-in method.",
+       "type": "string",
+       "maxLength": 200,
+       "pattern": "^[\\w-]+(?:\\/[\\w-]+)*$",
+       "default": "jwt",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `vault`. At most 200 characters. Left out: `\"jwt\"`."
+      },
+      {
+       "name": "namespace",
+       "as": "namespace",
+       "words": "With `vault`: the namespace.",
+       "type": "string",
+       "default": "",
+       "when": {
+        "by": "cloud",
+        "in": [
+         "vault"
+        ],
+        "needed": []
+       },
+       "more": "Only with `cloud` = `vault`. Left out: `\"\"`."
+      }
+     ],
+     "required": true
+    },
+    {
+     "name": "audience",
+     "as": "audience",
+     "words": "For whom the token is. Empty: what the cloud usually wants.",
+     "type": "string",
+     "maxLength": 600,
+     "default": "",
+     "more": "At most 600 characters. Left out: `\"\"`."
+    },
+    {
+     "name": "minutes",
+     "as": "minutes",
+     "words": "How long a token lasts.",
+     "type": "int",
+     "min": 5,
+     "max": 60,
+     "default": 15,
+     "more": "From 5 to 60. Left out: `15`."
+    },
+    {
+     "name": "outside",
+     "as": "outside",
+     "words": "Whether work that something outside started gets a token too.",
+     "type": "bool",
+     "default": false,
+     "more": "Left out: `false`."
+    },
+    {
+     "name": "repositoryIds",
+     "as": "repository_ids",
+     "words": "The ids of the repositories whose work gets a token.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "pattern": "id"
+     },
+     "maxItems": 200,
+     "default": [],
+     "ref": "repositories",
+     "more": "Such as `data.nexgile_repository.x.id`. At most 200. Left out: `[]`."
+    },
+    {
+     "name": "ruleSetIds",
+     "as": "rule_set_ids",
+     "words": "The ids of the sets of rules; work for which one of them holds gets a token.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "pattern": "id"
+     },
+     "maxItems": 200,
+     "default": [],
+     "ref": "rule-sets",
+     "more": "Such as `nexgile_rule_set.x.id`. At most 200. Left out: `[]`."
+    }
+   ]
+  },
+  {
+   "kind": "personal-secrets",
+   "name": "personal_secrets",
+   "title": "Whether people may have secrets of their own, for which names, and whose value counts when both have the name",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_secrets:read",
+    "write": "settings_secrets:write"
+   },
+   "fields": [
+    {
+     "name": "allowed",
+     "as": "allowed",
+     "words": "Whether people may have secrets of their own.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "names",
+     "as": "names",
+     "words": "Only these names; `*` stands for any signs, `?` for one. Empty: every name.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Z0-9_*?]+$"
+     },
+     "maxItems": 50,
+     "required": true,
+     "more": "At most 50."
+    },
+    {
+     "name": "wins",
+     "as": "wins",
+     "words": "Whose value a command gets when a person and the organisation have the same name.",
+     "type": "string",
+     "enum": [
+      "person",
+      "organization"
+     ],
+     "required": true,
+     "more": "One of `person` or `organization`."
     }
    ]
   },

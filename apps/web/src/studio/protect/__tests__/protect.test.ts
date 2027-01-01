@@ -64,7 +64,7 @@ describe('what is tried', () => {
     const receipt = at(RECEIPT, 'open')
     expect(tryOf(receipt.step, receipt.here, { ...NEW_DRAFT, isTheirs: true, theirs: 'abcd' })).toMatchObject({ theirs: 'abcd' })
     const open = at(SALARIES, 'open')
-    expect(tryOf(open.step, open.here, { ...NEW_DRAFT, isTheirs: true, theirs: 'abcd', theirFile: { name: 'a.pgp', content: 'QUJD' } })).toMatchObject({ theirs: 'QUJD' })
+    expect(tryOf(open.step, open.here, { ...NEW_DRAFT, isTheirs: true, theirs: 'abcd', theirFile: { name: 'march.csv.pgp', content: 'QUJD' } })).toMatchObject({ theirs: 'QUJD', file: 'march.csv' })
     const lock = at(SALARIES, 'lock')
     expect(tryOf(lock.step, lock.here, { ...NEW_DRAFT, isTheirs: true, theirs: 'abcd' })).toMatchObject({ theirs: null })
     // the draft of the other side stays there, and does not go when somebody goes back to the made-up way

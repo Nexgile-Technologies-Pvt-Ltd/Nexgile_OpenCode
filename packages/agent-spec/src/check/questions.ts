@@ -1,7 +1,7 @@
 /** What the tables that agents are asked about say together: numbers without a table, words with two meanings, links by which nothing can be joined, examples that nobody can ask any more. */
 import { askableOf, checkQuestion, type Askable } from '../asked/index.ts'
 import { rightsOf } from '../meanings/index.ts'
-import { PACKAGE_PARTS, filePath, sameWord, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath } from '../schema/index.ts'
+import { PACKAGE_PARTS, filePath, isObjectLink, sameWord, type BusinessObject, type ObjectField, type PackageNumber, type ProblemPath } from '../schema/index.ts'
 import { HERE, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -50,7 +50,7 @@ export function checkQuestions(known: Known, add: Add): void {
 
   for (const { id, object, known: answer } of numbers) {
     const file = filePath('numbers', id)
-    if (known.is('objects', object) === 'there' && pkg.objects[object]!.questions === undefined) {
+    if (object !== undefined && known.is('objects', object) === 'there' && pkg.objects[object]!.questions === undefined) {
       add({
         code: 'TABLE_NOT_ASKED', file, path: ['object'],
         message: `The number "${id}" is worked out over "${object}", and agents are not asked about this object.`,
@@ -97,7 +97,7 @@ export function checkQuestions(known: Known, add: Add): void {
     }
   }
 
-  for (const link of Object.values(pkg.links)) {
+  for (const link of Object.values(pkg.links).filter(isObjectLink)) {
     const sides = (['from', 'to'] as const).map((side) => ({ side, ...link[side], entry: Object.hasOwn(pkg.objects, link[side].object) ? pkg.objects[link[side].object] : undefined }))
     const [from, to] = sides.map(({ entry }) => entry?.questions?.connection)
     // one query goes to one database

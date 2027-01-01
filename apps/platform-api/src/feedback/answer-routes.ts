@@ -19,11 +19,11 @@ import { feedbackThemeResource } from './authz.ts'
 import { reportsOfTheme } from './evidence.ts'
 import { FEEDBACK_READS, TRIAGE_WRITES } from './limits.ts'
 import { FEEDBACK_OWN_AUDIT } from './public-form.ts'
-import { feedbackEnv, fixWayOf, personOf, projectPlace, runsOnFor, specOfTheme, themeUrl } from './routes.ts'
+import { feedbackEnv, fixWayOf, personOf, projectPlace, runsOnFor, specOfTheme, themeToBuildFrom, themeUrl } from './routes.ts'
 import { readTheme, type ThemeRow } from './store.ts'
 
-async function themeOf(ctx: RequestContext, tx: OrgTx, themeId: string, opts: { forUpdate?: boolean } = {}): Promise<ThemeRow> {
-  const theme = await readTheme(tx, themeId, opts)
+async function themeOf(ctx: RequestContext, tx: OrgTx, themeId: string): Promise<ThemeRow> {
+  const theme = await readTheme(tx, themeId)
   if (!theme) throw new ApiError('not_found')
   traceProject(ctx, theme.projectId)
   return theme
@@ -38,7 +38,7 @@ export function themeAnswerHandlers(deps: AppDeps): Handlers<typeof SPECS_THEME_
       audit: { none: FEEDBACK_OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        const theme = await themeOf(ctx, tx, params.themeId, { forUpdate: true })
+        const theme = await themeToBuildFrom(ctx, tx, params.themeId)
         const person = personOf(ctx)
         const actor = { ...actorOf(ctx), ...person }
         const place = await projectPlace(tx, theme.projectId)

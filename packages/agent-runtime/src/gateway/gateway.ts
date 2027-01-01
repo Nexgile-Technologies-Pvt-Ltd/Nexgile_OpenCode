@@ -1527,7 +1527,8 @@ export class Gateway implements ActionGateway {
         const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a))
         // an answer that came late is taken once, as if it had come in time. Then the check has to show it
         if (found && found.saw !== 'unclear' && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
-        const shown = await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone, tool.person && (await person())))
+        const isPart = found?.saw === 'unclear' && found.mayBeAPart === true
+        const shown = isPart ? found : await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone, tool.person && (await person())))
         // else the same work could go out once more, while the first one is there and only not found yet
         const seen = shown.saw === 'not_happened' && found?.saw === 'unclear' ? found : shown
         if (seen.saw !== 'unclear') return seen

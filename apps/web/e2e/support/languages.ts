@@ -2,11 +2,14 @@
  * EVR-5: the app in another language, in a browser test.
  *
  * `englishLeft` finds what a page still says in English: a text that is a whole English text of `en.json` whose translation differs, or that has words which only English
- * has. What a person or an agent wrote is no text of the app, so whoever calls it names those places.
+ * has. What a person or an agent wrote is no text of the app, so whoever calls it names those places. An English text that nobody has
+ * translated yet is no mistake: the page shows it in English on purpose, and `bun run lint:i18n:translations` counts them (docs/translations.md).
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { APIRequestContext, Page } from '@playwright/test'
+import type { TranslatedLanguage } from '../../../../packages/shared/src/i18n/app-languages.ts'
+import { formsOf, itemsOf, keyOf } from '../../../../packages/shared/src/i18n/translation-items.ts'
 import { setFlag } from './admin.ts'
 import type { TestOrg } from './fixtures.ts'
 import { REPO_ROOT } from './people.ts'
@@ -44,6 +47,19 @@ export async function setLanguages(request: APIRequestContext, org: TestOrg, isO
 /** Words that no other language of the app has as a word of its own. */
 const ENGLISH_WORDS = ['the', 'and', 'of', 'to', 'is', 'are', 'your', 'you', 'with', 'for', 'this', 'that', 'from', 'not', 'yet', 'be', 'has', 'have', 'it', 'no', 'nothing', 'new', 'all', 'add', 'open', 'close', 'search', 'settings', 'started', 'ago', 'when', 'which', 'who', 'what', 'can', 'will']
 
+/** What is left of a text of the page without the English texts that have no translation yet. */
+export function withoutWaiting(code: string, theirs = wordsIn(code), texts = english): (text: string) => string {
+  // Specs and Studio have no translation at all until their turn, and no page that a test reads here shows them
+  const waiting = itemsOf(texts, Object.keys(texts).filter((key) => !/^(?:specs|studio)\./.test(key)))
+    .filter((item) => formsOf(item, code as TranslatedLanguage).every((form) => theirs[keyOf(item, form)] === undefined))
+    .flatMap((item) => Object.values(item.english).map((text) => text.replace(/<\/?[\w-]+\/?>/g, '').replace(/\s+/g, ' ').trim()))
+  const short = new Set(waiting.filter((text) => text.split(' ').length < 4))
+  // a longer one also counts inside of another text ("E-Mail: The check of a task does not work"), with anything for its variables
+  const long = [...new Set(waiting)].filter((text) => !short.has(text)).sort((a, b) => b.length - a.length)
+    .map((text) => new RegExp(text.split(/\{\{[^}]*\}\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+?').replace(/\.\+\?$/, '.+'), 'gu'))
+  return (text) => (short.has(text) ? '' : long.reduce((left, one) => left.replace(one, ' '), text).trim())
+}
+
 /** The texts that somebody sees or hears on the page now and that are still in English. `except`: places with what people, agents and programs wrote. */
 export async function englishLeft(page: Page, code: string, except = ''): Promise<string[]> {
   const theirs = wordsIn(code)
@@ -66,8 +82,10 @@ export async function englishLeft(page: Page, code: string, except = ''): Promis
     return [...found]
   }, { except })
   const known = new Set(whole)
-  return seen.filter((text) => {
-    if (same.has(text)) return false
+  const told = withoutWaiting(code)
+  return seen.filter((shown) => {
+    if (same.has(shown)) return false
+    const text = told(shown)
     if (known.has(text)) return true
     const words = text.toLowerCase().match(/[\p{L}'’]+/gu) ?? []
     const isEnglish = words.filter((word) => ENGLISH_WORDS.includes(word)).length

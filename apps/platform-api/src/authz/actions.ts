@@ -54,6 +54,8 @@ export const ROLE_ACTION_NAMES = [
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // CTL-5: letting a person use a repository of a workspace that they may not read at its Git host (owners).
+  'workspace.repository.allow',
   // MCH-9: the machines that the organisation connects itself, with their names; pairing, pausing and removing one (owners and admins).
   'machine.read',
   'machine.manage',
@@ -100,6 +102,8 @@ export const ROLE_ACTION_NAMES = [
   'security.read',
   'security.write',
   'security.manage',
+  // SCN-6: what an attack test may reach, agreed by an owner alone with a fresh sign-in; whoever has security.manage proves addresses and starts a test
+  'security.attack.agree',
   // AUT-6: agents that look into alarms, and the incidents; of which Specs projects is decided by who may read them (incidents/access.ts)
   'incidents.read',
   'incidents.write',

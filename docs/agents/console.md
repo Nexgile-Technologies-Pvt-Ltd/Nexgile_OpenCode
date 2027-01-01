@@ -353,7 +353,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, and those that will be tried again by themselves: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
@@ -479,7 +479,7 @@ A prompt of a server stands there in the same way, with its text as the instruct
 
 ## Changed sources
 
-The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too. Below the list stand the numbers and tables with [answers that somebody found wrong](questions.md#was-that-right), until their owner has looked at them.
+The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look, and tells whoever looks after the area why, such as an account that sees no table. A source that nobody has set up yet stands on its own as **Nobody watches these sources yet**, with the way to its connection, and is no problem on the page **Problems**. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too. Below the list stand the numbers and tables with [answers that somebody found wrong](questions.md#was-that-right), until their owner has looked at them.
 
 ## Approved documents
 
@@ -551,7 +551,7 @@ With the part `programs`, each agent on the list and on its own page, each workf
 
 ### gRPC
 
-Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
+The page has the card **gRPC**, for the [gRPC interface](grpc.md). While it is off, the card says so, and who turns it on. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
 
 ### Guardrails as a service
 
@@ -701,7 +701,7 @@ The Console has one voice: a box with `role="status"` that stands in it from the
 | What went wrong | A box with `role="alert"`, which is read out at once. Each refusal of the Runtime has a number of its own, so a page that asks again by itself keeps the first of the same refusals (`newsIn`): otherwise the box would be read out every few seconds, and nobody could note the number down. A dialog is opened with `openDialog`: otherwise Chromium has each box behind it read out again when the dialog closes |
 | Something is on its way, such as a file that is being checked | A `<Said isAside>` of its own, and not the one of the result. It is taken back when the result is there, and is not read out after it |
 | A list shows something else, after a search, on its next page, or after "back" | `found` of `ListForm`: "The list shows 3 entries." It does not compile without it |
-| A link with the same name as others, such as three requests for the same tool | `aria-describedby` with the line that tells them apart |
+| A link or a button with the same name as others, such as three requests for the same tool, or "Delete" in each entry of a list | `aria-describedby` with the line that tells them apart, or `of` with its id for a `ReasonDialog`. `src/ui/__tests__/which-of-them.test.ts` finds one in a list that does not say it. In a table the first cell of the row is read out anyway |
 
 `role="status"` and `aria-live` stand nowhere else: `src/__tests__/borders.test.ts` holds this.
 

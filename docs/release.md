@@ -4,7 +4,9 @@ Nexgile Code ships signed installers for macOS, Windows and Linux through the
 Nexgile update feed at `https://code.nexgile.com/releases` (issue #5; the feed
 itself is issue #1). The app's auto-updater, Settings > install a different
 version, and the `install-app.sh` / `install-app.ps1` installers all read from
-there.
+there. So does the program for the terminal, `nexgile` (CLI-1,
+[`docs/terminal/README.md`](terminal/README.md)): it is built, signed and published
+with the app, in the same folder and under the same signed list.
 
 ## Cutting a release
 
@@ -41,9 +43,13 @@ The version follows [Versions](#versions). The **Release** workflow
    (`windows-latest`) and arm64 (`windows-11-arm`), Linux x64 (`ubuntu-latest`)
    and arm64 (`ubuntu-24.04-arm`), each with `bun run build --release`, which
    refuses to start unless signing is fully set up and makes electron-builder fail
-   rather than produce an unsigned macOS or Windows build. The six entries and the
-   twelve manifest keys a release needs live in one place,
-   `scripts/release/matrix.ts`, which `prepare` writes as the job's matrix;
+   rather than produce an unsigned macOS or Windows build. The program for the
+   terminal is built by the job `terminal` on the same six machines
+   (`apps/terminal/scripts/build.ts --release`, the same certificates and the same
+   refusal), then installed with its install script and tried there
+   (`apps/terminal/scripts/try.ts`). The six entries and the eighteen manifest keys a
+   release needs (twelve of the app, six of the program for the terminal) live in one
+   place, `scripts/release/matrix.ts`, which `prepare` writes as the job's matrix;
 4. checks every signature (`bun run release:verify-signature --require-signed`):
    - macOS: `codesign --verify --deep --strict`, a Developer ID Application
      authority from your team, hardened runtime, a secure timestamp, Gatekeeper
@@ -288,12 +294,14 @@ without a tag.
 ```
 releases/<version>/   installers, .blockmap files, latest-mac.yml, latest.yml,
                       latest-linux.yml, latest-linux-arm64.yml, manifest.json,
+                      nexgile-<system>.tar.gz or .zip (the program for the terminal),
                       SHA256SUMS, SHA256SUMS.asc, nexgile-code-release-key.asc,
                       SHA256SUMS.sig (the app's update signature, DSK-15)
 releases/latest/      the same files for the newest stable release (its feeds may carry stagingPercentage)
 releases/beta/        the same files for the newest release, beta or stable (likewise)
 releases/versions.json  every published release, newest first (betas marked "channel": "beta")
-docs/, auth/callback/, install-app.sh, install-app.ps1   the site (bun run site:build)
+docs/, auth/callback/, install-app.sh, install-app.ps1,
+install-terminal.sh, install-terminal.ps1                the site (bun run site:build)
 ```
 
 The GitHub Release `v<version>` of the tag holds the same files as `releases/<version>/`
@@ -320,6 +328,15 @@ platform's main installer as `<platform>-<arch>` and the other Linux packages as
 and SHA-512 are checked against its feed, and every platform, architecture and
 Linux format must be present.
 
+**The program for the terminal** has one archive for each system,
+`nexgile-<darwin|linux>-<arch>.tar.gz` and `nexgile-win32-<arch>.zip`, about 350 MB
+each. It has no feed: `nexgile update` and the install scripts read `manifest.json`,
+where the archives stand as `terminal-<system>`. Its build writes the version, size
+and SHA-256 of the archive into a note beside it (`nexgile-<system>.json`, which is
+not published), and publishing refuses an archive that is not the one of its note, or
+of another version. The version is not in the name of the file, so the address in
+`releases/latest/` stays the same. A TAA release has no program for the terminal.
+
 **Why separate macOS builds instead of one universal app:** the app bundles
 per-architecture native programs (the Agent SDK's ~210 MB binary, Bun, uv,
 ripgrep, node-pty), so a universal app would double every download. Intel Macs
@@ -342,6 +359,26 @@ Update channel, or the organization's `updateChannel` managed setting, see
 installs each version itself: its apps ask the release area for nothing, so a release reaches them only through
 that organization's own rollout, a security fix included. Versioned installers are
 cached as immutable; `latest/` feeds and `versions.json` are served `no-cache`.
+
+### The program for the terminal in package managers
+
+`publish` also writes what three package managers need to know about the release and
+keeps it for 90 days as the artifact `package-managers-<version>`
+(`apps/terminal/scripts/package-managers.ts <manifest.json> <folder>`). **Nothing hands
+it in by itself:** each place wants an account of the owner. The addresses in the files
+lead to `releases/<version>/`, so do this after the release is out.
+
+| Folder | For | What the owner does with it |
+|---|---|---|
+| `homebrew/Casks/nexgile.rb` | macOS and Linux | Once: a public repository `homebrew-tap` in the organisation on GitHub. Each release: put the file into its folder `Casks`. People then type `brew install --cask nexgile-technologies-pvt-ltd/tap/nexgile`. A release candidate has no such file |
+| `winget/manifests/n/Nexgile/Terminal/<version>/` | Windows | A pull request with this folder to the list of winget; `winget validate <folder>` checks it before. The first one is looked at by a person there |
+| `npm/` | every system with Node 18 or later | `npm publish <folder>` with an account of the organisation `nexgile` on npm. A release candidate goes out under the name `next` and never becomes what `npm install` takes by itself |
+
+The package of npm is small and holds no program, because npm takes no file as large as
+ours (it is known to refuse files of more than about 200 MB). Its first start fetches the
+version of the package with `install-terminal.sh` or `.ps1` and holds it against the
+SHA-256 in the package. After that `nexgile update` works there as everywhere. Homebrew
+and winget update the program themselves, and `nexgile update` says so.
 
 ## Secrets and settings
 
@@ -1069,7 +1106,7 @@ electron-updater compares each download with the SHA-512 in the channel feed
 (`latest-linux.yml` and the others), but the feeds are not signed: whoever can change
 the files on the release host can change a package and its hash together, and on Linux
 the package is then installed as root. So before an update may be installed, the app
-checks it against its release's signed list (DSK-15, `apps/electron/src/main/update-verify.ts`):
+checks it against its release's signed list (DSK-15, `packages/shared/src/version/update-verify.ts`):
 
 1. when electron-updater reports the download, the app fetches
    `releases/<version>/SHA256SUMS` and `SHA256SUMS.sig` (`releases/taa/<version>/` in

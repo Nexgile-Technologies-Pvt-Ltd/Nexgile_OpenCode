@@ -13,9 +13,10 @@
  *       used stops the run (exit 1); what it finished stays done.
  *   bun scripts/keys.ts rotate-org --org <id> [--batch-size 500]
  *       A new data key for one organisation; its secrets and workspace keys are re-encrypted, the old key retired.
- *   bun scripts/keys.ts rotate-signing [--immediate]
+ *   bun scripts/keys.ts rotate-signing [--identity] [--immediate]
  *       Schedules a new signing key now (it signs in 24 hours). `--immediate`, for a suspected leak: it signs at once
  *       and the old keys leave the JWKS at once (open runner connections are not affected; new tokens need the new key).
+ *       `--identity`: the key of the tokens that customers' clouds check (MCH-13), which signs in three days, because a cloud reads the list seldom.
  *   bun scripts/keys.ts rotate-push [--leaked]
  *       A new key for messages on phones and computers (EVR-1). Devices subscribe with it when the app is opened next, and the
  *       key before serves them until then. `--leaked`, for a suspected leak: the devices of the key before end at once.
@@ -34,14 +35,14 @@ import { connectDatabase } from '../src/database.ts'
 import { OrgKeyring } from '../src/modules/keys/crypto.ts'
 import { isKeyUnavailable, kekIdOf, LocalKeyProvider, createKeyProvider, type KeyProvider } from '../src/modules/keys/provider.ts'
 import { rotateMaster, rotateOrg, verifyKeys, ROTATION_BATCH_SIZE, type KeyFailure } from '../src/modules/keys/rotation.ts'
-import { SigningKeys } from '../src/modules/keys/signing.ts'
+import { CloudKeys, SigningKeys } from '../src/modules/keys/signing.ts'
 import { PushKeys } from '../src/notifications/push/keys.ts'
 import { createLogger } from '../src/observability/logger.ts'
 
 export const KEYS_USAGE = `Usage (from apps/platform-api):
   bun scripts/keys.ts rotate-master [--new-key-file <path>] [--batch-size <n>] [--pause-ms <n>]   (the file: local only)
   bun scripts/keys.ts rotate-org --org <organisation id> [--batch-size <n>]
-  bun scripts/keys.ts rotate-signing [--immediate]
+  bun scripts/keys.ts rotate-signing [--identity] [--immediate]
   bun scripts/keys.ts rotate-push [--leaked]
   bun scripts/keys.ts verify [--batch-size <n>]`
 
@@ -56,6 +57,7 @@ export interface KeysArgs {
   newKeyFile?: string
   org?: string
   immediate: boolean
+  identity: boolean
   leaked: boolean
   batchSize: number
   pauseMs: number
@@ -66,7 +68,7 @@ export function parseKeysArgs(argv: readonly string[]): KeysArgs {
   if (command !== 'rotate-master' && command !== 'rotate-org' && command !== 'rotate-signing' && command !== 'rotate-push' && command !== 'verify') {
     throw new KeysUsageError(command ? `unknown command "${command.slice(0, 40)}"` : 'name a command')
   }
-  const args: KeysArgs = { command, immediate: false, leaked: false, batchSize: ROTATION_BATCH_SIZE, pauseMs: 0 }
+  const args: KeysArgs = { command, immediate: false, identity: false, leaked: false, batchSize: ROTATION_BATCH_SIZE, pauseMs: 0 }
   const int = (flag: string, value: string | undefined, min: number, max: number) => {
     if (value === undefined || !/^\d+$/.test(value) || Number(value) < min || Number(value) > max) throw new KeysUsageError(`${flag} needs a whole number from ${min} to ${max}`)
     return Number(value)
@@ -96,6 +98,9 @@ export function parseKeysArgs(argv: readonly string[]): KeysArgs {
       case '--immediate':
         args.immediate = true
         break
+      case '--identity':
+        args.identity = true
+        break
       case '--leaked':
         args.leaked = true
         break
@@ -105,6 +110,7 @@ export function parseKeysArgs(argv: readonly string[]): KeysArgs {
   }
   if (args.command === 'rotate-org' && !args.org) throw new KeysUsageError('rotate-org needs --org <organisation id>')
   if (args.immediate && args.command !== 'rotate-signing') throw new KeysUsageError('--immediate is an option of rotate-signing')
+  if (args.identity && args.command !== 'rotate-signing') throw new KeysUsageError('--identity is an option of rotate-signing')
   if (args.leaked && args.command !== 'rotate-push') throw new KeysUsageError('--leaked is an option of rotate-push')
   return args
 }
@@ -214,7 +220,7 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
         return r.failures.length === 0 ? 0 : 1
       }
       case 'rotate-signing': {
-        const signing = new SigningKeys({ db, provider, logger, audit })
+        const signing = new (args.identity ? CloudKeys : SigningKeys)({ db, provider, logger, audit })
         await signing.ensureKey()
         const r = await signing.rotate({ type: 'operator', id: 'keys.ts' }, { immediate: args.immediate })
         io.out(

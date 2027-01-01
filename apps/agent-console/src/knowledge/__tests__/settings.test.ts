@@ -4,6 +4,7 @@ import { FIELD_LIMITS, isFieldName as takesName } from '@nexgile/agent-spec/docu
 import { fieldsOf, isFieldName, LONGEST_NAME, listOf, MOST_FIELDS, saidFields, valuesIn } from '../fields.ts'
 import { letInPath, newBasePath } from '../address.ts'
 import { askedBase, changedIn, differentIn, firstWritten, idOf, rolesIn, settingsOf, type Written, wrongIn, writtenOf } from '../settings.ts'
+import { forgetWanted, noteWanted, wantedBy } from '../wanted-by.ts'
 import type { Base } from '../words.ts'
 
 const BASE = { title: 'Travel rules', about: '', labels: ['staff', 'travel'], examples: ['Which hotel may I book?', 'Who pays the train?'], owner: 'hr', editors: ['clerk', 'editors'], searchers: ['employee'], agents: ['*'], writers: [], needsApproval: false, forTests: false, keepDays: 365 } as unknown as Base
@@ -37,9 +38,28 @@ describe('a page that knows what is missing leads to the form (#2087)', () => {
   const queryOf = (path: string) => new URL(path, 'https://console.test').searchParams
   test('for a base with exactly the technical name that a release needs, and with those who will ask', () => {
     expect(newBasePath('it-service', 'help-desk', ['employee', 'it-on-call'])).toBe('areas/it-service/knowledge-bases?new=help-desk&let=employee%2Cit-on-call')
-    expect(askedBase(queryOf(newBasePath('it-service', 'help-desk', ['employee', 'it-on-call'])))).toEqual({ id: 'help-desk', title: 'Help desk', searchers: ['employee', 'it-on-call'] })
+    expect(askedBase(queryOf(newBasePath('it-service', 'help-desk', ['employee', 'it-on-call'])))).toEqual({ id: 'help-desk', title: 'Help desk', searchers: ['employee', 'it-on-call'], release: null })
     expect(newBasePath('it-service', 'rules')).toBe('areas/it-service/knowledge-bases?new=rules')
-    expect(askedBase(queryOf(newBasePath('it-service', 'rules')))).toEqual({ id: 'rules', title: 'Rules', searchers: [] })
+    expect(askedBase(queryOf(newBasePath('it-service', 'rules')))).toEqual({ id: 'rules', title: 'Rules', searchers: [], release: null })
+  })
+  test('and the page of the base leads back to that release, in this tab and to no other place (#2211)', () => {
+    const path = newBasePath('it-service', 'rules', [], '01a2cd57-6ca9')
+    expect(path).toBe('areas/it-service/knowledge-bases?new=rules&for=01a2cd57-6ca9')
+    expect(askedBase(queryOf(path))?.release).toBe('01a2cd57-6ca9')
+    for (const bad of ['', '//evil.example', '../people', 'a/b', 'x'.repeat(101)]) expect([bad, askedBase(new URLSearchParams({ new: 'rules', for: bad }))?.release]).toEqual([bad, null])
+
+    const kept = new Map<string, string>()
+    const storage = () => ({ getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) })
+    noteWanted('it-service', 'rules', '01a2cd57-6ca9', storage)
+    expect([wantedBy('it-service', 'rules', storage), wantedBy('it-service', 'other', storage), wantedBy('finance', 'rules', storage)]).toEqual(['01a2cd57-6ca9', null, null])
+    for (const key of kept.keys()) kept.set(key, 'https://evil.example/')
+    expect(wantedBy('it-service', 'rules', storage)).toBeNull()
+    forgetWanted('it-service', 'rules', storage)
+    expect(kept.size).toBe(0)
+    // a browser that forbids it
+    const forbidden = () => { throw new DOMException('no', 'SecurityError') }
+    noteWanted('it-service', 'rules', '1', forbidden)
+    expect(wantedBy('it-service', 'rules', forbidden)).toBeNull()
   })
   test('for those who may not search yet', () => {
     expect(rolesIn(queryOf(letInPath('it-service', 'help-desk', ['employee'])).get('let'))).toEqual(['employee'])

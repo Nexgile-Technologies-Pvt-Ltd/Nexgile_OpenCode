@@ -9,7 +9,7 @@ import { InFrame } from '../../editor/DocumentFrame'
 import { knowledgePath } from '../../paths'
 import type { KnowledgeAdds, KnowledgeWhere } from '../KnowledgeMiddle'
 import { sizeWords } from '../model'
-import { countsOf } from './entry-words'
+import { addedOf } from './entry-words'
 import { isUnsent, type AddLine, type AddLineState } from './line'
 
 export function AddingPage({ where, line, now, isElsewhere, adds, canAdd, locale, children }: {
@@ -26,9 +26,7 @@ export function AddingPage({ where, line, now, isElsewhere, adds, canAdd, locale
 }) {
   const { t } = useTranslation()
   const { entries } = now
-  const counts = countsOf(entries)
-  const isWorking = counts.looking + counts.waits + counts.sending + counts.reading > 0
-  const values = { count: counts.all, size: sizeWords(counts.bytes, locale) }
+  const { isWorking, count, bytes } = addedOf(entries)
   const canStop = entries.some((e) => isUnsent(e.state))
   const hasFolders = adds.onAddFolder !== null
   return (
@@ -37,7 +35,7 @@ export function AddingPage({ where, line, now, isElsewhere, adds, canAdd, locale
         <PageBar
           headingRef={where.headingRef}
           title={t('specs.project.tabs.knowledge')}
-          fact={counts.all === 0 ? null : t(isWorking ? 'specs.knowledge.adding.fact' : 'specs.knowledge.adding.factDone', values)}
+          fact={count === 0 ? null : t(isWorking ? 'specs.knowledge.adding.fact' : 'specs.knowledge.adding.factDone', { count, size: sizeWords(bytes, locale) })}
           actions={[
             canStop && { id: 'stop', label: t('specs.knowledge.adding.stop'), icon: Square, onSelect: () => line.stop(), data: { 'data-knowledge-adding-stop': '' } },
             canAdd && { id: 'add-files', label: t('specs.knowledge.tree.add.files'), icon: Plus, primary: true, onSelect: adds.onAddFiles },

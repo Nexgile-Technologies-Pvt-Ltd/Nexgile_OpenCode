@@ -40,12 +40,15 @@ export const reply = (text: string): ScriptedToolCall => ({ reply: text })
 const NOWHERE = 'http://127.0.0.1:9'
 
 function usualEnv(home: string): Record<string, string> {
-  const kept = ['PATH', 'LANG', 'SYSTEMROOT', 'COMSPEC', 'PATHEXT', 'WINDIR', 'TMPDIR', 'TEMP', 'TMP'].flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : []))
+  const kept = ['PATH', 'LANG', 'SYSTEMROOT', 'COMSPEC', 'PATHEXT', 'WINDIR', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMDRIVE', 'PROGRAMFILES', 'PROGRAMDATA'].flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : []))
   return {
     ...Object.fromEntries(kept),
     // Nothing of a test goes out of this computer: whatever tries is refused at once
     HTTP_PROXY: NOWHERE, HTTPS_PROXY: NOWHERE, NO_PROXY: '127.0.0.1,localhost',
+    // And no page opens on the desktop of whoever runs the tests: as if they sat somewhere else
+    SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22',
     HOME: home, USERPROFILE: home, SHELL: '/bin/bash',
+    ...(process.platform === 'win32' ? { APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local') } : {}),
     // The engine goes soon after its last window, so that a test leaves nothing behind
     NEXGILE_ENGINE_IDLE_MS: '1500',
     // The keyring of whoever runs the tests stays as it is (`keys.e2e.ts` brings one of its own)

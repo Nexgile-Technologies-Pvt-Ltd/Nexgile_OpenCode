@@ -71,6 +71,9 @@ export function LegalMarkdown({ blocks, labelledBy }: { blocks: Block[]; labelle
           </pre>,
         )
         break
+      case 'image':
+        out.push(<img key={index} src={block.src} alt={block.alt} width={block.width} height={block.height} loading="lazy" decoding="async" className="h-auto w-full rounded-md border border-border" />)
+        break
       case 'table':
         out.push(
           <div key={index} role="region" aria-labelledby={section} tabIndex={0} className="overflow-x-auto rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">

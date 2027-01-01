@@ -1,5 +1,6 @@
 /** The searches for something else than weaknesses (SCN-5): each writes into its own area of the list, with its own stages, and none of it stands in the view of security. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { changeFlag } from '../../../flags/store.ts'
 import { fenced, SearchWorld, type Step } from './search-world.ts'
 
 const s = new SearchWorld()
@@ -169,6 +170,29 @@ describe('code that nobody uses', () => {
     expect(s.questions).toEqual([])
     expect((await s.found()).map((f) => f.state)).toEqual(['not_a_problem', 'repaired'])
   })
+  test('of a file that somebody needs, the pieces that nobody uses are on the list, and are known the next time', async () => {
+    await s.anew({ ...FILES, 'src/old.ts': FILES['src/old.ts'].replace('exportXml() { // WEAK', 'exportXml() { // a text calls it') })
+    s.questions.length = 0
+    s.graph = graph([thing('exportCsv', 'src/old.ts', 1, { whole: true }), thing('exportXml', 'src/old.ts', 4, { whole: true })])
+    let asked: unknown
+    s.before = (channel, args) => void (channel === 'codeGraph:unused' && (asked = args))
+    const id = await s.begin({ search: 'unused_code' })
+    await s.settle()
+    s.before = () => undefined
+    expect(JSON.stringify(asked)).toContain('"forReview":true')
+    expect(s.questions[0]!.request.prompt).toContain('Its pieces: "exportCsv" (line 1), "exportXml" (line 4)')
+    expect((await s.call('GET', `/${id}`)).body).toMatchObject({ status: 'completed', counts: { suspicions: 1, disproved: 0, holds: 1, added: 1 } })
+    const [one, ...others] = await s.found()
+    expect([one!.title, one!.kind, one!.path, one!.line, one!.amount, one!.description, others.length]).toEqual([
+      'Nobody uses `exportCsv`', 'unused_code', 'src/old.ts', 1, { value: 3, unit: 'lines', of: null }, 'Nothing in the code of this repository names it.\n\nI followed it.', 0,
+    ])
+    // the next search asks only about the other piece, and does not take the known one for gone
+    s.questions.length = 0
+    await s.begin({ search: 'unused_code' })
+    await s.settle()
+    expect(s.questions.map((q) => /<untrusted_claim[^>]*>\n(.*)/.exec(q.request.prompt)?.[1])).toEqual(['Nobody uses `exportXml`'])
+    expect((await s.found()).map((f) => [f.title, f.state])).toEqual([['Nobody uses `exportCsv`', 'new']])
+  })
   test('what a list of production saw, or a person put back in Specs, is not claimed', async () => {
     await s.anew(FILES)
     s.graph = graph([thing('exportCsv', 'src/old.ts', 1, { whole: true }), thing('exportXml', 'src/old.ts', 4, { whole: true }), thing('legacy', 'src/used.ts', 4)])
@@ -222,6 +246,13 @@ describe('code that nobody uses', () => {
     await s.anew(FILES)
     s.git.branches.set('release/1', s.git.branches.get('main')!)
     expect(await s.call('POST', '', { repositoryId: s.repositoryId, search: 'unused_code', scope: 'all', limitUsd: 5, branch: 'release/1' })).toMatchObject({ status: 400 })
+    const graph = async (enabled: boolean) => {
+      await changeFlag(s.w.t.db, 'cloud.code_graph', () => ({ enabled, percent: enabled ? 100 : 0 }), { audit: s.w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'A test of the searches' })
+      await s.w.deps.flags.refresh()
+    }
+    await graph(false)
+    expect(await s.call('POST', '', { repositoryId: s.repositoryId, search: 'unused_code', scope: 'all', limitUsd: 5 })).toMatchObject({ status: 409, body: { error: { details: { reason: 'no_code_graph' } } } })
+    await graph(true)
     const { settings } = await of('unused_code')
     const { changedAt: _, nextAt: __, ...body } = settings
     expect((await s.call('PUT', `/repositories/${s.repositoryId}/unused_code`, { ...body, beforeVersion: true })).status).toBe(400)

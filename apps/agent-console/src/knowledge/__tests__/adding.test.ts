@@ -86,10 +86,13 @@ describe('a folder', () => {
   test('of thirty files is one change, and each file says what became of it', async () => {
     const { made, desk: make } = runtime()
     const desk = make()
+    // the Runtime reads until this test has seen it
+    made.looks = Infinity
     made.unreadable.set('Rules/7.pdf', 'password').set('Rules/9.pdf', 'scan')
     desk.add(choice(Array.from({ length: 30 }, (_, at) => `Rules/${at}.pdf`), { leftOut: 1 }), MOST)
     const reads = await until(desk, (now) => (now?.count.reads ?? 0) > 0)
     expect([reads.count.reads, reads.toRead, reads.isOver]).toEqual([30, 30, false])
+    made.looks = 1
     const end = await over(desk)
     expect(made.changes.map(({ put }) => put.length)).toEqual([30])
     expect(end).toMatchObject({ count: { added: 28, unreadable: 2, refused: 0 }, leftOut: 1, same: 0, error: null })

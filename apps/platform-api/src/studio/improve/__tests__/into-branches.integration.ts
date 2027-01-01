@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { StudioFindingsReport, StudioImproveChangeLook, StudioImproveDecision } from '@nexgile/platform-client'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
 import { promotionsWorld, refused } from '../../promotions/__tests__/promotions-world.ts'
-import { DAY_MS, findingsWorld, type FindingsWorld, type Improve } from './findings-world.ts'
+import { DAY_MS, findingsWorld, type FindingsWorld, type Improve, run } from './findings-world.ts'
 
 setDefaultTimeout(60_000)
 const NAME = 'Reads the amount of the old form'
@@ -194,6 +194,55 @@ describe('nobody', () => {
       await w.j.m.w.deps.flags.refresh()
     }
     expect((await p.branches(w.project)).branches).toHaveLength(1)
+  })
+
+  test('stands there again when somebody says no to what they tried in its place, and can still be taken over', async () => {
+    const { groupId, findingId, changeId } = await proposed()
+    const waits = async () => {
+      const { finding } = await w.get(findingId)
+      const { changes } = await w.j.ok(w.A.viewer, 'GET', at(''))
+      const { agents } = await w.j.ok(w.A.viewer, 'GET', `/findings/agents?projectId=${w.project}`)
+      const lists = [changes.find(({ group }: { group: { id: string } }) => group.id === groupId).id, (await w.finding(NAME)).finding.change!.id]
+      expect(lists).toEqual([finding.change!.id, finding.change!.id])
+      return [finding.change!.id, finding.change!.decision, agents.find(({ agent }: { agent: string }) => agent === 'refunds').proposals]
+    }
+    const own = async (helps: boolean): Promise<string> => {
+      await w.after(61_000)
+      const body = { findingId, version: await p.newest(w.project), usd: '1.00', own: [{ do: 'say', agent: 'refunds', text: 'Always take the second page.' }] }
+      const { id } = await w.j.ok(w.A.editor, 'POST', at('/changes'), body, 201)
+      // while it is tried it is what everybody sees
+      expect(await waits()).toEqual([id, null, 0])
+      const worse = { tests: [{ id: 'reads-the-sum', title: 'Reads the sum', of: 'package' as const, before: [run(true)], after: [run(false), run(false), run(false)], why: 'It is on the first page.' }] }
+      await w.tried(await w.order<Improve>('improve'), helps ? {} : worse)
+      expect(await waits()).toEqual([id, null, helps ? 1 : 0])
+      return id
+    }
+    const no = (id: string) => w.j.ok(w.A.editor, 'POST', at(`/changes/${id}/refuse`), { why: 'It breaks the old form.' })
+    expect(await waits()).toEqual([changeId, null, 1])
+    // twice, once worse and once not: the proposal of the look is not lost, and it waits for an answer
+    await no(await own(false))
+    expect(await waits()).toEqual([changeId, null, 1])
+    const second = await own(true)
+    await no(second)
+    expect(await waits()).toEqual([changeId, null, 1])
+    // allowed again, their own one is the newest
+    const { decisions } = await w.j.ok(w.A.viewer, 'GET', at(''))
+    expect(decisions).toHaveLength(2)
+    expect((await w.j.call(w.A.editor, 'DELETE', at(`/decisions/${decisions.find((one: { changeId: string }) => one.changeId === second).id}`))).status).toBe(204)
+    expect(await waits()).toEqual([second, null, 1])
+    await no(second)
+
+    await take(changeId)
+    expect(await waits()).toEqual([changeId, 'taken', 0])
+    expect((await w.get(findingId)).finding).toMatchObject({ state: 'repaired', repairedIn: 2 })
+    // it comes back: what they tried after that one stays, also when they say no to it
+    await w.released('1.1.0', { projectVersion: 2 })
+    await w.after(DAY_MS)
+    const last = new Date(w.j.m.w.clock.now - 60_000).toISOString()
+    await w.look([{ ...w.group(NAME, [2, 3, 4, 1], {}, { versions: [{ version: '1.1.0', cases: 1, last }] }), id: groupId }])
+    const third = await own(false)
+    await no(third)
+    expect(await waits()).toEqual([third, 'refused', 0])
   })
 
   test('takes it over a second time when two people press at the same moment', async () => {

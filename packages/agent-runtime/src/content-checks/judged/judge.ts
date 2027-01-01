@@ -34,19 +34,6 @@ export interface Judgement {
   calls: number
 }
 
-/** The words for the person who decides, and for the record. */
-export function notJudgedWords(why: NotJudged, { most }: Pick<JudgedRules, 'most'>): string {
-  switch (why) {
-    case 'too_long': return 'The text is too long for the model that judges it.'
-    case 'too_dear': return `To judge the text could cost more than the ${most.usd} USD that the rules allow.`
-    case 'too_slow': return `The model that judges the text needed longer than the ${most.seconds} s that the rules allow.`
-    case 'away': return 'The model that judges the text gave no answer.'
-    case 'not_allowed': return 'The model that judges the text may not read it, because of its class or of a label that the agent asks for.'
-    case 'not_understood': return 'The model that judges the text answered something else than it was asked.'
-    case 'told': return 'The text tells whoever judges it how to judge, so the model cannot be trusted with it.'
-  }
-}
-
 export interface AskToJudge {
   areaId: string
   /** Where the text is judged: it says whose text it is. Left out: nobody says it. */

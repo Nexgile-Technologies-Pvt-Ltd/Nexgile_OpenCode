@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { ENGINE_PROTOCOL, readEndpoint, type EngineEndpoint } from '@nexgile/server-core/bootstrap/engine-endpoint'
 import { EXIT_ALREADY_RUNS } from './exit'
 import { isAsking } from './key-store/asking'
+import { ENGINE } from './name'
 
 export type EngineProblem = 'desktop-too-old' | 'program-too-old' | 'engine-too-old' | 'did-not-start' | 'no-answer'
 
@@ -59,7 +60,7 @@ export interface Launch {
 export function installedLib(program = process.execPath): string | null {
   try {
     const lib = resolve(dirname(realpathSync(program)), '..', 'lib')
-    return statSync(join(lib, 'engine.js')).isFile() ? lib : null
+    return statSync(join(lib, 'version.json')).isFile() ? lib : null
   } catch {
     return null
   }
@@ -67,11 +68,10 @@ export function installedLib(program = process.execPath): string | null {
 
 function launchOf(lib: string | null): Launch {
   if (lib) {
-    // The program carries the runtime, which runs the engine as well
     return {
       command: process.execPath,
-      args: [join(lib, 'engine.js')],
-      env: { BUN_BE_BUN: '1', NEXGILE_APP_ROOT: lib, NEXGILE_RESOURCES_PATH: join(lib, 'resources'), NEXGILE_BUNDLED_ASSETS_ROOT: lib, NEXGILE_IS_PACKAGED: 'true' },
+      args: [ENGINE],
+      env: { NEXGILE_APP_ROOT: lib, NEXGILE_RESOURCES_PATH: lib, NEXGILE_BUNDLED_ASSETS_ROOT: lib, NEXGILE_IS_PACKAGED: 'true' },
     }
   }
   const root = resolve(import.meta.dir, '..', '..', '..', '..')

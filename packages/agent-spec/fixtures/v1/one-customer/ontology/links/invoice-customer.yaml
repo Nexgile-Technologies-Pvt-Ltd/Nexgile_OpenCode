@@ -1,0 +1,10 @@
+id: invoice-customer
+title: went to
+description: The invoice has the number of the customer as a whole number, which is the common one already.
+from: { object: invoice, fields: [customer_no] }
+to: { thing: customer }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.INVOICES.CUSTNO }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

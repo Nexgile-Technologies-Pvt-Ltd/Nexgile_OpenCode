@@ -122,11 +122,12 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
       )}
       {change && !isOver && (
         <div className="mt-3 flex flex-wrap gap-3">
-          <Correct number={number} now={now} reasonLabel={change.reasonLabel} send={change.correct} at={at} refresh={refresh} />
-          {change.set && <SetKind entry={`${number}.${now.version}`} version={now.version} now={{ kind: now.kind ?? null, importance: weight?.set.importance ?? null, fades: weight?.set.fades ?? null }} {...change.set} at={at} refresh={refresh} />}
+          <Correct of={id} number={number} now={now} reasonLabel={change.reasonLabel} send={change.correct} at={at} refresh={refresh} />
+          {change.set && <SetKind of={id} entry={`${number}.${now.version}`} version={now.version} now={{ kind: now.kind ?? null, importance: weight?.set.importance ?? null, fades: weight?.set.fades ?? null }} {...change.set} at={at} refresh={refresh} />}
           {!isHeld && (
             <ReasonDialog
               label={t('memory.delete')}
+              of={id}
               confirmLook="danger"
               title={t('memory.delete.title', { entry: `${number}.${seen.version}` })}
               confirm={t('memory.delete.now')}
@@ -150,12 +151,14 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
 }
 
 interface CorrectProps extends Pick<EntryCardProps, 'number' | 'at' | 'refresh'> {
+  /** The id of the heading of the entry. */
+  of: string
   now: Version
   reasonLabel: string | null
   send(body: { version: number; text: string }, reason: string): Promise<unknown>
 }
 
-function Correct({ number, now, reasonLabel, send, at, refresh }: CorrectProps) {
+function Correct({ of, number, now, reasonLabel, send, at, refresh }: CorrectProps) {
   const { t } = useTexts()
   const [text, setText] = useState(now.text)
   const [seen, look] = useSeen(now)
@@ -168,6 +171,7 @@ function Correct({ number, now, reasonLabel, send, at, refresh }: CorrectProps) 
   return (
     <ReasonDialog
       label={t('memory.correct')}
+      of={of}
       title={t('memory.correct.title', { entry: `${number}.${seen.version}` })}
       confirm={t('memory.correct.now')}
       confirmLook="main"

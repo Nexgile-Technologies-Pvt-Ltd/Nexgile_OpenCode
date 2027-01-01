@@ -78,7 +78,7 @@ switch first. Nothing is ever switched on without a person.
 - The same question at other places (under a repository, on the page Designs) follows the same rules and the same answer.
 
 A moment is over after 14 days. Of a push to the main branch only its commits, the repository and the number of pages are kept for that,
-for 90 days; never a path. The switch is `specs.full_depth`; without it only the question about a connected repository is asked, as before.
+for 90 days; never a path.
 
 ### What a month costs
 
@@ -700,7 +700,7 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
 ### Triage feedback (FB-3)
 
 **Triage feedback** runs the built-in skill Triage feedback ([skills.md](skills.md#feedback-skills)) on each new
-feedback item of the project (**A feedback item is created**): its first message names the item's key (`feedback:
+feedback item of the project (**Feedback arrives**): its first message names the item's key (`feedback:
 FB-12`), and the agent proposes the theme it belongs in (or a new theme with its feature), a quote of its words, the
 work item that already covers it and the theme's new brief ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
@@ -719,7 +719,7 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 - **While it is on, the agent also says what each theme is** (known, new, a bug or not clear), again when something changes
   ([feedback.md](feedback.md#what-a-theme-is)). That is an agent job of its own, as the person it runs as, at most every
   five minutes for each theme because of new items; it writes nothing but that answer, so it waits for nobody.
-- **Two messages about one problem become one theme.** With the switch `specs.full_depth` a run waits while the one before it works
+- **Two messages about one problem become one theme.** A run waits while the one before it works
   (30 minutes at the most), and every run hears which new themes are proposed and wait for a yes. When two of these proposals name the
   same new theme, the first yes makes it and the second one puts its message into it.
 - 50 runs a day and $0.50 a run by default (its restrictions). Feedback from a public form arrives as fast as people

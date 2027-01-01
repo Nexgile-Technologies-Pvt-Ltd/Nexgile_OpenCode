@@ -46,7 +46,7 @@ export interface EnvironmentFacts {
   cloudFolders?: { home: string; config: string };
   /** A cloud workspace: the memory of the whole workspace, in MB. */
   cloudMemoryMb?: number;
-  /** A cloud workspace: its Docker, its system packages and its databases. */
+  /** A cloud workspace: its Docker, its system packages, its databases and its phones. */
   cloudMachine?: WorkspaceMachineFacts;
 }
 
@@ -109,6 +109,15 @@ const EMPTY_ONE: Readonly<Record<WorkspaceDatabase['kind'], string>> = {
   redis: '`redis-cli FLUSHALL`',
 };
 
+/** MCH-8 (docs/cloud/phone-apps.md); null while there are none. */
+function phoneLines(phones: WorkspaceMachineFacts['phones']): string[] {
+  if (!phones) return [];
+  if (phones.reason) return [`- No Android phone can run in this workspace now: ${phones.reason} An Android app is still built, linted and unit tested here; say in your summary that it did not run on a phone.`];
+  return [
+    '- Android phones for the app that you build run in this workspace: `phone_tool` starts one and uses it, and `adb`, `connectedAndroidTest`, Maestro and Appium find it by themselves. `ANDROID_HOME` is set and its licence accepted, so Gradle fetches the platform and the build tools of a project itself; a JDK is not installed. An app finds the servers of this workspace at `10.0.2.2:<port>`, or at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`. The phone runs apps for x86_64. There is no iOS simulator: it needs a Mac.',
+  ];
+}
+
 /** MCH-6 (docs/cloud/databases-in-a-workspace.md); null where a workspace cannot have them. */
 function databaseLines(on: readonly WorkspaceDatabase[] | null): string[] {
   if (on === null) return [];
@@ -134,6 +143,7 @@ function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cl
     `- This is a cloud workspace: a Linux container ${machine?.packages ? 'in which `sudo apt-get install <package>` adds Debian packages, which stay' : 'without root, so there is no `sudo` and no `apt-get`'}. The code and what package managers and installers keep in their usual folders of the home folder (\`~/.local\`, \`~/.cache\`, \`~/.cargo\`, \`~/.gradle\`, \`~/.m2\`, \`~/go\` and others) stay; the rest of the home folder is read-only. \`/tmp\` is small, uses the memory, and is emptied; what \`dev_server\` runs has a \`/tmp\` of its own, so share files in the working folder.`,
     `- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright${machine?.docker ? ', and Docker with Compose and Buildx' : ''}. Not installed: ${machine?.docker ? '' : 'Docker, '}Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into \`~/.local/bin\`, which is on the PATH.`,
     ...databaseLines(machine?.databases ?? null),
+    ...phoneLines(machine?.phones),
     machine?.docker
       // Threads share the engine as they share localhost: two that started the same Compose project stopped each other's
       ? '- Docker works as on a computer: `docker`, `docker compose` and Testcontainers need nothing set. Nothing has to be started first. All threads share one engine, so give a Compose project a name of its own (`docker compose -p <name>`), leave out fixed ports where a test can take a free one, and remove what you started when you are done. `--privileged` and mounts from outside the working folder are refused.'

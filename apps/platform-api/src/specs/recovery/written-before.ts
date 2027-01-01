@@ -301,6 +301,9 @@ export function toldFindings(findings: readonly TreeFinding[], found: readonly F
   })
 }
 
+/** The page that speaks most of a finding, by the finding, where all of its code is as it was. Pure. */
+export const toldPages = (findings: readonly TreeFinding[]): Map<string, string> => new Map(findings.flatMap((f) => (f.told?.changed.length === 0 && f.told.on.length > 0 ? [[f.id, f.told.on[0]!] as const] : [])))
+
 /**
  * What a reader took for a feature, and whose code is new and on no page, is a feature of its own, also when the agent put it into a page: that
  * page is not written again, so nobody would see what came. It stands below the page, where a person leaves it out with one click. Pure.

@@ -89,7 +89,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
   /** DOR-3: the scopes of Cowork's threads are named to nobody while no organisation has them. */
   const coworkOpen = () => deps.flags.isOpenForAnybody(START_OUTSIDE_FLAG)
   /** The names of the person's organisations in which these scopes count. */
-  const coworkOf = async (userId: string) => (await organisationsWithThreads(deps, mcpStore, userId)).map(({ name }) => name)
+  const coworkOf = async (userId: string) => (await organisationsWithThreads(deps, mcpStore, userId)).organisations.map(({ name }) => name)
   /** CLI-1: nobody is told of signing in with a code while no organisation has the terminal program. */
   const deviceOpen = () => deps.flags.isOpenForAnybody(TERMINAL_PROGRAM_FLAG)
   return {
@@ -117,7 +117,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
-        return protectedResourceMetadata(config.publicUrl, '/api')
+        return protectedResourceMetadata(config.publicUrl, '/api', coworkOpen(), deviceOpen())
       },
     },
     'oauth.resourceMetadataGateway': {

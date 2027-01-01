@@ -2,7 +2,7 @@
  * A field that takes a file, or several: drop them, choose them, or take a photo on a phone. Each stands in a row of its own, which says how far it is, what a look
  * into it has found, and why it is not taken. The page never shows what is in a file: a drawing or a web page from outside could be a program (docs/agents/files.md).
  */
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type DragEvent } from 'react'
 import type { FormField } from '@nexgile/agent-spec/answers'
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { withLateTexts } from '../i18n/index.ts'
@@ -47,6 +47,8 @@ export interface FileDesk {
   files: FilesOnTheirWay
   /** All files of the page, by their key. */
   known: ReadonlyMap<string, SentFile>
+  /** A field for files. It comes with the desk: of all the pages with a form, only the one that takes files loads it. */
+  Field: ComponentType<FileFieldProps>
 }
 
 /** The files of one form. Null: the area takes none. They go with the page, unless a run has begun with them. */
@@ -80,7 +82,7 @@ export function useFileDesk(area: string, rules: FileRules | null, classOf?: Fil
       window.removeEventListener('drop', stay)
     }
   }, [isOn])
-  return rules && { area, rules, files, known }
+  return rules && { area, rules, files, known, Field: FileField }
 }
 
 interface FileFieldProps {
@@ -159,7 +161,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
   } }
   return (
     <fieldset ref={box} data-field={place} aria-describedby={[`${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')} aria-invalid={error !== null} className="min-w-0">
-      <legend className="mb-1 text-label font-medium break-words">
+      <legend className="mb-1 text-label font-medium wrap-anywhere">
         {title} {!field.isRequired && <span className="font-normal text-secondary">{t('inbox.field.optional')}</span>}
       </legend>
       <p id={`${id}-hint`} className="mb-1 text-label break-words text-secondary">
@@ -210,7 +212,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
         </ul>
       )}
       {links && (canLink ? (
-        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
+        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} isAsked={isLinking} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
       ) : (
         <Button aria-label={t('sending.choose.of', { choose: t('sending.byLink'), title })} disabled={isOff} className="mt-2" onClick={() => setLinking(true)}>
           {t('sending.byLink')}

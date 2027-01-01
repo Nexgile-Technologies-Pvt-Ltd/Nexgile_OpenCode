@@ -89,7 +89,7 @@ export async function setup(options: { scopes?: string[]; clientId?: string; leg
   const source = staticFlagSource()
   const { logger } = createCapturingLogger()
   const flags = Object.assign(new FlagService({ env: 'test', source, logger }), { source })
-  await flags.refresh()
+  await flags.reread()
   const base = testConfig()
   const t = (options.serve ? startTestServer : buildTestApp)({
     config: { mcp: { ...base.mcp, allowedOrigins: [INSPECTOR], ...options.mcp }, version: '1.2.3' },

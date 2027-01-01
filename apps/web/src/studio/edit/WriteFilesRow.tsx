@@ -44,7 +44,7 @@ export function WriteFilesRow({ value, disabled, problem, onSet, children }: Wri
     ...data.map(({ id, isLines }) => t(isLines ? 'studio.edit.writes.lines' : 'studio.edit.writes.data', { file: id })),
   ]
   // half of it can stand there while somebody writes it in the view "Code"
-  const about = formatList(isOn ? chosen : USUAL_KINDS.flatMap(nameOf)) || t('studio.edit.writes.nothing')
+  const about = isOn ? formatList(chosen) || t('studio.edit.writes.nothing') : t('studio.edit.writes.all')
   return (
     <SwitchRow
       name={t('studio.edit.writes')} about={about} mark="writes" isOn={isOn} disabled={disabled} problem={problem} onTurn={() => onSet(isOn ? undefined : { kinds: [...USUAL_KINDS] })}

@@ -162,6 +162,15 @@ describe('the packages of npm, built', () => {
     expect(after(id, change).join('\n')).toContain(problem)
   })
 
+  test.each([
+    ...['ngp', 'ngs', 'ngat', 'ngrt', 'ngac', 'ngdc', 'nrb', 'nrs', 'nfs', 'nfa', 'nfb', 'nxs', 'nxkp', 'nxr', 'nxp', 'nxd', 'whsec'].map((kind) => [`${kind}_`, `${kind}_${'a1B-'.repeat(10)}`, 'a token of Nexgile']),
+    ...['sk-ant-api03-', 'sk-proj-', 'sk-', 'AIza', 'fm2_'].map((begin) => [begin, `${begin}${'a1B2c'.repeat(9).slice(0, begin === 'AIza' ? 35 : 45)}`, 'a key of a cloud or of a model']),
+  ])('a key that begins with %s is found, and the message does not repeat it', (_, key, what) => {
+    const problems = after('npm-runtime', (files) => files.set('package/dist/index.js', bytes(`const key = "${key}"`))).join('\n')
+    expect(problems).toContain(`holds ${what}`)
+    expect(problems).not.toContain(key!)
+  })
+
   test('a finding names no key: a log is read by many', () => {
     const key = `nxr_${'b'.repeat(40)}`
     expect(after('npm-runtime', (files) => files.set('package/dist/index.js', bytes(`"${key}"`))).join()).not.toContain(key)
@@ -277,6 +286,7 @@ describe('who may publish', () => {
     ['a tag on a commit that is not on main', { isOnMain: false }, {}, 'is not on main'],
     ['nobody has approved it', { approvals: [] }, {}, 'Nobody has approved this run'],
     ['somebody said no', { approvals: [{ state: 'rejected', environments: [{ name: ENVIRONMENT }], user: { login: 'owner-of-acme' } }] }, {}, 'Nobody has approved this run'],
+    ['one person said yes and another one no', { approvals: [{ state: 'approved', environments: [{ name: ENVIRONMENT }], user: { login: 'owner-of-acme' } }, { state: 'rejected', environments: [{ name: ENVIRONMENT }], user: { login: 'admin-of-acme' } }] }, {}, 'Nobody has approved this run'],
     ['somebody approved another environment', { approvals: [{ state: 'approved', environments: [{ name: 'staging' }], user: { login: 'owner-of-acme' } }] }, {}, 'Nobody has approved this run'],
   ])('not: %s', async (_, run, env, problem) => {
     expect((await ask(run, env)).join('\n')).toContain(problem)

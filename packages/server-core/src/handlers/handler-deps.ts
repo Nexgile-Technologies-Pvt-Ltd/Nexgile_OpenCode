@@ -68,6 +68,11 @@ export interface HandlerDeps<
   /** CLI-5: `'account'`: chats go on in the cloud with this computer's cloud account (the desktop, `chat-moves/to-cloud.ts`). */
   chatsToCloud?: 'account'
   /**
+   * CLI-7: this server runs on a person's own computer, whose folders their chats in the cloud may use (the desktop, `local-folders/bridge.ts`). `made` gets
+   * what the program itself drives: Stop in the bar of the system, the lid, its end. `changed`: as the windows hear it.
+   */
+  localFolders?: { made(folders: import('../local-folders/bridge').LocalFolders): void; changed(state: import('@nexgile/shared/local-folders').LocalFoldersState): void }
+  /**
    * CLI-1: the terminal program's engine makes room for the desktop app: it ends at once when no chat works or `isStopping`, else it says
    * which ones do. Absent on every other server, which nobody asks for its place.
    */

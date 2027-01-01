@@ -16,7 +16,7 @@ import type { Browser, Page } from '@playwright/test'
 import { PlatformApiError, type FeatureTreeNode } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { keystrokeToPaintP95, onDevelopmentServer, percentile, pressToShown } from '../support/perf.ts'
+import { keystrokeToPaintP95, isDevelopmentVersion, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { belowOf, largeProduct, treeNow } from './support/large-product.ts'
 import { openedIn, openingLine, watchOpening, type Opened } from './support/page-opens.ts'
@@ -377,6 +377,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
   const large = await largeProduct(team, 'BIGS', 1_000)
   const { home } = large
   const deepest = (await treeNow(team, large)).find((n) => n.level === 5)!
+  const design = (await clientOf(team).call('specs.projectDocs.list', { params: large.params, query: { kind: 'system_design' } })).items.find((d) => d.design?.featureId === deepest.id)!
   const pages: ReadonlyArray<readonly [name: string, address: string]> = [
     ['Home', home],
     ['Requirements', `${home}/requirements`],
@@ -386,7 +387,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
     ['Contents', `${home}/contents`],
     ['Designs: the map', `${home}/design`],
     ['Designs: the texts', `${home}/design?view=text`],
-    ['A design', `${home}/design/how-${deepest.name}-works`],
+    ['A design', `${home}/design/${design.name}`],
     ['Search', `${specsPaths.home(team.orgSlug)}/search?q=${encodeURIComponent('project:BIGS customer')}`],
     ['Work', `${home}/items`],
     ['Tests', `${home}/tests`],
@@ -402,7 +403,7 @@ async function measured(browser: Browser, page: Page, specsTeam: SpecsTeamBuilde
 test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built app)', () => {
   test.beforeEach(async ({ browserName, page }) => {
     test.skip(browserName !== 'chromium', 'the budget is measured in Chromium')
-    test.skip(await onDevelopmentServer(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
+    test.skip(await isDevelopmentVersion(page), 'the budget is the built app\'s: run it against `cloud:dev --web=dist`')
   })
 
   test('each page that is opened by its address is there in a second and a half, with the start of the whole app', async ({ browser, page, specsTeam }) => {
@@ -437,7 +438,8 @@ test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built ap
       await openShown(page, team, `${home}/features`, rows(page).first())
       const typed = await keystrokeToPaintP95(filter(page), 'payment reminder of customers')
       await filter(page).fill('')
-      // all are closed again, as before the search
+      // all are there and closed again, as before the search, which may have found none
+      await expect(list(page).locator('[data-feature-toggle="closed"]').first()).toBeVisible()
       await expect(list(page).locator('[data-feature-toggle="open"]')).toHaveCount(0)
       const folds: number[] = []
       for (let i = 0; i < 12; i++) folds.push(await pressToShown(page, '[data-features-list] [data-feature-toggle="closed"]', '[data-features-list] [data-feature-toggle="open"]', i + 1))
@@ -516,15 +518,19 @@ function goTo(page: Page, address: string): Promise<number> {
 
 /** Alt and an arrow on the row with the focus; milliseconds until the tree says where it is now. */
 async function keyToSaid(page: Page, key: 'ArrowDown' | 'ArrowUp'): Promise<number> {
-  const took = page.evaluate(() => new Promise<number>((done) => {
+  // the page listens before the key goes: a tree that answers in 15 milliseconds had said it by then, now and then
+  const said = await page.evaluateHandle(() => {
     const words = document.querySelector('[data-feature-tree-announcement]')!
     const was = words.textContent
-    document.addEventListener('keydown', () => {
-      const start = performance.now()
-      const look = () => (words.textContent === was ? requestAnimationFrame(look) : done(Math.round(performance.now() - start)))
-      look()
-    }, { once: true, capture: true })
-  }))
+    const took = new Promise<number>((done) => {
+      document.addEventListener('keydown', () => {
+        const start = performance.now()
+        const look = () => (words.textContent === was ? requestAnimationFrame(look) : done(Math.round(performance.now() - start)))
+        look()
+      }, { once: true, capture: true })
+    })
+    return { took }
+  })
   await page.keyboard.press(`Alt+${key}`)
-  return took
+  return said.evaluate(({ took }) => took)
 }

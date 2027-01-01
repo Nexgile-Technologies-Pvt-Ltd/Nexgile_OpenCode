@@ -43,14 +43,16 @@ export function fieldOf(item: unknown, path: string, names: Record<string, unkno
   return value
 }
 
-/** As the services compare: capitals and small letters are the same, and times by their moment. */
-function compared(left: unknown, right: Value): number | null {
+const inSmall = (text: string): string => text.toLowerCase()
+/** As the services compare: capitals and small letters are the same, and times by their moment. `same` writes two texts that are one for a service in the same way. */
+function compared(left: unknown, right: Value, same = inSmall): number | null {
   if (left === undefined || left === null || right === null || right === undefined) return (left ?? null) === (right ?? null) ? 0 : null
   if (typeof left === 'number' && typeof right === 'number') return left - right
   if (typeof left === 'boolean' && typeof right === 'boolean') return Number(left) - Number(right)
   if (typeof left !== 'string' || typeof right !== 'string') return null
   if (/^\d{4}-\d\d-\d\d/.test(left) && /^\d{4}-\d\d-\d\d/.test(right)) return Date.parse(left) - Date.parse(right)
-  return left.toLowerCase() < right.toLowerCase() ? -1 : left.toLowerCase() > right.toLowerCase() ? 1 : 0
+  const [one, other] = [same(left), same(right)]
+  return one < other ? -1 : one > other ? 1 : 0
 }
 
 /** How a text is looked for: Graph takes each sign as it is. */
@@ -61,7 +63,7 @@ const asItIs: Like = (value, part, how) => {
 }
 
 /** Whether an item meets `$filter`. */
-export function filterOf(text: string, like: Like = asItIs): (item: unknown) => boolean {
+export function filterOf(text: string, like: Like = asItIs, same?: (text: string) => string): (item: unknown) => boolean {
   const tokens = tokensOf(text)
   let at = 0
   const bad = () => new BadQuery(`Invalid filter clause: '${text.slice(0, 200)}'.`)
@@ -134,12 +136,12 @@ export function filterOf(text: string, like: Like = asItIs): (item: unknown) => 
         values.push(literal())
       }
       sign(')')
-      return (item, names) => values.some(value => compared(fieldOf(item, name.text, names), value) === 0)
+      return (item, names) => values.some(value => compared(fieldOf(item, name.text, names), value, same) === 0)
     }
     const right = literal()
     const holds = ({ eq: n => n === 0, ne: n => n !== 0, gt: n => n !== null && n > 0, ge: n => n !== null && n >= 0, lt: n => n !== null && n < 0, le: n => n !== null && n <= 0 } as Record<string, (n: number | null) => boolean>)[operator.text]
     if (!holds) throw bad()
-    return (item, names) => holds(compared(fieldOf(item, name.text, names), right))
+    return (item, names) => holds(compared(fieldOf(item, name.text, names), right, same))
   }
   function both(): Test {
     let left = single()

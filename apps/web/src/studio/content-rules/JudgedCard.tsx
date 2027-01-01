@@ -23,7 +23,7 @@ export function JudgedCard({ rules, slug }: { rules: Rules; slug: string | null 
   return (
     <Card
       title={t('studio.contentRules.judged.title')} name="judged"
-      aside={slug !== null && <ShellLink href={studioContentRulesPath(slug, { view: 'models' })} className={`${LINK} text-label-sm`} {...{ 'data-rules-to-models': '' }}>{t('studio.contentRules.judged.open')}</ShellLink>}
+      aside={slug !== null && <ShellLink href={studioContentRulesPath(slug, { view: 'models' })} className={`${LINK} inline-flex min-h-6 items-center text-label-sm`} {...{ 'data-rules-to-models': '' }}>{t('studio.contentRules.judged.open')}</ShellLink>}
     >
       <p className="text-label-sm text-secondary">{t('studio.contentRules.judged.intro')}</p>
       {!asksAnything(rules) && <p className="text-label-sm" data-rules-none="judged">{t('studio.contentRules.judged.standards.none')}</p>}

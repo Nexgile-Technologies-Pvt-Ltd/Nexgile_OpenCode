@@ -10,6 +10,7 @@ import type { ActiveSessionInfo, SessionProcessingStatus } from '@nexgile/core/t
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import { type Session, type UnreadSummary, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { sessionRuntimeHooks, sessionLog } from './runtime'
+import { messagesWithWaiting } from './far-sessions'
 import { managedToSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use'
@@ -147,7 +148,7 @@ export async function getSession(this: SessionManager, sessionId: string): Promi
     sessionLog.warn(`Could not recover connection for ${sessionId}:`, error)
   }
 
-  return { ...managedToSession(m, { messages: m.farWaiting ? [...m.messages, ...m.farWaiting] : m.messages }), ...pendingSessionInputs.call(this, m.id) }
+  return { ...managedToSession(m, { messages: messagesWithWaiting(m) }), ...pendingSessionInputs.call(this, m.id) }
 }
 
 /** Live requests, not transcript guesses: an answered or stopped request cannot be restored. */

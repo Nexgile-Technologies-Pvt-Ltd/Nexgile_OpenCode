@@ -2,7 +2,9 @@
  * What both ways of a chat between this computer and the cloud need (CLI-5, CLI-6): questions to Nexgile Cloud that are asked again
  * while nobody answers, what is written down of a move so that it goes on after the app was closed, and what a refusal means.
  */
-import { CHAT_MOVE_LIMITS, createPlatformClient, PlatformApiError, type ChatMoveFailure, type PlatformClient } from '@nexgile/platform-client'
+import type { PlatformClient } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
+import { CHAT_MOVE_LIMITS, type ChatMoveFailure } from '@nexgile/platform-client/schemas/chat-moves'
 import type { MoveProblem } from '@nexgile/shared/chat-moves/to-cloud'
 import type { MoveSystem } from '@nexgile/shared/chat-moves/types'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -83,6 +85,7 @@ export class CloudLine {
   /** Refused when this computer is signed in elsewhere now. */
   async client(address: string): Promise<PlatformClient> {
     if (this.o.account.address() !== address) throw new CloudNotSignedInError()
+    const { createPlatformClient } = await import('@nexgile/platform-client')
     return createPlatformClient({
       baseUrl: address.replace(/\/+$/, ''), auth: { type: 'token', token: () => this.o.account.token(address) }, clientName: this.o.clientName, timeoutMs: 60_000,
       ...(this.o.fetch ? { fetch: this.o.fetch } : {}),

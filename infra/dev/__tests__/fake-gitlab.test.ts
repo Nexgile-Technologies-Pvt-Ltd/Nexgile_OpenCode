@@ -154,6 +154,19 @@ test('PRQ-9: who may do what in a project', async () => {
   expect((await dev('member', { project: API, username: 'vera-made-up', role: 'king' })).body.error).toBe('role is missing')
 })
 
+test('a project that is made after another was taken out begins without its merge requests', async () => {
+  const { dev, page } = started(folder())
+  const make = async (project: string) => (await dev('project', { project })).body.id
+  const gone = await make('acme/platform/gone')
+  await dev('commit', { project: 'acme/platform/gone', files: { 'a.txt': 'a' }, branch: 'a' })
+  await dev('merge_request', { project: 'acme/platform/gone', source: 'a', title: 'A' })
+  await dev('project', { project: 'acme/platform/gone', remove: true })
+
+  const id = await make('acme/platform/new')
+  expect(id).not.toBe(gone)
+  expect((await page()).body.projects).toContainEqual({ id, path: 'acme/platform/new', defaultBranch: 'main', archived: false, mergeRequests: 0 })
+})
+
 test('a command that cannot be done says what it takes', async () => {
   const { dev, page } = started(folder())
   expect(Object.keys((await page()).body.commands)).toContain('POST /_dev/merge_request')

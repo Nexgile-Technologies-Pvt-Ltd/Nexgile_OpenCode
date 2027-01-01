@@ -186,6 +186,7 @@ export const MessageFound = z.strictObject({
   rule: z.strictObject({ id: Id, name: z.string().max(L.name) }),
   kind: z.enum(MESSAGE_FOUND_KINDS),
   did: z.enum(MESSAGE_RULE_ACTIONS),
+  /** How many different values: one that stands there twice counts once. */
   count: z.number().int().min(1).max(1_000_000),
 })
 export type MessageFound = z.infer<typeof MessageFound>
@@ -234,6 +235,7 @@ export const MessageRuleHit = z.strictObject({
   /** The name as it is now; of a rule that was deleted, as it was. */
   rule: z.strictObject({ id: Id.nullable(), name: z.string().max(L.name) }),
   kind: z.enum(MESSAGE_FOUND_KINDS),
+  /** How many different values: one that stands there twice counts once. */
   count: z.number().int().min(1),
   outcome: z.enum(MESSAGE_OUTCOMES),
   place: z.enum(MESSAGE_PLACES),

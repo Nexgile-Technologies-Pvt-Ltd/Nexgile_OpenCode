@@ -23,7 +23,7 @@ describe('worker', () => {
     await Promise.all([w.stop(), w.stop()])
     expect(w.running).toBe(false)
     expect(entries().filter((e) => e.event === 'worker_stopped')).toHaveLength(1)
-    for (const name of ['jobs_claimed_total', 'jobs_failed_total', 'jobs_dead_total', 'jobs_queue_depth']) expect(metrics.render()).toContain(`# TYPE ${name}`)
+    for (const name of ['jobs_claimed_total', 'jobs_failed_total', 'jobs_dead_total', 'jobs_run_seconds_total', 'jobs_queue_depth']) expect(metrics.render()).toContain(`# TYPE ${name}`)
   })
 
   test('while the database fails it backs off and logs once, not on every poll', async () => {
@@ -49,6 +49,7 @@ describe('worker', () => {
       enqueue: async () => 'job',
       putOff: async () => true,
       enqueueDue: async () => {},
+      now: async () => new Date(),
       claim: async (_worker, kinds, limit) => {
         const jobs: ClaimedJob[] = []
         if (kinds.includes('quick.job')) while (jobs.length < limit && next < waiting) jobs.push({ id: `job-${next++}`, orgId: null, kind: 'quick.job', payload: {}, attempt: 1, maxAttempts: 8 })
@@ -85,6 +86,28 @@ describe('worker', () => {
     expect(took).toBeLessThan(1_900)
   })
 
+  test('a place that is free is taken again although another job ends each moment', async () => {
+    const { logger } = createCapturingLogger()
+    const registry = new JobRegistry()
+    // one of the four ends every 30 ms, and the first look after a job that ended comes 50 ms later
+    let begun = 0
+    const starts: number[] = []
+    registry.register('quick.job', {
+      handler: async () => {
+        starts.push(performance.now())
+        await Bun.sleep(30 * (1 + (begun++ % 4)))
+      },
+      samplePayload: {},
+    })
+    const { queue, done } = memoryQueue(40, 1)
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), jobs: { pollMs: 1000, concurrency: 4, lockSeconds: 30 }, registry, queue })
+    for (let i = 0; i < 400 && done() < 40; i++) await Bun.sleep(10)
+    await w.stop()
+    expect(done()).toBe(40)
+    // the fifth begins when the first is over, not when all four are (120 ms and the pause after them)
+    expect(starts[4]! - starts[0]!).toBeLessThan(150)
+  })
+
   test('a kind with places of its own that is first gets them while the others are full, unless its places are all there are', async () => {
     const asked = async (most: number): Promise<string[]> => {
       const registry = new JobRegistry()
@@ -102,12 +125,39 @@ describe('worker', () => {
     expect(await asked(4)).toEqual(['quick.job 2', 'late.job 1', 'first.job 2'])
   })
 
-  test('a job that found no room on the disk waits for it, and its attempt does not count', async () => {
+  test('work at the runners goes on while a noisy sender keeps the line of the others full', async () => {
+    const registry = new JobRegistry()
+    const ran: string[] = []
+    const handler = (kind: string) => ({ handler: async () => { ran.push(kind); await Bun.sleep(kind === 'noisy.job' ? 5 : 20) }, samplePayload: {} })
+    registry.register('noisy.job', handler('noisy.job'))
+    registry.register('runner.job', { ...handler('runner.job'), places: { most: (n) => n / 2, isInTurn: true } })
+    registry.register('later.job', { ...handler('later.job'), places: { most: () => 1 } })
+    let n = 0
+    // each line is endless, as it is while more comes than the worker can do
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async (_worker, kinds, limit) => {
+        await Bun.sleep(1)
+        return Array.from({ length: limit }, () => ({ id: `job-${n++}`, orgId: null, kind: kinds[0]!, payload: {}, attempt: 1, maxAttempts: 8 }))
+      },
+    }
+    const w = startWorker({ logger: createCapturingLogger().logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 1_000, concurrency: 4, lockSeconds: 30 }, registry })
+    const count = (kind: string) => ran.filter((one) => one === kind).length
+    for (let i = 0; i < 300 && (count('runner.job') < 10 || count('noisy.job') < 10); i++) await Bun.sleep(10)
+    await w.stop()
+    expect(count('runner.job')).toBeGreaterThanOrEqual(10)
+    expect(count('noisy.job')).toBeGreaterThanOrEqual(10)
+    // work for later still waits for all of them
+    expect(count('later.job')).toBe(0)
+  })
+
+  test('a job that found no room on the disk waits for it, and its attempt does not count, nor does the one of a job that says so', async () => {
     const at = new Date(Date.now() + 5_000)
     for (const [error, wanted] of [
       [new DbUnavailableError('disk_full', 'The disk of the database is full'), { retryAt: expect.any(Date), isNotCounted: true }],
       [new DbUnavailableError('statement_timeout', 'Too slow'), undefined],
       [new RetryJobAt(at, 'Later'), { retryAt: at }],
+      [new RetryJobAt(at, 'Others are at it', true), { retryAt: at, isNotCounted: true }],
       [new Error('Something else'), undefined],
     ] as const) {
       const registry = new JobRegistry()
@@ -118,7 +168,7 @@ describe('worker', () => {
       const options = await heard.promise
       await w.stop()
       expect(options).toEqual(wanted as never)
-      if (options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
+      if (error instanceof DbUnavailableError && options?.isNotCounted) expect(Math.abs(options.retryAt!.getTime() - Date.now() - DISK_FULL_AGAIN_MS)).toBeLessThan(5_000)
     }
   })
 
@@ -149,6 +199,45 @@ describe('worker', () => {
     await w.stop()
     expect(asked).toEqual([['a', 'b']])
     expect(entries().filter((e) => e.event === 'worker_jobs_given_back')).toHaveLength(1)
+  })
+
+  test('how a job ended while the database was away is told when it answers again, and not only after the lock', async () => {
+    const registry = new JobRegistry()
+    registry.register('good.job', { handler: async () => {}, samplePayload: {} })
+    registry.register('bad.job', { handler: () => Promise.reject(new RetryJobAt(new Date('2026-12-31T10:00:00Z'), 'the workspace did not answer')), samplePayload: {} })
+    const job = (id: string, kind: string) => ({ id, kind, orgId: null, payload: {}, attempt: 1, maxAttempts: 8 })
+    const told: string[] = []
+    let isAway = true
+    let looks = 0
+    const orAway = async <T,>(what: string, answer: T): Promise<T> => {
+      if (isAway) throw new DbUnavailableError('connection', 'The database connection failed')
+      told.push(what)
+      return answer
+    }
+    const queue: JobQueue = {
+      ...memoryQueue(0, 1).queue,
+      claim: async () => {
+        looks += 1
+        if (looks === 1) return [job('a', 'good.job'), job('b', 'bad.job')]
+        if (isAway) throw new DbUnavailableError('connection', 'The database connection failed')
+        return []
+      },
+      complete: (id) => orAway(`${id} went well`, true),
+      fail: (id, _worker, _error, more) => orAway(`${id} again at ${more?.retryAt?.toISOString()}`, { status: 'failed' as const, attempts: 1, runAt: more!.retryAt! }),
+    }
+    const { logger, entries } = createCapturingLogger()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 5, concurrency: 4, lockSeconds: 300 }, registry })
+    for (let i = 0; i < 400 && looks < 3; i++) await Bun.sleep(5)
+    expect(told).toEqual([])
+    isAway = false
+    for (let i = 0; i < 400 && told.length < 2; i++) await Bun.sleep(5)
+    const seen = looks
+    for (let i = 0; i < 400 && looks < seen + 3; i++) await Bun.sleep(5)
+    await w.stop()
+    // each once
+    expect(told.sort()).toEqual(['a went well', 'b again at 2026-12-31T10:00:00.000Z'])
+    expect(entries().filter((e) => e.event === 'job_finish_failed')).toHaveLength(2)
+    expect(entries().filter((e) => e.event === 'job_failed')).toHaveLength(1)
   })
 
   test('with nothing left to do it waits its full pause again', async () => {

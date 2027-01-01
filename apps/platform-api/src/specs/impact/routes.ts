@@ -23,7 +23,7 @@ import { actorOf, OWN_AUDIT, READS, specResource, specsContext, traceProject, WR
 import { HOLD_FLAG, holdBehavior } from '../holds/service.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
-import { getSpecRow } from '../store.ts'
+import { getProject, getSpecRow } from '../store.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { askForReport } from './ask.ts'
 import { IMPACT_FLAG, WAIT_MS, type ImpactEnv } from './job.ts'
@@ -199,7 +199,9 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
         return deps.db.withOrg(
           orgId,
           async (tx) => {
-            // one after the other for a spec: a rule is held once, also when two people press at the same time
+            // one after the other for a spec: a rule is held once, also when two people press at the same time. The project before
+            // it, as whoever makes a spec takes them: the items made here have their numbers from the project
+            await getProject(tx, read.spec.projectId, { forUpdate: true })
             const spec = await getSpecRow(tx, specId, { forUpdate: true })
             if (!spec) throw new ApiError('not_found')
             if ((await reportsOf(tx, specId)).done?.id !== report.id) throw newer()

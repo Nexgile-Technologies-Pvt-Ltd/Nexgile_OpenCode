@@ -326,6 +326,10 @@ describe('with the switch on', () => {
     const choices = `${AREA}/knowledge-base-choices`
     const { roles, packages } = await good(as('ada', 'GET', choices))
     expect(roles).toContainEqual({ role: 'editors', people: 1 })
+    // the settings of the area name a role before the first of its people has signed in, and somebody chooses it for the first base (#2211)
+    const named = Object.keys(program!.runtime.settings.areas.find(({ id }) => id === 'finance')!.roles)
+    expect(roles.map(({ role }: { role: string }) => role)).toEqual(expect.arrayContaining(named))
+    expect(named.filter((role) => roles.some((one: any) => one.role === role && one.people === 0)).length).toBeGreaterThan(0)
     // named by a base, and nobody has it
     await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'night-watch'] }))
     expect((await good(as('olga', 'GET', choices))).roles).toContainEqual({ role: 'night-watch', people: 0 })
@@ -397,6 +401,28 @@ describe('with the switch on', () => {
     const document = `${BASES}/${base}/document?name=limits`
     expect((await good(as('eddie', 'GET', document))).people).toEqual([{ id, name: 'Sven' }, { id: 'nobody', name: null }])
     expect(await good(as('sven', 'GET', document))).not.toHaveProperty('people')
+  })
+
+  test('two people say at the same moment who may read a document: one of them is told, and nobody gets to read it in silence (#2215)', async () => {
+    const base = await newBase()
+    await good(send(base, 'pay', 'The bonus is 500 euros.'))
+    const set = (who: 'eddie' | 'olga', readers: string[] | null, was?: string[] | null) => as(who, 'PUT', `${BASES}/${base}/document/readers?name=pay`, { readers, ...(was !== undefined && { was }) })
+    const now = async () => (await good(as('eddie', 'GET', `${BASES}/${base}/document?name=pay`))).readers ?? null
+    let was: string[] | null = null
+    for (let round = 0; round < 10; round++) {
+      const wishes = { eddie: ['role:editors', `role:hr-${round}`], olga: ['role:editors', `role:finance-${round}`] }
+      const answers: Awaited<ReturnType<typeof set>>[] = await Promise.all([set('eddie', wishes.eddie, was), set('olga', wishes.olga, was)])
+      expect(answers.map(({ status }) => status).toSorted()).toEqual([204, 409])
+      expect(answers.find(({ status }) => status === 409)!.body).toMatchObject({ error: { reason: 'changed', message: expect.stringContaining('Somebody else') } })
+      const first: string[] = Object.values(wishes)[answers.findIndex(({ status }) => status === 204)]!
+      expect(await now()).toEqual(first)
+      // whoever got no answer and sends the same once more is not told that somebody else was there, in whatever order the names stand
+      expect((await set('eddie', first.toReversed(), was)).status).toBe(204)
+      was = first
+    }
+    // a program that says nothing about what it has seen writes as before
+    expect([(await set('eddie', null)).status, await now()]).toEqual([204, null])
+    expect((await set('eddie', null, [])).status).toBe(400)
   })
 
   test('a name with an umlaut is one document, whichever machine wrote it, and so is its text for the search', async () => {

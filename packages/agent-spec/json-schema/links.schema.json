@@ -33,6 +33,12 @@
               "maxLength": 64,
               "description": "The object on the side \"from\": a file in ontology/objects/."
             },
+            "thing": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "In place of an object: the thing on the side \"from\", a file in ontology/things/. Then the link goes across the sources in which it lies. Without \"fields\" it is meant with its common key."
+            },
             "fields": {
               "minItems": 1,
               "maxItems": 10,
@@ -43,12 +49,12 @@
                 "maxLength": 64
               },
               "description": "Its fields that are equal to those of the other side, in the same order."
+            },
+            "key_rule": {
+              "description": "When the other side is a thing: how the fields here become its common key, such as { zeros: none }. Without it they are compared as they are.",
+              "$ref": "#/$defs/KeyReading"
             }
           },
-          "required": [
-            "object",
-            "fields"
-          ],
           "additionalProperties": false,
           "description": "The object that holds the reference, such as the invoice with the number of its customer."
         },
@@ -61,6 +67,12 @@
               "maxLength": 64,
               "description": "The object on the side \"to\": a file in ontology/objects/."
             },
+            "thing": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "In place of an object: the thing on the side \"to\", a file in ontology/things/. Then the link goes across the sources in which it lies. Without \"fields\" it is meant with its common key."
+            },
             "fields": {
               "minItems": 1,
               "maxItems": 10,
@@ -71,12 +83,12 @@
                 "maxLength": 64
               },
               "description": "Its fields that are equal to those of the other side, in the same order."
+            },
+            "key_rule": {
+              "description": "When the other side is a thing: how the fields here become its common key, such as { zeros: none }. Without it they are compared as they are.",
+              "$ref": "#/$defs/KeyReading"
             }
           },
-          "required": [
-            "object",
-            "fields"
-          ],
           "additionalProperties": false,
           "description": "The object that is meant, such as the customer."
         },
@@ -178,6 +190,194 @@
       ],
       "additionalProperties": false,
       "title": "Link"
+    },
+    "KeyRule": {
+      "type": "object",
+      "properties": {
+        "capitals": {
+          "type": "boolean",
+          "const": true,
+          "description": "Small letters count as capital ones: \"c-4711\" is \"C-4711\". Only a to z and the letters à to þ of Western Europe. \"ß\" stays as it is."
+        },
+        "strip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the beginning, where it stands there: \"C-\" makes \"004711\" of \"C-004711\"."
+        },
+        "strip_end": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the end, where it stands there: \".0\" makes \"4711\" of \"4711.0\"."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands behind the first of these signs: \"-\" makes \"4711\" of \"DE-4711\". A key without the sign stays as it is."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands before the first of these signs: \"/\" makes \"4711\" of \"4711/01\". A key without the sign stays as it is."
+        },
+        "only": {
+          "type": "string",
+          "enum": [
+            "digits",
+            "letters_and_digits"
+          ],
+          "description": "\"digits\": everything but 0 to 9 goes, so \"c 4711\" is \"4711\". \"letters_and_digits\": blanks and signs go, so \"AB 47.11\" is \"AB4711\"."
+        },
+        "zeros": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 40
+            }
+          ],
+          "description": "\"none\": the zeros in front go, so \"0000004711\" is \"4711\", and a key of zeros alone is \"0\". A number: zeros are put in front until the key is so long, so with 10 \"4711\" is \"0000004711\"."
+        },
+        "values": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "The key as it is after all that stands above."
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "What it counts as."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "description": "A fixed table, for sources that name the same thing differently: [{ from: \"D\", to: \"DE\" }]. A key that is not in it stays as it is."
+        }
+      },
+      "additionalProperties": false
+    },
+    "KeyReading": {
+      "type": "object",
+      "properties": {
+        "capitals": {
+          "type": "boolean",
+          "const": true,
+          "description": "Small letters count as capital ones: \"c-4711\" is \"C-4711\". Only a to z and the letters à to þ of Western Europe. \"ß\" stays as it is."
+        },
+        "strip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the beginning, where it stands there: \"C-\" makes \"004711\" of \"C-004711\"."
+        },
+        "strip_end": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "What is taken off the end, where it stands there: \".0\" makes \"4711\" of \"4711.0\"."
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands behind the first of these signs: \"-\" makes \"4711\" of \"DE-4711\". A key without the sign stays as it is."
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Only what stands before the first of these signs: \"/\" makes \"4711\" of \"4711/01\". A key without the sign stays as it is."
+        },
+        "only": {
+          "type": "string",
+          "enum": [
+            "digits",
+            "letters_and_digits"
+          ],
+          "description": "\"digits\": everything but 0 to 9 goes, so \"c 4711\" is \"4711\". \"letters_and_digits\": blanks and signs go, so \"AB 47.11\" is \"AB4711\"."
+        },
+        "zeros": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 40
+            }
+          ],
+          "description": "\"none\": the zeros in front go, so \"0000004711\" is \"4711\", and a key of zeros alone is \"0\". A number: zeros are put in front until the key is so long, so with 10 \"4711\" is \"0000004711\"."
+        },
+        "values": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "The key as it is after all that stands above."
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50,
+                "description": "What it counts as."
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "description": "A fixed table, for sources that name the same thing differently: [{ from: \"D\", to: \"DE\" }]. A key that is not in it stays as it is."
+        },
+        "join": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50,
+          "description": "For a key of several fields: what stands between them in the common key: \"-\" makes \"4711-10\" of the order \"4711\" and the position \"10\". The rule here holds for each of the fields, before they are put together."
+        },
+        "by_field": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/KeyRule"
+          },
+          "description": "For a key of several fields: a rule for one of them alone, in place of the one here."
+        }
+      },
+      "additionalProperties": false
     },
     "Source": {
       "type": "object",

@@ -21,6 +21,8 @@ import { registerServerHandlers } from './server'
 import type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export { getHealthCheck } from './server'
+import { registerMemoryTidyHandlers } from './memory-tidy'
+import { registerLookBackHandlers } from './look-back'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
@@ -39,6 +41,7 @@ import { registerRepositorySurveyHandlers } from './repository-survey'
 import { registerSpecAgentJobHandlers } from './spec-agent-jobs'
 import { registerSpecAgentChatHandlers } from './spec-agent-chat'
 import { registerSpecTestExecutionHandlers } from './spec-test-execution'
+import { registerSetupImportHandlers } from './setup-import'
 import { registerSteeringHandlers } from './steering'
 import { registerClaudeCodeSyncHandlers } from './claude-code-sync'
 import { registerCustomAgentsHandlers } from './custom-agents'
@@ -86,6 +89,8 @@ export function registerCoreRpcHandlers(
   registerSessionsHandlers(server, deps)
   if (serverCtx) registerServerHandlers(server, deps, serverCtx)
   registerSettingsHandlers(server, deps)
+  registerMemoryTidyHandlers(server, deps)
+  registerLookBackHandlers(server, deps)
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerThreadsWorkItemHandlers(server, deps)
@@ -106,6 +111,7 @@ export function registerCoreRpcHandlers(
   registerRepositorySurveyHandlers(server, deps)
   registerSpecAgentChatHandlers(server, deps)
   registerSpecTestExecutionHandlers(server, deps)
+  registerSetupImportHandlers(server, deps)
   registerSteeringHandlers(server, deps)
   registerClaudeCodeSyncHandlers(server, deps)
   registerCustomAgentsHandlers(server, deps)

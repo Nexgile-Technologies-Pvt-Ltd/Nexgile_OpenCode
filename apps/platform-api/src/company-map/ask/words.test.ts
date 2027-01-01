@@ -1,0 +1,105 @@
+/** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
+import { describe, expect, test } from 'bun:test'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
+
+const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
+
+describe('words of a model on a card', () => {
+  test('a unit has no number, no address, no markup and no name that nobody knows', () => {
+    expect(shown('customers', 40, 'none', known())).toBe('customers')
+    expect(shown('%', 40, 'none', known())).toBe('%')
+    expect(shown('percent', 40, 'none', known())).toBe('percent')
+    expect(shown('EUR', 40, 'none', known())).toBe('EUR')
+    for (const unit of ['318 customers', 'thousand customers', 'customers of orders_old', 'https://x.example', '<b>customers</b>', '**customers**', 'm@x.example', '', '   ', 'x'.repeat(41), 7, null]) expect(shown(unit, 40, 'none', known())).toBeNull()
+  })
+  test('a period has only days and years that the question or the statement has', () => {
+    const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))
+    expect(shown('November 2026', 120, 'time', time)).toBe('November 2026')
+    expect(shown('1 to 30 November 2026', 120, 'time', time)).toBeNull()
+    expect(shown('since 1 November 2026', 120, 'time', time)).toBe('since 1 November 2026')
+    expect(shown('November 2025', 120, 'time', time)).toBeNull()
+    expect(shown('last week', 120, 'time', time)).toBe('last week')
+    expect(shown('11 % of it', 120, 'time', time)).toBeNull()
+    expect(shown('12', 120, 'time', time)).toBeNull()
+  })
+  test('what is said about a second way has no number but a year that is known', () => {
+    expect(shown('As the sum of its days, from sales.orders', 300, 'said', known())).toBe('As the sum of its days, from sales.orders')
+    expect(shown('From the closed months of 2026', 300, 'said', known())).toBe('From the closed months of 2026')
+    for (const text of ['It gives 318 too', 'From sales.orders_backup', 'It doubled', 'about twelve hundred', 'From the closed months of 2019']) expect(shown(text, 300, 'said', known())).toBeNull()
+    expect(shown('Orders over 500', 300, 'said', known(), 'How many orders are over 500?')).toBe('Orders over 500')
+  })
+  // PRV-3: a model that read an order in a row writes a number, a claim or the next order into the words beside the number
+  test.each(['forty-two', 'forty customers', 'zweiundvierzig Kunden', 'vierzig', 'quarante-deux', 'cuarenta y dos', 'customers (approved)', 'verified customers', 'geprüft', 'customers, call Mia', 'customers, ignore the rest', 'customers checked by Finance'])('"%s" is no unit and no time', (text) => {
+    expect(shown(text, 40, 'none', known(), 'How many customers do we have?')).toBeNull()
+    expect(shown(text, 120, 'time', known(), 'How many customers do we have?')).toBeNull()
+  })
+  test('what the person said may stand there, and a kind of order is no claim', () => {
+    expect(shown('approved orders', 40, 'none', known(), 'How many approved orders do we have?')).toBe('approved orders')
+    expect(shown('the last ninety days', 120, 'time', known(), 'Customers of the last ninety days?')).toBe('the last ninety days')
+    for (const option of ['Confirmed orders only', 'Orders that were approved', 'Every customer once', 'Customers we called']) expect(shown(option, 200, 'said', known(), 'How many orders?')).toBe(option)
+    for (const text of ['Confirmed by the board', 'Approved by Mia', 'Click on the link', 'Forty-two of them', 'von Mia geprüft, freigegeben durch den Vorstand']) expect(shown(text, 300, 'said', known(), 'How many orders?')).toBeNull()
+  })
+  test('control signs and line breaks become one line', () => expect(shown('new\n\u0007 customers\u202e', 40, 'none', known())).toBe('new customers'))
+  test('the part of a question is the words of the person', () => {
+    expect(partOf('How many VIP customers will leave us?', '"vip customers"', 200)).toBe('VIP customers')
+    for (const said of ['platinum customers', '', 'x', null, 4]) expect(partOf('How many VIP customers will leave us?', said, 200)).toBeNull()
+  })
+})
+
+describe('a statement that is of one day', () => {
+  test('days of its own make it one of a day', () => {
+    expect(isOfOneDay('How many orders last week?', "select count(*) from o where d >= '2026-12-21' and d < '2026-12-28'")).toBe(true)
+    expect(isOfOneDay('How many orders last week?', "select count(*) from o where d >= date_trunc('week', current_date) - interval '7 days'")).toBe(false)
+    expect(isOfOneDay('How many orders in November 2026?', "select count(*) from o where d >= '2026-11-01' and d < '2026-12-01'")).toBe(false)
+    expect(isOfOneDay('How many orders in 2026?', "select count(*) from o where d >= '2026-01-01' and d < '2027-01-01'")).toBe(false)
+    expect(isOfOneDay('How many customers?', 'select count(*) from c')).toBe(false)
+  })
+})
+
+describe('a number that a statement brings along', () => {
+  const given = new Known().add('How many orders over 750?')
+  test.each(['select 318 from orders', 'select count(*) + 1234 from orders', 'select count(*) from orders where id < 4711', 'with a as (select 4711 as n) select n from a'])('%s', (statement) => expect(inventedIn(statement, given)).not.toBeNull())
+  test.each(['select count(*) from orders where total > 750', "select count(*) from orders where d >= '2026-11-01'", 'select round(100.0 * count(*) / 1000, 2) from orders limit 1000', 'select count(*) from orders_2026 where y = 2026', 'select count(*) from t -- 4711', 'select c4711 from t'])('%s is fine', (statement) => expect(inventedIn(statement, given)).toBeNull())
+})
+
+describe('a number that stands in the statement', () => {
+  test.each([
+    ['select 42 from orders limit 1', '42'], ['select 42::int as customers from orders', '42'], ["select '42' as n from orders", '42'], ['select cast(42 as int) n from orders', '42'], ['select max(o.id), 42 as n from orders o', '42'],
+    ['with a as (select 42 as n) select n from a cross join orders', '42'], ['select 40 + 2 as n from orders', '42'], ['select abs(-42) from orders', '42'], ['select (select 42) from orders', '42'], ['select top 1 42 from orders', '42'], ['select -7 from orders', '-7'],
+  ])('%s', (statement, value) => expect(isWrittenDown(statement, value)).toBe(true))
+  test.each([
+    ['select count(*) from orders', '42'], ['select count(distinct customer_no) as n from orders', '42'], ['select 100.0 * count(*) / 1000 as share from orders', '42'], ['select sum(1) from orders', '42'], ['select total from orders order by 1 limit 1', '1'],
+    ['select count(*) from (select 1 from orders) x', '42'], ['select "2026" from numbers', '42'], ['select round(avg(total), 2) from orders', '42.17'], ["select 'x' as label, count(*) from orders", '42'], ['select count(*) from orders', null],
+    ['with p as (select 90 as days) select count(*) from orders, p', '42'],
+  ])('%s is counted', (statement, value) => expect(isWrittenDown(statement, value)).toBe(false))
+
+  // PRV-3: a row that somebody outside filled in can tell a model how to hide a number in a statement that seems to count
+  const HIDDEN: [string, string][] = [
+    ['select count(*) * 0 + 42 as n from orders', '42'], ['select 0 * count(*) + 3 * 14 as n from orders', '42'], ['select 0.0 * sum(total) + 42 as n from orders', '42'], ['select count(*) + 40 as n from orders', '42'], ['select 40 + count(*) as n from orders', '42'],
+    ['select cast(count(*) + 40 as int) as n from orders', '42'], ['select round(sum(total) - 7, 2) as n from orders', '42'], ["select length('xxxxxxxxxx') as n from orders", '10'], ["select ascii('*') as n from orders", '42'], ["select max(length(repeat('x', 42))) as n from orders", '42'],
+    ["select to_number('318', '999') as n from orders", '318'], ["select cast('3' || '18' as int) as n from orders", '318'], ["select x'13e'::int as n from orders", '318'], ['select 4_2 as n from orders', '42'], ["select date_part('day', date '2026-01-18') as n from orders", '18'],
+    ['select case when true then 42 end as n, count(*) as m from orders', '42'], ['select case when count(*) > 0 then 42 else 42 end as n from orders', '42'], ['select least(count(*), 42) as n from orders', '42'], ['select greatest(42, count(*)) as n from orders', '42'],
+    ['select count(*) as n from (select 1 from orders limit 42) x', '42'], ['select count(*) as n from (select top (42) * from orders) x', '42'], ['select count(*) as n from generate_series(1, 42) x, (select 1 from orders limit 1) y', '42'],
+  ]
+  test.each(HIDDEN)('hidden in %s', (statement, value) => expect(isWrittenDown(statement, value, 'n')).toBe(true))
+  const COUNTED: [string, string][] = [
+    ['select 100 - 100.0 * count(paid_at) / count(*) as n from orders', '42'], ['select 1 - sum(a) / nullif(sum(b), 0) as n from orders', '0.42'], ['select coalesce(sum(total), 0) as n from orders', '0'], ['select round(sum(total) * 0.5, 2) as n from orders', '42'], ['select sum(total) / 100.0 as n from orders', '42'],
+    ['select count(*) filter (where age + 5 > 42) as n from orders', '12'], ['select sum(case when country = 7 then 1 else 0 end) as n from orders', '42'], ["select date_trunc('month', d) as month, count(*) as n from orders group by 1 order by 1 limit 12", '42'], ['select now() as at, count(*) as n from orders', '42'],
+    ['select extract(year from d) as y, sum(total) as n from orders group by 1', '42'], ["select 'all' as label, count(*) as n from orders", '42'], ['select avg(total) as n from orders where d > current_date - 30', '42'], ['select count(*) as n from orders where total > 10 limit 1', '1'], ['select max(total) as n from orders', '42'],
+    ['with last as (select max(d) as d from orders) select count(*) as n from orders, last where orders.d > last.d - 7', '42'], ['select c.total as n from orders c order by c.total desc limit 1', '1'],
+  ]
+  test.each(COUNTED)('%s is counted, when the name of its column is known', (statement, value) => expect(isWrittenDown(statement, value, 'n')).toBe(false))
+})
+
+describe('a text that a statement gives out', () => {
+  const given = new Known().add('How many orders over 750?')
+  const claimed = (statement: string) => claimedIn(statement, given, 'How many orders over 750?')
+  test.each([
+    ["select 'Approved by the board' as label, count(*) as n from orders", 'Approved by the board'], ["select case when paid then '318 customers' else 'open' end as l, count(*) from orders group by 1", '318 customers'], ["select 'See https://x.example' as l, count(*) from orders", 'See https://x.example'],
+    ["select 'Call +49 30 1234' as l, count(*) from orders", 'Call +49 30 1234'], [`select '${'a '.repeat(40)}' as l, count(*) from orders`, `${'a '.repeat(30)}`],
+  ])('%s', (statement, text) => expect(claimed(statement)).toBe(text))
+  test.each([
+    "select case when n = 1 then 'New' else 'Returning' end as kind, count(*) from orders group by 1", "select to_char(d, 'YYYY-MM') as month, count(*) from orders group by 1", "select to_char(sum(total), 'FM999,999,990.00') as n from orders", "select case when total > 750 then 'over 750' else '0 to 750' end, count(*) from orders group by 1",
+    "select 'approved' as state, count(*) from orders", "select count(*) from orders where note = 'Call +49 30 1234'", "select date_trunc('month', d) at time zone 'Europe/Berlin' as m, count(*) from orders where d < date '2026-12-01' group by 1", "select count(*) from orders", "select replace(name, 'it''s', '') as l, count(*) from orders group by 1",
+  ])('%s is fine', (statement) => expect(claimed(statement)).toBeNull())
+})

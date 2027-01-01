@@ -353,6 +353,7 @@ actions:
     docs: *docs
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: System
     input:

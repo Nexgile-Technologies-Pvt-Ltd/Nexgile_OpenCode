@@ -43,12 +43,15 @@ const ALWAYS_TOOLS = new Set([
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set([
   'source_list_resources', 'source_read_resource', 'security_scan',
-  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'read_repository_wiki', 'database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer', 'fetch_large_file', 'look_at_3d_model', 'failed_checks',
+  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'read_repository_wiki', 'database_list', 'database_describe', 'database_estimate', 'database_ask', 'database_notes', 'database_propose_note', 'database_answer', 'computer_folders', 'computer_list', 'computer_read', 'computer_search', 'fetch_large_file', 'look_at_3d_model', 'failed_checks',
 ]);
 // `computer_use` controls the person's desktop apps: only modes that may run commands get it (not Explore,
 // Chat, Plan or a project's coordinator).
+// `phone_tool` runs the project's own app on a phone of the cloud workspace (MCH-8): the same.
 // `batch_start_workers` starts sessions that edit and run commands in worktrees: only modes that may run commands.
-const APP_COMMAND_TOOLS = new Set(['dev_server', 'run_journeys', 'computer_use', 'batch_start_workers']);
+const APP_COMMAND_TOOLS = new Set(['computer_run', 'dev_server', 'run_journeys', 'computer_use', 'phone_tool', 'batch_start_workers']);
+/** A file on the person's own computer (CLI-7): only modes that may edit get it, and one that edits only some files does not. */
+const APP_EDIT_TOOLS = new Set(['computer_write']);
 const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'run_tool_script']);
 
 /** MCP servers built into the app (their tools are the app's own). */
@@ -145,7 +148,7 @@ export const PI_GROUP_TOOLS: Readonly<Record<Exclude<ToolGroup, 'modes'>, readon
 /** The app tools a group gives (`mcp__session__<name>`), by group. */
 export const APP_GROUP_TOOLS: Readonly<Record<Exclude<ToolGroup, 'modes'>, readonly string[]>> = {
   read: [...APP_READ_TOOLS],
-  edit: [],
+  edit: [...APP_EDIT_TOOLS],
   command: [...APP_COMMAND_TOOLS],
   mcp: [...APP_MCP_TOOLS],
 };
@@ -157,6 +160,7 @@ export function classifyModeTool(toolName: string): ModeToolClass {
     if (!APP_MCP_SERVERS.has(mcp.server)) return 'mcp';
     const name = mcp.tool.replace(/^session__/, '').toLowerCase();
     if (APP_READ_TOOLS.has(name)) return 'read';
+    if (APP_EDIT_TOOLS.has(name)) return 'edit';
     if (APP_COMMAND_TOOLS.has(name)) return 'command';
     if (APP_MCP_TOOLS.has(name) || name.startsWith('browser_')) return 'mcp';
     return 'always';
@@ -167,6 +171,7 @@ export function classifyModeTool(toolName: string): ModeToolClass {
   if (READ_TOOLS.has(name)) return 'read';
   if (EDIT_TOOLS.has(name)) return 'edit';
   if (COMMAND_TOOLS.has(name)) return 'command';
+  if (APP_EDIT_TOOLS.has(name)) return 'edit';
   if (APP_COMMAND_TOOLS.has(name)) return 'command';
   if (APP_MCP_TOOLS.has(name) || name.startsWith('browser_')) return 'mcp';
   if (APP_READ_TOOLS.has(name)) return 'read';

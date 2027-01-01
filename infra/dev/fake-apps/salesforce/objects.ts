@@ -1,5 +1,5 @@
 /** The kinds of records of the made-up Salesforce, with the fields that the company has added: every name that ends in `__c` is one of those. */
-import type { AskedField, FieldKind } from './soql.ts'
+import { type AskedField, type FieldKind, UNGROUPED } from './soql.ts'
 
 export interface Field extends AskedField {
   label: string
@@ -174,12 +174,12 @@ const SOAP: Readonly<Record<string, string>> = { id: 'tns:ID', reference: 'tns:I
 export function described({ name, label, prefix, forms = [], isOutsideUi }: Kind, fields: readonly Field[], mayWrite: boolean): Record<string, unknown> {
   const usual = { recordTypeId: '012000000000000AAA', name: 'Master', developerName: 'Master', active: true, available: true, defaultRecordTypeMapping: forms.length === 0, master: true }
   return {
-    name, label, labelPlural: `${label}s`, keyPrefix: prefix, custom: name.endsWith('__c'), queryable: true, retrieveable: true, searchable: true, createable: mayWrite, updateable: mayWrite, deletable: mayWrite, deprecatedAndHidden: false, layoutable: isOutsideUi !== true || ['Group', 'CaseComment', 'RecordType'].includes(name),
+    name, label, labelPlural: `${label}s`, keyPrefix: prefix, custom: name.endsWith('__c'), queryable: true, retrieveable: true, searchable: true, createable: mayWrite, updateable: mayWrite, deletable: mayWrite, undeletable: mayWrite, deprecatedAndHidden: false, customSetting: false, associateEntityType: null, associateParentEntity: null, layoutable: isOutsideUi !== true || ['Group', 'CaseComment', 'RecordType'].includes(name),
     recordTypeInfos: [...forms.map((form, index) => ({ recordTypeId: form.id, name: form.label, developerName: form.name, active: true, available: true, defaultRecordTypeMapping: index === 0, master: false })), usual],
     fields: fields.map(({ name: own, label: title, type, length = 0, digits, choices = [], isStrict, isNeeded, written, help, usual: value, to: kinds = [], way, isLong }) => ({
       name: own, label: title, type, soapType: SOAP[type] ?? 'xsd:string', length, byteLength: length * 3, precision: digits ? digits[0] + digits[1] : 0, scale: digits?.[1] ?? 0, digits: 0,
       nillable: isNeeded !== true && type !== 'boolean' && type !== 'id', createable: mayWrite && written !== 'fixed', updateable: mayWrite && written === undefined, defaultedOnCreate: value !== undefined || own === 'OwnerId' || written === 'fixed',
-      calculated: false, autoNumber: own === 'CaseNumber', custom: own.endsWith('__c'), filterable: isLong !== true && type !== 'base64' && type !== 'address', sortable: isLong !== true && type !== 'base64' && type !== 'address', unique: false, externalId: false, encrypted: false, deprecatedAndHidden: false, htmlFormatted: false,
+      calculated: false, autoNumber: own === 'CaseNumber', custom: own.endsWith('__c'), filterable: isLong !== true && type !== 'base64' && type !== 'address', sortable: isLong !== true && type !== 'base64' && type !== 'address', groupable: isLong !== true && !UNGROUPED.has(type), aggregatable: isLong !== true && !['base64', 'address', 'boolean', 'multipicklist'].includes(type), caseSensitive: false, unique: false, externalId: false, encrypted: false, deprecatedAndHidden: false, htmlFormatted: false,
       restrictedPicklist: isStrict === true, picklistValues: choices.map(([one, words]) => ({ value: one, label: words, active: true, defaultValue: one === value, validFor: null })), referenceTo: kinds, relationshipName: way ?? null, inlineHelpText: help ?? null, defaultValue: value ?? null,
     })),
   }

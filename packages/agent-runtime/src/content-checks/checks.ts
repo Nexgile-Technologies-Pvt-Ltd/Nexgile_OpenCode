@@ -342,11 +342,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
   }
 
   /**
-   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too. The words
-   * are known by now, so nobody asks the small model again.
+   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too, and so it is
+   * in another sentence of the same text. The words are known by now, so nobody asks the small model again.
    */
   function* hideEverywhere(looked: ReadonlySet<Looked>, asked: ReadonlySet<ContentShape>): Generator<void, void> {
-    if (looked.size < 2) return
     const known = new Map<string, PersonalWord>()
     for (const { text, hits } of looked) {
       yield
@@ -416,7 +415,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
     const placesOfSaid = placesOfWords(saidWords)
-    const readable = new Readable(policy.readable)
+    const readable = new Readable(policy.readable, policy.readableAlone)
     const others = request.isBeginning || request.isAgain || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)

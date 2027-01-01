@@ -15,8 +15,10 @@ import type { Page } from '@playwright/test'
 import type { ChatMoveMark } from '@nexgile/core/types'
 import type { ComingChat, PlaceHere, ToComputerLook } from '@nexgile/shared/chat-moves/to-computer'
 import type { MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
+import { savedAt } from './support/downloads.ts'
 import { autoModeVerdict, lastMessageRole, offeredToolName, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './support/admin.ts'
+import { onlyOf } from './support/all-work.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { allowClipboard } from './support/clipboard.ts'
 import { computer, conversation } from './support/computer.ts'
@@ -51,6 +53,8 @@ const agent = (command: (said: string) => string) => (body: unknown): FakeTurn |
 
 test.describe('a chat of a workspace goes on at the computer', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  // The number beside All work is of all organisations of the person: the other ones of the test people do not have the switch
+  test.beforeEach(({ page, org }) => onlyOf(page, org))
   test.afterEach(async ({ org }) => { await deleteWorkspaces(org).catch(() => {}) })
 
   test('out and back three times: one chat, every step once and in order, and no change is lost @gitlab', async ({ page, org, scriptedModel }) => {
@@ -217,7 +221,7 @@ test.describe('a chat of a workspace goes on at the computer', () => {
     }
     const [file] = await Promise.all([page.waitForEvent('download'), question(page).getByRole('button', { name: en('cloud.toComputer.saveFile') }).click()])
     expect(file.suggestedFilename()).toMatch(/\.md$/)
-    expect(readFileSync(await file.path(), 'utf8')).toContain('Cloud round one.')
+    expect(readFileSync(await savedAt(file), 'utf8')).toContain('Cloud round one.')
     await page.keyboard.press('Escape')
     await expect(button(page)).toBeFocused()
 

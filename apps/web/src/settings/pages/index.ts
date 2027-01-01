@@ -41,6 +41,8 @@ registerOrgSettingsPage({ id: 'automatic-review', group: 'agents', under: 'git',
 registerOrgSettingsPage({ id: 'rule-sets', group: 'security', titleKey: 'web.settings.ruleSets.title', order: 43, action: 'rules.manage', flag: 'cloud.rule_sets', load: () => import('../../rule-sets/RuleSetsPage') })
 // Whoever may see which secrets there are (`secret.org.read`: owners, admins, and the right of an own role), and change them with `secret.org.manage`; a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.read', load: () => import('./SecretsPage') })
+// MCH-13: commands of a workspace sign in to the organisation's own cloud account with a token that lasts minutes. Whoever may see which secrets there are
+registerOrgSettingsPage({ id: 'cloud-sign-in', group: 'security', titleKey: 'web.settings.cloudSignIn.title', order: 46, action: 'secret.org.read', flag: 'cloud.identity_tokens', load: () => import('./CloudSignInPage') })
 // WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and
 // admins change it (`secret.org.manage`, `org.update`).
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
@@ -55,10 +57,16 @@ registerOrgSettingsPage({ id: 'previews', group: 'security', titleKey: 'web.sett
 registerOrgSettingsPage({ id: 'published-pages', group: 'security', titleKey: 'web.settings.publishedPages.title', order: 61, action: 'org.update', flag: 'cloud.published_creations', load: () => import('./PublishedPagesPage') })
 // SHW-4: how far people may share a single chat
 registerOrgSettingsPage({ id: 'shared-chats', group: 'security', titleKey: 'web.titles.sharedChats', order: 62, action: 'org.update', flag: 'cloud.shared_chats', teamOnly: true, load: () => import('./SharedChatsPage') })
+// CLI-7: how far people may let their own chats use folders of their computers
+registerOrgSettingsPage({ id: 'own-computers', group: 'security', titleKey: 'web.titles.ownComputers', order: 63, action: 'org.update', flag: 'cloud.local_folder', load: () => import('./OwnComputersPage') })
+// SHW-9: the browser's sign-ins at test environments that hold for the whole organisation
+registerOrgSettingsPage({ id: 'browser-sign-ins', group: 'security', titleKey: 'web.settings.browserSignIns.title', order: 64, action: 'org.update', flag: 'cloud.org_sign_ins', load: () => import('./BrowserSignInsPage') })
 // WEB-18. API tokens: owners and admins.
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
 registerOrgSettingsPage({ id: 'usage', group: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
+// CTL-11: what agents have done, beside the work of people in the same repositories. Whoever may see the use of the organisation
+registerOrgSettingsPage({ id: 'benefit', group: 'usage', titleKey: 'web.benefit.title', order: 85, action: 'usage.read', flag: 'cloud.adoption_numbers', load: () => import('./BenefitPage') })
 registerOrgSettingsPage({ id: 'billing', group: 'usage', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', load: () => import('./BillingPage') })
 registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', load: () => import('./AuditPage') })
 // PLT-18: single sign-on (domains, identity providers, enforcement), owners only (`org.sso.manage`).

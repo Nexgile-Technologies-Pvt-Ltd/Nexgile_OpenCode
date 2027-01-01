@@ -103,17 +103,18 @@ export interface AskedRepository {
   /** Null: nobody looked at it yet. */
   state: HostedState | null
   /** The index that is searched; null while there is none. */
-  index: { commit: string; builtAt: Date; files: number; filesTotal: number } | null
+  index: { commit: string; builtAt: Date; files: number; filesTotal: number; /** Something newer was pushed, and is not in it yet. */ isBehind: boolean } | null
 }
 
 /** The connected repositories by name; `ids`: only those. */
 export async function askedRepositories(tx: OrgTx, ids: readonly string[] | null): Promise<AskedRepository[]> {
-  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number }>`
-    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal"
+  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number; isBehind: boolean }>`
+    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal",
+      coalesce(h.wanted_at is not null or h.building_at is not null or h.state = 'failed', false) as "isBehind"
     from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
       left join hosted_code_files f on f.org_id = r.org_id and f.repository_id = r.id and f.kind = 'index' and f.object_id is not null
     where r.org_id = ${tx.orgId} and r.removed_at is null and (${ids === null} or r.id = any(${`{${(ids ?? []).join(',')}}`}::uuid[])) order by r.full_name collate "C", r.id`
-  return rows.map(({ commit, builtAt, files, filesTotal, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal } }))
+  return rows.map(({ commit, builtAt, files, filesTotal, isBehind, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal, isBehind } }))
 }
 
 // ---- for the page ----
@@ -181,9 +182,11 @@ export interface Connected {
 }
 
 /** The connected repositories in the order in which the plan has room for them: the ones that were picked by hand first, then the oldest. */
-export const connectedRepositories = (tx: OrgTx): Promise<Array<Connected & { choice: 'in' | 'out' | null; state: HostedState | null }>> =>
-  tx.named('hosted_code.connected')<Connected & { choice: 'in' | 'out' | null; state: HostedState | null }>`
-    select r.id, r.full_name as "fullName", h.choice, h.state from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
+export const connectedRepositories = (tx: OrgTx): Promise<Array<Connected & { choice: 'in' | 'out' | null; state: HostedState | null; isKeptOut: boolean }>> =>
+  tx.named('hosted_code.connected')<Connected & { choice: 'in' | 'out' | null; state: HostedState | null; isKeptOut: boolean }>`
+    select r.id, r.full_name as "fullName", h.choice, h.state,
+      coalesce(h.state = 'failed' and h.error = 'kept_out', false) and not exists (select 1 from hosted_code_files f where f.org_id = h.org_id and f.repository_id = h.repository_id) as "isKeptOut"
+    from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
     where r.org_id = ${tx.orgId} and r.removed_at is null order by (h.choice is not distinct from 'in') desc, r.id`
 
 /** Those that have a row, but are not connected any more. */
@@ -201,13 +204,14 @@ export async function dropRow(tx: OrgTx, repositoryId: string): Promise<{ upload
 /** Whether a repository is to have an index: what was said of it by name, else what holds for all. */
 export const isWanted = (scope: HostedScope, choice: 'in' | 'out' | null): boolean => choice === 'in' || (choice === null && scope === 'all')
 
-/** Puts the row of a repository where the choices want it. A new index is due at once. */
-export async function putState(tx: OrgTx, repositoryId: string, state: 'waiting' | 'off' | 'over_limit', at: Date): Promise<void> {
-  const due = state === 'waiting' ? at : null
+/** Puts the row of a repository where the choices and the rules want it. A new index is due at once. */
+export async function putState(tx: OrgTx, repositoryId: string, target: 'waiting' | 'off' | 'over_limit' | 'kept_out', at: Date): Promise<void> {
+  const [state, error] = target === 'kept_out' ? ['failed', target] : [target, null]
+  const due = target === 'waiting' ? at : null
   await tx.named('hosted_code.put')`
-    insert into hosted_code_indexes as h (org_id, repository_id, state, due_at, changed_at) values (${tx.orgId}, ${repositoryId}, ${state}, ${due}, ${at})
+    insert into hosted_code_indexes as h (org_id, repository_id, state, error, due_at, changed_at) values (${tx.orgId}, ${repositoryId}, ${state}, ${error}, ${due}, ${at})
     on conflict (org_id, repository_id) do update set state = excluded.state, due_at = excluded.due_at, changed_at = excluded.changed_at, doing = null, step = null, ask = null, tries = 0,
-      error = null, graph_error = null, wanted_commit = null, wanted_at = null, building_commit = null, building_at = null, workspace_id = null, claim = null, claimed_until = null`
+      error = excluded.error, graph_error = null, wanted_commit = null, wanted_at = null, building_commit = null, building_at = null, workspace_id = null, claim = null, claimed_until = null`
 }
 
 export async function writeChoice(tx: OrgTx, repositoryId: string, choice: 'in' | 'out' | null, at: Date): Promise<void> {
@@ -248,13 +252,15 @@ export async function askNow(tx: OrgTx, repositoryId: string, at: Date): Promise
 
 // ---- over all organisations (code_index.hosted_settle) ----
 
-/** Organisations where something was connected or removed that no row knows yet. */
-export const orgsToSettle = async (db: Db): Promise<string[]> =>
+/** Organisations where something was connected or removed that no row knows yet, and those whose rules for our cloud (MCH-10) were changed after `since`. */
+export const orgsToSettle = async (db: Db, since: Date): Promise<string[]> =>
   (await db.system(
     'code_index.hosted',
     (tx) => tx.named('hosted_code.orgs_to_settle')<{ id: string }>`
       select distinct r.org_id as id from repositories r join organizations o on o.id = r.org_id and o.deleted_at is null and o.suspended_at is null
-        left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id where (r.removed_at is null) = (h.repository_id is null)`,
+        left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id where (r.removed_at is null) = (h.repository_id is null)
+      union select p.org_id from own_machine_pools p join organizations o on o.id = p.org_id and o.deleted_at is null and o.suspended_at is null
+        where p.updated_at >= ${since} or p.removed_at >= ${since}`,
     { name: 'hosted_code.orgs_to_settle' },
   )).map((r) => r.id)
 
@@ -336,9 +342,9 @@ export async function claimRow(tx: OrgTx, repositoryId: string, at: Date, ms: nu
 }
 
 /** Notes the parts that are on their way into the storage, so that whoever takes the row from a worker that was killed can drop them. */
-export async function keepUpload(tx: OrgTx, repositoryId: string, claim: string, upload: { uploadId: string; objectId: string } | null, until: Date): Promise<void> {
+export async function keepUpload(tx: OrgTx, repositoryId: string, claim: string, upload: { uploadId: string; objectId: string }, until: Date): Promise<void> {
   const rows = await tx.named('hosted_code.upload_keep')`
-    update hosted_code_indexes set upload_id = ${upload?.uploadId ?? null}, upload_object_id = ${upload?.objectId ?? null}, claimed_until = ${until}
+    update hosted_code_indexes set upload_id = ${upload.uploadId}, upload_object_id = ${upload.objectId}, claimed_until = ${until}
     where org_id = ${tx.orgId} and repository_id = ${repositoryId} and claim = ${claim} returning 1`
   if (rows.length === 0) throw new ClaimLostError('another worker has this index')
 }
@@ -354,6 +360,7 @@ export type HostedChanges = Partial<Omit<HostedRow, 'repositoryId' | 'choice' | 
 /**
  * Stores a step and gives the row back. `dueAt`: a moment, or null for "when something is wanted": at once when a push came meanwhile, but not sooner than
  * `BETWEEN_BUILDS_MS` after the last build. `takesWanted`: this step begins with the newest push. `givesBack`: the build failed, so what it was for is wanted again.
+ * `has`: the commit that is stored now; the push of it, when it came while the machine was at work, has been answered with it.
  */
 export async function saveRow(
   tx: OrgTx,
@@ -361,31 +368,32 @@ export async function saveRow(
   changes: HostedChanges,
   dueAt: Date | null,
   at: Date,
-  more: { takesWanted?: true; givesBack?: true } = {},
+  more: { takesWanted?: true; givesBack?: true; has?: string } = {},
 ): Promise<void> {
   const n = { ...row, ...changes }
+  const isAnswered = tx.fragment`(${more.takesWanted === true} or (${more.has ?? null}::text is not null and h.wanted_commit = ${more.has ?? null}::text))`
   const rows = await tx.named('hosted_code.save')`
     update hosted_code_indexes h set state = ${n.state}, doing = ${n.doing}, step = ${n.step}, ask = ${n.ask}, begun_at = ${n.begunAt}, heard_at = ${n.heardAt}, workspace_id = ${n.workspaceId}, upload_id = ${n.uploadId}, upload_object_id = ${n.uploadObjectId},
       tries = ${n.tries}, error = ${n.error}, graph_error = ${n.graphError}, building_commit = ${n.buildingCommit}, building_at = ${n.buildingAt}, claim = null, claimed_until = null, changed_at = ${at},
-      wanted_commit = case when ${more.takesWanted === true} then null when ${more.givesBack === true} then coalesce(h.wanted_commit, ${row.buildingCommit}) else h.wanted_commit end,
-      wanted_at = case when ${more.takesWanted === true} then null when ${more.givesBack === true} then least(h.wanted_at, ${row.buildingAt}) else h.wanted_at end,
+      wanted_commit = case when ${isAnswered} then null when ${more.givesBack === true} then coalesce(h.wanted_commit, ${row.buildingCommit}) else h.wanted_commit end,
+      wanted_at = case when ${isAnswered} then null when ${more.givesBack === true} then least(h.wanted_at, ${row.buildingAt}) else h.wanted_at end,
       due_at = case when ${dueAt !== null} then ${dueAt}::timestamptz when h.wanted_at is not null then greatest(${at}::timestamptz, ${betweenBuilds(tx)}) end
     where h.org_id = ${tx.orgId} and h.repository_id = ${row.repositoryId} and h.claim = ${claim} returning 1`
   if (rows.length === 0) throw new ClaimLostError('another worker has this index')
 }
 
-/** Puts a new file in the place of the one before, whose object is answered. The claim must still hold: two builds never store both. */
-export async function putFile(tx: OrgTx, { row, claim }: { row: HostedRow; claim: string }, file: Omit<HostedFile, 'repositoryId'>): Promise<string | null> {
+/** Puts a new file in the place of the one before, which is answered. The claim must still hold: two builds never store both. */
+export async function putFile(tx: OrgTx, { row, claim }: { row: HostedRow; claim: string }, file: Omit<HostedFile, 'repositoryId'>): Promise<{ objectId: string | null; commit: string } | null> {
   const [held] = await tx.named('hosted_code.file_lock')`select 1 from hosted_code_indexes where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and claim = ${claim} for update`
   if (!held) throw new ClaimLostError('another worker has this index')
-  const [before] = await tx.named('hosted_code.file_before')<{ objectId: string | null }>`
-    select object_id as "objectId" from hosted_code_files where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and kind = ${file.kind}`
+  const [before] = await tx.named('hosted_code.file_before')<{ objectId: string | null; commit: string }>`
+    select object_id as "objectId", commit_sha as commit from hosted_code_files where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and kind = ${file.kind}`
   await tx.named('hosted_code.file_put')`
     insert into hosted_code_files as f (org_id, repository_id, kind, object_id, key_encrypted, commit_sha, version, files, files_total, bytes, pushed_at, built_at)
     values (${tx.orgId}, ${row.repositoryId}, ${file.kind}, ${file.objectId}, ${file.keyEncrypted}, ${file.commit}, ${file.version}, ${file.files}, ${file.filesTotal}, ${file.bytes}, ${file.pushedAt}, ${file.builtAt})
     on conflict (org_id, repository_id, kind) do update set object_id = excluded.object_id, key_encrypted = excluded.key_encrypted, commit_sha = excluded.commit_sha, version = excluded.version,
       files = excluded.files, files_total = excluded.files_total, bytes = excluded.bytes, pushed_at = excluded.pushed_at, built_at = excluded.built_at`
-  return before?.objectId ?? null
+  return before ?? null
 }
 
 /** How many builds the machine has at work now. */

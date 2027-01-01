@@ -115,6 +115,8 @@ export type Calculated = { ok: true; value: Record<string, Json> } | { ok: false
 /** A list of results holds at most so many items: as many as a file can bring. */
 export const MOST_RESULT_ITEMS = MOST_FILE_ROWS
 
+/** Of the rows of a file, where nobody is there who could read it. */
+export const ONLY_A_RUN = 'Only a run reads the file. Try the workflow with a file, and its rows stand here.'
 /** What a calculation asks for on its way: the rows of a file, which only the caller can read. It goes on with them. */
 export interface RowsWanted {
   /** The name of the result. */
@@ -187,7 +189,7 @@ function* calculateOne(name: string, result: DataResult, checked: (path: ResultP
       if (only[field].length > MOST_RESULT_ITEMS) return wrong(at, { code: 'too_much_work', message: `This list has ${only[field].length} items. At most ${MOST_RESULT_ITEMS} are possible.` })
     }
     const read = yield { result: name, file: file.value as string, table, ...(where && { only }) }
-    if (!read) return wrong(path, { code: 'missing', message: 'Only a run reads the file. Try the workflow with a file, and its rows stand here.' })
+    if (!read) return wrong(path, { code: 'missing', message: ONLY_A_RUN })
     if (!read.ok) return wrong(path, { code: read.code === 'too_large' ? 'value_too_large' : read.code, message: read.message })
     return isFull(read.rows) ? tooLarge(path) : { ok: true, value: read.rows }
   }

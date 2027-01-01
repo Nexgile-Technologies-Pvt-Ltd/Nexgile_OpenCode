@@ -73,6 +73,8 @@ export interface LampShop {
   /** The proxy, for the browsers of people. */
   proxy: string
   website: string
+  /** The same website without TLS, for Safari's engine: in a page with https it loads nothing over http, also not from this machine, and the Runtime of a test has no certificate. */
+  plainWebsite: string
   /** What somebody types into the pages of the Console. */
   signIns: Record<'orders' | 'wiki' | 'office' | 'docs', Record<string, string>>
   /** The systems that a try of a draft and a test of a package get, with nothing of value in them. */
@@ -114,6 +116,8 @@ export async function openLampShop(folder: string): Promise<LampShop> {
     const order = ORDER_BOOK.find(({ orderId }) => `/orders/${orderId}` === decodeURIComponent(pathname))
     return pathname === '/health' ? Response.json({ ok: true }) : order ? Response.json(order) : Response.json({ message: 'There is no such order.' }, { status: 404 })
   }
+  const website = ({ pathname, searchParams }: URL): Response =>
+    pathname === '/site.css' ? new Response(STYLE, { headers: { 'content-type': 'text/css' } }) : pathname === '/robots.txt' ? new Response('', { status: 404 }) : page(pathname, line, searchParams.get('lang') ?? 'en')
   const hosts: [string, ...string[]] = [ORDERS, WEBSITE, ...WIKI_HOSTS, ...OFFICE_HOSTS]
   const door = Bun.serve({
     port: 0,
@@ -121,9 +125,9 @@ export async function openLampShop(folder: string): Promise<LampShop> {
     idleTimeout: 60,
     tls: certificateFor(authorityIn(keep, 'Made-up systems of a shop for lamps'), hosts),
     async fetch(request) {
-      const { host, pathname, search, searchParams } = new URL(request.url)
+      const { host, pathname, search } = new URL(request.url)
       if (host === ORDERS) return shop(request, pathname)
-      if (host === WEBSITE) return pathname === '/site.css' ? new Response(STYLE, { headers: { 'content-type': 'text/css' } }) : pathname === '/robots.txt' ? new Response('', { status: 404 }) : page(pathname, line, searchParams.get('lang') ?? 'en')
+      if (host === WEBSITE) return website(new URL(request.url))
       const body = await request.arrayBuffer()
       if (WIKI_HOSTS.includes(host)) return docs.server.ask(`https://${host}${pathname}${search}`, { method: request.method, headers: request.headers, ...(body.byteLength > 0 && { body }) })
       const headers = new Headers(request.headers)
@@ -132,6 +136,7 @@ export async function openLampShop(folder: string): Promise<LampShop> {
       return there ? new Response(there.body, { status: there.status, headers: there.headers }) : new Response('Nobody answers at this address.', { status: 502 })
     },
   })
+  const plain = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => website(new URL(request.url)) })
   const server = createServer((_, response) => void response.writeHead(403).end('This proxy knows only the made-up systems of the shop, over TLS.'))
   const way = leadsTo(server, hosts, () => door.port!)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -142,6 +147,7 @@ export async function openLampShop(folder: string): Promise<LampShop> {
     connectionHosts: [ORDERS, WEBSITE],
     proxy,
     website: `https://${WEBSITE}`,
+    plainWebsite: `http://127.0.0.1:${plain.port}`,
     signIns: {
       orders: { url: `https://${ORDERS}`, header: 'X-Api-Key', key: SHOP_KEY },
       wiki: { url: `https://${WIKI}`, token: WIKI_TOKEN, space: 'DESK' },
@@ -163,7 +169,7 @@ export async function openLampShop(folder: string): Promise<LampShop> {
       way.close()
       server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
-      await Promise.all([door.stop(true), docs.server.stop(), apps.stop()])
+      await Promise.all([door.stop(true), plain.stop(true), docs.server.stop(), apps.stop()])
     },
   }
 }
@@ -207,6 +213,13 @@ function fits(question: string, answer: string): string | null {
   return best && best.score > 0 ? best.one : null
 }
 
+/** The documents are in English, so somebody who asks in German is looked up in the words that stand there. */
+const THEIR_WORDS: ReadonlyArray<[RegExp, string]> = [[/\bbirnen?\b/gi, 'change a bulb'], [/\bzurück\w*/gi, 'returned back'], [/\bversand\b|\bkostet\b/gi, 'sending costs'], [/\bkaputt\w*/gi, 'broken'], [/\bverspätet\w*|\bspät\w*/gi, 'parcel late'], [/\blampen?\b/gi, 'lamp']]
+const lookedUp = ({ last, isGerman }: Pick<Talk, 'last' | 'isGerman'>): string => {
+  const words = isGerman ? THEIR_WORDS.flatMap(([theirs, ours]) => (last.match(theirs) ? [ours] : [])) : []
+  return words.length > 0 ? words.join(' ') : last.slice(0, 500)
+}
+
 function onTheWebsite({ last, before, answers, isGerman }: Talk, { search, order }: Tools): FakeTurn {
   const say = (english: string, german: string): FakeTurn => ({ content: isGerman ? german : english })
   if (/[\u0600-\u06ff]/.test(last)) return { content: 'أطفئ المصباح أولاً وانتظر عشر دقائق.' }
@@ -215,12 +228,13 @@ function onTheWebsite({ last, before, answers, isGerman }: Talk, { search, order
     if (answers.length === 0) return call(order, { orderId: number })
     const day = /"arrives":\s*"([\d-]+)"/.exec(answers.at(-1)!)?.[1]
     if (day) return say(`Your order ${number} is on its way. It arrives on ${day} ${signOf(answers.at(-1)!)}.`, `Ihre Bestellung ${number} ist unterwegs. Sie kommt am ${day} an ${signOf(answers.at(-1)!)}.`)
+    if (/"status":\s*"packed"/.test(answers.at(-1)!)) return say(`Your order ${number} is packed, and goes on its way next ${signOf(answers.at(-1)!)}.`, `Ihre Bestellung ${number} ist gepackt und geht als Nächstes auf den Weg ${signOf(answers.at(-1)!)}.`)
     return say(`I can look at ${number} when I know that it is yours.`, `Ich kann ${number} ansehen, wenn ich weiß, dass sie Ihnen gehört.`)
   }
   if (/order|bestellung/i.test(last)) return say('What is the number of your order? It begins with L.', 'Wie ist die Nummer Ihrer Bestellung? Sie beginnt mit L.')
   if (/person|human|mensch|mitarbeiter|money back|geld zurück/i.test(last)) return say('Press “Talk with a person”, and one of our desk answers you.', 'Drücken Sie „Mit einem Menschen sprechen“. Dann antwortet Ihnen jemand aus unserer Hilfe.')
-  if (answers.length === 0) return call(search, { question: last.slice(0, 500) })
-  const found = fits(isGerman ? last.replace(/birnen?/i, 'bulb').replace(/zurück\w*/i, 'returned back') : last, answers.at(-1)!)
+  if (answers.length === 0) return call(search, { question: lookedUp({ last, isGerman }) })
+  const found = fits(lookedUp({ last, isGerman }), answers.at(-1)!)
   return found ? say(`${found} ${signOf(answers.at(-1)!)}`, `Unsere Hilfe sagt: „${found}“ ${signOf(answers.at(-1)!)}`) : say('Our help pages do not say that. Press “Talk with a person”, and one of our desk answers you.', 'Das steht nicht in unserer Hilfe. Drücken Sie „Mit einem Menschen sprechen“.')
 }
 
@@ -244,8 +258,8 @@ function atTheDesk({ last, told, answers, isGerman }: Talk, { search, returns, m
   }
   const wantsFiles = /\bfiles?\b|\bhtml\b|\bjson\b|\bexcel\b|\bdatei\w*\b/i.test(last)
   if (!wantsFiles && !/\bchart\b|\bcame back\b|\breturns\b|\bdiagramm\w*\b|\bretouren\b|\bzurückgekommen\b|\bonly\b|\bnur\b/i.test(last)) {
-    if (answers.length === 0) return call(search, { question: last.slice(0, 500) })
-    const found = fits(isGerman ? last.replace(/kaputt\w*/i, 'broken').replace(/verspätet\w*|spät\w*/i, 'parcel late') : last, newest)
+    if (answers.length === 0) return call(search, { question: lookedUp({ last, isGerman }) })
+    const found = fits(lookedUp({ last, isGerman }), newest)
     return found ? say(`${found} ${signOf(newest)}`, `Dort steht: „${found}“ ${signOf(newest)}`) : say('Nothing that I may look into says that.', 'Das steht nirgends, wo ich nachsehen darf.')
   }
   if (answers.length === 0) return call(returns, { file: RETURNS_FILE })

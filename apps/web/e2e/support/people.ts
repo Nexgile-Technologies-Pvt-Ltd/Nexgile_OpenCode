@@ -158,8 +158,8 @@ async function leavePage(page: Page): Promise<void> {
 
 /**
  * Signs `email` in on `page` (see the file header); resolves with their user id. "/" opens the organisation that the
- * person's session used last, which may be the one of another worker's test, about to be deleted: a test that only
- * needs the person signed in asks for `/account`.
+ * person's session used last, which may be the one of another worker's test, about to be deleted, and `/account` reads
+ * the switches of all their organisations: a test that only needs the person signed in asks for `/unsubscribe`.
  */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
@@ -237,6 +237,17 @@ export async function pressOnProvider(page: Page, button: Locator): Promise<numb
   return pressed
 }
 
+/**
+ * Signs the same person in again, as the page asked because their sign-in was too old: `button` is theirs on the provider's page. A sign-in ends
+ * the session that its browser brings along, and that is the run's cached one: another worker's test, signed in as the same person, was at the
+ * sign-in in its middle. So the browser brings none here.
+ */
+export async function signInAgain(page: Page, button: Locator): Promise<void> {
+  await atProvider(page)
+  await page.context().clearCookies({ name: /nexgile_session$/ })
+  await pressOnProvider(page, button)
+}
+
 /** Signs in someone who is not seeded, through the provider page's email field (PLT-03 step 12). */
 export async function signInNew(page: Page, email: string, returnTo = '/'): Promise<{ id: string; email: string }> {
   if (STAGING_DIR()) throw new Error('signInNew is not available with E2E_STORAGE_STATE_DIR')
@@ -291,6 +302,21 @@ export const runOrgsFile = (runId = RUN_ID()): string => join(AUTH_DIR, `orgs-${
 export function recordOrg(org: { id: string; slug: string; owner: { email: string } }): void {
   mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
   appendFileSync(runOrgsFile(), `${JSON.stringify({ id: org.id, slug: org.slug, owner: org.owner.email })}\n`, { mode: 0o600 })
+}
+
+const goneOrgsFile = (): string => join(AUTH_DIR, `orgs-gone-${RUN_ID()}.jsonl`)
+
+/** Written just before a test deletes an organisation, for the pages that other tests have open at that moment. */
+export function recordGoneOrg(orgId: string): void {
+  mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
+  appendFileSync(goneOrgsFile(), `${JSON.stringify({ id: orgId, by: process.pid })}\n`, { mode: 0o600 })
+}
+
+/** The organisations that tests in other processes deleted. What this process deleted is not among them: its own pages must have left it. */
+export function orgsGoneElsewhere(): ReadonlySet<string> {
+  if (!existsSync(goneOrgsFile())) return new Set()
+  const gone = readFileSync(goneOrgsFile(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as { id: string; by: number })
+  return new Set(gone.filter(({ by }) => by !== process.pid).map(({ id }) => id))
 }
 
 /** The organisations this run created (an empty list when it made none). */

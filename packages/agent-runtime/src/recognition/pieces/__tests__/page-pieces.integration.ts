@@ -7,6 +7,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Clock } from '../../../contracts/index.ts'
 import { systemClock } from '../../../clock/index.ts'
+import { dayOf } from '../../../ledger/index.ts'
 import { deletePersonalData, StoredRunRecord, verifyRecord } from '../../../record/index.ts'
 import { addFile, addFilePart, endLook, forgetPagePieces, giveFilesToRun, listPagePieces, pageMoneyOf } from '../../../store/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
@@ -82,6 +83,8 @@ const upTo = (pages: number) => Array.from({ length: pages }, (_, index) => inde
 const said = (pages: readonly PageOfFile[]) => pages.map((page) => `${page.page} ${linesOfPage(page).join(' / ') || page.state}`)
 const rowsOf = async (id: string) => (await sql`select page, state, why, tries, due_at, pieces, unsure_pieces, words, unsure, trim_scale(cost_usd)::text as cost, trim_scale(held_usd)::text as held, version, run_id from page_pieces where file_id = ${id} order by page`) as Array<Record<string, unknown>>
 const statesOf = async (id: string) => (await rowsOf(id)).map(({ page, state, why }) => `${page} ${state}${why === null ? '' : ` ${why}`}`)
+/** The day where the area is, as the money of a day is counted. Shortly before midnight in UTC it is another one there. */
+const today = () => dayOf(new Date(), 'Europe/Berlin')
 const spent = async () => (await sql`select trim_scale(usd)::text as usd, pages from page_reading_costs where area_id = 'finance'`) as Array<{ usd: string; pages: number }>
 const events = async () => (await record.read({ ...owner, after: 0, limit: 100 })).map(({ actor, event }) => ({ by: actor.kind === 'person' ? actor.id : actor.kind, ...event }))
 
@@ -242,7 +245,7 @@ describe('money', () => {
     const read = await pages.read(owner, file, [1, 2])
     expect(seen).toEqual(['0.1', '0.13'])
     expect([await spent(), read.map(({ pieces }) => pieces!.costUsd)]).toEqual([[{ usd: '0.06', pages: 2 }], ['0.03', '0.03']])
-    expect(await t.store.inArea('finance', async (tx) => pageMoneyOf(tx, new Date().toISOString().slice(0, 10)))).toEqual({ usd: '0.06', pages: 2 })
+    expect(await t.store.inArea('finance', async (tx) => pageMoneyOf(tx, today()))).toEqual({ usd: '0.06', pages: 2 })
   })
 
   test('of the day is spent: nothing is sent, the page says it, and it is read on the next day without counting as a try', async () => {
@@ -353,11 +356,29 @@ describe('when it does not go well', () => {
     expect((await rowsOf(file.id)).map(({ tries }) => tries)).toEqual([1, 2, 2, 2, 1])
   })
 
+  test('the only run that waits for the pages is paused in the middle: no other one is sent or paid, and each is open as before', async () => {
+    const file = newFile()
+    let isWanted = true
+    const note = answered([hand(3, 'Note')], '0.01')
+    const { pages, finder, asked } = made({ plan: { atOnce: 1, money: { ofPage: '0.05', aDay: '1', aFile: '1' } }, finder: new Finder(() => { isWanted = false; return note }) })
+    const mayBegin = async (): Promise<boolean> => isWanted
+    const read = await pages.read(owner, file, upTo(4), undefined, { mayBegin })
+    expect([asked.toSorted(), finder.asked, await spent(), await statesOf(file.id)]).toEqual([[1, 2, 3, 4], [1], [{ usd: '0.01', pages: 1 }], ['1 read']])
+    expect(read.map(({ pieces: of }) => of?.state)).toEqual(['read', 'open', 'open', 'open'])
+    // not even the words of a page that nobody has begun
+    expect((await pages.read(owner, file, upTo(6), undefined, { mayBegin })).map(({ page }) => page)).toEqual([1, 2, 3, 4])
+    expect(asked).toHaveLength(4)
+    isWanted = true
+    finder.answer = () => note
+    expect((await pages.read(owner, file, upTo(6), undefined, { mayBegin })).map(({ pieces: of }) => of?.state)).toEqual(Array(6).fill('read'))
+    expect([asked.length, finder.asked]).toEqual([6, upTo(6)])
+  })
+
   test('a program was killed in the middle: a minute later the page is read, and what was set aside counts as spent', async () => {
     const file = newFile()
     await made({ level: 'text' }).pages.read(owner, file, [1])
     // as it lies there after `kill -9`
-    await sql`insert into page_reading_costs (area_id, day, usd, pages) values ('finance', (now() at time zone 'UTC')::date, 0.05, 1)`
+    await sql`insert into page_reading_costs (area_id, day, usd, pages) values ('finance', ${today()}::text::date, 0.05, 1)`
     await sql`insert into page_pieces (area_id, file_id, page, run_id, state, busy_until, reader, held_usd) values ('finance', ${file.id}, 1, ${owner.runId}, 'reading', now() - interval '1 second', 'main', 0.05)`
     const { pages, pieces } = made({ plan: { money: { ofPage: '0.05', aDay: '1', aFile: '1' } }, finder: new Finder(() => answered([hand(3, 'Note')], '0.01')) })
     expect(await pieces.due('finance')).toEqual([{ fileId: file.id, runId: owner.runId, pages: [1] }])

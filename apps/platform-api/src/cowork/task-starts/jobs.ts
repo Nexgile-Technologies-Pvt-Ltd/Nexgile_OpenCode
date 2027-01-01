@@ -1,11 +1,14 @@
 /**
  * The jobs of what starts tasks (AUT-1): `cowork.start_tasks` (start.ts); every minute `cowork.start_tasks_sweep`, which finds workspaces with
  * messages that nobody looks after (a job that ran out of attempts, a server that died); once a day `cowork.task_messages_cleanup`; and
- * `cowork.task_limit_notice`, which tells an owner what a limit skipped while the workspace slept (limit-notices.ts). The sweep and the cleanup go over all organisations (SYSTEM_DB_USES.md) and read ids and times only.
+ * `cowork.task_limit_notice`, which tells an owner what a limit skipped while the workspace slept (limit-notices.ts); `cowork.check_messages` and
+ * `cowork.task_check_notice`, which ask the check of a task and tell of its questions (AUT-4, `task-checks`). The sweep and the cleanup go over all organisations (SYSTEM_DB_USES.md) and read ids and times only.
  */
 import type { Db } from '@nexgile/db'
-import { TASK_START_LIMITS } from '@nexgile/platform-client'
+import { TASK_CHECK_LIMITS, TASK_START_LIMITS } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { registerCheckJob, sweepChecks } from '../task-checks/job.ts'
+import { registerCheckNoticeJob } from '../task-checks/notice.ts'
 import type { TaskStartsEnv } from './env.ts'
 import { registerLimitNoticeJob } from './limit-notices.ts'
 import { planStart, registerTaskStartJob } from './start.ts'
@@ -47,7 +50,7 @@ export async function sweepTaskStarts(env: Pick<TaskStartsEnv, 'db' | 'queue' | 
 }
 
 /** Messages of more than thirty days ago, and tasks that are gone for a day. A workspace that is deleted takes its own along (`on delete cascade`). */
-export async function cleanUpTaskMessages(db: Db, now: number): Promise<{ messages: number; tasks: number }> {
+export async function cleanUpTaskMessages(db: Db, now: number): Promise<{ messages: number; contents: number; tasks: number }> {
   const batches = async (one: () => Promise<{ count?: number }>): Promise<number> => {
     let total = 0
     for (;;) {
@@ -65,6 +68,16 @@ export async function cleanUpTaskMessages(db: Db, now: number): Promise<{ messag
       { name: 'cowork.task_messages_cleanup' },
     ),
   )
+  // what a check skipped, or nobody wanted, can be run anyway for a week (AUT-4)
+  const contents = await batches(() =>
+    db.system(
+      'retention.sweep',
+      async (tx) => await tx.named('cowork.task_contents_cleanup')`
+        update cowork_task_messages set content = null where (org_id, id) in (
+          select org_id, id from cowork_task_messages where content is not null and state = 'skipped' and check_answer is not null and received_at < ${new Date(now - TASK_CHECK_LIMITS.keptDays * DAY_MS)} limit ${BATCH})`,
+      { name: 'cowork.task_contents_cleanup' },
+    ),
+  )
   // with their addresses and messages
   const tasks = await batches(() =>
     db.system(
@@ -75,18 +88,22 @@ export async function cleanUpTaskMessages(db: Db, now: number): Promise<{ messag
       { name: 'cowork.tasks_cleanup' },
     ),
   )
-  return { messages, tasks }
+  return { messages, contents, tasks }
 }
 
 export function registerTaskStartJobs(registry: JobRegistry, envOf: () => TaskStartsEnv): void {
   registerTaskStartJob(registry, envOf)
   registerLimitNoticeJob(registry, envOf)
+  registerCheckJob(registry, envOf)
+  registerCheckNoticeJob(registry, envOf)
   registry.register(SWEEP_JOB, {
     samplePayload: {},
     maxAttempts: 1,
     schedule: { everySeconds: 60 },
     async handler(_payload, ctx) {
       const found = await sweepTaskStarts(envOf())
+      const { checks, questions } = await sweepChecks(envOf())
+      if (checks + questions > 0) ctx.log.info('Checks that nobody looked after, and questions that nobody answered', { event: 'task_checks.swept', checks, questions })
       if (found > 0) ctx.log.info('Workspaces with messages that nobody looked after', { event: 'task_starts.swept', workspaces: found })
     },
   })

@@ -26,7 +26,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { besideOf } from './check-beside.ts'
 import { checkDepth, type DepthPorts, type DepthWork, type PageNow } from './check-course.ts'
 import type { DepthCheckEnv } from './check-env.ts'
-import { decidedOn, readPage, writePage } from './check-pages.ts'
+import { concludeOnPage, decidedOn, readPage, writePage } from './check-pages.ts'
 import { askInDocument } from './check-queue.ts'
 import { sourcesToRead, type Cited, type SourcesRead } from './check-sources.ts'
 import {
@@ -133,7 +133,7 @@ async function prepare(env: DepthCheckEnv, job: CheckJob): Promise<Round | null>
       }
       const requirements = pages.flatMap((p) => depthPageParts(p.markdown, p.kind).requirements)
       const run = check.runId === null ? null : await readRun(tx, check.runId)
-      const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }) : []
+      const written = run?.isNew ? await writtenForProduct(tx, { userId, projectId: project.id }, undefined, { tree: true }) : []
       const sources = await sourcesToRead(tx, env.retriever, { userId, projectId: project.id, messageId: check.messageId, cited: await citedOf(tx, check), words: [...pages.map((p) => p.title), ...requirements.map((r) => r.title)], decisions: await decisionsText(tx, project.id, userId), answered: await decidedOn(tx, check.pages.flatMap((p) => p.documentId ?? [])), written })
       const own = await requirementsOf(tx, check.id)
       // whoever asks for a look wants what stands in the sources now
@@ -241,6 +241,11 @@ function portsOf(env: DepthCheckEnv, job: CheckJob, round: Round, turns: JobTurn
         await keepRequirements(tx, now, page, some.map((r) => ({ ...r, course: withPeople(r.course) })), new Date(env.now()))
         await changeCheck(tx, now, { counts: countsOf(await requirementsOf(tx, now.id), now.pages.length, now.counts.added) })
       }),
+    async conclude(key, criteria) {
+      const now = await inOrg('at_work', (tx) => atWork(tx, job))
+      const page = pageOf(now, key)
+      if (page) await concludeOnPage(env, { orgId, userId, check: now, page }, criteria)
+    },
     async othersNotes() {
       for (;;) {
         const turn = await inOrg('turn_to_read', async (tx) => turnToRead(tx, await atWork(tx, job), sources.sha, new Date(env.now())))

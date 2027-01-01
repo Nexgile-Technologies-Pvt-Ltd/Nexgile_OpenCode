@@ -207,7 +207,7 @@ describe('what the check found', () => {
   test('what waits for the approval of its owner is no mistake, and leads to the step Rules (#2211)', () => {
     const text = shown([waits])
     expect(text).toContain('data-package-waiting="1"')
-    expect(text).toContain('One entry waits for the approval of its owner. Until then there is no release.')
+    expect(text).toContain('One entry that is in use waits for the approval of its owner. Until then there is no release.')
     expect(text).toContain('href="/rules"')
     expect(text).toContain('The read &quot;get-order&quot; is a draft that nobody has approved.')
     expect(text).not.toContain('by hand')
@@ -217,7 +217,7 @@ describe('what the check found', () => {
     const text = shown([waits, found('WRITE_NOT_APPROVED', 'The action "refund" is a draft that nobody has approved.'), found('FIELD_MISSING', 'The field "check" is missing.'), found('ODD', 'Look at it.', 'warning')])
     expect(all(text, /data-package-(\w+)="\d+"/g)).toEqual(['findings', 'waiting', 'warnings'])
     expect(all(text, /data-package-\w+="(\d+)"/g)).toEqual(['1', '2', '1'])
-    expect(text).toContain('2 entries wait for the approval of their owners.')
+    expect(text).toContain('2 entries that are in use wait for the approval of their owners.')
   })
 })
 

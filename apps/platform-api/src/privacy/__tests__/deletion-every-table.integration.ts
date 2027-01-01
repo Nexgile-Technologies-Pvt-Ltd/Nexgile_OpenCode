@@ -38,7 +38,7 @@ const SAYS_PERSON = /(_by|user_id|person|people|person_id|who|actor_id|mentions|
 /** Its name says so, and it holds something else. */
 const NOT_A_PERSON = new Set([
   // the turn of a process that works on the row
-  ...['cowork_chat_events', 'cowork_chat_messages', 'cowork_task_queues', 'page_take_pages', 'studio_hosted', 'studio_trials', 'ticket_agent_news'].map((table) => `${table}.held_by`),
+  ...['cowork_chat_events', 'cowork_chat_messages', 'cowork_task_checks', 'cowork_task_queues', 'page_take_pages', 'studio_hosted', 'studio_trials', 'ticket_agent_news'].map((table) => `${table}.held_by`),
   ...['plan_ticket_runs.turn_by', 'tracker_sync.send_by'],
   // a suggestion that settled the thread, and a comment that offers a change
   ...['spec_comment_threads.settled_by', 'spec_comment_threads.offer_by'],
@@ -102,7 +102,7 @@ beforeAll(async () => {
     runners: { provider: null, machines: null, kick: async () => {}, transferAgentWorkspace: async () => {}, config: config.runners },
     storageDeletion: { deleteForUser: nothing, deleteForOrg: nothing, deleteForWorkspace: nothing },
     keys: { deleteOrgSecrets: async () => 0, deleteWorkspaceSecrets: async () => 0 },
-    git: { signer: { jwt: async () => 'made-up' }, client: { request: async () => ({}) } },
+    git: { signer: { jwt: async () => 'made-up', auth: async () => ({ kind: 'jwt', jwt: 'made-up', again: async () => null }) }, client: { request: async () => ({}) } },
   } as unknown as DeletionDeps
 })
 afterAll(async () => {
@@ -187,7 +187,7 @@ describe('a person who stands in every table', () => {
 })
 
 describe('an organisation with something in every table', () => {
-  test('leaves nothing in any table but the proof that it was deleted', async () => {
+  test('leaves nothing in any table but the proof that it was deleted, and a name that stays taken', async () => {
     const id = f.orgA.id
     const { words } = await fill({ userId: f.people.owner.userId! })
     expect(words.size).toBeGreaterThan(3_000)
@@ -202,7 +202,8 @@ describe('an organisation with something in every table', () => {
     await t.admin`update organizations set deleted_at = now() where id = ${id}`
     await deleted('org', id)
     const left = (await columnsWith(['zq[0-9a-z]+qz', id])).filter((name) => !(name.split('.')[0]! in NOT_OF_AN_ORGANISATION))
-    expect(left).toEqual(['deletion_requests.subject_id', 'deletion_requests.subject_org_id'])
+    // the proof that it was deleted, and the name in the rules of its cloud, which nobody else may ever get (docs/adr/0053)
+    expect(left).toEqual(['deletion_requests.subject_id', 'deletion_requests.subject_org_id', 'identity_names.name', 'identity_names.org_id'])
     expect(await others()).toBe(beside)
   })
 })

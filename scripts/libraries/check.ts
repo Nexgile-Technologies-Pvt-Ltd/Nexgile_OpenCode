@@ -55,9 +55,10 @@ const SECRETS: Array<[what: string, sign: RegExp]> = [
   ['a folder of a developer', /(?:\/home\/|\/Users\/|\/root\/|[A-Za-z]:(?:\\{1,2}|\/)Users(?:\\{1,2}|\/))[\w.-]+(?:\/|\\)[\w./\\-]{3,}/],
   ['a folder of a build', /nexgile-(?:library|adk-(?:types|entries))-\w+/],
   ['an address of staging', /\bstaging\.nexgile|nexgile-(?:staging|dev)[\w-]*\.fly\.dev|\.internal:5432/i],
-  ['a token of Nexgile', /\b(?:ngp|nxr|nxp)_[A-Za-z0-9_-]{20,}/],
+  // every kind begins with the same letters: `ngp_`, `ngs_`, `ngat_`, `nrb_`, `nfs_`, `nxr_`, `nxkp_` …
+  ['a token of Nexgile', /\b(?:n[gfrx][a-z]{1,3}|whsec)_[A-Za-z0-9_-]{20,}/],
   ['a token of a registry or of GitHub', /\bnpm_[A-Za-z0-9]{36}\b|\bpypi-AgE[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{36}|\bgithub_pat_\w{30,}|\boy2[a-z0-9]{43}\b/],
-  ['a key of a cloud or of a model', /\bAKIA[0-9A-Z]{16}\b|\bsk-(?:ant|proj)-[A-Za-z0-9_-]{20,}/],
+  ['a key of a cloud or of a model', /\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}|\bAIza[A-Za-z0-9_-]{35}|\bfm2_[A-Za-z0-9+\/=_]{40,}/],
   ['a private key', /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY(?: BLOCK)?-----(?:\\n|\s)+[A-Za-z0-9+/=]{40}/],
 ]
 /** Of this machine: also when it is a folder that nobody would take for one. */

@@ -41,8 +41,8 @@ function dockerSync(args: string[]): { code: number; stdout: string } {
 
 /** The ports a runner container reaches on the host (OPS-01 step 3; RUN-09's gateway allows the same list). */
 export function containerPorts(env: Record<string, string>): number[] {
-  const keys = ['NEXGILE_DEV_PLATFORM_PORT', 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT', 'NEXGILE_DEV_GITHUB_PORT', 'NEXGILE_DEV_GITLAB_PORT', 'NEXGILE_DEV_GITHUB_TLS_PORT', 'NEXGILE_DEV_LLM_PORT', 'NEXGILE_DEV_OAUTH_MCP_PORT']
-  const defaults: Record<string, number> = { NEXGILE_DEV_PLATFORM_PORT: 4100, NEXGILE_DEV_PLATFORM_INTERNAL_PORT: 4101, NEXGILE_DEV_GITHUB_PORT: 4110, NEXGILE_DEV_GITLAB_PORT: 4111, NEXGILE_DEV_GITHUB_TLS_PORT: 4112, NEXGILE_DEV_LLM_PORT: 4120, NEXGILE_DEV_OAUTH_MCP_PORT: 4130 }
+  const keys = ['NEXGILE_DEV_PLATFORM_PORT', 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT', 'NEXGILE_DEV_GITHUB_PORT', 'NEXGILE_DEV_GITLAB_PORT', 'NEXGILE_DEV_GITHUB_TLS_PORT', 'NEXGILE_DEV_LLM_PORT', 'NEXGILE_DEV_OAUTH_MCP_PORT', 'NEXGILE_DEV_CLOUDS_PORT']
+  const defaults: Record<string, number> = { NEXGILE_DEV_PLATFORM_PORT: 4100, NEXGILE_DEV_PLATFORM_INTERNAL_PORT: 4101, NEXGILE_DEV_GITHUB_PORT: 4110, NEXGILE_DEV_GITLAB_PORT: 4111, NEXGILE_DEV_GITHUB_TLS_PORT: 4112, NEXGILE_DEV_LLM_PORT: 4120, NEXGILE_DEV_OAUTH_MCP_PORT: 4130, NEXGILE_DEV_CLOUDS_PORT: 4146 }
   return [...new Set(keys.map(k => Number(env[k]) || defaults[k]!))]
 }
 
@@ -81,6 +81,8 @@ export function applyRunnersMode(input: Record<string, string>, docker: DockerHo
     // SHW-6: the editor in the browser from this machine's copy of it, its extensions from a made-up store (infra/dev/{layer-files,fake-editor-store}.ts)
     RUNNER_LAYERS_URL: `http://host.docker.internal:${env.NEXGILE_DEV_LLM_PORT || '4120'}/_dev/layers`,
     RUNNER_EXTENSION_STORE_URL: `http://host.docker.internal:${env.NEXGILE_DEV_OAUTH_MCP_PORT || '4130'}/editor-store`,
+    // MCH-8: this machine seldom has virtualisation, so the phones are made up (infra/dev/fake-android); `without-kvm` starts real ones, in minutes
+    RUNNER_PHONES_ON_TRIAL: 'made-up',
   }
   for (const [key, value] of Object.entries(defaults)) if (!env[key]) env[key] = value
 

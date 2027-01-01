@@ -20,11 +20,15 @@ import (
 
 // These tests run the tool as a person does, with the program that is built: what it prints, what stands in its state, and what is left when it is killed.
 
+// Where `build` put the program, for TestMain to take away.
+var built string
+
 var build = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "nexgile-provider-bin-")
 	if err != nil {
 		return "", err
 	}
+	built = dir
 	out, err := exec.Command("go", "build", "-o", filepath.Join(dir, "terraform-provider-nexgile"), "../..").CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", err, out)
@@ -34,8 +38,8 @@ var build = sync.OnceValues(func() (string, error) {
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if dir, err := build(); err == nil && os.Getenv("TF_ACC") != "" {
-		_ = os.RemoveAll(dir)
+	if built != "" {
+		_ = os.RemoveAll(built)
 	}
 	os.Exit(code)
 }

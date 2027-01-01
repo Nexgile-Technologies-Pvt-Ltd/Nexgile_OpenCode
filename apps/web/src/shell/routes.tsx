@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withCoworkStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withCoworkStrings, withMapStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -23,7 +23,7 @@ import { startReadAhead } from './read-ahead'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio', 'map'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -65,18 +65,22 @@ export type ShellRouteName =
   | 'workspaceCreation'
   | 'security'
   | 'searches'
+  | 'attackTests'
   | 'incidents'
   | 'wiki'
   | 'dataAnswers'
   | 'pullRequests'
   | 'allWork'
+  | 'talk'
   | 'published'
   | 'sharedChats'
+  | 'ownComputers'
   | 'connectChat'
   | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
   | 'studio'
+  | 'companyMap'
   | 'oauthConsent'
   | 'oauthDevice'
   | 'oauthError'
@@ -87,6 +91,7 @@ export type ShellRouteName =
   | 'devRunner'
   | 'devRunnerCreation'
   | 'devPieces'
+  | 'devMap'
 
 export interface ShellPageProps {
   /** The values of the pattern's `:name` parts (and `*` for the rest of a `/*` pattern). */
@@ -135,12 +140,15 @@ const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
 const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
+const AttackTestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/attack-tests/AttackTestsPage')))
 const IncidentsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/incidents/IncidentsPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
 const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
 const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
+const TalkPage = lazy(withCoworkStrings(i18n, () => import('../talk/TalkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
+const ComputersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/computers/ComputersPage')))
 const PublishedPagesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedPagesPage')))
 const PublishedCreationPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedCreationPage')))
 const SharedChatsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/shared/SharedChatsPage')))
@@ -178,6 +186,9 @@ async function loadStudio() {
   return page
 }
 const StudioArea = lazy(loadStudio)
+/** The company map (#2424) with its strings. */
+const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
+const MapPage = lazy(loadMap)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
 const GivenProjectsPage = lazy(async () => ({ default: (await loadStudio()).GivenProjectsPage }))
@@ -190,6 +201,7 @@ const productLoaders = {
   agents: () => Promise.all([loadCowork(), import('../pages/WorkspaceAppPage'), loadAppStrings(i18n)]),
   specs: loadSpecs,
   studio: loadStudio,
+  map: loadMap,
 }
 const warmed = new Set<keyof typeof productLoaders>()
 export function warmProduct(area: keyof typeof productLoaders): void {
@@ -213,6 +225,8 @@ const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
       { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
       // UIK-3: every shared piece in all its states, light and dark (docs/specs/screen-pieces.md)
       { name: 'devPieces', pattern: '/dev/pieces', page: lazy(withSpecsStrings(i18n, () => import('../dev/PiecesPage'))), signIn: false, area: 'specs', fullScreen: true },
+      // GRF-1: the graph of the company map with made-up entries of any number (docs/cloud/company-map-graph.md)
+      { name: 'devMap', pattern: '/dev/map', page: lazy(withMapStrings(i18n, () => import('../dev/MapPage'))), signIn: false, area: 'map', fullScreen: true },
     ]
   : []
 
@@ -284,6 +298,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
   // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md); SCN-7: new code against public code (docs/cloud/public-code-check.md)
   { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOr: 'cloud.public_code_check', flagOffByDefault: true },
+  // SCN-6: a safe agent breaks into a target you own in a test environment, and one run (docs/cloud/attack-tests.md)
+  { name: 'attackTests', pattern: '/o/:orgSlug/agents/attack-tests/*', page: AttackTestsPage, signIn: true, area: 'agents', flag: 'cloud.attack_tests', flagOffByDefault: true },
   // AUT-6: what an agent found out about the alarms, one incident, and the form of the agent (docs/cloud/alerts-and-incidents.md)
   { name: 'incidents', pattern: '/o/:orgSlug/agents/incidents/*', page: IncidentsPage, signIn: true, area: 'agents', flag: 'cloud.incident_agent', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)
@@ -294,10 +310,14 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
   // CLI-8: every chat and thread of all workspaces that the person may open (docs/cloud/all-work.md)
   { name: 'allWork', pattern: '/o/:orgSlug/agents/work', page: AllWorkPage, signIn: true, area: 'agents', flag: 'cloud.handoff', flagOffByDefault: true },
+  // EVR-4: a talk with the agent, by voice (docs/cloud/talk-with-the-agent.md)
+  { name: 'talk', pattern: '/o/:orgSlug/agents/talk', page: TalkPage, signIn: true, area: 'agents', flag: 'cloud.voice_talk', flagOffByDefault: true },
   // SHW-3: the creations with an address, and one of them for who looks after it (docs/cloud/published-creations.md)
   { name: 'published', pattern: '/o/:orgSlug/agents/published/*', page: PublishedPagesPage, signIn: true, area: 'agents', flag: 'cloud.published_creations', flagOffByDefault: true },
   // SHW-4: the chats that are shared alone, and one of them for whom it is shared with (docs/cloud/share-a-chat.md)
   { name: 'sharedChats', pattern: '/o/:orgSlug/agents/shared/*', page: SharedChatsPage, signIn: true, area: 'agents', flag: 'cloud.shared_chats', flagOffByDefault: true },
+  // CLI-7: the computers of which a person lets their own chats use folders (docs/desktop/share-a-folder.md)
+  { name: 'ownComputers', pattern: '/o/:orgSlug/agents/computers', page: ComputersPage, signIn: true, area: 'agents', flag: 'cloud.local_folder', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`
   { name: 'connectChat', pattern: '/o/:orgSlug/connect-chat', page: ConnectChatPage, signIn: true, area: 'settings', flag: 'cloud.chat_programs', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
@@ -308,6 +328,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
   // STU-1's Studio area: the rest of the address is the area's own (studio/routes.tsx)
   { name: 'studio', pattern: '/o/:orgSlug/studio/*', page: StudioArea, signIn: true, area: 'studio', flag: 'studio.enabled', flagOffByDefault: true },
+  // GRF-1, CMP-4: the company map, a page with a tab for each way to look at it; the rest of the address is the page's own (docs/cloud/company-map-graph.md)
+  { name: 'companyMap', pattern: '/o/:orgSlug/map/*', page: MapPage, signIn: true, area: 'map', flag: 'cloud.company_map', flagOffByDefault: true },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthDevice', pattern: '/oauth/device', page: lazy(() => import('../oauth/DevicePage')), signIn: true, area: 'auth' },

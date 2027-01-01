@@ -75,6 +75,9 @@ const PATHS: ReadonlyArray<readonly [StudioBuiltThing | null, string]> = [
   ['agents', 'agents/one.yaml'], ['agents', 'agents/two.yaml'], ['workflows', 'workflows/pay.yaml'], ['documents', 'documents/terms.md'], ['map', 'ontology/rules/limit.yaml'], ['map', 'ontology/objects/bill.yaml'], [null, 'tests/first.yaml'],
   [null, 'agents-old/three.yaml'],
 ]
+/** The made-up year has 360 days and ends two weeks ago. It lies in the 400 days of a report with what the reports below have beside them: a fixed year would leave them some day. */
+const FIRST_DAY = Math.floor(Date.now() / DAY) * DAY - 375 * DAY
+const dayOfYear = (day: number): string => new Date(FIRST_DAY + day * DAY).toISOString().slice(0, 10)
 /** A year of work in some projects, written into the database as Studio writes it. `next`: a number from 0 to 1. */
 async function years(next: () => number): Promise<Did[]> {
   const { admin } = s.w.t
@@ -83,8 +86,7 @@ async function years(next: () => number): Promise<Did[]> {
   const people = [olivia, adam, eddie, mia].map(({ userId }) => userId)
   const units = [null, await s.unit('North'), await s.unit('South')]
   const runtime = await s.connect(`Runtime ${s.w.clock.now}`, [{ id: 'tests', isTest: true }])
-  const from = Date.parse('2026-01-01T00:00:00Z')
-  const time = (): Date => new Date(from + Math.floor(next() * 360 * DAY))
+  const time = (): Date => new Date(FIRST_DAY + Math.floor(next() * 360 * DAY))
   const versions: object[] = [], files: object[] = [], orders: object[] = [], tries: object[] = [], days: object[] = []
   for (let p = 0; p < 6; p++) {
     const unit = pick(units)
@@ -154,7 +156,7 @@ describe('the numbers', () => {
     for (const [by, then] of pairs) {
       // the days beside them have to lie in the 400 days of a report too
       const first = Math.floor(next() * 330)
-      const [from, to] = [first, Math.min(359, first + Math.floor(next() * (first + 20)))].map((day) => new Date(Date.parse('2026-01-01') + day * DAY).toISOString().slice(0, 10)) as [string, string]
+      const [from, to] = [first, Math.min(359, first + Math.floor(next() * (first + 20)))].map(dayOfYear) as [string, string]
       const found = await report(`from=${from}&to=${to}&by=${by}${then ? `&then=${then}` : ''}`)
       const within = did.filter(({ at }) => at.slice(0, 10) >= from && at.slice(0, 10) <= to)
       const about = `${by} ${then} ${from} ${to}`
@@ -186,9 +188,9 @@ describe('the numbers', () => {
     const empty = await report('by=person')
     expect([empty.lines, empty.total.changes, empty.total.lastOn, empty.triesFrom, empty.people]).toEqual([[], 0, null, null, 'all'])
     await years(chance(3))
-    const people = (await report('from=2026-01-01&to=2026-12-31&by=person')).lines.map(({ sums }) => sums.changes)
+    const people = (await report(`from=${dayOfYear(0)}&to=${dayOfYear(359)}&by=person`)).lines.map(({ sums }) => sums.changes)
     expect(people).toEqual(people.toSorted((a, b) => b - a))
-    const months = (await report('from=2026-01-01&to=2026-12-31&by=month')).lines.map(({ key }) => keySaid(key))
+    const months = (await report(`from=${dayOfYear(0)}&to=${dayOfYear(359)}&by=month`)).lines.map(({ key }) => keySaid(key))
     expect(months).toEqual(months.toSorted())
   })
 })

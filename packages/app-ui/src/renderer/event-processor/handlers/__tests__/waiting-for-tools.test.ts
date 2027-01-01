@@ -36,3 +36,12 @@ describe('a model that thinks or writes a long step', () => {
     expect(processEvent(during, atWork('')).state.session.currentStatus).toBeUndefined()
   })
 })
+
+describe('a step that waits for a yes at the own computer (CLI-7)', () => {
+  it('the message keeps what it is, so that the chat shows it with its step and not as the end of the turn', () => {
+    const said = (message: string, statusType: 'computer_waits' | 'computer_answered') => ({ type: 'info', sessionId: 's1', message, statusType, level: 'info', timestamp: 2 }) as const
+    const { session } = processEvent(processEvent(state(), said('waits', 'computer_waits')).state, said('answered', 'computer_answered')).state
+    expect(session.messages.slice(1).map(({ role, content, statusType }) => [role, content, statusType])).toEqual([['info', 'waits', 'computer_waits'], ['info', 'answered', 'computer_answered']])
+    expect(session.isProcessing).toBe(true)
+  })
+})

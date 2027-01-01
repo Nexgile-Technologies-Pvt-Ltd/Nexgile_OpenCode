@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setRulesOfSessions } from '../../rule-sets/in-force.ts'
 import type { HeldRules } from '../../rule-sets/join.ts'
+import { onRefusedWork, type RefusedWork } from '../../rule-sets/refused-work.ts'
 import { runPreToolUseChecks } from '../core/pre-tool-use.ts'
 import { setExtraCommandEnv } from '../extra-env.ts'
 import { PiAgent } from '../pi-agent.ts'
@@ -82,6 +83,28 @@ describe('what the process of the agent hears of the rules', () => {
     expect(agent.secretsGiven).toEqual(['PACKAGE_TOKEN'])
     rmSync(folder, { recursive: true, force: true })
   })
+})
+
+it('what the rules kept from its commands and fetched pages is told on for its chat (LST-3)', () => {
+  const { agent } = running()
+  const told: RefusedWork[] = []
+  onRefusedWork((one) => { told.push(one) })
+  agent.handleLine(JSON.stringify({ type: 'address_refused', host: 'evil.example.test' }))
+  agent.handleLine(JSON.stringify({ type: 'address_refused' }))
+  onRefusedWork(null)
+  expect(told).toEqual([{ by: 'rules', what: 'network', sessionId: 'one', host: 'evil.example.test' }])
+})
+
+it('a turn with a model that the rules leave out does not begin, and is told on (LST-3)', async () => {
+  const told: RefusedWork[] = []
+  onRefusedWork((one) => { told.push(one) })
+  setRulesOfSessions(() => ({ rules: { models: ['made-up-allowed'] }, saidBy: { models: ['Strict'] } }))
+  const events: Array<{ type: string; message?: string }> = []
+  for await (const event of agentOf().chat('hello')) events.push(event as never)
+  onRefusedWork(null)
+  expect(events.map(({ type }) => type)).toEqual(['error', 'complete'])
+  expect(events[0]!.message).toContain('(set of rules: Strict)')
+  expect(told).toEqual([{ by: 'rules', what: 'models', sessionId: 'one' }])
 })
 
 it('an agent that starts its commands itself gets them without the secrets that were taken away', () => {

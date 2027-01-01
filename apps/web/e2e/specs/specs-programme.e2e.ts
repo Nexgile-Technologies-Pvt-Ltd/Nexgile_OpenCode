@@ -11,6 +11,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Browser, Locator, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -255,7 +256,7 @@ test('SGN-4.2: a release of a programme: each number leads to its list, projects
   await ann.locator('[data-programme-release-csv]').click()
   const file = await download
   expect(file.suggestedFilename()).toBe('TAX-release-June-2027.csv')
-  const csv = await readFile(await file.path(), 'utf8')
+  const csv = await readFile(await savedAt(file), 'utf8')
   expect(csv.split('\r\n').filter(Boolean)).toHaveLength(4)
   expect(csv).toMatch(/^Payroll <b>,Release named|^Payroll <b>,No release named/m)
 

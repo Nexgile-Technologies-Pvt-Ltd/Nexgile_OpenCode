@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createPlatformApi } from '../../cloud-runner/src/platform-api.ts'
 import { SharedChatTeller } from '../../cloud-runner/src/shared-chats/teller.ts'
-import { SHARED_CHATS_FLAG } from '../src/cowork/shares/service.ts'
+import type { OrgTx } from '@nexgile/db'
+import { entries, SHARED_CHATS_FLAG } from '../src/cowork/shares/service.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
 import { insertCredential, newRunnerToken } from '../src/modules/runners/credentials.ts'
@@ -182,7 +183,10 @@ test('killed thirty times over a line that loses calls: the reader misses nothin
     if (round % 40 === 39) {
       // somebody leaves something out meanwhile
       hides = { ...hides, steps: [...hides.steps, at.chat.entries[Math.floor(random() * at.chat.entries.length)]!.entry.id].slice(-SHARED_CHAT_LIMITS.chosen) }
-      expect((await app.call(owner, 'PUT', `${chatPath}/hides`, { hides, revision: revision++ })).status).toBe(200)
+      const changed = await app.call(owner, 'PUT', `${chatPath}/hides`, { hides, revision })
+      expect(changed.status).toBe(200)
+      // chance picks the same step twice now and then, and that changes nothing
+      revision = SharedChat.parse(changed.body).revision
       at.teller.follow()
     }
     if (round % 25 === 10) {
@@ -229,6 +233,85 @@ test('killed thirty times over a line that loses calls: the reader misses nothin
   const file = reader.entries.flatMap(({ files }) => files ?? []).at(-1)!
   const got = await app.request(`/api/v1/orgs/${A}/shared-chats/${share.id}/files/${file.key}`, { headers: { cookie: victor.cookie } })
   expect([got.status, hash(await got.text())]).toEqual([200, file.key!])
+  at.teller.stop()
+})
+
+test('3,000 steps with 200 pictures: all of them arrive, the last page is there at once, and rewound to the half, the rest and its pictures are gone', async () => {
+  const at = await world(() => null)
+  const { owner, viewer } = c.members.A
+  const share = SharedChat.parse((await app.call(owner, 'PUT', `/api/v1/orgs/${A}/workspaces/${at.id}/shared-chats/chat-1/people`, { to: { userId: viewer.userId }, can: 'read', until: null, was: null })).body)
+  for (let i = 0; i < 3_000; i++) {
+    const text = i % 15 === 0 ? `picture ${i}` : null
+    if (text) writeFileSync(join(folder, hash(text)), text)
+    at.chat.entries.push({ entry: { id: `e${i}`, type: 'tool', toolName: 'Bash', at: i, content: '', toolResult: `${i} ${'export const TAX = 0.19 '.repeat(40)}` }, text })
+  }
+  const began = performance.now()
+  await at.teller.tell()
+  console.log(`the first copy of 3,000 steps with 200 pictures: ${Math.round(performance.now() - began)} ms`)
+  const files = async () => Number(((await w.t.admin`select count(*) as n from shared_chat_files where shared_chat_id = ${share.id}`) as Array<{ n: number }>)[0]!.n)
+  for (let i = 0; i < 200 && (await files()) < 200; i++) await Bun.sleep(20)
+  expect(await files()).toBe(200)
+  // Until then an entry says that its picture is on its way
+  await at.teller.tell()
+  const reader = page(viewer, share.id)
+  const opened = performance.now()
+  const got = await reader.read()
+  expect(performance.now() - opened).toBeLessThan(1_000)
+  expect([got.total, got.entries.length, got.entries[0]!.place]).toEqual([3_000, 200, 2_800])
+  for (let first = 2_800; first > 0; first -= 200) {
+    const older = SharedChatEntries.parse((await app.call(viewer, 'GET', `/api/v1/orgs/${A}/shared-chats/${share.id}/entries?before=${first}`)).body)
+    for (const { place, entry } of older.entries) reader.entries[place] = entry
+  }
+  expect(reader.entries).toEqual(truthOf(at.chat, NOTHING_HIDDEN).map(({ entry }) => entry))
+
+  at.chat.entries.length = 1_500
+  await at.teller.tell()
+  await reader.read()
+  expect(reader.entries).toEqual(truthOf(at.chat, NOTHING_HIDDEN).map(({ entry }) => entry))
+  // A picture that came a moment ago may belong to a step that is still on its way: ten minutes later it is gone
+  w.clock.now += 11 * 60_000
+  at.chat.entries.pop()
+  await at.teller.tell()
+  expect(await files()).toBe(100)
+  at.teller.stop()
+})
+
+test('a step that comes while an answer is put together: title and messages are of one moment, and no second answer says only the title', async () => {
+  const at = await world(() => null)
+  const { owner, viewer } = c.members.A
+  const share = SharedChat.parse((await app.call(owner, 'PUT', `/api/v1/orgs/${A}/workspaces/${at.id}/shared-chats/chat-1/people`, { to: { userId: viewer.userId }, can: 'read', until: null, was: null })).body)
+  const step = (i: number) => at.chat.entries.push({ entry: { id: `t${i}`, type: 'assistant', at: i, content: `Step ${i}` }, text: null })
+  step(1)
+  await at.teller.tell()
+  // the first look of a reader is noted and holds the chat until it ends; the gap is in those after it
+  await page(viewer, share.id).read()
+  // the next step comes after the chat was looked up, and before its copy is read
+  let between: (() => Promise<void>) | null = async () => {
+    step(2)
+    await at.teller.tell()
+  }
+  const through = (tx: OrgTx) => ({
+    ...tx,
+    named: (name: string) => async (...sql: [TemplateStringsArray, ...never[]]) => {
+      if (name === 'shared_chats.copy' && between) {
+        const now = between
+        between = null
+        await now()
+      }
+      return tx.named(name)(...sql)
+    },
+  }) as unknown as OrgTx
+  const { db } = app.deps
+  const slow = { ...db, withOrg: (orgId: string, run: (tx: OrgTx) => Promise<unknown>, how: never) => db.withOrg(orgId, (tx) => run(through(tx)), how) } as typeof db
+  const got = await entries({ ...app.deps, db: slow }, { orgId: A, sharedChatId: share.id }, { userId: viewer.userId, isAdmin: false, actor: { type: 'user', id: viewer.userId } }, {}, { signal: new AbortController().signal, waited: () => {} } as never)
+  expect(between).toBeNull()
+  expect(got.entries.map(({ entry }) => entry.content)).toEqual(['Step 1', 'Step 2'])
+  expect([got.total, got.share.title]).toEqual([2, `${CONTENT} 2`])
+  // so a reader who waits from there waits for the next step
+  const waits = app.call(viewer, 'GET', `/api/v1/orgs/${A}/shared-chats/${share.id}/entries?after=${got.n}&mark=${got.mark}&waitFor=change`)
+  step(3)
+  await at.teller.tell()
+  expect(SharedChatEntries.parse((await waits).body).entries.map(({ entry }) => entry.content)).toEqual(['Step 3'])
   at.teller.stop()
 })
 

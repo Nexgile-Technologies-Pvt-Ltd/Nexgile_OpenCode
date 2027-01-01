@@ -11,7 +11,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { callerOf, moverOf } from '../../modules/chat-moves/handlers.ts'
 import { runnerPrincipal, runnerRoute } from '../../modules/runners/control-handlers.ts'
 import { chatGone, copyFor, listForRunner, takeFile, takenBy, takeTold } from './runner.ts'
-import { answer, end, entries, give, hide, list, look, mayRead, ofChat, open, type Person, rules, saveRules, say, take } from './service.ts'
+import { answer, end, entries, give, hide, list, look, mayRead, ofChat, open, type Person, rules, saveRules, say, take, whom } from './service.ts'
 import { fileOf } from './store.ts'
 
 type Handled = Extract<keyof typeof ROUTES, `sharedChats.${string}`>
@@ -49,6 +49,13 @@ export function sharedChatHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<
       authz: alone, rateLimit: LOOKS, audit: { none: 'it shows whoever may open the chat what a reader would get, and changes nothing' },
       handle: (ctx, { params, body }) => look(deps, params, personOf(ctx), body.hides),
     },
+    'sharedChats.whom': {
+      authz: member, rateLimit: READS, audit: null,
+      handle(ctx, { params, query }) {
+        fresh(ctx)
+        return whom(orgScope(ctx).tx, personOf(ctx), params, query.words)
+      },
+    },
     'sharedChats.give': { authz: alone, rateLimit: WRITES, audit: { none: OWN_AUDIT }, handle: (ctx, { params, body }) => give(deps, params, personOf(ctx), body) },
     'sharedChats.hide': { authz: alone, rateLimit: WRITES, audit: { none: OWN_AUDIT }, handle: (ctx, { params, body }) => hide(deps, params, personOf(ctx), body.hides, body.revision) },
     'sharedChats.list': {
@@ -69,7 +76,7 @@ export function sharedChatHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<
       authz: alone, rateLimit: READS, audit: null,
       handle(ctx, { params, query }) {
         fresh(ctx)
-        return entries(deps, params, personOf(ctx), query, ctx.signal)
+        return entries(deps, params, personOf(ctx), query, ctx)
       },
     },
     'sharedChats.file': {

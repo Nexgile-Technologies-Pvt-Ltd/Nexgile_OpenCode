@@ -90,8 +90,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Kept sign-ins live in the workspace.** After the agent signed in to one of the project's test environments with a test
   account, or after you took over the agent's browser, signed in there and gave it back, the panel asks "Remember this
   sign-in". It does not ask after you sign in by yourself in "Your browsing". With Save the sign-in is kept in the
-  workspace's credential store on the runner for 30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
-  production.
+  workspace's credential store on the runner for 30 days, not on your computer. Every member's browser sessions in this workspace use it. An Owner or Admin can
+  press **For the whole organisation** instead: then every workspace that opens the same environment is signed in ([browser sign-ins](browser-sign-ins.md)).
+  Nothing is kept for production.
 - **A folder's browser file.** `.nexgile/browser.json` in a folder names sites, environments and test accounts for it.
   At the root of a repository it is for the whole repository: a chat in one of its folders uses the nearest file on the
   way up to the root.

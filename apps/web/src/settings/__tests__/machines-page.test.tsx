@@ -8,7 +8,7 @@ import { LoadBar } from '../pages/MachineLoad'
 import { PairMachine, type MadeKey } from '../pages/PairMachine'
 import { GPU, key, withCards } from './machines-fixtures'
 
-const KEY = 'NXM-7F2K-9QWD-3MXA-V8TR'
+const KEY = 'NXM-7F2K-9QWD-3MXA-V8TR' // gitleaks:allow: a test value, not a secret (OPS-05)
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000 - 1_000).toISOString()
 const card = (machine: Machine | null = null, made: Partial<MadeKey> = {}, newestVersion: string | null = '1.8.0') =>
   render(createElement(PairMachine, { made: { key: KEY, info: key({ expiresAt: inMinutes(58) }), again: null, ...made }, origin: 'https://code.acme.test', machine, newestVersion, busy: false, onAgain() {}, onClose() {} }))

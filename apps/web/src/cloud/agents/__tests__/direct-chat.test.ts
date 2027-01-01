@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test'
-import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, ChatBook, contextFor, mayAnswerInWorkspace, messageFor, receive } from '../direct-chat'
+import { describe, expect, test } from 'bun:test'
+import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, ChatBook, contextFor, contextForWorkspace, mayAnswerInWorkspace, messageFor, receive } from '../direct-chat'
 
 const draft = (text: string) => ({ text, files: [] })
 const ok = () => new Response('{"model":"test"}\n{"text":"Hello"}\n{"done":true}\n')
@@ -91,6 +91,79 @@ test('an answer that reached the greatest length is kept, and is known not to be
   expect(book.current()?.turns).toEqual([expect.objectContaining({ answer: 'The first half', cut: true })])
   await new ChatBook('a/c', async () => ok()).ask(draft('hi'))
   expect(contextFor(book.current())).toEqual([{ question: 'tell me everything', answer: 'The first half' }])
+})
+
+test('a talk stands with the chats, once however often it grows, and the chat that is open stays open (EVR-4)', async () => {
+  const book = new ChatBook('a/talks', async () => ok())
+  await book.ask(draft('hi'))
+  const open = book.snapshot().active
+  await book.keepTalk('talk-1', [{ question: 'What waits for me?', answer: 'Two things.' }])
+  await book.keepTalk('talk-1', [{ question: 'What waits for me?', answer: 'Two things.' }, { question: 'Yes.', answer: 'Done.' }])
+  const { threads } = book.snapshot()
+  expect(threads.map(({ id, turns }) => [id === 'talk-1', turns.length])).toEqual([[true, 2], [false, 1]])
+  expect(book.snapshot().active).toBe(open!)
+})
+
+describe('questions about code (WIS-2)', () => {
+  const place = { at: 'shop/src/a.ts:5', repositoryId: '1', provider: 'github', repository: 'acme/shop', path: 'src/a.ts', line: 5, commit: 'c'.repeat(40), branch: 'main', url: null, from: 1, text: 'x' }
+  const code = { pieces: 1, repositories: 1, seconds: 1, usd: null, places: [place], lost: [], missing: [], missingCount: 0, gone: [], old: [], heldBack: 0, problem: null }
+  const lines = (...all: object[]) => new Response(all.map(one => JSON.stringify(one)).join('\n') + '\n')
+  const answer = () => lines({ model: 'demo' }, { text: 'I look.' }, { step: { do: 'search', of: 'mail' } }, { step: { do: 'read', of: 'src/a.ts', repository: 'shop' } }, { text: 'In `shop/src/a.ts:5`.' }, { done: true, scope: null, code })
+
+  test('what was said before a step is no answer; the end keeps what it rests on', async () => {
+    const seen: Array<[string, number]> = []
+    const got = await receive(answer(), ({ answer, steps }) => { seen.push([answer, steps.length]) })
+    expect(seen).toEqual([['', 0], ['I look.', 0], ['', 1], ['', 2], ['In `shop/src/a.ts:5`.', 2]])
+    expect(got).toMatchObject({ answer: 'In `shop/src/a.ts:5`.', code, steps: [{ do: 'search' }, { do: 'read' }] })
+  })
+
+  test('nothing about code is sent where the switch is off', async () => {
+    const sent: object[] = []
+    const send = async (input: object) => { sent.push(input); return ok() }
+    await new ChatBook('a/off', send).ask(draft('hi'))
+    await new ChatBook('a/on', send, async () => true).ask(draft('hi'))
+    expect(sent).toEqual([{ message: 'hi', turns: [] }, { message: 'hi', turns: [], code: { depth: 'quick' } }])
+  })
+
+  test('each chat keeps where it looks, a new one looks in all; how deep stays', async () => {
+    const sent: Array<{ code?: object }> = []
+    const book = new ChatBook('a/look', async input => { sent.push(input); return answer() }, () => true)
+    book.chooseLook({ repositories: [{ id: '1', fullName: 'acme/shop' }] })
+    book.chooseLook({ depth: 'thorough' })
+    await book.ask(draft('Where?'))
+    const first = book.snapshot().active
+    expect(sent[0]!.code).toEqual({ depth: 'thorough', repositoryIds: ['1'] })
+    expect(book.current()!.turns[0]).toMatchObject({ code, depth: 'thorough', steps: { length: 2 } })
+    expect(contextForWorkspace(book.current())).toEqual([{ question: 'Where?', answer: 'In `shop/src/a.ts:5`.', found: ['src/a.ts:5 in acme/shop at cccccccccc'] }])
+    // The model gets the words of the chat, not what the browser keeps of them
+    expect(contextFor(book.current())).toEqual([{ question: 'Where?', answer: 'In `shop/src/a.ts:5`.' }])
+    book.select(null)
+    expect(book.snapshot().look).toEqual({ depth: 'thorough', repositories: null })
+    book.select(first)
+    expect(book.snapshot().look.repositories).toEqual([{ id: '1', fullName: 'acme/shop' }])
+  })
+
+  test('while it answers nothing is chosen, and an error says what it is', async () => {
+    let answers!: (value: Response) => void
+    const book = new ChatBook('a/busy', () => new Promise(resolve => { answers = resolve }), () => true)
+    const asking = book.ask(draft('Where?'))
+    book.chooseLook({ depth: 'thorough' })
+    expect(book.snapshot().look.depth).toBe('quick')
+    await new Promise(resolve => setTimeout(resolve, 5))
+    answers(lines({ step: { do: 'search', of: 'mail' } }, { error: 'access' }))
+    await asking
+    expect(book.snapshot().error).toEqual({ key: 'cloud.cowork.code.noAccess' })
+    expect(book.snapshot().draft.text).toBe('Where?')
+    for (const [error, key] of [['steps', 'cloud.cowork.code.noAnswer'], ['budget', 'cloud.cowork.direct.provider']]) {
+      const other = new ChatBook('a/' + error, async () => lines({ error }))
+      await other.ask(draft('Where?'))
+      expect(other.snapshot().error?.key).toBe(key!)
+    }
+    const end = { limitKey: 'budget', scope: 'person', work: 'all', period: 'month', amountUsd: 1, resetsAt: '2027-01-01T00:00:00Z', timeZone: 'UTC' }
+    const spent = new ChatBook('a/spent', async () => lines({ error: 'budget', end }))
+    await spent.ask(draft('Where?'))
+    expect(spent.snapshot().error?.key).toStartWith('web.budgets.ended.person')
+  })
 })
 
 test('a workspace starts for a message by itself only after its person allowed it once in this browser', () => {

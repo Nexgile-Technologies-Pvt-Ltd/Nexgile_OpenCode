@@ -30,7 +30,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ patches/
 COPY apps/agent-console/package.json apps/agent-console/
 COPY apps/agent-runtime/package.json apps/agent-runtime/
-COPY apps/cli/package.json apps/cli/
+COPY apps/test-client/package.json apps/test-client/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
@@ -50,6 +50,7 @@ COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
+COPY packages/data-across/package.json packages/data-across/
 COPY packages/db/package.json packages/db/
 COPY packages/diagram-source/package.json packages/diagram-source/
 COPY packages/feedback-button/package.json packages/feedback-button/

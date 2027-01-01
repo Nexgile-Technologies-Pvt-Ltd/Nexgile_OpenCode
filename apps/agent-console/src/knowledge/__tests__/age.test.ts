@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { type Age, ageOf, agesToMeasure, type AgesOfGroup, ageText, atPlace, daysTogether, halfText, isOwnAge, isSameAge, PLACES, placeOf, sumTexts, weightText, withoutDay, writtenAge, type WrittenAge, wrongAge } from '../age.ts'
+import { scoreText } from '../score.ts'
 
 const AGE: Age = { days: 400, floor: 0.3, day: 'field', field: 'valid from' }
 const written = (more: Partial<WrittenAge> = {}): WrittenAge => ({ ...writtenAge(AGE), ...more })
@@ -62,8 +63,8 @@ test('in words, in both languages', () => {
   expect([ageText(en, null), ageText(en, AGE), ageText(de, { ...AGE, days: 36_500, day: 'made', field: null })]).toEqual([
     'not at all', 'after 400 days half as much, never below 0.3, by the field “valid from”', 'nach 36.500 Tagen halb so viel, nie unter 0,3, nach dem Tag, an dem es entstand',
   ])
-  expect([weightText(en, 0.954), weightText(de, 1)]).toEqual(['× 0.95', '× 1,00'])
-  // beside the part these are 1.00, × 0.80 and 0.79
+  expect([weightText(en, 0.954), weightText(de, 1), weightText(en, 0.628), scoreText(en, 0.628)]).toEqual(['× 0.95', '× 1,00', '× 0.62', '0.62'])
+  // beside the part these are 0.99, × 0.79 and 0.79
   expect(sumTexts(en, { fits: 0.9999, weight: 0.7972, score: 0.7971 })).toEqual({ fits: '1.000', weight: '× 0.797', score: '0.797' })
   expect(sumTexts(de, { fits: 0.5, weight: 1, score: 0.5 })).toEqual({ fits: '0,500', weight: '× 1,000', score: '0,500' })
 })

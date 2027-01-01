@@ -72,6 +72,29 @@ describe('-p', () => {
     expect(run.lines().at(-1)).toMatchObject({ type: 'end', outcome: 'limit', code: 3 })
   })
 
+  it('says what a run that was stopped has used, which the engine counts at the very end', async () => {
+    const run = begin({ isJson: true })
+    await Bun.sleep(5)
+    run.say({ type: 'info', message: 'The limit of cost is reached.', limit: 'cost' })
+    run.say({ type: 'interrupted' })
+    await Bun.sleep(60)
+    expect(run.lines().at(-1)).not.toMatchObject({ type: 'end' })
+    run.say({ type: 'complete', tokenUsage: usage })
+    expect(await run.code).toBe(EXIT.limit)
+    expect(run.lines().at(-1)).toMatchObject({ outcome: 'limit', cost_usd: 0.02, tokens: { input: 100, output: 20 } })
+  })
+
+  it('ends also when the engine never says what a stopped run has used', async () => {
+    const run = begin({ isJson: true })
+    await Bun.sleep(5)
+    run.stop.abort()
+    run.say({ type: 'interrupted' })
+    const at = performance.now()
+    expect(await run.code).toBe(EXIT.interrupted)
+    expect(performance.now() - at).toBeLessThan(4000)
+    expect(run.lines().at(-1)).toMatchObject({ outcome: 'stopped', code: 130 })
+  })
+
   it('fails with the words of the failure, but not for one that the engine got over', async () => {
     const bad = begin()
     await Bun.sleep(5)
@@ -85,6 +108,18 @@ describe('-p', () => {
     answers(good.say, 'Done.')
     good.say({ type: 'complete' })
     expect(await good.code).toBe(EXIT.done)
+  })
+
+  it('says that the model is asked again, once for each time', async () => {
+    const run = begin({ isJson: true })
+    await Bun.sleep(5)
+    run.say({ type: 'retry', phase: 'backoff', message: 'Connection Error. Retrying in 2s (attempt 1/4)' })
+    run.say({ type: 'retry', phase: 'active' })
+    answers(run.say, 'Done.')
+    run.say({ type: 'complete', tokenUsage: usage })
+    expect(await run.code).toBe(EXIT.done)
+    expect(run.lines().filter((line) => line.type === 'waiting')).toEqual([{ type: 'waiting', message: 'Connection Error. Retrying in 2s (attempt 1/4)' }])
+    expect(run.notes).toEqual(['Connection Error. Retrying in 2s (attempt 1/4)'])
   })
 
   it('stops the agent when it is interrupted', async () => {

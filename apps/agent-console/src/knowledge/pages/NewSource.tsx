@@ -28,11 +28,13 @@ interface NewSourceProps extends OfBase {
 export function NewSource(of: NewSourceProps) {
   const { area, base, sources: { data } } = of
   const { t } = useTexts()
+  const { address } = useConsole()
   const id = useId()
-  /** The name of a connection. Null: a website. */
-  const [chosen, setChosen] = useState<string | null>(null)
+  /** The name of a connection. Null: a website. Whoever has just made a connection for this base begins with it (`goOnPath`). */
+  const [wanted, setWanted] = useState(() => address.query().get('with'))
   const connections = data?.systems?.toSorted((a, b) => placeOf(a.system) - placeOf(b.system)) ?? null
-  const connection = connections?.find((one) => one.connection === chosen) ?? null
+  const connection = connections?.find((one) => one.connection === wanted) ?? null
+  const chosen = connection?.connection ?? null
   const isFull = (data?.sources.length ?? 0) >= LIMITS.sources
   return (
     <section aria-labelledby={id} className="space-y-4 rounded-lg border bg-paper px-4 py-4">
@@ -46,7 +48,7 @@ export function NewSource(of: NewSourceProps) {
         </>
       ) : (
         <>
-          <WhatItIs area={area} connections={connections} chosen={chosen} onChoose={setChosen} />
+          <WhatItIs area={area} base={base} connections={connections} chosen={chosen} onChoose={setWanted} />
           {/* what somebody has written stays while they look at the other one */}
           <div hidden={connection !== null}>
             <NewWebsite {...of} isShown={connection === null} />
@@ -61,7 +63,7 @@ export function NewSource(of: NewSourceProps) {
 /** Those of one system stand together, in the order of the names on every page. */
 const placeOf = (system: string): number => Object.keys(SYSTEMS).indexOf(system)
 
-function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
+function WhatItIs({ area, base, connections, chosen, onChoose }: Pick<OfBase, 'area' | 'base'> & { connections: readonly SystemConnection[] | null; chosen: string | null; onChoose(connection: string | null): void }) {
   const { t, language } = useTexts()
   const id = useId()
   // Confluence stands for both of them
@@ -71,7 +73,7 @@ function WhatItIs({ area, connections, chosen, onChoose }: Pick<OfBase, 'area'> 
     <p className="text-label text-secondary">
       {t(connections.length === 0 ? 'bases.sources.connectFirst' : 'bases.sources.connectAnother', { systems })}{' '}
       {area.features?.includes('connections') ? (
-        <Link to={addPath(area.id, { kind: 'document_system' })} className="underline underline-offset-2">
+        <Link to={addPath(area.id, { kind: 'document_system', back: `knowledge-bases/${base.id}/sources/new` })} className="underline underline-offset-2">
           {t('bases.sources.connect')}
         </Link>
       ) : (

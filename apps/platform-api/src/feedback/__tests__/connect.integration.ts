@@ -328,6 +328,24 @@ describe('the work item for an agent', () => {
     expect((await w.t.admin`select count(*)::int as n from work_items where project_id = ${p.id}`) as unknown).toEqual([{ n: 1 }])
   })
 
+  test('asked for at the moment when somebody deletes the item: the deletion holds, and there is a new one', async () => {
+    const p = await project()
+    const s = await sender(p.id)
+    const first = (await makeItem(s)).body.workItem.id as string
+    // as a deletion does it: the item is held, then it goes, and with it its place at the sender
+    const asked = await w.t.admin.begin(async (tx) => {
+      await tx`select 1 from work_items where id = ${first} for update`
+      const answer = makeItem(s)
+      const waits = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and query like '%work_items%'`) as [{ n: number }])[0].n
+      for (let i = 0; i < 200 && (await waits()) === 0; i++) await Bun.sleep(20)
+      await tx`delete from work_items where id = ${first}`
+      return { answer }
+    })
+    const r = await asked.answer
+    expect([r.status, r.body.made, r.body.workItem?.id === first]).toEqual([200, true, false])
+    expect((await w.t.admin`select id from work_items where project_id = ${p.id}`) as unknown).toEqual([{ id: r.body.workItem.id }])
+  })
+
   test('a changed key or look stands in the open item when it is asked for again, and what people wrote in it stays', async () => {
     const p = await project()
     const s = await sender(p.id)

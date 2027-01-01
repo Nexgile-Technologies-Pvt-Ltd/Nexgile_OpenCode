@@ -1,0 +1,13 @@
+id: days-on-the-way
+title: Days on the way
+description: How many days a parcel takes from our site to the customer. Parcels that have not arrived are left out.
+object: parcel
+formula: average(days_between(sent_at, arrived_at))
+where: not is_missing(arrived_at)
+unit: days
+day: sent_at
+known: { from: 2026-10-01, to: 2026-12-31, is: "3.836136" }
+state: approved
+source: { kind: person, ref: The lead of logistics }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

@@ -4,6 +4,7 @@ import { commandLookedFor, fitting, menuOf, submit, type Face, type MenuItem } f
 import type { Dialog } from '../talk/dialog'
 import { asWritten, fileLookedFor, withMentions, writtenPath } from '../talk/files'
 import { chatName } from '../talk/chats'
+import { dollars } from '../talk/money'
 import type { Talk } from '../talk/talk'
 import { Conversation, workingWords } from './conversation'
 import { Editor } from './editor'
@@ -54,6 +55,8 @@ export class App implements Face {
   private isMenuClosed = false
   private commands: MenuItem[] | null = null
   private pressedAt = 0
+  /** Ctrl+C emptied the box while the agent works: the next one is to stop it */
+  private emptiedAt = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private ticker: ReturnType<typeof setInterval> | null = null
   private drawnAt = 0
@@ -123,13 +126,14 @@ export class App implements Face {
     this.scroll = Math.min(this.scroll, Math.max(0, lines.length - view))
     const end = lines.length - this.scroll
     const shown = lines.slice(Math.max(0, end - view), end)
-    // A short chat begins at the top, and the box stands under it at the bottom
-    while (shown.length < view) shown.push([])
+    // A short chat begins at the top, and the box stands at the bottom. What can be answered stands right under its question
+    const free = Array.from({ length: view - shown.length }, (): Line => [])
+    if (!dialog) shown.push(...free.splice(0))
     if (dialog && view > 0 && this.dialogRows(dialog, columns).length + this.scroll > view) {
       const above = Math.max(0, end - view)
       if (above > 0) shown[0] = fitLine([{ text: '… more above, Page Up shows it', style: { tone: 'warn' } }], columns)
     }
-    const middle = [...shown, ...(gap ? [[]] : []), ...between, ...(between.length ? [[]] : [])].slice(0, Math.max(0, room))
+    const middle = [...shown, ...(gap ? [[]] : []), ...between, ...(between.length ? [[]] : []), ...free].slice(0, Math.max(0, room))
     while (middle.length < room) middle.push([])
     const top = head.length + middle.length + 1
     return { lines: [...head, ...middle, ...below].slice(0, rows), cursor: box.cursor && top + box.cursor.row < rows ? { row: top + box.cursor.row, column: Math.min(columns - 1, box.cursor.column) } : null }
@@ -137,17 +141,16 @@ export class App implements Face {
 
   private head(columns: number): Line {
     const { usd, limit } = this.talk.cost
-    const cost = usd > 0 || limit !== null ? `${usd.toFixed(2)}${limit === null ? '' : ` of ${limit.toFixed(2)}`} US dollars` : ''
-    const room = columns - width(cost) - (cost ? 2 : 0)
-    // In a narrow window the end of the folder goes last: model and mode say what happens next
-    const parts = this.talk.head.split(' · ')
-    let words = parts.join(' · ')
-    if (width(words) > room && parts.length > 1) {
-      const rest = parts.slice(1).join(' · ')
-      const path = parts[0]!.split(/[\\/]/).at(-1)!
-      words = [fit(path, Math.max(6, room - width(rest) - 3)), rest].join(' · ')
-    }
-    return [...pad([{ text: fit(clean(words), room), style: QUIET }], columns - width(cost)), ...(cost ? [{ text: cost, style: QUIET }] : [])]
+    const { path, branch, model, effort, mode } = this.talk.place
+    let cost = usd > 0 || limit !== null ? `${dollars(usd)}${limit === null ? '' : ` of ${dollars(limit)}`} US dollars` : ''
+    let room = columns - width(cost) - (cost ? 2 : 0)
+    // In a narrow window everything goes before the mode does: it says what the agent may do without asking
+    if (width(mode) > room) { cost = ''; room = columns }
+    const line = (...parts: Array<string | null>) => clean(parts.filter(Boolean).join(' · '))
+    const inFolder = (...rest: Array<string | null>) => line(fit(clean(path.split(/[\\/]/).at(-1) || path), Math.max(6, room - width(line(...rest)) - 3)), ...rest)
+    const whole = model && `${model}, ${effort}`
+    const words = [line(path, branch, whole, mode), inFolder(branch, whole, mode), inFolder(branch, model, mode), inFolder(model, mode), line(model, mode), inFolder(mode)].find((one) => width(one) <= room) ?? line(mode)
+    return [...pad([{ text: fit(words, room), style: QUIET }], columns - width(cost)), ...(cost ? [{ text: cost, style: QUIET }] : [])]
   }
 
   private content(columns: number, dialog: Dialog | null): Line[] {
@@ -165,7 +168,7 @@ export class App implements Face {
       from = upTo
     }
     add(this.conversation.lines(turns.slice(from), options, from))
-    for (const text of talk.unsent) add(wrap([{ text: clean(text), style: { bold: true } }, { text: '  waits', style: QUIET }], columns, [{ text: '> ', style: { tone: 'accent' } }], [{ text: '  ' }]))
+    for (const text of talk.unsent) add(wrap([{ text: clean(text), style: { bold: true } }, ...(talk.canSend ? [] : [{ text: '  waits', style: QUIET }])], columns, [{ text: '> ', style: { tone: 'accent' } }], [{ text: '  ' }]))
     if (!turns.length && !talk.cards.length && !talk.unsent.length && !dialog) add(this.welcome(columns))
     if (dialog) add(this.dialogRows(dialog, columns))
     return out
@@ -205,6 +208,7 @@ export class App implements Face {
     const { talk } = this
     const quiet = (text: string): Line => [{ text, style: QUIET }]
     if (Date.now() - this.pressedAt < LEAVES_WITHIN_MS) return [{ text: 'Press Ctrl+C again to leave', style: { tone: 'warn' } }]
+    if (talk.chat?.isWorking && Date.now() - this.emptiedAt < LEAVES_WITHIN_MS) return [{ text: 'Press Ctrl+C again to stop the agent', style: { tone: 'warn' } }]
     if (this.scroll > 0) return quiet(`${this.scroll.toLocaleString('en')} ${this.scroll === 1 ? 'line' : 'lines'} below · Page Down goes on · Ctrl+End to the end`)
     if (dialog) return quiet(this.hasFocus(dialog) ? `${dialog.several ? 'Up, Down · Space ticks · Enter takes them' : dialog.isSearched ? 'Up, Down · letters look for one · Enter' : 'Up, Down · Enter'} · Esc ${dialog.isFromWork && talk.chat?.isWorking ? 'stop' : 'back'}` : 'Tab answers the question · Enter sends your message')
     if (talk.reply) return quiet(`Enter · Esc ${talk.reply.cancelWords ?? 'back'}`)
@@ -406,6 +410,7 @@ export class App implements Face {
     if (name === 'answer') return options.ground?.(text)
     if (letter === 'c') return this.interrupt()
     this.pressedAt = 0
+    this.emptiedAt = 0
     if (letter === 'l') return options.terminal.redraw()
     if (letter === 'z') return options.suspend?.()
     if (letter === 'd' && editor.isEmpty) return this.quit()
@@ -471,12 +476,21 @@ export class App implements Face {
     })
   }
 
-  /** Ctrl+C: empties the box, else stops the agent; twice within two seconds, or with nothing to do, it leaves. */
+  /**
+   * Ctrl+C: empties the box, else stops the agent; twice within two seconds it leaves. While the agent works, only the one that stopped it
+   * counts as the first of the two: whoever wants to stop it would leave it at work otherwise.
+   */
   private interrupt(): void {
     const { talk, editor } = this
     if (Date.now() - this.pressedAt < LEAVES_WITHIN_MS) return this.quit()
-    this.pressedAt = Date.now()
     setTimeout(() => this.changed(), LEAVES_WITHIN_MS + 20)
+    if (!editor.isEmpty && talk.chat?.isWorking) {
+      editor.clear()
+      this.menu = null
+      this.emptiedAt = Date.now()
+      return
+    }
+    this.pressedAt = Date.now()
     if (!editor.isEmpty) { editor.clear(); this.menu = null } else if (talk.reply) void talk.run(() => talk.reply?.cancel())
     else if (talk.chat?.isWorking) void talk.run(() => talk.stop())
   }

@@ -70,7 +70,7 @@ async function ofSpace({ read, make, change, part, name, mark }: Here): Promise<
     await read('read-page', { page: other.page }, { has: { parent: home } })
     const label = mark.toLowerCase().replaceAll(' ', '-')
     await change('add-labels', { page: one.page, labels: [label] })
-    await read('list-labels-of-space', { space }, { within: '1m', has: (all: any[]) => all.some((found) => found.label === label) })
+    await read('list-labels-of-space', { space }, { within: '1m', has: about(one.page, (all: any[]) => all.some((found) => found.label === label)) })
     await read('find-by-label', { labels: [label], space: [space] }, { within: '2m', has: has('number', one.page) })
   })
 }

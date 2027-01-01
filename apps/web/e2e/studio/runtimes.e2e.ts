@@ -16,6 +16,7 @@ import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { REAL_AREA, TryRuntime } from './support/tries.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -232,6 +233,24 @@ test('a double click, somebody else at the same time, a request that fails, and 
   await expect(page.getByRole('heading', { level: 1, name: en('web.flags.disabled') })).toBeVisible()
 })
 
+test('a Runtime that runs no tests from Studio says what it needs for them, also on a phone; one that does says nothing', async ({ page, org }) => {
+  const ways = { 'Without an area for tests': { areas: [REAL_AREA] }, 'Takes no tests': { takes: ['releases', 'try'] }, 'Takes tests': {} }
+  for (const [name, way] of Object.entries(ways)) await TryRuntime.connect(page.request, org, name, way)
+  await page.goto(runtimesPath(org))
+  for (const name of Object.keys(ways)) await expect(card(page, name)).toBeVisible()
+  const note = (name: string) => card(page, name).locator('[data-runtime-no-tests]')
+  for (const name of Object.keys(ways).slice(0, 2)) {
+    await expect(note(name)).toContainText(en('studio.runtimes.noTests'))
+    await expect(note(name).getByRole('link')).toHaveAttribute('href', /connect-studio\.md#the-tests-of-a-draft$/)
+  }
+  await expect(note('Takes tests')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await shot(page, 'no-tests')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expectNoSidewaysScroll(page, 'a Runtime that runs no tests, at 320 px')
+  await shot(page, 'no-tests-320')
+})
+
 test('whoever answers for data protection reads on the page everything that a Runtime sends here; without the switch there is no such list', async ({ page, org, addMember, signInAs, browser }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   await setGaps(page.request, org, 'org', false)
@@ -253,7 +272,7 @@ test('whoever answers for data protection reads on the page everything that a Ru
     await viewer.keyboard.press('Enter')
     await expect(list.locator('[data-sent="numbers"]')).toBeVisible()
     // each kind has its line. `src/studio/runtimes/__tests__/what-is-sent.test.tsx` holds them against the messages, field by field
-    expect(await list.locator('[data-sent]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-sent')))).toEqual(['itself', 'areas', 'numbers', 'use', 'now', 'console', 'rules', 'judges', 'proofs', 'asked', 'cases'])
+    expect(await list.locator('[data-sent]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-sent')))).toEqual(['itself', 'areas', 'numbers', 'use', 'now', 'console', 'programs', 'rules', 'judges', 'proofs', 'asked', 'cases'])
     await expect(list.getByText(en('studio.runtimes.sent.never'))).toBeVisible()
     await expectNoSidewaysScroll(viewer, `what a Runtime sends, ${colorScheme}`)
     await expectNoSeriousViolations(viewer)

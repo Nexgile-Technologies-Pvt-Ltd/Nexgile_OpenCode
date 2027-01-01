@@ -100,6 +100,10 @@ export const RunnerContainers = z.object({
 })
 export type RunnerContainers = z.infer<typeof RunnerContainers>
 
+/** Phones for the apps that a workspace builds (MCH-8): whether a person of the organisation accepted the licence of the Android tools. */
+export const RunnerPhones = z.object({ licenceAccepted: z.boolean() })
+export type RunnerPhones = z.infer<typeof RunnerPhones>
+
 export const RunnerRegisterResponse = z.object({
   sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
   expiresAt: iso,
@@ -117,8 +121,13 @@ export const RunnerRegisterResponse = z.object({
   }),
   /** MCH-5: as in the heartbeat's answer, so that the first command already has it. */
   containers: RunnerContainers.optional(),
+  phones: RunnerPhones.optional(),
   /** CTL-6: as in the heartbeat's answer, so that nothing begins before the rules are known. */
   rulesVersion: z.string().min(1).max(64).optional(),
+  /** MCH-13: as in the heartbeat's answer, so that the first command can sign in too. */
+  cloudSignInsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-8: as in the heartbeat's answer, so that the first command and the first terminal have them. */
+  personalSecretsVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -183,7 +192,8 @@ export const RunnerHeartbeat = z.strictObject({
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
 /** The flags of features that are not for everybody yet and that begin inside the runner. */
-export const RUNNER_ROLLOUT_FLAGS = ['cloud.auto_approve', 'cloud.desktop_screen', 'cloud.person_commits', 'cloud.side_services', 'cloud.signed_commits', 'cloud.public_code_check', 'cloud.thread_machines', 'cloud.workstream_goal'] as const
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.auto_approve', 'cloud.desktop_screen', 'cloud.environments', 'cloud.look_back', 'cloud.person_commits', 'cloud.repository_rights', 'cloud.side_services', 'cloud.signed_commits', 'cloud.public_code_check', 'cloud.thread_machines', 'cloud.workstream_goal', 'cloud.memory_tidy'] as const
+export type RunnerRolloutFlag = (typeof RUNNER_ROLLOUT_FLAGS)[number]
 
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),
@@ -201,10 +211,17 @@ export const RunnerHeartbeatResponse = z.object({
   systemsVersion: z.string().min(1).max(64).optional(),
   /** CTL-7: another one when something else holds for the sources that people sign in to themselves; absent: nothing does, or it is off. */
   personSourcesVersion: z.string().min(1).max(64).optional(),
+  /** SHW-9: another one when a sign-in of the browser that holds for the whole organisation changed (browser-sign-ins.ts); absent: the switch is off. */
+  browserSignInsVersion: z.string().min(1).max(64).optional(),
   /** CTL-6: another one when other sets of rules hold for some work here (rules.ts), or theirs changed; absent: the switch is off. */
   rulesVersion: z.string().min(1).max(64).optional(),
+  /** MCH-13: another one when a sign-in to a cloud account that can count here changed (cloud-sign-ins.ts); absent: the switch is off. */
+  cloudSignInsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-8: another one when somebody's own secrets that can count here changed (personal-secrets.ts); absent: the switch is off, or the organisation wants none. */
+  personalSecretsVersion: z.string().min(1).max(64).optional(),
   /** MCH-5: Docker in the workspace. Absent: the organisation has none, and so from platforms before it. */
   containers: RunnerContainers.optional(),
+  phones: RunnerPhones.optional(),
   /**
    * CTL-3: whoever may work in the workspace, for what its agent does in somebody's name: a person who is not here has no right. `rights` stands beside
    * those who do not have all of them. Absent where nothing beside the list of the workspace counts: the organisation has no roles of its own, an
@@ -213,6 +230,10 @@ export const RunnerHeartbeatResponse = z.object({
   people: z.array(z.object({ id: z.uuid(), isOwner: z.literal(true).optional(), rights: z.array(z.string().max(60)).max(100).optional() })).max(WORKSPACE_ACCESS_MAX + 1).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
+
+/** `GET /internal/v1/runner/people`: the same list at this moment, which the runner asks for before a merge that an agent does for somebody. */
+export const RunnerPeopleResponse = RunnerHeartbeatResponse.pick({ people: true })
+export type RunnerPeopleResponse = z.infer<typeof RunnerPeopleResponse>
 
 /**
  * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of

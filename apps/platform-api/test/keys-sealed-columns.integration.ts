@@ -16,13 +16,14 @@ import { platformTestDb, type PlatformTestDb } from './helpers/platform-db.ts'
 const NOT_SEALED = new Set([
   ...['api_tokens.token_hash', 'connected_system_sign_ins.state_hash', 'email_sign_in_codes.browser_binding_hash', 'email_sign_in_codes.code_hash', 'email_suppressions.address_hash', 'file_transfers.sha256'],
   ...['git_install_attempts.state_hash', 'git_token_credentials.webhook_secret_hash', 'guest_invitations.token_hash', 'idempotency_keys.request_hash', 'invitations.token_hash', 'setup_handovers.token_hash'],
-  ...['knowledge_mails.message_digest', 'knowledge_reader_lists.digest', 'oauth_codes.code_hash', 'oauth_tokens.token_hash', 'objects.sha256', 'org_address_ways_back.token_hash', 'org_domains.token_hash', 'outside_actions.approved_digest', 'person_git_sign_ins.state_hash', 'person_source_tries.state_hash', 'own_machine_keys.key_hash'],
+  ...['knowledge_mails.message_digest', 'knowledge_reader_lists.digest', 'oauth_codes.code_hash', 'oauth_device_codes.device_hash', 'oauth_tokens.token_hash', 'objects.sha256', 'org_address_ways_back.token_hash', 'org_domains.token_hash', 'outside_actions.approved_digest', 'person_git_sign_ins.state_hash', 'person_source_tries.state_hash', 'own_machine_keys.key_hash'],
   ...['publications.address_hash', 'relays.code_hash', 'runner_credentials.token_hash', 'sign_in_attempts.browser_binding_hash', 'sign_in_attempts.state_hash', 'source_sign_ins.state_hash'],
   ...['plan_tickets.seen', 'studio_runtimes.code_hash', 'studio_hosted.list_hash', 'studio_trial_passes.hash', 'preview_passes.hash', 'preview_guest_passes.hash', 'studio_try_pins.place_hash', 'studio_answer_marks.tool_hash', 'studio_try_steps.key_hash', 'tracker_items.aside_digest', 'tracker_items.digest', 'tracker_links.seen', 'tracker_links.sent_seen'],
   ...['cowork_chat_installs.state_hash', 'user_git_link_attempts.state_hash', 'user_sessions.csrf_token_hash', 'user_sessions.token_hash', 'approval_signatures.seal'],
   ...['code_import_objects.data', 'repository_trees.data', 'cowork_thread_files.bytes', 'spec_document_snapshots.state', 'spec_document_updates.update', 'spec_document_versions.state'],
   ...['studio_mail_design_versions.file', 'studio_release_files.archive', 'studio_releases.statement', 'studio_test_reports.report'],
   ...['org_keys.wrapped', 'org_keys.iv', 'org_keys.tag', 'signing_keys.private_wrapped', 'signing_keys.iv', 'signing_keys.tag'],
+  ...['identity_keys.private_wrapped', 'identity_keys.iv', 'identity_keys.tag'],
   // push_devices.sealed is under a key made of the push key itself (notifications/push/keys.ts), and rotation.ts goes over push_keys
   ...['push_devices.endpoint_hash', 'push_devices.sealed', 'push_keys.private_wrapped', 'push_keys.iv', 'push_keys.tag', 'repository_wikis.files'],
   // rotation.ts goes over these two itself; the other columns of a test account's row go with its ciphertext

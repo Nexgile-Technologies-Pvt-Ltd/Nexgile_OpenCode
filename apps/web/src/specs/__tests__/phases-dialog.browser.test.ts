@@ -60,6 +60,44 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
     })
   }, 60_000)
 
+  test('Done right after a name closes when the name is stored; when it is not, the dialog stays with the words and says why', async () => {
+    await fixture.open(async (page) => {
+      const name = page.locator('[data-phase-name="two"]')
+      const dialog = page.locator('[data-settings-dialog="phases"]')
+      const done = page.locator('[data-phases-done]')
+      await page.evaluate(() => { (window as unknown as PhasesPage).refused = 2 })
+      await name.fill('The bank and its cards')
+      await done.click()
+      expect(await done.textContent()).toBe('Saving...')
+      await dialog.getByRole('alert').waitFor({ timeout: 5_000 })
+      expect([await name.inputValue(), await done.textContent()]).toEqual(['The bank and its cards', 'Done'])
+      // Escape waits for it too
+      await name.press('Enter')
+      await name.blur()
+      await page.keyboard.press('Escape')
+      await page.waitForFunction(() => (window as unknown as PhasesPage).refused === 0)
+      await page.waitForTimeout(500)
+      expect(await name.inputValue()).toBe('The bank and its cards')
+      // The service is back: the same words are sent once more, and the dialog goes
+      await name.press('Enter')
+      await done.click()
+      await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+      expect(await page.evaluate(() => (window as unknown as PhasesPage).stored().map((phase) => phase.name))).toEqual(['Sprint 1', 'The bank and its cards', 'Later'])
+    })
+  }, 60_000)
+
+  test('who was told that a name is not stored, and presses Done again, is done', async () => {
+    await fixture.open(async (page) => {
+      const dialog = page.locator('[data-settings-dialog="phases"]')
+      await page.evaluate(() => { (window as unknown as PhasesPage).refused = 1 })
+      await page.locator('[data-phase-name="two"]').fill('The bank and its cards')
+      await page.locator('[data-phases-done]').click()
+      await dialog.getByRole('alert').waitFor({ timeout: 5_000 })
+      await page.locator('[data-phases-done]').click()
+      await dialog.waitFor({ state: 'detached', timeout: 5_000 })
+    })
+  }, 60_000)
+
   test('a phase that is moved twice goes two places', async () => {
     await fixture.open(async (page) => {
       await page.locator('[data-phase-down="one"]').click()

@@ -1,0 +1,13 @@
+id: plant
+title: Plant
+description: A place in which we make our goods, and from which the freight company fetches them.
+in:
+  erp: { object: plant, key: werks, zeros: 4 }
+  # the freight company knows the towns and not our numbers
+  freight: { object: depot, key: town, capitals: true, only: letters_and_digits, values: [{ from: HAMBURG, to: "1000" }, { from: LINZ, to: "2000" }] }
+leading: erp
+leads: { country: erp }
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

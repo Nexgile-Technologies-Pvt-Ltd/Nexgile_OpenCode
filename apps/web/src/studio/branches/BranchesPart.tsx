@@ -95,6 +95,7 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
     navigateShell(bringPath(orgSlug, projectId, { bring: promotion }), { replace: true })
   }
   const { repository } = connection ?? {}
+  const host = t(hostNameKey(repository?.provider as SpecsRepositoryProvider | undefined))
   // the main one says where all are, and a project has one repository
   const mayMake = mayManage && git !== null && connection === null && project.branch?.isMain !== false
   const [isMaking, setMaking] = useState(false)
@@ -128,13 +129,13 @@ export default function BranchesPart({ client, orgId, orgSlug, project, git, mod
           </Branches> : error === null && <div className={CARD}><LoadingRows label={t('studio.branches.reading')} /></div>}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          {isBringing && list && here && <Panel model={model} below={below} client={client} params={params} orgSlug={orgSlug} list={list} here={here} query={query} files={files} host={t(hostNameKey(repository?.provider as SpecsRepositoryProvider | undefined))} onDone={brought} />}
+          {isBringing && list && here && <Panel model={model} below={below} client={client} params={params} orgSlug={orgSlug} list={list} here={here} query={query} files={files} host={host} onDone={brought} />}
           {children}
         </div>
       </div>
       <div ref={setBelow} className="min-w-0 empty:hidden" data-bring-below="" />
       {list && <Way client={client} params={params} orgSlug={orgSlug} around={around} news={news} last={last && list.may.change ? { id: last.id, target: last.target.name } : null} onChanged={() => { again(); void onReload() }} />}
-      {list && (isMany || (came?.total ?? 0) > 0) && <History client={client} params={params} orgSlug={orgSlug} open={open} news={news} />}
+      {list && (isMany || (came?.total ?? 0) > 0) && <History client={client} params={params} orgSlug={orgSlug} host={host} open={open} news={news} />}
       {action && list && here && (
         <BranchDialog
           client={client} params={params} action={action} list={list} here={here} isInGit={connection !== null} onClose={() => setAction(null)}

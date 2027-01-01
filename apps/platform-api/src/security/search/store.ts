@@ -90,7 +90,7 @@ export interface PartClaims {
 /** What an agent said, put right and without keys and passwords. */
 export type PartAnswer =
   | { suspicions: Suspicion[]; left: number; notInCode: number; notRead: Array<{ file: string; why: string }> }
-  | { claims: Array<DisproveAnswer['claims'][number] & { code: CodeWindow | null }>; known: Array<DisproveAnswer['known'][number] & { code: CodeWindow | null }> }
+  | { claims: Array<Omit<DisproveAnswer['claims'][number], 'unused'> & { code: CodeWindow | null; /** Of a file that is used, what in it is not. */ pieces?: Array<{ name: string; code: CodeWindow | null }> }>; known: Array<DisproveAnswer['known'][number] & { code: CodeWindow | null }> }
   | { targets: number }
 
 export interface PartRow {

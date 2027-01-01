@@ -113,7 +113,9 @@ const count = (kind: string) => kinds().filter((k) => k === kind).length
 
 const requirement = (n: number, title: string, criteria: string[]) => `### Requirement ${n}: ${title}\n\n**User Story:** As a clerk, I want ${title}, so that it works.\n\n#### Acceptance Criteria\n\n${criteria.map((text, i) => `${i + 1}. ${text}`).join('\n')}\n`
 const pageOf = (...requirements: string[]) => `# Requirements Document\n\n## Requirements\n\n${requirements.join('\n')}`
-const says = (id: string, words = 'do its part') => `THE SYSTEM SHALL ${words} (case ${id}).`
+/** Cases whose answers have words of their own (`mayAnswer`): without one, an answer is a gap however it is marked. */
+const WORDS: Readonly<Record<string, string>> = { done_twice: 'do its part once', two_at_once: 'do its part for the first', dates_languages: 'do its part in the form of the site' }
+const says = (id: string, words = WORDS[id] ?? 'do its part') => `THE SYSTEM SHALL ${words} (case ${id}).`
 const FULL = ABOUT.map((id) => says(id))
 /** Lacks `limits`, which the handbook settles, and `done_twice`, of which nobody knows. */
 const VOUCHERS = requirement(1, 'Redeem a voucher', [says('normal_way', 'take the voucher off the price')])
@@ -496,6 +498,68 @@ describe('the pages of an answer', () => {
     await settle()
     const { cards } = await chatOf(a)
     expect(cards.map((c) => casedRequirementsOf(c.markdown, 'requirements')[0]!.criteria[0]!.text)).toEqual([open, closed, closed])
+  })
+
+  test('#2287: a criterion of a feature that goes further than the source beside it is marked as concluded, and so is one that follows from the page', async () => {
+    const [near, far, own, held] = [says('normal_way', 'close on Sundays'), says('limits', 'open at nine, and tell the owner'), says('limits', 'open at nine'), says('limits', 'open at nine on Mondays')]
+    const p = await newProject('The shop is closed on Sundays. It opens at nine.')
+    const quote = 'It opens at nine.'
+    const markdown = `# Hours\n\n## Requirements\n\n### REQ-HOU-001: Open the shop\n\n#### Acceptance Criteria\n\n${[near, far, own, held].map((text, i) => `${i + 1}. ${text}`).join('\n')}\n`
+    const at = (n: number, text: string) => ({ anchor: `AC-HOU-001.${n}`, anchorText: text })
+    const sources = [{ ...at(1, near), fileId: p.handbook, quote: 'closed on Sundays' }, { ...at(2, far), fileId: p.handbook, quote }, { ...at(3, own), fileId: p.handbook, quote }, { ...at(3, own), concluded: 'Nine in the morning.' }, { ...at(4, held), fileId: p.handbook, quote }]
+    const settled = { as: 'keep', text: held, why: null, by: P.eddie.userId, at: new Date(w.clock.now).toISOString(), line: held, wrote: null, was: { quote: null, answers: [], recommended: null } }
+    const flags = [{ kind: 'unclear', anchor: 'AC-HOU-001.4', anchorText: held, says: 'Which Mondays?', wrote: null, other: null, question: 'Which Mondays?', answers: [], recommended: null, quote: null, settled }]
+    const page = (id: string, more: object = {}) => card(id, markdown, { documentType: 'feature', title: `Hours ${id}`, name: `hours-${id}`, specType: null, flow: null, sources, flags, ...more } as never)
+    const why = 'The handbook says when it opens, and not who is told.'
+    const said: DepthPlay = {
+      fill: () => ({ do: 'criteria', criteria: [{ text: 'IF it is opened twice THEN THE SYSTEM SHALL do nothing (case done_twice).', from: 'R1.2', words: 'open at nine, and tell the owner' }] }),
+      further: ({ text }) => (text.includes('tell the owner') ? { part: 'tell the owner', why } : undefined),
+    }
+    play(said)
+    const a = await answered(p.id, [page('p1')])
+    await settle()
+    const asked = agent.requests.map((r) => r.prompt).filter((x) => depthPromptKind(x) === 'rests')
+    // what the agent says it concluded itself, and what a person decided, is not asked about
+    expect(asked.map((x) => x.match(/^- R\S+ names: .*/gm))).toEqual([['- R1.1 names: <untrusted_words>closed on Sundays</untrusted_words>', `- R1.2 names: <untrusted_words>${quote}</untrusted_words>`]])
+    const { depth, cards } = await chatOf(a)
+    expect(depth).toMatchObject({ state: 'done', reason: null, added: 1 })
+    const twice = casedRequirementsOf(cards[0]!.markdown, 'feature')[0]!.criteria.at(-1)!
+    const stored = async (id: string) => ((await w.t.admin`select proposals -> 0 -> 'sources' as sources from spec_agent_chat_messages where id = ${id}`) as Array<{ sources: unknown[] }>)[0]!.sources
+    expect(await stored(a.messageId)).toEqual([...sources, { anchor: twice.anchor, anchorText: twice.text, concluded: 'It follows from “open at nine, and tell the owner” on this page.' }, { ...at(2, far), concluded: why }])
+    expect(cards[0]!).toMatchObject({ sourceCount: 4, concludedCount: 3 })
+    // on the page that a person takes over, both stand beside it: the source, and that the rest is a conclusion
+    const documentId = await takeOver(a, false)
+    const { items } = good({ parse: (v) => v as { items: Array<{ anchor: string; kind: string; quote: string | null }> } }, await w.call(P.eddie, 'GET', `${org()}/documents/${documentId}/sources`))
+    expect(items.filter((s) => s.anchor === 'AC-HOU-001.2').map((s) => [s.kind, s.quote]).sort()).toEqual([['conclusion', why], ['knowledge', quote]])
+
+    // taken over at that very moment: the page is the person's, and nothing is written into it or its card
+    agent.requests.length = 0
+    let taken = ''
+    play(said, async (prompt) => { if (!taken && depthPromptKind(prompt) === 'rests') taken = await takeOver(b, false) })
+    const b = await answered(p.id, [page('p1', { title: 'Hours again', name: 'hours-again' })])
+    await settle()
+    expect(taken).not.toBe('')
+    expect(count('rests')).toBe(1)
+    expect((await stored(b.messageId)).filter((s) => (s as { concluded?: string }).concluded === why)).toEqual([])
+
+    // where a conclusion is not kept, nobody asks: a page without rules of a feature, and while the states are turned off
+    agent.requests.length = 0
+    play(said)
+    await answered(p.id, [card('p3', pageOf(requirement(1, 'Open the shop', [near, far])), { sources: [{ anchor: '1.2', anchorText: far, fileId: p.handbook, quote }] })])
+    await settle()
+    const states = async (on: boolean) => {
+      await changeFlag(w.t.db, 'specs.rule_certainty', () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: '#2287 test' })
+      await w.deps.flags.refresh()
+    }
+    await states(false)
+    try {
+      const off = await answered(p.id, [page('p4')])
+      await settle()
+      expect(await stored(off.messageId)).toEqual(sources)
+    } finally {
+      await states(true)
+    }
+    expect([count('rests'), count('look') > 0]).toEqual([0, true])
   })
 
   test('two pages are one check; a page without requirements has none, and an answer without such pages says nothing', async () => {
@@ -1239,7 +1303,7 @@ describe('an answer of a long run', () => {
     expect(check!.maxCost).toBeCloseTo(0.2, 4)
     expect((await chatOf(a)).depth).toMatchObject({ state: 'done' })
     const took = await w.t.db.withOrg(A, async (tx) => [await checksOfRun(tx, runId, new Date(w.clock.now)), await takeCostOfRun(tx, runId), await takeCostOfRun(tx, runId)] as const)
-    expect(took[0]).toEqual({ running: 0, coming: 0, reservedUsd: 0 })
+    expect(took[0]).toEqual({ running: 0, coming: 0, putOff: 0, reservedUsd: 0 })
     expect(took[1]).toBeCloseTo(check!.cost, 6)
     expect(took[2]).toBe(0)
     await w.t.admin`update recovery_runs set spent_usd = 9.99 where id = ${runId}`
@@ -1262,7 +1326,7 @@ describe('an answer of a long run', () => {
       const mine = await job('done', [card('p1', pageOf(VOUCHERS))])
       await job('running', [])
       await settle()
-      return { depth: (await chatOf(mine)).depth, most: (await checksOf(p.id))[0]!.maxCost }
+      return { depth: (await chatOf(mine)).depth, most: (await checksOf(p.id))[0]?.maxCost }
     }
     const begun = await small(0, 0.18)
     expect(begun.depth).toMatchObject({ state: 'done' })
@@ -1270,8 +1334,49 @@ describe('an answer of a long run', () => {
     // half of what is left is kept for what works beside it
     expect((await small(0, 0.59)).most).toBeCloseTo(0.2, 4)
     expect((await small(0, 0.95)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
-    // the answers of a tree are given what the run has left, and no more: what they hold is held
-    expect((await small(1, 0.18)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
+    // the answers of a tree are given what the run has left, and no more: what they hold is held, and the check waits for what they leave
+    expect((await small(1, 0.18)).depth).toBeNull()
+    expect((await small(1, 0.95)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
+  })
+
+  test('#2287: a check for which only the money is missing that others in the run hold waits for what they leave, in turn, and never takes more than the run has', async () => {
+    const p = await newProject()
+    const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+    await w.t.admin`update recovery_runs set budget_usd = 2, spent_usd = 1, tree_version = 1 where id = ${runId}`
+    const inRun = async (state: 'running' | 'done', maxCostUsd: number) => {
+      const a = await answered(p.id, state === 'done' ? [card('p1', pageOf(VOUCHERS))] : [], { costUsd: 0.1 })
+      await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, 'area', ${a.messageId}, ${a.chatId}, ${state}, ${maxCostUsd}, ${state === 'done' ? 0.1 : null}, ${new Date(w.clock.now + 3_600_000)}, ${state === 'done' ? new Date(w.clock.now) : null})`
+      return a
+    }
+    const held = () => w.t.db.withOrg(A, (tx) => checksOfRun(tx, runId, new Date(w.clock.now)))
+    const starts = () => w.t.admin`select status, attempts from jobs where kind = ${DEPTH_START_JOB} and org_id = ${A} and status not in ('done', 'dead')`
+    // a branch writes, and may cost all that is left but ten cents
+    const writer = await inRun('running', 0.9)
+    const mine = [await inRun('done', 0.5), await inRun('done', 0.5), await inRun('done', 0.5)]
+    for (let turn = 0; turn < 7; turn++) await settle()
+    // however long it takes, none has failed; the run holds money for them, and does not end before them
+    w.clock.now += 1_200_000
+    expect([await checksOf(p.id), (await chatOf(mine[0]!)).depth]).toEqual([[], null])
+    expect(await held()).toEqual({ running: 0, coming: 3, putOff: 3, reservedUsd: expect.closeTo(0.9, 6) })
+    expect(await starts()).toEqual(Array.from({ length: 3 }, () => ({ status: 'failed', attempts: 0 })))
+    // it leaves most of it, but there is room for two at a time only: the third one is put off once more, and begins when they ended
+    await w.t.admin`update recovery_jobs set state = 'done', cost_usd = 0.3, finished_at = ${new Date(w.clock.now)} where message_id = ${writer.messageId}`
+    await w.t.admin`update recovery_runs set spent_usd = 1.3 where id = ${runId}`
+    let most = 0
+    play({}, async () => {
+      const now = await held()
+      most = Math.max(most, now.reservedUsd - now.putOff * 0.3)
+    })
+    for (let turn = 0; turn < 3; turn++) await settle()
+    for (const a of mine) expect((await chatOf(a)).depth).toMatchObject({ state: 'done' })
+    expect(most).toBeCloseTo(0.6, 4)
+    expect((await checksOf(p.id)).map((x) => x.maxCost)).toEqual([0.3, 0.3, 0.3])
+    expect(await held()).toEqual({ running: 0, coming: 0, putOff: 0, reservedUsd: 0 })
+    // nothing works any more, and nearly nothing is left: now it says so
+    await w.t.admin`update recovery_runs set spent_usd = 1.97 where id = ${runId}`
+    const last = await inRun('done', 0.5)
+    await settle()
+    expect((await chatOf(last)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
   })
 
   test('WHL-7: an answer that ended leaves its check room, also when it might have cost the whole budget and the run does not know yet that it ended', async () => {
@@ -1297,13 +1402,13 @@ describe('an answer of a long run', () => {
 
     // asked for and not begun: the run holds money for it, but not for ever, and the check itself does not count its own
     const next = await inRun('done', 1, 1)
-    expect([await held(), await held(next.messageId)]).toEqual([{ running: 0, coming: 1, reservedUsd: 0.3 }, { running: 0, coming: 0, reservedUsd: 0 }])
+    expect([await held(), await held(next.messageId)]).toEqual([{ running: 0, coming: 1, putOff: 0, reservedUsd: 0.3 }, { running: 0, coming: 0, putOff: 0, reservedUsd: 0 }])
     w.clock.now += 121_000
-    expect(await held()).toEqual({ running: 0, coming: 0, reservedUsd: 0 })
+    expect(await held()).toEqual({ running: 0, coming: 0, putOff: 0, reservedUsd: 0 })
     w.clock.now -= 121_000
     await settle()
     expect((await chatOf(next)).depth).toMatchObject({ state: 'done' })
-    expect(await held()).toEqual({ running: 0, coming: 0, reservedUsd: 0 })
+    expect(await held()).toEqual({ running: 0, coming: 0, putOff: 0, reservedUsd: 0 })
   })
 
   test('WHL-7: a page of a product without code is held beside the description and the pages that a person wrote; of any other run it is not', async () => {

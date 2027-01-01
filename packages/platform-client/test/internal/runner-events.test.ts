@@ -40,6 +40,9 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'browser_secret.deleted': { testAccount: 'staging.admin_2' },
   'browser_project_file.approved': { repository: 'acme/app', path: '.nexgile/browser.json', contentHash: 'a'.repeat(64) },
   'browser_project_file.revoked': { path: 'web/.nexgile/browser.json', contentHash: '0'.repeat(64) },
+  'setup.taken': { kinds: 'command 4, hook 1' },
+  'setup.keys_saved': {},
+  'setup.commands_allowed': {},
   'work_item_thread.changed': {
     runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', state: 'finished',
     pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' }, branch: 'nexgile/thread-abcd1234/nex-3-fix-login',
@@ -70,13 +73,20 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
     startId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', taskId: 'a1b2c3', threadId: 'thr_abc123', projectId: 'prj_1', sessionId: '261230-calm-river', state: 'finished',
     nothingNew: true, spentUsd: 0.0421, at: '2026-12-30T12:09:00.000Z',
   },
+  'task_event.seen': { taskId: 'a1b2c3', kind: 'pr_opened', key: 'pr_opened:12', mark: 'pr_opened:github.com/acme/shop#12', title: 'Fix the total', fields: { author: 'mia-acme', number: '12', text: 'It was wrong.' } },
   'task_limits.reached': { taskId: 'a1b2c3', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: '2026-12-31T15:00:00.000Z' },
   'workstream_goal.changed': { projectId: 'proj_ab12', goalId: 'goal_ab12cd34ef56', change: 'set', measure: 'command', target: 60, weeklyUsd: 20 },
+  'look_back.changed': { change: 'taken', target: 'folder', sessionId: '260101-quick-harbor' },
+  'workstream.news': {
+    projectId: 'proj_ab12',
+    news: { kind: 'thread', thread: { threadId: 'thr_abc123', title: 'Cache the packages', state: 'finished', report: 'Two minutes less.', startedAt: '2026-12-30T12:09:00.000Z', since: '2026-12-30T12:40:00.000Z', worksFor: 'usr_1', spentUsd: 0.4, at: '2026-12-30T12:40:00.000Z' } },
+  },
   'task_limits.changed': { taskId: 'a1b2c3', change: 'raised', limits: { runUsd: 2, perHour: 12, perDay: 40, monthUsd: 90, atOnce: 2, offAfter: 100, whenFull: 'skip' } },
   'containers.used': { can: true, seconds: 600, memoryBytes: 734_003_200, diskBytes: 3_328_599_654, packages: 2, packagesBytes: 48_234_496 },
   'containers.changed': { change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
   'side_service.changed': { service: 'postgres', change: 'on', version: '16' },
   'message_rule.hit': { ruleId: '01890a5d-ac96-774b-bcce-b302099a8057', ruleName: 'Personal data', kind: 'iban', count: 2, outcome: 'hidden', place: 'command', excerpt: 'pay to [bank account 1 kfzqt] today', of: '01890a5d-ac96-774b-bcce-b302099a8058' },
+  'work.refused': { by: 'rules', what: 'network', host: 'evil.example.test', typed: true },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({

@@ -60,7 +60,7 @@ In the database, a part of a document with 200 words takes about 8 kB, with its 
 
 ## A package or a document that needs much memory
 
-The Runtime reads the text of a [document](knowledge.md) and [checks and reads a package](releases.md#how-long-the-check-may-take) in a process of its own. Such a process lives in the same container and shares its memory. Most need less than 250 MB. A document may take up to 768 MB, and up to three are read at the same time. The size of the file says little about it: [files of 100 MB](files.md#what-it-takes-to-read-one) took between 130 and 280 MB, because only the places that are needed are read. The check of a package may take up to 1 GB: one of 13 MB needs about 550 MB, and the largest that there can be 700 MB. The comparison of two releases for a page of the Console may take up to 1.5 GB, one at a time.
+The Runtime reads the text of a [document](knowledge.md) and [checks and reads a package](releases.md#how-long-the-check-may-take) in a process of its own. Such a process lives in the same container and shares its memory. Most need less than 250 MB. A document may take up to 768 MB, and up to three are read at the same time, of those with 25 MB or more two. The size of the file says little about it: [files of 100 MB](files.md#what-it-takes-to-read-one) took between 130 and 280 MB, because only the places that are needed are read. The check of a package may take up to 1 GB: one of 13 MB needs about 550 MB, and the largest that there can be 700 MB. The comparison of two releases for a page of the Console may take up to 1.5 GB, one at a time.
 
 Kubernetes ends all processes of a container together when they have more than `resources.limits.memory`. So each of these processes is watched. When less than 128 MB of the container are left, the one with the most memory is ended, and it begins once more when no other one is at work. If there is no room for it then either, the document counts as too large to be read, and the release or the draft is refused with a sentence that says that the container needs more memory. The Runtime and its runs go on.
 
@@ -142,6 +142,24 @@ A Monday morning of a whole company, with every part of the area on: people look
 - **One limit that all runs of an area share** is one row of the database, and each action that counts against it waits for the one before. That row took at most 1,100 actions a second with the database on the same machine, 247 with 1 ms on the way to it, and 82 with 5 ms. The 2,000 people of the table do 50 a second. With 20,000 people it is 500 a second: then give each action, or each group of agents, a [limit](package-format.md#actions) of its own.
 
 **On the way there, everything broke.** With 400 people we took away, in two hours and one after the other: a program of the Runtime, the database (which changed over to its standby), the object store, the index of the handbook, the service of the boxes, the model and the line to Studio, each twice, and the last ones two at a time. One program stood still, one clock was five minutes wrong, and an operator stopped the area. (The full disk of the database was tried in a smaller run of the same kind.) The Runtime was updated from the version before, went back, and was updated again. 102,000 runs were given. **None was lost, none was done twice**, and after each break all was as before in at most 110 seconds, most of the time within 40. At the end the database went back to a copy that was 44 minutes old, and the [list of what was done outside](restore.md) since then was whole.
+
+The large files of that run had 50 MB each. **[Files of 100 MB](files.md#how-large-files-can-be)** were tried in a short run with 100 people, two at a time, while the object store was away, a program lost its power and the database changed over: each came back byte for byte, one program used at most 615 MiB, and 95 of 100 pages were there within 0.1 s.
+
+## With every new part on
+
+[New parts](new-parts.md) are off until somebody turns them on. This is what all of them cost together, before one of them has anything to do: one copy of the Runtime with none of them and one with all, side by side on the same machine, each for an area with 1,000 employees and 100 agents.
+
+<!-- cost -->
+| Measured on 2026-12-31 | No new part | Every part on | Allowed |
+| --- | --- | --- | --- |
+| Memory of one copy at rest | 289.1 MiB | 299.4 MiB | 439.1 MiB |
+| Start until it is ready | 5.41 s | 5.03 s | 7.41 s |
+| Connections to the database | 22 | 22 | 40 |
+| Questions to the database in a quiet hour | 97,442 | 212,382 | 292,326 |
+| Overview of the Console, 95 of 100 opens | 0.07 s | 0.15 s | 1 s |
+<!-- end -->
+
+The memory is what the program has for itself after ten minutes at rest. The start is the middle of ten, half of them on an empty database. The questions are those of one hour in which nobody did anything (`pg_stat_statements`). "Allowed" is what a change may not exceed: 150 MiB and 2 seconds more than without new parts, three times the questions, and a page within a second for 95 of 100. [How to measure it](#measure-it-yourself). A second machine, one Runtime after the other, said the same: 19 MB more, no longer start, and twice the questions ([What the parts cost](new-parts.md#what-the-parts-cost)).
 
 ## What takes the time
 
@@ -242,6 +260,8 @@ bun run load:run --scenario A2 --env local --scale 1 --duration 168h
 bun run load:run --scenario A7 --env local --scale 1 --duration 300s
 # The Monday of a company with 400 people, with the breaks. It needs Docker, 12 GB of memory and 25 GB of disk
 bun run load:run --scenario A8 --env local --scale 0.2 --duration 2h
+# What all new parts cost together: an hour and twenty minutes. It needs `shared_preload_libraries = 'pg_stat_statements'`
+bun infra/load/agents/parts-cost.ts --out=cost.json
 ```
 
 What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).

@@ -1,5 +1,5 @@
 /** A made-up engine for the parts that show a chat: it writes down what is asked of it, and says what a test tells it to. */
-import type { Session, SessionEvent } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type FolderParts, type Session, type SessionEvent } from '@nexgile/shared/protocol'
 import type { EngineConnection } from '../../src/engine/connection'
 import { App } from '../../src/screen/app'
 import type { Key } from '../../src/screen/keys'
@@ -45,7 +45,10 @@ export class MadeUpEngine {
       listSlashInvocations: async () => [{ name: 'release-notes', label: 'Release notes', description: 'Writes the notes' }],
       listSteering: async () => ({ files: [] }),
       searchFiles: async () => [{ name: 'cart.ts', relativePath: 'src/cart.ts', type: 'file' }],
-      sessionCommand: async () => undefined,
+      sessionCommand: async (_id: string, command: { type: string }) => (command.type === 'editorCommand' ? [] : undefined),
+      listSkillMcpServers: async () => [],
+      getMcpApprovedEnvVars: async () => ({ variables: [], isDefault: true, defaults: [] }),
+      [RPC_CHANNELS.terminalProgram.FOLDER_PARTS]: async (_workspace: string, folder: string): Promise<FolderParts> => ({ areHooksOn: true, hooks: { projectRoot: folder, folderTrusted: true, never: false, hooks: [] }, servers: null }),
     }
     const api = new Proxy({}, {
       get: (_target, name: string) => (...args: never[]) => {
@@ -58,7 +61,7 @@ export class MadeUpEngine {
       api,
       open: () => this.opened,
       useWorkspace: async () => {},
-      invoke: async (channel: string, ...args: unknown[]) => { this.calls.push({ name: channel, args }) },
+      invoke: async (channel: string, ...args: never[]) => { this.calls.push({ name: channel, args }); return (this.answers[channel] ?? standard[channel])?.(...args) },
       onLost: (callback: () => void) => this.lost.push(callback),
       onBack: (callback: () => void) => this.back.push(callback),
     } as unknown as EngineConnection
@@ -91,7 +94,7 @@ export interface Shown {
   settle(ms?: number): Promise<void>
 }
 
-export function show({ columns = 80, rows = 24, wishes = {}, engine = new MadeUpEngine(), folder = '/work/shop', openPage = async () => {}, env = {} }: { columns?: number; rows?: number; wishes?: Wishes; engine?: MadeUpEngine; folder?: string; openPage?: (url: string) => Promise<void>; env?: Record<string, string> } = {}): Shown {
+export function show({ columns = 80, rows = 24, wishes = {}, engine = new MadeUpEngine(), folder = '/work/shop', openPage = async () => {}, env = {}, isGoingOn = false }: { columns?: number; rows?: number; wishes?: Wishes; engine?: MadeUpEngine; folder?: string; openPage?: (url: string) => Promise<void>; env?: Record<string, string>; isGoingOn?: boolean } = {}): Shown {
   const talk = new Talk({
     engine: engine.connection,
     workspaceId: async () => 'workspace',
@@ -99,6 +102,7 @@ export function show({ columns = 80, rows = 24, wishes = {}, engine = new MadeUp
     branch: () => 'main',
     env,
     wishes,
+    isGoingOn,
     history: { entries: [], add: () => {} },
     openPage,
     signIn: async () => {},

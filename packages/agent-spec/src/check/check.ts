@@ -34,6 +34,7 @@ import { checkScores } from './scores.ts'
 import { checkScripts } from './scripts.ts'
 import { checkCalculations } from './calculate.ts'
 import { checkAlwaysRead } from './always-read.ts'
+import { checkToolCalls } from './tool-calls.ts'
 import { checkAlike } from './alike.ts'
 import { checkAnswerSources } from './answer-sources.ts'
 import { checkLists } from './lists.ts'
@@ -52,6 +53,7 @@ import { checkSigns } from './signs.ts'
 import { checkTables } from './tables.ts'
 import { checkOthers } from './others.ts'
 import { checkTeams } from './teams.ts'
+import { checkThings } from './things.ts'
 import { checkTimes } from './times.ts'
 import { checkTitles } from './titles.ts'
 import { Unfilled } from './unfilled.ts'
@@ -135,6 +137,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   for (const problem of [...documentProblems(pkg), ...fileProblems(pkg)]) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
   checkQuestions(known, add)
+  checkThings(known, add)
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
   const consequences = new Consequences(known, brokenOrders)
@@ -181,6 +184,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkAnswerSources(known, add)
   checkLists(known, add)
   checkAlwaysRead(known, add)
+  checkToolCalls(known, add)
   checkScores(known, add)
   checkPlans(known, add)
   checkComputers(known, add)

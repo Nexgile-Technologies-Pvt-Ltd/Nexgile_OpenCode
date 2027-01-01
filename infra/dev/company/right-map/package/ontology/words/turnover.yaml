@@ -1,0 +1,11 @@
+id: turnover
+title: Turnover
+description: "What customers pay for their orders, without tax, in euros."
+also: [sales, revenue]
+avoid: [income]
+language: en
+stands_for: { number: turnover }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: "The net amount of all orders that were not cancelled, without tax and without the orders of our test accounts." }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs'
 import type { Download, Page } from '@playwright/test'
 import { marked } from 'marked'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { newRequestContext, platformClient } from '../support/platform.ts'
@@ -52,7 +53,7 @@ async function saved(page: Page, click: () => Promise<void>): Promise<{ name: st
   const download = page.waitForEvent('download')
   await click()
   const done = await download
-  return { name: done.suggestedFilename(), text: readFileSync((await done.path())!, 'utf8'), download: done }
+  return { name: done.suggestedFilename(), text: readFileSync(await savedAt(done), 'utf8'), download: done }
 }
 
 /** The file's `#` lines (fenced code is not a heading). */

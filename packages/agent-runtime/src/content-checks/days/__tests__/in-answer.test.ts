@@ -64,7 +64,9 @@ describe('a model that counts', () => {
       expect(daysAreMoved).toBe(true)
       const [first, second] = shownIn(value).map((one) => Date.parse(one))
       expect((second! - first!) / DAY).toBe(days)
-      expect(value).not.toContain(iso(from))
+      // the second one can fall on the first one's true day, when both lie as far apart as the case has moved
+      expect(iso(first!)).not.toBe(iso(from))
+      expect(value.replaceAll(iso(second!), '')).not.toContain(iso(from))
       const later = iso(second! + 14 * DAY)
       const { text, inputs } = await answered({ text: `Pay by ${later}.`, inputs: [{ due: later }] })
       expect(text).toBe(`Pay by ${iso(from + (days + 14) * DAY)}.`)

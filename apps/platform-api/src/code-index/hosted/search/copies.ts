@@ -40,6 +40,7 @@ const Ask = z.discriminatedUnion('do', [
   z.strictObject({ ...Base, do: z.literal('words'), query: Text, options: WordOptions }),
   z.strictObject({ ...Base, do: z.literal('names'), text: Text, limit: z.number().int().min(1).max(200) }),
   z.strictObject({ ...Base, do: z.literal('file'), path: Text }),
+  z.strictObject({ ...Base, do: z.literal('paths'), question: z.strictObject({ folder: Text.optional(), contains: Text.optional(), limit: z.number().int().min(1).max(500) }) }),
   z.strictObject({ ...Base, do: z.literal('uses'), question: z.strictObject({ symbol: Text, match: Text.optional(), column: Text.optional(), steps: z.number().int().min(1).max(10).optional() }) }),
 ])
 

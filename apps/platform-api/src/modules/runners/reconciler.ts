@@ -292,7 +292,8 @@ export class Reconciler {
    * Scheduled wakes (step 6): every stopped workspace whose `next_wake_at` has come is asked to run with reason
    * `scheduled` (`workspace.started`); the pass then starts it. `next_wake_at` is cleared when the runner is running
    * and set again by the runner's heartbeat (PLT-15). A wake refused for the running limit is tried again 5 minutes
-   * later; workspaces whose owner left are not woken (an admin transfers them first).
+   * later; workspaces whose owner left are not woken (an admin transfers them first), nor are those that are closed for
+   * their owner by the rights at the Git host (CTL-5): their schedules start nothing.
    */
   async wakeScheduled(): Promise<number> {
     const requestRunning = this.o.requestRunning

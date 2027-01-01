@@ -40,6 +40,8 @@ const NOT_ONE = /^(?:[<{[$%*]|~\/|\/[\^\\#(]|\(|https?:|file:|xxx|your|my-|chang
 const HAS_DIGIT = /\d/
 const HAS_LETTER = /\p{L}/u
 const HAS_SIGN = /[!#$%&?+~^@*=]/
+/** The next one of a list of names: `'DB_PASSWORD', 'S3_ACCESS_KEY'`. */
+const IS_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/
 /** `req.body.password1`, `list[0]`, `user!.token2`, `next(token)`: a part of a program. */
 const OF_PROGRAM = /^[A-Za-z_$][\w$]*(?:(?:[?!]?\.[A-Za-z_$][\w$]*)+$|[\w$.?!]*[([])/
 /** `Uint8Array`, `utf8`, `sha256`, `base64url`, `Int32`. */
@@ -97,7 +99,7 @@ function behindName(text: string, start: number, end: number): Place | null {
   const argument = at(ARGUMENT, text, end)
   if (argument) {
     const quoted = at(QUOTED, text, end + argument[0].length)
-    return quoted && isQuotedOne(quoted.groups!.value!) ? placeOf(quoted) : null
+    return quoted && isQuotedOne(quoted.groups!.value!) && !IS_NAME.test(quoted.groups!.value!) ? placeOf(quoted) : null
   }
   const attribute = at(ATTRIBUTE, text, end)
   if (attribute) return isQuotedOne(attribute.groups!.value!) ? placeOf(attribute) : null

@@ -74,6 +74,7 @@ The connections, each with the setting that turns it off or points it elsewhere:
 | **Mail** (SMTP) | sign-in codes, invitations, notifications | `PLATFORM_SMTP_URL`; none set, no mail (see the no-mail corner case) |
 | **Telemetry** (OTLP) | metrics and traces | `NEXGILE_OTEL_ENABLED` / `OTEL_EXPORTER_OTLP_ENDPOINT`; off, nothing exported |
 | **Push notifications** | the desktop and mobile apps | off unless configured |
+| The **open database of weaknesses** | the known weaknesses of packages, as whole files once a day; no name of a package is sent | `ADVISORIES_URL`: a mirror of your own, or empty for none |
 
 A **workspace's** own outbound traffic goes through its egress gateway and the organisation's
 [allowed addresses](allowed-addresses.md); a runner reaches only its gateway, the internal listener and the collector

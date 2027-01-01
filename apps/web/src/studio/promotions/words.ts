@@ -132,4 +132,6 @@ export const STANDINGS: Readonly<Record<Standing, { label: string; look: string 
   closed: { label: 'studio.promotions.state.closed', look: 'bg-fill-selected text-foreground' },
   withdrawn: { label: 'studio.promotions.state.withdrawn', look: 'bg-fill-selected text-foreground' },
 }
+/** A pull request that ended, and not by a press of a person here: somebody merged or closed it at its host. */
+export const endedAtHost = ({ way, state, ended }: Pick<StudioPromotion, 'way' | 'state' | 'ended'>): boolean => way === 'pull_request' && state !== 'withdrawn' && ended !== null && ended.by === null
 export const BADGE = 'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'

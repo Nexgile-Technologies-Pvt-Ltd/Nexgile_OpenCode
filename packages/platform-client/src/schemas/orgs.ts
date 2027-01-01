@@ -11,7 +11,7 @@ import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './co
 import { PersonalDataSettings, PersonalDataSettingsBody } from './personal-data.ts'
 import { OrgRoleSchema } from './roles.ts'
 import { AgentHelpersSettings } from './specs-agent-chat-helpers.ts'
-import { OrgLanguage } from './languages.ts'
+import { OrgLanguage, SetOrgLanguage } from './languages.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
@@ -117,6 +117,18 @@ export type DescribePicturesSettings = z.infer<typeof DescribePicturesSettings>
 /** TRC-4: the time zone whose calendar decides which day it is for the organisation; null: nobody chose one, and it is UTC. */
 export const OrgTimeZone = z.strictObject({ timeZone: TimeZone.nullable() })
 export type OrgTimeZone = z.infer<typeof OrgTimeZone>
+
+/**
+ * SHW-8: the largest file that a person of the organisation may put into a workspace from a browser, in MiB; `mb` null: what this installation allows
+ * (`mostMb`), which is also the most that can be chosen. One that is larger, because the installation was made to allow less, counts as `mostMb`.
+ */
+export const OrgFileLimit = z.strictObject({ mb: z.int().min(1).nullable(), mostMb: z.int().min(1) })
+export type OrgFileLimit = z.infer<typeof OrgFileLimit>
+/** `was`: what the page showed when the person changed it; 409 `changed_elsewhere` when it is something else now. */
+export const SetOrgFileLimitBody = z.strictObject({ mb: OrgFileLimit.shape.mb, was: OrgFileLimit.shape.mb })
+export type SetOrgFileLimitBody = z.infer<typeof SetOrgFileLimitBody>
+/** What counts now, in bytes. */
+export const fileLimitBytes = ({ mb, mostMb }: OrgFileLimit): number => Math.min(mb ?? mostMb, mostMb) * 1024 * 1024
 
 /** DRD-9: whether a knowledge file with a line that looks like a secret is refused, instead of read without that line (off in a new organisation). */
 export const RefuseSecretFilesSettings = z.strictObject({ enabled: z.boolean() })
@@ -327,8 +339,27 @@ export const ORG_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/settings/language',
     params: OrgParams,
-    body: OrgLanguage,
+    body: SetOrgLanguage,
     response: OrgLanguage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.fileLimit.get': defineRoute({
+    id: 'orgs.fileLimit.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/file-limit',
+    params: OrgParams,
+    response: OrgFileLimit,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.fileLimit.set': defineRoute({
+    id: 'orgs.fileLimit.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/file-limit',
+    params: OrgParams,
+    body: SetOrgFileLimitBody,
+    response: OrgFileLimit,
     auth: 'session',
     scope: 'org',
   }),

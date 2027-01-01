@@ -30,7 +30,7 @@
  * - What is written over a starting document's hint, or below it, does not take over its italics (`hints.ts`).
  * - The caret stays in the person's own block when someone else's change arrives (`caretInOwnBlock`).
  * - Typing is read back with a block's line breaks as text (`LineBreaksAsText`).
- * - Backspace and Delete never choose a block of text unseen (`block-edges.ts`).
+ * - Backspace and Delete never choose a block of text unseen, and never join a drawing to the text beside it (`block-edges.ts`).
  * - Enter and Backspace on a phone with Android do what they do on a computer (`phoneKeysPlugin`).
  * - Tables (EDT-4): the table keys and editing (`specTableEditing`: Tab, Shift+Tab, Enter, the header row, a paste
  *   into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView`. A dragged width is a cell attribute

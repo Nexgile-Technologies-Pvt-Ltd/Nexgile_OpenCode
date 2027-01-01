@@ -89,7 +89,7 @@ async function programsOf(settings: Settings, store: Store, area: string): Promi
 }
 
 /** Null: the settings name no Studio, and the program calls none. */
-export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, ruleMeasures, factsOfModels, classes, clock, log, health }: { classes: Pick<ClassDesk, 'openOnly' | 'ofText'>; ruleMeasures: Pick<RuleMeasures, 'forStudio'>; settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, budgets, code, contentRules, mailDesigns, trust, caseTests, caseSets, ruleMeasures, factsOfModels, sources, classes, clock, log, health }: { sources: StudioLinkOptions['sources'] & {}; classes: Pick<ClassDesk, 'openOnly' | 'ofText'>; ruleMeasures: Pick<RuleMeasures, 'forStudio'>; settings: Settings; factsOfModels: StudioLinkOptions['factsOfModels'] & {}; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; mailDesigns: MailDesigns; trust: StudioLinkOptions['trust'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; budgets: Pick<BudgetDesk, 'howMany' | 'limitsNow' | 'list'>; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; caseSets: Pick<CaseSetDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   const openOnly = <T>(work: () => T): T => classes.openOnly(settings.areas.map(({ id }) => id), work)
   return new StudioLink({
@@ -109,6 +109,7 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
     programsOf: (area) => programsOf(settings, store, area),
     limits: () => budgets.limitsNow(),
     useOf: (area) => (hasFeature(settings, area, 'usage') ? { tells: areaSettings.of(area, 'tellsUse'), saves: areaSettings.of(area, 'usage').saves } : { tells: 'no', saves: [] }),
+    sources,
     keepsBack: settings.studio.keepsBack,
     console: settings.studio.tellsConsole ? `${settings.address.origin}${settings.address.path}` : null,
     async onTakenBack(digests) {

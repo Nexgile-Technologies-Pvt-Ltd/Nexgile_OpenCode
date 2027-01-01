@@ -1,0 +1,10 @@
+id: returned-parcel-order
+title: brings back
+description: The same number as in parcels.
+from: { object: returned-parcel, fields: [order_no] }
+to: { thing: order }
+many: from
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.RETURNS.ORDER_NO }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

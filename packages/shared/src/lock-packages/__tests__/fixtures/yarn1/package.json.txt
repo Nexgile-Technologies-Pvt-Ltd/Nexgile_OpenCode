@@ -1,0 +1,17 @@
+{
+  "name": "shop-demo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "lodash": "4.17.20",
+    "express": "4.17.1",
+    "old-ms": "npm:ms@2.0.0",
+    "csv-lines": "git+https://git.example.test/shop/csv-lines.git#8eac0d43da5a1737b609f22658d6518c5d242d0c"
+  },
+  "devDependencies": {
+    "mkdirp": "0.5.6"
+  }
+}

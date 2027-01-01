@@ -8,7 +8,8 @@ import { textsOf } from '../../i18n/all.ts'
 import { cataloguePath, connectHref, isTab, systemPath } from '../address.ts'
 import { linesOf } from '../fields.ts'
 import { questionsOf } from '../pages/Tests.tsx'
-import { askedBefore, Catalogue, type Connected, connectedIn, isAllowed, type PackageUse, type Ready, stateOf, systemState } from '../state.ts'
+import { Catalogue } from '../catalogue.ts'
+import { askedBefore, type Connected, connectedIn, isAllowed, type PackageUse, type Ready, stateOf, systemState } from '../state.ts'
 
 const AT = '2026-12-28T09:00:00.000Z'
 const ready = (more: Partial<Ready> = {}): Ready => ({

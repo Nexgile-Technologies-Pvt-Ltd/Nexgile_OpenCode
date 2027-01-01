@@ -42,6 +42,7 @@ import type {
 import { isProjectIconId, newProjectIcon } from './icons.ts';
 import { newProjectColor } from './colors.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
+import { followedOf } from '../memory/left-out.ts';
 import { projectMemoryNoteText } from './memory-note.ts';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { releaseWorkspaceUpload } from './workspace-uploads.ts';
@@ -186,6 +187,7 @@ export function loadProjectMemory(
   }
 
   if (!content.trim()) return null;
+  content = followedOf({ workspaceRootPath, projectSlug }, content);
 
   const tokens = estimateTokensDensityAware(content);
   if (tokens <= maxTokens) return content;

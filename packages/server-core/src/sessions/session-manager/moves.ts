@@ -23,6 +23,7 @@ import { getSessionPath as getSessionStoragePath, loadSession as loadStoredSessi
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import type { ChatSource } from '../../chat-moves/chat'
 import { CannotJoinError, type MoreOfChat, type NewChat, type Partner } from '../../chat-moves/take'
+import { ofAnotherPlace } from '../../look-back/recorder'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
@@ -128,7 +129,7 @@ export async function makeMovedChat(this: SessionManager, workspaceId: string, c
   const managed = this.sessions.get(chat.id)
   if (!managed) throw new Error(`The chat ${chat.id} was not made`)
   const { messages } = await chat.fill(getSessionStoragePath(managed.workspace.rootPath, chat.id))
-  managed.messages = messages.map(storedToMessage)
+  managed.messages = ofAnotherPlace(messages).map(storedToMessage)
   managed.messagesLoaded = true
   const last = managed.messages.at(-1)
   managed.lastReadMessageId = last?.id
@@ -203,7 +204,7 @@ export async function joinMovedChat(this: SessionManager, workspaceId: string, c
   }
 
   // From here to the end of the write nothing waits, so nobody can write into the chat in between
-  managed.messages = [...managed.messages, ...messages.slice(known + 1).map(storedToMessage)]
+  managed.messages = [...managed.messages, ...ofAnotherPlace(messages.slice(known + 1)).map(storedToMessage)]
   managed.moves = [...(managed.moves ?? []), chat.mark]
   managed.messagesLoaded = true
   const last = managed.messages.at(-1)

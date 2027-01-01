@@ -234,7 +234,7 @@ export class Systems {
     })
     if (found && 'exchange' in found) await this.exchanged(asking, tool, found.exchange)
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
-    if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
+    if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message, ...(found.mayBeAPart && { mayBeAPart: true }) }
     // that is the answer to the call itself, so no look can say anything else
     if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), found)), details: BY_SYSTEM, ofAttempt: true }
     // a check of the package can take a part of it for the whole

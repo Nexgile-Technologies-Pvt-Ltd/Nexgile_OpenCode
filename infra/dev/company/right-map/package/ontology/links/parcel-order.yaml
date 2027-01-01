@@ -1,0 +1,10 @@
+id: parcel-order
+title: brings
+description: "The warehouse has the number of the order without zeros, which is the common one already."
+from: { object: parcel, fields: [order_no] }
+to: { thing: order }
+many: from
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.SHIPMENTS.ORDER_NO }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

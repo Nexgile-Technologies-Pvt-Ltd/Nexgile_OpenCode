@@ -1,6 +1,6 @@
 /** The vector of a question (#1994), for everybody who searches by meaning: in documents, and in what agents remember. It comes in time or not at all. */
-import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import { type VectorModel, VectorProblem } from './vectors.ts'
 
 /** A question that has no vector by then is answered by its words. */
@@ -53,7 +53,7 @@ export class QuestionVectors {
     const { withinMs: within = QUESTION_WITHIN_MS } = this.parts
     const begun = performance.now()
     const over = new AbortController()
-    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
+    const late = timeLimit(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
     const asked = model.question(text, over.signal).then(
       (vector) => {
         // one that comes too late is there for the next time

@@ -26,13 +26,13 @@ beforeAll(async () => {
 afterAll(() => t?.drop())
 
 /** What an agent keeps in a run of its own. */
-async function remember(value: string, text: string, kind: string | null = null) {
+async function remember(value: string, text: string, kind: string | null = null, agent = 'helper') {
   const { store, clock, content, settings } = program.runtime
   const runId = await addTestRun(store, 'finance')
   const [run] = await t.owner`select r.case_id as "caseId", l.digest from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id where r.id = ${runId}`
   const agents = new StoredAgentMemory({ store, clock, content, keys: settings.encryptionKeys, rulesOf: () => settings.areas.find(({ id }) => id === 'finance')!.memory })
   const done = await agents.remember(
-    { scope: { areaId: 'finance', runId, caseId: run.caseId, releaseDigest: run.digest }, package: 'refund', agent: 'helper', about: { field: 'customer_id', value } },
+    { scope: { areaId: 'finance', runId, caseId: run.caseId, releaseDigest: run.digest }, package: 'refund', agent, about: { field: 'customer_id', value } },
     { text, kind, replaces: null, keepMs: 86_400_000, requestKey: `call-${++count}`, observationIds: [], personalReads: [] },
   )
   if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
@@ -66,6 +66,12 @@ test('somebody without the role sees neither the entries of a kind, nor their nu
   const { memories: [{ id }] } = await get(`${AREA}/memory?search=K-1`, eve)
   const shown = await get(`${AREA}/memory/${id}`, eve)
   expect([shown.entries.length, shown.without]).toEqual([3, 1])
+  // the numbers of how it grows, and those of another agent that remembers the same one, are without it too
+  const grown = async (who = ann) => (await get(`${AREA}/memory-growth`, who)).counts.reduce((sum: number, { entries }: { entries: number }) => sum + entries, 0)
+  expect([await grown(), await grown(eve)]).toEqual([4, 3])
+  await remember('K-1', 'Has 3 years of warranty.', null, 'writer')
+  const others = async (who = ann) => (await get(`${AREA}/memory/${id}`, who)).others.map(({ agent, entries }: { agent: string; entries: number }) => [agent, entries])
+  expect([await others(), await others(eve)]).toEqual([[['writer', 1]], []])
   // another area has none of it
   expect((await call(program, grace, 'GET', `${AREA}/memory-kinds`)).status).toBe(404)
   expect(await get('/api/v1/areas/sales/memory-kinds', grace)).toMatchObject({ all: 0, none: 0 })

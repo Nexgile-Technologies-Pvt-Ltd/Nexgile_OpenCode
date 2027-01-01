@@ -318,7 +318,7 @@ function runnerProblem(err: unknown): string | null {
 }
 
 async function workspacesPart(ctx: ExportPartContext): Promise<void> {
-  const { workspaces, repos, access } = await ctx.db.withOrg(
+  const { workspaces, repos, access, closed, allowed } = await ctx.db.withOrg(
     ctx.orgId!,
     async (tx) => ({
       workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
@@ -333,6 +333,13 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       access: await tx.named('privacy.export_workspace_access')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date }>`
         select workspace_id, user_id, role, added_by, created_at from workspace_access where org_id = ${tx.orgId}
         order by workspace_id, created_at, user_id`,
+      // CTL-5: whose place is closed while they may not read one of its repositories, and whom an owner let in by name
+      closed: await tx.named('privacy.export_workspace_access_held')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date; held_at: Date; why: string; provider: string; base_url: string }>`
+        select workspace_id, user_id, role, added_by, created_at, held_at, why, provider, base_url from workspace_access_held where org_id = ${tx.orgId}
+        order by workspace_id, created_at, user_id`,
+      allowed: await tx.named('privacy.export_workspace_allowances')<{ workspace_id: string; user_id: string; repository_id: string; allowed_by: string | null; allowed_at: Date }>`
+        select workspace_id, user_id, repository_id, allowed_by, allowed_at from workspace_repository_allowances where org_id = ${tx.orgId}
+        order by workspace_id, allowed_at, user_id, repository_id`,
     }),
     { name: 'privacy.export_workspaces' },
   )
@@ -353,6 +360,10 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       lastActiveAt: iso(ws.last_active_at),
       repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position })),
       access: access.filter((a) => a.workspace_id === ws.id).map((a) => ({ userId: a.user_id, role: a.role, addedBy: a.added_by, since: iso(a.created_at) })),
+      closedFor: closed
+        .filter((a) => a.workspace_id === ws.id)
+        .map((a) => ({ userId: a.user_id, role: a.role, addedBy: a.added_by, since: iso(a.created_at), closedSince: iso(a.held_at), why: a.why, provider: a.provider, server: a.base_url })),
+      allowed: allowed.filter((a) => a.workspace_id === ws.id).map((a) => ({ userId: a.user_id, repositoryId: a.repository_id, allowedBy: a.allowed_by, at: iso(a.allowed_at) })),
     })
     const wasRunning = ws.desired_state === 'running'
     try {

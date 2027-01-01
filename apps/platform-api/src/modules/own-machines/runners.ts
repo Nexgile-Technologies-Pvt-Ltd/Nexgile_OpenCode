@@ -147,6 +147,11 @@ export class OwnMachineRunners implements MachineRunners {
     if (!places.cloud) throw onlyOnMachines(places)
   }
 
+  async keptOutOfCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const rules = await rulesOf(tx)
+    return new Set(rules.length === 0 ? [] : repositoryIds.filter((id) => !placesFor(rules, { repositoryIds: [id.toLowerCase()], userId: null }).cloud))
+  }
+
   async mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void> {
     const needs = await this.o.placement.needs(tx, ws.id)
     if (typeof needs === 'object') throw new ApiError('conflict', 'This workspace runs only on machines of the organisation.', { details: { reason: 'only_on_machines', pools: needs.pools.map((p) => p.name) } })

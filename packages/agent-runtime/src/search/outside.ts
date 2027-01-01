@@ -9,8 +9,8 @@
  */
 import { createHash } from 'node:crypto'
 import { Finder, searchWords, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import { pause } from '../clock/index.ts'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import { countKnownReaders, type FoundDocumentRow, getPersonInArea, groupsOfPerson, type Store } from '../store/index.ts'
 import { type HowAge, newestOf, weightOf } from './age.ts'
 import { bestOf, type Found, weightsOf } from './best-of.ts'
@@ -221,7 +221,7 @@ export class OutsideSearch {
   private async before(asking: ReturnType<OutsideSearch['vectorOf']>, ms: number): ReturnType<OutsideSearch['vectorOf']> {
     const over = new AbortController()
     try {
-      return await Promise.race([asking, pause(this.parts.clock, ms, over.signal).then(() => ({ without: 'late' as const, why: `The model gave no vector within ${Math.round(ms)} ms, and the store needs the rest of the time.` }))])
+      return await Promise.race([asking, timeLimit(this.parts.clock, ms, over.signal).then(() => ({ without: 'late' as const, why: `The model gave no vector within ${Math.round(ms)} ms, and the store needs the rest of the time.` }))])
     } finally {
       over.abort()
     }

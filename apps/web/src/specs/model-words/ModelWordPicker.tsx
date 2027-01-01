@@ -1,7 +1,7 @@
 /**
  * TIM-2: the one choice of a model in Specs and Cowork: how strong shall it be? A button with one word; a press opens **Recommended**, **Strong**
  * and **Quick** with what each is good for and about what it costs for this piece of work, and **Details** with the names of the models. On a
- * phone it is a sheet from below.
+ * phone it is a sheet from below: a box with the menu in it, because nothing behind it can be reached then.
  *
  * - The names are seen only under Details. In a chat one of them can be chosen there too (`named`), and it then stands in the button.
  * - Without `specs.full_depth` (`words.of` is absent) it is the list of before, `ModelWordSelect`.
@@ -13,7 +13,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { MODEL_WORDS, type ModelWord, type ModelWork } from '@nexgile/platform-client'
-import { useIsPhone } from '../components/PageBar'
+import { useIsPhone, useSheetPress } from '../components/PageBar'
 import { aboutWords, MODEL_WORD_NAMES, modelWordHint, modelWordUse, namesBehind, pricesOfWork, type PriceByWord } from './model-words'
 import { ModelWordSelect } from './ModelWordSelect'
 import type { ModelWordsHere } from './use-model-words'
@@ -84,6 +84,7 @@ export interface ModelWordButtonProps extends Omit<ModelWordPickerProps, 'labelC
 export function ModelWordButton({ id, value, words, work, prices, onChange, disabled, unset, named, labelledBy, describedBy, isInvalid, buttonClass = 'model-word-quiet' }: ModelWordButtonProps) {
   const { t } = useTranslation()
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   const uid = useId()
   const [isOpen, setOpen] = useState(false)
   const [hasDetails, setDetails] = useState(false)
@@ -117,12 +118,14 @@ export function ModelWordButton({ id, value, words, work, prices, onChange, disa
       <Menu.Trigger
         ref={trigger}
         id={id}
+        aria-haspopup={isPhone ? 'dialog' : 'menu'}
         className={buttonClass}
         disabled={disabled}
         aria-labelledby={labelledBy ? `${labelledBy} ${uid}-now` : `${uid}-label ${uid}-now`}
         aria-describedby={describedBy}
         data-invalid={isInvalid || undefined}
         data-model-word-choice={isNamed ? 'named' : value ?? ''}
+        {...press.trigger}
       >
         {!labelledBy && <span id={`${uid}-label`} className="sr-only">{t('specs.modelWord.label')}</span>}
         <span id={`${uid}-now`} className="model-word-now" dir="auto">{shown}</span>
@@ -138,54 +141,58 @@ export function ModelWordButton({ id, value, words, work, prices, onChange, disa
           aria-label={t('specs.modelWord.question')}
           aria-labelledby={undefined}
           data-model-word-menu=""
+          {...press.content}
+          {...(isPhone ? { role: 'dialog', 'aria-orientation': undefined } : {})}
           onCloseAutoFocus={(event) => {
             // the choice can have put the focus elsewhere already
             if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
           }}
         >
-          <Menu.Label className="model-word-question">{t('specs.modelWord.question')}</Menu.Label>
-          <Menu.RadioGroup value={chosen} onValueChange={choose}>
-            {unset && <Choice value={UNSET} name={unset.label} use={unset.hint} />}
-            {MODEL_WORDS.map((word) => (
-              <Choice key={word} value={word} name={t(MODEL_WORD_NAMES[word])} use={t(modelWordUse(word, of, words.isSet))} cost={costs ? aboutWords(costs[word], t) : undefined} />
-            ))}
-          </Menu.RadioGroup>
-          <Menu.Item
-            className="model-word-entry"
-            aria-expanded={hasDetails}
-            aria-describedby={hasDetails ? `${uid}-names` : undefined}
-            onSelect={(event) => {
-              event.preventDefault()
-              if (!hasDetails) named?.onOpen?.()
-              setDetails(!hasDetails)
-            }}
-            data-model-word-details={hasDetails ? 'open' : ''}
-          >
-            <ChevronRight aria-hidden="true" className={`model-word-fold ${hasDetails ? 'rotate-90' : 'rtl:rotate-180'}`} />
-            {t('specs.modelWord.details')}
-          </Menu.Item>
-          {hasDetails && (
-            <div className="model-word-names" data-model-word-names="">
-              <div id={`${uid}-names`}>
-                {names.length === 0 && <p>{t('specs.modelWord.nothingBehind')}</p>}
-                {names.map(({ word, names: said }) => (
-                  <p key={word}><span className="font-semibold">{t(MODEL_WORD_NAMES[word])}</span>: <span dir="auto">{said}</span></p>
-                ))}
-                {named && named.groups.length > 0 && <p className="model-word-or">{t('specs.modelWord.orByName')}</p>}
-                {named?.note && <p role="status">{named.note}</p>}
-              </div>
-              {named && named.groups.length > 0 && (
-                <Menu.RadioGroup value={chosen} onValueChange={choose}>
-                  {named.groups.map((group) => (
-                    <Menu.Group key={group.id} aria-label={group.name}>
-                      {named.groups.length > 1 && <Menu.Label className="model-word-group" dir="auto">{group.name}</Menu.Label>}
-                      {group.models.map((model) => <Choice key={model.value} value={NAMED + model.value} name={model.name} isName />)}
-                    </Menu.Group>
+          <div role={isPhone ? 'menu' : 'none'} aria-label={isPhone ? t('specs.modelWord.question') : undefined}>
+            <Menu.Label className="model-word-question">{t('specs.modelWord.question')}</Menu.Label>
+            <Menu.RadioGroup value={chosen} onValueChange={choose}>
+              {unset && <Choice value={UNSET} name={unset.label} use={unset.hint} />}
+              {MODEL_WORDS.map((word) => (
+                <Choice key={word} value={word} name={t(MODEL_WORD_NAMES[word])} use={t(modelWordUse(word, of, words.isSet))} cost={costs ? aboutWords(costs[word], t) : undefined} />
+              ))}
+            </Menu.RadioGroup>
+            <Menu.Item
+              className="model-word-entry"
+              aria-expanded={hasDetails}
+              aria-describedby={hasDetails ? `${uid}-names` : undefined}
+              onSelect={(event) => {
+                event.preventDefault()
+                if (!hasDetails) named?.onOpen?.()
+                setDetails(!hasDetails)
+              }}
+              data-model-word-details={hasDetails ? 'open' : ''}
+            >
+              <ChevronRight aria-hidden="true" className={`model-word-fold ${hasDetails ? 'rotate-90' : 'rtl:rotate-180'}`} />
+              {t('specs.modelWord.details')}
+            </Menu.Item>
+            {hasDetails && (
+              <div className="model-word-names" data-model-word-names="">
+                <div id={`${uid}-names`}>
+                  {names.length === 0 && <p>{t('specs.modelWord.nothingBehind')}</p>}
+                  {names.map(({ word, names: said }) => (
+                    <p key={word}><span className="font-semibold">{t(MODEL_WORD_NAMES[word])}</span>: <span dir="auto">{said}</span></p>
                   ))}
-                </Menu.RadioGroup>
-              )}
-            </div>
-          )}
+                  {named && named.groups.length > 0 && <p className="model-word-or">{t('specs.modelWord.orByName')}</p>}
+                  {named?.note && <p role="status">{named.note}</p>}
+                </div>
+                {named && named.groups.length > 0 && (
+                  <Menu.RadioGroup value={chosen} onValueChange={choose}>
+                    {named.groups.map((group) => (
+                      <Menu.Group key={group.id} aria-label={group.name}>
+                        {named.groups.length > 1 && <Menu.Label className="model-word-group" dir="auto">{group.name}</Menu.Label>}
+                        {group.models.map((model) => <Choice key={model.value} value={NAMED + model.value} name={model.name} isName />)}
+                      </Menu.Group>
+                    ))}
+                  </Menu.RadioGroup>
+                )}
+              </div>
+            )}
+          </div>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

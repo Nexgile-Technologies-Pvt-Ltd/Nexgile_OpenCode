@@ -16,13 +16,11 @@
  * - Words that are not stored yet: closing asks once, by the button, Escape and Back alike; without them it never asks.
  * - axe finds nothing serious, light and dark, beside the list, over it and as a page.
  */
-import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { tabOpenedBy } from '../support/new-tab.ts'
 import { PAGE_SCROLLER, pageScroller } from '../support/page-scroller.ts'
-import { REPO_ROOT } from '../support/people.ts'
-import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
+import { budgetCounts, isDevelopmentVersion, moduleForPage } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -327,6 +325,34 @@ test.describe('the side sheet', () => {
     await expect(text(page)).not.toContainText('Part 5 works')
   })
 
+  test('a comment that is being written when somebody else deletes the thing stands there to copy, in the sheet and on the page', async ({ browser, specsTeam }) => {
+    const { team, list } = await shop(await specsTeam(browser, TEAM), 3)
+    const client = clientOf(team)
+    const { page, consoleGuard } = team.people[EDDIE]!
+    await page.setViewportSize({ width: 320, height: 640 })
+    consoleGuard.allow(/status of 404/)
+    const box = page.locator('[data-item-comment-input]')
+    const typed = page.locator('[data-typed-on-it]')
+    const words = 'Ask the customer before you take the old basket away.'
+
+    await openShown(page, team, `${list}?sheet=item:SHOP-1`, sheet(page).locator('[data-item-comment-input]'))
+    await box.fill(words)
+    await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'SHOP-1' } })
+    await expect(page.locator('[data-sheet-missing]')).toBeVisible()
+    await expect(typed).toContainText(words)
+    await expect(typed).toContainText(en('specs.sheet.missingTyped'))
+    expect(await sideways(page)).toBe(0)
+    // Another thing that is gone, and in which nobody typed, shows none of these words
+    await openShown(page, team, `${list}?sheet=item:SHOP-999`, page.locator('[data-sheet-missing]'))
+    await expect(typed).toHaveCount(0)
+
+    await openShown(page, team, `${list}/SHOP-2`, box)
+    await box.fill(words)
+    await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'SHOP-2' } })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
+    await expect(typed).toContainText(words)
+  })
+
   test('@slow the last of 500 rows: nothing after it, no error; the rows of the next pages are read on the way', async ({ browser, specsTeam }) => {
     test.setTimeout(300_000)
     const team = await specsTeam(browser, [])
@@ -534,15 +560,16 @@ test.describe('the side sheet', () => {
     test.setTimeout(180_000)
     const { team, list } = await shop(await specsTeam(browser, TEAM), 2)
     const { page } = team.people[EDDIE]!
-    test.skip(!(await onDevelopmentServer(page)), 'the sheet with a text comes from the development server, until a screen has one (WRK-1)')
+    test.skip(!(await isDevelopmentVersion(page)), 'the sheet with a text is only in a development version, until a screen has one (WRK-1)')
     await page.setViewportSize({ width: 1440, height: 900 })
     const words = page.getByRole('textbox', { name: 'Text' })
     const asks = page.locator('dialog, [role="dialog"], [role="alertdialog"]').filter({ hasText: en('specs.sheet.leave.title') })
     const leave = page.locator('[data-sheet-leave]')
     const stay = asks.getByRole('button', { name: en('specs.sheet.leave.stay') })
+    const part = await moduleForPage(page, 'e2e/specs/support/sheet-with-text.tsx')
     const start = async (keepsText: boolean) => {
       await openShown(page, team, list, row(page, 'SHOP-2'))
-      await page.evaluate(async ({ from, keeps }) => ((await import(/* @vite-ignore */ from)) as { show(keepsText: boolean): void }).show(keeps), { from: `/@fs${join(REPO_ROOT, 'apps/web/e2e/specs/support/sheet-with-text.tsx')}`, keeps: keepsText })
+      await page.evaluate(async ({ from, keeps }) => ((await import(/* @vite-ignore */ from)) as { show(keepsText: boolean): void }).show(keeps), { from: part, keeps: keepsText })
     }
     const open = async () => {
       await page.evaluate(() => {

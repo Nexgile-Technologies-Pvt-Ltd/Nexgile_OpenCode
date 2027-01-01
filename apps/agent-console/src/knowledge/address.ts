@@ -70,6 +70,6 @@ export const documentOf = (asked: URLSearchParams): AskedDocument => ({ name: as
 export const indexPath = (area: string, base: string, store: string | null = null): string => withQuery(areaPath(area, 'knowledge-bases', base, 'index'), { store })
 
 /** Leads to the form for a new base with this technical name, and with these people among those who search in it. */
-export const newBasePath = (area: string, id: string, roles: readonly string[] = []): string => basesPath(area, { new: id, let: roles.join(',') })
+export const newBasePath = (area: string, id: string, roles: readonly string[] = [], release = ''): string => basesPath(area, { new: id, let: roles.join(','), for: release })
 /** Leads to "Who may" of a base, with its form open and these people among those who search in it. */
 export const letInPath = (area: string, base: string, roles: readonly string[]): string => basePath(area, base, 'who', { let: roles.join(',') })

@@ -9,6 +9,7 @@
 import { readRulesFile, type RulesRefusal, verifyRules } from '@nexgile/agent-spec/content-rules'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import type { TrustedKey } from '@nexgile/agent-spec/release'
+import { eachOf } from '../clock/index.ts'
 import type { AreaChecks } from '../company-checks/index.ts'
 import { chosenLines, type ContentPolicy } from '../content-checks/index.ts'
 import type { Clock } from '../contracts/index.ts'
@@ -91,6 +92,8 @@ const WHY: Record<Exclude<NotHeld['why'], 'no_part'>, string> = {
 }
 const partOff = (part: string): string => `The part "${part}" is off in this area. ${howToTurnOn([part])}`
 
+/** Areas whose records are written at the same time. The others who ask the database meanwhile need their connections. */
+const RECORDS_AT_ONCE = 4
 const NOTHING: Omit<RulesNow, 'takes' | 'isLocked' | 'offered'> = { held: null, taken: null, choice: null }
 
 export class OrganizationRules {
@@ -171,7 +174,7 @@ export class OrganizationRules {
       this.change = change
       if (!isFirst) for (const listener of this.listeners) listener()
     }
-    for (const areaId of behind) await this.writeInRecord(areaId, change)
+    await this.writeInRecords(behind, change)
   }
 
   /** The newest version and the newest choice that this Runtime has sealed. */
@@ -275,15 +278,19 @@ export class OrganizationRules {
 
   // ── the record of each area ────────────────────────────────────────────────
 
-  /** Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. */
-  private async writeInRecord(areaId: string, change: number): Promise<void> {
+  /**
+   * Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. Whoever brings a version waits for it,
+   * so with hundreds of areas a few are written at the same time.
+   */
+  private async writeInRecords(areas: readonly string[], change: number): Promise<void> {
+    if (areas.length === 0) return
     const { store, clock } = this.options
     const all = await store.asAdministrator((tx) => listRulesForRecord(tx, 0), 'rules.record')
-    await store.inArea(areaId, async (tx) => {
+    await eachOf(areas, RECORDS_AT_ONCE, (areaId) => store.inArea(areaId, async (tx) => {
       const last = await takeRulesForRecord(tx, change)
       if (last === null) return
       for (const row of all.filter((one) => one.change > last && one.change <= change)) await addAreaEvent(tx, clock, { ...eventOf(row), actor: actorOf(row.by) })
-    }, 'rules.record')
+    }, 'rules.record'))
   }
 
   /** The operators of an area hear what of the version does not hold there, and that it does when it does. */

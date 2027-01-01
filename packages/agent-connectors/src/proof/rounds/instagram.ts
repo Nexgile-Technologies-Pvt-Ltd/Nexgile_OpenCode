@@ -37,7 +37,7 @@ export const instagram: Round = {
       await read('read-numbers', { posts: [post] }, { has: has('post', post) })
     })
     await part(async () => {
-      const [{ post, link }] = await read('list-posts', {}, { limit: 1, has: (all) => all.length > 0 })
+      const { post, link } = (await read('list-posts', {}, { limit: 1, has: (all) => all.length > 0 }))[0]
       const { comment } = await person('comment', {
         words: { en: `From another account, write a comment below this post: "${mark}". The check answers it, hides it and shows it again, and deletes both at the end.`, de: `Schreiben Sie von einem anderen Konto aus einen Kommentar unter diesen Beitrag: „${mark}“. Die Prüfung beantwortet ihn, verbirgt ihn, zeigt ihn wieder und löscht am Ende beide.` },
         link,

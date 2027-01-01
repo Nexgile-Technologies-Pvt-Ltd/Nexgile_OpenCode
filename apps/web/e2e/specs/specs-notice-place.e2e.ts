@@ -71,12 +71,21 @@ test('on a phone the ways at the foot, the answers to a change and the bar for c
     await staysFree(page, answers, 'the answers to a change')
     // the person reads on to the change, which comes to where the notices stand
     const card = page.locator('[data-change-card]')
-    await card.evaluate((one) => {
+    const readOn = () => card.evaluate((one) => {
       let text = one.parentElement!
       while (!(text.scrollHeight > text.clientHeight && /auto|scroll/.test(getComputedStyle(text).overflowY))) text = text.parentElement!
       text.scrollBy({ top: one.getBoundingClientRect().top - 480, behavior: 'smooth' })
     })
-    await expect.poll(() => card.evaluate((one) => Math.round(one.getBoundingClientRect().top))).toBe(480)
+    await readOn()
+    // Safari does not hold the place when a line above it gets its real height on the way: where it stands still too early, the rest is scrolled
+    let before = Number.NaN
+    await expect.poll(async () => {
+      const top = await card.evaluate((one) => Math.round(one.getBoundingClientRect().top))
+      const left = Math.abs(top - 480)
+      if (left > 1 && top === before) await readOn()
+      before = top
+      return left
+    }, { message: 'the change stands at 480, to the pixel that its half one is drawn on' }).toBeLessThanOrEqual(1)
     await staysFree(page, answers, 'the answers to the change that was scrolled there')
     await shot(page, '2-change-read')
     await gone(page)

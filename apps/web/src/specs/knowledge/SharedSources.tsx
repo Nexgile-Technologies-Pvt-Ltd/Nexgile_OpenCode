@@ -6,6 +6,7 @@
  * An Owner or Admin of the project who may not connect anything asks the organisation's for documents here, in their own
  * words; the open question stands here until something is shared or somebody takes it back.
  */
+import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
@@ -201,7 +202,7 @@ export function AskForSource({ orgId, projectId, ask, canAsk, client, locale, on
   const takeBack = () => {
     start.current?.focus()
     void run(async () => {
-      await client.call('specs.knowledgeShared.dropAsk', { params })
+      await unlessGone(client.call('specs.knowledgeShared.dropAsk', { params }))
       onAsk(null)
       setNote('')
       setAnnouncement(t('specs.knowledge.shared.ask.takenBack'))

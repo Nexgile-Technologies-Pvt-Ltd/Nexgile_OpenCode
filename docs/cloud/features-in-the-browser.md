@@ -8,14 +8,14 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (723 of the app's 975 client methods go to it). Another 79 are answered by the browser tab itself:
+run on the cloud runner (752 of the app's 1013 client methods go to it). Another 79 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
 
 - **Files are uploaded.** Choosing files (attaching to a chat, adding to a project) opens your browser's file chooser and
   uploads each file to the workspace on the runner, under `.nexgile/uploads/`: a file for a project's Library or a project
-  chat up to 480 MB (the Library then keeps its own copy only), one for a chat's message up to what one message can carry (about 11 MB on a cloud runner). A larger
+  chat up to 1 GB (the Library then keeps its own copy only), one for a chat's message up to what one message can carry (about 11 MB on a cloud runner). A larger
   file is not added, and the app says so (see `docs/cloud/files-in-the-browser.md`).
 - **"Save as" downloads.** Saving a creation or an export gives a browser download with the same name; an export of several
   files (a slide per picture, a sheet per CSV) downloads each file. Save as PDF prints on the cloud runner and downloads the
@@ -64,7 +64,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (173 methods)
+## What is not in the browser (182 methods)
 
 The controls for these are not shown in the web app.
 
@@ -142,6 +142,14 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | keybindings | `openKeybindingsFile` | Shortcuts are read-only in the web app; the file is the desktop app's. |  |
 | keybindings | `resetAllKeybindings` | Shortcuts are read-only in the web app. |  |
 | keybindings | `updateKeybinding` | Shortcuts are read-only in the web app. |  |
+| localFolders | `answerLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `getLocalFolderCalls` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `getLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `getPlacesForLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `lookAtLocalFolder` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `onLocalFoldersChanged` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `shareLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
+| localFolders | `stopLocalFolders` | The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat. |  |
 | menu | `menuMaximize` | The desktop app's menus and window controls. |  |
 | menu | `menuMinimize` | The desktop app's menus and window controls. |  |
 | menu | `menuQuit` | The desktop app's menus and window controls. |  |
@@ -175,6 +183,7 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | sessions | `importRemoteSessionTransfer` | Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5). |  |
 | settings | `getNetworkProxySettings` | The runner's way out is RUN-09's egress gateway. |  |
 | settings | `setNetworkProxySettings` | The runner's way out is RUN-09's egress gateway. |  |
+| setupImport | `collectHomeSetup` | The desktop app picks up the setup of its computer for a cloud workspace that is open in it; in the web app a person picks the folders. |  |
 | skills | `openSkillInEditor` | Opens something on the computer the app runs on. |  |
 | skills | `openSkillInFinder` | Opens something on the computer the app runs on. |  |
 | sources | `startSourceOAuth` | Deprecated: core answers that oauth:start replaces it, and the web app signs in through oauth:start (WEB-16). |  |

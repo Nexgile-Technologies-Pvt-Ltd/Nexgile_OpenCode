@@ -426,6 +426,22 @@ A read that is used, or the object that it gives, is not approved. The Runtime r
 - **The check says:** The read "search-invoices" is a draft that nobody has approved. It is used in agents/reader.yaml.
 - **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved read in agents/reader.yaml instead ("find-invoices", "get-invoice" or "get-letter"). Never write "state: approved" by hand: that is the decision of a person.
 
+### NO_TOOL_CALLS
+
+**A warning.** An agent has tools or skills, and may call no tool. With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 8
+-max_tool_calls: 0
++max_tool_calls: 5
+ timeout: 5m
+```
+
+- **The check says:** The agent "letter-reader" may call no tool in a step, and it needs a call for "refund-letters" and "read:get-invoice". So it works without them.
+- **Repair:** Write "max_tool_calls: 5" in line 35 of agents/letter-reader.yaml, or as many calls as its work needs.
+
 <!-- end -->
 
 ## The order of the steps
@@ -646,7 +662,7 @@ A file names something that the package does not have: an agent, a read, an acti
 
 ### UNKNOWN_OBJECT_FIELD
 
-A link, an action or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
+A link, an action, a thing or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
 
 `ontology/links/letter-invoice.yaml`, where `-` is wrong and `+` is right:
 
@@ -1572,17 +1588,35 @@ The proof of a tool for people without an account names a field that its result 
 
 A visitor who wants a person begins a workflow that is not there, or that needs more than a message and a way to answer. The case would never begin, and nobody would hear of them.
 
-`workflows/service.yaml`, where `-` is wrong and `+` is right:
+`agents/help.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
-     talk: { type: string, title: What was said before, maxLength: 100000 }
--  required: [contact, message, talk]
-+  required: [contact, message]
- deadline: 7d
+     privacy: https://shop.example/privacy
+-    hand_over: { workflow: service, contact: contact, message: message }
++    hand_over: { workflow: service, contact: contact, message: message, talk: talk }
+ budget: { money: { amount: "0.10", currency: EUR } }
 ```
 
 - **The check says:** The workflow "service" needs "talk" too, and the window asks only for a message and a way to answer. Its case would never begin.
 - **Repair:** Take "talk" out of "required" in workflows/service.yaml, or make a workflow of its own for the visitors.
+
+### PUBLIC_TALK_NOT_SHOWN
+
+**A warning.** A visitor who wants a person is told that what was said goes along, and the person who answers does not see it. They begin with a customer who has to tell everything once more.
+
+`workflows/service.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   ${input.message}
++
++  What was said before:
++
++  ${input.talk}
+ form:
+```
+
+- **The check says:** The window tells the visitor that what was said goes along, and no step of "service" uses ${input.talk}. Whoever answers does not see it, so the visitor has to tell everything once more.
+- **Repair:** Write ${input.talk} into the question in line 21 of workflows/service.yaml, and "talk" into "required" of the input.
 
 ### PUBLIC_WORDS_MISSING
 
@@ -1803,7 +1837,7 @@ A number is worked out over an object that agents are not asked about, or a read
 
 ### SAME_WORD
 
-**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
+**A warning.** One word means two tables, two columns of a table, two numbers, two things, or a number and something else. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
 
 `ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
 
@@ -1902,6 +1936,113 @@ A test makes up rows that do not fit the business object that they are for, or i
 
 - **The check says:** "fifty" cannot stand in the field "amount", which is a number, such as 1200.50.
 - **Repair:** Write a number, such as 1200.50, in line 11 of tests/target-of-each-country.yaml. Leave the field out when nothing stands there.
+
+<!-- end -->
+
+## Things in several sources
+
+A customer lies in the CRM, in the ERP and in the support, and each of them has its own number for it. A thing of the business
+map says how these numbers become one key, and which source counts when two of them differ ([Things](package-format.md#things)).
+These checks look at the files only. Whether the keys of the real rows meet is asked by
+the [checks of the map](map-checks.md).
+
+<!-- codes: things -->
+
+### PART_ELSEWHERE
+
+A part of a thing lies in one source, and the table of its object in another one. The question would go to a source that does not have the table, or to the wrong one of two that look alike.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # 0000004711 becomes 4711
+-erp: { source: support, object: kna1, key: kunnr, zeros: none }
++erp: { object: kna1, key: kunnr, zeros: none }
+ # c4711 becomes 4711
+```
+
+- **The check says:** The part "erp" lies in the connection "support", and the table of its object "kna1" lies in "erp".
+- **Repair:** Write "erp" in line 8 of ontology/things/customer.yaml, or name the object that it is in "support".
+
+### NO_KEY
+
+A part of a thing has a field in its key that can be none, such as a point in time or yes or no. Each system writes such a value in its own way, so no row would find its partner.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # C-004711 becomes 4711
+-crm: { object: account, key: key_account, fields: { name: account_name } }
++crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
+ # 0000004711 becomes 4711
+```
+
+- **The check says:** "key_account" of "account" is true or false, and that is no part of a key.
+- **Repair:** Name a field in line 6 of ontology/things/customer.yaml that holds a number, a code or a day by which the other sources know it too.
+
+### KEYS_NOT_ALIKE
+
+The key rules of two parts of a thing, or of a link and its thing, make two different keys of one number. The customers of the one source would not be found in the other one, and every number over both would be wrong.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # 0000004711 becomes 4711
+-erp: { object: kna1, key: kunnr, zeros: 10 }
++erp: { object: kna1, key: kunnr, zeros: none }
+ # c4711 becomes 4711
+```
+
+- **The check says:** The keys of "crm" and "erp" are not alike: the number 47 becomes "47" in "crm", and it becomes "0000000047" in "erp".
+- **Repair:** Write the same "zeros" in line 8 of ontology/things/customer.yaml as in the part "crm", or change it there.
+
+### KEY_NOT_JOINED
+
+**A warning.** A field of the key of a thing may not be used to join. A question that goes across the sources is refused, although the map shows how they belong together.
+
+`ontology/objects/account.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ fields:
+-  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show] }
++  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show, join] }
+   account_name: { type: string, title: Name, agents_may: [show, group] }
+```
+
+- **The check says:** By "account_no" of "account" this part finds the others, and the field does not say "join". A question that goes across the sources is refused.
+- **Repair:** Add "join" to "agents_may" of "account_no" in ontology/objects/account.yaml.
+
+### FIELD_TWO_KINDS
+
+**A warning.** Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day. They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.
+
+`ontology/objects/client.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ ref: { type: string, title: Number of the client, description: 'Typed by hand, such as c4711 or C 4711.', agents_may: [show, join] }
+-name: { type: integer, title: Name, agents_may: [show, group] }
++name: { type: string, title: Name, agents_may: [show, group] }
+ country: { type: string, title: Country, agents_may: [show, group] }
+```
+
+- **The check says:** "name" is a text in "crm" and a whole number in "support", so the two hardly say the same.
+- **Repair:** Say under "fields" of the part "support" which of its fields means the same in line 10 of ontology/things/customer.yaml, or give this field another name in ontology/objects/client.yaml.
+
+### FIELD_UNDECIDED
+
+**A warning.** Several parts of a thing have the same field, and nobody has said which one counts. Where the sources differ, people get two values and have to decide each time.
+
+`ontology/things/customer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ leading: crm
+-leads: { country: erp, account_manager: crm }
++leads: { name: crm, country: erp, account_manager: crm }
+ state: approved
+```
+
+- **The check says:** "name" is in several parts, and nobody has said which one counts. Where they differ, an answer shows each value.
+- **Repair:** Write under "leads" in line 12 of ontology/things/customer.yaml which part counts, such as name: crm.
 
 <!-- end -->
 
@@ -2320,7 +2461,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
 | `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
-| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
+| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, or a whole calculation such as `sum(…)` stands where only values are filled in, and it stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |
 | `odd_blank` | A text in a comparison has a blank that is not the one of the keyboard, as Word puts it there. It fits only a text that has it too. A warning. | `decimal(${input.amount}) > 500 or ${input.invoiceId} == 'INV 7'` | The text "INV 7" has another blank than the one of the keyboard (U+00A0), and fits only a text that has it too. Write it again with the keyboard. At "approval.when" in ontology/actions/book-refund.yaml: write it again with the keyboard. |

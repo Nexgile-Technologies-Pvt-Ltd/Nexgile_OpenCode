@@ -103,10 +103,15 @@ const APP_MESSAGE_STARTS = [
 
 /** What a tool was asked to do, in the words it was given: the command, the file, or what was searched for and where. */
 function askedText(input: Record<string, unknown> | undefined): string {
+  const { command, about } = askedOfTool(input)
+  return command ? `$ ${command}` : about
+}
+
+/** The command that a tool ran, or else the file, or what was searched for and where. */
+export function askedOfTool(input: Record<string, unknown> | undefined): { command: string; about: string } {
   const word = (key: string) => (typeof input?.[key] === 'string' ? (input[key] as string).trim() : '')
-  if (word('command')) return `$ ${word('command')}`
   const place = word('file_path') || word('notebook_path') || word('path')
-  return [word('pattern') || word('query'), place || word('url')].filter(Boolean).join(' · ')
+  return { command: word('command'), about: [word('pattern') || word('query'), place || word('url')].filter(Boolean).join(' · ') }
 }
 
 /** A step's whole text. */
@@ -151,15 +156,21 @@ export function isPersonsWords(message: Pick<StepMessage, 'role' | 'content' | '
   return message.role === 'user' && stepKind({ id: '', timestamp: 0, ...message }, false) === 'user'
 }
 
+/** The messages that are steps, in their order: the steps of a chat are counted here and nowhere else (the pane, What went wrong?, the look back). */
+export function stepMessages<M extends StepMessage>(messages: readonly M[]): { message: M; kind: ThreadStepKind }[] {
+  let sawUser = false
+  return messages.flatMap((message) => {
+    if (message.parentToolUseId) return []
+    const kind = stepKind(message, message.role === 'user' && !sawUser)
+    if (message.role === 'user') sawUser = true
+    return kind ? [{ message, kind }] : []
+  })
+}
+
 /** A thread's steps from its session's messages: the latest `max`, each cut for the pane. */
 export function threadSteps(messages: readonly StepMessage[], max = THREAD_PANE_MAX_STEPS): { steps: ThreadStep[]; more: boolean } {
   const all: ThreadStep[] = []
-  let sawUser = false
-  for (const message of messages) {
-    if (message.parentToolUseId) continue
-    const kind = stepKind(message, message.role === 'user' && !sawUser)
-    if (message.role === 'user') sawUser = true
-    if (!kind) continue
+  for (const { message, kind } of stepMessages(messages)) {
     const text = stepText(message)
     // The task step shows its task; Show more shows the whole first message the app sent.
     const shown = kind === 'task' ? (/<task>\n([\s\S]*?)\n<\/task>/.exec(text)?.[1] ?? text) : text

@@ -1,10 +1,10 @@
 /**
  * The test Runtime of ours (STU-10) for a browser test: the real program (apps/agent-runtime/src/__tests__/test-runtime-program.ts), connected
  * with an organisation of ours, and marked by the operator's command. The mark holds for every organisation of the stack, so only try.e2e.ts,
- * whose tests run one after the other, may set it.
+ * whose tests run one after the other, may set it. A test beside it that needs an organisation without any Runtime asks for `withoutOurs`.
  */
 import { randomUUID } from 'node:crypto'
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { platformScript } from '../../support/admin.ts'
 import { platformClient } from '../../support/platform.ts'
 import { stack } from '../../support/stack.ts'
@@ -45,3 +45,11 @@ export async function startTestRuntime(request: APIRequestContext, name: string)
   }
   return { close }
 }
+
+/** On this page nothing is lent by us, whatever a test beside this one has marked at this moment. */
+export const withoutOurs = (page: Page): Promise<unknown> =>
+  page.route(({ pathname }) => /^\/api\/v1\/orgs\/[^/]+\/studio\/runtimes$/.test(pathname), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const answer = await route.fetch()
+    return route.fulfill({ response: answer, ...(answer.ok() && { json: { ...(await answer.json()), ours: null } }) })
+  })

@@ -83,7 +83,7 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
             {data.facts.map((fact) => (
               <li key={fact.id} data-fact={fact.id} className="flex flex-col items-start gap-x-4 gap-y-2 px-4 py-3 text-label sm:flex-row sm:justify-between">
                 <div className="min-w-0 space-y-1">
-                  <p className="wrap-anywhere">
+                  <p id={`around-${fact.id}`} className="wrap-anywhere">
                     <Sentence map={view} fact={fact} onPress={(other) => other !== data.thing.id && onPress(other)} /> {fact.contradicts && <Pill tone="bad">{t('bases.facts.contradicts')}</Pill>}
                   </p>
                   <p dir="auto" className="text-secondary wrap-anywhere">
@@ -95,7 +95,7 @@ export function AroundThing({ area, base, view, thing, way, onPress }: AroundPro
                   </p>
                 </div>
                 {view.may.decide && (
-                  <Button className="shrink-0" disabled={act.isBusy} onClick={() => decide(fact, 'approved', 'refused')}>
+                  <Button className="shrink-0" disabled={act.isBusy} aria-describedby={`around-${fact.id}`} onClick={() => decide(fact, 'approved', 'refused')}>
                     {t('bases.facts.takeOut')}
                   </Button>
                 )}

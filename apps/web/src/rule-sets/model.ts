@@ -13,6 +13,8 @@ import { settingsProblem, type SettingsProblem } from '../settings/settings-erro
 import { codeOf, invalidPaths, reasonOf } from '../shell/errors'
 
 export const RULE_SETS_FLAG = 'cloud.rule_sets'
+/** What is looked for before a message goes to a model (CTL-13). */
+export const MESSAGE_RULES_FLAG = 'cloud.message_rules'
 
 export const READY_WORDS: Readonly<Record<ReadySet, { name: string; about: string }>> = {
   strict: { name: 'web.settings.ruleSets.ready.strict', about: 'web.settings.ruleSets.ready.strictAbout' },

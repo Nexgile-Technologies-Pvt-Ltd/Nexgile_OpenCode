@@ -18,24 +18,26 @@ import { addressRefusedWords, McpToolFailure } from '../errors.ts'
 import type { McpOrganisation, McpStore } from '../store.ts'
 import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
 import { noteScope } from '../tools/lookup.ts'
-import { THREADS_OFF } from './scopes.ts'
+import { NO_ORGANISATION, THREADS_OFF } from './scopes.ts'
 
 /** What the endpoint knows of a caller of these tools, once for a request. */
 export interface CoworkCaller {
-  /** Those of the person in which the switch is on. Empty: the tools are not listed, and a call says that they are turned off. */
+  /** Those of the person in which the switch is on. Empty: the tools are not listed, and a call says `without`. */
   organisations: readonly McpOrganisation[]
+  /** Why there is none, in words for the tool. */
+  without: string
   /** The thread in which the call was made, as its workspace says (`INSIDE_THREAD_HEADER`); absent: outside of any. */
   insideThread?: string
   /** Gives the caller's place among the requests at once to the others for as long as `wait` takes. */
   standAside: <T>(wait: () => Promise<T>) => Promise<T>
 }
 
-/** The organisations of the person in which other tools may start work. `onlyOrgId`: the one of a personal API token. */
-export async function organisationsWithThreads({ flags }: Pick<AppDeps, 'flags'>, store: Pick<McpStore, 'organisations'>, userId: string, onlyOrgId: string | null = null): Promise<McpOrganisation[]> {
+/** The organisations of the person in which other tools may start work, and why there is none. `onlyOrgId`: the one of a personal API token. */
+export async function organisationsWithThreads({ flags }: Pick<AppDeps, 'flags'>, store: Pick<McpStore, 'organisations'>, userId: string, onlyOrgId: string | null = null): Promise<Pick<CoworkCaller, 'organisations' | 'without'>> {
   // nobody has them while the switch is on for nobody, so nothing is read then
-  if (!flags.isOpenForAnybody(START_OUTSIDE_FLAG)) return []
+  if (!flags.isOpenForAnybody(START_OUTSIDE_FLAG)) return { organisations: [], without: THREADS_OFF }
   const all = await store.organisations(userId, SPECS_MCP_LIMITS.organisations, onlyOrgId)
-  return all.filter(({ id }) => flags.isEnabled(START_OUTSIDE_FLAG, { orgId: id, userId }))
+  return { organisations: all.filter(({ id }) => flags.isEnabled(START_OUTSIDE_FLAG, { orgId: id, userId })), without: all.length === 0 ? NO_ORGANISATION : THREADS_OFF }
 }
 
 /** The organisation that the call names, or all of them. */
@@ -60,6 +62,7 @@ export async function enter(deps: McpToolDeps, ctx: McpToolContext, org: McpOrga
   // from another address than the organisation listed (CTL-4)
   if (!decision.allow && decision.address) throw new OrganisationRefuses(...addressRefusedWords(org.slug, decision.address))
   if (!decision.allow) throw refused(decision.reason, org.slug)
+  await deps.app.rights.beforeShowing({ orgId: org.id, userId: ctx.principal.userId })
   const { principal, meta } = ctx
   const fromName = historyClientNameOf(principal)
   return {

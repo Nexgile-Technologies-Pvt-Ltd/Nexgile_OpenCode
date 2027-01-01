@@ -76,6 +76,8 @@ export interface PublicFace {
   look: { color: string | null; sign: string | null }
   privacy: string | null
   canHandOver: boolean
+  /** Whether the person who is asked then gets what was said before. */
+  takesTalk: boolean
   /** So many days what is said is kept after the last message. */
   keepDays: number
   mostLetters: number
@@ -159,6 +161,8 @@ const REASONS: Partial<Record<TalkRefusal, VisitRefusal>> = {
   no_such_agent: 'gone', no_such_conversation: 'over', ended: 'over', too_many_messages: 'over', empty: 'empty', too_long: 'too_long', content_refused: 'content', busy: 'later', not_failed: 'over',
 }
 const WHO = { en: ['Visitor', 'Agent'], de: ['Besucher', 'Agent'] } as const
+/** For a workflow that wants the field: somebody can ask for a person before they have said a word. */
+const NOTHING_SAID = { en: 'Nothing.', de: 'Nichts.' } as const
 
 export class PublicVisits {
   private readonly digests: ReturnType<typeof keyedDigests>
@@ -183,7 +187,7 @@ export class PublicVisits {
       sites: row.byWindow ? row.sites : [], byLink: row.byLink, version: pkg.manifest.version,
       face: {
         state, name: words.name, greeting: words.greeting, data: words.data, questions: words.questions ?? [], closed: words.closed ?? null, otherWay: words.other_way ?? null, language, languages: languagesOfPublic(open),
-        look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
+        look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, takesTalk: open.hand_over?.talk !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
       },
     }
   }
@@ -217,12 +221,16 @@ export class PublicVisits {
 
   // --- The talk -----------------------------------------------------------------------------------------------------------------------------
 
-  /** The talk with which a visitor goes on when they come back. Null: they have none. */
-  async last(visit: Visit): Promise<{ conversation: string | null } | null> {
+  /** The talk with which a visitor goes on when they come back. Null: they have none. `handedOver`: today they gave a message to a person, so that nobody sends it again. */
+  async last(visit: Visit): Promise<{ conversation: string | null; handedOver: boolean } | null> {
     const come = await this.comes(visit)
     if (!come) return null
-    const [newest] = come.visitor ? await this.deps.store.inArea(visit.areaId, (tx) => listPublicTalks(tx, come.visitor!.id, 1), 'public.last') : []
-    return { conversation: newest?.isOpen ? newest.conversation : null }
+    const { visitor, who, opened: { row, day } } = come
+    if (!visitor) return { conversation: null, handedOver: false }
+    return await this.deps.store.inArea(visit.areaId, async (tx) => {
+      const [newest] = await listPublicTalks(tx, visitor.id, 1)
+      return { conversation: newest?.isOpen ? newest.conversation : null, handedOver: (await readPublicCount(tx, { publicId: row.id, day, what: 'handed_over', who: `visitor ${who}` })) > 0 }
+    }, 'public.last')
   }
 
   /**
@@ -355,7 +363,7 @@ export class PublicVisits {
   // --- A person of the company ---------------------------------------------------------------------------------------------------------------
 
   /** Begins a case with what the visitor writes and how they can be reached. It works also when the budget of the day is used up, as long as no agent works in the case. */
-  async handOver(visit: Visit, { contact, message, key, conversation, riddle }: { contact: string; message: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<{ kind: 'handed_over' } | MustSolve | NotTaken> {
+  async handOver(visit: Visit, { contact, message, key, conversation, riddle }: { contact: string; message: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<{ kind: 'handed_over'; say?: string } | MustSolve | NotTaken> {
     const come = await this.comes(visit)
     const to = come?.opened.agent.chat.public.hand_over
     if (!come || !to) return refused('gone')
@@ -371,10 +379,11 @@ export class PublicVisits {
     const solved = visitor ? null : await this.mayBegin(visit.areaId, come, riddle)
     if (typeof solved === 'object' && solved !== null) return solved
     const language = languageFor(agent.chat.public, visit.languages)
-    const talk = to.talk !== undefined && conversation !== null ? await this.talkSoFar(visit.areaId, row, conversation, language, lettersOf(pkg, to.workflow, to.talk)) : ''
+    const so = to.talk !== undefined && conversation !== null ? await this.talkSoFar(visit.areaId, row, conversation, language, lettersOf(pkg, to.workflow, to.talk)) : ''
+    const talk = so === '' && to.talk !== undefined && pkg.workflows[to.workflow]?.input.required?.includes(to.talk) ? NOTHING_SAID[language] : so
     try {
       const started = await this.deps.starts.start({
-        areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`,
+        areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`, asksForPerson: true,
         input: { [to.contact]: contact.trim(), [to.message]: message.trim(), ...(to.talk !== undefined && talk !== '' && { [to.talk]: talk }) },
         alsoWrite: async (tx) => {
           const at = this.deps.clock.now()
@@ -384,7 +393,7 @@ export class PublicVisits {
           for (const one of [{ who: `visitor ${who}`, most: MOST_HANDED_OVER.visitor }, { who: `network ${network}`, most: MOST_HANDED_OVER.network }, { who: '' }]) if ((await countPublic(tx, { ...about, ...one })) === null) throw new NotLet(refused('limit'))
         },
       })
-      if (started.kind === 'started') return { kind: 'handed_over' }
+      if (started.kind === 'started') return { kind: 'handed_over', ...(started.say !== undefined && { say: started.say }) }
       if (started.reason === 'content_refused') return refused('content', started.say === undefined ? {} : { say: started.say })
       if (started.reason === 'input_wrong') return refused('wrong', { field: started.fields?.some(({ field }) => field === to.contact) ? 'contact' : 'message' })
       return refused(started.reason === 'busy' || (started.reason === 'budget_over' && started.stop?.isHeld) ? 'later' : 'away')

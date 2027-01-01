@@ -1,0 +1,101 @@
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
+// The command `nexgile` of a cloud workspace.
+//
+// `nexgile identity` (MCH-13, docs/cloud/cloud-sign-in.md): the sign-in of this work to the organisation's own cloud accounts. It asks the runner at the
+// socket that NEXGILE_IDENTITY_SOCKET names (apps/cloud-runner/src/cloud-sign-in/), one JSON line for one JSON line. Only what was asked for goes to stdout, so
+// that it can be used in `$( … )`; everything else goes to stderr. It ends with 0, with 1 when there is no token, and with 2 when it was called wrongly.
+//
+// RUN-21: Bun starts with `--no-env-file --config=/dev/null` (the first line): this runs in a checkout, whose `bunfig.toml` and `.env` an agent can write.
+
+const HELP = `nexgile identity: sign in to your organisation's own cloud account, without a saved key.
+
+  nexgile identity list                     the sign-ins that this work has
+  nexgile identity token --audience <a>     a token for this audience
+  nexgile identity token --name <name>      the token of one sign-in
+  nexgile identity env <name>               what the tools of its cloud read, for: eval "$(nexgile identity env <name>)"
+
+Add --json for an answer that a program reads. A token lasts some minutes: ask again when you need the next one.
+`
+const NOT_HERE = 'There is no sign-in to a cloud for this work. An administrator allows it under Settings, Cloud sign-in. A new one counts from the next message, and in a new terminal.'
+const TIMEOUT_MS = 30_000
+
+const out = (text: string) => process.stdout.write(text)
+function fail(message: string, code: 1 | 2): never {
+  process.stderr.write(`nexgile: ${message}\n`)
+  process.exit(code)
+}
+const wrong = (message: string): never => fail(`${message}\n\n${HELP}`, 2)
+
+const args = process.argv.slice(2)
+if (args.length === 0 || ['help', '--help', '-h'].includes(args[0]!) || (args[0] === 'identity' && args.slice(1).some((one) => one === '--help' || one === '-h'))) {
+  out(HELP)
+  process.exit(0)
+}
+if (args[0] !== 'identity') wrong(`there is no command "${args[0]}".`)
+
+const words: string[] = []
+const options = new Map<string, string>()
+let asJson = false
+for (let i = 1; i < args.length; i++) {
+  const arg = args[i]!
+  const [, name, value] = /^--(audience|name)(?:=(.*))?$/s.exec(arg) ?? []
+  if (arg === '--json') asJson = true
+  else if (name) {
+    const given = value ?? args[++i]
+    if (!given) wrong(`--${name} needs a value.`)
+    if (options.has(name)) wrong(`--${name} is there twice.`)
+    options.set(name, given!)
+  } else if (arg.startsWith('-')) wrong(`there is no option "${arg}".`)
+  else words.push(arg)
+}
+
+const [action, ...more] = words
+let request: Record<string, string>
+if (action === 'list' && more.length === 0 && options.size === 0) request = { op: 'list' }
+else if (action === 'token' && more.length === 0 && options.size === 1) request = { op: 'token', ...Object.fromEntries(options) }
+else if (action === 'env' && options.size === 0 && more.length === 1) request = { op: 'env', name: more[0]! }
+else wrong(action === 'token' ? 'say for which --audience, or which --name.' : action === 'env' ? 'say for which sign-in: nexgile identity env <name>' : 'say what: list, token or env.')
+
+const socket = process.env.NEXGILE_IDENTITY_SOCKET
+if (!socket) fail(NOT_HERE, 1)
+
+const ask = () => new Promise<Record<string, unknown>>((resolve) => {
+  let data = ''
+  let opened = false
+  const timer = setTimeout(() => resolve({ error: 'timeout' }), TIMEOUT_MS)
+  const finish = (value: Record<string, unknown>) => { clearTimeout(timer); resolve(value) }
+  // The client keeps its side open until the runner closes (apps/cloud-runner/src/github/line-socket.ts)
+  const answered = () => {
+    if (!opened) return finish({ error: 'no_socket' })
+    if (data === '') return finish({ error: 'closed' })
+    try { finish(JSON.parse(data.split('\n')[0] ?? '')) } catch { finish({ error: 'bad_answer' }) }
+  }
+  Bun.connect({
+    unix: socket!,
+    socket: {
+      open(connection) { opened = true; connection.write(`${JSON.stringify(request)}\n`) },
+      data(_connection, chunk) { data += chunk.toString('utf8') },
+      end: answered,
+      close: answered,
+      error: () => finish(opened ? { error: 'bad_answer' } : { error: 'no_socket' }),
+      connectError: () => finish({ error: 'no_socket' }),
+    },
+  }).catch(() => finish({ error: 'no_socket' }))
+})
+
+const answer = await ask()
+if (answer.error !== undefined) {
+  if (typeof answer.message === 'string') fail(answer.message, 1)
+  if (answer.error === 'no_socket' || answer.error === 'closed') fail(NOT_HERE, 1)
+  fail('the workspace did not answer. Try again in a minute.', 1)
+}
+if (asJson) out(`${JSON.stringify(answer, null, 2)}\n`)
+else if (request!.op === 'token') out(`${String(answer.token)}\n`)
+else if (request!.op === 'env') for (const [name, value] of Object.entries(answer.env as Record<string, string>)) out(`export ${name}='${value.replaceAll("'", "'\\''")}'\n`)
+else {
+  for (const one of answer.signIns as Array<{ name: string; cloud: string; audience: string; isUsedByItself: boolean; endsInSeconds: number; first?: string }>) {
+    out(`${one.name}\n  cloud     ${one.cloud}\n  audience  ${one.audience}\n  renewed   in time; this one ends in ${Math.floor(one.endsInSeconds / 60)} min\n`)
+    out(one.isUsedByItself ? `  in use    its variables are set${one.first ? `; for the command line: ${one.first}` : ''}\n` : one.cloud === 'other' ? `  to use    nexgile identity token --name ${one.name}\n` : `  to use    eval "$(nexgile identity env ${one.name})"${one.first ? `, then: ${one.first}` : ''}\n`)
+  }
+}
+process.exit(0)

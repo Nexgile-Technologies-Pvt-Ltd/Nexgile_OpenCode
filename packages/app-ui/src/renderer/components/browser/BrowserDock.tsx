@@ -56,11 +56,11 @@ import { livePanelState } from './live-status'
 import { panelMenuItems } from './panel-menu'
 import { savedFiles, stepArtifactFile } from './step-artifact'
 import { BROWSER_SWITCH_RETRY_MS, isBrowserSwitchedOff } from './browser-switch'
-import { featureOnNow, hostOffersMethod, previewsOfHost, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
+import { browserSignInsOfHost, featureOnNow, hostOffersMethod, previewsOfHost, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
 import { BrowserIssuesList } from './BrowserIssuesList'
 import { BrowserStepRail } from './BrowserStepRail'
 import { BrowserPageCard } from './BrowserPageCard'
-import { BrowserSignInBar } from './BrowserSignInBar'
+import { BrowserSignInBar, type BrowserSignInBarAction } from './BrowserSignInBar'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { BrowserRecordButton } from './BrowserRecordButton'
 import { DockFrame } from './DockFrame'
@@ -794,17 +794,35 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   // The sign-in bar (BRW-12): keep, skip or forget the sign-in of the page's environment
-  const signInAction = async (action: 'save' | 'dismiss' | 'forget') => {
+  // SHW-9: `share` makes an offer of it, and the host asks the person for how long it holds for the whole organisation
+  const [offered, setOffered] = React.useState<{ instanceId: string; offerId: string } | null>(null)
+  const signInAction = async (action: BrowserSignInBarAction) => {
     const id = dock.active
     if (!id) return
     try {
       const result = await window.electronAPI.browserPane.signIn(id, action)
       if (!result.ok) toast.error(t('browser.signIn.failed'), { description: result.error })
+      else if (action === 'share') setOffered(result.offer ? { instanceId: id, offerId: result.offer.id } : null)
       else if (action === 'save') toast.success(t('browser.signIn.savedToast', { environment: activeInfo?.signIn?.environment ?? '' }))
     } catch (error) {
       toast.error(t('browser.signIn.failed'), { description: error instanceof Error ? error.message : String(error) })
     }
   }
+
+  const SignInQuestion = browserSignInsOfHost()?.Question
+  const signInQuestion = SignInQuestion && offered && (
+    <SignInQuestion
+      offerId={offered.offerId}
+      onClose={(isShared) => {
+        setOffered(null)
+        if (!isShared) return
+        const signIn = infos[offered.instanceId]?.signIn
+        toast.success(t('cloud.browser.forAll.shared', { environment: signIn?.environment ?? '' }))
+        // It is kept for everybody now, this workspace too: nothing is left to ask here
+        if (signIn?.offer) void window.electronAPI.browserPane.signIn(offered.instanceId, 'dismiss').catch(() => {})
+      }}
+    />
+  )
 
   // The live view (WEB-08): who has the browser, and whether this person's input goes to it
   const access = useWorkspaceAccessOrOwner()
@@ -1104,6 +1122,7 @@ export function BrowserDock(props: BrowserDockProps) {
       {activeInfo?.signIn && !watchOnly && (
         <BrowserSignInBar signIn={activeInfo.signIn} onAction={signInAction} />
       )}
+      {signInQuestion}
 
       {activeCard && (
         <BrowserPageCard

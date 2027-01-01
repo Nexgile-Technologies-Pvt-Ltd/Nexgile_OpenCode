@@ -55,6 +55,8 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
   await test.step('a new judge, on three points, and the project has it', async () => {
     await page.locator('[data-new-judge]').click()
     await expect(page.getByRole('heading', { name: 'New judge' })).toBeFocused()
+    // it has no title yet, so what a screen reader reads out names it as the heading does
+    await expect(page.getByRole('group', { name: 'How bad a finding of “New judge” is' })).toBeAttached()
     // nothing written yet: it says so at each field, and the first one gets the focus
     await page.locator('[data-make-judge]').click()
     await expect(part(page, 'new').getByLabel('Title')).toBeFocused()

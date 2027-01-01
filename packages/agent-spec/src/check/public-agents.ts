@@ -5,7 +5,7 @@
 import { toolNeedsPerson } from '../changes/person-need.ts'
 import { atPath, isSaidBefore, personalIn, visitorsAgents } from '../public-agents/index.ts'
 import {
-  type Agent, BELOW, filePath, type ProblemPath, PUBLIC_LANGUAGES, type PublicAgent, type Read, toolOf, USUAL_BELOW, VISITOR_ROLE,
+  type Agent, BELOW, filePath, type ProblemPath, PUBLIC_LANGUAGES, type PublicAgent, type Read, toolOf, USUAL_BELOW, VISITOR_ROLE, type Workflow,
 } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
@@ -186,7 +186,26 @@ function checkHandOver(known: Known, agent: Visited, add: Add): void {
   }
   const missing = required.filter((name) => !given.includes(name))
   if (missing.length > 0) wrong('workflow', `The workflow "${workflow.id}" needs ${listed(missing, 5)} too, and the window asks only for a message and a way to answer. Its case would never begin.`, `Take ${listed(missing, 5)} out of "required" in ${of}, or make a workflow of its own for the visitors.`)
+  if (over.talk !== undefined && Object.hasOwn(properties, over.talk)) checkTalkIsShown(known, workflow, over.talk, add)
   if (!workflow.triggers.some(({ kind }) => kind === 'manual')) wrong('workflow', `The workflow "${workflow.id}" does not start with a button, and the window starts it in this way. Its case would never begin.`, `Add "- { id: by-hand, kind: manual }" to "triggers" in ${of}.`)
+}
+
+/** The window says that what was said goes along. A person who is asked reads the words of their step and nothing else. */
+function checkTalkIsShown(known: Known, workflow: Workflow, talk: string, add: Add): void {
+  const steps = known.stepsOf(workflow)
+  const asked = steps.find(({ step }) => step.kind === 'ask')
+  if (!asked || steps.some(({ step }) => takesInput(step, talk))) return
+  add({
+    code: 'PUBLIC_TALK_NOT_SHOWN', file: filePath('workflows', workflow.id), path: [...asked.path, 'question'],
+    message: `The window tells the visitor that what was said goes along, and no step of "${workflow.id}" uses \${input.${talk}}. Whoever answers does not see it, so the visitor has to tell everything once more.`,
+    fix: `Write \${input.${talk}} into the question ${HERE}, and "${talk}" into "required" of the input.`,
+  })
+}
+
+/** Whether a text of the step takes this field of the input, or the whole input. */
+function takesInput(value: unknown, field: string): boolean {
+  if (typeof value === 'string') return [...value.matchAll(/(?<![\w.])input\b(?:\.(\w+))?/g)].some(([, name]) => name === undefined || name === field)
+  return typeof value === 'object' && value !== null && Object.values(value).some((one) => takesInput(one, field))
 }
 
 /** In a package for visitors, their role decides nothing and starts nothing by itself. */

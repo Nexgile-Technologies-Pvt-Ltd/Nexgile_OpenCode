@@ -5,7 +5,9 @@
 # - unit: type checks of the platform packages and their unit tests (no services); unit-runner: those of the runner, whose
 #   tests start real runners and wait for real minutes.
 # - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then an eighth of the database integration
-#   tests against it; the last of the eight jobs runs the isolation suite too.
+#   tests of the cloud product against it; the last of the eight jobs runs the isolation suite too.
+# - runtime: a twelfth of the integration tests of the agent Runtime (apps/agent-runtime, packages/agent-runtime), with a
+#   database and no stack.
 # - web-e2e: WEB-11's suite (.github/workflows/web-e2e.yml) through workflow_call.
 # - images: build each image of infra/images.json (no push), its release rules, a smoke test of the API image, a
 #   CycloneDX SBOM (kept 90 days) and the Trivy gate (a CRITICAL finding that has a fix fails; HIGH is reported).
@@ -39,6 +41,7 @@ on:
       - "packages/code-graph/**"
       - "packages/core/**"
       - "packages/curry/**"
+      - "packages/data-across/**"
       - "packages/db/**"
       - "packages/diagram-source/**"
       - "packages/document-systems/**"
@@ -165,12 +168,11 @@ jobs:
         run: bun test apps/cloud-runner
 
   stack:
-    # An eighth of the integration files per job: there are 788, more than three hours in all, and one job was stopped at
-    # its 60 minutes in the 128th (#846). One file at a time, since several measure times. The tenant-isolation suite
-    # takes about 11 minutes more.
+    # An eighth of the integration files of the cloud product per job: about 1,140, ten hours in all, so 75 minutes each. One
+    # file at a time, since several measure times. The tenant-isolation suite takes about 11 minutes more.
     name: stack (${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -240,7 +242,7 @@ jobs:
         run: bun run --cwd apps/agent-console build
 
       - name: Platform integration tests
-        run: bun run test:platform --shard=${{ matrix.shard }}/8
+        run: bun run test:platform --without=agent-runtime --shard=${{ matrix.shard }}/8
 
       # OPS-12's tenant-isolation suites (infra/tests/isolation/, docs/security/tenant-isolation-tests.md) against the
       # stack; a case whose feature has not landed is listed as skipped with its issue.
@@ -276,6 +278,74 @@ jobs:
           path: infra/.data/logs/
           retention-days: 14
           if-no-files-found: warn
+
+  runtime:
+    # A twelfth of the integration files of the agent Runtime per job: about 1,080, twelve hours in all. Many end programs
+    # in the middle of their work and start real browsers, so one file at a time here too.
+    name: runtime (${{ matrix.shard }}/12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # Customers' programs in Python
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # An agent on a computer of its own works in Chromium. certutil gives it the made-up authority
+      - name: Install the browser
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get install --yes --no-install-recommends libnss3-tools
+
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      - name: Integration tests of the Runtime
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+        run: bun run test:platform agent-runtime --shard=${{ matrix.shard }}/12
 
   # WEB-11's suite and its bundle budgets, defined once in their workflow; it needs only the GITHUB_TOKEN, so no
   # secrets are passed, and its jobs set their own timeouts.

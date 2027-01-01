@@ -5,7 +5,7 @@
  */
 import { TOLD_REQUESTS_OF_A_DAY } from '@nexgile/agent-spec/content-rules'
 import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkJudge, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, StudioLinkModelFacts, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress, type StudioLinkPrograms } from '@nexgile/agent-spec/studio-link'
-import { pause } from '../clock/index.ts'
+import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
@@ -17,6 +17,7 @@ import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
 import { type AreaProofs, type FactsNow, type SetsHeld, typesAsked } from './proofs.ts'
+import { type SourcesOfAreas, SourceTeller } from './sources.ts'
 import { type UseOfArea, UseTeller } from './use.ts'
 
 /** What the log says. No field has a text of Studio or of a run in it. */
@@ -69,6 +70,8 @@ export interface StudioLinkOptions {
   limits?(): Promise<StudioLinkLimitNow[]>
   /** What an area lets Studio know of the use of its agents, as the settings say it now (SEE-4). Left out: no area tells anything of it. */
   useOf?(area: string): UseOfArea
+  /** The databases of the areas that let Studio know them, as the settings say it now (CMP-3). Left out: no area tells of any. */
+  sources?: SourcesOfAreas
   /** The numbers that the settings keep back from Studio. */
   keepsBack?: readonly StudioLinkNumber[]
   /** The address of the Console. Null: the settings do not let Studio know it. */
@@ -129,6 +132,8 @@ const LOOK_DAYS = 30
 const PROOFS_EVERY_MS = 60 * MINUTE
 /** A setting that breaks a rule of a set stands in Studio within a minute: so often somebody looks. */
 const FACTS_EVERY_MS = 15 * SECOND
+/** So does a database that does not answer any more. */
+const SOURCES_EVERY_MS = 15 * SECOND
 /** They come without a package. */
 const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify', 'groups'] satisfies StudioLinkOrderKind[])
 /** What the messages take as the code of a trouble or the name of a part. */
@@ -145,6 +150,7 @@ const isForNobody = (err: unknown): boolean => err instanceof StudioRefused && e
 
 export class StudioLink {
   private readonly over = new AbortController()
+  private readonly givesCases = new AtOnce(1)
   private readonly closing = new AbortController()
   private readonly working = new Map<string, { stopped: AbortController; said: HeardTalk; done: Promise<void>; isWaiting: boolean }>()
   /** How many orders that wait Studio takes beside those that work. 0 until it has said so: an older one counts them all. */
@@ -160,6 +166,7 @@ export class StudioLink {
     this.keptBack = new Set(options.keepsBack)
     this.keptOfDays = STUDIO_LINK_DAY_NUMBERS.filter((number) => this.keptBack.has(number))
     const { store, areas, useOf } = options
+    this.sources = options.sources ? new SourceTeller({ sources: options.sources, clock: options.clock, onError: (err) => this.sourcesFailed(err) }) : null
     this.use = useOf ? new UseTeller({ store, areas: areas.slice(0, L.areas).map(({ id }) => id), useOf: (area) => useOf(area), keepsBack: this.keptBack }) : null
   }
 
@@ -173,7 +180,7 @@ export class StudioLink {
     }
     const heard = [this.options.contentRules?.onChange(again), this.options.trust?.onChange(again)]
     this.stopHearing = () => heard.forEach((stop) => stop?.())
-    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller), this.lookAgainAndAgain(teller)])
+    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller), this.lookAgainAndAgain(teller), this.sourcesAgainAndAgain(teller)])
   }
 
   /** Takes no new order. What is at work may answer until `deadline`; after it, another program goes on with it. */
@@ -606,7 +613,7 @@ export class StudioLink {
       told.push({
         id, waiting: waiting && { runs: waiting.runs, since: waiting.since?.toISOString() ?? null }, budget: (!this.keptBack.has('budget') && (await budgetOf?.(id))) || null,
         ...(await this.judgesOf(id)), ...forPrograms,
-        ...(this.use && { use: this.use.tells(id) }),
+        ...(this.use && { use: this.use.tells(id) }), ...(this.sources && { sources: this.sources.tells(id) }),
         ...(held && { proofs: await this.proofsOf(id, typesAsked(held.sets), now) }), ...(held && (await this.factsOf(id, held, facts))),
       })
     }
@@ -835,6 +842,42 @@ export class StudioLink {
   private readonly use: UseTeller | null
   private useUnknownAt = Number.NEGATIVE_INFINITY
 
+  /** Tells of the databases of the areas that let Studio know them. A Studio that is older than this message is asked again after an hour. */
+  async tellSources(): Promise<void> {
+    const now = this.options.clock.now().getTime()
+    const link = this.sources && Math.abs(now - this.sourcesUnknownAt) >= SAY_AGAIN_MS ? await this.open() : null
+    if (!this.sources || !link || link.row.refused !== null) return
+    try {
+      await this.sources.tell(link.client, link.row.publicKey, this.over.signal)
+    } catch (err) {
+      if (!(err instanceof StudioRefused && err.code === 'not_found')) throw err
+      this.sourcesUnknownAt = now
+    }
+  }
+  private readonly sources: SourceTeller | null
+  private sourcesUnknownAt = Number.NEGATIVE_INFINITY
+
+  /** That a database went away stands in Studio within a minute, and one that is slow to say what is in it holds nobody up. */
+  private async sourcesAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
+    if (!this.sources) return
+    const { clock } = this.options
+    const { signal } = this.over
+    while (!signal.aborted) {
+      try {
+        if (teller.isTaken) await this.tellSources()
+      } catch (err) {
+        this.sourcesFailed(err)
+      }
+      await pause(clock, SOURCES_EVERY_MS, signal).catch(() => {})
+    }
+    await this.sources.settled()
+  }
+  /** The questions say whether Studio is there, and what it does not want. */
+  private sourcesFailed(err: unknown): void {
+    if (this.over.signal.aborted || err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request')) return
+    this.options.onError(err)
+  }
+
   private async tellAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
     const { clock, onError } = this.options
     const { signal } = this.over
@@ -862,8 +905,17 @@ export class StudioLink {
 
   // ── tests out of real cases ────────────────────────────────────────────────
 
-  /** Gives Studio what two people have agreed to, one after the other. */
+  /** Gives Studio what two people have agreed to, one after the other: whoever asks while it is at it has their turn afterwards, so no part goes twice. */
   async giveCases(): Promise<void> {
+    const end = await this.givesCases.turn()
+    try {
+      await this.giveAllCases()
+    } finally {
+      end()
+    }
+  }
+
+  private async giveAllCases(): Promise<void> {
     const { sendCases, sendCaseSets, say } = this.options
     const link = (sendCases ?? sendCaseSets) && (await this.open())
     if (!link || link.row.refused !== null) return

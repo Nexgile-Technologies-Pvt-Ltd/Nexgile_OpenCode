@@ -725,7 +725,7 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
   }
   const item = await findItem(tx, targetId)
   if (!item || item.projectId !== projectId) throw new ApiError('not_found')
-  await tx.named('specs.attachments.lock_item')`select id from work_items where id = ${item.id} and org_id = ${tx.orgId} for update`
+  await tx.named('specs.attachments.lock_item')`select id from work_items where id = ${item.id} and org_id = ${tx.orgId} for no key update`
   await check(tx, actor, 'workItem.write', { projectId })
   return { documentId: null }
 }

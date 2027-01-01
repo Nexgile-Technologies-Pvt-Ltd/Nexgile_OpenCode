@@ -666,10 +666,13 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   return { spec, documents }
 }
 
-/** A spec of the transaction's organisation (deleted ones too, with `includeDeleted`); `forUpdate` locks its row. */
+/**
+ * A spec of the transaction's organisation (deleted ones too, with `includeDeleted`); `forUpdate` locks its row as a change of it
+ * does, not more: what only names the spec meanwhile, as an entry of the activity does, need not wait.
+ */
 export async function getSpecRow(tx: OrgTx, specId: string, opts: { includeDeleted?: boolean; forUpdate?: boolean } = {}): Promise<SpecRow | null> {
   const rows = opts.forUpdate
-    ? await tx.named('specs.spec.lock')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId} for update`
+    ? await tx.named('specs.spec.lock')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId} for no key update`
     : await tx.named('specs.spec.get')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId}`
   const spec = rows[0]
   if (!spec || (spec.deletedAt && !opts.includeDeleted)) return null
@@ -869,7 +872,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   // One project creation (or restore) of the organisation at a time, so the count below is exact (createProject's lock).
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
   const rows = await tx.named('specs.project.lock_any')<SpecProjectRow>`
-    select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for update`
+    select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for no key update`
   const project = rows[0]
   if (!project || project.kind === 'private') throw new ApiError('not_found')
   if (!project.archivedAt) throw new ApiError('conflict', 'The project is not archived.', { details: { reason: 'not_archived' } })
@@ -979,7 +982,8 @@ export async function updateRepository(tx: OrgTx, ctx: SpecsContext, actor: Spec
 
 /** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */
 export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string): Promise<void> {
-  await requireProject(tx, projectId)
+  // the project first: whoever makes a document there holds it and has read which repositories it has
+  await requireProject(tx, projectId, { forUpdate: true })
   const imported = await tx.named('specs.repository.imported')`
     select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
     where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`

@@ -4,7 +4,7 @@ import type { Piece } from '@nexgile/text-recognition/pieces/piece'
 import { pageOf } from '../../__tests__/support.ts'
 import { isUnclear, type KeptPage } from '../../words.ts'
 import { joinedLinesOf, partsOfPage } from '../../text.ts'
-import { countOfJoined, joined, saidOf } from '../join.ts'
+import { countOfJoined, joined, saidOf, shownOn } from '../join.ts'
 import { type KeptPieces, keepingRight, textsOfPieces } from '../kept.ts'
 import { countsOf, wantsPieces } from '../page-pieces.ts'
 import { at, hand } from './support.ts'
@@ -53,6 +53,23 @@ describe('what stands on the page twice is said once', () => {
     expect(say(pageOf('pleese call', 'delivry wet', 'Total 64000'), hand(0, 'please call'), hand(1, 'delivery wet'), hand(2, 'Total 64100'))).toEqual(['[written by hand] please call', '[written by hand] delivery wet', '[written by hand] Total 64100', '64000'])
     // short words with another letter are others, and what is said about a note is none of its words
     expect(say(pageOf('hand not'), hand(0, 'now paid'))).toEqual(['[written by hand] now paid', 'hand not'])
+  })
+
+  test('a short word with another letter is the same ink when the words around it are the same', () => {
+    const note = hand(1, 'Two screws were loose')
+    expect(say(pageOf('Hall', 'Two Screws were lose', 'Meier'), note)).toEqual(['Hall', '[written by hand] Two screws were loose', 'Meier'])
+    // two others are too many, a word more is another line, and a number with another digit is another number
+    expect(say(pageOf('Hall', 'Two Screws was lose'), note)).toContain('was lose')
+    expect(say(pageOf('Hall', 'Two Screws were not lose'), note)).toContain('not lose')
+    expect(say(pageOf('Hall', 'Take 41 boxes'), hand(1, 'Take 47 boxes'))).toContain('41')
+  })
+
+  test('what a person has put right is not said beside it as it was read', () => {
+    const was = (piece: Piece, before: string) => ({ ...piece, corrected: { was: { kind: 'handwriting', text: before } as const, by: 'mia', at: '2026-12-31T10:00:00.000Z', isGone: false } })
+    const right = was(hand(1, 'Ten screws were gone', { x: 150, w: 400 }), 'Two screws were loose')
+    expect(say(pageOf('Hall', 'Two screws were lose', 'Meier'), right)).toEqual(['Hall', '[written by hand] Ten screws were gone', 'Meier'])
+    // print that crosses the note was no part of it
+    expect(say(pageOf('Hall', 'Two screws were loose Signature'), right)).toEqual(['Hall', '[written by hand] Ten screws were gone', 'Signature'])
   })
 
   test('what the first reading has guessed of a page of handwriting goes, also beside the note; of a page of print it stays, with its mark', () => {
@@ -125,6 +142,20 @@ test('its numbers: a page full of writing can be read when the second reading is
   expect(counts).toMatchObject({ pieces: 4, unsurePieces: 1, words: 5, unsure: 1 })
   expect(isUnclear(counts)).toBe(false)
   expect(countOfJoined(joined(null, found()))).toEqual({ words: 0, unsure: 0, certainty: 0 })
+})
+
+test('print that the words of the page say already is no thing that was found', () => {
+  const page = pageOf('Delivery note', 'Total 640.00', 'Thank you')
+  const print = (line: number, text: string) => at(line, { kind: 'print', text })
+  const all = found(print(0, 'Delivery note'), print(1, 'Total 640.00'), hand(4, '2 pieces missing'))
+  expect(shownOn(page, all)).toEqual([hand(4, '2 pieces missing')])
+  expect(countsOf(page, all)).toMatchObject({ pieces: 1, unsurePieces: 0 })
+  // where the first reading has read nothing, it is what was found
+  expect(countsOf(null, all)).toMatchObject({ pieces: 3 })
+  // and what a person has put right stays
+  const right = { ...print(1, 'Total 640.00'), corrected: { was: { kind: 'print', text: 'Total 6400' } as const, by: 'mia', at: '2026-12-31T10:00:00.000Z', isGone: false } }
+  expect(shownOn(page, found(print(0, 'Delivery note'), right))).toEqual([right])
+  expect(shownOn(page, found({ ...right, corrected: { ...right.corrected, isGone: true } }))).toEqual([])
 })
 
 test('with "By itself", a page of which nobody has counted the marks is looked at too, and one that is damaged never', () => {

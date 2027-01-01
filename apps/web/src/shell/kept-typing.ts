@@ -27,6 +27,8 @@ export interface KeptTyping {
   /** The page: its path and query. */
   page: string
   fields: KeptField[]
+  /** The form closed while they typed (`closed-typing.ts`); without it the sign-in ended. */
+  isClosed?: boolean
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement
@@ -36,8 +38,8 @@ export type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem'
 export const KEPT_FROM_CHARS = 20
 /** More fields than this were not typed by a person in one go. */
 const FIELDS_MAX = 30
-/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the findings (SCN-1), the wikis (WIS-3), the kept answers (WIS-5), the pull requests (PRQ-5), the list of all work (CLI-8), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the budgets with the person's own page of them (CTL-1, CTL-2), the sets of rules (CTL-6), the chat programs, whose keys are passwords (DOR-5), and the scheduled tasks of a workspace (AUT-1). */
-export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|agents\/(?:security|wiki|data|pull-requests|work)|settings\/(?:automatic-review|chat-programs|environments|machines|databases|message-rules|rule-sets|sign-in-data|roles|usage))(?:[/?]|$)|^\/account\/usage(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
+/** The projects, the first page of an organisation, what is shared with a guest or asked of somebody, the findings (SCN-1), the wikis (WIS-3), the kept answers (WIS-5), the pull requests (PRQ-5), the shared chats (SHW-4), the list of all work (CLI-8), the settings of the automatic review, of environments and of own machines, where nobody types a key (PRQ-2, MCH-4, MCH-10), the databases, whose fields for keys say what they are (WIS-4), the roles (CTL-3), the budgets with the person's own page of them (CTL-1, CTL-2), the sets of rules (CTL-6), the chat programs, whose keys are passwords (DOR-5), the sign-ins to a cloud, which hold no secret (MCH-13), and the scheduled tasks of a workspace (AUT-1). */
+export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home|agents\/(?:security|wiki|data|pull-requests|shared|work)|settings\/(?:automatic-review|chat-programs|environments|machines|databases|cloud-sign-in|message-rules|rule-sets|sign-in-data|roles|usage))(?:[/?]|$)|^\/account\/usage(?:[/?]|$)|^\/o\/[^/]+\/agents\/w\/[^/?]+\?(?:[^#]*&)?route=automations(?:%2[Ff]|[/&]|$)/
 
 export const storage = (): StorageLike | null => {
   try {
@@ -90,6 +92,16 @@ export const wasTyped = (field: Field): boolean => typed.has(field)
 /** The fields that somebody typed in and that are on the page, in its order. What an area holds that is covered now is not on the page. */
 export const typedFields = (): Field[] => [...typed].filter((field) => field.isConnected && !field.closest('[data-app-covered]')).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
 
+/** Somebody typed in them and they are not on the page any more. Each is told once. */
+export function typedGone(): Field[] {
+  const gone = [...typed].filter((field) => !field.isConnected)
+  for (const field of gone) typed.delete(field)
+  return gone
+}
+/** The words of these stand where they were typed, on what says that the thing is gone. */
+const told = new WeakSet<Field>()
+export const wasTold = (field: Field): boolean => told.has(field)
+
 /** From now on it is known which fields somebody typed in. */
 export function watchTyping(where: Document = document): () => void {
   const onInput = (event: Event) => {
@@ -115,11 +127,12 @@ export function watchTyping(where: Document = document): () => void {
 
 /**
  * What stands unsent on the page now, in the order of the page. `isGone`: the page itself is gone (`NotFoundPage`), so a field that keeps
- * its words for the next visit of the page counts too, because there is none.
+ * its words for the next visit of the page counts too, because there is none. `isMeant`: only these fields, for a part of the page that is gone.
  */
-export function typedNow(isGone = false): KeptField[] {
-  const fields = typedFields()
-    .filter((field) => isForKeeping(field, isGone) && field.value.trim() !== '')
+export function typedNow(isGone = false, isMeant: (field: HTMLInputElement | HTMLTextAreaElement) => boolean = () => true): KeptField[] {
+  const meant = typedFields().filter((field) => isForKeeping(field, isGone) && field.value.trim() !== '' && isMeant(field))
+  if (isGone) for (const field of meant) told.add(field)
+  const fields = meant
     .slice(0, FIELDS_MAX)
     .map((field) => ({ dialog: dialogOf(field), label: labelOf(field), text: field.value }))
   return fields.some(({ text }) => text.trim().length >= KEPT_FROM_CHARS) ? fields : []
@@ -189,6 +202,12 @@ export function keepTyping(userId: string, page: string, store: StorageLike | nu
   } catch {
     // Storage refused or full
   }
+}
+
+/** Words that had left their field when the sign-in ended, such as a message on its way (SHW-4): they wait with the others of the page. */
+export function keepAlso(userId: string, page: string, field: KeptField, store: StorageLike | null = storage()): void {
+  const before = readKeptTyping(userId, store)
+  writeKeptTyping(userId, { page, fields: before?.page === page ? [...before.fields, field] : [field] }, store)
 }
 
 /** The same person is back: their comments stand in their boxes again. */

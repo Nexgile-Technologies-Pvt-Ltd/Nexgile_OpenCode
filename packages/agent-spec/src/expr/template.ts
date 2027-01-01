@@ -10,7 +10,7 @@ import { checkExpression } from './check.ts'
 import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
 import type { ExprResult, ExprValues } from './evaluate.ts'
-import { notationWarnings } from './notation.ts'
+import { notationWarnings, whyNotCalculated } from './notation.ts'
 import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { commonType, valuesIn, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
@@ -55,6 +55,7 @@ const moved = <T extends { from: number; to: number }>(at: number, items: readon
 export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
   const result: TemplateCheck = { type: { kind: 'text' }, references: [], errors: [], warnings: [], template: null }
   const parts: Array<string | CheckedExpression> = []
+  const notCalculated = whyNotCalculated(text)
   let at = 0
   const words = (part: string, from: number) => {
     if (part === '') return
@@ -78,13 +79,14 @@ export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
       if (mayBeMissing) result.mayBeMissing = mayBeMissing
     }
     else if (type && (type.kind === 'list' || type.kind === 'object' || type.kind === 'unknown')) {
-      result.errors.push({ code: 'wrong_type', message: `${sayType(type).replace(/^a/, 'A')} cannot be written into a text. Use one of its fields, or let the text be only this reference.`, from: start, to: end + 1 })
+      result.errors.push({ code: 'wrong_type', message: notCalculated ?? `${sayType(type).replace(/^a/, 'A')} cannot be written into a text. Use one of its fields, or let the text be only this reference.`, from: start, to: end + 1 })
     }
     words(text.slice(at, start), at)
     if (expression) parts.push(expression)
     at = end + 1
   }
   words(text.slice(at), at)
+  if (notCalculated !== null && result.errors.length === 0) result.warnings.push({ code: 'other_notation', message: notCalculated, from: 0, to: text.length })
   if (result.type && result.errors.length === 0) {
     const all = parts.length > 1 ? textsOf(parts) : null
     if (all) result.type = { kind: 'text', oneOf: all }

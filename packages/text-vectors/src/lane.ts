@@ -202,9 +202,8 @@ export class Lane<Ask extends object, Got> {
   private async one(ask: Ask): Promise<Got | null> {
     const child = await this.start()
     const id = ++this.id
-    child.stdin.write(`${JSON.stringify({ id, ...ask })}\n`)
-    await child.stdin.flush()
-    const got = await this.answer(child, this.o.answerTimeoutMs ?? 30_000)
+    const isGiven = await given(child, `${JSON.stringify({ id, ...ask })}\n`)
+    const got = isGiven ? await this.answer(child, this.o.answerTimeoutMs ?? 30_000) : null
     if (!got || got.id !== id) {
       if (this.child === child) this.stop()
       throw this.closed ? new EmbedClosed() : new Stopped('the model stopped')
@@ -225,6 +224,18 @@ export class Lane<Ask extends object, Got> {
       clearInterval(timer)
       if (this.child === child) this.stop()
     })
+  }
+}
+
+/** Gives a program a line. False: it takes none any more, because it ended or closed its input. */
+async function given(child: Child, line: string): Promise<boolean> {
+  try {
+    // A long line is written in the background. That it was not taken shows in the answer, which does not come; here it would be an error that nobody waits for
+    void Promise.resolve<unknown>(child.stdin.write(line)).catch(() => undefined)
+    await child.stdin.flush()
+    return true
+  } catch {
+    return false
   }
 }
 

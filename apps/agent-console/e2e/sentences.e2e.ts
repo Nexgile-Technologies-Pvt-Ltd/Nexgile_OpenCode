@@ -264,10 +264,10 @@ for (const [what, kind, about, name, role] of [['with a source', '', 'approval',
     const took: number[] = []
     for (let n = 0; n < 20; n++) {
       await page.goto('about:blank')
-      const from = performance.now()
       await page.goto(address, { waitUntil: 'commit' })
+      // asked in the page with each frame: `expect` looks again only after half a second
+      took.push(await (await page.waitForFunction(() => document.querySelectorAll('main [data-sentence]').length === 1000 && performance.now(), null, { polling: 'raf' })).jsonValue() as number)
       await expect(list.locator('[data-sentence]')).toHaveCount(1000)
-      took.push(performance.now() - from)
     }
     took.sort((one, other) => one - other)
     console.log(`${about} about an answer of 1,000 sentences: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95)`)

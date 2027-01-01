@@ -37,6 +37,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md); connecting the company's directory, [directory.md](directory.md)) | ✓ | | | |
 | `test_data.real` (allow the data of real people in tests, and bring it into a project; OLD-8, [../specs/test-data.md](../specs/test-data.md#real-data)) | ✓ | | | |
 | `review.approvals.unlock` (open the lock "Agents never approve", with a sign-in within 5 minutes; owners and admins close it; PRQ-9, [approval-rules.md](approval-rules.md)) | ✓ | | | |
+| `security.attack.agree` (agree what an attack test may reach, with a fresh sign-in; owners and admins prove the addresses and start it; SCN-6, [attack-tests.md](attack-tests.md)) | ✓ | | | |
 | `directory.sync` (the people and groups of the company's directory; only its own service token, never a person, [directory.md](directory.md)) | ✓ | ✓ | | |
 | `studio.project.view` (see Studio, its projects, results, runs and releases; STU-1, [ADR 0033](../adr/0033-studio-runtime-and-adk.md)) | ✓ | ✓ | ✓ | ✓ |
 | `studio.project.create`, `studio.package.edit` (make a Studio project, write business agents and their tests, run the tests and a trial; STU-1) | ✓ | ✓ | ✓ | |
@@ -53,6 +54,7 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `studio.skill.approve` (approve a version of a skill for all projects, never of one that they wrote something in; LIB-2, [Skills](../agents/skills.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
+| `workspace.repository.allow` (let a person use a repository of a workspace that they may not read at its Git host; CTL-5, [repository-rights.md](repository-rights.md)) | ✓ | | | |
 | `machine.read`, `machine.manage` (see, pair, pause and remove the [machines of the organisation](own-machines.md); MCH-9) | ✓ | ✓ | | |
 | `environment.read` (which environments there are, how old their builds are; MCH-3, [environments](environments.md)) | ✓ | ✓ | ✓ | ✓ |
 | `environment.manage` (add, change, build and delete an environment, read what a build printed; MCH-3) | ✓ | ✓ | | |
@@ -186,7 +188,8 @@ the binder treats it like any denial. Every denial (404 or 403) rolls the transa
 `details: { action, reason }`, and counts `authz_decisions_total{action,allowed="false"}`. A non-member's denial
 is written without `org_id` (the organisation may not exist) and with `target_id` set to the organisation id; a
 member's denial belongs to the organisation. On-call answers "why can't this person do X" from that person's
-`authz.denied` rows. OPS-04 alerts when one person's `authz.denied` rows exceed 100 in 10 minutes (probing).
+`authz.denied` rows. A call that the gateway refuses in an open workspace, because the person's roles lack the right
+or they are only a viewer there, is such a row too, once for each right and connection. OPS-04 alerts when one person's `authz.denied` rows exceed 100 in 10 minutes (probing).
 
 `authorize()` costs one indexed membership read: p95 under 0.5 ms locally on 1,000 organisations and 20,000
 memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it; the limit is 2 ms).

@@ -1,12 +1,11 @@
 /**
  * The notices of large transfers (WEB-14 step 6).
  *
- * - An upload's notice: the file's name, its phase (hashing, uploading, importing) with a
- *   percentage, and **Cancel** until the runner starts writing it. A failure replaces the notice in
- *   place with the reason: busy (with the wait the platform gave), storage not available (with
- *   Retry and the request id), out of space, too large, switched off. While a notice with Retry is
- *   up the pick waits for the person: Retry uploads the file again (a new create, a new key),
- *   closing the notice leaves it out.
+ * - An upload's notice: the file's name, its phase (hashing, uploading, checking, importing) with a
+ *   percentage, **Pause** (SHW-8) and **Cancel** until the runner starts writing it. A failure replaces
+ *   the notice in place with the reason: out of space, too large, switched off. While a notice with
+ *   Retry is up the pick waits for the person: Retry goes on where the file was, closing the notice
+ *   leaves it out.
  * - A download's notice: "Preparing…" while the runner copies the file to storage, then the
  *   browser's own download takes over; a failure says why, with Retry.
  *
@@ -16,11 +15,13 @@
 import { i18n } from '@nexgile/shared/i18n'
 import { WORKSPACE_DOWNLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
+import { binarySize } from '@/lib/binary-size'
 import type { WebPage } from '../methods/types'
-import { largeFileFailure, LargeFileError, type LargeFiles, type UploadProgress } from './large-files'
-import type { UploadFile } from './signed-request'
+import { largeFileFailure, LargeFileError, type LargeFiles, type UploadProgress, type UploadWait } from './large-files'
 import { fileNameOf } from './open-file'
 import { sizeMb, type FileBreadcrumb } from './read-limits'
+import { PauseGate } from './send-file'
+import type { UploadFile } from './signed-request'
 
 /** Failures the person can try again from the notice. */
 const RETRYABLE = new Set<LargeFileError['reason']>(['busy', 'storage_unavailable', 'stopped', 'failed'])
@@ -40,6 +41,7 @@ export function uploadPhaseText(progress: UploadProgress): string {
   const percent = Math.max(0, Math.min(100, Math.round(progress.percent ?? 0)))
   if (progress.phase === 'hashing') return i18n.t('web.files.upload.hashing', { percent })
   if (progress.phase === 'uploading') return i18n.t('web.files.upload.uploading', { percent })
+  if (progress.phase === 'checking') return i18n.t('web.files.upload.checking')
   return i18n.t('web.files.upload.importing')
 }
 
@@ -47,7 +49,7 @@ export function uploadPhaseText(progress: UploadProgress): string {
 export function uploadFailureText(failure: LargeFileError, name: string): string {
   switch (failure.reason) {
     case 'too_large':
-      return i18n.t('web.files.upload.tooLarge', { name, limit: formatAttachmentBytes(failure.detail.limit ?? 0) })
+      return i18n.t('web.files.upload.tooLarge', { name, limit: binarySize(failure.detail.limit ?? 0) })
     case 'busy':
       return typeof failure.detail.retryAfterSeconds === 'number' && failure.detail.retryAfterSeconds > 0
         ? i18n.t('web.files.upload.busy', { name, count: Math.ceil(failure.detail.retryAfterSeconds) })
@@ -64,8 +66,16 @@ export function uploadFailureText(failure: LargeFileError, name: string): string
       return i18n.t('web.files.upload.stopped', { name })
     case 'cancelled':
       return i18n.t('web.files.upload.cancelled', { name })
+    case 'forbidden':
+      return i18n.t('web.files.upload.forbidden', { name })
+    case 'folder_gone':
+      return i18n.t('web.files.upload.folderGone', { name })
+    case 'folder_closed':
+      return i18n.t('web.files.upload.folderClosed', { name })
+    case 'bad_name':
+      return i18n.t('web.files.upload.badName', { name })
     default:
-      return i18n.t('web.files.upload.failed', { name })
+      return failure.detail.code === 'file_gone' ? i18n.t('web.files.upload.fileGone', { name }) : i18n.t('web.files.upload.failed', { name })
   }
 }
 
@@ -86,11 +96,16 @@ export async function uploadWithNotice(file: UploadFile, large: Pick<LargeFiles,
     // Each attempt has its own notice: one being closed is never brought back by the next
     const id = newId()
     const controller = new AbortController()
+    const gate = new PauseGate()
+    let now: UploadProgress = { phase: 'hashing', percent: 0 }
+    let waits: UploadWait | null = null
     let ours = false
     let hidden = false
     let shown = ''
     const show = (progress: UploadProgress) => {
-      const text = uploadPhaseText(progress)
+      now = progress
+      const text = gate.paused ? i18n.t('web.files.upload.paused', { percent: Math.round(progress.percent ?? 0) })
+        : waits ? i18n.t(waits === 'line' ? 'web.files.upload.lineGone' : 'web.files.upload.waits') : uploadPhaseText(progress)
       const cancellable = progress.phase !== 'importing'
       const key = `${text}|${cancellable}`
       if (hidden || key === shown) return
@@ -100,7 +115,18 @@ export async function uploadWithNotice(file: UploadFile, large: Pick<LargeFiles,
         message: file.name,
         description: text,
         sticky: true,
-        ...(cancellable ? { action: { label: i18n.t('web.files.upload.cancel'), onClick: () => controller.abort() } } : {}),
+        ...(cancellable ? {
+          action: {
+            label: i18n.t(gate.paused ? 'web.files.upload.goOn' : 'web.files.upload.pause'),
+            keepOpen: true,
+            onClick: () => {
+              if (gate.paused) gate.goOn()
+              else gate.pause()
+              show(now)
+            },
+          },
+          secondaryAction: { label: i18n.t('web.files.upload.cancel'), onClick: () => controller.abort() },
+        } : {}),
         // Closed by the person: the upload goes on, and its result still shows
         onDismiss: () => {
           if (!ours) hidden = true
@@ -109,7 +135,15 @@ export async function uploadWithNotice(file: UploadFile, large: Pick<LargeFiles,
     }
     let failure: LargeFileError
     try {
-      const { path } = await large.uploadLarge(file, { signal: controller.signal, onProgress: show })
+      const { path } = await large.uploadLarge(file, {
+        signal: controller.signal,
+        gate,
+        onProgress: show,
+        onWait: (why) => {
+          waits = why
+          show(now)
+        },
+      })
       ours = true
       page.dismissToast(id)
       return path

@@ -35,7 +35,7 @@ bun run local:dev stop
 | Workspaces | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503. With `--workspaces`: on Fly.io ([Workspaces on Fly.io](#workspaces-on-flyio)) | Yes, in containers of the machine |
 | The fake model, the fake GitHub | No | Yes |
 | The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)), the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) the fake open Git hosts ([Fake open Git hosts](#fake-open-git-hosts)) and the fake chat programs ([Fake chat programs](#fake-chat-programs)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket), 4143 (open Git hosts), 4145 (chat programs). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket), 4143 (open Git hosts), 4145 (chat programs), 4146 (clouds). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -166,8 +166,8 @@ staging's.
 
 ```sh
 bun run local:dev --local-db --detach
-bun run admin flags set studio.enabled --allow-org acme-dev
-bun run admin flags set studio.gaps.hst --allow-org acme-dev
+bun run admin flags set studio.enabled --allow-org acme-dev --reason "On my machine" --operator owner@acme.test
+bun run admin flags set studio.gaps.hst --allow-org acme-dev --reason "On my machine" --operator owner@acme.test
 ```
 
 Then open http://localhost:5180/o/acme-dev/studio/runtimes/trial and ask for one. Its Console answers at
@@ -277,7 +277,7 @@ Flags of `cloud:dev` and `cloud:reset`:
 | `--detach` | Exit after the ready table. |
 | `--only=<ids>` | Start only these host services and the ones they depend on. |
 | `--no-web` | Do not start the web app. |
-| `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. With `dist` the web service runs `web:build` first, which takes about 2 minutes on 4 cores and longer beside workspaces that are indexing, so its start may take up to 15 minutes instead of the dev server's 90 s (a failed build stops `cloud:dev` at once). |
+| `--web=dev\|dist\|tests` | The Vite dev server (default), the production build served by WEB-10's `web:serve`, or with `tests` the development version of the app in a few files, which the [browser tests at GitHub](../../apps/web/e2e/README.md#the-build-for-the-tests) open. With `dist` the web service runs `web:build` first, which takes about 2 minutes on 4 cores and longer beside workspaces that are indexing, so its start may take up to 15 minutes instead of the dev server's 90 s (a failed build stops `cloud:dev` at once). |
 | `--github=fake\|app` | The fake GitHub (default) or your own test GitHub App. |
 | `--gitlab=fake\|off` | Start the fake GitLab on `https://localhost:4111` (RUN-19; off by default), see "Fake GitLab". |
 | `--llm=fake\|real` | Configure the host runner with the fake model (default), or add nothing (you enter your own key in the web app). |
@@ -304,6 +304,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4142 | fake Bitbucket (RPO-4) | `NEXGILE_DEV_BITBUCKET_PORT` |
 | 4143 | fake open Git hosts (BLD-7) | `NEXGILE_DEV_OPEN_GIT_PORT` |
 | 4145 | made-up chat programs (DOR-5) | `NEXGILE_DEV_CHATS_PORT` |
+| 4146 | made-up clouds (MCH-13) | `NEXGILE_DEV_CLOUDS_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
 | 5181 | frames origin (WEB-13) | `NEXGILE_DEV_FRAMES_PORT` |
 | 5442 | PostgreSQL | `NEXGILE_DEV_PG_PORT` |
@@ -335,6 +336,11 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4180 | made-up indexes of the agent stack, with the five ports after it (only `bun run agents:dev --features=knowledge` with `outside_index` or `knowledge_facts`: the made-up Neo4j also has the machines and halls of a plant, for the facts of a knowledge base) | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
+| 5446 | PostgreSQL of the made-up company (only `bun run company:dev`, [guide](../agents/made-up-company.md)) | `NEXGILE_DEV_COMPANY_PG_PORT` |
+| 5447 | SQL Server of the made-up company, its ERP (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_ERP_PORT` |
+| 5448 | MySQL of the made-up company, its Support (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_SUPPORT_PORT` |
+| 4190 | made-up Snowflake of the made-up company, its warehouse (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_WAREHOUSE_PORT` |
+| 4191 | made-up Salesforce of the made-up company (only `bun run company:dev`) | `NEXGILE_DEV_COMPANY_SALESFORCE_PORT` |
 
 The doctor checks every port above (4318 and 3300 only with `--profile=otel`), including the ones
 reserved for services later issues add (4111, 4130, 5181), so those issues do not change the
@@ -445,7 +451,7 @@ host service and to `docker compose`. Rules:
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
 | `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
 | `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`, `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` | `5`, `900000`: the cap and wall time of an Ask the agent turn that runs a workflow skill (Get started, Reverse engineering) | BRN-1.1 |
-| `SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD`, `SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS` | `10`, `3600000`: the cap and time of one request to write, all parts of its answer together (with `specs.full_depth`) | TIM-1 |
+| `SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD`, `SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS` | `10`, `3600000`: the cap and time of one request to write, all parts of its answer together | TIM-1 |
 | `SPECS_RECOVERY_AREA_MAX_COST_USD`, `SPECS_RECOVERY_ORG_DAILY_COST_USD` | `5`, `25`: the cap of one try of an area of a long recovery run, and what an organisation's runs may cost in a UTC day | RPO-7 |
 | `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`, `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`, `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` | `200`, `30`, `20`: the suggestions, the documents written in and the comments of one Ask the agent answer | AGT-2.3 |
 | `PLATFORM_HOSTED_MODEL_API_KEY`, `PLATFORM_HOSTED_MODEL_FAKE_URL`, `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | generated, the fake model (`http://127.0.0.1:4120/v1`, or `host.docker.internal` in provider mode; set by cloud:dev), `5`: Nexgile's own model for the Specs agent, offered to no organisation until `bun run admin flags set specs.hosted_model --allow-org <slug>` ([organisation-ai.md](organisation-ai.md#nexgiles-model)) | ACC-5 |
@@ -456,9 +462,11 @@ host service and to `docker compose`. Rules:
 | `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `BITBUCKET_FAKE_URL` | `http://127.0.0.1:4142`: `bitbucket.org` and `api.bitbucket.org` answer from the made-up workspace, and `bitbucket.contoso.test` as a Data Center server ([Fake Bitbucket](#fake-bitbucket)); empty for the real ones; refused outside development and test | RPO-4 |
 | `SOURCES_FAKE_URL` | `http://127.0.0.1:4130`: the made-up sources answer without HTTPS when a person signs in to one with their own account ([personal-sign-ins.md](personal-sign-ins.md#on-a-developers-machine)); empty for HTTPS only; refused outside development and test | CTL-7 |
+| `ADVISORIES_URL` | `http://127.0.0.1:4130/advisories`: the made-up open database of weaknesses, with which the packages of the repositories are compared ([are-we-affected.md](are-we-affected.md#on-a-developers-machine)); empty for none; without the line the real one is read, 300 MB a day | SCN-4 |
 | `PLATFORM_PUSH_TEST_ORIGIN` | `http://127.0.0.1:4140`: a browser of a test gets its address there (`POST /_dev/pushbrowser`), and what the platform sent to it is read with `POST /_dev/pushmessages` ([on-the-phone.md](on-the-phone.md)). A real browser uses its maker's push service all the same | EVR-1 |
 | `OPEN_GIT_FAKE_URL` | `http://127.0.0.1:4143`: `github.com`, `gitlab.com` and `git.northwind.test` answer from made-up repositories where Studio takes in a skill by its address ([Fake open Git hosts](#fake-open-git-hosts)); empty for the real ones; refused outside development and test | BLD-7 |
 | `CHAT_PROGRAMS_FAKE_URL` | `http://127.0.0.1:4145`: `slack.com` and `api.slack.com` answer from the made-up chat programs where [Settings, Chat programs](chat-programs.md) connects one ([Fake chat programs](#fake-chat-programs)); empty for the real ones; refused outside development and test | DOR-5 |
+| `CLOUDS_FAKE_URL` | `http://127.0.0.1:4146`: Amazon, Google, Azure and a Vault answer from the made-up clouds where [Settings, Cloud sign-in](cloud-sign-in.md) checks one ([Fake clouds](#fake-clouds)); empty for the real ones; refused outside development and test | MCH-13 |
 | `STUDIO_TRIALS_PROVIDER`, `STUDIO_TRIALS_ADDRESS`, `STUDIO_TRIALS_PLACE`, `STUDIO_TRIALS_DATABASE`, `STUDIO_TRIALS_OPERATORS`, `STUDIO_TRIALS_MODEL_ADDRESS`, `STUDIO_TRIALS_MODEL_KEY` | `made-up`, `http://trials.localhost:4100`, `This computer`, the stack's own `DATABASE_URL`, `operator@nexgile.test`, the fake model, generated: the Runtimes for trials of Studio as programs of this machine, each with a database of its own ([Runtimes for trials](#runtimes-for-trials)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | HST-1 |
 | `STUDIO_HOSTED_REAL`, `STUDIO_HOSTED_REGIONS`, `STUDIO_HOSTED_HERE_NAME`, `STUDIO_HOSTED_HERE_PROVIDER`, `STUDIO_HOSTED_HERE_ADDRESS`, `STUDIO_HOSTED_HERE_DATABASE`, `STUDIO_HOSTED_HERE_REACHES` | `all`, `here`, `This computer`, `made-up`, `http://hosted.localhost:4100`, the stack's own `DATABASE_URL`, `localhost:5180,localhost:4153,business.test:4151`: the hosted Runtimes for real work, each a program of this machine with a database and a gateway of its own ([Hosted Runtimes for real work](#hosted-runtimes-for-real-work)); offered to no organisation until `bun run admin flags set studio.gaps.hst --allow-org <slug>`; never with staging's database; refused outside development and test | RDY-6 |
 | `STUDIO_HOSTED_PLACES`, `STUDIO_HOSTED_PLACE_ONE_NAME`, `STUDIO_HOSTED_PLACE_ONE_KEY`, `STUDIO_HOSTED_PLACE_TWO_NAME`, `STUDIO_HOSTED_PLACE_TWO_KEY`, `STUDIO_HOSTED_PROMISE`, `STUDIO_HOSTED_OPERATORS`, `STUDIO_HOSTED_SUPPORT` | `one,two` with made-up names and keys, `99.9`, `operator@nexgile.test`, `support@nexgile.test`: who measures [hosted Runtimes](#hosted-runtimes-for-real-work), what is promised, and who of Nexgile looks after them ([hosted-runtime-operators.md](../agents/hosted-runtime-operators.md#measure-from-two-places)) | RDY-8 |
@@ -503,12 +511,13 @@ them in dependency order and waits for each health check before the services tha
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `fake-open-git` | `bun --watch infra/dev/fake-open-git.ts --port 4143`: made-up repositories that everybody can read ([Fake open Git hosts](#fake-open-git-hosts)) | 4143 | `GET /healthz` | always on (BLD-7) |
 | `fake-chats` | `bun --watch infra/dev/fake-apps.ts --port 4145`: a made-up Slack to write in ([Fake chat programs](#fake-chat-programs)) | 4145 | `GET /healthz` | always on (DOR-5) |
+| `fake-clouds` | `bun --watch infra/dev/fake-clouds.ts --port 4146`: a made-up Amazon, Google Cloud, Azure and Vault that take the platform's tokens, or not ([Fake clouds](#fake-clouds)) | 4146 | `GET /healthz` | always on (MCH-13) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
 | `runner` | `bun run dev` in `apps/cloud-runner`; until then the stand-in `bun run packages/server/src/index.ts` (after `bun run server:build:subprocess`) | 9100 RPC, 9101 health | `GET /ready` (200 once bootstrap is done and the engine's WebSocket listens; `/health` answers from process start, seconds earlier, and the stand-in served only that) | stand-in |
 | `webhook-proxy` | `smee-client` from `NEXGILE_DEV_WEBHOOK_PROXY_URL` to platform-api's webhook route; only with `--github=app` and that variable set | none | runs without exiting | off with `--github=fake` |
-| `container-gateway` | `bun infra/dev/relay.ts --host <bridge gateway> --ports 4100,4101,4110,4111,4112,4120,4130`; only with `NEXGILE_DEV_RUNNERS=provider` on Docker Engine for Linux | those ports on the gateway address | the fake GitHub's `GET /healthz` through the relay | off in host mode and on Docker Desktop |
+| `container-gateway` | `bun infra/dev/relay.ts --host <bridge gateway> --ports 4100,4101,4110,4111,4112,4120,4130,4146`; only with `NEXGILE_DEV_RUNNERS=provider` on Docker Engine for Linux | those ports on the gateway address | the fake GitHub's `GET /healthz` through the relay | off in host mode and on Docker Desktop |
 
 A service whose package has no `dev` script (or whose helper file does not exist) shows
 "skipped (added by <ID>)" and does not fail the command; adding the script makes it start, with
@@ -556,13 +565,13 @@ runner reads the file (`NEXGILE_RUNNER_DEV_TOKEN_FILE`). The token never reaches
 a log file: the stand-in's `NEXGILE_SERVER_TOKEN=` line is dropped and the value is replaced by
 `[redacted]` wherever else it would appear.
 
-Talk to it with the internal CLI (`docs/cli.md`):
+Talk to it with the internal test client (`docs/test-client.md`):
 
 ```bash
 TOKEN="$(cat infra/.data/runner-1/token)"
-bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:9100 --token "$TOKEN"
-bun run apps/cli/src/index.ts session create --name stack-check --url ws://127.0.0.1:9100 --token "$TOKEN"
-bun run apps/cli/src/index.ts send <session id> "hello" --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/test-client/src/index.ts ping --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/test-client/src/index.ts session create --name stack-check --url ws://127.0.0.1:9100 --token "$TOKEN"
+bun run apps/test-client/src/index.ts send <session id> "hello" --url ws://127.0.0.1:9100 --token "$TOKEN"
 ```
 
 `send` prints the fake model's reply, "Hello from the fake model of the local stack. No real
@@ -590,9 +599,10 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 A runner container reaches the host at `host.docker.internal`, and only through RUN-09's egress
 gateway (never the `nexgile-dev` network of PostgreSQL): platform-api's internal listener on 4101,
 the fake GitHub on 4110 and 4112, and the fake model at `http://host.docker.internal:4120/v1`.
-The fake OAuth MCP server (`http://host.docker.internal:4130`) is reached only by a workspace whose
-organisation lists `host.docker.internal` on Settings > Network access: that list takes host names
-without ports, so platform-api adds `host.docker.internal:4130` to the gateway's list for it.
+The fake OAuth MCP server (`http://host.docker.internal:4130`) and the made-up clouds
+(`http://host.docker.internal:4146`) are reached only by a workspace whose organisation lists
+`host.docker.internal` on Settings > Network access: that list takes host names without ports, so
+platform-api adds the two with their ports to the gateway's list for it.
 platform-api logs `runner_docker_egress_registered` when it starts; each workspace then has a gateway
 container and an internal network, both named `nexgile-egress-<workspace id>`, which stay while the
 workspace is stopped and go when it is deleted.
@@ -659,6 +669,17 @@ The browser tests that need it say so when they are skipped, and run with `NEXGI
 
 ```sh
 NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MADE_UP_NAMES=1 bun run test:e2e:web -- pull-request-review-hosts.e2e.ts --project=chromium
+```
+
+The same program serves a small made-up web to the workspaces over plain HTTP (`infra/dev/made-up-sites.ts`: a search engine and two
+sites), so that an agent of Specs can search it. The real search engine asks many machines for a captcha, and the agent then stops
+([ADR 0017](../adr/0017-specs-agent-web-search.md)). platform-api and the test have to name the made-up one:
+
+```sh
+export SPECS_WEB_SEARCH_URL='http://search.contoso.test/html/?q={query}'
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+bun infra/dev/made-up-names.ts up      # in a second terminal
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MADE_UP_NAMES=1 bun run test:e2e:web -- specs-agent-web.e2e.ts --project=chromium
 ```
 
 ## Fake AI model
@@ -1008,6 +1029,22 @@ curl 'http://127.0.0.1:4130/incidents/_dev/record?run=night-1'                  
 The source of the workspace is `http://host.docker.internal:4130/incidents/night-1/mcp` with the token `made-up-grafana-token` (a workspace in a container; `127.0.0.1` for the host runner). The fake AI
 model plays the agent (`infra/dev/made-up-investigator.ts`): it asks the sources and gives the report that a careful person would write.
 
+## A made-up test environment to sign in to
+
+[Sign-ins of the browser](browser-sign-ins.md) need a site that asks for one. `fake-oauth-mcp` has as many as you like at `http://host.docker.internal:4130/test-shop/<name>`: each name is a shop
+of its own, made when somebody opens it (`infra/dev/fake-test-shop.ts`). The user is `buyer@shop.test`, the password `made-up-shop-word-41`, and the key of its authenticator `JBSWY3DPEHPK3PXP`.
+A workspace in a container reaches it when the organisation allows `host.docker.internal` under **Settings > Network access**. Name it in `.nexgile/browser.json`:
+
+```json
+{ "environments": { "staging": { "kind": "staging", "url": "http://host.docker.internal:4130/test-shop/web", "accounts": { "buyer": { "username": "buyer@shop.test", "password": "secret:SHOP_PASSWORD" } } } } }
+```
+
+```sh
+curl http://127.0.0.1:4130/test-shop/_dev/web                      # how many are signed in, and each try: whether it got in
+curl -d '{"end":true}' http://127.0.0.1:4130/test-shop/_dev/web    # every session ends, as with a site that ends them after an hour
+curl -d '{"password":"another"}' http://127.0.0.1:4130/test-shop/_dev/web    # also "code": true, "riddle": true, "tied": true, "hours": 1, "slowMs": 5000
+```
+
 ## A made-up shop to ask
 
 [Databases that a chat can ask](data-connections.md) need a database. This makes one in the PostgreSQL of the stack: customers, orders, articles
@@ -1324,6 +1361,39 @@ curl -H "$J" -d '{"in":"Shop team/bugs","rights":[]}' $D/teams/consent
 ```
 
 What is in it is gone when the server stops.
+
+## Fake clouds
+
+`infra/dev/fake-clouds.ts` (port 4146) is an account of Amazon, a project of Google Cloud, a tenant of Azure and a Vault that somebody has told to trust this
+platform ([sign-in to a cloud account](cloud-sign-in.md)). It reads the platform's public keys and checks each token as the real ones do: who made it, for whom,
+since when and until when, and the subject. What it gives back opens a made-up bucket, a container or a secret, and nothing else.
+
+The first part of a path is the host that a program means, so that the clouds' own programs work with it. In a workspace the host is
+`host.docker.internal` in place of `127.0.0.1`, and the organisation's network list has to name it:
+
+```sh
+D=http://127.0.0.1:4146; J='content-type: application/json'
+curl $D/_dev                               # what it trusts, what lies in the buckets, and every command
+# an Amazon account with a role that takes the work of one repository on one branch
+curl -H "$J" -d '{"aws":{"account":"111122223333","buckets":["shop-demo"],
+  "providers":[{"issuer":"http://localhost:5180","audiences":["sts.amazonaws.com"]}],
+  "roles":[{"name":"nexgile-readonly","allow":[{"action":"s3:*","resource":"arn:aws:s3:::shop-demo/*"}],"trust":{"Statement":[{"Effect":"Allow",
+    "Principal":{"Federated":"arn:aws:iam::111122223333:oidc-provider/localhost:5180"},"Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{
+    "localhost:5180:aud":"sts.amazonaws.com","localhost:5180:sub":"org:acme-dev:repo:acme/shop-demo:branch:main"}}}]}}]}}' $D/_dev/setup
+AWS_ENDPOINT_URL_STS=$D/sts.us-east-1.amazonaws.com aws sts get-caller-identity
+# a cloud whose clock goes ten minutes ahead
+curl -H "$J" -d '{"ahead":600}' $D/_dev/clock
+```
+
+What was set is gone when the server stops.
+
+## Made-up Android phones
+
+With `NEXGILE_DEV_RUNNERS=provider` each workspace of size `large` can start [phones](phone-apps.md) on any computer: the stack sets
+`RUNNER_PHONES_ON_TRIAL=made-up`, and the workspace fetches small programs of `infra/dev/fake-android/` from the stack that answer as Google's emulator
+and its bridge do. Turn on `cloud.phone_emulator` and accept the licence under **Settings, Workspaces**. An app for them is a few lines of JSON
+(`MadeUpApp` in `infra/dev/fake-android/notes.ts`), so nothing of Android is built. `bun infra/runner/phone-smoke.ts --made-up --kills 30` checks a runner
+image with them and kills it at random moments; without `--made-up` it does all of it with the real emulator, on a computer with `/dev/kvm`.
 
 ## A made-up company network
 

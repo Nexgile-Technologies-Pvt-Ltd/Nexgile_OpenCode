@@ -43,6 +43,7 @@ const NOT_IN_THE_LISTS: Array<[RegExp, string]> = [
   [/^git-relay\//, 'the same, through the relay'],
   [/^dev\/billing\//, 'pages of the made-up bank of a developer'],
   [/^dev\/objects\//, 'the object store of a developer, which is a folder'],
+  [/^computers\/line$/, 'the line of a person\'s own computer: a WebSocket, which the desktop app opens (modules/computers/line.ts)'],
   [/^does-not-exist$/, 'an example of an address that there is not'],
   [/^orgs\/:orgId\/things$/, 'an example of how to write a route'],
 ]

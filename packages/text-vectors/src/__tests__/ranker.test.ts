@@ -16,6 +16,11 @@ const say = (one: unknown) => process.stdout.write(JSON.stringify(one) + '\\n')
 if (process.argv[2] === 'dies') process.exit(1)
 if (process.argv[2] === 'silent') await new Promise(() => {})
 say({ ready: true })
+if (process.argv[2] === 'deaf') {
+  require('node:fs').closeSync(0)
+  await Bun.sleep(600)
+  process.exit(0)
+}
 for await (const line of console) {
   const { id, question, texts } = JSON.parse(line)
   if (question === 'die') process.exit(1)
@@ -50,6 +55,27 @@ describe('a program that sorts', () => {
     expect(await Promise.all([ranker.rank('q', ['3', '9', '1']), ranker.rank('q', ['5'])])).toEqual([[0.3, 0.9, 0.1], [0.5]])
     expect(pids).toHaveLength(1)
     expect(ranker.model).toBe(RANKING_MODEL.name)
+  })
+
+  test('one that takes no question any more is no error of the process that asks it, whatever the length of the question', async () => {
+    const unhandled: unknown[] = []
+    const note = (error: unknown) => void unhandled.push(error)
+    const errors = process as unknown as Record<'on' | 'off', (event: string, hear: (error: unknown) => void) => void>
+    errors.on('unhandledRejection', note)
+    try {
+      for (const text of ['3', '3'.repeat(3_000_000)]) {
+        const ranker = rankerOf({}, 'deaf')
+        ranker.warm?.()
+        await Bun.sleep(200)
+        const problem = await problemOf(ranker.rank('q', [text]))
+        expect(problem).toBeInstanceOf(EmbedUnavailable)
+        expect(String(problem)).toContain('the model stopped')
+      }
+      await Bun.sleep(20)
+      expect(unhandled).toEqual([])
+    } finally {
+      errors.off('unhandledRejection', note)
+    }
   })
 
   test('has none of our secrets in its environment', async () => {

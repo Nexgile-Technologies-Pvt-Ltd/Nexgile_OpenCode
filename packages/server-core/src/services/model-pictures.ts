@@ -28,16 +28,24 @@ export interface ModelPicturesHost {
   seesImages?: boolean
 }
 
-export async function lookAt3dModel({ path, sides }: LookAt3dModelToolArgs, { folders, workspaceRootPath, seesImages }: ModelPicturesHost): Promise<ToolPictures> {
+/** Which files a tool may read for the agent of a chat: those in its folders, as far as the agent itself may read them. */
+export function filesOfChat({ folders, workspaceRootPath }: Pick<ModelPicturesHost, 'folders' | 'workspaceRootPath'>): { root: string; mayRead: (file: string) => boolean } {
   const known = folders.filter((folder): folder is string => !!folder)
   const open = [...known, join(workspaceRootPath, WORKSPACE_UPLOADS_DIR)].flatMap(folder => realPath(folder) ?? [])
   const root = known[0] ?? workspaceRootPath
   const checker = getAgentIgnoreChecker({ workspaceRootPath, workingDirectory: known[0] })
-  const mayRead = (file: string): boolean => {
-    // One that is not there has no real path: the answer is that there is none
-    const real = realPath(file) ?? resolve(file)
-    return open.some(folder => isIn(real, folder)) && [...new Set([file, real])].every(one => !isSensitiveFile(one, root, { exempt: isSecretsExempt }) && !checker.isIgnored(one, { cwd: root }))
+  return {
+    root,
+    mayRead: (file) => {
+      // One that is not there has no real path: the answer is that there is none
+      const real = realPath(file) ?? resolve(file)
+      return open.some(folder => isIn(real, folder)) && [...new Set([file, real])].every(one => !isSensitiveFile(one, root, { exempt: isSecretsExempt }) && !checker.isIgnored(one, { cwd: root }))
+    },
   }
+}
+
+export async function lookAt3dModel({ path, sides }: LookAt3dModelToolArgs, { folders, workspaceRootPath, seesImages }: ModelPicturesHost): Promise<ToolPictures> {
+  const { root, mayRead } = filesOfChat({ folders, workspaceRootPath })
   try {
     const { text, images } = await takeModelPictures({ path, folder: root, sides, mayRead })
     if (seesImages !== false) return { ok: true, text, images }

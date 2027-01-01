@@ -6,7 +6,7 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import type { WhyOf } from './form.ts'
 import { nounsOf, type WorkKind } from './kinds.ts'
-import { shortDayIn, weekdayIn } from '../ui/time.ts'
+import { nearDayIn, shortDayIn, weekdayIn } from '../ui/time.ts'
 
 export type AgentScore = Answer<'quality.list'>['agents'][number]
 /** Whether a test can be made out of a run in this area. */
@@ -74,16 +74,16 @@ export function badgesOf(texts: Texts, { change, critical, warnings, setting }: 
 }
 
 /** `Monday`, and longer ago `12 Dec` */
-const sinceIn = (language: Texts['language'], day: string, today: string): string => (day > daysLater(today, -7) ? weekdayIn(language, day) : shortDayIn(language, day))
+const sinceIn = (language: Texts['language'], day: string, today: string): string => (day > daysLater(today, -7) ? weekdayIn(language, day) : nearDayIn(language, day, today))
 
 /** `Warning sent on 21 Dec: …`. Somebody was told on the morning after the day that has the mark. */
-export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[]): string {
+export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[], today?: string): string {
   const marked = days.findLast(({ warned }) => warned === warning.why)?.day
   const what = warning.why === 'under'
-    ? t('quality.warned.under', { count: warning.days, limit: scoreIn(language, warning.limit) })
+    ? t('quality.warned.under', { days: warning.days, score: scoreIn(language, warning.average), limit: scoreIn(language, warning.limit) })
     : t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
   const told = warning.toolTitle === null ? what : t('quality.warned.ofTool', { tool: visible(warning.toolTitle), what })
-  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: shortDayIn(language, daysLater(marked, 1)), what: told })
+  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: nearDayIn(language, daysLater(marked, 1), today), what: told })
 }
 
 /** Why there is no result, or not yet. */
@@ -174,9 +174,16 @@ export function newlyCritical({ versions }: Pick<ScoreDays, 'versions'>): { vers
 export const isLowResult = ({ result, goodFrom }: Pick<Judgement, 'result' | 'goodFrom'>): boolean => result !== null && result < goodFrom
 
 /** Why nothing stands where a judge or a person has said why. Null: it stands there, or there is nothing to say. */
-export function hiddenText({ t }: Pick<Texts, 't'>, words: JudgedRun['words']): string | null {
-  return words === 'shown' ? null : t(words === 'hidden' ? 'quality.words.hidden' : 'quality.words.others')
+export function hiddenText({ t }: Pick<Texts, 't'>, { words, message }: Pick<JudgedRun, 'words'> & Partial<Pick<JudgedRun, 'message'>>): string | null {
+  if (words === 'shown') return null
+  // in a conversation nothing has to be read with anybody's access: what was said in it is theirs, and no role reads it
+  const isOfTalk = message != null
+  if (words === 'hidden') return t(isOfTalk ? 'quality.words.hidden.ofTalk' : 'quality.words.hidden')
+  return t(isOfTalk ? 'quality.words.ofTalk' : 'quality.words.others')
 }
+
+/** Who does not read the words is told so once above a list, and not at each run. */
+export const hiddenAbove = (texts: Pick<Texts, 't'>, runs: ReadonlyArray<Pick<JudgedRun, 'words' | 'message'>>): string[] => [...new Set(runs.flatMap((run) => (run.words === 'hidden' ? [hiddenText(texts, run)!] : [])))]
 
 export interface Gap {
   from: string
@@ -204,6 +211,21 @@ export function namesOf(releases: readonly OneRelease[], needs: number): Array<O
     else names.push({ ...one, isAtEnd, count: 1 })
   }
   return names
+}
+
+/**
+ * Where the name of the limit stands, so that no score runs through it: at the end of its line, or at the start when the scores cross the limit below the end only. It is above the line
+ * where the scores are below it.
+ */
+export function placeOfLimit(scores: ReadonlyArray<number | null>, limit: number): { isAtStart: boolean; isAbove: boolean } {
+  const share = Math.ceil(scores.length / 4)
+  const [start, end] = [scores.slice(0, share), scores.slice(-share)].map((part) => {
+    const those = part.filter((score) => score !== null)
+    const below = those.filter((score) => score < limit).length
+    return { isCrossed: below > 0 && below < those.length, isAbove: those.length > 0 && those.reduce((sum, score) => sum + score, 0) / those.length < limit }
+  }) as [{ isCrossed: boolean; isAbove: boolean }, { isCrossed: boolean; isAbove: boolean }]
+  const isAtStart = end.isCrossed && !start.isCrossed
+  return { isAtStart, isAbove: (isAtStart ? start : end).isAbove }
 }
 
 /** Days on which a sample was taken and nothing was judged. Days beside each other with the same reason stand together. */

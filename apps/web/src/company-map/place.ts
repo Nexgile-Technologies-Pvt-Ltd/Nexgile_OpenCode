@@ -1,0 +1,49 @@
+/** What the page of the company map shows, as it stands in the address (CMP-4). Nothing of what somebody writes is ever in it. */
+import { COMPANY_MAP_KINDS, type CompanyMapKind } from '@nexgile/platform-client'
+import type { MapKey } from '../studio/ontology/map-entry'
+import { filterCount, keyText, NO_FILTERS, placeOf as placeInProject, type MapFilters } from '../studio/ontology/place'
+
+export interface CompanyFilters extends MapFilters {
+  /** The part of the company, such as "Sales". `none`: entries without one. */
+  area: string | null
+}
+/** People come here to find something, so the list begins with everything. In Studio they come to decide. */
+export const ALL: CompanyFilters = { ...NO_FILTERS, state: 'all', area: null }
+
+/** Beside the list: several entries that are approved together, or a new one that is written by hand. */
+export const ENTRY_PAGES = ['together', 'new'] as const
+export type EntryPage = (typeof ENTRY_PAGES)[number]
+
+export interface EntriesPlace {
+  filters: CompanyFilters
+  entry: MapKey | null
+  page: EntryPage | null
+  /** Of a new entry. Null: the person chooses it first. */
+  make: CompanyMapKind | null
+}
+const among = <T extends string>(value: string | null, all: readonly T[]): value is T => (all as readonly (string | null)[]).includes(value)
+const AREA = 60
+
+/** An address that somebody typed or that is old: what it cannot say is left out. */
+export function placeOf(search: string): EntriesPlace {
+  const query = new URLSearchParams(search)
+  const { filters } = placeInProject(search)
+  const [kind, page, make, state] = [query.get('kind'), query.get('page'), query.get('make'), query.get('state')]
+  const [, kindOfEntry = null, id = ''] = /^([a-z]+)\/(.{1,64})$/u.exec(query.get('entry') ?? '') ?? []
+  const entry = among(kindOfEntry, COMPANY_MAP_KINDS) ? { kind: kindOfEntry, id } : null
+  const shown = entry === null && among(page, ENTRY_PAGES) ? page : null
+  return {
+    filters: { ...filters, state: filters.state === state ? filters.state : 'all', kind: among(kind, COMPANY_MAP_KINDS) ? kind : null, area: query.get('area')?.slice(0, AREA) || null },
+    entry,
+    page: shown,
+    make: shown === 'new' && among(make, COMPANY_MAP_KINDS) ? make : null,
+  }
+}
+
+/** The query of the address. Null takes a name out of it. */
+export function queryOf({ filters: { state, search, ...filters }, entry, page, make }: EntriesPlace): Record<string, string | null> {
+  const shown = entry ? null : page
+  return { ...filters, state: state === 'all' ? null : state, search: search.trim() || null, entry: entry && keyText(entry), page: shown, make: shown === 'new' ? make : null }
+}
+
+export const filtersChosen = (filters: CompanyFilters): number => filterCount(filters) + (filters.area === null ? 0 : 1)

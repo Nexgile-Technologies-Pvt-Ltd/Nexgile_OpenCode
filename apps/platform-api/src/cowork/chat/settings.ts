@@ -169,7 +169,8 @@ export async function programProblems(tx: OrgTx, id: string): Promise<ChatProble
     select x.at, x.code, x.word, case when r.is_private then null else r.name end as room from (
       select m.problem_at as at, m.problem as code, m.problem_word as word, m.place from cowork_chat_messages m where m.org_id = ${tx.orgId} and m.program_id = ${id} and m.problem is not null
       union all select e.done_at, e.result, null, e.place from cowork_chat_events e where e.org_id = ${tx.orgId} and e.program_id = ${id} and e.result in ('failed', 'too_old', 'approval_unknown')
-    ) x left join cowork_chat_conversations c on c.org_id = ${tx.orgId} and c.program_id = ${id} and c.place = x.place left join cowork_chat_rooms r on r.org_id = ${tx.orgId} and r.id = c.room_id
+    ) x left join cowork_chat_conversations c on c.org_id = ${tx.orgId} and c.program_id = ${id} and c.place = x.place
+    left join cowork_chat_rooms r on r.org_id = ${tx.orgId} and r.id = coalesce(c.room_id, case when x.place like '^%' then substring(x.place from 2)::uuid end)
     order by x.at desc nulls last limit ${L.problems}`
   return rows.filter((row) => row.at !== null).map(({ at, ...row }) => ({ at: at.toISOString(), ...row }))
 }

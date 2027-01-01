@@ -252,6 +252,36 @@ console.log(length, hash.digest('hex'), 'why? because')
     expect(asked).toEqual([[5 * MB, file.length], [0, MB]])
   }, 20_000)
 
+  test('of large ones fewer are at work than of all, and a small one waits for none of them, also when some that waited are not wanted any more', async () => {
+    const log = join(folder, 'large.log')
+    writeFileSync(log, '')
+    const child = join(folder, 'large.ts')
+    writeFileSync(child, `import { appendFileSync } from 'node:fs'
+const [name, ms] = process.argv.slice(2)
+appendFileSync(${JSON.stringify(log)}, '+' + name + '\\n')
+await Bun.sleep(Number(ms))
+appendFileSync(${JSON.stringify(log)}, '-' + name + '\\n')
+console.log(name)
+export {}
+`)
+    const { run: begin } = ownProcess({ child, atOnce: 3, largeOnes: { from: 5 * MB, atOnce: 2 }, mostMs: 20_000, mostMemory: 1_000 * MB })
+    const goes = (name: string, given: Uint8Array | Readable, ms: number, signal?: AbortSignal) => begin(given, { args: [name, String(ms)], ...(signal && { signal }) })
+    const stop = new AbortController()
+    const large = ['L1', 'L2', 'L3', 'L4'].map((name, at) => goes(name, at % 2 === 0 ? readable() : file, 700))
+    const notWanted = goes('L5', readable(), 700, stop.signal).catch((error: Error) => error.message)
+    const last = goes('L6', readable(), 100)
+    const small = [goes('s1', new Uint8Array(10), 50), goes('s2', { size: 5 * MB - 1, read: async (from, to) => new Uint8Array(to - from) }, 50)]
+    stop.abort(new Error('not any more'))
+    expect(await notWanted).toBe('not any more')
+    expect(await Promise.all([...large, last, ...small])).toEqual(['L1', 'L2', 'L3', 'L4', 'L6', 's1', 's2'].map((said) => ({ ok: true, said: `${said}\n` })))
+    const lines = readFileSync(log, 'utf8').split('\n').filter(Boolean)
+    const most = (of: RegExp): number => Math.max(...lines.map((_, at) => lines.slice(0, at + 1).filter((line) => of.test(line)).reduce((open, line) => open + (line[0] === '+' ? 1 : -1), 0)))
+    expect([most(/L/), most(/./)]).toEqual([2, 3])
+    // both small ones are done before the third large one begins
+    expect(lines.indexOf('-s2')).toBeLessThan(lines.indexOf('+L3'))
+    expect(lines.some((line) => line.includes('L5'))).toBe(false)
+  }, 20_000)
+
   test('when they cannot be read, the work ends with that, and the place is free again', async () => {
     const lost = ownProcess({ child: asks, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
     const args = [JSON.stringify([[0]])]

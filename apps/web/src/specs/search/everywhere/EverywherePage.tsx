@@ -5,7 +5,8 @@
  *
  * - The words, the project, the tab and the time stand in the address, so that a search can be sent to somebody, who finds in it what they may
  *   see. What is typed takes the place of the address before; a tab, a project or a time is a step that Back undoes.
- * - Up and Down move between the results, Enter opens one, Tab leads on to the panel.
+ * - Enter in the field goes to the first result, of these words and not of those before; Up and Down move between the results, Enter opens one, Tab
+ *   leads on to the panel.
  * - A kind whose index did not answer is named, and the others are shown.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react'
@@ -89,6 +90,15 @@ export function EverywhereView(props: EverywhereViewProps) {
     first?.focus()
     return first !== null && first !== undefined
   }
+  const toChosen = () => results.current?.querySelector<HTMLAnchorElement>('[data-search-result-link]:not([tabindex="-1"])')?.focus()
+  const { status } = tab === 'code' ? code : state
+  /** Enter came before the answer: what stands there is still of the words before, so the first result waits for its own. */
+  const isAwaited = useRef(false)
+  useEffect(() => {
+    if (status === 'loading' || !isAwaited.current) return
+    isAwaited.current = false
+    if (document.activeElement?.matches('[data-search-page-input]')) toChosen()
+  }, [status])
   // who comes from the field in the header stands on the page's title: from there Down goes into the list as well
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -109,7 +119,8 @@ export function EverywhereView(props: EverywhereViewProps) {
           aria-label={t('specs.search.box.everything')}
           onSubmit={(event) => {
             event.preventDefault()
-            results.current?.querySelector<HTMLAnchorElement>('[data-search-result-link]:not([tabindex="-1"])')?.focus()
+            if (status === 'loading') isAwaited.current = true
+            else toChosen()
           }}
         >
           <label htmlFor={`${id}-input`} className="sr-only">{t('specs.search.page.label')}</label>
@@ -124,7 +135,10 @@ export function EverywhereView(props: EverywhereViewProps) {
               maxLength={800}
               value={words}
               placeholder={t('specs.search.all.placeholder')}
-              onChange={(event) => onWords(event.target.value)}
+              onChange={(event) => {
+                isAwaited.current = false
+                onWords(event.target.value)
+              }}
               onKeyDown={(event) => {
                 if (event.key !== 'ArrowDown' || event.nativeEvent.isComposing) return
                 if (intoList()) event.preventDefault()

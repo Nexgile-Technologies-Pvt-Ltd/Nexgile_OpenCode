@@ -93,6 +93,7 @@ import {
   TEST_BUG_KEY_PATTERN,
   TEST_CASE_KEY_PATTERN,
   TEST_LIMITS,
+  VIEW_LIMITS,
   WORK_ITEM_LIMITS,
   type AgentChatItemChange,
   type AgentChatProposal,
@@ -178,7 +179,7 @@ import { asFeatureDesign, refuseWhenDesigned, saidOfDesign } from './feature-des
 import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
 import { chatImports, ticketsAt, ticketsNamed, type LinkedTicket } from '../../trackers/groups.ts'
-import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
+import { itemByRef, phaseByRef, planItems, projectPhases, withNewPhases, type ProjectPhase } from '../../specs/work-items/planning.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { readBug } from '../../testing/bug-store.ts'
@@ -901,7 +902,7 @@ async function notedPage(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, plac
   const noted = isDeep
     ? await notePiece(tx, place.turn, { page: { proposalId: made.id, before: page?.proposal.id }, title: made.title, kind, text: made.markdown, given: markdown, whole: true, outline: outline ?? page?.page?.planned })
     : null
-  const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind, cases }, page?.proposal.markdown ?? null) : ''
+  const shallow = isDeep ? await depthOfCard(tx, place.projectId, { markdown: made.markdown, kind, cases, asked: allFlagsOf(made).map((f) => f.anchor) }, page?.proposal.markdown ?? null) : ''
   return pieceNote({ title: made.title, markdown: made.markdown, kind }, joined, noted ? titlesLeft(noted) : []) + shallow
 }
 
@@ -1272,7 +1273,9 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
   }
   return propose(deps, ctx, 'propose_work_item_changes', place, async (tx) => {
     await checkRight(deps, tx, ctx, 'workItem.write', { projectId: place.projectId })
-    const [items, phases] = await Promise.all([planItems(tx, place.projectId), projectPhases(tx, place.projectId)])
+    const [items, there] = await Promise.all([planItems(tx, place.projectId), projectPhases(tx, place.projectId)])
+    const newPhases = newPhasesOf(input.newPhases ?? [], there)
+    const phases = withNewPhases(there, newPhases)
     const label = (i: { id: string; key: string; title: string }) => ({ id: i.id, key: i.key, title: i.title })
     const seen = new Map<string, number>()
     const changes: AgentChatItemChange[] = []
@@ -1294,7 +1297,7 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
           const phase = phaseByRef(phases, c.phase)
           if (!phase) {
             const names = phases.filter((p) => !p.fromPast).map((p) => p.name)
-            const listed = names.length === 0 ? 'it has no phases yet: a person adds them with Phases… on the roadmap' : `its phases are ${names.slice(0, 50).join(', ')}${names.length > 50 ? ', …' : ''}`
+            const listed = names.length === 0 ? 'it has no phases yet: name the ones to make in newPhases' : `its phases are ${names.slice(0, 50).join(', ')}${names.length > 50 ? ', …' : ''}`
             throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${c.phase} is not a phase of this project (${listed}).`)
           }
           if (phase.fromPast) throw new McpToolFailure('invalid_input', `changes[${n}].phase: ${phase.name} holds work from before this project was planned here: nothing new goes in it.`)
@@ -1313,6 +1316,8 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
       }
       changes.push(change)
     }
+    const unused = newPhases.findIndex((p) => !changes.some((c) => c.phase?.id === p.id))
+    if (unused >= 0) throw new McpToolFailure('invalid_input', `newPhases[${unused}]: no change puts an item in ${newPhases[unused]!.name}. Leave it out, or put the items in it that belong there.`)
     // a duplicate is merged into an item the same proposal keeps
     for (const [n, c] of changes.entries()) {
       const at = c.duplicateOf ? changes.findIndex((o) => o.cancel === true && o.item.id === c.duplicateOf!.id) : -1
@@ -1333,9 +1338,23 @@ export const proposeWorkItemChangesTool = defineSpecsTool('propose_work_item_cha
     }
     // they are the text of a work item, which the project may have writing rules for
     if (changes.some((c) => c.addDoneWhen)) await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
-    return { kind: 'work_item_changes', summary: input.summary, changes }
+    return { kind: 'work_item_changes', summary: input.summary, changes, ...(newPhases.length > 0 ? { newPhases } : {}) }
   })
 })
+
+/** #2231: the phases that a plan makes, each with an id that only the card knows; none that is there already, and no more than a project may have. */
+function newPhasesOf(names: readonly string[], there: readonly ProjectPhase[]): Array<{ id: string; name: string }> {
+  const made: Array<{ id: string; name: string }> = []
+  for (const [n, name] of names.entries()) {
+    const known = phaseByRef(there, name)
+    if (known) throw new McpToolFailure('invalid_input', `newPhases[${n}]: the project has the phase ${known.name} already. Leave it out here, and name it in the changes.`)
+    if (phaseByRef(withNewPhases([], made), name)) throw new McpToolFailure('invalid_input', `newPhases[${n}]: ${name} is named twice.`)
+    made.push({ id: Bun.randomUUIDv7(), name })
+  }
+  const room = VIEW_LIMITS.phasesPerProject - there.filter((p) => !p.fromPast).length
+  if (made.length > room) throw new McpToolFailure('invalid_input', `newPhases: a project has at most ${VIEW_LIMITS.phasesPerProject} phases, and this one has room for ${Math.max(0, room)} more.`)
+  return made
+}
 
 /** WLK-6: the lines for an item's Done when, which it does not have yet and has room for. */
 async function linesToAdd(tx: OrgTx, item: { id: string; key: string }, lines: readonly string[], at: string): Promise<string[]> {

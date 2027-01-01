@@ -1,0 +1,80 @@
+table 'Order Lines'
+	lineageTag: 0
+
+	column id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column order_id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: order_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: product_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Quantity
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: quantity
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Unit Price'
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: unit_price
+
+		annotation SummarizationSetBy = Automatic
+
+	column Cost
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: cost
+
+		annotation SummarizationSetBy = Automatic
+
+	column Returned
+		dataType: boolean
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: returned
+
+		annotation SummarizationSetBy = Automatic
+
+	column weight_g
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: weight_g
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Line Amount' = 'Order Lines'[Quantity] * 'Order Lines'[Unit Price]
+		dataType: decimal
+		lineageTag: 0
+
+	partition 'Order Lines' = m
+		mode: import
+		source =
+				let
+				    Source = Value.NativeQuery(PostgreSQL.Database(Server, Database), "select *#(lf)from public.order_lines", null, [EnableFolding=true])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table

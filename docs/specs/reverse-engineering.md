@@ -5,7 +5,7 @@ steering documents, then a feature tree with a feature document and a design doc
 **Ask the agent** when you choose the **Reverse engineering** skill in the question box
 ([ask-the-agent.md](ask-the-agent.md#choosing-a-skill-in-the-question-box)).
 
-With the switch `specs.full_depth` this is the way for **one part** of the product, such as a folder. The whole product has one start of its own, **Write down what the
+This is the way for **one part** of the product, such as a folder. The whole product has one start of its own, **Write down what the
 product does** ([recovery-runs.md](recovery-runs.md#the-start)): when you ask the agent for the whole product, it links that page.
 
 This page walks through a run, then has the check before it starts and where its progress is kept (BRN-1.1), how it

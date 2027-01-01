@@ -28,6 +28,7 @@ import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/componen
 import { SendButton } from '@/components/app-shell/input/SendButton'
 import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
 import { ChatPromptHint } from '@/components/app-shell/input/ChatPromptHint'
+import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
@@ -445,16 +446,19 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           />
         }
         hint={isFirst && (
-          <ChatPromptHint
-            key={replyKey}
-            text={text}
-            isWanted={!locked && !working && !replyTo}
-            files={files.length}
-            box={formRef}
-            onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
-            onFocusBox={() => inputRef.current?.focus()}
-            className="px-1.5"
-          />
+          <>
+            <ChatPromptHint
+              key={replyKey}
+              text={text}
+              isWanted={!locked && !working && !replyTo}
+              files={files.length}
+              box={formRef}
+              onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
+              onFocusBox={() => inputRef.current?.focus()}
+              className="px-1.5"
+            />
+            <OwnAsks workspaceId={workspaceId} isWanted={!locked && !working && !replyTo} className="px-1.5" />
+          </>
         )}
         toolbarStart={leading}
         toolbarEnd={OwnUseSign ? <><OwnUseSign work="thread" isWorking={working} />{toolbar}</> : toolbar}

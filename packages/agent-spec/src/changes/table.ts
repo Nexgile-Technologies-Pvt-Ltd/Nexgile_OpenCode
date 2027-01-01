@@ -486,17 +486,49 @@ const OBJECT: Shape = {
     questions: { as: 'group', optional: true, risk: gives(), shape: QUESTIONS },
   },
 }
-const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${side}`, fields: { object: value(), fields: value() } } })
+/** How the key of a source becomes the common one (#2434). With another rule other rows belong together, and nobody can tell from the file which ones. */
+const KEY_RULE: Shape = {
+  name: 'key_rule',
+  fields: {
+    capitals: value(unclear, { ...optional, only: true }),
+    strip: value(unclear, optional),
+    strip_end: value(unclear, optional),
+    after: value(unclear, optional),
+    before: value(unclear, optional),
+    only: value(unclear, optional),
+    zeros: value(unclear, optional),
+    values: value(unclear, { ...optional, covers: ['from', 'to'] }),
+    join: value(unclear, optional),
+    by_field: value(unclear, { ...optional, covers: ['capitals', 'strip', 'strip_end', 'after', 'before', 'only', 'zeros', 'values', 'values.from', 'values.to'] }),
+  },
+}
+const linkEnd = (side: string): Field => ({ as: 'group', shape: { name: `link.${side}`, fields: { object: value(neutral, optional), thing: value(neutral, optional), fields: value(neutral, optional), key_rule: { as: 'group', shape: KEY_RULE, optional: true } } } })
 const LINK: Shape = {
   name: 'link',
   and: ENTRY,
   fields: { from: linkEnd('from'), to: linkEnd('to'), many: value(), when: value(neutral, { ...optional, covers: ['field', 'equals'] }) },
 }
+const PART_OF_THING: Shape = {
+  name: 'thing_part',
+  and: KEY_RULE,
+  fields: { source: value(unclear, optional), object: value(unclear), key: value(unclear), fields: { as: 'values', one: unclear, optional: true } },
+}
+const MAP_THING: Shape = {
+  name: 'map_thing',
+  and: ENTRY,
+  fields: { in: { as: 'things', by: 'name', shape: PART_OF_THING, one: unclear }, leading: value(unclear, optional), leads: { as: 'values', one: unclear, optional: true } },
+}
+const MAP_WORD: Shape = {
+  name: 'map_word',
+  and: ENTRY,
+  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }) },
+}
 const NUMBER: Shape = {
   name: 'number',
   and: HOLDING_ENTRY,
   fields: {
-    object: value(unclear),
+    object: value(unclear, optional),
+    thing: value(unclear, optional),
     formula: { as: 'expression', risk: unclear, inRows: true },
     where: { as: 'expression', risk: unclear, inRows: true, optional: true },
     unit: value(unclear, optional),
@@ -1373,9 +1405,12 @@ export const FILES = {
   manifest: { shape: MANIFEST, one: neutral },
   // an agent that everybody on the internet can talk with is no small thing, also when it only reads
   agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' || own(own(agent, 'chat'), 'public') !== undefined ? 1 : 0))) },
-  workflows: { shape: WORKFLOW, one: byWeight },
+  // a new one that only asks somebody makes nothing of before safer; one that is gone took its question along
+  workflows: { shape: WORKFLOW, one: (before, after, around) => (before === undefined && around.weight === 'guards' ? 'neutral' : byWeight(before, after, around)) },
   objects: { shape: OBJECT, one: more(level((object) => (own(object, 'questions') === undefined ? 0 : 1))) },
   links: { shape: LINK, one: neutral },
+  things: { shape: MAP_THING, one: neutral },
+  words: { shape: MAP_WORD, one: neutral },
   reads: { shape: READ, one: neutral },
   rules: { shape: RULE, one: neutral },
   actions: { shape: ACTION, one: gives() },

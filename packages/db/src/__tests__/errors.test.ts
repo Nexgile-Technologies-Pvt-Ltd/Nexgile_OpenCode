@@ -28,12 +28,17 @@ describe('database errors', () => {
     expect(isConnectionError(Object.assign(new Error('x'), { code }))).toBe(true)
   })
 
-  test.each([['08006'], ['08001'], ['57P01'], ['57P03'], ['53300'], ['25P03']])('SQLSTATE %s is a connection error', (state) => {
+  test.each([['08006'], ['08001'], ['57P01'], ['57P03'], ['57P05'], ['53300'], ['25P03']])('SQLSTATE %s is a connection error', (state) => {
     expect(isConnectionError(pgError(state))).toBe(true)
   })
 
   test.each([['42501'], ['23505'], ['57014'], ['42601']])('SQLSTATE %s is not a connection error', (state) => {
     expect(isConnectionError(pgError(state))).toBe(false)
+  })
+
+  test('a database that lets nobody in for a while is away, and a question at the wrong moment is a mistake', () => {
+    expect(isConnectionError(Object.assign(pgError('55000'), { severity: 'FATAL' }))).toBe(true)
+    expect(isConnectionError(Object.assign(pgError('55000'), { severity: 'ERROR' }))).toBe(false)
   })
 
   test('mapDbError', () => {

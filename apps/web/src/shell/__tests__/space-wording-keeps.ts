@@ -66,6 +66,14 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'workspace.cloud.unreadable': 'desktop',
   'workspace.cloud.workspacesIn': 'desktop',
 
+  // The list of single people on the page Benefit: a personal space has one person and no such list
+  'web.benefit.people.notHere': 'team',
+  'web.benefit.people.showText': 'team',
+  'web.benefit.people.shown': 'team',
+  'web.benefit.people.told': 'team',
+  'web.benefit.problem.peopleNotShown': 'team',
+  'web.notifications.email.benefit.people_shown.subject': 'team',
+  'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
   'web.notifications.email.budget.answered.subject_less': 'team',
   'web.notifications.email.budget.answered.subject_no': 'team',
@@ -119,6 +127,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.security.scanners.add.snykWrong': 'thirdParty',
   'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
+  'web.attackTests.noTargetsOthers': 'team',
   'web.incidents.setUp.onlyAdmins': 'team',
   'web.incidents.problem.notAllowed': 'team',
   'specs.automations.org.alerts.adminsOnly': 'team',
@@ -141,6 +150,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Cloud workspaces
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',
+  // Only to people who may not change the settings: the owner of a personal space may
+  'cloud.cowork.code.nothingAsk': 'team',
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.singleOrg': 'organisations',
   'cloud.errors.ssoRequired': 'team',
@@ -149,6 +160,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.account.gitAccounts.commits.sso': 'otherSpace',
   'web.notifications.inbox.gitAccount.sso': 'otherSpace',
   'gitAccountCard.linkForSso': 'otherSpace',
+  // CTL-5: the same
+  'cloud.rights.place.sso': 'otherSpace',
+  'cloud.rights.why.sso': 'otherSpace',
   'cloud.github.team.access': 'team',
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',
@@ -197,6 +211,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
@@ -862,6 +877,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.own.makeSecretMore': 'team',
   // A kind of personal data: the name of a firm that stands in a text
   'studio.contentRules.signs.organisation': 'otherSpace',
+  'studio.contentRules.papers.notYours': 'team',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made
@@ -986,4 +1002,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.published.visit.stranger': 'otherSpace',
   // How far people may share a chat (SHW-4): the page is not in a personal space, where nobody else is
   'cloud.sharedChat.rule.lead': 'team',
+  'cloud.sharedChat.share.look.locked': 'team',
+  'cloud.sharedChat.share.onlyRead': 'team',
+  'cloud.sharedChat.share.problem.rule': 'team',
+  'cloud.sharedChat.share.whom.nobody': 'team',
 }

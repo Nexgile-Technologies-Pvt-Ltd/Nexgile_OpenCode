@@ -199,6 +199,8 @@ Scopes: `settings_secrets:read` and `settings_secrets:write`.
 | Kind | What it is | A token can | Never read back | What only a person does |
 | --- | --- | --- | --- | --- |
 | `secrets` | Variables and secrets of all workspaces. Values can be written and never read (several) | read, make, change, delete | `value` | nothing |
+| `cloud-sign-ins` | For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key (several) | read, make, change, delete | nothing | The page also shows what to enter in the cloud, and tries it. |
+| `personal-secrets` | Whether people may have secrets of their own, for which names, and whose value counts when both have the name | read, change | nothing | nothing |
 
 ### Network
 
@@ -209,9 +211,11 @@ Scopes: `settings_network:read` and `settings_network:write`.
 | `network` | The hosts that workspaces may reach | read, change | nothing | nothing |
 | `network-systems` | For whom a system behind a relay is open (several) | read, change | nothing | The systems are written in the file of the relay. |
 | `containers` | Whether agents may use containers in a workspace, and how large these may be | read, change | nothing | nothing |
+| `file-limit` | The largest file that a person may put into a workspace, in MB | read, change | nothing | nothing |
 | `previews` | How far people may share an app that runs in a workspace | read, change | nothing | nothing |
 | `published-pages` | How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model | read, change | nothing | nothing |
 | `shared-chats` | How far people may share a single chat with others of the organisation: to read, to write in, or not at all | read, change | nothing | nothing |
+| `own-computers` | How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all | read, change | nothing | nothing |
 | `addresses` | The network addresses from which the organisation can be reached | read, change, with `settings_protected:write` | nothing | nothing |
 
 ### AI, sources and connected systems
@@ -226,6 +230,7 @@ Scopes: `settings_tools:read` and `settings_tools:write`.
 | `ai-models` | Which model is used for “fast”, “standard” and “thorough” | read, change | nothing | nothing |
 | `ai-hosted-model` | Whether the model that comes with the platform is offered | read, change | nothing | nothing |
 | `dictation` | Where spoken words become text | read, change | nothing | nothing |
+| `talk` | Who speaks in a talk with the agent, and for how long | read, change | nothing | nothing |
 | `helpers` | Whether agents may have helpers, and how many | read, change | nothing | nothing |
 | `cowork-specs` | Whether agents in a workspace see the specifications | read, change | nothing | nothing |
 | `web-search` | Whether agents search the web while they write specifications | read, change | nothing | nothing |
@@ -310,11 +315,14 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | API tokens | A token that makes tokens would give itself more time and more rights: a person who has just signed in makes them. |
 | Hosts that are called when a thread from outside ends | Its key is shown once, to the person who gives it to the other side. |
 | Opening and closing the lock of the approvals by agents | It is the emergency stop: whoever opens it again has looked at what happened. |
+| The licence of the Android tools, for phones in workspaces | A licence is accepted by a person who has read it. |
 | The webhook of a Git server | Its key is shown once, to the person who enters it at the Git server. |
 | A new secret for a service of your own that checks messages | It is shown once, to the person who enters it at the service. |
 | An outside service that is asked whether new code is like public code | Fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it. |
+| What an attack test may reach: its addresses, their proof, the repository behind them and the agreement | An agent attacks what stands there: an Owner who has just signed in agrees to it, for addresses that are proven to be theirs. |
 | Taking a library away, and the rule that deletes files which are gone at their source | Files go for good with it: an Owner or Admin decides it on the page. |
 | Installing the app on GitHub | GitHub asks the person who installs it, in the browser. |
+| A sign-in of the browser at a test environment for every workspace | Somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all. |
 | Connecting a chat program, and whose account is whose there | The chat program asks the person who connects it, in the browser. |
 | Plan and payment | It is a purchase: a person makes it at the payment provider, and says where the invoices go. |
 | Opening a new part of Studio, and who is in charge of Studio | Whoever opens a part says why, and that stands beside it. |
@@ -324,7 +332,9 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | The Word template and the standards of the organisation | They are files, which a person uploads and reads through. |
 | Adding a folder or a space of a connected system to the library | What would be copied is counted first, and a person who saw the numbers starts it. |
 | Lists of demands and regulations that all projects are compared with | They are read out of files, and a person goes through what was found in them. |
+| What the page Benefit takes for the hours of one pull request, and whether it lists single people | Every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for. |
 | Handing a step of the setup to a colleague | It is a message from one person to another. |
+| The sources of the company map: which databases are one and the same, who is responsible for each, and who sees it | That two databases are the same is a judgement: a person looks at both and answers for it. |
 | Exporting all data of the organisation | There is nothing to set, and an owner or admin who has just signed in asks for it. |
 
 <!-- end person -->

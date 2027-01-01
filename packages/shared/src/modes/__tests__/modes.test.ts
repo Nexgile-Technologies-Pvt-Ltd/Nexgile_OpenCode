@@ -77,7 +77,7 @@ describe('tool groups for both backends (MSH-01)', () => {
       expect({ name, cls: classifyModeTool(name) }).toEqual({ name, cls: 'read' });
     }
     for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']) expect({ name, cls: classifyModeTool(name) }).toEqual({ name, cls: 'edit' });
-    for (const name of ['Bash', 'BashOutput', 'KillShell', 'Monitor', 'PowerShell', 'mcp__session__dev_server']) {
+    for (const name of ['Bash', 'BashOutput', 'KillShell', 'Monitor', 'PowerShell', 'mcp__session__dev_server', 'mcp__session__phone_tool']) {
       expect({ name, cls: classifyModeTool(name) }).toEqual({ name, cls: 'command' });
     }
     for (const name of ['mcp__github__create_issue', 'api_stripe', 'mcp__session__browser_tool', 'mcp__session__source_get_prompt']) {
@@ -107,7 +107,7 @@ describe('tool groups for both backends (MSH-01)', () => {
 
   it('does not offer edit and command tools in Chat, on either backend', () => {
     const claude = claudeDisallowedToolsForMode(mode('chat'));
-    for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'mcp__session__dev_server']) {
+    for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'mcp__session__dev_server', 'mcp__session__phone_tool']) {
       expect(claude).toContain(name);
     }
     for (const name of ['Read', 'Grep', 'Glob', 'WebFetch']) expect(claude).not.toContain(name);

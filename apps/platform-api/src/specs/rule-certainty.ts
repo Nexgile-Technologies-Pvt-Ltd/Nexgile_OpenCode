@@ -303,6 +303,17 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
 export const countsOf = (rows: ReadonlyArray<Pick<RuleCertaintyRow, 'state'>>): RuleCertaintyCounts => countRules(rows.map((r) => r.state))
 
 /**
+ * #2231: whether the project has no code, and nobody read or saw any of the rules counted here. Of a product that nobody built yet, "no code
+ * named" says nothing, and it stood beside every criterion that a person wrote.
+ */
+export async function isWithoutCode(tx: OrgTx, projectId: string, { read, observed }: Pick<RuleCertaintyCounts, 'read' | 'observed'>): Promise<boolean> {
+  if (read + observed > 0) return false
+  const [found] = await tx.named('specs.rule_certainty.has_code')<{ has: boolean }>`
+    select exists (select 1 from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id and r.removed_at is null where c.org_id = ${tx.orgId} and c.project_id = ${projectId}) as has`
+  return found!.has === false
+}
+
+/**
  * How many rules of the project's features are in each state, and how many features have rules.
  *
  * Most features of a large project have no evidence, or none yet: only for the rules of the others it is looked for, one by one (BIG-1: 50,000

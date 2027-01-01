@@ -2,7 +2,7 @@
  * The job queue against PostgreSQL 16: concurrent claimers, retries with backoff, dead jobs, dedupe, schedules on
  * several instances, expired locks, retention, and jobs enqueued inside a transaction.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Db } from '../src/db.ts'
 import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey, type JobsRan } from '../src/jobs.ts'
@@ -455,6 +455,36 @@ describe('a job that somebody waits for', () => {
     expect(heard).toEqual(['test.soon', 'test.last'])
     await unlisten()
     await expect(queue.enqueue({ kind: 'test.soon', payload: {}, isSoon: true, runAt: new Date() })).rejects.toThrow('now and for a later time')
+  })
+})
+
+describe('a program whose clock is wrong', () => {
+  test('its jobs are due when the database says so: what is for now is due now, and what is for later is as much later', async () => {
+    const queue = createJobQueue(t.db)
+    const inSeconds = async (id: string) => Math.round(Number((await t.admin`select extract(epoch from run_at - now()) as s from jobs where id = ${id}`)[0]!.s))
+    for (const wrongByMs of [600_000, -600_000, 30 * 86_400_000]) {
+      const kind = 'test.clock'
+      setSystemTime(new Date(Date.now() + wrongByMs))
+      try {
+        const [first, second, third] = [
+          await queue.enqueue({ kind, payload: {} }),
+          await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, runAt: new Date() }),
+          await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, runAt: new Date(Date.now() + 120_000), dedupeKey: `clock:${wrongByMs}` }),
+        ]
+        expect([await inSeconds(first), await inSeconds(second), await inSeconds(third)]).toEqual([expect.closeTo(0, -1), expect.closeTo(0, -1), expect.closeTo(120, -1)])
+        expect(await t.db.withOrg(ORG_A.id, (tx) => queue.putOff(`clock:${wrongByMs}`, new Date(Date.now() + 300_000), tx))).toBe(true)
+        expect(await inSeconds(third)).toBeWithin(290, 301)
+        const taken = (await queue.claim('clock-worker', [kind], 10, 60)).map((job) => job.id)
+        expect(taken.toSorted()).toEqual([first, second].toSorted())
+        const failed = await queue.fail(first, 'clock-worker', new Error('later'), { retryAt: new Date(Date.now() + 60_000) })
+        expect(failed!.status).toBe('failed')
+        expect(await inSeconds(first)).toBeWithin(50, 61)
+        expect(Math.abs((await queue.now()).getTime() - (Date.now() - wrongByMs))).toBeLessThan(2_000)
+      } finally {
+        setSystemTime()
+        await t.admin`delete from jobs where kind = ${kind}`
+      }
+    }
   })
 })
 

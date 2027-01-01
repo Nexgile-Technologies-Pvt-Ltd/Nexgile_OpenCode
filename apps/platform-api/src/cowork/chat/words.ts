@@ -12,7 +12,9 @@ import type { CoworkThreadPullRequest, CoworkThreadQuestion } from '@nexgile/pla
 import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import type { ThreadRow } from '../threads/store.ts'
 import { whyFailed } from '../threads/words.ts'
+import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
 import type { RoomRow } from './store.ts'
+import { isOfWorkstream, type WorkstreamContent, type WorkstreamContents, workstreamMessage, type WordTools } from './workstreams/words.ts'
 
 /** Who speaks, below what an agent wrote. */
 export const SPEAKER = 'Nexgile Cowork'
@@ -53,6 +55,8 @@ export interface ShownThread {
   /** One is to come, and is not there yet. */
   waitsForPullRequest: boolean
   link: string
+  /** AUT-8: the workstream that lives in the channel and to which it belongs. */
+  of?: string
 }
 
 /** The report is there before its pull request is found: for so long it says that one comes. */
@@ -83,7 +87,7 @@ export function shownOf(row: ThreadRow, more: { since: Date; isDefault: boolean;
 }
 
 /** What each kind of message is made of (`cowork_chat_messages.content`). */
-export interface Contents {
+export interface Contents extends WorkstreamContents {
   /** Words of ours, once. */
   say: { text: string; buttons?: Button[] }
   /** Changes while the thread works. `conversationId`: for its button. */
@@ -92,6 +96,8 @@ export interface Contents {
   ask: {
     title: string
     link: string
+    /** As in `ShownThread`. */
+    of?: string
     question: CoworkThreadQuestion
     /** Who can answer, by name; null: nobody of them has a name here. */
     people: string | null
@@ -129,6 +135,7 @@ function lasted(from: string, to: Date): string {
   const hours = Math.floor(minutes / 60)
   return minutes % 60 === 0 || hours >= 24 ? `${hours} h` : `${hours} h ${minutes % 60} min`
 }
+const ofWorkstream = (name: string | undefined): string => (name === undefined ? '' : ` · ${said(name)}`)
 const begins = (sentence: string): string => sentence.slice(0, 1).toUpperCase() + sentence.slice(1)
 const usd = (n: number): string => `${n.toFixed(2)} US dollars`
 
@@ -197,7 +204,7 @@ export const ANSWER_FIELD = 'answer'
 const ANSWER_MAX = 3_000
 
 function askMessage(c: Contents['ask'], id: string, shows: Shows): Message {
-  const heading = `**${said(c.title)}**`
+  const heading = `**${said(c.title)}**${ofWorkstream(c.of)}`
   const asked = shows.code ? c.question.text : withoutCode(c.question.text)
   const open = openIn(c.link)
   if (shows.isShared) return { text: lines(heading, c.answered ? 'It does not wait for an answer any more.' : 'It asks something. The question is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(c.link, !c.answered)] }
@@ -251,7 +258,8 @@ function inApp({ by, text, link }: Contents['app'], shows: Shows): Message {
 // ── the end ──────────────────────────────────────────────────────────
 
 function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows, now: Date): Message {
-  if (shows.isShared) return { text: lines(`**${WORD[t.state]}: ${said(t.title)}**`, 'What came of it is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(t.link)] }
+  const of = ofWorkstream(t.of)
+  if (shows.isShared) return { text: lines(`**${WORD[t.state]}: ${said(t.title)}**${of}`, 'What came of it is in the app only, because another company reads this channel too.'), agent: SPEAKER, buttons: [openIn(t.link)] }
   const pr = t.pullRequest && http(t.pullRequest.url) ? t.pullRequest : null
   const left = pr ? `Pull request #${pr.number} ${PULL_REQUEST[pr.state]}.` : t.branch && t.state !== 'finished' ? `What was done until then is in the branch ${said(t.branch, 200)}.` : ''
   const buttons: Button[] = [
@@ -259,13 +267,13 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
     t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
   const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
-  if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
-  if (t.state === 'failed') return { text: lines(`**Failed: ${said(t.title)}**`, `It could not be finished: ${whyFailed(t.errorCode)}. The app says more.`, left), agent: SPEAKER, buttons }
+  if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**${of}`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
+  if (t.state === 'failed') return { text: lines(`**Failed: ${said(t.title)}**${of}`, `It could not be finished: ${whyFailed(t.errorCode)}. The app says more.`, left), agent: SPEAKER, buttons }
   const checks = pr && pr.state !== 'closed' ? CHECKS[pr.checks] : ''
   const whole = (report ?? t.report ?? '').trim()
   const shown = !shows.reports ? 'The report is in the app.' : whole ? (shows.code ? whole : withoutCode(whole)) : 'The work is done.'
   return {
-    text: lines(`**Finished: ${said(t.title)}**${checks ? ` · ${checks}` : ''}`, shown.slice(0, REPORT_SHOWN).toWellFormed(), shown.length > REPORT_SHOWN && 'The rest of the report is in the app.', pr ? left : t.waitsForPullRequest ? 'The pull request is on its way.' : '', numbers && `${begins(numbers)}.`),
+    text: lines(`**Finished: ${said(t.title)}**${of}${checks ? ` · ${checks}` : ''}`, shown.slice(0, REPORT_SHOWN).toWellFormed(), shown.length > REPORT_SHOWN && 'The rest of the report is in the app.', pr ? left : t.waitsForPullRequest ? 'The pull request is on its way.' : '', numbers && `${begins(numbers)}.`),
     agent: SPEAKER,
     buttons,
   }
@@ -273,8 +281,12 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
 
 export const REPOSITORIES_SHOWN = 10
 
+const TOOLS: WordTools = { said, withoutCode, onlyNamed: ONLY_NAMED }
+
 /** `id`: that of the row, which its buttons name. */
-export function messageOf({ kind, content }: AnyContent, o: { id: string; shows: Shows; now: Date; onlyNamed?: boolean }): Message {
+export function messageOf(any: AnyContent, o: { id: string; shows: Shows; now: Date; onlyNamed?: boolean }): Message {
+  if (isAboutWorkstream(any)) return workstreamMessage(any, { ...o, onlyNamed: o.onlyNamed === true }, TOOLS)
+  const { kind, content } = any
   switch (kind) {
     case 'say':
       return { text: content.text, ...(content.buttons ? { buttons: content.buttons } : {}) }
@@ -297,6 +309,8 @@ export function messageOf({ kind, content }: AnyContent, o: { id: string; shows:
     }
   }
 }
+
+const isAboutWorkstream = (any: AnyContent): any is WorkstreamContent => isOfWorkstream(any.kind)
 
 /** Two messages with the same digest say the same. */
 export const digestOf = (message: Message): string => createHash('sha256').update(JSON.stringify(message)).digest('hex').slice(0, 24)
@@ -356,6 +370,7 @@ export const WORDS = {
   failed: 'I could not do this. Try it again, or start the work in the app.',
   paused: 'I take no work now: somebody has paused this in the settings.',
   limits: 'I cannot start now: a limit of the organisation is reached. Ask me again later.',
+  budget: `I cannot start now: ${BUDGET_IS_USED}`,
   too_many_waiting: 'Too many messages wait for this thread already. Write this one again when it has answered.',
   too_long: 'This is too long for me. Write it shorter, or start the work in the app.',
   help: (room: boolean, onlyNamed = false) =>

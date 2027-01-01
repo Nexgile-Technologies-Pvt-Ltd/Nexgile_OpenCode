@@ -4,6 +4,7 @@
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL } from '../api/client.ts'
+import { wait } from '../api/follow-stream.ts'
 import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
 import type { Begun } from './begun.ts'
@@ -142,7 +143,7 @@ export class FilesOnTheirWay {
 
   constructor({ classOf, storage, ...options }: FilesOnTheirWayOptions) {
     this.classOf = classOf ?? (() => undefined)
-    this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area, classOf), isReadyWhenWhole: false, ...options }
+    this.options = { look, pause: wait, now: () => performance.now(), ways: forRun(options.client, options.area, classOf), isReadyWhenWhole: false, ...options }
     void this.options.look().then(({ begunIn }) => (this.begun = options.ways ? null : begunIn(options.area, this.classOf, storage)), () => {})
   }
 
@@ -374,7 +375,7 @@ export class FilesOnTheirWay {
     if (!file) return
     const pace = piece && piece.took > 0 && received > file.sent ? paceWith(file.pace, (received - file.sent) / piece.took) : file.pace
     const state = said === 'waiting' && this.options.isReadyWhenWhole ? 'ready' : said
-    if (state === 'refused') return this.end(key, WHY[problem?.code ?? ''] ?? 'other')
+    if (state === 'refused') return this.end(key, problem && FOUND.includes(problem.code) ? (problem.code as FileProblem) : 'other')
     if (state === 'ready' && !takesType(file.limits.types, type)) return this.end(key, 'kind')
     // it goes on without this page, which can send the next one
     if (state === 'waiting' && file.state !== 'looks') setTimeout(() => this.next())
@@ -408,15 +409,21 @@ const paceWith = (before: Known['pace'], quick: number): Known['pace'] => (befor
 
 export const isOnItsWay = ({ state }: Pick<SentFile, 'state'>): boolean => state !== 'ready' && state !== 'refused'
 
-/** What a look of the Runtime has found, by the word of its API. */
-const WHY: Readonly<Record<string, FileProblem>> = { virus: 'virus', two_kinds: 'two_kinds', changed: 'changed', not_looked_at: 'not_looked_at', not_taken: 'not_taken', lost: 'lost', only_whole: 'only_whole', not_given: 'not_given', too_large: 'too_large' }
-const REASONS: Readonly<Record<string, FileProblem>> = { file_empty: 'empty', file_too_large: 'too_large', file_name: 'name', file_unknown: 'gone', file_used: 'used', too_many_files: 'too_many', area_full: 'full', runtime_full: 'runtime_full' }
+/** What a look of the Runtime can find. It says it with these words. */
+const FOUND: readonly string[] = ['virus', 'two_kinds', 'changed', 'not_looked_at', 'not_taken', 'lost', 'only_whole', 'not_given', 'too_large'] satisfies FileProblem[]
+/** What the Runtime says about a file while it comes, by the reason, and when the run should begin with it, by the code of the field. */
+const REASONS: Readonly<Record<string, FileProblem>> = {
+  file_empty: 'empty', file_too_large: 'too_large', file_name: 'name', file_unknown: 'gone', file_used: 'used', too_many_files: 'too_many', area_full: 'full', runtime_full: 'runtime_full', file_not_whole: 'lost',
+  file_kind: 'kind', files_too_large: 'together',
+}
+export const problemOfCode = (code: string): FileProblem => (Object.hasOwn(REASONS, code) ? REASONS[code]! : 'other')
 
 /** Null: it can pass, so it is tried again. `place`: other bytes are there than the page thought. */
 function problemOf({ status, code, reason }: ApiError): FileProblem | 'place' | null {
   if (code === 'too_large_on_the_way') return 'way'
   if (reason === 'other_place') return 'place'
-  if (reason !== null && Object.hasOwn(REASONS, reason)) return REASONS[reason]!
+  const known = problemOfCode(reason ?? '')
+  if (known !== 'other') return known
   if (status === 401 || status === 429 || status >= 500) return null
   return status === 403 ? 'may_not' : status === 404 ? 'gone' : 'other'
 }
@@ -424,20 +431,3 @@ function problemOf({ status, code, reason }: ApiError): FileProblem | 'place' | 
 async function bytesOf(file: File, from: number, to: number): Promise<Uint8Array> {
   return new Uint8Array(await file.slice(from, to).arrayBuffer())
 }
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve()
-    const timer = setTimeout(done, ms)
-    function done(): void {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done)
-  })
-}
-
-/** What the Runtime says about a file when the run should begin, by the code of the field. */
-const CODES: Readonly<Record<string, FileProblem>> = { file_unknown: 'gone', file_not_whole: 'lost', file_used: 'used', file_kind: 'kind', file_too_large: 'too_large', files_too_large: 'together' }
-export const problemOfCode = (code: string): FileProblem => (Object.hasOwn(CODES, code) ? CODES[code]! : 'other')

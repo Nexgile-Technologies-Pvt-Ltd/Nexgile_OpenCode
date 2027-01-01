@@ -8,6 +8,7 @@
  * (`getModeSwitchNotice`), like an agent switch.
  */
 
+import { ours } from '../message-rules/own-texts.ts';
 import { modeAllowsBrowser } from './browser-modes.ts';
 import type { ModeConfig } from './types.ts';
 import { modeAllowsBrowserTools, modeGroupNames } from './tool-groups.ts';
@@ -147,13 +148,15 @@ export function getThreadModesSection(modes: readonly ModeConfig[]): string {
     const tool = mode.origin ? MODE_ORIGIN_LABELS[mode.origin] : undefined;
     return tool ? `, read from ${tool}'s files` : '';
   };
+  // which of ours can be used here differs, and the names are ours all the same (the rules for messages, CTL-13)
+  const builtInLine = ours(`- Built in: ${builtIn.map(mode => `"${mode.name}" (${mode.slug})`).join(', ')}`);
   return `====
 
 THREAD MODES
 
 Each mode below is a mode a thread can run in here, those read from another tool's files (its agents or modes) included. Leave start_thread's mode out for ordinary work: the thread runs in "code". When the person asks for one of these modes, or for an agent by its name, pass its slug as start_thread's mode, rather than starting the thread in "code" and describing the agent in the task.
 
-- Built in: ${builtIn.map(mode => `"${mode.name}" (${mode.slug})`).join(', ')}${
+${builtInLine}${
     added.length > 0
       ? `\n- The person's own, and those read from other tools' files:\n${added.map(mode => `  * "${mode.name}" (${mode.slug}${from(mode)}) - ${oneSentence(mode)}`).join('\n')}`
       : ''

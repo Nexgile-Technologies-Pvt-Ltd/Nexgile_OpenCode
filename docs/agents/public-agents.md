@@ -77,7 +77,9 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 ### Handing over to a person
 
-`hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before.
+`hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before, "Nothing." when `required` names the field and nobody has said a word yet. Whoever answers a step of the kind `ask` reads only its `question`, so write `${input.talk}` into it, or they begin with a customer who has to tell everything once more. Whoever opens the page again on the same day still reads that the message is there, so that nobody sends it twice.
+
+**Somebody who may hurt themselves is never sent away here.** In the talk itself such a message goes to no model: the visitor reads at once [where help is](harmful-content.md), and may ask for a person. When they do, the case begins, although the message has these signs. They read again where help is, and the people whom the area names under `tell` hear of the case and find in it how to reach the visitor. A threat or an insult in the same message is refused as always.
 
 ## Opening one
 
@@ -156,7 +158,7 @@ curl -sS "$RUNTIME/talk/shop/help/a2a" \
 | Reads an answer again, lists or ends one | `GetTask`, `CancelTask`, and `ListTasks` with the `contextId` |
 | Reads an answer while it is written | `SendStreamingMessage`, or `SubscribeToTask` for one that is on its way |
 | Proves who the person is | When the agent needs it, the task has a second artifact, `proofs`, with the `id` of each. The next message of the context answers with a part `data`: `{"proof": "<id>", "answer": "419 123"}`. For a code, the six digits as a text are enough. `{"proof": "<id>", "again": true}` sends another code |
-| Reaches a person of the company | A part `data` with `{"contact": "nora@example.com", "message": "Please call me."}`. The answer is a message and no task |
+| Reaches a person of the company | A part `data` with `{"contact": "nora@example.com", "message": "Please call me."}`. The answer is a message and no task. For somebody who may hurt themselves, it begins with where help is |
 | Deletes everything | `DELETE /api/v1/public/shop/help/visitor?door=a2a` with the `contextId` in the header `X-Visitor`. The protocol has no word for it |
 
 - **The `contextId` is a secret.** Nobody signs in here, so whoever knows it reads this one talk and goes on with it. The Runtime makes it, 32 random bytes, and takes none that a program has made up. The number of a task has it inside: over HTTP it stands in the address, and so in the log of a proxy. Over JSON-RPC it stands in no address.
@@ -225,7 +227,7 @@ Measured with the smallest size of the [guide to sizes](sizing.md): one program,
 
 ## What the check refuses
 
-[Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL` and `PUBLIC_WORDS_MISSING` are warnings.
+[Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL`, `PUBLIC_TALK_NOT_SHOWN` and `PUBLIC_WORDS_MISSING` are warnings.
 
 ## In code
 

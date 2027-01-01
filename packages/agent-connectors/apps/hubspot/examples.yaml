@@ -5520,6 +5520,7 @@ actions:
         updatedAt: '2027-03-30T11:00:01.000Z'
         archived: false
       prepares: true
+      stays: true
     - request:
         method: POST
         path: /crm/objects/2026-09/line_items/batch/create
@@ -7183,6 +7184,7 @@ actions:
         campaignName: Frühjahr 2027
         testing: {testId: test-50000000253, isAbVariation: true}
       prepares: true
+      stays: true
     - request:
         method: PATCH
         path: /marketing/emails/2026-09/60000000001

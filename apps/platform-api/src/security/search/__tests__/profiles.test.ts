@@ -5,7 +5,7 @@ import { MEASURE_UNITS } from '@nexgile/shared/security-scan/measure'
 import { QUALITY_AREAS, QUALITY_KINDS, type QualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { SEARCH_UNITS } from '@nexgile/spec-model/agent-jobs-search'
 import { profileOf, readsParts, searchOfArea } from '../profiles.ts'
-import { unusedClaims } from '../unused.ts'
+import { signOf, unusedClaims } from '../unused.ts'
 
 const QUALITY = CODE_SEARCHES.filter((search) => search !== 'weaknesses')
 
@@ -57,6 +57,16 @@ describe('claims out of what the code graph lists', () => {
   })
   test('what is inside something that goes, goes with it', () => {
     expect(claims([thing({ name: 'Old', lines: 40 }), thing({ name: 'run', in: 'Old', line: 9 })]).map(([, title]) => title)).toEqual(['Nobody uses `Old`'])
+  })
+  test('a claim about a whole file knows its pieces, and a file with a piece that is known already is looked at piece by piece', () => {
+    const all = [thing({ whole: true }), thing({ name: 'Old', line: 20, lines: 9, whole: true, why: 'only_tests' }), thing({ name: 'run', in: 'Old', line: 22, whole: true })]
+    expect(unusedClaims({ found: all, files: 1 } as never)).toMatchObject([
+      { title: 'Nobody uses what is in `src/a.ts`', pieces: [{ name: 'a', line: 3, lines: 10, kind: 'unused_code', title: 'Nobody uses `a`' }, { name: 'Old', line: 20, kind: 'only_tests_use', title: 'Only tests use `Old`' }] },
+    ])
+    const known = new Set([signOf({ path: 'src/a.ts', title: 'Nobody uses `a`' })])
+    expect(unusedClaims({ found: all, files: 1 } as never, new Set(), known).map((claim) => [claim.title, claim.pieces])).toEqual([['Nobody uses `a`', undefined], ['Only tests use `Old`', undefined]])
+    // a file that nothing reaches is one thing, and has no pieces to tell apart
+    expect(unusedClaims({ found: [thing({ name: 'a.ts', whole: true, why: 'file_alone' })], files: 1 } as never)[0]).not.toHaveProperty('pieces')
   })
   test('nothing to say about nothing', () => expect(claims([])).toEqual([]))
 })

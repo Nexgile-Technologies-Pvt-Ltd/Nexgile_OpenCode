@@ -26,7 +26,7 @@ import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
 import { CLASS_CASES_EXPORT_PART, classCasesPart } from './classes/privacy.ts'
 import { FINDINGS_EXPORT_PART, findingsPart, IMPROVE_DECISIONS_EXPORT_PART, improveDecisionsPart, myFindingsPart, myImproveDecisionsPart } from './improve/privacy.ts'
-import { CONTENT_RULES_EXPORT_PART, contentRulesPart, RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart } from './content-rules/privacy.ts'
+import { CONTENT_RULES_EXPORT_PART, contentRulesPart, CONTROL_STATES_EXPORT_PART, controlStatesPart, RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart } from './content-rules/privacy.ts'
 import { JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart } from './judges/privacy.ts'
 import { purgeStudioOf } from './projects/purge.ts'
 
@@ -175,7 +175,7 @@ interface MailDesignStepRow {
 }
 interface RulesStepRow {
   org_id: string
-  /** Null: of an example, which belongs to no version. */
+  /** Null: of an example, a control or a file for an assessor, which belong to no version. */
   number: number | null
   step: string
   at: Date
@@ -372,7 +372,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
             union all
             select e.org_id, null, s.n, s.step, s.at, null from studio_rule_examples e cross join lateral (values
               (7, 'example_added', e.added_by, e.added_at), (8, 'example_changed', case when e.revision > 1 then e.changed_by end, e.changed_at)) as s (n, step, person, at)
-            where e.org_id = ${tx.orgId} and s.person = ${ctx.userId}) steps
+            where e.org_id = ${tx.orgId} and s.person = ${ctx.userId}
+            union all
+            select org_id, null, 9, 'control_state_said', changed_at, null from studio_control_states where org_id = ${tx.orgId} and changed_by = ${ctx.userId}
+            union all
+            select org_id, null, 10, 'assessor_file_added', added_at, null from studio_paper_files where org_id = ${tx.orgId} and added_by = ${ctx.userId}) steps
           order by at, number, n`,
         { name: 'studio.export', userId: ctx.userId },
       )),
@@ -595,6 +599,7 @@ export function registerStudioExportPart(decryptForOrg: DecryptForOrg): void {
   registerExportPart('org', CLASS_CASES_EXPORT_PART, classCasesPart(decryptForOrg))
   registerExportPart('org', CONTENT_RULES_EXPORT_PART, contentRulesPart(decryptForOrg))
   registerExportPart('org', RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart(decryptForOrg))
+  registerExportPart('org', CONTROL_STATES_EXPORT_PART, controlStatesPart(decryptForOrg))
   registerExportPart('org', IMPROVE_DECISIONS_EXPORT_PART, improveDecisionsPart(decryptForOrg))
   registerExportPart('org', FINDINGS_EXPORT_PART, findingsPart(decryptForOrg))
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)

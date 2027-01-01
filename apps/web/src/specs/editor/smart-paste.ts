@@ -253,7 +253,8 @@ function insertBeside(tr: Transaction, depth: number, blocks: Fragment): boolean
  * - **items of a list of the same kind** come after the item, as items of its list, not as a list inside it.
  *
  * The first block of a slice that is open there (text copied from the middle of a page) joins the text the caret is in,
- * as anywhere. Null when the paste is neither.
+ * as anywhere. So does the text behind the caret with the last block, where that one is open and more than the section was
+ * pasted; else it comes below it. Null when the paste is neither.
  */
 export function pasteBesideItem(state: EditorState, slice: Slice): Transaction | null {
   const tr = state.tr
@@ -269,6 +270,10 @@ export function pasteBesideItem(state: EditorState, slice: Slice): Transaction |
   const above = section < 0 ? blocks : blocks.slice(0, section)
   const items = slice.openStart === 0 && above.length === 1 && above[0]!.type === $from.node(list).type ? above[0]!.content : null
   if (section < 0 && !items) return null
+  // what stands behind the caret comes behind all of it: beside the lists above the section it would stand before the section
+  const rest = section > 0 ? $from.parent.content.cut($from.parentOffset) : Fragment.empty
+  const below = rest.size > 0 ? $from.node(-1).content.cut($from.after() - $from.start(-1)) : Fragment.empty
+  if (rest.size > 0) tr.delete($from.after(), $from.end(-1)).delete($from.pos, $from.end())
   if (items) {
     if (!insertBeside(tr, list + 1, items)) return null
   } else if (above.length > 0) {
@@ -276,7 +281,28 @@ export function pasteBesideItem(state: EditorState, slice: Slice): Transaction |
   }
   if (section < 0) return tr
   const outer = listsAround(tr.selection.$from)[0]
-  return outer !== undefined && insertBeside(tr, outer, Fragment.fromArray(blocks.slice(section))) ? tr : null
+  if (outer === undefined || !insertBeside(tr, outer, Fragment.fromArray(blocks.slice(section)))) return null
+  return rest.size > 0 ? putBehind(tr, rest, below, slice.openEnd > 0) : tr
+}
+
+/**
+ * Puts `rest`, the second half of a text, behind what was just pasted: in its last text (`joins`), else in a paragraph under it; and under that the
+ * blocks that stood below it in its item. The caret stays before it.
+ */
+function putBehind(tr: Transaction, rest: Fragment, below: Fragment, joins: boolean): Transaction {
+  const { $from, from } = tr.selection
+  const { parent } = $from
+  const { schema } = tr.doc.type
+  if (joins && parent.isTextblock) {
+    const words = parent.type.spec.code ? schema.text(rest.textBetween(0, rest.size, undefined, ' ')) : null
+    tr.insert(from, words ?? Fragment.fromArray(rest.content.map(node => node.mark(parent.type.allowedMarks(node.marks)))))
+  } else tr.insert($from.after(1), schema.nodes[N.paragraph]!.create(null, rest))
+  if (below.size > 0) {
+    const $text = tr.doc.resolve(joins ? from : $from.after(1) + 1)
+    const index = $text.index(-1) + 1
+    tr.insert($text.node(-1).canReplace(index, index, below) ? $text.after() : $text.after(1), below)
+  }
+  return tr.setSelection(TextSelection.create(tr.doc, from))
 }
 
 /** The lines of a plan below its line `index` that belong to the same task: its requirements and details, up to the next task. */
@@ -292,7 +318,9 @@ const lineOfPlan = (line: ProseMirrorNode): string => `${line.type.name} ${line.
  * Tasks pasted in a plan. What stands below a task (its requirements, its details) stays with it: behind the pasted tasks it became the last
  * one's, so a task had the requirements of another. Whole tasks (Markdown) stand beside the task the caret is in, before it from the start of
  * its text; a task that holds nothing gives its place. Tasks copied from their text on join the text at the caret, as anywhere; a line that the
- * first of them brings along is not there twice, so a plan that was cut and pasted back is what it was. Null when the paste is another one.
+ * first of them brings along is not there twice, so a plan that was cut and pasted back is what it was. Where the caret is in the middle of a text,
+ * its second half comes behind what was pasted, and what stands below goes with it; so it does when no other task comes with the first. Null when
+ * the paste is another one.
  */
 export function pasteInPlan(state: EditorState, slice: Slice): Transaction | null {
   const { $from, $to, from, to, empty } = state.selection
@@ -318,6 +346,11 @@ export function pasteInPlan(state: EditorState, slice: Slice): Transaction | nul
     return tr.setSelection(Selection.near(tr.doc.resolve(place + pasted.content.size), -1))
   }
   if (own.length === 0 && !isWhole) return null
+  const brought = linesBelow(pasted, 0)
+  if (!isWhole && ($at.parentOffset < $at.parent.content.size || brought.length === pasted.childCount - 1)) {
+    const said = brought.map(lineOfPlan)
+    return tr.replaceWith($at.after(), behind, own.filter(one => !said.includes(lineOfPlan(one)))).replaceSelection(slice)
+  }
   tr.delete($at.after(), behind)
   if (isWhole) tr.replaceWith(line, $at.after(), pasted.content).setSelection(Selection.near(tr.doc.resolve(line + pasted.content.size), -1))
   else tr.replaceSelection(slice)

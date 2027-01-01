@@ -151,5 +151,7 @@ export interface VersionManifest {
   version: string;
   build_time: string;
   build_timestamp: number;
+  /** What changed, in one line */
+  notes?: string;
   binaries: Record<string, BinaryInfo>;
 }

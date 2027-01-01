@@ -35,7 +35,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 ### Optional
 
 - `organization` (String) The organisation: its name in the address of the page, or its id. Or `NEXGILE_ORG` in the environment.
-- `token` (String, sensitive) An API token with the scopes of what the files set. Better `NEXGILE_TOKEN` in the environment than a file.
+- `token` (String, sensitive) An API token with the scopes of what the files set, and `org:read` when `organization` is a name. Better `NEXGILE_TOKEN` in the environment than a file.
 - `url` (String) The address of the platform, such as `https://app.example.com`. Or `NEXGILE_URL` in the environment.
 
 ## Resources
@@ -73,15 +73,19 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 ### Secrets
 
 - [`nexgile_secret`](resources/secret.md) Variables and secrets of all workspaces. Values can be written and never read
+- [`nexgile_cloud_sign_in`](resources/cloud_sign_in.md) For the work of which repositories, or under which sets of rules, commands sign in to a cloud account without a saved key
+- [`nexgile_personal_secrets`](resources/personal_secrets.md) Whether people may have secrets of their own, for which names, and whose value counts when both have the name
 
 ### Network
 
 - [`nexgile_network`](resources/network.md) The hosts that workspaces may reach
 - [`nexgile_network_system`](resources/network_system.md) For whom a system behind a relay is open
 - [`nexgile_containers`](resources/containers.md) Whether agents may use containers in a workspace, and how large these may be
+- [`nexgile_file_limit`](resources/file_limit.md) The largest file that a person may put into a workspace, in MB
 - [`nexgile_previews`](resources/previews.md) How far people may share an app that runs in a workspace
 - [`nexgile_published_pages`](resources/published_pages.md) How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model
 - [`nexgile_shared_chats`](resources/shared_chats.md) How far people may share a single chat with others of the organisation: to read, to write in, or not at all
+- [`nexgile_own_computers`](resources/own_computers.md) How far people may let their own chats in the cloud use folders of their computers: to read, to write in, to run commands, or not at all
 - [`nexgile_addresses`](resources/addresses.md) The network addresses from which the organisation can be reached
 
 ### AI, sources and systems
@@ -92,6 +96,7 @@ The token is an [API token](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexg
 - [`nexgile_ai_models`](resources/ai_models.md) Which model is used for “fast”, “standard” and “thorough”
 - [`nexgile_ai_hosted_model`](resources/ai_hosted_model.md) Whether the model that comes with the platform is offered
 - [`nexgile_dictation`](resources/dictation.md) Where spoken words become text
+- [`nexgile_talk`](resources/talk.md) Who speaks in a talk with the agent, and for how long
 - [`nexgile_helpers`](resources/helpers.md) Whether agents may have helpers, and how many
 - [`nexgile_cowork_specs`](resources/cowork_specs.md) Whether agents in a workspace see the specifications
 - [`nexgile_web_search`](resources/web_search.md) Whether agents search the web while they write specifications

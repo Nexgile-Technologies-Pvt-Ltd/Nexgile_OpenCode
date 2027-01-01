@@ -10,10 +10,11 @@
 import { createHash } from 'node:crypto'
 import { basename, isAbsolute, relative } from 'node:path'
 import { type Message, senderNoticeText, type StoredAttachment } from '@nexgile/core/types'
+import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/schemas/common'
 import {
-  noBidiControls, SHARED_CHAT_LIMITS as L, type SharedChatAsk, SharedChatEntry, type SharedChatFile, type SharedChatFound, type SharedChatHides, type SharedChatLook, type SharedChatLookItem,
-  SharedChatNow, withoutBidiControls,
-} from '@nexgile/platform-client'
+  SHARED_CHAT_LIMITS as L, type SharedChatAsk, SharedChatEntry, type SharedChatFile, type SharedChatFound, type SharedChatHides, type SharedChatLook, type SharedChatLookItem,
+  SharedChatNow,
+} from '@nexgile/platform-client/schemas/shared-chats'
 import type { MessageRulesInForce } from '@nexgile/shared/message-rules'
 import { isFromSharedChat } from '@nexgile/shared/threads/shared-chat'
 import { type FileNamed, fileIn, filesOfChat, filesShownIn, firstBytes, pathsToWrite, sha256Of, typeByBytes, writtenBy } from './files.ts'
@@ -95,6 +96,8 @@ const leftOut = (id: string, why: 'author' | 'personal_data'): SharedChatEntry =
 const digestOf = (entry: SharedChatEntry): string => createHash('sha256').update(JSON.stringify(entry)).digest('hex').slice(0, DIGEST)
 
 const TYPES: Partial<Record<Message['role'], Exclude<SharedChatEntry['type'], 'left_out'>>> = { user: 'user', assistant: 'assistant', tool: 'tool', error: 'error', plan: 'plan' }
+/** The end of a budget is the one notice of the app that a reader gets too: else a message of theirs would stand there without an answer and without a reason. */
+const typeOf = (message: Message): Exclude<SharedChatEntry['type'], 'left_out'> | undefined => (message.role === 'info' && message.budgetEnd ? 'error' : TYPES[message.role])
 const KINDS = { user: 'message', assistant: 'answer', error: 'answer', tool: 'step', plan: 'plan' } as const
 
 /** What of a message can change while the chat goes on. */
@@ -118,16 +121,23 @@ interface Looked {
   withoutWritten?: MadeEntry
 }
 
+const plain = (text: string): string => text.toLowerCase().replace(/\s+/g, ' ').trim()
+/** Whether the name of a chat is made of these words. It may have been cut. */
+function holdsWords(text: string, name: string): boolean {
+  const words = plain(name.replace(/(?:…|\.\.\.)\s*$/, ''))
+  return words !== '' && plain(text).includes(words)
+}
+
 /** What a chat says to a reader: not what the app tells whoever works there, and not what another agent writes to this one. */
 function isForReaders(message: Message): boolean {
-  if (!TYPES[message.role] || message.id.length > 200) return false
+  if (!typeOf(message) || message.id.length > 200) return false
   if (message.hidden && !message.shownAs) return false
   if (message.sender && message.sender !== 'github') return false
   return message.role === 'tool' || !!(message.shownAs ?? message.content).trim() || !!message.attachments?.length
 }
 
 export class SharedChatCopier {
-  private readonly chats = new Map<string, { stamp: string; looked: Map<string, Looked> }>()
+  private readonly chats = new Map<string, { stamp: string; looked: Map<string, Looked>; title: { text: string; isHeld: boolean } }>()
 
   constructor(private readonly o: CopierOptions) {}
 
@@ -157,7 +167,9 @@ export class SharedChatCopier {
       }
     }
     const asking = chat.askedBy === null ? undefined : shown.find(({ looked }) => looked.entry.id === chat.askedBy)
-    return { title, now: this.now(chat, isCutAtStart, !!asking?.why), entries }
+    // What it does now is a step too: one that is left out is not named
+    const running = shown.findLast(({ looked: { entry } }) => entry.toolStatus === 'executing' || entry.toolStatus === 'pending')
+    return { title, now: this.now(running?.why ? { ...chat, doing: null } : chat, isCutAtStart, !!asking?.why), entries }
   }
 
   /** What would leave the workspace, for whoever shares it. */
@@ -190,7 +202,7 @@ export class SharedChatCopier {
     const stamp = `${this.o.knownNow()}/${rules ? rules.stamp?.(chat.id) ?? 'on' : 'none'}`
     let before = this.chats.get(chat.id)
     if (before?.stamp !== stamp) before = undefined
-    const now = { stamp, looked: new Map<string, Looked>() }
+    const now = { stamp, looked: new Map<string, Looked>(), title: await this.titleOf(chat, rules, before?.title) }
 
     const lastOfCreation = new Map<string, string>()
     for (const { id, artifact } of all) if (artifact && artifact.action !== 'deleted') lastOfCreation.set(artifact.id, id)
@@ -222,14 +234,23 @@ export class SharedChatCopier {
       found.push({ looked, why: isChosen ? 'author' : isFound ? 'personal_data' : null })
     }
     this.chats.set(chat.id, now)
-    return { title: oneLine(new Masker(this.o.known).all(chat.title ?? ''), L.title), isCutAtStart: from > 0, shown: found }
+    // A chat is often called by the words of its first message: without that message it has no name
+    const isNamed = !now.title.isHeld && !found.some(({ looked, why }) => why && holdsWords(looked.entry.content, now.title.text))
+    return { title: isNamed ? now.title.text : '', isCutAtStart: from > 0, shown: found }
+  }
+
+  /** The name of the chat; `isHeld`: it holds personal data, or a rule of the organisation keeps it back. */
+  private async titleOf(chat: ChatToShare, rules: ReturnType<NonNullable<CopierOptions['rules']>>, before: { text: string; isHeld: boolean } | undefined): Promise<{ text: string; isHeld: boolean }> {
+    const text = oneLine(new Masker(this.o.known).all(chat.title ?? ''), L.title)
+    if (before?.text === text) return before
+    return { text, isHeld: personalDataIn([text]).length > 0 || (!!rules && await isHeldBack(rules, chat.id, { id: 'title', role: 'user' }, [text])) }
   }
 
   private async lookAt(chat: ChatToShare, message: Message, by: { isOfReader: boolean; changed: ReadonlySet<string>; drawn: DrawnCreation | null; rules: ReturnType<NonNullable<CopierOptions['rules']>> }): Promise<Omit<Looked, 'of'>> {
     const mask = new Masker(this.o.known)
     const short = (text: string | undefined, max: number): string | undefined => (text ? oneLine(mask.text(text, max * 2).text, max) || undefined : undefined)
     const { role, id } = message
-    const type = TYPES[role]!
+    const type = typeOf(message)!
     const isGitHub = message.sender === 'github'
     const written = message.shownAs ?? message.content
     const content = mask.text(isGitHub ? senderNoticeText(written) : written, L.text)
@@ -266,7 +287,7 @@ export class SharedChatCopier {
       entry: fit,
       digest: digestOf(fit),
       files: parsed.success ? files.send : [],
-      label: this.label(message, entry, short),
+      label: this.label(chat.folder, message, entry, short),
       secrets: mask.count,
       found: isLeftOut ? { why: 'personal_data', kinds: [...found].slice(0, 30), isLocked } : null,
       isWrite,
@@ -300,7 +321,7 @@ export class SharedChatCopier {
       texts.push(result.text)
     }
     const wrote = writtenBy(message)
-    if (wrote.length > 0) entry.wrote = wrote.slice(0, 20).map(path => cut(withoutBidiControls(isAbsolute(path) && chat.folder && !relative(chat.folder, path).startsWith('..') ? relative(chat.folder, path) : path), 1_000))
+    if (wrote.length > 0) entry.wrote = wrote.slice(0, 20).map(path => cut(withoutBidiControls(inFolder(chat.folder, path)), 1_000))
     if (lines) entry.toolDiffStats = { additions: Math.max(0, Math.round(lines.additions) || 0), deletions: Math.max(0, Math.round(lines.deletions) || 0) }
     texts.push(entry.toolIntent ?? '', entry.toolDisplayName ?? '')
     return isCut
@@ -375,10 +396,14 @@ export class SharedChatCopier {
     return { file: { ...there, ...(isPicture ? { kind: 'picture', type: picture.type } : { kind: 'file' }), key, size: at.size }, here: { key, path: at.path, size: at.size }, ...known }
   }
 
-  private label({ role, toolInput, toolIntent }: Message, entry: SharedChatEntry, short: (text: string | undefined, max: number) => string | undefined): string {
+  private label(folder: string | null, { role, toolInput, toolIntent }: Message, entry: SharedChatEntry, short: (text: string | undefined, max: number) => string | undefined): string {
     if (role !== 'tool') return short(entry.content, 300) ?? entry.files?.[0]?.name ?? ''
     const command = typeof toolInput?.command === 'string' ? toolInput.command.trim().split('\n', 1)[0] : undefined
-    return short(command, 300) ?? entry.wrote?.[0] ?? short(toolIntent, 300) ?? entry.toolDisplayName ?? cut(entry.toolName ?? '', 300)
+    const known = short(command, 300) ?? entry.wrote?.[0] ?? short(toolIntent, 300)
+    if (known) return known
+    // "Read File customers.csv": which one it was says more than what was done
+    const about = ['file_path', 'path', 'url', 'query', 'pattern'].map(key => toolInput?.[key]).find((value): value is string => typeof value === 'string' && value.trim() !== '')
+    return short([entry.toolDisplayName ?? entry.toolName, about && inFolder(folder, about)].filter(Boolean).join(' '), 300) ?? ''
   }
 
   private asShown(looked: Looked, hides: SharedChatHides): MadeEntry {
@@ -448,6 +473,9 @@ function onlyPaths(step: Pick<Message, 'role' | 'toolName' | 'toolInput'>, input
   return Object.fromEntries(Object.entries(input).filter(([key]) => PATH_FIELDS.includes(key)))
 }
 
+/** A path as somebody reads it who knows the folder of the chat. */
+const inFolder = (folder: string | null, path: string): string => (isAbsolute(path) && folder && !relative(folder, path).startsWith('..') ? relative(folder, path) || path : path)
+
 function withoutFiles({ entry, files }: MadeEntry, why: NonNullable<SharedChatFile['why']>, isKept: (key: string) => boolean): MadeEntry {
   const next = { ...entry, files: entry.files?.map(file => (file.key && !isKept(file.key) ? { ...file, key: null, why } : file)) }
   return { entry: next, digest: digestOf(next), files: files.filter(({ key }) => isKept(key)) }
@@ -465,7 +493,7 @@ async function textOf(path: string): Promise<string | null> {
 
 const PLACES = { user: 'message', assistant: 'other', plan: 'other', error: 'other' } as const
 /** A rule of the organisation for what goes to a model holds as well for what goes to a person: what it would hide, ask about or refuse stays here. */
-async function isHeldBack(rules: Pick<MessageRulesInForce, 'look'>, chatId: string, { id, role, toolName }: Message, texts: readonly string[]): Promise<boolean> {
+async function isHeldBack(rules: Pick<MessageRulesInForce, 'look'>, chatId: string, { id, role, toolName }: Pick<Message, 'id' | 'role' | 'toolName'>, texts: readonly string[]): Promise<boolean> {
   const all = texts.filter(Boolean).join('\n')
   if (!all) return false
   const place = role === 'tool' ? (toolName === 'Bash' ? 'command' : toolName?.startsWith('mcp__') ? 'source' : 'file') : PLACES[role as keyof typeof PLACES] ?? 'other'

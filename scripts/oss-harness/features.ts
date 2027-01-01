@@ -27,21 +27,21 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Accounts, organisations, roles and sign-in',
     pages: [
       'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/allowed-addresses', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
-      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/settings-as-code', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
+      'cloud/single-sign-on-okta', 'cloud/directory', 'cloud/organisations-and-roles', 'cloud/roles', 'cloud/rule-sets', 'cloud/message-rules', 'cloud/cloud-sign-in', 'cloud/personal-secrets', 'cloud/organisation-settings', 'cloud/settings-api', 'cloud/settings-as-code', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home', 'cloud/setup',
       'cloud/notifications', 'cloud/notifications-and-tokens', 'cloud/on-the-phone', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
-    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'settingsApi', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
+    routes: ['auth', 'me', 'orgs', 'addressList', 'roles', 'ruleSets', 'messageRules', 'cloudSignIns', 'personalSecrets', 'identity', 'settingsApi', 'invitations', 'setupHandovers', 'sso', 'scim', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'push', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],
     channels: ['auth', 'onboarding', 'credentials', 'cloud-workspace'],
   },
   {
     id: 'connect-code',
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
-      'cloud/connect-a-repository', 'cloud/github-app', 'cloud/signed-commits', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'specs/repository', 'specs/repository-templates',
+      'cloud/connect-a-repository', 'cloud/github-app', 'cloud/signed-commits', 'cloud/repository-rights', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-graph', 'cloud/company-map-sources', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
-      'git', 'repositories', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],
@@ -50,14 +50,14 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'workspace',
     title: 'Cloud workspaces: chats, terminal, browser, files, AI connections',
     pages: [
-      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/databases-in-a-workspace', 'cloud/screen', 'cloud/previews', 'cloud/published-creations', 'cloud/web-editor', 'cloud/page-edits', 'cloud/code-completion', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/share-a-chat', 'cloud/files-in-the-browser',
-      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/workstream-goals', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/teams', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments', 'cloud/docker-in-a-workspace',
+      'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/browser-sign-ins', 'cloud/databases-in-a-workspace', 'cloud/screen', 'cloud/phone-apps', 'cloud/previews', 'cloud/published-creations', 'cloud/web-editor', 'cloud/page-edits', 'cloud/code-completion', 'cloud/move-a-chat', 'cloud/all-work', 'cloud/share-a-chat', 'cloud/files-in-the-browser',
+      'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/workstream-goals', 'cloud/workstreams-in-chat', 'cloud/tidy-memory', 'cloud/look-back', 'cloud/start-a-task', 'cloud/agents-in-tickets', 'cloud/chat-programs', 'cloud/slack', 'cloud/teams', 'cloud/task-limits', 'cloud/threads-from-outside', 'cloud/api-threads', 'cloud/threads-from-other-tools', 'cloud/sources', 'cloud/personal-sign-ins', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/dictation', 'cloud/talk-with-the-agent', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments', 'cloud/docker-in-a-workspace',
     ],
-    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'publications', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'sharedChats', 'ai', 'sourceSignIns', 'personSources', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
+    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'ticketStarts', 'chatPrograms', 'threads', 'callbackHosts', 'runner', 'network', 'previews', 'publications', 'computers', 'webEditor', 'fileTransfers', 'chatMoves', 'allWork', 'talk', 'sharedChats', 'ai', 'sourceSignIns', 'personSources', 'browserSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',
-      'browser-empty-state', 'browser-settings', 'browser-workflow', 'screen', 'webEditor', 'chatMoves', 'publications', 'allWork', 'sharedChats', 'containers', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads', 'side-services',
+      'browser-empty-state', 'browser-settings', 'browser-workflow', 'screen', 'phone', 'webEditor', 'chatMoves', 'publications', 'allWork', 'sharedChats', 'containers', 'debug', 'lsp', 'chatContext', 'resources', 'projects', 'threads', 'side-services',
     ],
   },
   {
@@ -65,11 +65,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'What Nexgile knows of the code: index, graph, history, search, owners, findings',
     pages: [
       'cloud/code-index', 'cloud/code-index-on-the-platform', 'cloud/code-graph', 'cloud/code-history', 'specs/search', 'specs/code-uses', 'specs/code-owners', 'specs/unused-code',
-      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/code-searches', 'cloud/quality-searches', 'cloud/alerts-and-incidents', 'cloud/public-code-check', 'specs/removed-files', 'specs/second-look',
+      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/are-we-affected', 'cloud/code-searches', 'cloud/attack-tests', 'cloud/quality-searches', 'cloud/alerts-and-incidents', 'cloud/public-code-check', 'specs/removed-files', 'specs/second-look',
     ],
     routes: [
       'specs.search', 'specs.codeUses', 'specs.codeOwners', 'specs.codePage', 'specs.codeRules', 'specs.codeAreas', 'specs.codeImports', 'specs.unusedCode',
-      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'codeIndex', 'incidents', 'publicCode',
+      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'attackTests', 'codeIndex', 'incidents', 'publicCode',
     ],
     channels: ['workbench'],
   },
@@ -77,7 +77,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'writing',
     title: 'Writing specs together: documents, designs, contracts, templates, versions, files',
     pages: [
-      'specs/getting-started', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
+      'specs/getting-started', 'specs/whats-new', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
       'specs/terms', 'specs/value-changes', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
       'specs/spec-folders',
     ],
@@ -103,7 +103,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'studio', 'studioLink',
     ],
     channels: [
-      'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',
+      'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'setupImport', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory', 'lookBack',
       'caching', 'agentIgnore', 'rtk', 'decisions', 'tools', 'coworkSpecs',
     ],
   },
@@ -193,12 +193,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
-      'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/budgets', 'cloud/benefit', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'budgets', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'budgets', 'benefit', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],
@@ -221,7 +221,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
 
 /** Pages for the people who run the service: nothing of them is on a screen. Only the person whose deep part the group is checks them. */
 export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
-  'cloud/platform-api', 'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
+  'cloud/platform-api', 'cloud/observability', 'cloud/slo', 'cloud/limits-under-load', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
   'cloud/infrastructure', 'cloud/single-customer', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
 ])
 

@@ -28,12 +28,14 @@ import type { HostedCodeEnv } from './env.ts'
 import { sealKey } from './keys.ts'
 import { CODE_INDEX_CONTENT_TYPE } from './object-class.ts'
 import { KEY_BYTES, sealedSize, Sealer } from './seal.ts'
-import { atWorkIn, callNext, claimRow, ClaimLostError, dueRows, hasWork, keepClaim, keepUpload, putFile, saveRow, type HostedChanges, type HostedPlace, type HostedRow } from './store.ts'
+import { atWorkIn, callNext, claimRow, ClaimLostError, dueRows, hasWork, keepClaim, keepUpload, putFile, readFiles, saveRow, type HostedChanges, type HostedPlace, type HostedRow } from './store.ts'
 
 /** A worker that says nothing for so long is gone: another one takes the row. Longer than one call to the machine, or one part on its way into the storage. */
 export const CLAIM_MS = 60_000
 const CALL_MS = 25_000
 const SOON_MS = 2_000
+/** A small repository is read in a second: what was asked a moment ago is waited for, instead of the next look. */
+const MOMENT_MS = 3_000
 const PLACE_MS = 15_000
 /** A machine that starts, or whose connection is away. */
 const STARTING_MS = 3_000
@@ -95,7 +97,7 @@ export async function advanceIndex(env: HostedCodeEnv, { orgId, repositoryId }: 
     const taken = await env.db.withOrg(orgId, (tx) => claimRow(tx, repositoryId, at, CLAIM_MS), { name: 'hosted_code.claim' })
     if (!taken) return
     try {
-      if (!(await step({ env, orgId, ...taken }))) return
+      if (!(await step({ env, orgId, ...taken }, i > 0))) return
     } catch (error) {
       if (error instanceof ClaimLostError) return
       throw error
@@ -111,7 +113,8 @@ const rest = async (held: Held, changes: HostedChanges, ms: number): Promise<Aga
   return false
 }
 
-async function step(held: Held): Promise<Again> {
+/** `isNew`: what is asked of the machine was decided a moment ago. */
+async function step(held: Held, isNew: boolean): Promise<Again> {
   const { env, orgId, row } = held
   if (row.state === 'off' || row.state === 'over_limit') {
     await inOrg(held, (tx, at) => saveRow(tx, held, {}, null, at))
@@ -119,7 +122,7 @@ async function step(held: Held): Promise<Again> {
   }
   // Switched off, or no machines here: nothing is lost, and nothing is done
   if (!env.machines || !env.flagOn(orgId)) return rest(held, {}, 10 * 60_000)
-  return row.ask === null ? begin(held) : follow(held, row.ask, row.doing!)
+  return row.ask === null ? begin(held) : follow(held, row.ask, row.doing!, isNew)
 }
 
 // ---- a machine, and a number for the work ----
@@ -171,14 +174,16 @@ async function wakeUp({ env, orgId, row }: Held, workspaceId: string): Promise<b
 
 // ---- asking the machine ----
 
-async function follow(held: Held, ask: string, kind: CodePackKind): Promise<Again> {
+async function follow(held: Held, ask: string, kind: CodePackKind, isNew: boolean): Promise<Again> {
   const { env, orgId, row } = held
   if (row.workspaceId === null) return anew(held)
+  const { workspaceId, repositoryId, buildingCommit } = row
+  const look = async () =>
+    packAnswer(await callCodeIndex<unknown>(env, { orgId, workspaceId }, 'codebaseIndex:pack', [{ repositoryId, kind, ask, ...(buildingCommit ? { commit: buildingCommit } : {}) }], { timeoutMs: CALL_MS }))
   let answer: CodePackAnswer | null
   try {
-    answer = packAnswer(
-      await callCodeIndex<unknown>(env, { orgId, workspaceId: row.workspaceId }, 'codebaseIndex:pack', [{ repositoryId: row.repositoryId, kind, ask, ...(row.buildingCommit ? { commit: row.buildingCommit } : {}) }], { timeoutMs: CALL_MS }),
-    )
+    answer = await look()
+    for (const until = performance.now() + (env.momentMs ?? MOMENT_MS); isNew && answer?.state === 'making' && performance.now() < until; answer = await look()) await Bun.sleep(250)
   } catch (error) {
     if (!(error instanceof RunnerCallError)) throw error
     return unanswered(held, error)
@@ -232,8 +237,28 @@ const anew = async (held: Held): Promise<Again> => {
 
 // ---- its end ----
 
+/** Times that one build asks for a larger machine: a rule about sizes may take it back at each start. */
+const LARGER_AT_MOST = 3
+
+/** True: the machine was too small for the file, and it is asked for once more in a larger one. */
+async function getsLarger(held: Held): Promise<boolean> {
+  const { env, orgId, row } = held
+  const { workspaceId } = row
+  if (!workspaceId || !env.machines || row.tries >= LARGER_AT_MOST) return false
+  const isLarger = await inOrg(held, async (tx, at) => {
+    if (!(await env.machines!.enlarge(tx, workspaceId))) return false
+    await saveRow(tx, held, { step: 'starting', ask: crypto.randomUUID(), heardAt: at, tries: row.tries + 1 }, later(at, STARTING_MS), at)
+    return true
+  })
+  if (!isLarger) return false
+  env.logger.info('The machine of the code index gets more memory', { event: 'hosted_code.machine_enlarged', org_id: orgId, repository_id: row.repositoryId, workspace_id: workspaceId })
+  await env.machines.kick(orgId, workspaceId)
+  return true
+}
+
 async function ended(held: Held, kind: CodePackKind, code: HostedError): Promise<Again> {
   const { env, orgId, row } = held
+  if (code === 'memory' && (await getsLarger(held))) return false
   env.metrics.builds.inc({ kind, result: code })
   env.logger.warn('A file of the code index could not be made', { event: 'hosted_code.failed', org_id: orgId, repository_id: row.repositoryId, kind, code, tries: row.tries + 1 })
   await inOrg(held, async (tx, at) => {
@@ -267,17 +292,27 @@ async function toSleep(held: Held): Promise<void> {
 
 async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAnswer, { state: 'ready' }>): Promise<Again> {
   const { env, orgId, row, claim } = held
-  await inOrg(held, (tx, at) => keepUpload(tx, row.repositoryId, claim, null, later(at, CLAIM_MS)))
-  // What a worker that was killed left on its way
-  if (row.uploadId && row.uploadObjectId) await env.objects.abortServerUpload({ orgId, class: 'code_index', objectId: row.uploadObjectId, uploadId: row.uploadId }).catch(() => {})
-  const upload = await env.objects.beginServerUpload({ orgId, class: 'code_index', contentType: CODE_INDEX_CONTENT_TYPE })
+  /** What is on its way into the storage, as the row notes it: whoever takes the row from a worker that was killed drops it. */
+  let left: ServerUploadRef | null = row.uploadId && row.uploadObjectId ? { orgId, class: 'code_index', objectId: row.uploadObjectId, uploadId: row.uploadId } : null
+  /** Its parts, and what was joined of them a moment before the row. Nobody else can store it: the claim is here. */
+  const drop = async () => {
+    if (left) await env.objects.dropServerUpload(left)
+    left = null
+  }
+  /** Nothing is left to make. */
+  let isWhole = kind === 'graph'
+  const noted = () => ({ uploadId: left?.uploadId ?? null, uploadObjectId: left?.objectId ?? null })
   try {
+    await inOrg(held, (tx, at) => keepClaim(tx, row.repositoryId, claim, later(at, CLAIM_MS)))
+    await drop()
+    const upload = await env.objects.beginServerUpload({ orgId, class: 'code_index', contentType: CODE_INDEX_CONTENT_TYPE })
+    left = upload
     await inOrg(held, (tx, at) => keepUpload(tx, row.repositoryId, claim, upload, later(at, CLAIM_MS)))
     const sent = await send(held, kind, answer, upload)
     if (!sent) {
       // The machine was started again, or made another file meanwhile: it is asked anew, with a number of its own
-      await env.objects.abortServerUpload(upload).catch(() => {})
-      return rest(held, { step: 'writing', ask: crypto.randomUUID(), uploadId: null, uploadObjectId: null }, SOON_MS)
+      await drop()
+      return rest(held, { step: 'writing', ask: crypto.randomUUID(), ...noted() }, SOON_MS)
     }
     await env.objects.finishServerUpload(
       { ...upload, ...sent, sizeBytes: sealedSize(answer.bytes), fileName: `code-${kind}`, contentType: CODE_INDEX_CONTENT_TYPE, createdBy: null, ownerRef: `repository:${row.repositoryId}` },
@@ -287,26 +322,27 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
         const before = await putFile(tx, held, {
           kind, objectId: object.id, keyEncrypted, commit: answer.commit, version: answer.version, files: answer.files, filesTotal: answer.filesTotal, bytes: answer.bytes, pushedAt: row.buildingAt, builtAt: at,
         })
-        if (before) await env.objects.delete(tx, orgId, before)
+        if (before?.objectId) await env.objects.delete(tx, orgId, before.objectId)
         const uploadGone = { uploadId: null, uploadObjectId: null }
-        if (kind === 'index') await saveRow(tx, held, { ...uploadGone, doing: 'graph', step: 'writing', ask: crypto.randomUUID(), buildingCommit: answer.commit, heardAt: at, error: null, tries: 0 }, at, at)
+        // A machine that was at this commit already when it made the graph for the push before: only the index had to follow
+        if (before && before.commit !== answer.commit) isWhole ||= (await readFiles(tx, [row.repositoryId], 'graph'))[0]?.commit === answer.commit
+        if (!isWhole) await saveRow(tx, held, { ...uploadGone, doing: 'graph', step: 'writing', ask: crypto.randomUUID(), buildingCommit: answer.commit, heardAt: at, error: null, tries: 0 }, at, at, { has: answer.commit })
         else {
-          await saveRow(tx, held, { ...uploadGone, ...DONE, graphError: null }, null, at)
+          await saveRow(tx, held, { ...uploadGone, ...DONE, graphError: null }, null, at, kind === 'index' ? { has: answer.commit } : {})
           await callNext(tx, at)
         }
       },
     )
   } catch (error) {
-    if (error instanceof ClaimLostError) {
-      await env.objects.abortServerUpload(upload).catch(() => {})
-      throw error
-    }
-    await env.objects.abortServerUpload(upload).catch(() => {})
-    if (error instanceof RunnerCallError) return unanswered({ ...held, row: { ...row, uploadId: null, uploadObjectId: null } }, error)
-    if (error instanceof ApiError && error.code === 'payload_too_large') return ended({ ...held, row: { ...row, uploadId: null, uploadObjectId: null } }, kind, 'not_stored')
+    // Where it cannot be dropped now, the row goes on noting it
+    await drop().catch(() => {})
+    if (error instanceof ClaimLostError) throw error
+    const after = { ...held, row: { ...row, ...noted() } }
+    if (error instanceof RunnerCallError) return unanswered(after, error)
+    if (error instanceof ApiError && error.code === 'payload_too_large') return ended(after, kind, 'not_stored')
     // The storage is away for a moment, or for longer: the machine keeps the file for half an hour
     env.logger.warn('A file of the code index could not be stored', { event: 'hosted_code.not_stored', org_id: orgId, repository_id: row.repositoryId, kind, error_message: error instanceof Error ? error.message.slice(0, 300) : 'error' })
-    return rest({ ...held, row: { ...row, uploadId: null, uploadObjectId: null } }, { step: 'storing', heardAt: new Date(env.now()) }, PLACE_MS)
+    return rest(after, { step: 'storing', heardAt: new Date(env.now()) }, PLACE_MS)
   }
   const now = env.now()
   env.metrics.builds.inc({ kind, result: 'ok' })
@@ -316,8 +352,8 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
     event: 'hosted_code.stored', org_id: orgId, repository_id: row.repositoryId, kind, commit: answer.commit.slice(0, 12), files: answer.files, bytes: answer.bytes,
     ...(row.begunAt ? { seconds: Math.round((now - row.begunAt.getTime()) / 1000) } : {}), ...(row.buildingAt ? { age_seconds: Math.round((now - row.buildingAt.getTime()) / 1000) } : {}),
   })
-  if (kind === 'graph') await toSleep(held)
-  return kind === 'index'
+  if (isWhole) await toSleep(held)
+  return !isWhole
 }
 
 /** Takes the file piece by piece from the machine, seals it, and puts it into the storage in parts. Null: the machine has it no more, or it is not the one it named. */

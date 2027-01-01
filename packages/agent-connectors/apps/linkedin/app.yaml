@@ -266,6 +266,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11#update-posts
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     unseen: { without: [page] }
     asks_first: [{ because: public }]
@@ -298,6 +299,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11#delete-posts
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     unseen: { without: [page] }
     asks_first: [{ because: deletes }]
@@ -393,6 +395,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11#delete-a-comment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     unseen: { without: [page] }
     asks_first: [{ because: deletes }]

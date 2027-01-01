@@ -13,6 +13,7 @@
  * The page tells the agent drawer nothing about the finding, does not join the home's "Continue where you left off", and
  * reads the finding only when it opens or after a change: every read is a row in the organisation's audit log.
  */
+import { unlessGone } from '../specs-errors'
 import { serverNow } from '../../server-clock'
 import { SPECS_LIST, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -266,7 +267,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
   useShownAs(state.status === 'ready' && state.finding.id === findingId ? state.finding.title : null)
   if (state.status === 'gone') return <NotFoundPage />
   const finding = state.status === 'ready' ? state.finding : null
-  const remove = (userId: string) => client.call('specs.findings.removePerson', { params: { ...params, userId } })
+  const remove = (userId: string) => unlessGone(client.call('specs.findings.removePerson', { params: { ...params, userId } }))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="security" title={finding ? <span {...nameProps(finding.title, 200)} /> : t('specs.security.title')}>
       <nav aria-label={t('specs.security.page.backLabel')}>

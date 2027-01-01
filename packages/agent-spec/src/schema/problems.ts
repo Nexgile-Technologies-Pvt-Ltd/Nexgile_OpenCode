@@ -105,6 +105,13 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
     }
     case 'too_small':
       return issue.origin === 'array' ? (Number(issue.minimum) === 1 ? 'This list is empty. Write at least one.' : `At least ${issue.minimum} are needed.`) : `At least ${issue.minimum} is needed, not ${describeInput(input)}.`
+    case 'invalid_union': {
+      // The field that says which form it is holds something else, or is not there: `type` of a field, `kind` of a step.
+      const { discriminator, options } = issue as { discriminator?: string; options?: readonly unknown[] }
+      if (discriminator === undefined || !options?.length) return undefined
+      const found = (input as Record<string, unknown>)[discriminator]
+      return `Write one of ${quoted(options)}${found === undefined ? '' : `, not ${describeInput(found)}`}.`
+    }
     default:
       return undefined
   }
@@ -179,7 +186,7 @@ function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, i
       issue.keys.slice(0, MOST_PROBLEMS).forEach((key, index) => into.push({ path: [...path, key], code: 'unknown_field', message: sentences[index] ?? issue.message }))
       continue
     }
-    const missing = path.length > 0 && valueAt(root, path) === undefined && issue.code !== 'custom'
+    const missing = path.length > 0 && valueAt(root, path) === undefined && (issue.code !== 'custom' || issue.params?.missing === true)
     // A union says what to write, but not that nothing is there.
     const message = missing && issue.code === 'invalid_union' ? `The field "${String(path.at(-1))}" is missing. ${issue.message}` : issue.code === 'too_small' && issue.origin === 'array' ? emptyList(path, issue.message) : issue.message
     into.push({ path, code: missing ? 'missing' : issue.code === 'invalid_type' ? 'wrong_type' : issue.code === 'too_big' ? 'too_large' : 'wrong_value', message })
@@ -218,6 +225,16 @@ export function readPart<T>(schema: z.ZodType<T>, value: unknown): PartResult<T>
   collect(result.error.issues, value, [], problems)
   return { ok: false, problems: problems.slice(0, MOST_PROBLEMS) }
 }
+
+/**
+ * For a field that only some forms of a value have to have, such as the object of a link that does not name a thing: says that it is missing, as
+ * `readPart` says it of every other field. Use it in a refinement with `RUNS_ALWAYS`, so that it is said beside the other problems of the value.
+ */
+export function sayMissing(ctx: Pick<z.core.$RefinementCtx<unknown>, 'addIssue'>, name: string, description: string): void {
+  ctx.addIssue({ code: 'custom', message: `The field "${name}" is missing. ${description}`, path: [name], params: { missing: true } })
+}
+/** A refinement of Zod is left out when its value has another problem already, unless it says this. Then the value can be anything. */
+export const RUNS_ALWAYS = { when: () => true }
 
 /** `limit.max` or `steps[2].on_failure`, for a message. */
 export function pathText(path: ProblemPath): string {

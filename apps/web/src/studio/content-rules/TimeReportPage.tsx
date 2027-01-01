@@ -3,6 +3,7 @@
  * month, for an auditor. The page shows the same as the files: first what did not hold and what nobody has proven. Only Owners, Admins and auditors open it.
  */
 import { useCallback, useId, useState, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
 import { isLawSetId, LAW_SET_IDS } from '@nexgile/agent-spec/content-rules'
@@ -131,6 +132,8 @@ function Verdict({ verdict }: { verdict: StudioPeriodVerdict }) {
 
 const HEAD = 'px-2.5 py-2 text-start font-normal'
 const CELL = 'px-2.5 py-2.5 wrap-anywhere'
+/** Words that a person made up may break anywhere, so a browser gives a column that has them hardly any room beside long texts: a word such as "Answered" stood in two lines in Safari. */
+const WORDS = `${CELL} min-w-32`
 const Table = ({ name, heads, wide = true, children }: { name: string; heads: string[]; wide?: boolean; children: ReactNode }) => (
   <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={name} tabIndex={0}>
     <table className={`w-full border-collapse text-start text-label-sm ${wide ? 'min-w-[40rem]' : ''}`} aria-label={name}>
@@ -218,9 +221,9 @@ function OneSet({ set, from }: { set: StudioPeriodSet; from: string }) {
           {points.map((point) => (
             <tr key={point.id} className="border-t border-border align-top" data-time-point={point.id}>
               <th scope="row" className={`${CELL} w-28 text-start font-normal`}>{point.id}</th>
-              <td className={CELL}>{point.title}{point.answer?.words && <span dir="auto" className="block whitespace-pre-line text-secondary">{point.answer.words}</span>}</td>
-              <td className={CELL}>{t(`studio.contentRules.sets.period.list.${point.list}`)}</td>
-              <td className={CELL}>{point.verdict && <Verdict verdict={point.verdict} />}</td>
+              <td className={WORDS}>{point.title}{point.answer?.words && <span dir="auto" className="block whitespace-pre-line text-secondary">{point.answer.words}</span>}</td>
+              <td className={WORDS}>{t(`studio.contentRules.sets.period.list.${point.list}`)}</td>
+              <td className={WORDS}>{point.verdict && <Verdict verdict={point.verdict} />}</td>
             </tr>
           ))}
         </Table>
@@ -236,38 +239,46 @@ function OneSet({ set, from }: { set: StudioPeriodSet; from: string }) {
 /** Areas and days that a row names before somebody asks for more. */
 const AREAS_SHOWN = 3, DAYS_SHOWN = 5
 
+/** What an exception of a kind is stands beside their number: "0 exceptions" says nothing to whoever reads it beside a rule that did not hold. */
+function proofLine(t: TFunction, kind: string, what: string, count: number, exceptions: number | null): string {
+  if (count === 0 && !exceptions) return t('studio.contentRules.sets.period.proofNone', { what })
+  if (exceptions === null) return t('studio.contentRules.sets.period.proofLine', { what, number: formatNumber(count) })
+  return t('studio.contentRules.sets.period.proofWith', { what, number: formatNumber(count), which: t(`studio.contentRules.sets.exceptionOf.${kind}`), exceptions: formatNumber(exceptions) })
+}
+
 function RuleRow({ rule }: { rule: StudioPeriodRule }) {
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
+  const own = useId()
   const { id, points, place, url, title, verdict, why, wanted, is_own: isOwn, question, answer, proof, areas, more_areas: more } = rule
   const wrong = areas.filter((area) => area.wrong + area.missing > 0 || area.proof.some(({ exceptions }) => (exceptions ?? 0) > 0))
   const shown = showsAll ? wrong : wrong.slice(0, AREAS_SHOWN)
   return (
     <tr className="border-t border-border align-top" data-time-rule={id} data-verdict={verdict}>
       <th scope="row" className={`${CELL} w-28 text-start font-normal`}><a href={url} target="_blank" rel="noreferrer noopener" className={LINK} title={place}>{points.length > AREAS_SHOWN ? `${points.slice(0, AREAS_SHOWN).join(', ')} …` : points.length > 0 ? points.join(', ') : place}</a></th>
-      <td className={CELL}>
+      <td className={WORDS}>
         {title}
         {wanted !== null && <span className="block text-secondary">{t('studio.contentRules.sets.period.wanted', { what: wanted })}{isOwn && ` ${t('studio.contentRules.sets.holds.isOwn')}`}</span>}
       </td>
       <td className={`${CELL} w-40`}><Verdict verdict={verdict} /></td>
-      <td className={CELL}>
+      <td className={WORDS}>
         {question !== null && <span className="block">{question}</span>}
         {answer && <span dir="auto" className="block whitespace-pre-line text-secondary">{[t(`studio.contentRules.sets.says.${answer.says}`), answer.words].filter(Boolean).join('. ')}</span>}
         {why !== null && question === null && <span dir="auto" className="block">{why}</span>}
         {proof.map(({ kind, title: what, count, exceptions }) => (
           <span key={kind} className="block" data-time-proof={kind}>
-            {exceptions === null ? t('studio.contentRules.sets.time.proofLine', { what, number: formatNumber(count) }) : t('studio.contentRules.sets.time.proofWith', { what, number: formatNumber(count), exceptions: t('studio.contentRules.sets.period.exceptions', { count: exceptions, number: formatNumber(exceptions) }) })}
+            {proofLine(t, kind, what, count, exceptions)}
           </span>
         ))}
         {shown.length > 0 && (
           <ul role="list" className="mt-1.5 flex min-w-0 flex-col gap-1.5">
-            {shown.map((area) => (
+            {shown.map((area, at) => (
               <li key={`${area.runtime} ${area.area}`} dir="auto" className="border-s-2 border-border ps-2 wrap-anywhere" data-time-area={area.area}>
-                <span className="font-medium">{t('studio.contentRules.where.runtimeArea', { name: area.runtime, area: area.area })}</span>
+                <span id={`${own}-${at}`} className="font-medium">{t('studio.contentRules.where.runtimeArea', { name: area.runtime, area: area.area })}</span>
                 {area.wrong > 0 && <span className="block">{t('studio.contentRules.sets.time.wrongDay', { dates: formatList([...area.wrong_days.slice(0, DAYS_SHOWN).map(day), ...(area.wrong > DAYS_SHOWN ? [t('studio.contentRules.sets.laws.more', { count: area.wrong - DAYS_SHOWN, number: formatNumber(area.wrong - DAYS_SHOWN) })] : [])]) })}{area.words !== null && ` ${t('studio.contentRules.sets.period.itWas', { what: area.words })}.`}</span>}
                 {area.missing > 0 && <span className="block">{t('studio.contentRules.sets.time.nobodyTold', { count: area.missing, number: formatNumber(area.missing) })}</span>}
                 {area.changed && <span className="block text-secondary">{t(area.changed.by === null ? 'studio.contentRules.sets.period.changed' : 'studio.contentRules.sets.period.changedBy', { date: formatDateTime(area.changed.at), name: area.changed.by ?? '', how: t(`studio.contentRules.sets.period.how.${area.changed.how}`) })}</span>}
-                {area.evidence !== null && <a href={area.evidence} target="_blank" rel="noopener noreferrer" className={LINK} data-time-evidence="">{t('studio.contentRules.sets.period.evidence')}</a>}
+                {area.evidence !== null && <a href={area.evidence} target="_blank" rel="noopener noreferrer" aria-describedby={`${own}-${at}`} className={LINK} data-time-evidence="">{t('studio.contentRules.sets.period.evidence')}</a>}
               </li>
             ))}
           </ul>
@@ -297,18 +308,18 @@ function Requests({ requests: { count, late, open, list, more, untold } }: { req
         <Table name={name} heads={[t('studio.contentRules.sets.period.request.name'), t('studio.contentRules.sets.period.csv.came'), t('studio.contentRules.sets.period.csv.due'), t('studio.contentRules.sets.period.csv.request.answered'), t('studio.contentRules.sets.period.csv.done')]}>
           {(showsAll ? list : list.slice(0, LINES)).map((one) => (
             <tr key={`${one.runtime} ${one.area} ${one.number}`} className="border-t border-border align-top" data-time-request={one.number} data-late={one.late}>
-              <th scope="row" dir="auto" className={`${CELL} text-start font-normal`}>
+              <th scope="row" dir="auto" className={`${WORDS} text-start font-normal`}>
                 {t('studio.contentRules.sets.period.request.number', { number: one.number, what: t(`studio.contentRules.sets.request.what.${one.what}`) })}
                 <span className="block text-secondary">{t('studio.contentRules.where.runtimeArea', { name: one.runtime, area: one.area })}</span>
               </th>
-              <td className={CELL}>{day(one.came)}</td>
-              <td className={CELL}>{day(one.due)}</td>
-              <td className={CELL}>
+              <td className={WORDS}>{day(one.came)}</td>
+              <td className={WORDS}>{day(one.due)}</td>
+              <td className={WORDS}>
                 {one.late && <span className={`${BADGE} bg-destructive-tint text-destructive`}>{t('studio.contentRules.sets.period.request.late')}</span>}
                 {(one.answered !== null || !one.late) && <span className="block">{one.answered === null ? t('studio.contentRules.sets.period.request.open') : day(one.answered)}</span>}
                 {one.answer !== null && <span className="block text-secondary">{t(`studio.contentRules.sets.request.answer.${one.answer}`)}</span>}
               </td>
-              <td className={CELL}>{one.done !== null && day(one.done)}</td>
+              <td className={WORDS}>{one.done !== null && day(one.done)}</td>
             </tr>
           ))}
         </Table>
@@ -332,12 +343,12 @@ function Areas({ report: { areas } }: { report: StudioRulesPeriod }) {
         <Table name={name} wide={false} heads={[t('studio.contentRules.where.area'), t('studio.contentRules.sets.time.told'), t('studio.contentRules.sets.period.missing')]}>
           {(showsAll ? inOrder : inOrder.slice(0, LINES)).map((area) => (
             <tr key={`${area.runtime.id} ${area.area}`} className="border-t border-border align-top" data-time-days={area.area}>
-              <th scope="row" dir="auto" className={`${CELL} text-start font-normal`}>
+              <th scope="row" dir="auto" className={`${WORDS} text-start font-normal`}>
                 {t('studio.contentRules.where.runtimeArea', { name: area.runtime.name, area: area.area })}{!area.is_there && <span className="block text-secondary">{t('studio.contentRules.sets.period.gone')}</span>}
                 {area.evidence !== null && <a href={area.evidence} target="_blank" rel="noopener noreferrer" className={`${LINK} block`}>{t('studio.contentRules.sets.period.evidence')}</a>}
               </th>
               <td className={`${CELL} tabular-nums`}>{formatNumber(area.days)}</td>
-              <td className={CELL} data-time-missing={area.missing.length}>
+              <td className={WORDS} data-time-missing={area.missing.length}>
                 {area.kept_back ? t('studio.contentRules.sets.proofState.kept_back') : area.missing.length === 0 ? t('studio.contentRules.sets.period.noneMissing')
                   : <>{area.missing.slice(0, DAYS_SHOWN).map(({ from, to }) => <span key={from} className="block">{from === to ? day(from) : t('studio.contentRules.sets.period.time', { from: day(from), to: day(to) })}</span>)}{area.missing.length > DAYS_SHOWN && <span className="block">{t('studio.contentRules.sets.period.moreTimes', { count: area.missing.length - DAYS_SHOWN, number: formatNumber(area.missing.length - DAYS_SHOWN) })}</span>}</>}
               </td>

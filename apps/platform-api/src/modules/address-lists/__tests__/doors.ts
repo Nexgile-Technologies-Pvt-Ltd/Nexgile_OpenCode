@@ -51,6 +51,11 @@ export const OTHER_ROUTES: Record<string, string> = {
   'health.live': PUBLIC, 'health.ready': PUBLIC, 'openapi.get': PUBLIC, 'keys.jwks': PUBLIC, 'waitlist.join': PUBLIC,
   'legal.subprocessors.subscribe': PUBLIC, 'legal.subprocessors.confirm': PUBLIC, 'legal.subprocessors.unsubscribe': PUBLIC, 'notifications.unsubscribe': SIGNED, 'notifications.unsubscribe.describe': SIGNED,
   'machines.release': PUBLIC, 'machines.program': PUBLIC, 'machines.line': PUBLIC,
+  // a published creation: for a person of the organisation the service asks as everywhere, and a stranger with the link is asked too (`requireStranger`)
+  'publications.open': ASKS, 'publications.page': ASKS, 'publications.rows': ASKS, 'publications.write': ASKS, 'publications.ask': ASKS,
+  'publications.linkOpen': ASKS, 'publications.linkPage': ASKS, 'publications.linkRows': ASKS, 'publications.linkWrite': ASKS,
+  // what a customer's cloud reads to check a token of the platform: public keys and where they are
+  'identity.configuration': PUBLIC, 'identity.keys': PUBLIC,
   // the feedback of the organisation's own customers, who are nowhere near it; the pictures of a film that a Git host shows in a pull request, by an address nobody can guess
   'specs.feedback.send': PUBLIC, 'specs.feedback.sendFile': PUBLIC, 'specs.feedback.alarm': SIGNED, 'specs.feedback.publicForm': PUBLIC, 'specs.feedback.publicSubmit': PUBLIC, 'specs.cloudRuns.publicPicture': SIGNED,
   // programs
@@ -59,7 +64,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'webhooks.linear': SIGNED, 'chatPrograms.hear': SIGNED,
   'webhooks.gitlab_issues': SIGNED, 'webhooks.mail': SIGNED, 'webhooks.slack': SIGNED, 'webhooks.teams': SIGNED,
   // each tool asks for its organisation
-  'mcp.post': ASKS,
+  'mcp.post': ASKS, 'threads.places': ASKS,
   // machines
   'machines.pair': MACHINE, 'relay.pair': MACHINE, 'studioLink.pair': MACHINE,
 }
@@ -76,6 +81,7 @@ export const SOCKETS: Record<string, string> = {
   'relayTunnelRoute(deps)': MACHINE,
   'runnerTunnelRoute(deps)': MACHINE,
   'deps.ownMachines.doors.route': MACHINE,
+  'deps.computers.lines.route': `${ASKS} when a computer comes and every ten seconds (computers.integration.ts)`,
 }
 
 /** Who asks `decide()` or its sisters without the authorizer of the service, which knows the lists. */
@@ -83,6 +89,7 @@ export const DECISIONS: Record<string, string> = {
   'src/authz/authorize.ts': 'the authorizer itself',
   'src/mcp/tools/lookup.ts': 'gives the lists to it',
   'src/mcp/cowork/access.ts': 'gives the lists to it',
+  'src/cowork/threads/api/places.ts': 'gives the lists to it, for each organisation of the caller',
   'src/specs/authz.ts': 'for a person whom the platform asks about, or after the gate of the organisation let the caller in',
   'src/drift/differences/routes.ts': 'what the caller, whom the route let in, may do besides',
   'src/feedback/routes.ts': 'whether the caller, whom the route let in, may do one thing more',

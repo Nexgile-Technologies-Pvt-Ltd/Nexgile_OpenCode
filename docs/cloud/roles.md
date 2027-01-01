@@ -110,7 +110,10 @@ What somebody may do in a workspace has two halves: their **place** there (whose
   a workspace". Its Docker and system packages need this right too, and any place where somebody works.
 - "Edit automatically" and "Skip all approvals" let an agent go on without a person's answer. Only somebody with "Approve" can choose them.
 - "Use the terminal" is a wide right: a command runs with the access of the workspace, so whoever has it can push and merge at the Git server too. What nobody
-  should be able to do there belongs into the rules of the repository.
+  should be able to do there belongs into the rules of the repository. Where [commits have to stand in the name of the person](../security/person-git-tokens.md),
+  a push from the terminal is theirs: without "Merge" nothing goes to the main branch, and without a place to work in the workspace nothing goes anywhere.
+- **A scheduled task works for whoever the workspace belongs to.** It does not begin while they may not start threads there, and the history of the task says so for
+  each time that was left out. It begins again by itself once they may.
 
 [What the cloud offers](../cloud-features.md) names the rights of every call. The gateway checks each one before it goes to the workspace, and the workspace
 checks it again: its access token names the rights in its signed header (`nexgile_rights`) for somebody who does not have all of them. The page of the workspace
@@ -130,13 +133,16 @@ An agent works for whoever wrote to it, often long after they did. It does these
 Where `cloud.auto_approve` is on, an agent never approves a pull request, whoever wrote to it: only a [rule of the organisation](approval-rules.md) approves one
 without a person, with a record.
 
-The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds for
-running work within that time. If several people wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights
-of the owner of the workspace. Somebody who left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so;
-"Merge when ready" waits.
+The answer of each heartbeat of the workspace (every 30 seconds) names whoever may work in it, with the rights of those who do not have all. So a change holds
+for running work within that time. A merge cannot be taken back, so right before each one the workspace asks who may do what now, and a right that was taken
+away a second ago holds; without an answer nothing is merged. What waited for somebody to press Allow is looked at once more after they did. If several people
+wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights of the owner of the workspace. Somebody who
+left is refused. If the platform has not answered for two minutes, the agent does none of these things and says so; "Merge when ready" waits.
 
 **A workspace with an image of the runner from before own roles** does not know these three. The gateway refuses every call without its right there too, but
 an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image.
+
+Each time it is in the [audit log](audit-log.md) as `workspace.work_refused`, with the person and the right that is missing ([rule-sets.md](rule-sets.md#who-tried-it)).
 
 This keeps an agent from doing by mistake or on request what the person may not do. It reads the command, so it is no wall against a script that hides a merge: the
 rules of the repository at the Git server are.

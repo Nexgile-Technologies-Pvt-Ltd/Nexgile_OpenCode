@@ -16,7 +16,7 @@ import type { AgentChatStepTarget } from '@nexgile/platform-client'
 import type { SpecAgentChatStepTarget } from '@nexgile/shared/specs/agent-chat-steps'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
 import { fitText } from '../fit-text.ts'
@@ -171,7 +171,7 @@ export function targetReader(tx: OrgTx, reader: StepReader): (target: TargetToSh
   const repository = async (id: string): Promise<ConnectedRepository | null> => {
     connected ??= (async () => {
       if (!(await hasRole(reader.projectId))) return new Map<string, ConnectedRepository>()
-      if (!reader.owner && (await orgGitSettings(tx)).agentReadsPersonAccess) return new Map<string, ConnectedRepository>()
+      if (!reader.owner && await isReadByPerson(tx)) return new Map<string, ConnectedRepository>()
       return new Map([...(await projectRepositories(tx, reader.projectId)).values()].map((r) => [r.id, r]))
     })()
     return (await connected).get(id) ?? null

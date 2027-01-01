@@ -34,6 +34,7 @@ describe('a database that is away', () => {
     ['role "engine" is not permitted to log in', '28000'],
     ['the database system is in recovery mode', '57P03'],
     ['terminating connection due to administrator command', '57P03'],
+    ['database "runtime" is not currently accepting connections', '57P03'],
     ['connect ECONNREFUSED 127.0.0.1:5432', 'ECONNREFUSED'],
     ['getaddrinfo ENOTFOUND db.example.test', 'ENOTFOUND'],
     ['Connection terminated unexpectedly', 'connection_lost'],
@@ -48,6 +49,9 @@ describe('a database that is away', () => {
     expect(awayCode(Object.assign(new Error('x'), { code: '53300' }))).toBe('53300')
     expect(awayCode(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }))).toBe('ECONNREFUSED')
     expect(awayCode(new Error('Connection terminated unexpectedly'))).toBe('connection_lost')
+    // at the door of the database, and as the answer to a statement
+    expect(awayCode(Object.assign(new Error('x'), { code: '55000', severity: 'FATAL' }))).toBe('55000')
+    expect(awayCode(Object.assign(new Error('x'), { code: '55000', severity: 'ERROR' }))).toBeNull()
     expect(awayCode(new AggregateError([Object.assign(new Error('x'), { code: 'ECONNREFUSED' })]))).toBe('ECONNREFUSED')
     expect(awayCode(new Error('x', { cause: Object.assign(new Error('y'), { code: 'ECONNRESET' }) }))).toBe('ECONNRESET')
     for (const code of ['25006', '28P01', '3D000', '53100', '53200', '58030', '40P01', '40001', '55P03']) expect(awayCode(Object.assign(new Error('x'), { code }))).toBe(code)

@@ -64,6 +64,8 @@ export interface QuestionSql {
   limited(query: string, rows: number): string
   /** What stands there when the order does not matter, for a system that takes the first rows of an order alone. */
   anyOrder: string
+  /** A text as the order of letters of a language sees it, for a system that has none of its own. Where two are the same there, the texts themselves decide. */
+  inOrder?(text: string): string
 }
 
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
@@ -84,7 +86,8 @@ const postgres: QuestionSql = {
   position: (whole, part) => `strpos(${whole}, ${part})`,
   number: (name) => `${name}::numeric`,
   count: (what) => `count(${what})`,
-  divided: (left, right) => `${left} / nullif(${right}, 0)`,
+  // a whole number divided by another one, such as the average of days, would lose what is behind the point
+  divided: (left, right) => `(${left})::numeric / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/.test(type) ? 'instant' : 'local'),
   fixedDay: (day) => `date '${day}'`,

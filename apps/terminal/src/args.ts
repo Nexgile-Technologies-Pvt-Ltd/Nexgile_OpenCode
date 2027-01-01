@@ -2,7 +2,7 @@
 import { PERMISSION_MODE_ORDER, type PermissionMode } from '@nexgile/shared/agent/mode-types'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 
-export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'doctor', 'update', 'help', 'version'] as const
+export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'acp', 'setup', 'doctor', 'cloud', 'update', 'help', 'version'] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export interface Args {
@@ -31,6 +31,10 @@ export interface Args {
   url?: string
   isAll: boolean
   isCheck: boolean
+  /** With setup: no question */
+  isYes: boolean
+  /** With setup: the file for a cloud workspace */
+  out?: string
 }
 
 export class UsageError extends Error {
@@ -54,7 +58,8 @@ interface Flag {
   set(args: Args, value: string): void
 }
 
-const amount = (name: string, value: string): number => {
+/** A number that a person wrote after an option, also with a comma as in many countries. */
+export const amount = (name: string, value: string): number => {
   const number = Number(value.replace(',', '.'))
   if (!Number.isFinite(number) || number <= 0) throw new UsageError(`${name} needs a number above zero, not "${value}".`)
   return number
@@ -89,7 +94,9 @@ export const FLAGS: readonly Flag[] = [
   { names: ['--no-save'], help: 'With -p: delete the chat at the end', set: (args) => { args.isKept = false } },
   { names: ['--plain'], help: 'Lines that a screen reader reads well, instead of the full screen', set: (args) => { args.isPlain = true } },
   { names: ['--url'], value: 'address', help: 'With login: a model server of your own, with --model', set: (args, value) => { args.url = value } },
-  { names: ['--all'], help: 'With sessions: those of every folder', set: (args) => { args.isAll = true } },
+  { names: ['--all'], help: 'With sessions: those of every folder. With setup: each thing with its file', set: (args) => { args.isAll = true } },
+  { names: ['-y', '--yes'], help: 'With setup: take over what is ticked, without a question', set: (args) => { args.isYes = true } },
+  { names: ['--out'], value: 'file', help: 'With setup: write the setup of this computer into a file, without its keys', set: (args, value) => { args.out = value } },
   { names: ['--check'], help: 'With update: only look', set: (args) => { args.isCheck = true } },
   { names: ['-h', '--help'], help: 'This page', set: (args) => { args.command = 'help' } },
   { names: ['-v', '--version'], help: 'The version', set: (args) => { args.command = 'version' } },
@@ -106,18 +113,23 @@ export function distance(a: string, b: string): number {
   return row[b.length]!
 }
 
-function near(word: string, words: string[]): string | null {
+export function near(word: string, words: string[]): string | null {
   const best = words.map((one) => ({ one, far: distance(word, one) })).toSorted((a, b) => a.far - b.far)[0]
   return best && best.far <= Math.max(1, Math.floor(best.one.length / 3)) ? best.one : null
 }
 
 export function parseArgs(argv: string[]): Args {
-  const args: Args = { command: 'chat', rest: [], isJson: false, isPlain: false, sources: [], isTrusted: false, hasNoInput: false, isKept: true, isAll: false, isCheck: false }
+  const args: Args = { command: 'chat', rest: [], isJson: false, isPlain: false, sources: [], isTrusted: false, hasNoInput: false, isKept: true, isAll: false, isCheck: false, isYes: false }
   const names = FLAGS.flatMap((flag) => flag.names)
   let isWords = false
   for (let i = 0; i < argv.length; i++) {
     const word = argv[i]!
-    if (isWords || !word.startsWith('-') || word === '-') { args.rest.push(word); continue }
+    if (isWords || !word.startsWith('-') || word === '-') {
+      // What follows belongs to the commands for the cloud, which have options of their own (`cloud/args.ts`)
+      if (word === 'cloud' && !isWords && !args.rest.length && args.command === 'chat') return { ...args, command: 'cloud', rest: [...argv.slice(0, i), ...argv.slice(i + 1)] }
+      args.rest.push(word)
+      continue
+    }
     if (word === '--') { isWords = true; continue }
     // The command `mcp add name -- program --with flags` keeps its own
     const [name = '', joined] = word.startsWith('--') && word.includes('=') ? [word.slice(0, word.indexOf('=')), word.slice(word.indexOf('=') + 1)] : [word]
@@ -158,8 +170,11 @@ const pages: Record<string, string[]> = {
     'nexgile logout [provider]      Sign out of Nexgile Cloud, or take the key of a provider away',
     'nexgile config                 Look at the settings, or change one',
     'nexgile mcp                    The sources: list, add, remove, test',
+    'nexgile acp                    Speak the Agent Client Protocol to an editor (Zed, Neovim, JetBrains …)',
+    'nexgile setup                  Take over what you have in other tools',
     'nexgile doctor                 Look whether everything works on this computer',
-    'nexgile update                 Get the newest version',
+    'nexgile cloud                  Threads in Nexgile Cloud: start, watch, answer, and bring their change here',
+    'nexgile update [version]       Get the newest version, or go back to an older one',
   ],
 }
 

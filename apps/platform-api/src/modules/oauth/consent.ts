@@ -68,7 +68,8 @@ export function consentView(request: ConsentRequest, organisations: readonly str
     redirectHost: device ? '' : redirectHostOf(r.redirectUri),
     loopbackOnly: !firstParty && allLoopback(r.clientRedirectUris),
     scopes: r.scopes.map((scope) => ({ scope, granted: grantScopes.includes(scope) })),
-    ...(asksCowork && left.length === 0 ? { coworkIn: organisations.slice(0, COWORK_IN_MAX) } : {}),
+    // our own program is no tool of somebody else: it is asked about as ever, with these rights in its list
+    ...(asksCowork && !firstParty && left.length === 0 ? { coworkIn: organisations.slice(0, COWORK_IN_MAX) } : {}),
     resources: [...r.resources],
     ...(device ? { device } : {}),
     covered,

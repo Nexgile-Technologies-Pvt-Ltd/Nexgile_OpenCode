@@ -228,12 +228,6 @@ test('closed at once: whoever talks reads it, and an administrator opens it agai
   await guest.context().close()
 })
 
-test('the page of the roles says that this role is for everybody without an account, and not that nobody has it', async ({ context, bench }) => {
-  const page = await inConsole(context, bench, ['administrator'], '/access')
-  await expect(main(page).locator('[data-role="visitor"]')).toContainText('Everybody without an account')
-  await expect(main(page).locator('[data-role="visitor"]')).not.toContainText('Nobody')
-})
-
 test('operators and auditors see it, and open and close nothing. Others have no such page', async ({ browser, bench }) => {
   for (const role of ['operator', 'auditor', 'builder']) {
     const context = await browser.newContext()

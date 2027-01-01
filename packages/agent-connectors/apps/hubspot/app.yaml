@@ -225,6 +225,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
@@ -259,6 +260,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/contacts/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
@@ -443,6 +445,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/companies/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.companies.write, crm.objects.companies.read]
     record: "company/{company}"
@@ -477,6 +480,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/companies/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.companies.write, crm.objects.companies.read]
     record: "company/{company}"
@@ -657,6 +661,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.deals.write, crm.objects.deals.read]
     record: "deal/{deal}"
@@ -691,6 +696,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.deals.write, crm.objects.deals.read]
     record: "deal/{deal}"
@@ -869,6 +875,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/tickets/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.tickets.write, crm.objects.tickets.read]
     record: "ticket/{ticket}"
@@ -902,6 +909,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/tickets/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.tickets.write, crm.objects.tickets.read]
     record: "ticket/{ticket}"
@@ -962,6 +970,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     # whoever may write on one of the records may delete a note
     right: []
@@ -1079,6 +1088,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [conversations.write, conversations.read]
     input:
@@ -1205,6 +1215,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.products.write, crm.objects.products.read]
     record: "product/{product}"
@@ -1242,6 +1253,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.products.write, crm.objects.products.read]
     record: "product/{product}"
@@ -1406,6 +1418,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.line_items.write, crm.objects.line_items.read, crm.objects.quotes.read]
     record: "line/{lineItem}"
@@ -1447,6 +1460,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [crm.objects.line_items.write, crm.objects.line_items.read, crm.objects.quotes.read]
     record: "line/{lineItem}"
@@ -1664,6 +1678,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
@@ -1701,6 +1716,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
@@ -1758,6 +1774,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: [crm.objects.quotes.write, crm.objects.quotes.read]
     record: "quote/{quote}"
@@ -1873,6 +1890,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/campaigns/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [marketing.campaigns.write, marketing.campaigns.read]
     record: "campaign/{campaign}"
@@ -1910,6 +1928,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }]
     undo: null
+    no_way_back: gone
     repeat: look
     right: [marketing.campaigns.write, marketing.campaigns.read]
     record: "campaign/{campaign}"
@@ -2101,6 +2120,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: marketing-email
     record: "email/{email}"
@@ -2225,6 +2245,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: marketing-email
     record: "email/{email}"
@@ -2325,6 +2346,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: marketing-email
     record: "email/{email}"
@@ -2436,6 +2458,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *write_any
     input:
@@ -2482,6 +2505,7 @@ actions:
     asks_first: [{ because: deletes }]
     shows: to-archive
     undo: null
+    no_way_back: bin
     repeat: look
     right: *write_any
     input:
@@ -2637,6 +2661,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *write_any
     record: "{object}/{record}"
@@ -2667,6 +2692,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: *write_any
     record: "{object}/{record}"
@@ -3065,6 +3091,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read, sales-email-read]
     record: "{kind}/{event}"
@@ -3104,6 +3131,7 @@ actions:
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/activities/calls/guide
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "{kind}/{event}"
@@ -3153,8 +3181,8 @@ actions:
     added: 2026-12-31
     title: { en: "Read who is in a list", de: "Lesen, wer in einer Liste ist" }
     words:
-      en: [members of a list, who gets the newsletter, people of a segment]
-      de: [Mitglieder einer Liste, wer bekommt den Newsletter, Personen eines Segments]
+      en: [which people are on a list, members of a list, who gets the newsletter, people of a segment]
+      de: [welche Leute stehen auf einer Liste, Mitglieder einer Liste, wer bekommt den Newsletter, Personen eines Segments]
     docs: https://developers.hubspot.com/docs/api-reference/latest/crm/lists/guide
     changes: false
     right: [crm.lists.read, crm.objects.contacts.read]
@@ -3285,6 +3313,7 @@ actions:
     asks_first: [{ because: for_good }]
     shows: to-forget
     undo: null
+    no_way_back: gone
     repeat: look
     right: [crm.objects.contacts.write, crm.objects.contacts.read]
     record: "contact/{contact}"
@@ -3408,6 +3437,7 @@ actions:
     changes: true
     asks_first: [{ because: team }]
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.schemas.contacts.write, crm.schemas.companies.write, crm.schemas.deals.write, crm.schemas.tickets.write]
     record: "field/{object}/{field}"
@@ -3443,6 +3473,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }, { because: team }]
     undo: null
+    no_way_back: bin
     repeat: look
     right: [crm.schemas.contacts.write, crm.schemas.companies.write, crm.schemas.deals.write, crm.schemas.tickets.write]
     record: "field/{object}/{field}"
@@ -3535,6 +3566,7 @@ actions:
     changes: true
     asks_first: [{ because: team }]
     undo: null
+    no_way_back: before
     repeat: look
     right: [crm.schemas.deals.write, crm.schemas.tickets.write, crm.objects.deals.read, crm.objects.tickets.read]
     record: "stage/{object}/{stage}"
@@ -3569,6 +3601,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }, { because: team }]
     undo: null
+    no_way_back: gone
     repeat: look
     right: [crm.schemas.deals.write, crm.schemas.tickets.write, crm.objects.deals.read, crm.objects.tickets.read]
     record: "stage/{object}/{stage}"

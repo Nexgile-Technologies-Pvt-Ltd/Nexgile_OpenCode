@@ -3,6 +3,7 @@
  *
  * - An Owner makes it on its page, and a project goes it. What would leave a step out is held, with the name of the step between.
  * - A value of a step stays as it is when a branch comes in, and is written where one reads it.
+ * - A pull request into a step waits for a second person. The page says at once that they said yes, and who merged it at the host is not called gone.
  * - Everybody sees the ways, and only Owners and Admins change them. A phone, axe in both themes, two windows, an error of the service.
  */
 import type { Locator, Page } from '@playwright/test'
@@ -14,7 +15,9 @@ import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
-const VIEWER = 'viewer@acme.test'
+const [ADMIN, VIEWER] = ['admin@acme.test', 'viewer@acme.test']
+/** Two pushes of a job have a minute on a machine with other tests beside it. */
+const A_WHILE = { timeout: 60_000 }
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
@@ -124,6 +127,54 @@ test('an Owner makes a way, a project goes it, nothing is left out, and a value 
   await page.goto(gitOf(org, inTest, `?into=${main.id}`))
   // it was all that is different, so there is nothing to bring
   await expect(page.locator('[data-bring][data-ready] [data-nothing-to-bring], [data-bring][data-ready] [data-kept="1"]')).toBeVisible()
+})
+
+test('a pull request into a step: the page says at once that a second person said yes, and then that it was merged at the host', async ({ page, org, addMember, signInAs, fakeGithub }) => {
+  test.slow()
+  const { repositories: [repository] } = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  const client = platformClient(page.request)
+  const nothing = { tests: false, second: false, title: null, judge: null, people: [] }
+  await client.call('studio.ways.create', {
+    params: { orgId: org.id },
+    body: { name: 'Two steps', isDefault: true, steps: [{ id: null, name: 'Development', branch: { kind: 'others' }, needs: nothing, places: [] }, { id: null, name: 'Live', branch: { kind: 'main' }, needs: { ...nothing, second: true }, places: [] }] },
+  })
+  const main = await makeProject(page.request, org, 'Refunds', example('refund'))
+  const params = { orgId: org.id, projectId: main.id }
+  await client.call('studio.git.connect', { params, body: { repositoryId: repository!.id, folder: 'agents/two-steps' } })
+  const form = await client.call('studio.branches.make', { params, body: { name: 'new-form', from: main.id } })
+  const file = 'agents/letter-reader.yaml'
+  const words = example('refund').find(({ path }) => path === file)!.content
+  await client.call('studio.versions.save', { params: { orgId: org.id, projectId: form.id }, body: { base: form.version, message: '', deleted: [], files: [{ path: file, content: words.replace('title: Reads the letter of the customer', 'title: Reads all of it') }] } })
+  for (const of of [main, form]) {
+    await page.goto(gitOf(org, of))
+    await expect(page.locator('[data-git-state]')).toHaveAttribute('data-git-state', 'in_step', A_WHILE)
+  }
+
+  await page.goto(gitOf(org, form, `?into=${main.id}`))
+  await page.locator('[data-bring][data-ready] [data-bring-it]').click()
+  const one = page.locator('[data-one][data-ready]')
+  await expect(one).toHaveAttribute('data-state', 'open')
+  const condition = one.locator('[data-step-kind="next"]')
+  await expect(condition).toContainText(en('studio.promotions.step.secondNot'))
+  await expect(page.locator('[data-at-host="open"]')).toBeVisible(A_WHILE)
+  const address = page.url()
+
+  await addMember(org, ADMIN, 'admin')
+  await signInAs(page, ADMIN)
+  await page.goto(address)
+  await expect(condition).toContainText(en('studio.promotions.step.secondNot'))
+  await page.locator('[data-say="yes"]').click()
+  await expect(one.locator('[data-answer="yes"]')).toBeVisible()
+  // the page was not opened again, and says the same about it in both places
+  await expect(condition).toContainText(en('studio.promotions.step.second'))
+  await expect(one.locator('[data-yes="none"]')).toHaveText(en('studio.promotions.yes.said'))
+
+  const [request] = (await fakeGithub.pullRequests(repository!.fullName)).filter(({ state }) => state === 'open')
+  await fakeGithub.mergePullRequest(repository!.fullName, request!.number)
+  await expect(one).toHaveAttribute('data-state', 'done', A_WHILE)
+  const host = en('web.gitHost.github')
+  await expect(one.locator('[data-row="ended"]')).toContainText(en('studio.promotions.end.mergedAt').split('{{time}}')[0]!.replace('{{host}}', host))
+  await expect(page.locator('[data-promotion]').first()).toContainText(en('studio.promotions.history.mergedAt').split('{{when}}')[0]!.replace('{{host}}', host))
 })
 
 test('what makes no sense is said at its field; two windows, an error of the service, and who only looks', async ({ page, org, addMember, signInAs, consoleGuard }) => {

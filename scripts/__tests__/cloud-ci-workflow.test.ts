@@ -16,6 +16,7 @@ import { readImageList } from '../../infra/image-rules.ts'
 import { WATCHED_WORKFLOWS } from '../ci/main-health.ts'
 import { checkWorkflow } from '../ci/workflow-rules.ts'
 import { STACK_JOB } from '../launch/gate.ts'
+import { findIntegrationTests, LONG_FILES, OTHER_FILE, shardOf } from '../run-platform-integration-tests.ts'
 import { main as stackEnvMain, secretsOf, testKeys } from '../ci/stack-env.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -75,7 +76,7 @@ describe('cloud-ci.yml', () => {
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
     // One waiting run on main, so that the queue does not grow with every push; a run by hand is never replaced
     expect(workflow.concurrency.group).toBe("cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}")
-    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'unit-runner', 'web', 'web-e2e'])
+    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'runtime', 'stack', 'unit', 'unit-runner', 'web', 'web-e2e'])
   })
 
   test('the pull request filter covers the issue list and every workspace package the API, runner, web app and agent Runtime load', () => {
@@ -114,13 +115,27 @@ describe('cloud-ci.yml', () => {
     expect(step('stack', "Upload the stack's logs").with?.name).toBe('cloud-stack-logs-${{ matrix.shard }}')
   })
 
+  test('runtime: what stack leaves out, a job per twelfth, and each has the time for its files', () => {
+    const { name, strategy } = workflow.jobs.runtime!
+    const shards = strategy!.matrix!.shard!
+    expect(shards).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
+    expect(name).toBe('runtime (${{ matrix.shard }}/12)')
+    expect(step('runtime', 'Integration tests of the Runtime').run).toBe('bun run test:platform agent-runtime --shard=${{ matrix.shard }}/12')
+    const files = findIntegrationTests()
+    for (const [job, own, parts] of [['runtime', files.filter((file) => file.includes('agent-runtime')), 12], ['stack', files.filter((file) => !file.includes('agent-runtime')), 8]] as const) {
+      const minutes = Array.from({ length: parts }, (_, i) => shardOf(own, `${i + 1}/${parts}`).reduce((sum, file) => sum + (LONG_FILES[file] ?? OTHER_FILE), 0) / 60)
+      // a quarter of an hour for what comes before the tests and for the isolation suite. More files than this: one part more
+      expect(Math.max(...minutes), job).toBeLessThan(workflow.jobs[job]!['timeout-minutes']! - 15)
+    }
+  })
+
   test('stack: cloud:dev --detach, the stack settings, test:platform, the isolation suite and its results, cloud:down and the logs always', () => {
     const names = workflow.jobs.stack!.steps!.map((s) => s.name)
     const order = ['Start the local stack', 'Test settings from infra/.env.local', 'Platform integration tests', 'Isolation suite', 'Upload the isolation results', 'Stop the stack', "Upload the stack's logs"]
     expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
-    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/8')
+    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --without=agent-runtime --shard=${{ matrix.shard }}/8')
     expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 8 }}', run: 'bun run test:isolation' })
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
@@ -169,6 +184,8 @@ describe('cloud-ci.yml', () => {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
       expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
     }
+    // Vite's server takes twice as long for each test, and then the jobs reach their time limit
+    expect(jobs.stack!.steps!.find((s) => s.name === 'Start the local stack')?.run).toBe('bun run cloud:dev --detach --web=tests')
     const include = strategy?.matrix?.include ?? []
     expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
     const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)
@@ -295,12 +312,12 @@ describe('cloud-ci.yml', () => {
     expect(step('web', "The build's notices")).toMatchObject({ env: { NEXGILE_WEB_BUILD_TESTS: '1' }, run: 'bun test ./apps/web/vite-plugins/ ./apps/web/build/__tests__/security-txt.test.ts' })
   })
 
-  test('licenses: bun run licenses:check for the six cloud entries and the kit for Python, then the collector\'s tests (OPS-14)', () => {
+  test('licenses: bun run licenses:check for the eight cloud entries and the kit for Python, then the collector\'s tests (OPS-14)', () => {
     expect(step('licenses', 'Install dependencies').run).toBe('bun install --frozen-lockfile --ignore-scripts')
     expect(step('licenses', 'Licence policy').run).toBe('bun run licenses:check')
     expect(step('licenses', "The collector's tests").run).toBe('bun test ./scripts/licenses/')
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
-    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/own-machine --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/own-machine --entry apps/terminal --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check')
     // A required check on main once the owner can require one (docs/ci.md, "Required checks")
     expect(readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')).toContain('`Cloud CI / licenses`')
   })

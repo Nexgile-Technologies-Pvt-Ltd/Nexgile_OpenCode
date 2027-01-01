@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { SHARED_CHAT_LIMITS } from '@nexgile/platform-client'
+import { SHARED_CHAT_LIMITS } from '@nexgile/platform-client/schemas/shared-chats'
 import type { PublishedPage } from '../artifacts/published-page.ts'
 import type { DrawnCreation } from './entries.ts'
 import type { KnownSecrets } from './looks.ts'

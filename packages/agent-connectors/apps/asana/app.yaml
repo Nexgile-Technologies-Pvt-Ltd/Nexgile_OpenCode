@@ -353,6 +353,7 @@ actions:
     docs: https://developers.asana.com/reference/updatetask
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     input:
@@ -389,6 +390,7 @@ actions:
     docs: https://developers.asana.com/reference/addprojectfortask
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { project: project, section: section }
@@ -472,6 +474,7 @@ actions:
     docs: https://developers.asana.com/reference/deletetask
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: ["tasks:delete", *tasks]
     input: *one
@@ -513,6 +516,7 @@ actions:
     docs: https://developers.asana.com/reference/deletestory
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: ["stories:delete", *stories]
     input: { type: object, properties: { comment: { type: string, title: Number of the comment, minLength: 1, maxLength: 30 } }, required: [comment] }
@@ -549,6 +553,7 @@ actions:
     docs: https://developers.asana.com/reference/deleteattachment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: ["attachments:delete", *files]
     input: { type: object, properties: { file: *file }, required: [file] }
@@ -706,6 +711,7 @@ actions:
     docs: https://developers.asana.com/reference/updateproject
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: &change_project [*write_projects, *projects, *people, *names]
     choices: { project: project }
@@ -838,6 +844,7 @@ actions:
     docs: https://developers.asana.com/reference/updatesection
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *sections_too
     choices: { project: project, section: section, before: section, after: section }
@@ -885,6 +892,7 @@ actions:
     docs: https://developers.asana.com/reference/addtaskforsection
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [*write_projects, *write, *projects, *tasks, *names]
     choices: { project: project, section: section, from: section }
@@ -908,8 +916,8 @@ actions:
     title: { en: Write the state of a project, de: Den Stand eines Projekts schreiben }
     about: { en: "Whoever follows the project hears of it, and the project shows it at the top.", de: "Wer dem Projekt folgt, bekommt es mit, und das Projekt zeigt es ganz oben." }
     words:
-      en: [status update, project status, weekly report, on track, at risk, tell how it goes, say that the project is at risk, weekly status of the project]
-      de: [Statusbericht, Projektstatus, Wochenbericht, im Plan, gefährdet, sagen wie es steht, "melden, dass das Projekt gefährdet ist", wöchentlicher Stand des Projekts]
+      en: [write down how far the project is, status update, project status, weekly report, on track, at risk, tell how it goes, say that the project is at risk, weekly status of the project]
+      de: [aufschreiben wie das Projekt steht, Statusbericht, Projektstatus, Wochenbericht, im Plan, gefährdet, sagen wie es steht, "melden, dass das Projekt gefährdet ist", wöchentlicher Stand des Projekts]
     docs: https://developers.asana.com/reference/createstatusforobject
     changes: true
     undo: delete-state-of-project
@@ -971,6 +979,7 @@ actions:
     docs: https://developers.asana.com/reference/deletestatus
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *everything
     input: { type: object, properties: { update: { type: string, title: Number of the state, minLength: 1, maxLength: 30 } }, required: [update] }
@@ -1248,6 +1257,7 @@ actions:
     docs: https://developers.asana.com/reference/updategoalmetric
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *everything
     choices: { goal: goal }
@@ -1364,6 +1374,7 @@ actions:
     docs: https://developers.asana.com/reference/updateallocation
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *everything
     input:
@@ -1391,6 +1402,7 @@ actions:
     docs: https://developers.asana.com/reference/deleteallocation
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *everything
     input: { type: object, properties: { allocation: *allocation }, required: [allocation] }
@@ -1408,11 +1420,12 @@ actions:
     title: { en: Put a task below another one, de: Eine Aufgabe unter eine andere legen }
     about: { en: 'It becomes a part of that one. "parent: null" makes it a task of its own again.', de: "Sie wird ein Teil davon. „parent: null“ macht sie wieder zu einer eigenen Aufgabe." }
     words:
-      en: [subtask, make a subtask, part of a task, split a task, order of the subtasks, make it a subtask of another task]
-      de: [Unteraufgabe, zur Unteraufgabe machen, Teil einer Aufgabe, Aufgabe aufteilen, Reihenfolge der Unteraufgaben, zur Unteraufgabe einer anderen Aufgabe machen]
+      en: [break a task into smaller ones, subtask, make a subtask, part of a task, split a task, order of the subtasks, make it a subtask of another task]
+      de: [eine Aufgabe in kleinere zerlegen, Unteraufgabe, zur Unteraufgabe machen, Teil einer Aufgabe, Aufgabe aufteilen, Reihenfolge der Unteraufgaben, zur Unteraufgabe einer anderen Aufgabe machen]
     docs: https://developers.asana.com/reference/setparentfortask
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: &change_task [*write, *tasks, *projects, *people, *names]
     input:
@@ -1615,6 +1628,7 @@ actions:
     docs: https://developers.asana.com/reference/deletecustomfield
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *everything
     input: { type: object, properties: { field: &field { type: string, title: "Field: its name or its number", minLength: 1, maxLength: 300 } }, required: [field] }
@@ -1705,6 +1719,7 @@ actions:
     docs: https://developers.asana.com/reference/updateenumoption
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change_fields
     choices: { field: field }
@@ -1769,6 +1784,7 @@ actions:
     docs: https://developers.asana.com/reference/deletetag
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *everything
     choices: { tag: tag }

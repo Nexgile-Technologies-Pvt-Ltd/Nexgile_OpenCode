@@ -212,6 +212,9 @@ table:
 - **What a variant does not say comes from the basis**, also after the basis has changed. `basis` in a cell keeps what the basis said when
   somebody wrote the own value. When the basis says something else now, [the check](checks.md#variant_holds_against_change) names the cell:
   the variant keeps its own value, and somebody looks whether it still holds.
+- **The check looks at each variant as at a whole table.** A case that no row decides is named with its variant. What several variants have
+  alike is said once. In a table with many variants it names twenty problems, the cases without a row first, and then says how many more
+  there are and in which variants.
 - A Runtime from before variants refuses a package that has them, and names the field `variants`. It never decides with the basis alone.
 - **Each variant is checked as a whole table**: gaps, rows that fit the same case, and rows that can never decide are named with the variant.
 

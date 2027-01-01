@@ -17,12 +17,14 @@ import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.t
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.ts'
+import { signInPath } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { designsTurn } from './support/design-page-agent.ts'
 import { uploadFile } from './support/meeting.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
+import { missedByThumb } from './support/thumb.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const OLIVIA = 'owner@acme.test'
@@ -174,6 +176,17 @@ test.describe('A run that reads what people wrote, with runner containers', () =
     await openShown(owner, team, home, run(owner, 'done'))
     await card(owner).locator('[data-sources-not-read] summary').click()
     await expect(card(owner).locator(`[data-source-file="${wages}"]`)).toContainText('Eddie')
+
+    // on a phone each file, the reason why one was left and the place of a promise can be hit with a thumb
+    const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+    const phone = await phoneContext.newPage()
+    await phone.goto(signInPath(OLIVIA, home))
+    await card(phone).locator('[data-sources-not-read] summary').tap()
+    for (const width of [390, 320]) {
+      await phone.setViewportSize({ width, height: 844 })
+      for (const of of ['[data-recovery-sources]', '[data-recovery-on-paper]']) expect(await missedByThumb(phone, of), `a thumb on ${of} at ${width} px`).toEqual([])
+    }
+    await phoneContext.close()
 
     // by keyboard to the words of the promise
     await paper(vic).locator('[data-promise-open]').focus()

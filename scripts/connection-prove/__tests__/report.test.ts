@@ -9,7 +9,7 @@ const world = await copyWorld()
 afterAll(() => world.stop())
 beforeEach(() => world.reset())
 
-const PRIVATE = ['Kim Kunde', 'kim.kunde@kunde.example', 'https://kunde.example/secret-place', 'tok_9f8e7d6c5b4a', 'Rechnung 4711 an Kunde']
+const PRIVATE = ['Kim Kunde', 'kim.kunde@kunde.example', 'https://kunde.example/secret-place', 'tok_9f8e7d6c5b4a', 'Rechnung 4711 an Kunde'] // gitleaks:allow: a test value, not a secret (OPS-05)
 /** An answer full of what belongs to nobody else: as values, as names of fields, and in the words of an error. */
 const talks: Alters = async (line, answer, sent) => {
   const key = new Headers(sent?.headers).get('authorization') ?? ''

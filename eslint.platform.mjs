@@ -2,7 +2,7 @@
  * ESLint base config for the cloud and specs packages (FND-02, docs/ci.md):
  * apps/cloud-runner, apps/relay, packages/browser-host, packages/protect, packages/redaction, packages/sheet-cells, packages/diagram-source, packages/document-systems, packages/file-readers,
  * packages/spec-model, packages/spec-editor, packages/feedback-button, packages/text-recognition, packages/text-vectors, packages/tunnel, and
- * those of the agent Runtime: apps/agent-runtime, apps/agent-console, packages/agent-spec, packages/agent-ontology, packages/agent-connectors, packages/agent-picture,
+ * those of the agent Runtime: apps/agent-runtime, apps/agent-console, packages/agent-spec, packages/agent-ontology, packages/data-across, packages/agent-connectors, packages/agent-picture,
  * packages/agent-runtime and packages/adk
  * (apps/platform-api, packages/db and packages/platform-client use
  * packages/shared's config directly; apps/web uses the desktop renderer's,

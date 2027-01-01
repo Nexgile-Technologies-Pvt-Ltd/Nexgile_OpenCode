@@ -6,7 +6,7 @@ import i18n from 'i18next'
 import { normalizePath, pathStartsWith, stripPathPrefix } from '@nexgile/core/utils'
 import { parseDiffFromFile, type FileContents } from '@pierre/diffs'
 import { fileNameOfPath } from '../../../lib/file-name'
-import { getDiffStats, getUnifiedDiffStats } from '../../code-viewer'
+import { getDiffStats, getUnifiedDiffStats } from '../../code-viewer/diff-stats'
 import type { ActivityItem } from '../TurnCard'
 
 /**
@@ -177,6 +177,12 @@ export function getToolDisplayName(name: string): string {
     'nxgraph_impact': i18n.t('toolNames.checkChangeImpact'),
     'code_history': i18n.t('toolNames.lookUpCodeHistory'),
     'read_repository_wiki': i18n.t('toolNames.readTheWiki'),
+    'computer_folders': i18n.t('toolNames.computerFolders'),
+    'computer_list': i18n.t('toolNames.computerList'),
+    'computer_read': i18n.t('toolNames.computerRead'),
+    'computer_search': i18n.t('toolNames.computerSearch'),
+    'computer_write': i18n.t('toolNames.computerWrite'),
+    'computer_run': i18n.t('toolNames.computerRun'),
     'database_list': i18n.t('toolNames.listDatabases'),
     'database_describe': i18n.t('toolNames.lookAtADatabase'),
     'database_estimate': i18n.t('toolNames.estimateAQuestion'),
@@ -187,6 +193,7 @@ export function getToolDisplayName(name: string): string {
     'failed_checks': i18n.t('toolNames.readFailedChecks'),
     'fetch_large_file': i18n.t('toolNames.fetchLargeFile'),
     'look_at_3d_model': i18n.t('toolNames.lookAt3dModel'),
+    'phone_tool': i18n.t('toolNames.phoneTool'),
     'ask_helpers': i18n.t('toolNames.askHelpers'),
     'send_agent_message': i18n.t('toolNames.sendAgentMessage'),
     'spawn_session': i18n.t('toolNames.spawnSession'),

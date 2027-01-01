@@ -1,0 +1,12 @@
+id: credit-given
+title: Credit given
+description: The credit limits of all customers that the sales people talk with.
+thing: customer
+formula: sum(credit_limit)
+where: key_account == true
+unit: EUR
+known: { is: "3600000.00" }
+state: approved
+source: { kind: person, ref: The head of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

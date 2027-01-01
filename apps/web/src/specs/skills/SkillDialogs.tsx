@@ -177,7 +177,11 @@ export function NewSkillDialog({ orgId, projectId, client, onClose, onCreated }:
     if (!open.current) return
     setBusy(false)
     if (outcome.kind === 'done') onCreated(outcome.value)
-    else if (outcome.kind === 'failed') setProblem(skillProblem(outcome.error))
+    else if (outcome.kind === 'failed') {
+      const next = skillProblem(outcome.error)
+      setProblem(next)
+      if (next.field === 'name') requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-new-skill-name]')?.focus())
+    }
   }
 
   return (

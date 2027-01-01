@@ -41,7 +41,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
-import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
+import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldPages, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -58,6 +58,8 @@ export const READING_LIMITS = {
 } as const
 /** A job needs at least this much, in US dollars. */
 const JOB_LEAST_USD = 0.05
+/** A job whose cost nobody can say counts as this many times the dearest that its run has finished. */
+const UNTOLD_TIMES = 3
 /** Answers about a part that could not be used, before it is divided. */
 const PART_TRIES = 2
 const REPAIR_TRIES = 2
@@ -240,7 +242,7 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const beside = await readBeside(tx, run.id)
   const compared = await comparedWithBefore(tx, run, readings, product.repositories)
   const findings = compared ? toldFindings(product.findings, product.found, compared.now, compared.told, before) : []
-  const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before))
+  const written = writtenTree(compared ? treeAfterBefore(tree, findings, compared.told) : tree, product, { read: beside.read, leftOut: placedLeftOut(beside.leftOut) }, keyedPages(await pagesOfProject(tx, run.projectId), before), toldPages(findings))
   const { language } = await projectWritingStandard(tx, run.projectId)
   const dropped = compared ? droppedBefore(written.features, compared.now, compared.told) : new Map<string, string | null>()
   const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()
@@ -271,8 +273,10 @@ async function end(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonly R
 async function settleAll(env: ReadingEnv, tx: OrgTx, runId: string): Promise<RunRow | null> {
   let run = await readRun(tx, runId, { lock: true })
   if (!run) return null
-  const open = (await readReadings(tx, runId)).filter((r) => r.maxCostUsd !== null)
+  const readings = await readReadings(tx, runId)
+  const open = readings.filter((r) => r.maxCostUsd !== null)
   if (open.length === 0) return run
+  const finished = readings.flatMap((r) => (r.state === 'done' ? [r.costUsd] : []))
   const at = new Date(env.now())
   const ended = await endedJobs(tx, open.flatMap((r) => r.agentJobId ?? []))
   let last = 0
@@ -284,7 +288,7 @@ async function settleAll(env: ReadingEnv, tx: OrgTx, runId: string): Promise<Run
       await enqueueWork(tx, run.id, `cost:${reading.id}:${reading.tries}`, new Date(job.endedAt.getTime() + COST_WAIT_MS))
       continue
     }
-    const { reading: next, divided, failed, isGood } = settled(reading, job, at)
+    const { reading: next, divided, failed, isGood } = settled(reading, job, at, finished)
     run = { ...run, spentUsd: usd(run.spentUsd + (next.costUsd - reading.costUsd)), failures: isGood ? 0 : run.failures + Number(failed) }
     run = withEnded(run, reading.model, modelSaid(job === null ? 'lost' : job.detail === MODEL_AWAY ? MODEL_AWAY : job.error), at)
     await writeReading(tx, next)
@@ -308,10 +312,19 @@ export interface Settled {
   isGood: boolean
 }
 
-/** What becomes of a piece whose job ended; `job` null: it is not there any more. Pure. */
-export function settled(reading: ReadingRow, job: EndedJob | null, at: Date): Settled {
-  // a runner that went away with the work says nothing about its cost: then its limit counts, never nothing
-  const cost = job === null ? reading.maxCostUsd! : (job.costUsd ?? (job.began && job.status === 'failed' ? reading.maxCostUsd! : 0))
+/**
+ * What counts for a job whose runner went away before it said what it cost: never nothing, and not its limit when the run
+ * knows what its pieces cost, because the limit is often all that the run has left, and one lost piece would end it. Pure.
+ */
+export function untoldUsd(limitUsd: number, finished: readonly number[]): number {
+  const dearest = Math.max(0, ...finished)
+  return dearest === 0 ? limitUsd : Math.min(limitUsd, usd(Math.max(JOB_LEAST_USD, dearest * UNTOLD_TIMES)))
+}
+
+/** What becomes of a piece whose job ended; `job` null: it is not there any more; `finished`: what the pieces that are done cost. Pure. */
+export function settled(reading: ReadingRow, job: EndedJob | null, at: Date, finished: readonly number[]): Settled {
+  const isUntold = job === null || (job.costUsd === null && job.began && job.status === 'failed')
+  const cost = isUntold ? untoldUsd(reading.maxCostUsd!, finished) : (job.costUsd ?? 0)
   const over: ReadingRow = { ...reading, maxCostUsd: null, costUsd: usd(reading.costUsd + cost), endedAt: at }
   const same = { divided: null, failed: false, isGood: false }
   if (reading.state !== 'running') return { ...same, reading: { ...over, endedAt: reading.endedAt ?? at }, isGood: reading.state === 'done' }

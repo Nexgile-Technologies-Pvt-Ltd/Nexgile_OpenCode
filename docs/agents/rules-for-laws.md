@@ -35,9 +35,11 @@ add before you take it in.
 
 ## See what is missing, and repair it
 
-The page **Laws and standards** has every set with its state in one line, such as "36 of 42 kept". The name of a set opens it with three views:
+The page **Laws and standards** has every set with its state in one line, such as "36 of 42 kept". These are its rules. An assessment under IRAP is counted by the 58 points that an
+assessor asks for, as on the page of its [papers](papers-for-an-assessor.md), because most of them are papers that somebody has to write. The name of a set opens it with three views:
 
-- **Missing:** each rule that is not kept, has no answer yet or whose proof is old, the one first that brings the most points of a standard.
+- **Missing:** each rule that is not kept, has no answer yet or whose proof is old, the one first that brings the most points of a standard. Below the table stands how many points have no rule here, because
+  you do them outside of the product, and still wait for a word of yours.
 - **Every rule with its proof:** all of them, also those that are kept, with what the records of your Runtimes hold for each and with the test of the program behind it.
 - **Points of the standard:** for [standards](#standards), and for the sets for [the United States and Singapore](#for-the-united-states-and-singapore). Every point of it, whose task it is, and which rule holds it. A search finds a point by its number or by a word.
 
@@ -59,7 +61,12 @@ one holds, and **Several sets ask for the same** says which one and why.
 
 **"This is not about us"** takes a rule out, with your reason. An auditor asks for the reason of each rule that is left out, so none goes without one.
 
-**Several sets ask for the same.** With nine sets on, a rule that several of them ask for stands there once, with the names of all of them. It is repaired or answered once.
+**Several sets ask for the same.** A number that several sets ask for stands there once, with the names of all of them and with the strictest one, which holds. **Repair** says that number too, so nobody
+writes 30 minutes for one standard and comes back for the 15 of another one.
+
+**A question is answered once.** Many sets ask a person the same, such as what your suppliers promise. The answer goes to every set that is on, asks the same and has no answer yet, and its form names them; take
+the tick away, and it is for this set alone. Where the question was answered in another set before, that answer stands in the form already, and somebody only looks at it and saves it. An answer that says something
+else in another set stays as it is. A changed answer changes the same one elsewhere too.
 
 **An answer gets old.** Some things have to be done again: look at all roles twice a year, try a restore each quarter. After that time the state is "Proof is old", and somebody looks again and writes the new day.
 
@@ -179,6 +186,10 @@ stands in the audit log.
 - It judges each day by the sets, the answers and the numbers of your own that held **at the end of the time**, and by the versions of the content rules that each area really had on that day.
 - A set counts from the day on which its first version was signed. The report names that day.
 - A day that is still going on shows how it stands until now, and proves nothing yet.
+- **A day that is missing in one area** makes every rule of the time "Not proven". The report says how many of these rules held on every day of which somebody told. The PDF names the missing days once and then these rules, so
+  that what did not hold does not drown among them.
+- Beside the number of the [exceptions](#what-proves-a-rule) stands what an exception of this kind is. Of the changes of a setting the report names only the last one until today. The others are on the page [Evidence](#the-evidence-of-an-area) of the
+  Console.
 - **Requests of people** stand below the rules, for the CCPA, the GDPR, HIPAA and the PDPA: each [request](requests-of-people.md) with its number, what was asked, by which law, **the day it came, the day it was due and the day it was done**, and what the
   answer was. Those that are late stand first. The report has no name and no word of the request: a Runtime tells Studio [only these days](requests-of-people.md#what-studio-sees).
 - Studio keeps these days for 800 days. The days of a Runtime that somebody removes from Studio go with it, and so do those that a Runtime keeps back with `proofs` in `studio.keepsBack`. Save the reports before.
@@ -749,7 +760,7 @@ Protective Security Policy Framework, Release 2026 of 1 July 2026: 220 requireme
 
 What an assessor of the Infosec Registered Assessors Program asks for, after its papers of August 2026: how an assessment is prepared, what belongs to the system, the papers, what is looked at, and the report. The program does not number these, so the numbers are ours.
 
-**Nexgile itself has no IRAP assessment.** The set helps you to have everything ready for the assessment of your own system.
+**Nexgile itself has no IRAP assessment.** The set helps you to have everything ready for the assessment of your own system. [Papers for an assessor](papers-for-an-assessor.md) collects the files and the state of each control of the ISM, and makes one archive of it.
 
 <!-- set: irap -->
 | Rule | What is there for it | Who holds it | Proof in the record |

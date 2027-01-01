@@ -64,6 +64,7 @@ import { projectSettingsOpenAtom } from '@/atoms/project-page'
 import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
+import { ChannelReportLine } from '@/components/projects/goal/GoalChannels'
 import { GoalNewsLine } from '@/components/projects/goal/GoalLines'
 import { builtInLine } from '@nexgile/shared/i18n/built-in'
 
@@ -563,6 +564,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         )
       }
       if (entry.event === 'goal') return entry.goal ? <GoalNewsLine entry={{ ...entry, goal: entry.goal }} onOpenGoal={onOpenGoal} /> : null
+      if (entry.event === 'channel_report') return <ChannelReportLine entry={entry} />
       if (LIMIT_EVENTS.has(entry.event)) return <LimitEventLine entry={entry} thread={thread} />
       if (entry.event === 'update_from_base') {
         return <UpdateFromBaseLine entry={entry} thread={thread} />

@@ -21,7 +21,7 @@ import { bytes, ORG_KEY_ROTATED, orgKeyAad, type OrgKeyring } from './crypto.ts'
 import { isKeyUnavailable, type KeyProvider } from './provider.ts'
 import { openPage, resealPage, SEALED_COLUMNS, type ColumnPage } from './sealed-columns.ts'
 import { pushKeyAad } from '../../notifications/push/key-aad.ts'
-import { signingKeyAad } from './signing.ts'
+import { identityKeyAad, signingKeyAad } from './signing.ts'
 
 export const ROTATION_BATCH_SIZE = 500
 
@@ -40,27 +40,28 @@ export interface RotationOptions {
 const sinkOf = (db: Db, options: RotationOptions): AuditSink => options.audit ?? createAuditSink({ db, env: 'development' })
 
 export interface KeyFailure {
-  kind: 'org_key' | 'signing_key' | 'push_key' | 'secret' | 'workspace_key' | 'value'
+  kind: 'org_key' | 'signing_key' | 'identity_key' | 'push_key' | 'secret' | 'workspace_key' | 'value'
   /** Ids only: organisation, version, key id, secret id, workspace id, or the column and row of another value. */
   id: string
   reason: string
 }
 
 /**
- * The key pairs of the platform itself, each wrapped with the master key: those that sign its tokens, and the one that names it to the
- * browsers' push services (EVR-1). They are re-wrapped, counted and verified together, as `signingKeys`.
+ * The key pairs of the platform itself, each wrapped with the master key: those that sign its tokens, those that sign what a customer's cloud checks
+ * (MCH-13), and the one that names it to the browsers' push services (EVR-1). They are re-wrapped, counted and verified together, as `signingKeys`.
  */
 const PLATFORM_KEYS = [
   { kind: 'signing_key', table: 'signing_keys', aad: signingKeyAad, system: <T>(db: Db, name: string, fn: (tx: Tx) => Promise<T>) => db.system('keys.signing', fn, { name }) },
+  { kind: 'identity_key', table: 'identity_keys', aad: identityKeyAad, system: <T>(db: Db, name: string, fn: (tx: Tx) => Promise<T>) => db.system('keys.signing', fn, { name }) },
   { kind: 'push_key', table: 'push_keys', aad: pushKeyAad, system: <T>(db: Db, name: string, fn: (tx: Tx) => Promise<T>) => db.system('push.keys', fn, { name }) },
 ] as const
 
-const tableOf = (tx: Tx, table: (typeof PLATFORM_KEYS)[number]['table']) => (table === 'signing_keys' ? tx.fragment`signing_keys` : tx.fragment`push_keys`)
+const tableOf = (tx: Tx, table: (typeof PLATFORM_KEYS)[number]['table']) => (table === 'signing_keys' ? tx.fragment`signing_keys` : table === 'identity_keys' ? tx.fragment`identity_keys` : tx.fragment`push_keys`)
 
 const pause = (ms: number | undefined) => (ms && ms > 0 ? Bun.sleep(ms) : Promise.resolve())
 const UUID_MIN = '00000000-0000-0000-0000-000000000000'
 
-/** Distinct `kek_id` values of org_keys (a skip scan over its index), signing_keys and push_keys. */
+/** Distinct `kek_id` values of org_keys (a skip scan over its index), signing_keys, identity_keys and push_keys. */
 export async function masterKeyIdsInUse(db: Db): Promise<string[]> {
   const org = await db.system(
     'keys.master',

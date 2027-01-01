@@ -199,6 +199,19 @@ test('OLD-6: one word instead of another: the form, what it finds, ten rules, al
   await expect(own).toHaveAccessibleDescription(w('fault.sameAsNow'))
   const written = 'An offer is signed before the agreement begins.'
   await own.fill(written)
+  // a colleague decides about it meanwhile, and the list asks for it no more: the words stay, and the first press says what it is now
+  const [change] = (await client.call('specs.wordChanges.list', { params: s.params })).changes
+  const ofChange = { ...s.params, changeId: change!.id }
+  const [needsOne] = (await client.call('specs.wordChanges.texts', { params: ofChange, query: { show: 'person' } })).texts
+  await clientOf(team).call('specs.wordChanges.decide', { params: ofChange, body: { textId: needsOne!.id, decision: 'leave' } })
+  await expect(show(editor, 'person')).toContainText('0')
+  await expect(own).toHaveValue(written)
+  await both.locator('[data-words-own-save]').click()
+  await expect(both.getByRole('alert')).toContainText(w('error.decided'))
+  await expect(both).toHaveAttribute('data-words-state', 'left')
+  await expect(both.locator('[data-words-meanwhile]')).toHaveText(w('decide.meanwhile'))
+  await expect(own).toHaveValue(written)
+  await own.focus()
   await editor.keyboard.press('Tab')
   await editor.keyboard.press('Enter')
   await expect(both).toHaveAttribute('data-words-state', 'made')

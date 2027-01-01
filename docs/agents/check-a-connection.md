@@ -147,8 +147,8 @@ Each line of the screen is one action, start or choice:
 | Sign | Word | Meaning |
 | --- | --- | --- |
 | `✓` | works | The system did it, and answered as our copy does |
-| `–` | refused, and right so | The account may not do it, or the plan of the account does not have it |
-| `≠` | differs from our copy | It answered, and something in the answer is not as we expect: a field that is missing, another type, a new word, another status, or it shows up later than the description says |
+| `–` | refused, and right so | The account may not do it, or the plan of the account does not have it. Or it needs another way to sign in: a [start](starts.md) looks with one account for the area, and not where each person signs in with an own one |
+| `≠` | differs from our copy | It answered, and something in the answer is not as we expect: a field that is missing, another type, a new word, another status, or it shows up later than the description says. A field that our copy always leaves empty may hold anything |
 | `·` | not tried | With the reason: nothing there to try it with, nobody allowed it, or a step before it did not work |
 
 - **The report** lies in `infra/.data/connection-prove/<system>-<day>.md`. It has the names of our actions and of the vendor's fields, and no value of the account: no name, no address, no text, no token, also when the service says one in an error. What a system says in its own words stands only on the screen.

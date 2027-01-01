@@ -7,7 +7,8 @@
  */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { createPlatformClient, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import type { PlatformClient } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
 import { changeOf, type WorkChange, type WorkList, type WorkReply } from '@nexgile/shared/all-work/change'
 import { answerRefusal, CloudWork, type CloudOrganisation, type FoundWork, type PlatformRefusal } from '@nexgile/shared/all-work/cloud'
 import { countWaiting, workKey } from '@nexgile/shared/all-work/list'
@@ -170,6 +171,7 @@ export class AllWork {
     const address = this.o.account.address()
     if (!address) throw new CloudNotSignedInError()
     const { fetch, clientName, account } = this.o
+    const { createPlatformClient } = await import('@nexgile/platform-client')
     return createPlatformClient({ baseUrl: address.replace(/\/+$/, ''), auth: { type: 'token', token: () => account.token(address) }, clientName, timeoutMs: 120_000, ...(fetch ? { fetch } : {}) })
   }
 

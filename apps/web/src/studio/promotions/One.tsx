@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from
 import { useTranslation } from 'react-i18next'
 import { Undo2 } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_PROMOTION_LIMITS as L, type StudioPromotion, type StudioPromotionDecision, type StudioPromotionDetails } from '@nexgile/platform-client'
+import { STUDIO_PROMOTION_LIMITS as L, type StudioPromotion, type StudioPromotionDecision, type StudioPromotionDetails, type StudioPromotionLook } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -27,9 +27,9 @@ import { GoThrough } from './GoThrough'
 import { Look } from './Look'
 import type { PanelProps } from './Panel'
 import { Undo } from './Undo'
-import { useBody, useCompared, useLook, useTextsOf } from './use-look'
+import { useBody, useCompared, useHeld, useLook, useTextsOf } from './use-look'
 import { Row, What } from './What'
-import { BADGE, bringPath, promotionProblem, refusalOf, REQUEST_PROBLEMS, standingOf, STANDINGS, whyYes, yesWords } from './words'
+import { BADGE, bringPath, endedAtHost, promotionProblem, refusalOf, REQUEST_PROBLEMS, standingOf, STANDINGS, whyYes, yesWords } from './words'
 
 /** While a pull request is made or taken in, and while it only waits for people. */
 const SOON_MS = 4_000
@@ -97,13 +97,13 @@ function Answers({ answers }: Pick<StudioPromotion, 'answers'>) {
 }
 
 const sourceParams = (orgId: string, p: StudioPromotion, projectId: string) => ({ orgId, projectId: p.source.id ?? projectId })
-/** What it changes, with the decisions that stand in it. */
-function useOwnLook({ client, params, list }: PanelProps, p: StudioPromotion) {
+/** What it changes, with the decisions that stand in it. `needs`: what it still needs. After a yes, or when the tests are green, the look says something else too. */
+function useOwnLook({ client, params, list }: PanelProps, p: StudioPromotion, needs: StudioPromotionDetails['needs'] = null) {
   const own = useMemo(() => sourceParams(params.orgId, p, params.projectId), [params, p.source.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const body = useBody({ into: p.target.id ?? '', version: p.source.version, waiting: p.id, decisions: NOTHING })
   const isThere = p.source.id !== null && p.target.id !== null
   const news = `${list.branches.find((branch) => branch.id === p.target.id)?.version ?? ''} ${p.decided}`
-  const looked = useLook(client, own, isThere ? body : null, news)
+  const looked = useLook(client, own, isThere ? body : null, `${news} ${JSON.stringify(needs)}`)
   const compared = useCompared(client, own, isThere ? body : null, news)
   return { own, body, looked, compared, isThere, news }
 }
@@ -126,7 +126,7 @@ function Waits({ details, again, ...props }: PanelProps & { details: StudioPromo
   const { t } = useTranslation()
   const id = useId()
   const { promotion: p, needs, stale, may } = details
-  const { own, looked: { value: look, error: lookError, again: lookAgain, reading }, compared, isThere } = useOwnLook(props, p)
+  const { own, looked: { value: look, error: lookError, again: lookAgain, reading }, compared, isThere } = useOwnLook(props, p, needs)
   const [note, setNote] = useUnsentText(`answer.${p.id}`)
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null)
   const [failed, setFailed] = useState<unknown>(null)
@@ -241,9 +241,9 @@ function Renew({ promotion: p, stale, onRenewed, ...props }: PanelProps & { prom
   const own = useMemo(() => sourceParams(params.orgId, p, params.projectId), [params, p.source.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const body = useBody({ into: p.target.id ?? '', waiting: p.id, decisions })
   const versionOf = (id: string | null) => list.branches.find((branch) => branch.id === id)?.version ?? ''
-  const { value: look, error, again } = useLook(client, own, body, `${versionOf(p.source.id)} ${versionOf(p.target.id)}`)
+  const [through, setThrough] = useState<{ conflicts: StudioPromotionLook['conflicts']; total: number } | null>(null)
+  const { value: look, error, again } = useLook(client, own, useHeld(body, through !== null), `${versionOf(p.source.id)} ${versionOf(p.target.id)}`)
   const textsOf = useTextsOf(client, own, body)
-  const [through, setThrough] = useState<{ conflicts: NonNullable<typeof look>['conflicts']; total: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<unknown>(null)
   const once = useOnce()
@@ -289,7 +289,7 @@ function Ended({ details: { promotion: p, may, first }, again, newest, ...props 
   return (
     <>
       <dl className="m-0 min-w-0">
-        {ended && line(t(p.state === 'done' ? 'studio.promotions.end.came' : 'studio.promotions.end.ended'), 'ended', <span dir="auto" className="wrap-anywhere">{t('studio.promotions.end.by', { name: whoWords(t, ended.by, nobody), time: formatDateTime(ended.at) })}</span>)}
+        {ended && line(t(p.state === 'done' ? 'studio.promotions.end.came' : 'studio.promotions.end.ended'), 'ended', <span dir="auto" className="wrap-anywhere">{endedAtHost(p) ? t(p.state === 'done' ? 'studio.promotions.end.mergedAt' : 'studio.promotions.end.closedAt', { host, time: formatDateTime(ended.at) }) : t('studio.promotions.end.by', { name: whoWords(t, ended.by, nobody), time: formatDateTime(ended.at) })}</span>)}
         {target.version !== null && line(t('studio.promotions.end.version'), 'version', (
           <>
             <span className="wrap-anywhere">{t('studio.branches.versionOf', { version: target.version, branch: target.name })}</span>

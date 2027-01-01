@@ -91,6 +91,13 @@ export interface LivePage {
   navigation?: { stopped: boolean; end(): void }
   /** Why the network refused where the current navigation redirected to, for `navigate`'s error. */
   refusedNavigation?: string
+  /** What the page now shown was asked for as, and how (`PUSH`: it changed its own address); `typed`: somebody gave the address. */
+  arrived?: { url: string; method: string; typed: boolean }
+  /** The address that `navigate` opens now. */
+  typedAddress?: string
+  /** Pages of the host's own that are being opened (SHW-9): they are no windows of the page. */
+  opensAside?: number
+  asides: Set<Page>
   /** The address whose "Site blocked" page the main frame shows (the site rules refused it). */
   blockedPage?: string
   /** The address whose load failed, while the page shows Chromium's own error page (`chrome-error:`, which is no address) */

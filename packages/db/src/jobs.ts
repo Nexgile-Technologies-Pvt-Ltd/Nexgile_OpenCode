@@ -111,12 +111,25 @@ export function checkEnqueue(input: EnqueueInput): void {
   }
 }
 
+/** Two clocks that differ by less are right, and the way to the database takes its time. */
+const CLOCKS_DIFFER_SECONDS = 5
+
+/**
+ * A time that this program worked out with its own clock, as the clock of the database would say it, which decides when a job is due. The clock of a
+ * machine that jumps ahead and back again let every job of that while wait for as long as it was wrong (LST-4).
+ */
+const dueAt = (tx: Tx, at: Date) => {
+  const own = new Date()
+  return tx.fragment`(${at}::timestamptz - case when abs(extract(epoch from ${own}::timestamptz - clock_timestamp())) > ${CLOCKS_DIFFER_SECONDS}
+    then ${own}::timestamptz - clock_timestamp() else interval '0' end)`
+}
+
 async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Promise<string> {
   const id = Bun.randomUUIDv7()
-  const runAt = input.runAt ?? new Date()
+  const runAt = input.runAt ? dueAt(tx, input.runAt) : tx.fragment`now()`
   const rows = await tx.named('jobs.enqueue')`
     insert into jobs (id, org_id, kind, payload, run_at, max_attempts, dedupe_key, turn)
-    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, least(${runAt}::timestamptz, case when ${input.isSoon === true}::boolean then now() end), ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
+    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, least(${runAt}, case when ${input.isSoon === true}::boolean then now() end), ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
     on conflict (dedupe_key) do nothing`
   // No RETURNING: a platform row (null org_id) is not visible to nexgile_app, and RETURNING would need it to be.
   if (rows.count === 1) {
@@ -139,8 +152,10 @@ export interface JobQueue {
   /** Register a recurring job; `enqueueDue` adds it once per period across all instances. */
   schedule(schedule: Schedule): void
   readonly schedules: readonly Schedule[]
-  /** Enqueue every scheduled kind due in the period that contains `now`. Returns the kinds enqueued. */
+  /** Enqueue every scheduled kind due in the period that contains `now`; without it, the time of the database. */
   enqueueDue(now?: Date): Promise<void>
+  /** The time by the clock of the database, which decides when a job is due. */
+  now(): Promise<Date>
   /** Take up to `limit` due jobs of these kinds; marks them running with a lock of `lockSeconds`. */
   claim(workerId: string, kinds: readonly string[], limit: number, lockSeconds: number, ran?: readonly JobsRan[]): Promise<ClaimedJob[]>
   /** Push the lock of a running job `lockSeconds` forward (a heartbeat); false when this worker no longer holds it. */
@@ -182,7 +197,7 @@ export function createJobQueue(db: Db): JobQueue {
       return db.system('jobs.claim', (t) => insertJob(t, input, null), { name: 'jobs.enqueue' })
     },
     async putOff(dedupeKey, runAt, tx) {
-      const rows = await tx.named('jobs.put_off')`update jobs set run_at = ${runAt} where dedupe_key = ${dedupeKey} and org_id = ${tx.orgId} and status in ('queued', 'failed') returning id`
+      const rows = await tx.named('jobs.put_off')`update jobs set run_at = ${dueAt(tx, runAt)} where dedupe_key = ${dedupeKey} and org_id = ${tx.orgId} and status in ('queued', 'failed') returning id`
       return rows.length > 0
     },
     schedule(s) {
@@ -191,10 +206,13 @@ export function createJobQueue(db: Db): JobQueue {
       if (schedules.some((x) => x.kind === s.kind)) throw new Error(`job kind scheduled twice: ${s.kind}`)
       schedules.push(s)
     },
-    async enqueueDue(now = new Date()) {
-      for (const s of schedules) {
-        await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: scheduleKey(s.kind, s.everySeconds, now.getTime()) })
-      }
+    async enqueueDue(now) {
+      const at = (now ?? (await queue.now())).getTime()
+      for (const s of schedules) await queue.enqueue({ kind: s.kind, payload: s.payload ?? {}, dedupeKey: scheduleKey(s.kind, s.everySeconds, at) })
+    },
+    async now() {
+      const [row] = await db.system('jobs.claim', (tx) => tx.sql<{ at: Date }>`select clock_timestamp() as at`, { name: 'jobs.now' })
+      return new Date(row!.at)
     },
     async claim(workerId, kinds, limit, lockSeconds, ran = []) {
       if (kinds.length === 0 || limit < 1) return []
@@ -298,7 +316,7 @@ export function createJobQueue(db: Db): JobQueue {
             attempts = attempts - case when ${isFree} then 1 else 0 end,
             status = case when ${isLast} then 'dead' else 'failed' end,
             run_at = case when ${isLast} then run_at
-                          when ${retryAt}::timestamptz is not null then least(greatest(${retryAt}::timestamptz, now()), now() + interval '24 hours')
+                          when ${retryAt !== null} then least(greatest(${retryAt ? dueAt(tx, retryAt) : tx.fragment`now()`}, now()), now() + interval '24 hours')
                           else now() + make_interval(secs => least(power(2, attempts) * 10, 3600)) end,
             finished_at = case when ${isLast} then now() else null end,
             last_error = ${text}, locked_by = null, locked_until = null

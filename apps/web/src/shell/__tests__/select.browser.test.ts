@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 
 const RULES = readFileSync(join(import.meta.dir, '../select.css'), 'utf8')
+/** On the pages of Specs a finger gets 44 pixels, whatever height the field says itself. */
+const THUMB = readFileSync(join(import.meta.dir, '../../specs/components/thumb.css'), 'utf8')
 const LONG = 'Send a reminder when a delivery is late and the parcel has not left'
 
 /** What Tailwind makes of the names of the classes. */
@@ -23,8 +25,8 @@ const CLASSES = `
 const html = (body: string) => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>${CLASSES}
   :root { --text-tertiary: #777; --focus-ring: teal } body { margin: 20px; font: 12px/16px sans-serif; background: #fff }
   select { box-sizing: border-box; border: 1px solid #999; border-radius: 6px; padding: 0 8px; font: inherit; background: #fff }
-</style><style>${RULES}</style></head><body><div data-shell-frame>${body}</div></body></html>`
-const field = (classes: string, name: string, style = '') => `<select class="${classes}" style="${style}"><option>${name}</option></select>`
+</style><style>${RULES}</style><style>${THUMB}</style></head><body><div data-shell-frame>${body}</div></body></html>`
+const field = (classes: string, name: string, style = '', isCell = false) => `<select class="${classes}" style="${style}"${isCell ? ' data-cell-edit tabindex="-1"' : ''}><option>${name}</option></select>`
 
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
@@ -54,8 +56,8 @@ describe.skipIf(typeof browser === 'string')('a name that is longer than its fie
   }
 
   /** The field with this name: its height, and pictures of what is above it, below it, and where its arrow is. */
-  async function drawn(page: Page, classes: string, name: string) {
-    await page.setContent(html(`<p style="display: flex; margin-top: 30px">${field(classes, name, 'width: 180px')}</p>`))
+  async function drawn(page: Page, classes: string, name: string, around = '', isCell = false) {
+    await page.setContent(html(`<div class="${around}" style="display: flex; margin-top: 30px">${field(classes, name, 'width: 180px', isCell)}</div>`))
     const { x, y, width, height } = (await page.locator('select').boundingBox())!
     const picture = async (clip: { x: number; y: number; width: number; height: number }) => (await page.screenshot({ clip })).toString('base64')
     return {
@@ -77,6 +79,16 @@ describe.skipIf(typeof browser === 'string')('a name that is longer than its fie
       expect([long.height, short.height, long.line]).toEqual([high, high, 0])
       expect(long.around).toEqual(short.around)
       expect(long.arrow).toBe(short.arrow)
+    }, 20_000)
+  }
+
+  for (const [classes, isCell] of [['h-8', false], ['h-9', false], ['min-h-9 truncate', false], ['h-10', false], ['h-11', false], ['h-8', true]] as const) {
+    test(`${classes}${isCell ? ' in a cell of a table' : ''} on a page of Specs, with a finger: 44 pixels high with the name in the middle, and nothing of a second line`, async () => {
+      const at = (isPhone: boolean) => on({ width: 390, isPhone }, async (page) => [await drawn(page, classes, LONG, 'specs-thumb', isCell), await drawn(page, classes, 'Late', 'specs-thumb', isCell)] as const)
+      const [long, short] = await at(true)
+      expect([long.height, short.height, long.line, short.line]).toEqual([44, 44, 0, 0])
+      expect(long.arrow).toBe(short.arrow)
+      expect((await at(false))[0].line).toBe(0)
     }, 20_000)
   }
 

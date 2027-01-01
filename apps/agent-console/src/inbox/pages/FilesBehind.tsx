@@ -15,7 +15,14 @@ export type DoneWith = Pick<Approval, 'input' | 'inputFields'>
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeLook }
 
 /** The files with which a run began, for whoever decides about an action of it. Without `action`, nobody looks at pages here. */
-export function FilesBehind({ area, files, agents, action }: { area: string; files: Approval['files']; /** Their titles, where the page knows them. */ agents?: Approval['names']['agents']; action?: DoneWith }) {
+export interface FilesBehindProps {
+  area: string
+  files: Approval['files']
+  /** Their titles, where the page knows them. */
+  agents?: Approval['names']['agents']
+  action?: DoneWith
+}
+export function FilesBehind({ area, files, agents, action }: FilesBehindProps) {
   return (
     files.length > 0 && (
       <ul className="space-y-2">

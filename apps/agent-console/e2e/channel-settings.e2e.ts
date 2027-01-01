@@ -288,7 +288,9 @@ test('what the settings file sets up is shown and not changed, and where no page
   await expectAccessible(page)
 
   const { page: none } = await open(bench, context, 'isthmus')
-  await expect(main(none)).toContainText('Whoever looks after the Runtime adds one in its settings.')
+  await expect(main(none)).toContainText('This area has no channel yet.')
+  await expect(main(none)).toContainText('Pages may not change settings in this area. An administrator turns the part “Changing settings” on, on the page “New parts”. Or whoever looks after the Runtime adds a channel in its settings.')
+  await expect(main(none).getByRole('link', { name: 'New parts', exact: true })).toBeVisible()
   await expect(main(none).getByRole('link', { name: 'Add a channel' })).toHaveCount(0)
   await none.goto(`${bench.address}/areas/isthmus/channels?open=teams`)
   await expect(box(none, 'Add Microsoft Teams')).toContainText('Pages may not change settings in this area.')

@@ -13,18 +13,22 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { CloudThreadsAnswer } from '@nexgile/shared/cloud/threads'
 import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
+import { CloudThreads } from '../../cloud/cloud-threads'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
 import type { ChatsToCloud } from '../../chat-moves/to-cloud'
 import type { ChatsToComputer } from '../../chat-moves/to-computer'
 import type { AllWork } from '../../all-work/service'
+import type { LocalFolders } from '../../local-folders/bridge'
 import { makeAllWork, registerAllWorkHandlers } from './all-work'
 import { makeChatsToCloud, registerChatToCloudHandlers } from './chat-to-cloud'
 import { makeChatsToComputer, registerChatToComputerHandlers } from './chat-to-computer'
+import { makeLocalFolders, registerLocalFoldersHandlers } from './local-folders'
 import { DesktopCoworkSpecs } from '../../cloud/desktop-cowork-specs'
 
 export const HANDLED_CHANNELS = [
@@ -40,6 +44,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
+  RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
 ] as const
 
 /** As people call their system: the page on which they allow a program names it. */
@@ -79,7 +84,7 @@ function addressOf(value: unknown): string {
 }
 
 /** Makes the process's account and service with the push and log wiring (once; later calls get the same). */
-export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service: CloudSpecsService; toCloud: ChatsToCloud | null; toComputer: ChatsToComputer | null; allWork: AllWork | null } {
+export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service: CloudSpecsService; toCloud: ChatsToCloud | null; toComputer: ChatsToComputer | null; allWork: AllWork | null; localFolders: LocalFolders | null } {
   const logger = deps.platform.logger
   const log = { info: (message: string) => logger.info(message), warn: (message: string) => logger.warn(message) }
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
@@ -88,6 +93,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   let coworkSpecs: DesktopCoworkSpecs | null = null
   let toCloud: ChatsToCloud | null = null
   let allWork: AllWork | null = null
+  let localFolders: LocalFolders | null = null
   const account = nexgileCloudAccount({
     log,
     userAgent: `nexgile/${deps.platform.appVersion} (${SYSTEMS[process.platform] ?? process.platform})`,
@@ -98,6 +104,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
       coworkSpecs?.accountChanged()
       toCloud?.accountChanged()
       allWork?.accountChanged()
+      localFolders?.accountChanged()
       // SAG-03: the Skills Library entries follow the account (its organisations, or none once signed out)
       void library?.accountChanged().catch(error => logger.warn(`[skills-library] ${error instanceof Error ? error.message : String(error)}`))
     },
@@ -138,14 +145,18 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   toCloud = makeChatsToCloud(server, deps, account, () => connected.connectedAddress())
   const toComputer = toCloud && makeChatsToComputer(server, deps, account, () => connected.connectedAddress(), toCloud.offer)
   allWork = makeAllWork(server, deps, account, () => connected.connectedAddress())
-  return { service, toCloud, toComputer, allWork }
+  localFolders = makeLocalFolders(server, deps, account, () => connected.connectedAddress())
+  return { service, toCloud, toComputer, allWork, localFolders }
 }
 
 export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps): void {
-  const { service, toCloud, toComputer, allWork } = wireCloudSpecs(server, deps)
+  const { service, toCloud, toComputer, allWork, localFolders } = wireCloudSpecs(server, deps)
   registerChatToCloudHandlers(server, toCloud)
   registerChatToComputerHandlers(server, toComputer)
   registerAllWorkHandlers(server, allWork)
+  registerLocalFoldersHandlers(server, localFolders)
+  // What was open to the cloud when the app was closed is open again, until its time is over
+  void localFolders?.start()
   // What was on its way when the app was closed goes on, also before somebody opens the chat
   for (const moves of [toCloud, toComputer]) void moves?.start().catch(error => deps.platform.logger.warn(`[chat-move] ${error instanceof Error ? error.name : 'error'}`))
   // Before its chats are loaded the computer would have none to show
@@ -200,6 +211,10 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
 
   server.handle(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE, async (_ctx, choice: unknown): Promise<Workspace> =>
     service.addCloudWorkspace(cloudWorkspaceChoiceOf(choice)))
+
+  // CLI-2: threads in the cloud from the terminal; the token stays here
+  const threads = new CloudThreads({ account: service.account, clientName: 'terminal-cloud' })
+  server.handle(RPC_CHANNELS.terminalProgram.CLOUD_THREADS, async (_ctx, call: unknown): Promise<CloudThreadsAnswer> => threads.call(call))
 
   // The routed client asks on every connect and reconnect to a cloud workspace; the token is never logged
   server.handle(RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN, async (_ctx, apiUrl: unknown, options?: unknown): Promise<CloudGatewayToken> =>

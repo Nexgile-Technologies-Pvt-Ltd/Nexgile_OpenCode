@@ -261,11 +261,11 @@ function Found(props: FoundProps) {
             {canPress && others > 0 && others < chosen.length && <p className={QUIET} data-meeting-others={others}>{t('specs.knowledge.meeting.others', { count: others })}</p>}
             {(canPress || canChoose) && (
               // in sight however many cards there are, unless the window is so low that they would cover the cards
-              <div className="-mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:480px)]:sticky [@media(min-height:480px)]:bottom-0" data-meeting-buttons="">
+              <div className="meeting-buttons -mx-3 -mb-1 flex min-w-0 flex-wrap gap-1.5 bg-[var(--surface-raised)] px-3 py-2 [@media(min-height:480px)]:sticky [@media(min-height:480px)]:bottom-0" data-meeting-buttons="">
                 {hasProblemHere && <div className="w-full min-w-0">{problem$}</div>}
                 {canPress && (
                   <PrimaryButton onClick={() => void suggest(chosen.map((p) => p.id))} className="h-9 !px-2.5 text-label-sm" disabled={isBusy || chosen.length === 0} data-meeting-suggest={chosen.length}>
-                    {isDeep ? takeOverWords(t, { isBusy: state.busy === 'suggest', far: state.far ?? null, chosen: chosen.length, others, pages: counts.length, isAll: isEverything(points) }) : t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
+                    {isDeep ? takeOverWords(t, { isBusy: state.busy === 'suggest', far: state.far ?? null, chosen: chosen.length, others, pages: counts.filter((c) => c.takes > 0).length, isAll: isEverything(points) }) : t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
                   </PrimaryButton>
                 )}
                 {canChoose && <SecondaryButton onClick={() => setMoving((is) => !is)} className="h-9 !px-2.5 text-label-sm" aria-pressed={isMoving} disabled={isBusy} data-meeting-elsewhere="">{t('specs.knowledge.meeting.move.open', { count: decisions.length })}</SecondaryButton>}

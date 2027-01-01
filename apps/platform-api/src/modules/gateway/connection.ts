@@ -18,7 +18,7 @@ import type { RequestSpan } from '../../observability/tracing.ts'
 import type { WebSocketData } from '../../server.ts'
 import type { CameFrom } from '../address-lists/came-from.ts'
 import type { RunningRunner } from '../runners/index.ts'
-import type { ChannelTable } from './channel-policy.ts'
+import type { ChannelTable, NotAllowed } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, GOING_AWAY, INTERNAL_ERROR, NORMAL_CLOSE } from './close-codes.ts'
 import { checkClientHandshake, filterHandshakeAck, parseEnvelope, rewriteHandshake, type Envelope } from './handshake.ts'
 import { ConnectionLimits, rateLimitedEnvelope, type TokenBucket } from './limits.ts'
@@ -130,6 +130,8 @@ export interface ConnectionContext {
   codeAfterRunnerLoss(conn: GatewayConnection): Promise<number>
   /** Called once the runner accepted the handshake (audit `workspace.connected`, log). */
   opened(conn: GatewayConnection): void
+  /** They asked for something here that they may not do. Called once for each thing: a page that tries again tells nothing new. */
+  notAllowed(conn: GatewayConnection, what: NotAllowed): void
   /** Called once with the socket's close (row, activity, metrics, log). */
   closed(conn: GatewayConnection, code: number, reason: string): void
 }
@@ -186,6 +188,8 @@ export class GatewayConnection {
   private handshakeTimer: ReturnType<typeof setTimeout> | null
   private ackTimer: ReturnType<typeof setTimeout> | null = null
   private sample = 0
+  /** What they asked for and may not do, each written down once (`notAllowed`). */
+  private readonly refusedFor = new Set<string>()
   private ackStarted = 0
 
   constructor(
@@ -291,6 +295,10 @@ export class GatewayConnection {
         this.ctx.metrics.refusedChannels.inc({ code: v.code })
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'refusal' })
         if (v.flag) this.log.info('Call refused: a feature flag is off', { event: 'feature_disabled', flag: v.flag })
+        if (v.lacks && !this.refusedFor.has(v.lacks.action)) {
+          this.refusedFor.add(v.lacks.action)
+          this.ctx.notAllowed(this, v.lacks)
+        }
         this.sendBrowser(v.reply)
         return
       case 'drop':

@@ -41,23 +41,45 @@ function SourceList({ area }: { area: string }) {
   const { t, language } = useTexts()
   const stateText = useStateText()
   const known = useAnswer('sources.list_changes', { params: { area } })
-  const { changes = [], unseen = [], more } = known.data ?? {}
+  const { changes = [], unseen: all = [], more } = known.data ?? {}
+  const unseen = all.filter(({ isNotSetUp }) => !isNotSetUp)
+  const notSetUp = all.filter(({ isNotSetUp }) => isNotSetUp)
   return (
     <Page title={t('sources.title')} known={known}>
       {unseen.length > 0 && (
         <div className="mb-4 max-w-3xl">
           <Notice kind="bad" title={t('sources.unseen')}>
             <ul className="mt-1 list-disc ps-5">
-              {unseen.map(({ kind, name, since, tries }) => (
+              {unseen.map(({ kind, name, since, tries, why }) => (
                 <li key={`${kind} ${name}`} className="break-words">
                   {t('sources.unseen.one', { source: t(`sources.source.${kind}`, { name: visible(name) }), at: momentIn(language, Date.parse(since)), count: tries })}
+                  {why && <span lang="en" className="block">{visible(why)}</span>}
                 </li>
               ))}
             </ul>
           </Notice>
         </div>
       )}
-      {known.data && changes.length === 0 && <Notice>{t('sources.none')}</Notice>}
+      {notSetUp.length > 0 && (
+        <div className="mb-4 max-w-3xl">
+          <Notice title={t('sources.notSetUp')} data-not-set-up="">
+            <p>{t('sources.notSetUp.what')}</p>
+            <ul className="mt-1 list-disc ps-5">
+              {notSetUp.map(({ kind, name }) => (
+                <li key={`${kind} ${name}`} className="break-words">
+                  <span id={`not-set-up-${name}`}>{t(`sources.source.${kind}`, { name: visible(name) })}</span>: {t(kind === 'service' ? 'sources.notSetUp.service' : 'sources.notSetUp.document')}{' '}
+                  {kind === 'service' && (
+                    <Link to={areaPath(area, 'connections', 'all', name)} aria-describedby={`not-set-up-${name}`} className="font-medium underline underline-offset-2">
+                      {t('sources.notSetUp.go')}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Notice>
+        </div>
+      )}
+      {known.data && changes.length === 0 && <Notice>{t(all.length === 0 ? 'sources.none' : 'sources.none.watched')}</Notice>}
       {changes.length > 0 && (
         <ul className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
           {changes.map(({ package: name, entry: { kind, id }, title, source, state, until, why, owner, foundAt }) => (
@@ -119,6 +141,7 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
   const { client, voice } = useConsole()
   const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
   const { package: name, entry: { kind, id }, title, owner, times, lastAt, runs, mayEnd } = one
+  const own = useId()
   const seen = async (): Promise<void> => {
     if (state === 'sends') return
     setState('sends')
@@ -137,8 +160,8 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
   }
   return (
     <li className="px-4 py-3" data-entry={`${kind}/${id}`}>
-      <p className="font-medium break-words">{title}</p>
-      <p className="text-label break-words text-secondary">{t(`sources.entry.${kind}`, { id, package: name })}</p>
+      <p id={`${own}-title`} className="font-medium break-words">{title}</p>
+      <p id={`${own}-entry`} className="text-label break-words text-secondary">{t(`sources.entry.${kind}`, { id, package: name })}</p>
       <p className="my-1">{WRONG.filter((what) => times[what] > 0).map((what) => t('sources.notRight.times', { what: t(`wrong.${what}`), count: times[what] })).join(' · ')}</p>
       <p className="text-label break-words text-secondary">
         {t('sources.owner', { owner: ownerName(owner) })} · {t('sources.notRight.last', { at: momentIn(language, Date.parse(lastAt)) })}
@@ -147,14 +170,14 @@ function OneNotRight({ area, one, at, refresh, onLost }: { area: string; one: Wr
         <p className="text-label">
           {t('sources.notRight.runs')}{' '}
           {runs.map((run, index) => (
-            <Link key={run} to={areaPath(area, 'runs', run)} className="me-3 underline underline-offset-2">
+            <Link key={run} to={areaPath(area, 'runs', run)} aria-describedby={`${own}-title ${own}-entry`} className="me-3 underline underline-offset-2">
               {t('sources.notRight.run', { number: index + 1 })}
             </Link>
           ))}
         </p>
       )}
       {mayEnd && (
-        <Button className="mt-2" disabled={state === 'sends'} onClick={() => void seen()}>
+        <Button className="mt-2" disabled={state === 'sends'} aria-describedby={`${own}-title ${own}-entry`} onClick={() => void seen()}>
           {t('sources.notRight.seen')}
         </Button>
       )}

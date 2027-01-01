@@ -5,10 +5,12 @@
  * `EAS4_CUT_MS` and `EAS4_ROUNDS` make the cut and the number of uploads with cuts by chance larger, for a measurement by hand.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { pressUntilFocused } from '../support/keys.ts'
 import { en } from '../support/session-checks.ts'
 import { signInPath } from '../support/people.ts'
@@ -34,9 +36,15 @@ const countOf = (page: Page, phase: string) => page.locator(`[data-knowledge-add
 const question = (page: Page) => dialogOf(page, 'knowledge-add-question')
 const allReady = (count: number) => en('specs.knowledge.adding.head.ready_other', { count })
 
-/** Writes files to a folder of the disk; the names are paths below it. */
+const diskOf = (info: TestInfo) => join(tmpdir(), 'nexgile-files-to-add', `${info.testId}-${info.project.name}-${info.retry}`)
+test.afterEach(({}, info) => rmSync(diskOf(info), { recursive: true, force: true }))
+
+/**
+ * Writes files to a folder of the disk; the names are paths below it. Not among the results of the test: with a name such as `<b>` there GitHub keeps
+ * nothing of a whole part of the browser tests.
+ */
 function onDisk(info: TestInfo, folder: string, files: Record<string, string | Buffer>): string {
-  const top = info.outputPath(folder)
+  const top = join(diskOf(info), folder)
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(dirname(join(top, name)), { recursive: true })
     writeFileSync(join(top, name), content)
@@ -143,7 +151,9 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await expect(page).toHaveURL(/show=adding$/)
     await expect(barTitle(page)).toHaveText('Knowledge')
     await expect(head(page)).toContainText('of 90')
-    await expect(page.locator('[data-knowledge-adding-hidden]')).toHaveText(en('specs.knowledge.adding.hidden_other', { count: 2 }))
+    // Safari itself hands over no file whose name begins with a dot
+    const isSafari = page.context().browser()!.browserType().name() === 'webkit'
+    await expect(page.locator('[data-knowledge-adding-hidden]')).toHaveText(en(isSafari ? 'specs.knowledge.adding.hidden_one' : 'specs.knowledge.adding.hidden_other', { count: isSafari ? 1 : 2 }))
     await expect(page.locator('[data-knowledge-adding-keep-open]')).toBeVisible()
     // the folders that it had; the one that all are in need not be said each time
     const its = entries(page).filter({ hasText: 'Overview.md' }).first().locator('[data-knowledge-adding-folder]')
@@ -188,6 +198,9 @@ test('a folder with 90 files in 7 folders: the person goes on working, drops 30 
     await chooseFolder(page, folder)
     await expect(page.locator('[data-knowledge-adding-same]')).toHaveAttribute('data-knowledge-adding-same', '89', { timeout: 30_000 })
     await expect(countOf(page, 'done')).toContainText('2', { timeout: READ_MS })
+    // which of the two took the place of one that was here
+    await expect(page.locator('[data-knowledge-adding-also]')).toHaveText(en('specs.knowledge.adding.state.newVersion'))
+    await expect(entries(page, 'done').filter({ has: page.locator('[data-knowledge-adding-also]') })).toContainText('Rule 3')
     expect(await here(shop)).toEqual([...all, 'Old handbook/2 Chapter/Rule 99.md'].sort())
     const { items } = await clientOf(team).call('specs.knowledge.project.list', { params: shop.params, query: { limit: 100, query: 'Rule 3' } })
     expect(items.filter((f) => /^Rule 3( \(\d\))?\.md$/.test(f.name)).map((f) => f.currentVersion).sort()).toEqual([1, 1, 1, 1, 1, 1, 2])
@@ -198,6 +211,7 @@ test('the network is cut, comes back, and nothing is lost or there twice; the st
   test.setTimeout(420_000 + CUT_MS + ROUNDS * 30_000)
   const team = await specsTeam(browser, [])
   team.owner.consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET|ERR_FAILED|status of 50[023]|ERR_NETWORK/)
+  team.owner.consoleGuard.allow(OFFLINE_ERRORS)
   // so says Firefox of a file on its way to the storage that is cut off
   team.owner.consoleGuard.allow(/Cross-Origin Request Blocked: .+\/knowledge\/\S+ \(Reason: CORS request did not succeed\)/)
   const shop = await knowledgeShop(team)
@@ -233,7 +247,8 @@ test('the network is cut, comes back, and nothing is lost or there twice; the st
       await chooseFolder(page, onDisk(info, `Round ${round}`, some))
       const sent = async () => (await here(shop)).filter((name) => name.startsWith(`Round ${round}/`))
       await expect.poll(sent, { timeout: 120_000 }).toEqual(inFolder(`Round ${round}`, some))
-      await expect(page.locator('[data-knowledge-adding-keep-open]')).toHaveCount(0, { timeout: 60_000 })
+      // what breaks five times in a row, by chance, is tried for the sixth time after a minute (2, 4, 8, 16 and 30 seconds)
+      await expect(page.locator('[data-knowledge-adding-keep-open]')).toHaveCount(0, { timeout: 150_000 })
     }
     isBreaking = false
     await expect(head(page)).toHaveText(/^All \d+ files are ready$/, { timeout: ALL_READ_MS })
@@ -373,6 +388,8 @@ test('a tab is closed in the middle: the browser asks, the next page says what i
   await chooseFolder(tab, folder)
   await expect(head(tab)).toContainText('of 24')
   await expect.poll(async () => (await here(shop)).length, { timeout: 30_000 }).toBeGreaterThan(8)
+  // the rest is still on its way when the tab goes, however long this machine takes until then
+  await storeTakes(tab, 120_000)
 
   await test.step('both tabs know of it', async () => {
     await reloadShown(page, team, homeOf(page))
@@ -380,8 +397,9 @@ test('a tab is closed in the middle: the browser asks, the next page says what i
   })
 
   await test.step('closing it is asked about', async () => {
-    // a browser asks only a person who did something on the page
-    await tab.locator('[data-knowledge-adding-keep-open]').click()
+    await expect(tab.locator('[data-knowledge-adding-keep-open]')).toBeVisible()
+    // a browser asks only a person who did something on the page. The line above moves with each file that arrives, its title does not
+    await barTitle(tab).click()
     const asked = new Promise<string>((resolve) => tab.once('dialog', (dialog) => void dialog.accept().then(() => resolve(dialog.type()))))
     await tab.close({ runBeforeUnload: true })
     expect(await asked).toBe('beforeunload')

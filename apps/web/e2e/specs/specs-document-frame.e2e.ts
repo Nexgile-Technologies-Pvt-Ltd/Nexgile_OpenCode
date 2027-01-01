@@ -328,6 +328,8 @@ test.describe('the page of a document', () => {
         else await openShown(page, team, address, ready(page))
         const facts = under[document as keyof typeof at]
         if (facts !== null) await expect(page.locator('[data-under-title]')).toContainText(facts)
+        // What is looked at is noted with each picture that the browser draws: a slow one has not drawn the text yet
+        await expect.poll(async () => (await opening()).tops.length, { message: `${which}: a picture with its first line` }).toBeGreaterThan(0)
         const seen = await opening()
         expect(seen.tops, `${which}: where its first line stood`).toHaveLength(1)
         expect(seen.both, `${which}: pictures with the text and what stood for it`).toBe(0)

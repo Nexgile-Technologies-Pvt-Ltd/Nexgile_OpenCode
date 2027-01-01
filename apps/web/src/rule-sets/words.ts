@@ -67,6 +67,7 @@ export const DOOR_WORDS: Readonly<Record<RuleDoor, string>> = {
   security: 'web.settings.ruleSets.door.security',
   ticket: 'web.settings.ruleSets.door.ticket',
   alert: 'web.settings.ruleSets.door.alert',
+  voice: 'web.settings.ruleSets.door.voice',
   address: 'web.settings.ruleSets.door.address',
 }
 export const PERIOD_WORDS: Readonly<Record<BudgetPeriod, string>> = { day: 'web.settings.ruleSets.budget.day', week: 'web.settings.ruleSets.budget.week', month: 'web.settings.ruleSets.budget.month' }

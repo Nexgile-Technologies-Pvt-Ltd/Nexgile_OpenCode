@@ -24,8 +24,9 @@ export function isProjectDocKind(kind: SpecDocumentKind | null | undefined): kin
  * The line for a provider status; `pending` is the number of local edits the server has not been sent yet. `kind`
  * names the size limit of `too-large` (256 KB for product and steering documents, SPC-08, and skills, SSK-1; 200 KB for a
  * knowledge note, KB-3; 2 MB for an API contract, DSI-1). `keepsCopy` is false when the browser refused to keep the offline copy.
+ * `onlyReads`: this person changes nothing here, so nothing of theirs is kept or sent (#2231).
  */
-export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind, keepsCopy = true): StatusLine {
+export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | null, pending: number, kind?: SpecDocumentKind, keepsCopy = true, onlyReads = false): StatusLine {
   switch (status) {
     case 'connecting':
     case 'connected':
@@ -33,7 +34,7 @@ export function statusLine(status: CollabStatus, reason: CollabReadOnlyReason | 
     case 'synced':
       return pending > 0 ? { key: 'specs.editor.status.saving', tone: 'busy', status: 'saving' } : { key: 'specs.editor.status.saved', tone: 'neutral', status }
     case 'offline':
-      return { key: keepsCopy ? 'specs.editor.status.offline' : 'specs.editor.status.offlineNotKept', tone: 'warning', status }
+      return { key: onlyReads && pending === 0 ? 'specs.editor.status.offlineReading' : keepsCopy ? 'specs.editor.status.offline' : 'specs.editor.status.offlineNotKept', tone: 'warning', status }
     case 'read-only':
       return reason === 'feature_disabled'
         ? { key: 'specs.editor.status.off', tone: 'warning', status }

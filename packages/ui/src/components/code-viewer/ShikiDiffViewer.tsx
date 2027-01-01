@@ -54,20 +54,6 @@ export interface ShikiDiffViewerProps {
 }
 
 /**
- * Calculate addition/deletion stats from a FileDiffMetadata
- * Useful for displaying change counts in headers
- */
-export function getDiffStats(fileDiff: FileDiffMetadata): { additions: number; deletions: number } {
-  let additions = 0
-  let deletions = 0
-  for (const hunk of fileDiff.hunks) {
-    additions += hunk.additionLines
-    deletions += hunk.deletionLines
-  }
-  return { additions, deletions }
-}
-
-/**
  * ShikiDiffViewer - Shiki-based diff viewer component
  */
 export function ShikiDiffViewer({

@@ -481,7 +481,7 @@ async function sayExpected(p: Pass, tx: OrgTx, { id: searchId, facts }: Pick<Sea
   // what the second look costs is not known before the parts were read
   const open = await tx.named('code_search.parts_open')<{ bytes: number; places: number }>`
     select size_bytes::float8 as bytes, places from code_search_parts where org_id = ${tx.orgId} and search_id = ${searchId} and step = 'follow' and status in ('waits', 'works')`
-  const disprove = open.length === 0 ? 0 : Math.max(1, looksAt(open)) * costOfLook(p, facts)
+  const disprove = open.length === 0 ? 0 : Math.max(1, looksAt(open, p.profile.claimsEach)) * costOfLook(p, facts)
   await tx.named('code_search.expected')`
     update code_searches set expected_usd = round((cost_usd + ${money.targets.expected + money.follow.expected + money.disprove.expected + disprove})::numeric, 4) where org_id = ${tx.orgId} and id = ${searchId}`
 }
@@ -685,14 +685,18 @@ async function answerOf(p: Pass, row: SearchRow, part: PartRow, reply: string): 
   if (answered.length + looked.length === 0) return null
   await loadCode(p, row, [...claims.map((one) => one.steps.at(-1)!.file), ...filesNamed(answered), ...looked.flatMap((one) => (one.at ? filesNamed([{ steps: [{ ...one.at, what: '' }] }]) : []))])
   const checked = answered.map((one) => {
+    const { unused, ...said } = one
+    const claim = claims.find(({ id }) => id === one.id)
     const steps = (one.holds && settleSteps(one.steps, codeIn(p))) || []
-    return { ...one, steps, code: one.holds ? codeAt(p, steps.at(-1) ?? claims.find((claim) => claim.id === one.id)?.steps.at(-1)) : null }
+    // a file that is needed for one piece may hold others that nobody uses
+    const pieces = one.holds ? [] : (claim?.pieces ?? []).filter(({ name }) => unused?.includes(name)).map(({ name, line }) => ({ name, code: codeAt(p, { file: claim!.steps.at(-1)!.file, line }) }))
+    return { ...said, steps, code: one.holds ? codeAt(p, steps.at(-1) ?? claim?.steps.at(-1)) : null, ...(pieces.length > 0 ? { pieces } : {}) }
   })
   const seen = looked.map((one) => {
     const at = one.at && (settleSteps([{ ...one.at, what: '' }], codeIn(p))?.[0] ?? null)
     return { ...one, at, code: codeAt(p, at) }
   })
-  const holds = answered.filter((one) => one.holds).length
+  const holds = checked.filter((one) => one.holds || one.pieces).length
   p.env.metrics?.claims.inc({ end: 'holds' }, holds)
   p.env.metrics?.claims.inc({ end: 'disproved' }, answered.length - holds)
   return { answer: { claims: checked, known: seen }, found: holds }
@@ -746,7 +750,7 @@ async function partFailed(p: Pass, row: SearchRow, part: PartRow, err: NoAnswer)
 async function askGraph(p: Pass, row: SearchRow): Promise<LookAnswer & { commit: string }> {
   for (let round = 0; round < GRAPH_ROUNDS; round++) {
     if (!p.env.hasCodeGraph(p.orgId)) throw new Halt('code_graph_off')
-    const raw = await callCode<unknown>(p, row, 'codeGraph:unused', { repository: p.repository.fullName }, 'code-index')
+    const raw = await callCode<unknown>(p, row, 'codeGraph:unused', { repository: p.repository.fullName, forReview: true }, 'code-index')
     const answer = lookAnswer(raw)
     if (!answer) throw new NoAnswer('runner', 'graph_failed', 'unreadable')
     if (answer.state === 'no_graph') {
@@ -785,9 +789,9 @@ async function listUnused(p: Pass, row: SearchRow): Promise<void> {
     },
     { name: 'code_search.unused_known' },
   )
-  const all = unusedClaims(graph, used)
-  const listed = new Map(all.map((one) => [signOf({ path: one.steps[0]!.file, title: one.title }), one]))
   const isKnown = new Set([...open.map(signOf), ...settled.map((one) => signOf({ path: one.file, title: one.title }))])
+  const all = unusedClaims(graph, used, isKnown)
+  const listed = new Map(all.map((one) => [signOf({ path: one.steps[0]!.file, title: one.title }), one]))
   const others = all.filter((one) => !isKnown.has(signOf({ path: one.steps[0]!.file, title: one.title })))
   const fresh = others.slice(0, UNUSED_MAX)
   await loadCode(p, at, [...fresh, ...open.flatMap((f) => listed.get(signOf(f)) ?? [])].map((one) => one.steps[0]!.file))

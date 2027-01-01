@@ -145,6 +145,9 @@ describe('one that is open', () => {
     const [{ person_id: person }] = (await t.owner`select person_id from public_agents`) as [{ person_id: string }]
     expect(JSON.stringify((await call(program, ada, 'GET', '/api/v1/areas/finance/people')).body)).not.toContain(person)
     expect((await t.owner`select count(*)::int as n from sign_ins where person_id = ${person}`)[0]).toEqual({ n: 0 })
+    // nobody has to get their role, so the page of the people says who has it, and does not miss anybody (#2211)
+    const { roles } = (await call(program, ada, 'GET', '/api/v1/areas/finance/roles')).body as { roles: Array<{ role: string; people: number; isOfVisitors?: true }> }
+    expect(roles.filter(({ isOfVisitors }) => isOfVisitors)).toMatchObject([{ role: 'visitor', people: 0 }])
   })
 
   test('it is closed at once, with every answer on its way, and opened again', async () => {

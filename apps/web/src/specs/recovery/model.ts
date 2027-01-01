@@ -59,6 +59,12 @@ export function readRecoveryQuery(search: string): RecoveryQuery {
   return { ...(params.get('plan') === 'new' ? { plan: 'new' as const } : {}), run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null, rules: RULE_SHOWN.find((s) => s === params.get('rules')) ?? null }
 }
 
+/** #2231: the address names a run with what no run can have, such as a link that an email cut off: the newest run is not the one it means. */
+export function namesLostRun(search: string): boolean {
+  const run = new URLSearchParams(search).get('run')
+  return Boolean(run) && idOf(run) === null
+}
+
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
   const params = new URLSearchParams(search)
@@ -312,6 +318,12 @@ export function tookWords(startedAt: string, endedAt: string): { key: string; co
 // ---- the run ----
 
 export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_ENDED.includes(run.state)
+/** What somebody presses at a run: it is so already when a colleague pressed the same a moment before, and then there is nothing to say. */
+export function isAsPressed(run: Pick<RecoveryRun, 'state' | 'startedAt'>, press: 'pause' | 'goOn' | 'start' | 'stop'): boolean {
+  if (press === 'pause') return run.state === 'paused'
+  if (press === 'stop') return run.state === 'stopped'
+  return run.state !== 'paused' && !isOver(run) && (press === 'goOn' || run.startedAt !== null)
+}
 /** Every area has ended, and the rules of the documents are read beside their code (OLD-3). */
 export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */

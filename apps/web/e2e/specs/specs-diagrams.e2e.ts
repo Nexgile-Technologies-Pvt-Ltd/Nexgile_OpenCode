@@ -10,6 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
@@ -144,7 +145,7 @@ test('a flow is written with the keyboard alone, shown, opened large, copied and
   const download = page.waitForEvent('download')
   // Pressed twice, it is saved once
   await action(page, 'save').dblclick()
-  const file = await (await download).path()
+  const file = await savedAt(await download)
   await expect(large(page).locator('.spec-diagram-large-said')).toHaveText(en('specs.designDocs.mermaid.saved'))
   expect(downloads).toEqual(['diagram.png'])
   expect([...readFileSync(file).subarray(1, 4)]).toEqual([...Buffer.from('PNG')])

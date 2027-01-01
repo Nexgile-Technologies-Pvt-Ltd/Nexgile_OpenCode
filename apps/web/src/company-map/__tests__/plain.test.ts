@@ -1,0 +1,146 @@
+/** The plain sentence of an entry (CMP-4): worked out of the fields that count, for each kind and each form of a formula and a rule. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { COMPANY_MAP_KINDS } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import type { MapKind } from '../../studio/ontology/map-entry'
+import { EXAMPLES } from '../../studio/ontology/__tests__/made-up'
+import { fieldsOfOthers, namedIn, plainOf } from '../plain'
+
+setupI18n()
+const spoken = i18n.resolvedLanguage
+beforeAll(() => { i18n.resolvedLanguage = 'en' })
+afterAll(() => { i18n.resolvedLanguage = spoken })
+
+const ORDER = {
+  title: 'Order', table: 'dbo.orders', key: ['number'],
+  fields: { number: { type: 'string', title: 'Order number' }, customer: { type: 'string', title: 'Customer' }, net: { type: 'string', format: 'decimal', title: 'Net amount' }, state: { type: 'string', title: 'State' }, paid: { type: 'boolean', title: 'Paid' }, day: { type: 'string', format: 'date', title: 'Order day' }, sent: { type: 'string', format: 'date' } },
+}
+const CUSTOMER = { title: 'Customer', table: 'crm.customers', fields: { no: { type: 'string', title: 'Customer number' }, country: { type: 'string', title: 'Country' } } }
+const READ = new Map<string, Record<string, unknown>>([['object/order', ORDER], ['object/customer', CUSTOMER]])
+const NAMES = [
+  { kind: 'object' as const, id: 'order', title: 'Order', state: 'approved' as const }, { kind: 'object' as const, id: 'customer', title: 'Customer', state: 'approved' as const },
+  { kind: 'thing' as const, id: 'buyer', title: 'Buyer', state: 'approved' as const }, { kind: 'number' as const, id: 'turnover', title: 'Turnover', state: 'approved' as const },
+]
+const says = (kind: MapKind, title: string, content: Record<string, unknown>, read = READ): string[] => plainOf(i18n.t, { kind, id: 'it', title, content }, namedIn({ names: NAMES }, read))
+
+describe('a number', () => {
+  test.each([
+    ['sum(net)', 'Turnover is the sum of Net amount, counted over the rows of “Order”.'],
+    ['average(net)', 'Turnover is the average of Net amount, counted over the rows of “Order”.'],
+    ['min(net)', 'Turnover is the smallest Net amount, counted over the rows of “Order”.'],
+    ['max(net)', 'Turnover is the largest Net amount, counted over the rows of “Order”.'],
+    ['count()', 'Turnover is the number of rows, counted over the rows of “Order”.'],
+    ['count_different(customer)', 'Turnover is the number of different values of Customer, counted over the rows of “Order”.'],
+    ['count(paid)', 'Turnover is the number of rows where Paid is yes, counted over the rows of “Order”.'],
+    ['sum(net) / count()', 'Turnover is the sum of Net amount ÷ the number of rows, counted over the rows of “Order”.'],
+    ['100 * count(sent <= day) / count()', 'Turnover is 100 × (the number of rows where sent is Order day or less) ÷ the number of rows, counted over the rows of “Order”.'],
+  ])('says %s', (formula, sentence) => expect(says('number', 'Turnover', { object: 'order', formula })).toEqual([sentence]))
+
+  test.each([
+    ['state != "cancelled"', 'Only rows count where State is not “cancelled”.'],
+    ['state == "sent" and paid', 'Only rows count where State is “sent” and Paid is yes.'],
+    ['state == "sent" or state == "paid"', 'Only rows count where State is “sent” or State is “paid”.'],
+    ['not paid', 'Only rows count where Paid is no.'],
+    ['net > 100.00', 'Only rows count where Net amount is more than 100.00.'],
+  ])('says which rows count: %s', (where, sentence) => expect(says('number', 'Turnover', { object: 'order', formula: 'sum(net)', where })[1]).toBe(sentence))
+
+  test('says which day counts for a month, by the name that people gave the field', () =>
+    expect(says('number', 'Turnover', { object: 'order', formula: 'sum(net)', day: 'day' })[1]).toBe('For a month or a year, the day that counts is Order day.'))
+
+  test('says the fields as they are written while nobody has read the object', () =>
+    expect(says('number', 'Turnover', { object: 'order', formula: 'sum(net)' }, new Map())).toEqual(['Turnover is the sum of net, counted over the rows of “Order”.']))
+
+  test('says a formula that nobody can read as it is written, and nothing about a description', () => {
+    expect(says('number', 'Turnover', { object: 'order', formula: 'sum(net', description: 'The sum of all invoices.' }).join(' ')).toContain('sum(net')
+    expect(says('number', 'Turnover', { object: 'order', formula: 'sum(net', description: 'The sum of all invoices.' }).join(' ')).not.toContain('invoices')
+  })
+
+  test('says nothing while the formula or the rows are missing', () => {
+    expect(says('number', 'Turnover', { formula: 'sum(net)' })).toEqual([])
+    expect(says('number', 'Turnover', { object: 'order', formula: ' ' })).toEqual([])
+  })
+})
+
+describe('a link', () => {
+  const ends = { from: { object: 'order', fields: ['customer'] }, to: { object: 'customer', fields: ['no'] } }
+  test.each([
+    ['from', 'Each record of “Order” belongs to one of “Customer”, and one of “Customer” can have many of “Order”.'],
+    ['to', 'Each record of “Order” can have many of “Customer”, and one of “Customer” belongs to one of “Order”.'],
+    ['both', 'Each record of “Order” can have many of “Customer”, and the other way round.'],
+    ['none', 'Each record of “Order” belongs to exactly one of “Customer”, and the other way round.'],
+  ])('with many on the side "%s"', (many, sentence) => expect(says('link', 'Placed by', { ...ends, many })).toEqual([sentence, 'They belong together where Customer of “Order” is the same as Customer number of “Customer”.']))
+
+  test('over two fields, and only for some rows', () =>
+    expect(says('link', 'Placed by', { from: { object: 'order', fields: ['customer', 'number'] }, to: { object: 'customer', fields: ['no', 'country'] }, when: { field: 'state', equals: 'sent' } })).toEqual([
+      'They belong together where Customer and Order number of “Order” is the same as Customer number and Country of “Customer”.', 'This holds only where State of “Order” is “sent”.',
+    ]))
+
+  test('of an object and a thing that lies in several sources', () => {
+    const order = { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }
+    const sentence = 'They belong together where Customer of “Order” gives the common key of “Buyer”.'
+    expect(says('link', 'Placed by', { from: order, to: { thing: 'buyer' } })).toEqual([sentence, 'The zeros in front go.'])
+    expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: order })).toEqual([sentence, 'The zeros in front go.'])
+    expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: { thing: 'buyer' } })).toEqual([])
+  })
+  test('says nothing before both ends are there', () => expect(says('link', 'Placed by', { from: { object: 'order', fields: [''] }, to: { object: '', fields: [''] }, many: 'from' })).toEqual([]))
+})
+
+describe('the other kinds', () => {
+  test('an object, with its key and its fields', () => expect(says('object', 'Order', ORDER)).toEqual(['Order lies in the table dbo.orders.', 'The map explains 7 of its fields.', 'No two rows have the same Order number.']))
+  test('a rule by expressions, by a table and by a person', () => {
+    const data = { input: { type: 'object', properties: { amount: { type: 'string', format: 'decimal', title: 'Amount' } } }, output: { type: 'object', properties: { allowed: { type: 'boolean' } } } }
+    expect(says('rule', 'Refund', { ...data, expressions: { allowed: 'decimal(${input.amount}) <= 500' } })).toEqual(['Out of Amount it decides: allowed.', 'Allowed: “amount” is 500 or less.'])
+    expect(says('rule', 'Refund', { ...data, table: { rows: [{ id: 'a' }, { id: 'b' }] } })).toEqual(['Out of Amount it decides: allowed.', 'A table with 2 rows decides.'])
+    expect(says('rule', 'Refund', { ...data, decided_by: 'role:shop-lead' })).toEqual(['Out of Amount it decides: allowed.', 'Nobody could write it down exactly, so a person decides: the role shop-lead.'])
+  })
+  test('a lookup of one and of several', () => {
+    expect(says('read', 'Find an order', { connection: 'erp', input: { type: 'object', properties: { number: { title: 'Order number' } } }, output: { type: 'object', properties: { state: {} } } })).toEqual(['It looks something up in erp and changes nothing.', 'It needs Order number.', 'It gives back state.'])
+    expect(says('read', 'Find orders', { output: { type: 'array', items: { type: 'object', properties: { state: {}, day: {} } } } })).toEqual(['It looks something up and changes nothing.', 'It gives back a list, and each line of it has state and day.'])
+  })
+  test('an action, with whether it can be taken back, who says yes and how much is allowed', () =>
+    expect(says('action', 'Refund', { connection: 'ledger', effect: 'final', undo: null, approval: { by: 'role:finance-lead', when: 'decimal(${input.amount}) > 500' }, limit: { money: { field: 'amount', currency: 'EUR', max: '5000.00', per: 'day' } } })[1]).toBe('It cannot be taken back.'))
+  test('an example', () => expect(says('example', 'By month', { question: 'How was turnover by month?', query: 'SELECT 1' })).toEqual(['Whoever asks “How was turnover by month?” gets the right answer this way.']))
+  test('a thing, with the places where it is known', () => expect(says('thing', 'Customer', { in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer' } }, leading: 'crm' })).toEqual([
+    'Customer is known in 2 places, and is the same in all of them: Customer and Order.', 'In crm: Customer, with the key Customer number.', 'In erp: Order, with the key Customer.', 'Which ones there are is said by crm.',
+  ]))
+  test('a thing, with how the key of each source becomes the common one', () => expect(says('thing', 'Customer', { in: { crm: { object: 'customer', key: ['no', 'country'], strip: 'C-', zeros: 'none', join: '-', fields: { name: 'no' } }, old: { source: 'crm', object: 'order', key: 'customer', only: 'digits' } } })).toEqual([
+    'Customer is known in 2 places, and is the same in all of them: Customer and Order.', 'In crm: Customer, with the key Customer number and Country. “C-” is taken off the beginning. The zeros in front go. The fields are put together with “-” between them.',
+    'In crm: Order, with the key Customer. Only the digits count.',
+  ]))
+  test('a number over a thing has the names of its fields, each from the source that leads', () => {
+    const read = new Map<string, Record<string, unknown>>([...READ, ['thing/buyer', { title: 'Buyer', in: { erp: { object: 'order', key: 'customer' }, crm: { object: 'customer', key: 'no', fields: { state: 'country' } } }, leading: 'crm' }]])
+    expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of rows, counted over the rows of “Buyer”.', 'Only rows count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])
+  })
+  test('a word that stands for a thing or a number, and one that only means something', () => {
+    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])
+    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means Turnover.'])
+    expect(says('word', 'Key account', { description: 'A customer with more than 100 orders a year.' })).toEqual(['“Key account” means: A customer with more than 100 orders a year.'])
+  })
+})
+
+describe('every entry of the examples', () => {
+  const shown = EXAMPLES.filter((one) => one.kind !== 'variant')
+  test('has a sentence, without a name of the format, a key of a text or a hole in it', () => {
+    for (const { from, kind, content } of shown) {
+      const sentences = plainOf(i18n.t, { kind, id: String(content.id), title: String(content.title), content }, namedIn({ names: [] }, new Map()))
+      expect({ from, count: sentences.length }).not.toEqual({ from, count: 0 })
+      expect({ from, text: sentences.join(' ') }).toEqual({ from, text: expect.not.stringMatching(/companyMap\.|studio\.|\{\{|undefined|\[object|null/) })
+    }
+  })
+  test('names every object whose fields the sentence speaks about', () => {
+    expect(fieldsOfOthers('number', { object: 'order' })).toEqual(['object/order'])
+    expect(fieldsOfOthers('number', { thing: 'buyer' })).toEqual(['thing/buyer'])
+    expect(fieldsOfOthers('thing', { in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer' } } })).toEqual(['object/customer', 'object/order'])
+    expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { object: 'order' } })).toEqual(['object/order'])
+    expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { thing: 'buyer' } })).toEqual(['object/order'])
+    expect(fieldsOfOthers('rule', { object: 'order' })).toEqual([])
+  })
+})
+
+test('a title is shown as somebody wrote it, with signs that turn a line around taken out of their work', () => {
+  const [sentence] = says('number', '<b>Umsatz</b> \u202Eabc', { object: 'order', formula: 'count()' })
+  expect(sentence).toStartWith('<b>Umsatz</b>')
+  expect(sentence).not.toContain('\u202E')
+})
+
+test('each kind has words', () => expect(COMPANY_MAP_KINDS.filter((kind) => i18n.t(`studio.map.kind.${kind}`).startsWith('studio.'))).toEqual([]))

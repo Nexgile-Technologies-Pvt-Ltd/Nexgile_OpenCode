@@ -1,0 +1,9 @@
+id: claim-letter-client
+title: was written by
+from: { object: claim-letter, fields: [client_id] }
+to: { object: client, fields: [id] }
+many: from
+state: approved
+source: { kind: database, ref: support, place: claims.client_id }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

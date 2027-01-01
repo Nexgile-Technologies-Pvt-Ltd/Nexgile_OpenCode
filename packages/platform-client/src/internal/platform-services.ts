@@ -107,11 +107,17 @@ export const PLATFORM_SERVICES = {
    */
   'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:readOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
   /**
-   * What a person presses in a chat program (DOR-4): the yes or no to something that a thread from outside asks to approve. platform-api has
-   * checked that this person may approve in this workspace. The runner takes only what the chat showed whole, and never a merge. This service
+   * What a person presses in a chat program (DOR-4) or in the terminal (CLI-2): the yes or no to something that a thread from outside asks to approve. platform-api has
+   * checked that this person may approve in this workspace. The runner takes only what was shown whole, and never a merge. This service
    * starts nothing and reads no thread: `cowork-doors` does.
    */
   'cowork-chat': { channels: ['workspaces:get', 'threads:answerOutsideAsk'], pushes: [] },
+  /**
+   * Workstreams that live in a channel of a chat program (AUT-8): platform-api says where a workstream lives, hands over what people write there, and asks
+   * for what one of its threads waits. It has checked before that this person may do so in the app, and nothing here answers an approval: `cowork-chat`
+   * does. What the workstream comes to is told by the runner event `workstream.news`.
+   */
+  'cowork-workstreams': { channels: ['workspaces:get', 'threads:outsideWorkstream'], pushes: [] },
   /**
    * The Skills Library (SAG-03): platform-api reads the runner's one local workspace id (`workspaces:get`), exports a
    * global, workspace or project skill as the library's tar for a person publishing it (`skills:exportBundle`), and has the
@@ -157,7 +163,7 @@ export const PLATFORM_SERVICES = {
    * The list of all work (CLI-8): a person's answer to what a chat or a thread asks, given in the list. The runner takes it only for what the
    * chat still asks, and only for what the list shows whole: a question in words, a command, a call of a connected program.
    */
-  'all-work': { channels: ['allWork:answer'], pushes: [] },
+  'all-work': { channels: ['allWork:answer', 'allWork:tell'], pushes: [] },
   /**
    * One chat shared alone (SHW-4): `follow` and `look` act for whoever shares it, who works in the workspace. `say` and `answer` act for somebody
    * without a place there: their token names the one chat, and the runner refuses every other (`packages/protocol/src/one-chat.ts`).
@@ -167,9 +173,10 @@ export const PLATFORM_SERVICES = {
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
    * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task
-   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push.
+   * has. How a run stands comes back as the runner event `task_start.changed`, not as a push. Before that it may ask a script of the workspace whether a message
+   * starts a run at all (AUT-4), which runs in the sandbox and changes nothing.
    */
-  'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
+  'task-starts': { channels: ['workspaces:get', 'automations:startTasks', 'automations:checkStarts'], pushes: [] },
   /**
    * Messages on phones and computers (EVR-1): platform-api asks what a thread waits for when it sends the message about it, and
    * hands on which of the two suggested answers the person pressed there. Neither channel allows a command, a file or a secret:

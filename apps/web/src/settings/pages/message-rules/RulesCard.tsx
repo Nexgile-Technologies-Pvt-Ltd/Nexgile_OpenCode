@@ -7,6 +7,7 @@ import { formatList, formatNumber, startSentence } from '../../../format'
 import { guidePath } from '../../../guides/guides'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { shortName } from '../../../shell/display'
+import { ShellLink } from '../../../shell/ShellLink'
 import { platform } from '../../../shell/platform'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { SettingsCard } from '../../components/SettingsCard'
@@ -39,9 +40,11 @@ export interface RulesCardProps {
   onGone(ruleId: string): void
   /** Shows what a rule found, in the record. */
   onShowHits(rule: MessageRule): void
+  /** Where the card stands on another page: the page with the record and what counts for all rules. */
+  wholeHref?: string
 }
 
-export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits }: RulesCardProps) {
+export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, wholeHref }: RulesCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [open, setOpen] = useState<Open | null>(null)
@@ -67,6 +70,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits }
     {
       key: 'then',
       header: t('web.settings.messages.column.then'),
+      wideOnly: 'small-table',
       className: 'align-top',
       cell: (rule) => <ThenPill then={rule.then} isOff={!rule.on} />,
     },
@@ -140,7 +144,10 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits }
         onRetry={() => {}}
       />
       {isFull && <p className="text-label-sm text-secondary">{t('web.settings.messages.problem.tooManyRules', { max: formatNumber(list.limit) })}</p>}
-      <p className="text-label-sm"><a href={guidePath('message-rules')} target="_blank" rel="noreferrer noopener" className={LINK} data-rules-guide="">{t('web.settings.messages.guide')}</a></p>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm">
+        {wholeHref && <ShellLink href={wholeHref} className={LINK} data-rules-whole="">{t('web.settings.messages.whole')}</ShellLink>}
+        <a href={guidePath('message-rules')} target="_blank" rel="noreferrer noopener" className={LINK} data-rules-guide="">{t('web.settings.messages.guide')}</a>
+      </p>
 
       {(open?.kind === 'add' || (open?.kind === 'change' && one)) && (
         <RuleDialog
@@ -211,8 +218,8 @@ function What({ rule }: { rule: MessageRule }) {
           {rule.set && <span data-rule-in-set={rule.set.name}>{t('web.settings.messages.inSet', { name: rule.set.name })}</span>}
         </span>
       )}
-      {/* a phone has room for two columns */}
-      <span className="text-secondary @lg:hidden"><WeekWords rule={rule} /></span>
+      {/* a phone has room for this column and the buttons */}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-secondary @lg:hidden"><ThenPill then={rule.then} isOff={!rule.on} /><WeekWords rule={rule} /></span>
     </span>
   )
 }

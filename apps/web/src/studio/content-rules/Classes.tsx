@@ -13,19 +13,13 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { studioContentRulesPath } from '../paths'
 import { useUnsentFields } from '../unsent'
+import { ClassMark } from './ClassMark'
 import { Lines } from './Lists'
 import { Card, type CardProps, ChangeDialog, Choice, Fact, placeOf, SMALL_BUTTON } from './parts'
 import { classesLeft, classRulesOf, linesOf, type Rules, withClassRule, withUnmarked } from './rules'
 import { classRuleWords } from './words'
 
 type Edit = NonNullable<CardProps['edit']>
-
-/** The higher, the more it stands out. */
-const LOOKS: Readonly<Record<InformationClass, string>> = {
-  unofficial: 'bg-fill-selected text-secondary', official: 'bg-success-tint text-success', 'official-sensitive': 'bg-info-tint text-info',
-  protected: 'bg-destructive-tint text-destructive', secret: 'bg-destructive-tint text-destructive', 'top-secret': 'bg-destructive-tint text-destructive',
-}
-export const ClassMark = ({ of }: { of: InformationClass }) => <span className={`inline-block shrink-0 rounded-full px-2.5 py-0.5 text-label-sm font-medium ${LOOKS[of]}`} data-class-mark={of}>{nameOfClass(of)}</span>
 
 /** `slug`: on a page where nobody changes them, the way to the page where somebody does. */
 export function Classes({ rules, edit, slug }: CardProps & { slug?: string }) {
@@ -69,7 +63,7 @@ export function Classes({ rules, edit, slug }: CardProps & { slug?: string }) {
       {edit && left.length > 0 && (
         <SecondaryButton onClick={() => setOpen('new')} className={`${SMALL_BUTTON} inline-flex items-center gap-1.5 self-start`} data-rules-add="class"><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.contentRules.classes.add')}</SecondaryButton>
       )}
-      {slug !== undefined && <ShellLink href={studioContentRulesPath(slug)} className={`${LINK} self-start`} data-rules-to="classes">{t('studio.contentRules.classes.toRules')}</ShellLink>}
+      {slug !== undefined && <ShellLink href={studioContentRulesPath(slug)} className={`${LINK} inline-flex min-h-6 items-center self-start max-md:min-h-11`} data-rules-to="classes">{t('studio.contentRules.classes.toRules')}</ShellLink>}
       {edit && open && <ClassDialog rule={open === 'new' ? null : open} rules={rules} edit={edit} onClose={() => setOpen(null)} />}
     </Card>
   )

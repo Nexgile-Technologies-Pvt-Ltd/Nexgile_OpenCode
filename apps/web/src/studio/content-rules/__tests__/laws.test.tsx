@@ -4,15 +4,15 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import {
-  AREA_FACT_IDS, AREA_FACTS, type AreaFactId, answerOfPoint, asksPerson, bringsOf, findLawSet, isLeast, LAW_SET_IDS, type LawRule, type LawSetId, NOTHING_SEEN, numberOf, pointsOfSet, type SetAnswer, SET_RULE_STATES, seenOutside, switchedOn, wantedOf, type WrittenRules,
+  AREA_FACT_IDS, AREA_FACTS, type AreaFactId, answerOfPoint, asksPerson, bringsOf, findLawSet, isLeast, LAW_SET_IDS, type LawRule, type LawSetId, NOTHING_SEEN, numberOf, pointsOfSet, type SetAnswer, SET_RULE_STATES, seenOutside, switchedOn, wantedOf, wordsOfRule, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
 import { StudioContentRulesPage, StudioRuleSetsSeen } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
-import { answerOf, areasNow, consolePageOf, factOf, isFound, keptOf, missingOf, pointsNow, proofLines, shareOf } from '../laws'
+import { answerOf, areasNow, consolePageOf, factOf, isFound, isLeftToYou, keptOf, missingOf, pointsKept, pointsNow, proofLines, setKept, shareOf } from '../laws'
 import { LawsPage } from '../LawsPage'
 import { RepairWords } from '../RuleParts'
-import { type Rules, withAnswer } from '../rules'
+import { isSameAnswer, type Rules, sameQuestion, withAnswer, withAnswerIn } from '../rules'
 import { type RuleNow, rulesNow, type SetsSeen } from '../use-sets'
 
 setupI18n()
@@ -196,6 +196,44 @@ describe('the points of a standard', () => {
     expect([now({ says: 'yes', words: 'The handbook, page 4.' }).state, now({ says: 'no' }).state, now({ says: 'not_ours', words: 'We have no office.' }).state]).toEqual(['kept', 'not_kept', 'not_ours'])
     expect(now({ says: 'yes', words: 'The handbook, page 4.' }).answer).toMatchObject({ words: 'The handbook, page 4.' })
   })
+  test('an assessment is counted by the points of the assessor, every other set by its rules', () => {
+    for (const id of LAW_SET_IDS) {
+      const rules = answered(on({}, id), id)
+      const lines = rulesNow(id, rules, sets.outside)
+      const points = pointsNow(t, id, rules, lines, answerOfPoint)
+      expect(setKept(id, lines, points), id).toEqual(id === 'irap' ? pointsKept(points) : keptOf(lines))
+    }
+  })
+  test('the card of IRAP goes up with each point that somebody answers, and leaves out what is not about you', () => {
+    const start = answered(on({}, 'irap'), 'irap')
+    const cardOf = (rules: Rules) => {
+      const shown = laws(rules, sets, 'irap')
+      const card = /data-law="irap" data-on="true" data-kept="(\d+)" data-all="(\d+)"/.exec(shown)!
+      return { card: [Number(card[1]), Number(card[2])], left: Number(/data-laws-left="(\d+)"/.exec(shown)?.[1] ?? 0), words: plain(shown) }
+    }
+    const yours = pointsOfSet(findLawSet('irap')).filter(({ rules }) => rules.length === 0).map(({ id }) => id)
+    const before = cardOf(start)
+    expect(before).toMatchObject({ card: [58 - yours.length, 58], left: yours.length })
+    expect(before.words).toContain(`${58 - yours.length} of 58 kept`)
+    expect(before.words).toContain(`${yours.length} points have no rule here: you do them outside of the product, and nobody has said yet that they are done. Show the points for you`)
+    // every rule is kept, and still nobody reads that nothing is missing
+    expect(before.words).toContain(t('studio.contentRules.sets.laws.everyRule'))
+    expect(before.words).not.toContain(t('studio.contentRules.sets.laws.nothing'))
+    const say = (says: SetAnswer['says'], ...points: string[]) => points.reduce((all, point) => withAnswer('irap', answerOfPoint(point), { says, words: 'The plan, page 4.' })(all), start)
+    expect(cardOf(say('yes', yours[0]!))).toMatchObject({ card: [59 - yours.length, 58], left: yours.length - 1 })
+    expect(cardOf(say('no', yours[0]!))).toMatchObject({ card: [58 - yours.length, 58], left: yours.length })
+    expect(cardOf(say('not_ours', yours[0]!))).toMatchObject({ card: [58 - yours.length, 57], left: yours.length - 1 })
+    expect(cardOf(say('yes', ...yours.slice(1))).words).toContain('1 point has no rule here: you do it outside of the product, and nobody has said yet that it is done.')
+    const all = cardOf(say('yes', ...yours))
+    expect(all).toMatchObject({ card: [58, 58], left: 0 })
+    expect(all.words).toContain(t('studio.contentRules.sets.laws.nothing'))
+  })
+  test('a point with a rule is never left to you, whatever its rule says', () => {
+    for (const state of ['kept', 'not_kept', 'needs_answer', 'not_ours', 'old', 'not_known', 'outside', null] as const) {
+      expect([state, isLeftToYou({ rules: [{ id: 'log-stays', title: 'x', state: 'kept' }], state })]).toEqual([state, false])
+      expect([state, isLeftToYou({ rules: [], state })]).toEqual([state, state === 'outside' || state === 'not_kept'])
+    }
+  })
   test('an answer is read by its own name alone', () => {
     const rules = on({}, 'soc2')
     for (const name of ['constructor', '__proto__', 'toString']) expect(answerOf(rules, 'soc2', name), name).toBeUndefined()
@@ -253,9 +291,16 @@ describe('the page', () => {
     expect(plain(shown)).toContain('PCI DSS: what is missing Read as of ')
   })
   test('nothing is missing: it says so', () => {
-    const shown = laws(answered(on({}, 'pci-dss'), 'pci-dss'), seenAs([area('finance')]))
+    const rules = answered(on({}, 'pci-dss'), 'pci-dss')
+    const yours = pointsOfSet(findLawSet('pci-dss')).filter(({ list, rules: held }) => list === 'yours' && held.length === 0)
+    const all = yours.reduce((so, { id }) => withAnswer('pci-dss', answerOfPoint(id), { says: 'yes', words: 'The handbook, page 4.' })(so), rules)
+    const shown = laws(all, seenAs([area('finance')]))
     expect(shown).toContain('data-laws-nothing')
     expect(plain(shown)).toContain('Nothing is missing.')
+    // with a point that nobody has answered it does not
+    const open = plain(laws(rules, seenAs([area('finance')])))
+    expect(open).toContain('Every rule is kept, or somebody wrote why it is not about you.')
+    expect(open).not.toContain('Nothing is missing.')
   })
   test('two sets ask for the same: both numbers, and which one holds', () => {
     const both = laws(on({}, 'soc2', 'pci-dss'))
@@ -300,6 +345,47 @@ describe('the page', () => {
   })
 })
 
+describe('one question of several sets', () => {
+  const three = on({}, 'soc2', 'iso-27001', 'mas', 'gdpr')
+  const yes: SetAnswer = { says: 'yes', words: 'The register of suppliers.', on: '2026-12-15' }
+  const saidIn = (rules: Rules) => Object.fromEntries((['soc2', 'iso-27001', 'mas'] as const).map((set) => [set, answerOf(rules, set, 'providers')?.says ?? null]))
+
+  test('every set in use that asks the same is named, and no other', () => {
+    expect(sameQuestion(three, 'soc2', 'providers')).toEqual([{ set: 'iso-27001', answer: undefined }, { set: 'mas', answer: undefined }])
+    expect(sameQuestion(withAnswer('mas', 'providers', yes)(three), 'soc2', 'providers').find(({ set }) => set === 'mas')).toEqual({ set: 'mas', answer: yes })
+    // a set that is off, a rule about a setting, a question of one law alone, and a point without a rule
+    expect(sameQuestion(on({}, 'soc2'), 'soc2', 'providers')).toEqual([])
+    expect(sameQuestion(three, 'soc2', 'idle-minutes')).toEqual([])
+    const ofGdpr = findLawSet('gdpr').rules.find(asksPerson)!
+    expect(sameQuestion(three, 'gdpr', ofGdpr.id)).toEqual([])
+    expect(sameQuestion(three, 'soc2', answerOfPoint('CC1.1'))).toEqual([])
+  })
+  test('each question of the shared ones is asked in the same words in every set', () => {
+    const all = on({}, ...LAW_SET_IDS)
+    let pairs = 0
+    for (const id of LAW_SET_IDS) for (const rule of findLawSet(id).rules.filter(asksPerson)) for (const { set } of sameQuestion(all, id, rule.id)) {
+      pairs++
+      expect(wordsOfRule(set, findLawSet(set).rules.find((one) => one.id === rule.id)!, 'ask'), `${id}, ${set}, ${rule.id}`).toBe(wordsOfRule(id, rule, 'ask'))
+    }
+    expect(pairs).toBeGreaterThan(200)
+  })
+  test('one answer goes to all of them, and to none that somebody has answered otherwise meanwhile', () => {
+    expect(saidIn(withAnswerIn('soc2', 'providers', yes, undefined, ['iso-27001', 'mas'])(three))).toEqual({ soc2: 'yes', 'iso-27001': 'yes', mas: 'yes' })
+    expect(saidIn(withAnswerIn('soc2', 'providers', yes, undefined, [])(three))).toEqual({ soc2: 'yes', 'iso-27001': null, mas: null })
+    // the dialog stood open while somebody else said no for one of them
+    const meanwhile = withAnswer('mas', 'providers', { says: 'no' })(three)
+    expect(saidIn(withAnswerIn('soc2', 'providers', yes, undefined, ['iso-27001', 'mas'])(meanwhile))).toEqual({ soc2: 'yes', 'iso-27001': 'yes', mas: 'no' })
+    // and one that was switched off meanwhile stays off
+    expect(withAnswerIn('soc2', 'providers', yes, undefined, ['pspf'])(three).sets).not.toHaveProperty('pspf')
+  })
+  test('a changed answer goes where the old one stood', () => {
+    const all = withAnswerIn('soc2', 'providers', yes, undefined, ['iso-27001'])(three)
+    expect(isSameAnswer(answerOf(all, 'soc2', 'providers'), answerOf(all, 'iso-27001', 'providers'))).toBe(true)
+    expect(saidIn(withAnswerIn('soc2', 'providers', { says: 'no' }, yes, ['iso-27001', 'mas'])(all))).toEqual({ soc2: 'no', 'iso-27001': 'no', mas: null })
+    expect(isSameAnswer(yes, { ...yes, on: '2026-12-16' })).toBe(false)
+  })
+})
+
 describe('how to repair it', () => {
   const repair = (id: LawSetId, rule: string, rules: Rules, sets: SetsSeen, may = true) =>
     whole(<RepairWords id={id} line={lineOf(id, rule, rules, sets)} rules={rules} seen={sets.seen} slug="acme" onSwitchOn={may ? () => {} : null} />)
@@ -314,6 +400,17 @@ describe('how to repair it', () => {
     const shown = repair('pci-dss', 'idle-minutes', on({}, 'pci-dss'), seenAs([area('finance', { idle_minutes: null })]))
     expect(plain(shown)).toMatch(/idleMinutes/)
     expect(shown).not.toContain('data-set-to-page')
+  })
+  test('another set in use asks for more: its number stands in what to write, with its name', () => {
+    const seen = seenAs([area('finance', { idle_minutes: null })])
+    const both = plain(repair('soc2', 'idle-minutes', on({}, 'soc2', 'pci-dss', 'ism', 'fedramp'), seen))
+    expect(both).toContain('Wanted: after 30 minutes at the latest')
+    expect(both).toContain('Stricter is PCI DSS and ISM: after 15 minutes at the latest. That holds for you.')
+    expect(both).toContain('Write “idleMinutes: 15” or less')
+    expect(both).not.toContain('idleMinutes: 30')
+    // the strictest itself, and one without a stricter one beside it, say nothing of it
+    for (const [id, rules] of [['pci-dss', on({}, 'soc2', 'pci-dss')], ['soc2', on({}, 'soc2', 'iso-27001')]] as const) expect(repair(id, 'idle-minutes', rules, seen)).not.toContain('data-set-stricter')
+    expect(plain(repair('soc2', 'idle-minutes', on({}, 'soc2', 'iso-27001'), seen))).toContain('Write “idleMinutes: 30” or less')
   })
   test('a Runtime that is silent, or keeps it back, is no proof, and says why', () => {
     const shown = plain(repair('pci-dss', 'virus', on({}, 'pci-dss'), seenAs([area('a', null, { silentSince: '2026-12-20T10:00:00.000Z' }), area('b', null, { proofs: null, why: 'kept_back' }), area('c', null)])))

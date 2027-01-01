@@ -37,6 +37,12 @@ export const TOOL_FOLDERS: readonly string[] = Object.freeze([
  */
 export const GO_TEMP_FOLDER = '.cache/go-tmp'
 
+/**
+ * Where `aws` puts the keys that it got for a role before it uses them (`~/.aws/cli/cache`, which nothing can change), so with the workspace's own sign-in it
+ * failed. A command never sees this folder: `sensitivePaths` of the sandbox lays an empty one in its place for each command, but only where there is one.
+ */
+export const HIDDEN_TOOL_FOLDERS: readonly string[] = Object.freeze(['.aws'])
+
 export function toolFolders(homeDir: string): string[] {
   return TOOL_FOLDERS.map(folder => posix.join(homeDir, folder))
 }
@@ -47,7 +53,7 @@ export function toolFolders(homeDir: string): string[] {
  */
 export function makeToolFolders(homeDir: string, onError: FolderError = () => {}): void {
   const goTemp = posix.join(homeDir, GO_TEMP_FOLDER)
-  for (const folder of [...toolFolders(homeDir), goTemp]) {
+  for (const folder of [...toolFolders(homeDir), ...HIDDEN_TOOL_FOLDERS.map((name) => posix.join(homeDir, name)), goTemp]) {
     try {
       if (folder === goTemp) rmSync(folder, { recursive: true, force: true })
       mkdirSync(folder, { recursive: true, mode: 0o700 })

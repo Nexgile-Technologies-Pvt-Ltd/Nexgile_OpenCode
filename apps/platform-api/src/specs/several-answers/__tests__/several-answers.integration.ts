@@ -745,6 +745,21 @@ describe('what is said before', () => {
     }
   })
 
+  test('a connection with a key alone, as most are made, has the models that are known of its provider', async () => {
+    const [server] = (await w.t.admin`select preset_id as preset, provider_type as provider, base_url as url from org_ai_connections where org_id = ${A} and slug = ${slug}`) as Array<{ preset: string; provider: string; url: string | null }>
+    try {
+      await w.t.admin`update org_ai_connections set preset_id = 'deepseek', provider_type = 'pi', base_url = null, models = '[]'::jsonb, default_model = null where org_id = ${A} and slug = ${slug}`
+      await w.t.admin`update org_ai_policies set model_words = null, allowed_models = null where org_id = ${A}`
+      const said = good(SeveralAnswersOffer, await offer(await newProject()))
+      expect(said.hindrance).toBeNull()
+      expect(said.models.filter((m) => m.isAsked).length).toBeGreaterThan(1)
+      for (const { model } of said.models) expect(model).toMatch(/^deepseek-/)
+      expect(said.costUsd).toBeGreaterThan(0)
+    } finally {
+      await w.t.admin`update org_ai_connections set preset_id = ${server!.preset}, provider_type = ${server!.provider}, base_url = ${server!.url} where org_id = ${A} and slug = ${slug}`
+    }
+  })
+
   test('one model alone cannot be asked several times; nor can one that nobody may use', async () => {
     const p = await newProject()
     await offerModels(w.t.admin, A, slug, [ONE], null)

@@ -114,13 +114,20 @@ function Missing({ missing, start, place }: { missing: readonly StartMissing[]; 
 
 const FAULTS = {
   code: 'specs.recovery.plan.repositoryMissing',
+  codeGone: 'specs.wholeProduct.fault.codeGone',
   text: 'specs.wholeProduct.fault.text',
   tooMany: 'specs.wholeProduct.fault.tooMany',
   name: 'specs.oldSystem.name.missing',
   nameLong: 'specs.oldSystem.name.tooLong',
 } as const satisfies Record<Exclude<StartFault, 'budget'>, string>
 /** The part of the form that a fault is about. */
-const PART_OF = { code: 'code', text: 'text', tooMany: 'text', budget: 'budget', name: 'name', nameLong: 'name' } as const satisfies Record<StartFault, string>
+const PART_OF = { code: 'code', codeGone: 'code', text: 'text', tooMany: 'text', budget: 'budget', name: 'name', nameLong: 'name' } as const satisfies Record<StartFault, string>
+
+/** Said before the press: a run would read nothing of this code. */
+function Gone() {
+  const { t } = useTranslation()
+  return <span className="block text-foreground/70" data-start-gone="">{t('specs.wholeProduct.code.gone')}</span>
+}
 
 export interface StartFormProps {
   client: SpecsClient
@@ -216,13 +223,14 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       )}
       <Part title={t('specs.wholeProduct.code.title')} icon={CodeXml} data-start-code={asks.code}>
         {code.length === 0 && <p className="text-label-sm text-secondary">{t(isOld ? 'specs.oldSystem.new.notNow' : 'specs.wholeProduct.code.none')}</p>}
-        {code.length === 1 && start.repositories.length === 1 && <p className="text-label-sm wrap-anywhere" data-start-known={code[0]!.fullName}><bdi>{code[0]!.fullName}</bdi></p>}
+        {code.length === 1 && start.repositories.length === 1 && <p id={`${id}-code`} tabIndex={-1} className="text-label-sm wrap-anywhere outline-none" aria-describedby={describedBy(`${id}-code`, false, faultOf('code') !== null)} data-start-known={code[0]!.fullName}><bdi>{code[0]!.fullName}</bdi>{code[0]!.isGone && <Gone />}</p>}
         {start.repositories.length > 1 && code.length > 0 && (
           <fieldset id={`${id}-code`} tabIndex={-1} disabled={!canStart} className="flex min-w-0 flex-col outline-none" aria-label={t('specs.wholeProduct.code.title')} aria-describedby={describedBy(`${id}-code`, false, faultOf('code') !== null)}>
             {code.map((r) => (
               <Tick key={r.id} checked={!answers.withoutCode.includes(r.id)} busy={busy} data-start-repository={r.fullName} onChange={(on) => set({ withoutCode: on ? answers.withoutCode.filter((one) => one !== r.id) : [...answers.withoutCode, r.id] })}>
                 <bdi>{r.fullName}</bdi>
                 {r.oldSystem && <span className="block text-secondary">{t('specs.wholeProduct.code.old', { name: r.oldSystem.name })}</span>}
+                {r.isGone && <Gone />}
               </Tick>
             ))}
           </fieldset>

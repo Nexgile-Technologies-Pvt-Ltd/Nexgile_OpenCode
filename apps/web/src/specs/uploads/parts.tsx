@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_UPLOAD_LIMITS, type CodeImport, type CodeImportVersion, type PlatformClient } from '@nexgile/platform-client'
 import { FileUp } from 'lucide-react'
+import { unlessGone } from '../specs-errors'
 import { formatBytes, formatDate, formatNumber, formatPercent } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -255,10 +256,7 @@ export function DeleteUploadDialog({ orgId, item, client, onClose, onDeleted }: 
       describe={uploadProblem}
       onClose={onClose}
       onConfirm={async () => {
-        await client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }).catch((error: unknown) => {
-          // someone else deleted it already
-          if (!uploadProblem(error).gone) throw error
-        })
+        await unlessGone(client.call('specs.codeImports.delete', { params: { orgId, importId: item.id } }))
         onDeleted()
       }}
     />

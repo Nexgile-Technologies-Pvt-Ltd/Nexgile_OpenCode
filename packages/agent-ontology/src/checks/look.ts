@@ -78,6 +78,8 @@ export const objectOfSide = (link: EntryContent, side: 'from' | 'to'): string | 
   const id = (link[side] as { object?: unknown } | undefined)?.object
   return typeof id === 'string' ? id : null
 }
+/** A link or a number that names a thing. Its rows lie in several sources. */
+export const namesThing = ({ thing, from, to }: EntryContent): boolean => [thing, (from as { thing?: unknown } | undefined)?.thing, (to as { thing?: unknown } | undefined)?.thing].some((id) => typeof id === 'string')
 
 /** What a draft can lack without being wrong about the system: who owns it, from when it holds, and where it comes from. */
 const PAPERS = { description: 'A draft.', source: { kind: 'person', ref: 'person:nobody@example.test' }, owner: 'role:nobody', valid: { from: '2000-01-01', until: null } }

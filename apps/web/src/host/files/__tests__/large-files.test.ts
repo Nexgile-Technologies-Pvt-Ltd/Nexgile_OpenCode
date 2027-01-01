@@ -5,7 +5,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import {
-  PlatformApiError,
   WORKSPACE_DOWNLOAD_MAX_BYTES,
   WORKSPACE_PREVIEW_MAX_BYTES,
   WORKSPACE_UPLOAD_MAX_BYTES,
@@ -15,6 +14,10 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { formatAttachmentBytes, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { FakePage } from '../../__tests__/fakes'
+import { FileGone } from '../file-gone'
+import { memoryKeeper } from '../kept-uploads'
+import { CHECK_WAIT_MS } from '../send-file'
+import { MiB, ORG, platformError, RUNNER_WS, storage, taking, WS, type StorageOptions } from './storage'
 import { hashBlob, hashInWorker, HASH_SLICE_BYTES, type HashReply, type HashRequest, type HashWorker } from '../hash'
 import {
   createLargeFiles,
@@ -22,7 +25,6 @@ import {
   LargeFileError,
   transferContentType,
   transferFileName,
-  VERIFY_WAIT_MS,
   type LargeFilesDeps,
   type UploadProgress,
 } from '../large-files'
@@ -32,11 +34,7 @@ import { downloadWithNotice, uploadFailureText, uploadWithNotice } from '../tran
 
 setupI18n()
 
-const ORG = '11111111-1111-4111-8111-111111111111'
-const WS = '22222222-2222-4222-8222-222222222222'
-const RUNNER_WS = 'runner-ws'
 const SHA = 'a'.repeat(64)
-const MiB = 1024 * 1024
 
 /** Words of a key with its values put in (i18next's `{{name}}`). */
 const words = (key: keyof typeof en, values: Record<string, string | number> = {}) =>
@@ -47,55 +45,21 @@ function bigFile(size: number, name = 'data.bin', type = 'application/octet-stre
   return { name, size, type, slice: () => new Blob([]) }
 }
 
-function platformError(status: number, code: PlatformErrorCode, extra: Partial<ConstructorParameters<typeof PlatformApiError>[0]> = {}) {
-  return new PlatformApiError({ status, code, message: `${code} (test)`, requestId: 'req-123', ...extra })
-}
-
-interface Call {
-  id: string
-  input: any
-  opts: any
-}
-
-/** The platform's routes WEB-14 calls, answered in order; `objectStates` is what `objects.get` answers, one per poll. */
-function fakePlatform(options: { create?: (call: Call, index: number) => unknown; objectStates?: string[]; downloadUrl?: (call: Call) => unknown; cancel?: (call: Call) => unknown } = {}) {
-  const calls: Call[] = []
-  let creates = 0
-  let polls = 0
-  const states = options.objectStates ?? ['verifying', 'ready']
-  return {
-    calls,
-    async call(id: string, input: unknown, opts?: unknown): Promise<any> {
-      const call = { id, input, opts }
-      calls.push(call)
-      if (id === 'fileTransfers.create') {
-        const index = creates++
-        if (options.create) return options.create(call, index)
-        return { transfer: { id: `transfer-${index + 1}`, state: 'awaiting_upload' }, objectId: `object-${index + 1}`, upload: { url: `https://storage.test/put/${index + 1}?sig=x`, method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, expiresAt: '2026-12-01T00:15:00Z' } }
-      }
-      if (id === 'objects.complete') return { object: { id: 'object-1', state: 'verifying' } }
-      if (id === 'objects.get') return { state: states[Math.min(polls++, states.length - 1)] }
-      if (id === 'objects.downloadUrl') return options.downloadUrl ? options.downloadUrl(call) : { url: 'https://storage.test/get/object?sig=y', expiresAt: '2026-12-01T00:05:00Z' }
-      if (id === 'fileTransfers.cancel') return options.cancel ? options.cancel(call) : { id: (input as any).params.transferId, state: 'failed' }
-      throw new Error(`no answer for ${id}`)
-    },
-  }
-}
-
-function setup(overrides: Partial<LargeFilesDeps> & { platformOptions?: Parameters<typeof fakePlatform>[0] } = {}) {
-  const platform = fakePlatform(overrides.platformOptions)
+function setup(overrides: Partial<LargeFilesDeps> & { storage?: StorageOptions } = {}) {
+  const { storage: options, ...deps } = overrides
+  const store = storage(options)
+  const take = taking(store)
   const invoked: Array<[string, unknown[]]> = []
-  const puts: Array<{ url: string; headers: Record<string, string> }> = []
   const followed: string[] = []
   let clock = 0
   let keys = 0
-  const deps: LargeFilesDeps = {
-    platform: platform as unknown as LargeFilesDeps['platform'],
+  const large = createLargeFiles({
+    platform: store.platform,
     target: () => ({ orgId: ORG, workspaceId: WS }),
     runnerWorkspaceId: () => RUNNER_WS,
     invoke: async (channel, ...args) => {
       invoked.push([channel, args])
-      if (channel === RPC_CHANNELS.file.IMPORT_TRANSFER) return { path: '/work/.nexgile/uploads/u1/data.bin', size: 1, sha256: SHA }
+      if (channel === RPC_CHANNELS.file.IMPORT_TRANSFER) return take((args[1] as { transferId: string }).transferId)
       if (channel === RPC_CHANNELS.file.EXPORT_TRANSFER) return { transferId: 'transfer-d', objectId: 'object-d', sizeBytes: 300 * 1_000_000 }
       throw new Error(`no answer for ${channel}`)
     },
@@ -104,22 +68,15 @@ function setup(overrides: Partial<LargeFilesDeps> & { platformOptions?: Paramete
       options.onProgress?.(100, 100)
       return SHA
     },
-    put: async (url, headers, _file, options) => {
-      puts.push({ url, headers })
-      options.onProgress?.(25, 100)
-      options.onProgress?.(100, 100)
-    },
     downloadUrl: url => { followed.push(url) },
     newKey: () => `key-${(keys += 1)}`,
+    onBackAgain: () => () => {},
     sleep: async ms => { clock += ms },
     now: () => clock,
-    ...overrides,
-  }
-  return { large: createLargeFiles(deps), platform, invoked, puts, followed, deps }
+    ...deps,
+  })
+  return { large, store, invoked, followed, slept: () => clock }
 }
-
-/** The transfers the page cancelled, in order. */
-const cancelled = (platform: ReturnType<typeof fakePlatform>) => platform.calls.filter(c => c.id === 'fileTransfers.cancel').map(c => c.input.params.transferId as string)
 
 const failureOf = (promise: Promise<unknown>) => promise.then(() => { throw new Error('expected a failure') }, (error: unknown) => error as LargeFileError)
 
@@ -181,17 +138,12 @@ describe('hashInWorker', () => {
     expect(worker.terminated).toBe(1)
   })
 
-  test('the worker\'s error, a worker that fails to run, and an abort reject and end it', async () => {
+  test('the worker\'s error and an abort reject and end it', async () => {
     const failing = new FakeWorker()
     const first = hashInWorker(new Blob(['a']), { worker: () => failing })
     failing.reply({ type: 'error', message: 'NotReadableError' })
     expect((await failureOf(first) as unknown as Error).message).toBe('NotReadableError')
     expect(failing.terminated).toBe(1)
-
-    const broken = new FakeWorker()
-    const second = hashInWorker(new Blob(['a']), { worker: () => broken })
-    broken.onerror?.(new Event('error'))
-    expect((await failureOf(second) as unknown as Error).message).toBe('The file could not be read')
 
     const controller = new AbortController()
     const stopped = new FakeWorker()
@@ -203,6 +155,28 @@ describe('hashInWorker', () => {
     stopped.reply({ type: 'done', sha256: SHA })
   })
 
+  test('a worker whose script did not arrive is no mistake of the file: the page hashes it itself', async () => {
+    const broken = new FakeWorker()
+    const progress: number[] = []
+    const hashing = hashInWorker(new Blob(['abc']), { worker: () => broken, onProgress: done => progress.push(done) })
+    broken.onerror?.(new Event('error'))
+    expect(await hashing).toBe(await hashBlob(new Blob(['abc'])))
+    expect(progress).toEqual([3])
+    expect(broken.terminated).toBe(1)
+
+    // a file that is gone is still said to be gone, and an abort still ends it
+    const gone = new FakeWorker()
+    const reading = hashInWorker({ size: 3, slice: () => ({ arrayBuffer: () => Promise.reject(new Error('NotFoundError')) }) as unknown as Blob }, { worker: () => gone })
+    gone.onerror?.(new Event('error'))
+    expect(await failureOf(reading)).toBeInstanceOf(FileGone)
+    const controller = new AbortController()
+    const last = new FakeWorker()
+    const stopping = hashInWorker(new Blob(['abc']), { worker: () => last, signal: controller.signal })
+    last.onerror?.(new Event('error'))
+    controller.abort()
+    expect((await failureOf(stopping) as unknown as Error).name).toBe('AbortError')
+  })
+
   test('without a worker (or one that cannot start) the page hashes the file itself', async () => {
     const expected = createHash('sha256').update('hello').digest('hex')
     expect(await hashInWorker(new Blob(['hello']), { worker: () => null })).toBe(expected)
@@ -211,168 +185,205 @@ describe('hashInWorker', () => {
 })
 
 describe('uploadLarge', () => {
-  test('hash, create with the file\'s facts and a new key, PUT with the signed headers, complete, poll until ready, import; phases in order', async () => {
-    const { large, platform, invoked, puts } = setup({ platformOptions: { objectStates: ['pending', 'verifying', 'ready'] } })
+  test('hash, create with the file\'s facts and a new key, the parts, complete, look until it is ready, import; phases in order', async () => {
+    const { large, store, invoked } = setup({ storage: { looks: 1 } })
     const progress: UploadProgress[] = []
-    const result = await large.uploadLarge(bigFile(90 * 1_000_000, 'Data set.csv', 'text/csv;charset=utf-8'), { onProgress: p => progress.push(p) })
+    const result = await large.uploadLarge(bigFile(20 * MiB, 'Data set.csv', 'text/csv;charset=utf-8'), { onProgress: p => progress.push(p) })
     expect(result).toEqual({ path: '/work/.nexgile/uploads/u1/data.bin', sha256: SHA })
-    expect(platform.calls.map(c => c.id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get', 'objects.get', 'objects.get'])
-    const create = platform.calls[0]!
-    expect(create.input).toEqual({ params: { orgId: ORG, workspaceId: WS }, body: { fileName: 'Data set.csv', contentType: 'text/csv', sizeBytes: 90 * 1_000_000, sha256: SHA } })
-    expect(create.opts.idempotencyKey).toBe('key-1')
-    expect(platform.calls[1]!.input).toEqual({ params: { orgId: ORG, objectId: 'object-1' } })
-    expect(puts).toEqual([{ url: 'https://storage.test/put/1?sig=x', headers: { 'Content-Type': 'application/octet-stream' } }])
+    expect(store.calls.map(c => c.id)).toEqual(['fileTransfers.create', 'objects.get', 'objects.parts', 'objects.part', 'objects.part', 'objects.part', 'objects.complete', 'objects.get', 'objects.get'])
+    const create = store.calls[0]!
+    expect(create.input).toEqual({ params: { orgId: ORG, workspaceId: WS }, body: { fileName: 'Data set.csv', contentType: 'text/csv', sizeBytes: 20 * MiB, sha256: SHA } })
+    expect(create.opts.idempotencyKey).toMatch(/^key-/)
+    expect(store.of('objects.complete')[0]!.input).toEqual({ params: { orgId: ORG, objectId: 'object-1' } })
+    expect(store.sent()).toEqual([1, 2, 3])
     expect(invoked).toEqual([[RPC_CHANNELS.file.IMPORT_TRANSFER, [RUNNER_WS, { transferId: 'transfer-1', dir: 'uploads' }]]])
     expect(progress).toEqual([
       { phase: 'hashing', percent: 0 }, { phase: 'hashing', percent: 50 }, { phase: 'hashing', percent: 100 },
-      { phase: 'uploading', percent: 0 }, { phase: 'uploading', percent: 25 }, { phase: 'uploading', percent: 100 }, { phase: 'uploading', percent: 100 },
-      { phase: 'importing' },
+      { phase: 'uploading', percent: 0 }, { phase: 'uploading', percent: 40 }, { phase: 'uploading', percent: 80 }, { phase: 'uploading', percent: 100 },
+      { phase: 'checking' }, { phase: 'importing' },
     ])
+    expect(store.cancelled()).toEqual([])
   })
 
   test('a new Idempotency-Key for each picked file', async () => {
-    const { large, platform } = setup()
+    const { large, store } = setup()
     await large.uploadLarge(bigFile(20 * MiB, 'a.bin'))
     await large.uploadLarge(bigFile(20 * MiB, 'b.bin'))
-    const keys = platform.calls.filter(c => c.id === 'fileTransfers.create').map(c => c.opts.idempotencyKey)
-    expect(keys).toEqual(['key-1', 'key-2'])
+    const keys = store.of('fileTransfers.create').map(c => c.opts.idempotencyKey)
+    expect(new Set(keys).size).toBe(2)
   })
 
   test('over WORKSPACE_UPLOAD_MAX_BYTES: refused before it is read or anything is asked', async () => {
     let hashed = 0
-    const { large, platform } = setup({ hash: async () => { hashed += 1; return SHA } })
+    const { large, store } = setup({ hash: async () => { hashed += 1; return SHA } })
     const failure = await failureOf(large.uploadLarge(bigFile(WORKSPACE_UPLOAD_MAX_BYTES + 1)))
     expect(failure.reason).toBe('too_large')
     expect(failure.detail.limit).toBe(WORKSPACE_UPLOAD_MAX_BYTES)
     expect(hashed).toBe(0)
-    expect(platform.calls).toEqual([])
-    // Exactly at the limit goes
+    expect(store.calls).toEqual([])
+    // Exactly at the limit goes, in all its parts
     expect((await large.uploadLarge(bigFile(WORKSPACE_UPLOAD_MAX_BYTES))).path).toContain('uploads')
+    expect(store.sent()).toEqual(Array.from({ length: 128 }, (_, i) => i + 1))
   })
 
-  test('a signed URL refused with 403 (expired) starts again once with a new create and key, then fails', async () => {
-    let putCount = 0
-    const once = setup({ put: async () => { putCount += 1; if (putCount === 1) throw new SignedPutError(403) } })
-    await once.large.uploadLarge(bigFile(20 * MiB))
-    expect(once.platform.calls.filter(c => c.id === 'fileTransfers.create').map(c => c.opts.idempotencyKey)).toEqual(['key-1', 'key-2'])
-    expect(once.invoked[0]![1][1]).toEqual({ transferId: 'transfer-2', dir: 'uploads' })
-    // The first transfer, whose URL expired, is cancelled before the second create
-    expect(once.platform.calls.map(c => c.id).slice(0, 3)).toEqual(['fileTransfers.create', 'fileTransfers.cancel', 'fileTransfers.create'])
-    expect(once.platform.calls[1]!.input).toEqual({ params: { orgId: ORG, workspaceId: WS, transferId: 'transfer-1' } })
-    expect(cancelled(once.platform)).toEqual(['transfer-1'])
-
-    const always = setup({ put: async () => { throw new SignedPutError(403) } })
-    const failure = await failureOf(always.large.uploadLarge(bigFile(20 * MiB)))
-    expect(failure.reason).toBe('failed')
-    expect(failure.detail).toMatchObject({ code: 'storage_403', phase: 'uploading', transferId: 'transfer-2' })
-    expect(always.platform.calls.filter(c => c.id === 'fileTransfers.create')).toHaveLength(2)
-    expect(always.invoked).toEqual([])
-    expect(cancelled(always.platform)).toEqual(['transfer-1', 'transfer-2'])
+  test('what passes is waited for: the line, a 503, too many at once', async () => {
+    const { large, store, slept } = setup({
+      storage: {
+        fail: ({ id }, times) => {
+          if (id === 'fileTransfers.create' && times === 1) throw platformError(429, 'rate_limited', { retryAfterSeconds: 42 })
+          if (id === 'objects.part' && times === 2) throw platformError(503, 'unavailable')
+          if (id === 'objects.part' && times === 4) throw platformError(0, 'network')
+          if (id === 'objects.complete' && times === 1) throw platformError(0, 'timeout')
+          return undefined
+        },
+      },
+    })
+    expect((await large.uploadLarge(bigFile(20 * MiB))).sha256).toBe(SHA)
+    // The same key: the platform makes one upload of it
+    expect(new Set(store.of('fileTransfers.create').map(c => c.opts.idempotencyKey)).size).toBe(1)
+    expect(store.uploads.size).toBe(1)
+    // Only the two parts that got no answer go again
+    expect(store.sent().sort()).toEqual([1, 2, 2, 3, 3])
+    expect(slept()).toBeGreaterThan(42_000)
   })
 
-  test('the PUT gets no answer (storage stopped): storage_unavailable with the transfer for reference; no import', async () => {
-    const { large, invoked, platform } = setup({ put: async () => { throw new SignedPutError(0) } })
-    const failure = await failureOf(large.uploadLarge(bigFile(20 * MiB)))
-    expect(failure.reason).toBe('storage_unavailable')
-    expect(failure.detail.transferId).toBe('transfer-1')
-    expect(invoked).toEqual([])
-    expect(cancelled(platform)).toEqual(['transfer-1'])
-  })
-
-  test('the create route\'s refusals: 429 busy with the wait, 503 storage with the request id, 403 switched off, 409 stopped, 413 too large', async () => {
-    const cases: Array<[PlatformApiError, string, Record<string, unknown>]> = [
-      [platformError(429, 'rate_limited', { retryAfterSeconds: 42 }), 'busy', { retryAfterSeconds: 42, requestId: 'req-123' }],
-      [platformError(503, 'unavailable'), 'storage_unavailable', { requestId: 'req-123', code: 'unavailable' }],
+  test('the create route\'s refusals: 403 for the person, switched off, 409, 413 too large', async () => {
+    const cases: Array<[Error, string, Record<string, unknown>]> = [
       [platformError(403, 'feature_disabled', { details: { flag: 'cloud.uploads' } }), 'disabled', {}],
-      [platformError(409, 'conflict', { details: { reason: 'workspace_not_running' } }), 'stopped', { code: 'workspace_not_running' }],
+      [platformError(409, 'conflict', { details: { reason: 'other' } }), 'failed', { code: 'other' }],
       [platformError(413, 'payload_too_large', { details: { maxBytes: 123 } }), 'too_large', { limit: 123 }],
-      [platformError(403, 'forbidden'), 'failed', { code: 'forbidden' }],
+      [platformError(403, 'forbidden'), 'forbidden', { code: 'forbidden', requestId: 'req-123' }],
     ]
     for (const [error, reason, detail] of cases) {
-      const { large, invoked, platform } = setup({ platformOptions: { create: () => { throw error } } })
+      const { large, invoked, store } = setup({ storage: { fail: ({ id }) => { if (id === 'fileTransfers.create') throw error } } })
       const failure = await failureOf(large.uploadLarge(bigFile(20 * MiB)))
       expect(failure.reason).toBe(reason as LargeFileError['reason'])
       expect(failure.detail).toMatchObject({ ...detail, phase: 'uploading' })
       expect(invoked).toEqual([])
-      // No transfer was made, so there is nothing to cancel
-      expect(cancelled(platform)).toEqual([])
+      // No upload was made, so there is nothing to cancel
+      expect(store.cancelled()).toEqual([])
     }
   })
 
-  test('storage\'s check: a rejected object is `rejected`; no answer in 2 minutes fails; the import never starts', async () => {
-    const rejected = setup({ platformOptions: { objectStates: ['verifying', 'rejected'] } })
+  test('storage\'s check: a rejected object is `rejected`; no answer in time fails; the import never starts', async () => {
+    const rejected = setup({ storage: { checks: true } })
     expect((await failureOf(rejected.large.uploadLarge(bigFile(20 * MiB)))).reason).toBe('rejected')
     expect(rejected.invoked).toEqual([])
-    expect(cancelled(rejected.platform)).toEqual(['transfer-1'])
+    expect(rejected.store.cancelled()).toEqual(['transfer-1'])
 
-    const slow = setup({ platformOptions: { objectStates: ['verifying'] } })
+    const slow = setup({ storage: { looks: 1e9 } })
     const failure = await failureOf(slow.large.uploadLarge(bigFile(20 * MiB)))
     expect(failure.detail.code).toBe('verify_timeout')
-    // One poll per second for two minutes, then one more look
-    expect(slow.platform.calls.filter(c => c.id === 'objects.get')).toHaveLength(VERIFY_WAIT_MS / 1000 + 1)
+    expect(slow.slept()).toBeGreaterThanOrEqual(CHECK_WAIT_MS)
+    // At most every three seconds
+    expect(slow.store.of('objects.get').length).toBeLessThan(CHECK_WAIT_MS / 2_500)
     expect(slow.invoked).toEqual([])
-    expect(cancelled(slow.platform)).toEqual(['transfer-1'])
+    expect(slow.store.cancelled()).toEqual(['transfer-1'])
   })
 
-  test('the runner\'s refusals: full disk, busy queue, storage hash, a viewer, another hash in the answer', async () => {
+  test('the runner\'s refusals: full disk, storage hash, a viewer, another hash in the answer; without a place to keep it, it is cancelled', async () => {
     const cases: Array<[unknown, string]> = [
       [Object.assign(new Error('The workspace is out of space'), { code: 'DISK_FULL', data: { reason: 'disk_full' } }), 'out_of_space'],
-      [Object.assign(new Error('busy'), { code: 'HANDLER_ERROR', data: { reason: 'busy' } }), 'busy'],
       [Object.assign(new Error('hash'), { code: 'TRANSFER_VERIFICATION_FAILED', data: { reason: 'checksum_mismatch' } }), 'rejected'],
-      [Object.assign(new Error('role'), { code: 'FORBIDDEN_ROLE' }), 'failed'],
-      [Object.assign(new Error('down'), { code: 'HANDLER_ERROR', data: { reason: 'platform_unavailable' } }), 'storage_unavailable'],
+      [Object.assign(new Error('role'), { code: 'FORBIDDEN_ROLE' }), 'forbidden'],
+      [Object.assign(new Error('name'), { code: 'HANDLER_ERROR', data: { reason: 'bad_name' } }), 'bad_name'],
+      [Object.assign(new Error('folder'), { code: 'HANDLER_ERROR', data: { reason: 'bad_folder' } }), 'folder_gone'],
+      [Object.assign(new Error('folder'), { code: 'HANDLER_ERROR', data: { reason: 'closed_folder' } }), 'folder_closed'],
     ]
     for (const [error, reason] of cases) {
-      const { large, platform } = setup({ invoke: async () => { throw error } })
+      const { large, store } = setup({ invoke: async () => { throw error } })
       const failure = await failureOf(large.uploadLarge(bigFile(20 * MiB)))
       expect(failure.reason).toBe(reason as LargeFileError['reason'])
       expect(failure.detail.phase).toBe('importing')
       expect(failure.detail.transferId).toBe('transfer-1')
       // The stored copy the runner did not take is cancelled, so it frees the person's place
-      expect(cancelled(platform)).toEqual(['transfer-1'])
+      expect(store.cancelled()).toEqual(['transfer-1'])
     }
     const other = setup({ invoke: async () => ({ path: '/work/x', size: 1, sha256: 'b'.repeat(64) }) })
     expect((await failureOf(other.large.uploadLarge(bigFile(20 * MiB)))).detail.code).toBe('checksum_mismatch')
   })
 
+  test('a workspace that starts again or cannot reach the platform is asked again', async () => {
+    let times = 0
+    const { large, store } = setup({
+      invoke: async (_channel, _ws, request) => {
+        times += 1
+        if (times === 1) throw Object.assign(new Error('busy'), { code: 'HANDLER_ERROR', data: { reason: 'busy' } })
+        if (times === 2) throw Object.assign(new Error('down'), { code: 'HANDLER_ERROR', data: { reason: 'platform_unavailable' } })
+        return taking(store)((request as { transferId: string }).transferId)
+      },
+    })
+    expect((await large.uploadLarge(bigFile(20 * MiB))).path).toBe('/work/.nexgile/uploads/u1/data.bin')
+    expect(times).toBe(3)
+    expect(store.of('fileTransfers.create')).toHaveLength(1)
+  })
+
   test('Cancel in any phase before the import: cancelled, and nothing is imported', async () => {
-    for (const phase of ['hashing', 'uploading', 'verifying'] as const) {
+    for (const phase of ['hashing', 'uploading', 'checking'] as const) {
       const controller = new AbortController()
-      const { large, invoked, platform } = setup({
+      const { large, invoked, store } = setup({
         hash: async () => { if (phase === 'hashing') controller.abort(); return SHA },
-        put: async (_url, _headers, _file, options) => {
-          if (phase === 'uploading') {
-            controller.abort()
-            throw options.signal?.reason
-          }
-        },
-        sleep: async () => { if (phase === 'verifying') controller.abort() },
-        platformOptions: { objectStates: ['verifying', 'verifying', 'ready'] },
+        sleep: async () => { if (phase === 'checking') controller.abort() },
+        storage: { looks: 3, fail: ({ id }, times) => { if (phase === 'uploading' && id === 'objects.part' && times === 2) controller.abort() } },
       })
       const failure = await failureOf(large.uploadLarge(bigFile(20 * MiB), { signal: controller.signal }))
       expect(failure.reason).toBe('cancelled')
       expect(invoked).toEqual([])
-      // Cancelled before its create, nothing to cancel on the platform; after it, the transfer is cancelled there,
+      // Cancelled before its create, nothing to cancel on the platform; after it, the upload is cancelled there,
       // without the page's own (aborted) signal
-      const cancels = platform.calls.filter(c => c.id === 'fileTransfers.cancel')
-      expect(cancels.map(c => c.input.params.transferId)).toEqual(phase === 'hashing' ? [] : ['transfer-1'])
-      for (const c of cancels) expect(c.opts.signal).not.toBe(controller.signal)
+      expect(store.cancelled()).toEqual(phase === 'hashing' ? [] : ['transfer-1'])
+      for (const c of store.of('fileTransfers.cancel')) expect(c.opts.signal).not.toBe(controller.signal)
     }
   })
 
   test('a cancel the platform refuses or never answers does not change the failure the person reads', async () => {
-    for (const cancel of [() => { throw platformError(503, 'unavailable') }, () => { throw new Error('offline') }]) {
-      const { large, platform } = setup({ put: async () => { throw new SignedPutError(0) }, platformOptions: { cancel } })
+    for (const cancel of [platformError(503, 'unavailable'), new Error('offline')]) {
+      const { large, store } = setup({ storage: { fail: ({ id }) => { if (id === 'objects.part') throw platformError(403, 'forbidden'); if (id === 'fileTransfers.cancel') throw cancel } } })
       const failure = await failureOf(large.uploadLarge(bigFile(20 * MiB)))
-      expect([failure.reason, failure.detail.transferId]).toEqual(['storage_unavailable', 'transfer-1'])
-      expect(cancelled(platform)).toEqual(['transfer-1'])
+      expect([failure.reason, failure.detail.transferId]).toEqual(['forbidden', 'transfer-1'])
+      expect(store.cancelled()).toEqual(['transfer-1'])
     }
   })
 
-  test('a successful upload cancels nothing', async () => {
-    const { large, platform } = setup()
-    await large.uploadLarge(bigFile(20 * MiB))
-    expect(cancelled(platform)).toEqual([])
+  test('the same file chosen again goes on where it was; another one of the same name and size begins anew', async () => {
+    const keeper = memoryKeeper({ userId: 'u', orgId: ORG, workspaceId: WS })
+    let isFull = true
+    let content = SHA
+    const made: { store?: ReturnType<typeof storage> } = {}
+    const { large, store } = setup({
+      keeper: () => keeper,
+      hash: async () => content,
+      invoke: async (_channel, _ws, request) => {
+        if (isFull) throw Object.assign(new Error('full'), { code: 'DISK_FULL', data: { reason: 'disk_full' } })
+        return taking(made.store!)((request as { transferId: string }).transferId)
+      },
+    })
+    made.store = store
+    const file = { ...bigFile(20 * MiB, 'a.bin'), lastModified: 7 }
+    expect((await failureOf(large.uploadLarge(file))).reason).toBe('out_of_space')
+    expect(store.cancelled()).toEqual([])
+    expect(await keeper.list()).toHaveLength(1)
+    isFull = false
+    // Not one part goes a second time
+    await large.uploadLarge(file)
+    expect(store.sent()).toEqual([1, 2, 3])
+    expect(store.uploads.size).toBe(1)
+    expect(await keeper.list()).toEqual([])
+
+    isFull = true
+    await failureOf(large.uploadLarge(file))
+    isFull = false
+    content = 'c'.repeat(64)
+    expect((await large.uploadLarge(file)).sha256).toBe(content)
+    expect(store.uploads.size).toBe(3)
+  })
+
+  test('a file that is refused for good is not kept', async () => {
+    const keeper = memoryKeeper({ userId: 'u', orgId: ORG, workspaceId: WS })
+    const { large, store } = setup({ keeper: () => keeper, invoke: async () => { throw Object.assign(new Error('role'), { code: 'FORBIDDEN_ROLE' }) } })
+    await failureOf(large.uploadLarge(bigFile(20 * MiB)))
+    expect(await keeper.list()).toEqual([])
+    expect(store.cancelled()).toEqual(['transfer-1'])
   })
 
   test('a page without the platform (a development runner) has no large files', async () => {
@@ -405,10 +416,10 @@ describe('the create route\'s inputs', () => {
 
 describe('downloadLarge and readLarge', () => {
   test('export on the runner, a signed link from the platform, the link followed; nothing read into the page', async () => {
-    const { large, invoked, platform, followed } = setup()
+    const { large, invoked, store, followed } = setup()
     await large.downloadLarge('/work/out/build.tar')
     expect(invoked).toEqual([[RPC_CHANNELS.file.EXPORT_TRANSFER, [RUNNER_WS, { path: '/work/out/build.tar' }]]])
-    expect(platform.calls.map(c => [c.id, c.input])).toEqual([['objects.downloadUrl', { params: { orgId: ORG, objectId: 'object-d' } }]])
+    expect(store.calls.map(c => [c.id, c.input])).toEqual([['objects.downloadUrl', { params: { orgId: ORG, objectId: 'object-d' } }]])
     expect(followed).toEqual(['https://storage.test/get/object?sig=y'])
   })
 
@@ -419,7 +430,7 @@ describe('downloadLarge and readLarge', () => {
     expect(failure.detail.limit).toBe(WORKSPACE_DOWNLOAD_MAX_BYTES)
     expect(big.followed).toEqual([])
 
-    const refused = setup({ platformOptions: { downloadUrl: () => { throw platformError(404, 'not_found') } } })
+    const refused = setup({ storage: { fail: () => { throw platformError(404, 'not_found') } } })
     const linkFailure = await failureOf(refused.large.downloadLarge('/work/a.bin'))
     expect(linkFailure.detail).toMatchObject({ phase: 'link', code: 'not_found' })
     expect(refused.followed).toEqual([])
@@ -567,10 +578,10 @@ describe('uploadWithNotice (the progress notice)', () => {
     return { page, crumbs, deps: { page, breadcrumb: (crumb: FileBreadcrumb) => { crumbs.push(crumb) }, newId: () => `n${(ids += 1)}` } }
   }
 
-  test('one notice per file, moved through its phases with Cancel until the import; closed when done', async () => {
+  test('one notice per file, moved through its phases with Pause and Cancel until the import; closed when done', async () => {
     const { page, deps } = noticeSetup()
     const { large } = setup()
-    const path = await uploadWithNotice(bigFile(90 * 1_000_000, 'big.csv'), large, deps)
+    const path = await uploadWithNotice(bigFile(20 * MiB, 'big.csv'), large, deps)
     expect(path).toBe('/work/.nexgile/uploads/u1/data.bin')
     const shown = page.toasts.filter(t => t.id === 'n1')
     expect(shown.map(t => t.description)).toEqual([
@@ -578,65 +589,98 @@ describe('uploadWithNotice (the progress notice)', () => {
       words('web.files.upload.hashing', { percent: 50 }),
       words('web.files.upload.hashing', { percent: 100 }),
       words('web.files.upload.uploading', { percent: 0 }),
-      words('web.files.upload.uploading', { percent: 25 }),
+      words('web.files.upload.uploading', { percent: 40 }),
+      words('web.files.upload.uploading', { percent: 80 }),
       words('web.files.upload.uploading', { percent: 100 }),
+      en['web.files.upload.checking'],
       words('web.files.upload.importing'),
     ])
     expect(shown.every(t => t.message === 'big.csv' && t.sticky)).toBe(true)
-    expect(shown.slice(0, -1).every(t => t.action?.label === en['web.files.upload.cancel'])).toBe(true)
+    expect(shown.slice(0, -1).every(t => t.action?.label === en['web.files.upload.pause'] && t.secondaryAction?.label === en['web.files.upload.cancel'])).toBe(true)
     expect(shown[shown.length - 1]!.action).toBeUndefined()
+    expect(shown[shown.length - 1]!.secondaryAction).toBeUndefined()
     expect(page.dismissed).toEqual(['n1'])
     expect(page.current('n1')).toBeUndefined()
   })
 
+  test('while nothing gets through, and while other uploads go first, the notice says so and keeps its buttons', async () => {
+    const { page, deps } = noticeSetup()
+    const { large } = setup({
+      storage: {
+        fail: ({ id }, times) => {
+          if (id === 'fileTransfers.create' && times === 1) throw platformError(429, 'rate_limited', { retryAfterSeconds: 30 })
+          if (id === 'objects.part' && times >= 2 && times <= 6) throw platformError(0, 'network')
+        },
+      },
+    })
+    expect(await uploadWithNotice(bigFile(40 * MiB, 'big.csv'), large, deps)).toBe('/work/.nexgile/uploads/u1/data.bin')
+    const shown = page.toasts.filter(t => t.id === 'n1')
+    for (const words of [en['web.files.upload.waits'], en['web.files.upload.lineGone']]) {
+      expect(shown.find(t => t.description === words)).toMatchObject({ action: { label: en['web.files.upload.pause'] }, secondaryAction: { label: en['web.files.upload.cancel'] } })
+    }
+    expect(shown.at(-1)!.description).toBe(en['web.files.upload.importing'])
+    expect(page.toasts.every(t => t.kind !== 'error')).toBe(true)
+  })
+
+  test('Pause stops sending and Go on sends the rest; no part that has arrived goes twice', async () => {
+    const { page, deps } = noticeSetup()
+    const paused = Promise.withResolvers<void>()
+    const { large, store } = setup({
+      storage: {
+        fail: ({ id }, times) => {
+          if (id !== 'objects.part' || times !== 4) return
+          page.current('n1')!.action!.onClick()
+          paused.resolve()
+        },
+      },
+    })
+    const uploading = uploadWithNotice(bigFile(80 * MiB, 'big.csv'), large, deps)
+    await paused.promise
+    await Bun.sleep(20)
+    const sent = store.sent().length
+    expect(page.current('n1')!.description).toMatch(/^Paused/)
+    expect(page.current('n1')!.action).toMatchObject({ label: en['web.files.upload.goOn'], keepOpen: true })
+    await Bun.sleep(20)
+    expect(store.sent()).toHaveLength(sent)
+    page.current('n1')!.action!.onClick()
+    expect(await uploading).toBe('/work/.nexgile/uploads/u1/data.bin')
+    expect(new Set(store.sent()).size).toBe(10)
+    expect(store.of('objects.complete')).toHaveLength(1)
+  })
+
   test('Cancel aborts the upload: a cancelled notice, nothing imported, no breadcrumb', async () => {
     const { page, crumbs, deps } = noticeSetup()
-    let pressCancel: (() => void) | undefined
-    const { large, invoked } = setup({
-      put: (_url, _headers, _file, options) => new Promise((_resolve, reject) => {
-        options.signal?.addEventListener('abort', () => reject(options.signal?.reason))
-        pressCancel = () => page.current('n1')?.action?.onClick()
-        options.onProgress?.(50, 100)
-      }),
+    const { large, invoked, store } = setup({
+      storage: { fail: ({ id }, times) => { if (id === 'objects.part' && times === 2) page.current('n1')!.secondaryAction!.onClick() } },
     })
-    const uploading = uploadWithNotice(bigFile(90 * 1_000_000, 'big.csv'), large, deps)
-    while (!pressCancel) await Bun.sleep(1)
-    expect(page.current('n1')?.description).toBe(words('web.files.upload.uploading', { percent: 50 }))
-    pressCancel()
-    expect(await uploading).toBeNull()
+    expect(await uploadWithNotice(bigFile(90 * MiB, 'big.csv'), large, deps)).toBeNull()
     expect(invoked).toEqual([])
+    expect(store.cancelled()).toEqual(['transfer-1'])
     expect(page.toasts[page.toasts.length - 1]).toEqual({ message: words('web.files.upload.cancelled', { name: 'big.csv' }) })
     expect(crumbs).toEqual([])
   })
 
-  test('storage not available: the reason with the request id and Retry; Retry goes again with a new create; closing gives up', async () => {
+  test('a failure that may pass: the reason with the reference and Retry; Retry goes on; closing gives up', async () => {
     const { page, crumbs, deps } = noticeSetup()
-    let creates = 0
-    const { large, platform } = setup({
-      platformOptions: {
-        create: (_call, index) => {
-          creates += 1
-          if (index === 0) throw platformError(503, 'unavailable')
-          return { transfer: { id: 'transfer-2', state: 'awaiting_upload' }, objectId: 'object-2', upload: { url: 'https://s/put/2', method: 'PUT', headers: {}, expiresAt: 'x' } }
-        },
-      },
-    })
-    const uploading = uploadWithNotice(bigFile(30 * 1_000_000, 'big.csv'), large, deps)
+    const keeper = memoryKeeper({ userId: 'u', orgId: ORG, workspaceId: WS })
+    // A server that fails again and again on one question
+    const { large, store } = setup({ keeper: () => keeper, storage: { fail: ({ id }, times) => { if (id === 'objects.complete' && times <= 13) throw platformError(500, 'internal') } } })
+    const uploading = uploadWithNotice(bigFile(30 * MiB, 'big.csv'), large, deps)
     while (!page.current('n1')?.kind) await Bun.sleep(1)
     const failed = page.current('n1')!
     expect(failed).toMatchObject({ kind: 'error', sticky: true, message: words('web.files.upload.storageUnavailable', { name: 'big.csv' }), description: words('web.files.upload.reference', { id: 'req-123' }) })
     expect(failed.action?.label).toBe(en['web.files.retry'])
-    expect(crumbs).toEqual([{ message: 'file_transfer_failed', data: { area: 'files', direction: 'upload', phase: 'uploading', code: 'unavailable', sizeMb: 30 } }])
+    expect(crumbs).toEqual([{ message: 'file_transfer_failed', data: { area: 'files', direction: 'upload', phase: 'uploading', code: 'internal', sizeMb: 31 } }])
     expect(JSON.stringify(crumbs)).not.toContain('big.csv')
     failed.action!.onClick()
     expect(await uploading).toBe('/work/.nexgile/uploads/u1/data.bin')
-    expect(creates).toBe(2)
-    expect(platform.calls.filter(c => c.id === 'fileTransfers.create').map(c => c.opts.idempotencyKey)).toEqual(['key-1', 'key-2'])
+    expect(store.sent()).toEqual([1, 2, 3, 4])
+    expect(store.uploads.size).toBe(1)
     expect(page.dismissed).toContain('n2')
 
     const second = noticeSetup()
-    const always = setup({ platformOptions: { create: () => { throw platformError(503, 'unavailable') } } })
-    const givingUp = uploadWithNotice(bigFile(30 * 1_000_000, 'x.bin'), always.large, second.deps)
+    const always = setup({ storage: { fail: ({ id }) => { if (id === 'fileTransfers.create') throw platformError(500, 'internal') } } })
+    const givingUp = uploadWithNotice(bigFile(30 * MiB, 'x.bin'), always.large, second.deps)
     while (!second.page.current('n1')?.kind) await Bun.sleep(1)
     second.page.current('n1')!.onDismiss!()
     expect(await givingUp).toBeNull()
@@ -648,14 +692,14 @@ describe('uploadWithNotice (the progress notice)', () => {
     expect(uploadFailureText(new LargeFileError('busy', 'x', { retryAfterSeconds: 1 }), 'a.bin')).toBe(words('web.files.upload.busy_one', { name: 'a.bin', count: 1 }))
     expect(uploadFailureText(new LargeFileError('busy', 'x'), 'a.bin')).toBe(words('web.files.upload.busySoon', { name: 'a.bin' }))
     expect(uploadFailureText(new LargeFileError('disabled', 'x'), 'a.bin')).toBe(en['web.flags.disabled'])
-    expect(uploadFailureText(new LargeFileError('too_large', 'x', { limit: WORKSPACE_UPLOAD_MAX_BYTES }), 'a.bin')).toBe(words('web.files.upload.tooLarge', { name: 'a.bin', limit: formatAttachmentBytes(WORKSPACE_UPLOAD_MAX_BYTES) }))
+    expect(uploadFailureText(new LargeFileError('too_large', 'x', { limit: WORKSPACE_UPLOAD_MAX_BYTES }), 'a.bin')).toBe(words('web.files.upload.tooLarge', { name: 'a.bin', limit: '1 GB' }))
 
     for (const [error, key] of [
       [Object.assign(new Error('full'), { code: 'DISK_FULL', data: { reason: 'disk_full' } }), 'web.files.upload.outOfSpace'],
       [platformError(413, 'payload_too_large'), 'web.files.upload.tooLarge'],
     ] as const) {
       const { page, deps, crumbs } = noticeSetup()
-      const { large } = setup(key === 'web.files.upload.outOfSpace' ? { invoke: async () => { throw error } } : { platformOptions: { create: () => { throw error } } })
+      const { large } = setup(key === 'web.files.upload.outOfSpace' ? { invoke: async () => { throw error } } : { storage: { fail: () => { throw error } } })
       expect(await uploadWithNotice(bigFile(30 * 1_000_000, 'a.bin'), large, deps)).toBeNull()
       const last = page.toasts[page.toasts.length - 1]!
       expect(last.kind).toBe('error')
@@ -668,17 +712,16 @@ describe('uploadWithNotice (the progress notice)', () => {
   test('a progress notice the person closed is not brought back, and the result still shows', async () => {
     const { page, deps } = noticeSetup()
     const { large } = setup({
-      put: async (_url, _headers, _file, options) => {
-        page.current('n1')!.onDismiss!()
-        options.onProgress?.(60, 100)
-        throw new SignedPutError(500)
+      storage: {
+        fail: ({ id }, times) => {
+          if (id === 'objects.part' && times === 2) page.current('n1')!.onDismiss!()
+          if (id === 'objects.complete') throw platformError(403, 'forbidden')
+        },
       },
     })
-    const result = uploadWithNotice(bigFile(30 * 1_000_000, 'a.bin'), large, deps)
-    while (!page.toasts.some(t => t.kind === 'error')) await Bun.sleep(1)
-    expect(page.toasts.some(t => t.description === words('web.files.upload.uploading', { percent: 60 }))).toBe(false)
-    page.toasts.find(t => t.kind === 'error')!.onDismiss!()
-    expect(await result).toBeNull()
+    expect(await uploadWithNotice(bigFile(30 * MiB, 'a.bin'), large, deps)).toBeNull()
+    expect(page.toasts.some(t => t.description === words('web.files.upload.uploading', { percent: 100 }))).toBe(false)
+    expect(page.toasts.at(-1)).toMatchObject({ kind: 'error', message: words('web.files.upload.forbidden', { name: 'a.bin' }) })
   })
 })
 

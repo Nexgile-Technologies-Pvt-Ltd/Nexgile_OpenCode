@@ -366,7 +366,9 @@ export const connectionRoutes = [
     answer: ConnectionForms,
     handle: async ({ runtime, area }) => {
       const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
-      const hasBrowser = (await runtime.hasBrowser?.()) === true
+      // the browser of an agent can also run in an account outside, and the area needs no browser of its own for it
+      const [isHere, isOutside] = [(await runtime.hasBrowser?.()) === true, has('computers') && runtime.outsidePlaces.browserOf(area) !== null]
+      const hasBrowser = isHere || isOutside
       return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
     },
   }),
@@ -614,11 +616,18 @@ export const connectionRoutes = [
     summary: 'Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts.',
     params,
     /** `part`: of a worker, the name of the secret. Of a ready connection `events`, for the one with which its system signs events. */
-    body: z.strictObject({ endsAt: GivenTime.nullable(), part: z.string().max(100).optional() }),
+    body: z.strictObject({
+      endsAt: GivenTime.nullable(),
+      part: z.string().max(100).optional(),
+      /** The end that somebody has seen before. When somebody else has set another one since, nothing happens and the answer is 409 with the reason `changed`. */
+      was: GivenTime.nullable().optional(),
+    }),
+    errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null } }) {
+    async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null, was } }) {
       const actor = personOf(caller)
-      const result = await runtime.keptSecrets.setEnd(area, connection, endsAt, actor, part)
+      const result = await runtime.keptSecrets.setEnd(area, connection, endsAt, actor, part, was)
+      if (result.kind === 'refused' && result.code === 'changed') throw new HttpError('conflict', result.message, { reason: 'changed' })
       if (result.kind === 'refused') throw result.code === 'wrong_time' ? wrongTime('endsAt', result.message) : new HttpError('not_found', result.message)
       runtime.log.info('secret_end_set', { area, connection, by: actor.id })
     },

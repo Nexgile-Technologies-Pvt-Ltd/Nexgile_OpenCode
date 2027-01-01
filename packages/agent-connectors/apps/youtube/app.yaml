@@ -282,6 +282,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/videos/update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     asks_first: [{ because: public }]
     shows: video-as-before
@@ -305,6 +306,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/thumbnails/set
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     asks_first: [{ because: public }]
     shows: picture-to-come
@@ -328,6 +330,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/videos/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: video-that-goes
@@ -443,6 +446,7 @@ actions:
     docs: https://developers.google.com/youtube/data/reference/rest/v3/comments/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: comment-that-goes

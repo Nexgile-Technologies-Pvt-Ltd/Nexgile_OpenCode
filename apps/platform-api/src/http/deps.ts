@@ -1,6 +1,7 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
+import { Computers, COMPUTERS_FLAG } from '../modules/computers/index.ts'
 import { createHostedCodeSearch, type HostedCodeSearch } from '../code-index/hosted/search/index.ts'
 import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
 import { SOURCE_CALLBACK_PATH, SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
@@ -25,13 +26,17 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { PersonGit } from '../modules/git/person/service.ts'
+import { REPOSITORY_RIGHTS_FLAG, useRepositoryRightsSwitch } from '../modules/repository-rights/rule.ts'
+import { RepositoryRights } from '../modules/repository-rights/service.ts'
 import { CommitSigning } from '../modules/git/signing/service.ts'
 import { inTheInternet, madeUpAt } from '../modules/person-sources/development.ts'
 import { PersonSources } from '../modules/person-sources/service.ts'
+import { BrowserSignIns } from '../modules/browser-sign-ins/service.ts'
 import { builtInClients } from '../modules/person-sources/ways.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { enqueueTokenSync } from '../modules/git/token-jobs.ts'
 import { enqueueTokenValidation } from '../modules/git/token-validate.ts'
+import { OpenStreams } from '../modules/sso/open-streams.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
@@ -66,6 +71,7 @@ import { OWN_MACHINES_FLAG, OwnMachineServices } from '../modules/own-machines/i
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import { PRIVATE_NETWORK_FLAG, takenHosts } from '../relay/systems/rules.ts'
 import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
+import type { TargetReach } from '../security/attack-tests/env.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
@@ -123,6 +129,8 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { IDENTITY_FLAG, useIdentitySwitch } from '../modules/cloud-sign-ins/switch.ts'
+import { PERSONAL_SECRETS_FLAG, usePersonalSecretsSwitch } from '../modules/personal-secrets/switch.ts'
 import { MESSAGE_RULES_FLAG, useMessageRulesSwitch } from '../modules/message-rules/switch.ts'
 import { RULE_SETS_FLAG, useRuleSetsSwitch } from '../modules/rule-sets/switch.ts'
 import { useBudgets } from '../modules/usage/budget-gate.ts'
@@ -144,6 +152,7 @@ import { CHAT_PROGRAM_KINDS, type ChatProgramKind } from '../cowork/chat/kinds.t
 import { DEV_RECOMMENDED_DIR, devRecommendedCatalogue } from '../automations/dev-recommended.ts'
 import { SHIPPED_CATALOGUE, type RecommendedCatalogue } from '../automations/recommended-catalogue.ts'
 import { containersOffer } from '../containers/index.ts'
+import { phonesOffer } from '../phones/index.ts'
 import { diskChooser } from '../environments/choose.ts'
 import { ENVIRONMENTS_FLAG } from '../environments/env.ts'
 
@@ -180,6 +189,8 @@ export interface AppDeps {
   memberDays: MemberDays
   /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
   addressLists: AddressLists
+  /** LST-3: the event streams that end once their caller has to sign in through the organisation (modules/sso/open-streams.ts). */
+  openStreams: OpenStreams
   /**
    * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
    * and the platform's signing keys, over `db` and `now`.
@@ -192,10 +203,14 @@ export interface AppDeps {
   git: GitServices
   /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
   personGit: PersonGit
+  /** CTL-5: which repositories a person may read (modules/repository-rights/). */
+  rights: RepositoryRights
   /** PRQ-7: the keys that sign commits. */
   commitSigning: CommitSigning
   /** CTL-7: sources that people sign in to with their own account. */
   personSources: PersonSources
+  /** SHW-9: sign-ins of the browser for the whole organisation. */
+  browserSignIns: BrowserSignIns
   /**
    * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
    * is set), the reconciler and `ensureRunning`.
@@ -225,6 +240,8 @@ export interface AppDeps {
   ownMachines: OwnMachineServices
   /** WIS-1: questions to the code of an organisation without a workspace. */
   hostedCode: HostedCodeSearch
+  /** CLI-7: the computers of people that let the cloud use a folder, and the lines that they open to this copy. */
+  computers: Computers
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** DOR-2: the calls that wait for the next change of a thread. */
@@ -292,6 +309,8 @@ export interface AppDeps {
   serviceFiles: ServiceFileRules
   /** How the message about an incident reaches the address that a team gave (AUT-6), beside the rules of `safeFetch`. Tests have a network of their own. */
   incidentWebhooks: FetchRules
+  /** How attack tests resolve and reach a target's network (SCN-6), beside the rules of `safeFetch`. Left unset for the real network; tests have a network of their own. */
+  attackTestReach?: Partial<TargetReach>
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
    * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
@@ -362,8 +381,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   useLabelsSwitch((orgId) => flags.isEnabled('specs.knowledge_labels', { orgId }))
   useLeftOutSwitch((orgId) => flags.isEnabled('specs.knowledge_left_out', { orgId }))
   useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
+  useRepositoryRightsSwitch((orgId) => flags.isEnabled(REPOSITORY_RIGHTS_FLAG, { orgId }))
   useOwnRolesSwitch((orgId) => flags.isEnabled(OWN_ROLES_FLAG, { orgId }))
   useRuleSetsSwitch((orgId) => flags.isEnabled(RULE_SETS_FLAG, { orgId }))
+  useIdentitySwitch((orgId) => flags.isEnabled(IDENTITY_FLAG, { orgId }))
+  usePersonalSecretsSwitch((orgId) => flags.isEnabled(PERSONAL_SECRETS_FLAG, { orgId }))
   useMessageRulesSwitch((orgId) => flags.isEnabled(MESSAGE_RULES_FLAG, { orgId }))
   useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
   usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
@@ -474,6 +496,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), triesPrograms: (org) => judgesPrograms(flags, { orgId: org }) }, tx, runtimeId, wanted)
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
+      takesSources: (orgId) => flags.isEnabled('cloud.company_map', { orgId }),
       releases: RELEASES,
       rules: rulesOfUnits, limits: limitDesk(rulesOfUnits),
       ...(config.hosted && { hosted: hostedHeard(createJobQueue(db)) }),
@@ -607,6 +630,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const personGit =
     overrides.personGit ??
     new PersonGit({ db, git, tokens: gitTokens, publicUrl: config.publicUrl, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const rights = overrides.rights ?? new RepositoryRights({ db, git, tokens: gitTokens, people: personGit, auditSink, logger, now })
+  // whatever has the Git services asks the same place (repository-rights/person-access.ts)
+  git.rights = rights
   const commitSigning =
     overrides.commitSigning ??
     new CommitSigning({ people: personGit, flags, auditSink, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), now })
@@ -618,6 +644,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
       builtIn: builtInClients(config.platformSecrets),
       rules: config.sourcesFakeUrl ? madeUpAt(config.sourcesFakeUrl) : inTheInternet,
+    })
+  const browserSignIns =
+    overrides.browserSignIns ??
+    new BrowserSignIns({
+      db, auditSink, flags, logger, notifier, now,
+      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
     })
   const runnerCalls = withBudgets(
     overrides.runnerCalls ??
@@ -667,6 +700,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
     ), config.trustProxyHops),
     addressLists,
+    openStreams: overrides.openStreams ?? new OpenStreams({ db: ownDb, logger, ssoEnforcementOff: config.sso.enforcementOff }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
@@ -687,11 +721,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     keys,
     git,
     personGit,
+    rights,
     commitSigning,
     personSources,
+    browserSignIns,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, containers: containersOffer(flags), providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, browserSignIns: () => browserSignIns, containers: containersOffer(flags), phones: phonesOffer(flags), providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls,
     threadMachines: overrides.threadMachines ?? new ThreadMachines({ db, queue: runners.queue, runners, copies: threadCopies, callRunner: runnerCalls.callRunner, auditSink, logger, now }),
     threadCopies,
@@ -709,10 +745,14 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     knowledgeConnections,
     serviceFiles: overrides.serviceFiles ?? (config.knowledge.connectionsFakeUrl ? developmentRules([{ url: config.knowledge.connectionsFakeUrl, hosts: FAKE_SERVICE_FILE_HOSTS }]) : {}),
     incidentWebhooks: overrides.incidentWebhooks ?? (config.chatProgramsFakeUrl ? madeUpWebhooks(config.chatProgramsFakeUrl) : {}),
+    ...(overrides.attackTestReach ? { attackTestReach: overrides.attackTestReach } : {}),
     relays,
     threadFollowers,
     sharedChatFollowers,
     ownMachines,
+    computers:
+      overrides.computers ??
+      new Computers({ config, db, auditSink, logger, keys, rateLimitStore, registry: metrics.registry, now, enabled: (orgId) => flags.isEnabled(COMPUTERS_FLAG, { orgId }), isOutside: (from, orgId) => addressLists.strangerOutside(from, orgId) }),
     hostedCode: overrides.hostedCode ?? createHostedCodeSearch({ config, db, now, logger, metrics, objects, keys, flags, git }),
     packagePlaces,
     studioLink,

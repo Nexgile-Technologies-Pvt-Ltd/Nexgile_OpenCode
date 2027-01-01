@@ -62,6 +62,8 @@ export interface ContentPolicy {
   classes: readonly ClassRules[]
   /** Passwords and keys by the name before them too, as settings files and commands have them. For the texts of developers in Cowork; no area asks for it. */
   secretsByName?: true
+  /** What everybody may read where it is the whole find, and not as a part of one. For the names of the product in Cowork. */
+  readableAlone?: readonly string[]
 }
 
 /**

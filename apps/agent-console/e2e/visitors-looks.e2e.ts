@@ -30,6 +30,13 @@ test('on a telephone the window is the whole screen, and nothing is wider than i
     await expectAccessible(frameOf(page))
     const small = await talk.locator('button:visible, input:visible, textarea:visible').evaluateAll((all) => all.filter((one) => Math.min(one.getBoundingClientRect().width, one.getBoundingClientRect().height) < 43.5).map((one) => one.outerHTML.slice(0, 80)))
     expect(small).toEqual([])
+    // the form for a person takes the room of the talk, and its last words stay in sight
+    const below = () => talk.getByRole('main').evaluate((talked) => Math.round(talked.scrollHeight - talked.scrollTop - talked.clientHeight))
+    await talk.getByRole('button', { name: 'Talk with a person' }).tap()
+    await expect(talk.getByLabel('What is it about?')).toBeVisible()
+    expect(await below()).toBeLessThanOrEqual(1)
+    await talk.getByRole('button', { name: 'Back' }).tap()
+    expect(await below()).toBeLessThanOrEqual(1)
     await talk.getByRole('button', { name: 'Close' }).tap()
     await expect(opener(page)).toBeVisible()
     await expect(opener(page)).toBeFocused()

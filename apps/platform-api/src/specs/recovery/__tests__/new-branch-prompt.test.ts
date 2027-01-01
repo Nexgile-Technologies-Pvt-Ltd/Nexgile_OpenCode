@@ -54,6 +54,22 @@ describe('a branch of a product without code', () => {
     expect(text(prompt(['inv']))).toContain('Asked for in: (no document names it by itself; it holds the ones below it together)')
   })
 
+  test('#2421: a feature that only a person asked for, about the tree, is written as one that is wanted, with what they said as its source', () => {
+    const wanted = (sources: ProductFeature['sources']) => text({ ...prompt(['app']), ...newBranchFeatures({ features: ['log'], neighbours: [] }, [row('log', null, { sources })], new Map()) })
+    const answer = { kind: 'decision' as const, fileId: null, title: 'Shall people see who did what?', at: 'Yes' }
+    const s = wanted([answer])
+    expect(s).toContain('1. Feature log [decided]')
+    expect(s).toContain(`   Asked for in: a person's answer about the tree ("Shall people see who did what? → Yes")`)
+    expect(s).toContain('**A feature marked `decided` is wanted: a person said so about the tree, and no document describes it.**')
+    expect(s).toContain('(`written`: `answers`, with their words as the `quote`)')
+    expect(s).toContain('`written` is `answers`, and `quote` is its whole line')
+    expect(s).not.toContain('is asked for by nobody')
+    expect(wanted([{ ...answer, title: 'We need the list', at: null }])).toContain('   Asked for in: what a person said about the tree ("We need the list")')
+    // one that a document speaks of too is no other than the rest
+    expect(wanted([answer, { kind: 'document', fileId: 'k', title: 'Brief.md', at: null }])).not.toMatch(/\[decided\]|marked `decided`/)
+    expect(text(prompt(['app'], [], { answers: [] }))).not.toContain('`quote` is its whole line')
+  })
+
   test('the pages of the product, the texts of the project, the answers and what nobody wrote are there whole, with the name that a source gives them', () => {
     const s = text(prompt(['app']))
     expect(s).toContain('<untrusted_text name="Users and journeys" written="page:users">\nA clerk enters invoices.\n</untrusted_text>')
@@ -67,6 +83,14 @@ describe('a branch of a product without code', () => {
     expect(s).toContain('Whom to believe: nothing of the product is built')
     // a page that only the run wrote asks for nothing: its words are no source
     expect(text(prompt(['app'], [], { pages: [{ name: 'users', title: 'Users', text: 'x', isSource: false }] }))).toContain('<untrusted_text name="Users">')
+  })
+
+  test('WLK-5: what pages left out without a word is looked for on each of them, and is a flag where no document says it', () => {
+    const s = text(prompt(['app']))
+    expect(s).toMatch(/\*\*What pages leave out without a word\.\*\*.*it is a flag of the kind missing at the criterion where it belongs/)
+    for (const gap of ['A part of a picture that nothing explains', 'What stands in for something, and fails too', 'People outside the product whom an end concerns']) expect(s).toContain(`- **${gap}.**`)
+    // before the rules of a flag, which say how one is made
+    expect(s.indexOf('What pages leave out')).toBeLessThan(s.indexOf('kind missing', s.indexOf('People outside the product') + 200))
   })
 
   test('what is left of each page, and which other pages it can link to', () => {

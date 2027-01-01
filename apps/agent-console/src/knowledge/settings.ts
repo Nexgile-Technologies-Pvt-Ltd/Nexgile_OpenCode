@@ -1,4 +1,5 @@
 /** What a person writes when they make a knowledge base or say who may do what with it: how it begins, what is missing in it, and what of it is sent. */
+import { isRelease } from './wanted-by.ts'
 import type { Base } from './words.ts'
 import { EVERY_AGENT } from './words.ts'
 
@@ -49,11 +50,12 @@ export function firstWritten(own: readonly string[]): Written {
 /** Roles in an address, from a page that knows who may not search yet: `employee,it-on-call`. */
 export const rolesIn = (text: string | null): string[] => [...new Set((text ?? '').split(','))].filter((one) => /^[a-z][a-z0-9-]{0,62}$/.test(one)).slice(0, 20)
 /** What is asked of a new base, when the address names one: a release needs it with exactly this technical name, and these people search in it. */
-export function askedBase(query: URLSearchParams): { id: string; title: string; searchers: string[] } | null {
+export function askedBase(query: URLSearchParams): { id: string; title: string; searchers: string[]; release: string | null } | null {
   const id = query.get('new') ?? ''
   if (!/^[a-z][a-z0-9-]*$/.test(id) || id.length > MOST_OF_AN_ID) return null
   const words = id.replace(/-+/g, ' ').trim()
-  return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')) }
+  const release = query.get('for')
+  return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')), release: isRelease(release) ? release : null }
 }
 
 export function writtenOf({ title, about, labels, examples, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: Base): Written {

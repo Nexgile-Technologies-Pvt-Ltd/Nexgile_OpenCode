@@ -161,6 +161,9 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 
 ## Let an agent fix it
 
+- **A pull request that a thread opened** needs nobody for this: the thread hears of each finding when it looks at its pull request the next time, and repairs
+  it in its own branch. After a repair the review reads again. A thread is told of new findings five times a day for one pull request at most; what is found
+  after that waits there for a person. **Tell the thread about failing checks and review comments** on the thread's card turns it off.
 - **Let an agent fix it** at a finding in Nexgile, or a comment `/nexgile fix` under it at GitHub, gives the finding to a thread in Cowork. What stands after
   the words, or below them, goes along: `/nexgile fix with an empty text as the default`.
 - The thread starts from the branch of the pull request, checks whether the finding holds, repairs it and offers the repair as a pull request **into that
@@ -170,7 +173,7 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 - Nexgile puts eyes at the comment that it read, where the host has them, and answers once in the conversation. That answer changes: an agent works on it, it needs a
   person, it is finished and the repair is there, or why it was not repaired.
 - Whoever writes `/nexgile fix` needs the right to write to the repository, where the host tells Nexgile who has it, and their account there linked in Nexgile
-  (**Account**, **Git accounts**), with the role of an editor or above. Without the right there is no answer: on a public repository anybody can write there.
+  (**Account**, **Git accounts**), with the right [Start threads](roles.md#the-rights), as an editor has it. Without the right to write there is no answer: on a public repository anybody can write there.
   An organisation links accounts of a server of its own only after an administrator registered Nexgile there. Until then, and at a server behind a relay, the
   button in Nexgile does the same.
 - At GitLab, Azure DevOps and Bitbucket the webhook needs one more event for an answer at once, for comments. Without it the next look finds the comment.

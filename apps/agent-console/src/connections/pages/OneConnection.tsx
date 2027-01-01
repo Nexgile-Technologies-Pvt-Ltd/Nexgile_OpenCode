@@ -21,6 +21,7 @@ import type { Ready } from '../../systems/state.ts'
 import { kindName } from '../kind-names.ts'
 import { type Listed, systemName } from '../kinds.ts'
 import { useWithChanges } from './ChangesStrip.tsx'
+import { GoOn } from './GoOn.tsx'
 
 interface OneConnectionProps extends Pick<ConsolePageProps, 'area' | 'me'> {
   name: string
@@ -55,7 +56,8 @@ export function OneConnection({ area, me, name, all, above, list }: OneConnectio
   if (listed?.ready) isFirst.current ??= needsAccount(listed.ready)
   const withAccount = (data: Held, settings: ReactNode) => {
     const account = hasAccount(data) && <OpenPage page={ACCOUNT} {...{ area, name, about, data, listed, at, refresh }} known={all} />
-    return isFirst.current ? <>{account}{settings}</> : <>{settings}{account}</>
+    const goOn = <GoOn area={area.id} connection={name} waits={account !== false && listed?.ready?.way === 'area' && listed.ready.account?.state !== 'ready'} />
+    return isFirst.current ? <>{goOn}{account}{settings}</> : <>{goOn}{settings}{account}</>
   }
   if (!mayConnect(area)) {
     return (

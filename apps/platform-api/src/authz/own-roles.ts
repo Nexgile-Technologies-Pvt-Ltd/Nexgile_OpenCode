@@ -37,9 +37,12 @@ const rightsColumn = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m: SqlFragment) => 
 export const standingOfRow = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragment`m`) =>
   tx.fragment`jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', ${rightsColumn(tx, m)}))`
 
-/** The same in a statement over several organisations, or where the row may be missing: null then. `acrossOrganisations` first, for the own roles. */
+/**
+ * The same in a statement over several organisations, or where the row may be missing: null then. `acrossOrganisations` first, for the own roles. Where an
+ * organisation has none, `own_rights` is not asked: PostgreSQL makes the plan of such a function anew for each statement, which is 4 ms of a `me` of 6 (LST-4).
+ */
 export const standingAcross = (tx: Fragments, m = tx.fragment`m`) =>
-  tx.fragment`case when ${m}.user_id is null then null else jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', own_rights(${m}.org_id, ${m}.user_id))) end`
+  tx.fragment`case when ${m}.user_id is null then null else jsonb_strip_nulls(jsonb_build_object('role', ${m}.role, 'studioApprover', nullif(${m}.studio_approver, false), 'auditor', nullif(${m}.auditor, false), 'rights', case when own_roles_on(${m}.org_id) then own_rights(${m}.org_id, ${m}.user_id) end)) end`
 
 /** An action, or several of which one is enough. */
 type Actions = Action | readonly Action[]
@@ -63,7 +66,7 @@ export const hasNoOwnRole = (tx: Pick<OrgTx, 'fragment' | 'orgId'>, m = tx.fragm
 /** The same in a statement over several organisations; `acrossOrganisations` first, for the own roles. */
 export function memberMayAcross(tx: Fragments, actions: Actions, m = tx.fragment`m`): SqlFragment {
   const rights = rightsOf(actions)
-  const own = rights.length > 0 ? tx.fragment` or own_right_held(${m}.org_id, ${m}.user_id, ${names(tx, rights)})` : tx.fragment``
+  const own = rights.length > 0 ? tx.fragment` or (own_roles_on(${m}.org_id) and own_right_held(${m}.org_id, ${m}.user_id, ${names(tx, rights)}))` : tx.fragment``
   return tx.fragment`(${m}.role = any (${names(tx, rolesWithOne(actions))})${marks(tx, actions, m)}${own})`
 }
 
@@ -83,6 +86,17 @@ export async function acrossTheirOrganisations(tx: Pick<Tx, 'named'>, userId: st
 export async function standingIn(tx: OrgTx, userId: string): Promise<Standing | null> {
   const [row] = await tx.named('authz.standing')<{ standing: Standing }>`select ${standingOfRow(tx)} as standing from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
   return row?.standing ?? null
+}
+
+/**
+ * The same for somebody before whom no sign-in stands, such as the writer of a message in a chat program: what a sign-in refuses is refused
+ * here, an account that is switched off or suspended, and a member whose last day is over.
+ */
+export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
+  const [row] = await tx.named('authz.member_now')<{ may: boolean }>`
+    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
+    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
+  return row?.may === true ? standingIn(tx, userId) : null
 }
 
 /** `standingIn` of the person that a route or a tool acts for: 404 for nobody of the organisation. */

@@ -156,18 +156,29 @@ export async function insertChange(tx: OrgTx, projectId: string, { id, area, gro
 }
 
 /** What a person said (`d`) of a change `w`, while it counts: what went into a branch that is gone does not (`isLost`). */
-export const isSaidOf = (tx: OrgTx) => tx.fragment`d.org_id = w.org_id and d.improvement_id = w.id
-    and (d.branch_id is null or d.arrived_version is not null or exists (select 1 from studio_projects taker where taker.org_id = d.org_id and taker.id = d.branch_id and taker.deleted_at is null))`
+export const isSaidOf = (tx: OrgTx, w = tx.fragment`w`, d = tx.fragment`d`) => tx.fragment`${d}.org_id = ${w}.org_id and ${d}.improvement_id = ${w}.id
+    and (${d}.branch_id is null or ${d}.arrived_version is not null or exists (select 1 from studio_projects taker where taker.org_id = ${d}.org_id and taker.id = ${d}.branch_id and taker.deleted_at is null))`
+/** Whether a change `w` has a proposal: something that somebody can say yes to, and that is not worse than what is there. */
+export const hasProposal = (tx: OrgTx, w = tx.fragment`w`) => tx.fragment`${w}.ended not in ('no_way', 'no_model', 'no_cases') and ${w}.verdict in ('better', 'unknown')`
+/**
+ * A change `w` that stands for its group: the newest of these is the one that every page shows. What a person wrote themselves and said no to (`d`) steps aside for the proposal before it,
+ * while that one still waits, and also when it was taken over after that.
+ */
+export const standsFor = (tx: OrgTx) => tx.fragment`not (w.is_own and d.decision is not distinct from 'refused' and exists (
+    select 1 from studio_improvements e left join studio_improve_decisions ed on ${isSaidOf(tx, tx.fragment`e`, tx.fragment`ed`)}
+    where e.org_id = w.org_id and e.project_id = w.project_id and e.area = w.area and e.group_id = w.group_id and e.id < w.id and ${hasProposal(tx, tx.fragment`e`)}
+      and (ed.id is null or (ed.decision = 'taken' and ed.decided_at >= d.decided_at))))`
 
 const changesWith = (tx: OrgTx) => tx.fragment`
   ${ofOrder(tx)}, w.ways::int as ways, w.is_own as "isOwn", w.watch_id is not null as "isByItself", w.ended, w.verdict, w.about_encrypted as about, d.decision
   from studio_improvements w ${itsOrder(tx)} left join studio_improve_decisions d on ${isSaidOf(tx)}`
 
-/** The newest of each group, the newest first. */
+/** The one that stands for each group, the newest first. */
 export function newestChanges(tx: OrgTx, projectId: string): Promise<ChangeRow[]> {
   return tx.named('studio.improve.newest_changes')<ChangeRow>`
     select ${changesWith(tx)} where w.org_id = ${tx.orgId} and w.project_id = ${projectId}
-      and w.id in (select distinct on (group_id) id from studio_improvements where org_id = ${tx.orgId} and project_id = ${projectId} order by group_id, id desc)
+      and w.id in (select distinct on (w.group_id) w.id from studio_improvements w left join studio_improve_decisions d on ${isSaidOf(tx)}
+        where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and ${standsFor(tx)} order by w.group_id, w.id desc)
     order by w.id desc limit ${L.changes}`
 }
 

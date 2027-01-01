@@ -23,7 +23,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setDatabases(page.request, org, false)
   await closeShop(shop)
 })
@@ -231,7 +231,7 @@ test('an Editor sees what is open to them, and a Viewer nothing', async ({ page,
   const editor = await addMember(org, 'editor@acme.test', 'editor')
   await addMember(org, 'viewer@acme.test', 'viewer')
 
-  await signInAs(page, 'editor@acme.test', '/account')
+  await signInAs(page, 'editor@acme.test', '/unsubscribe')
   await ask(page.request, org, id, 'what the editor asked', 'SELECT count(*) FROM sales.customers')
   await page.goto(pathOf(org))
   await expect(page.locator('[data-connection]')).toHaveCount(1)
@@ -251,7 +251,7 @@ test('an Editor sees what is open to them, and a Viewer nothing', async ({ page,
   await inBothThemes(page)
 
   // the owner opens the other one for this Editor alone
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await page.goto(pathOf(org))
   await page.locator('[data-connection="people of the shop"] [data-open-connection]').click()
   await page.locator('[data-change-people]').click()
@@ -259,11 +259,11 @@ test('an Editor sees what is open to them, and a Viewer nothing', async ({ page,
   await inBothThemes(page)
   await dialog(page, 'data-people').locator('[data-save]').click()
   await expect(page.locator('[data-audience="people"]')).toContainText('Eddie Editor')
-  await signInAs(page, 'editor@acme.test', '/account')
+  await signInAs(page, 'editor@acme.test', '/unsubscribe')
   await page.goto(pathOf(org))
   await expect(page.locator('[data-connection]')).toHaveCount(2)
 
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.goto(pathOf(org, id))
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.locator('[data-facts]')).toHaveCount(0)

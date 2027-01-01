@@ -8,6 +8,8 @@
  *   again changes nothing.
  * - `read` (DOR-2): its chat in pages and the files that it changed, for whoever follows it outside. It changes nothing, and works also
  *   while the switch is off.
+ * - `start` with `changes` and `read` with `patch` (CLI-2): what its person had not pushed goes into the thread's folder, and what the thread
+ *   changed comes out as a patch.
  * - `read` with `now` and `answer` (DOR-4): its whole report, what it asks a person to approve, and their answer from a chat program.
  * - Refusals are codes (`OUTSIDE_THREAD_REFUSALS`), never thrown. Every answer says how the thread stands, as an event would.
  *
@@ -36,6 +38,7 @@ import {
 import { answerOutsideAskRequest, outsideAsks, type AnswerOutsideAskResult } from '@nexgile/shared/threads/outside-asks'
 import {
   OUTSIDE_READ_FILES_MAX,
+  OUTSIDE_READ_PATCH_MAX_BYTES,
   outsideMessagePage,
   outsideReport,
   outsideThreadMessages,
@@ -47,7 +50,7 @@ import {
 import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
-import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
+import { loadProjectById, loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
 import { savePastedFile } from './attached-files'
 import type { ProjectCoordinator } from './coordinator'
 import { ThreadStartRefusal } from './coordinator'
@@ -71,7 +74,7 @@ export interface OutsideThreadsDeps {
   projectOfCheckout(workspaceId: string, root: string, folder: string, repository: string): LoadedProject | StartRefusal
   startRefusal(workspaceId: string, project: LoadedProject, from: readonly string[]): Promise<StartRefusal | null>
   coordinator(): Pick<ProjectCoordinator, 'startOutsideThread'>
-  runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson' | 'answerAsk'> & { review: Pick<ThreadReviewGit, 'changedSinceBase'> }
+  runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson' | 'answerAsk'> & { review: Pick<ThreadReviewGit, 'changedSinceBase' | 'patchSinceBase'> }
   /** The messages of a thread's chat. */
   chat(sessionId: string): Promise<ChatMessage[]>
   /** The folder of the repository that a thread works in. */
@@ -97,7 +100,7 @@ function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promi
 const PRESSES_KEPT = 200
 
 /** Whether a part of a command does what no standing approval covers: a merge, a push by force, the end of a branch. Words that sound like it in a call of Git or its hosts count too. */
-const isNeverCovered = (command: string): boolean =>
+export const isNeverCovered = (command: string): boolean =>
   collectShellCommands(command).some(({ argv }) => threadCommandNeverCovered(argv)) || (/\b(?:git|gh|glab|hub|curl|wget)\b/i.test(command) && /merge|force|mirror|delete|prune|\bpull\b/i.test(command))
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
@@ -128,7 +131,8 @@ export class OutsideThreads {
     const { request } = read
     const found = this.find(this.deps.root(workspaceId), request.id)
     if (!found) return this.refuse('thread_gone', 'The thread is no longer in the workspace.')
-    if (request.what === 'now') return { ok: true, what: 'now', report: outsideReport(found.thread), asks: outsideAsks(found.thread.asks ?? [], isNeverCovered) }
+    if (request.what === 'now') return { ok: true, what: 'now', report: outsideReport(found.thread), asks: outsideAsks(found.thread.asks ?? [], isNeverCovered, { edits: request.edits }) }
+    if (request.what === 'patch') return this.patch(found)
     return request.what === 'messages' ? this.messages(found, request) : this.changes(found)
   }
 
@@ -139,11 +143,12 @@ export class OutsideThreads {
   answer(workspaceId: string, raw: unknown): AnswerOutsideAskResult {
     const read = answerOutsideAskRequest.safeParse(raw)
     if (!read.success) throw new Error('An answer needs the thread, what it asks, and approve, allow_thread or deny.')
-    const { id, askId, answer, key } = read.data
+    const { id, askId, answer, key, project, edits } = read.data
     const press = `${workspaceId} ${id} ${askId}`
     if (key !== undefined && this.pressed.get(press) === key) return { result: 'taken' }
-    const found = this.find(this.deps.root(workspaceId), id)
-    const ask = found && outsideAsks(found.thread.asks ?? [], isNeverCovered).find((one) => one.id === askId)
+    const root = this.deps.root(workspaceId)
+    const found = project === undefined ? this.find(root, id) : this.findInChannel(root, project, id)
+    const ask = found && outsideAsks(found.thread.asks ?? [], isNeverCovered, { edits }).find((one) => one.id === askId)
     if (!ask) return { result: 'over' }
     // whoever says no needs to see less than whoever says yes
     if (ask.inApp && answer !== 'deny') return { result: 'in_app' }
@@ -160,8 +165,8 @@ export class OutsideThreads {
     return { result: 'taken' }
   }
 
-  private async messages({ thread }: Found, { after, limit }: Extract<ReadOutsideThreadRequest, { what: 'messages' }>): Promise<ReadOutsideThreadResult> {
-    const page = outsideMessagePage(outsideThreadMessages(thread, thread.sessionId ? await this.deps.chat(thread.sessionId) : []), after, limit)
+  private async messages({ thread }: Found, { after, limit, steps }: Extract<ReadOutsideThreadRequest, { what: 'messages' }>): Promise<ReadOutsideThreadResult> {
+    const page = outsideMessagePage(outsideThreadMessages(thread, thread.sessionId ? await this.deps.chat(thread.sessionId) : [], { steps, folder: thread.worktree }), after, limit)
     return page ? { ok: true, what: 'messages', ...page } : { ok: false, code: 'unknown_message', message: 'The thread has no such message.' }
   }
 
@@ -177,6 +182,15 @@ export class OutsideThreads {
       more: files.length > OUTSIDE_READ_FILES_MAX,
       base,
     }
+  }
+
+  private async patch({ project, thread }: Found): Promise<ReadOutsideThreadResult> {
+    const made = await this.deps.runner().review.patchSinceBase(thread, this.deps.folderOf(project, thread), OUTSIDE_READ_PATCH_MAX_BYTES)
+    if (made === null) return { ok: true, what: 'patch' }
+    if (made === 'gone') return { ok: true, what: 'patch', gone: true }
+    if (made === 'too_large') return { ok: true, what: 'patch', base: thread.base, tooLarge: true }
+    const { base, baseCommit, sent, patch } = made
+    return { ok: true, what: 'patch', base, baseCommit, ...(sent ? { sent: sent.toString('base64') } : {}), patch: patch.toString('base64') }
   }
 
   private async sendOnce(workspaceId: string, request: SendToOutsideThreadRequest): Promise<SendToOutsideThreadResult> {
@@ -207,7 +221,7 @@ export class OutsideThreads {
     const same = this.find(root, request.id)
     if (same) {
       this.deps.log?.info(`[threads] ${same.project.config.slug}: ${request.id} from outside already has thread ${same.thread.id}`)
-      return { ok: true, now: this.now(same), keepsLimits: true }
+      return { ok: true, now: this.now(same), keepsLimits: true, hasChanges: true }
     }
     if (this.deps.switchedOff()) return this.refuse('feature_disabled', 'Work from outside the app is switched off.')
     if (!this.deps.threadsOn()) return this.refuse('threads_off', 'Threads is off in this workspace\'s settings.')
@@ -239,6 +253,7 @@ export class OutsideThreads {
           ...(request.tellMeasured ? { tellsMeasured: true } : {}),
           ...(request.secrets ? { secrets: [...new Set(request.secrets)] } : {}),
           ...(readOnly && request.readCommands?.length ? { readCommands: [...request.readCommands] } : {}),
+          ...(request.changes ? { changes: { base: request.changes.baseCommit, file: this.saved(root, project, [{ name: 'changes.patch', mediaType: 'text/x-diff', data: request.changes.patch }])[0]! } } : {}),
         },
         budgetUsd,
         // One that looks into an alarm needs the commands that read, and the newest code: a checkout of its own, in the mode `safe`
@@ -257,7 +272,7 @@ export class OutsideThreads {
     this.deps.log?.info(`[threads] ${config.slug}: ${request.id} from outside (${request.door}) started thread ${threadId}`)
     // Its worktree takes a moment: who asked hears of the branch with the thread's first change
     void this.deps.runner().schedule(workspaceId, config.id)
-    return { ok: true, now: this.now(this.find(root, request.id)!), keepsLimits: true }
+    return { ok: true, now: this.now(this.find(root, request.id)!), keepsLimits: true, hasChanges: true }
   }
 
   private find(root: string, outsideId: string): Found | undefined {
@@ -272,6 +287,15 @@ export class OutsideThreads {
       if (thread) return { project, thread }
     }
     return undefined
+  }
+
+  /** AUT-8: a thread of a workstream that lives in a channel. Of any other, nobody outside answers what it asks. */
+  private findInChannel(root: string, projectId: string, threadId: string): Found | undefined {
+    const project = loadProjectById(root, projectId)
+    if (!project) return undefined
+    const { channelHomes, threads } = readThreadsIndex(root, project.config.slug)
+    const thread = channelHomes?.length ? threads.find(th => th.id === threadId) : undefined
+    return thread && { project, thread }
   }
 
   private now({ project, thread }: Found): OutsideThreadChange {

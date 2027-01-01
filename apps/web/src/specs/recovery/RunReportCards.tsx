@@ -58,9 +58,9 @@ export function WhatWasWritten({ report, place }: { report: RecoveryReport; plac
     <Card title={t(`${K}.numbers.title`)} data-report-written="">
       <dl className="flex min-w-0 flex-col divide-y divide-border text-label-sm">
         {rows.map(({ name, words, href }) => (
-          <div key={name} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0">
+          <div key={name} className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0 pointer-coarse:min-h-11 pointer-coarse:py-0">
             <dt className="text-foreground/70">{t(`${K}.row.name.${name}`)}</dt>
-            <dd className="ms-auto min-w-0 text-end font-medium wrap-anywhere"><ShellLink href={href} className={`${SPECS_LINK} decoration-border hover:text-accent`} data-report-number={name}>{words}</ShellLink></dd>
+            <dd className="ms-auto min-w-0 text-end font-medium wrap-anywhere"><ShellLink href={href} className={`${SPECS_LINK} decoration-border hover:text-accent pointer-coarse:inline-block pointer-coarse:py-3.5`} data-report-number={name}>{words}</ShellLink></dd>
           </div>
         ))}
       </dl>
@@ -88,8 +88,8 @@ export function WhatIsMissing({ report, place }: { report: RecoveryReport; place
   }
   return (
     <Card title={t(`${K}.missing.title`)} data-report-missing={report.missing.length}>
-      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm">
-        {report.missing.map((m) => <li key={m.what} className="min-w-0"><ShellLink href={to[m.what]} className={`wrap-anywhere ${SPECS_LINK}`} data-report-missing-of={m.what}>{missingWords(m, say)}</ShellLink></li>)}
+      <ul role="list" className="flex min-w-0 flex-col gap-1.5 text-label-sm pointer-coarse:gap-0">
+        {report.missing.map((m) => <li key={m.what} className="min-w-0"><ShellLink href={to[m.what]} className={`wrap-anywhere ${SPECS_LINK} pointer-coarse:block pointer-coarse:py-3.5`} data-report-missing-of={m.what}>{missingWords(m, say)}</ShellLink></li>)}
       </ul>
     </Card>
   )

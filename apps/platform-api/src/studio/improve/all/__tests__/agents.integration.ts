@@ -112,7 +112,8 @@ describe('the page', () => {
     await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/versions`, { base: version, message: '', files: [], deleted: ['agents/letters.yaml'] })
     expect(await inPage('letters')).toMatchObject({ isThere: false, places: [{ canLook: false }] })
     expect((await inPage('refunds'))!.isThere).toBe(true)
-    // the whole project goes: none of it is on the page
+    // the whole project goes, which it cannot while a Runtime may work with its release: none of it is on the page
+    await db()`update studio_releases set state = 'taken_back', taken_back_at = now(), taken_back_words = 'x' where project_id = ${w.project}`
     await w.j.ok(w.A.owner, 'DELETE', `/projects/${w.project}`, undefined, 204)
     expect((await page(`projectId=${w.project}`)).agents).toEqual([])
   })

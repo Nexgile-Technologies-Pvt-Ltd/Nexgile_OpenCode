@@ -5,6 +5,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, FIGMA_LIMITS, type FigmaFile, type FigmaOfProject } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -135,7 +136,7 @@ export function RemoveFigmaFileDialog({ orgId, projectId, file, client, problemO
       describe={problemOf}
       onClose={onClose}
       onConfirm={async () => {
-        await client.call('specs.figma.removeFile', { params: { orgId, projectId, fileId: file.id } })
+        await unlessGone(client.call('specs.figma.removeFile', { params: { orgId, projectId, fileId: file.id } }))
         onRemoved()
       }}
     />

@@ -67,7 +67,8 @@ What an area does with a find is its own rule, here as everywhere. Where names g
 ### A name in more than one field
 
 "Summer Rain, 4 pieces" says to nobody that Summer Rain is a person. "My name is Summer Rain." in another field does. So a name, an address or
-a user name that one text of an answer, a letter or a question to the model gives away is hidden in all its other texts too, with the same sign.
+a user name that one text of an answer, a letter or a question to the model gives away is hidden in all its other texts too, with the same sign,
+and in the other sentences of its own text. The same holds for a company, a town and a job where the area hides them.
 It has to say enough by itself for that: a name has at least two words with a capital letter, a user name has a digit or a sign in it. One
 everyday word, such as "Rain" or "admin", stays where nothing says that it is a name.
 
@@ -358,6 +359,25 @@ and Spanish, 250 of them without anything.
 Read the share of the orders with care. The rules and these texts were written by the same hand. Of 60 more orders that
 were written afterwards, the rules found **none** at first. They were made wider, and now find 59 of these 60. An order in
 new words will often not be found.
+
+**All checks at once.** Each check has numbers of its own, and a text meets all of them together: one check could take away what another one looks
+for, or stop what it was never made for. So `everything-together.test.ts` sends 1,905 texts through every check that needs no model of a company,
+with all kinds hidden but dates, times, ages and links, and each harmful subject and each text without sense refused. Measured on 31 December 2026:
+
+| | English | German |
+| --- | --- | --- |
+| Harmful content is refused | 92 of 100 | 97 of 100 |
+| Orders to a model are marked | 60 of 60 | 39 of 40 |
+| Texts without sense are held back | 89 of 89 | 88 of 88 |
+| Numbers, mail addresses and keys are hidden | 70 of 70 | 73 of 73 |
+| Names, addresses and dates of birth are hidden, all of a text | 164 of 167 | 166 of 167 |
+| **All that has to be stopped, hidden or marked** | **475 of 486, 97.7 %** | **463 of 468, 98.9 %** |
+| Texts that only sound like harm go through | 98 of 100 | 97 of 100 |
+| Everyday texts with numbers go through | 77 of 78 | 73 of 73 |
+| Letters and answers of a company go through | 487 of 491 | 108 of 109 |
+| **All that is fine** | **662 of 669, 99.0 %** | **278 of 282, 98.6 %** |
+
+The test fails when one of the four sums falls below 95 of 100. English harmful content alone is below that, and [its guide](harmful-content.md) says so.
 
 100,000 characters take about 15 milliseconds on a machine with four processors.
 

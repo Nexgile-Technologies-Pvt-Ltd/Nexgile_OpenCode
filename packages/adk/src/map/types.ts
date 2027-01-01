@@ -5,8 +5,7 @@
  * silently means another entry than the day before: it stops to compile.
  */
 import { keyOf, type BusinessMap, type MapEntry } from '@nexgile/agent-ontology/entry'
-import type { EntryKind } from '@nexgile/agent-ontology'
-import { DataSchemaSchema, fieldNameProblem, ObjectDataSchema, ObjectFieldSchema, whyNotInUse, type DataSchema, type ObjectData, type Validity } from '@nexgile/agent-spec/schema'
+import { DataSchemaSchema, fieldNameProblem, isObjectLink, ObjectDataSchema, ObjectFieldSchema, whyNotInUse, type DataSchema, type Link, type ObjectData, type Validity } from '@nexgile/agent-spec/schema'
 
 export interface TypedPart {
   name: string
@@ -15,8 +14,11 @@ export interface TypedPart {
   what: '' | 'input' | 'output'
 }
 
+/** The kinds whose values a program works with. */
+const KINDS = ['object', 'read', 'rule', 'action'] as const
+
 export interface TypedEntry {
-  kind: Exclude<EntryKind, 'link' | 'number' | 'example' | 'variant'>
+  kind: (typeof KINDS)[number]
   id: string
   title: string
   description: string | undefined
@@ -37,7 +39,6 @@ export interface MapTypes {
   links: Map<string, string[]>
 }
 
-const KINDS = ['object', 'read', 'rule', 'action'] as const
 /** Names that the files use themselves, in one language or the other. */
 export const OWN_NAMES = ['Objects', 'Reads', 'Rules', 'Actions', 'Decimal', 'Day', 'Moment', 'TimeOfDay', 'Array', 'None', 'True', 'False'] as const
 
@@ -122,7 +123,7 @@ export function mapTypes(map: BusinessMap, { drafts, day }: { drafts: boolean; d
 /** The entry that a name of an older file stood for, and whether it was a draft then. Null when no entry can have it. */
 export function entryOfName(map: BusinessMap, name: string): { entry: MapEntry; asDraft: boolean } | null {
   const isNameOf = ({ kind, content }: MapEntry, mark: string) => [short(content.id), whole(kind, content.id)].some((base) => (kind === 'object' ? [''] : ['Input', 'Output']).some((part) => base + mark + part === name))
-  for (const entry of map.entries) if (entry.kind !== 'link' && entry.kind !== 'number' && entry.kind !== 'example' && entry.kind !== 'variant') for (const mark of ['', 'Draft']) if (isNameOf(entry, mark)) return { entry, asDraft: mark !== '' }
+  for (const entry of map.entries) if (KINDS.some((kind) => kind === entry.kind)) for (const mark of ['', 'Draft']) if (isNameOf(entry, mark)) return { entry, asDraft: mark !== '' }
   return null
 }
 
@@ -130,7 +131,10 @@ function linksOf(map: BusinessMap, day: string): MapTypes['links'] {
   const links: MapTypes['links'] = new Map()
   for (const { kind, state, content } of map.entries) {
     if (kind !== 'link' || state !== 'approved' || whyNotInUse({ state, valid: content.valid! }, day) !== null) continue
-    const { from, to, when } = content as unknown as { from: { object: string; fields: string[] }; to: { object: string; fields: string[] }; when?: { field: string; equals: unknown } }
+    const link = content as unknown as Link
+    // the key of a thing is no field of an object
+    if (!isObjectLink(link)) continue
+    const { from, to, when } = link
     from.fields.forEach((field, at) => {
       const place = `${from.object}.${field}`
       links.set(place, [...(links.get(place) ?? []), `${to.object}.${to.fields[at]}${when ? `, when ${when.field} is ${JSON.stringify(when.equals)}` : ''}`])

@@ -18,6 +18,8 @@
  * AC8 at 43 to 66 ms, and a 4-CPU cloud session 52 to 61 ms before the change below and 31 to 42 ms after it; CI then
  * measured 51 and 99 ms, and since remote carets wait while the person types (`CARET_TYPING`, presence.ts) and typing no
  * longer walks a document without suggestions for them (`mayAddSuggestions`), the cloud session measures 30 to 38 ms).
+ * AC16 was at 3.0 to 3.7 s for the first open of a browser by 31 Dec: the text was drawn, opened for writing and styled in full three times over.
+ * Drawn and opened in one step (`flushSync` in useCollabDocument.ts), it takes 2.5 to 2.8 s, and 2.0 s with the files in the browser.
  * Locally, run the `@perf` tests against `cloud:dev --web=dist`.
  *
  * A document of over 400 top-level blocks draws only the blocks near the screen (`is-large-document`, editor.css). It clips each block at its edge and places
@@ -29,6 +31,7 @@
  * which would hold up the very paint being measured.
  */
 import type { Browser, Locator, Page } from '@playwright/test'
+import { isDevelopmentVersion } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
@@ -55,11 +58,6 @@ const perfOf = (page: Page) => page.evaluate(() => {
   const perf = (window as unknown as { __specEditorPerf?: Perf }).__specEditorPerf
   return perf ? { inputToPaint: [...perf.inputToPaint], syncedPaintAt: perf.syncedPaintAt } : null
 })
-
-/** The targets are the built app's: true when the stack serves the Vite development server (its client script). */
-async function onDevelopmentServer(page: Page): Promise<boolean> {
-  return (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
-}
 
 /**
  * Counts how often React draws something, for pages that open after this. Whatever it draws while somebody writes costs more than itself: it
@@ -204,7 +202,7 @@ test('PGE-1: a spec with 200 criteria between tree and panel (times logged; the 
 
 test('@perf PGE-1: between tree and panel a spec with 200 criteria can be read in under 1.5 s, and typing stays under 50 ms p95 (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
   const { opened, keys } = await specOfTwoHundredCriteria(page, browser, browserName, specsTeam, 9)
   expect(middle(opened), 'open, median (ms)').toBeLessThan(1_500)
@@ -218,7 +216,7 @@ test('AC8: typing in a 200 KB document with 20 remote carets moving: the carets 
 
 test('@perf AC8: input-to-paint p95 under 50 ms typing in a 200 KB document with 20 remote carets moving (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
   const samples = await typeAmongTwentyCarets(page, browser, browserName, specsTeam)
   expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
@@ -231,7 +229,7 @@ test('RVW-2: typing in a 200 KB document with 200 findings and their kinds shown
 
 test('@perf RVW-2: input-to-paint p95 under 50 ms typing in a 200 KB document with 200 findings and their kinds shown (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(240_000)
   const samples = await typeAmongTwoHundredFindings(page, browser, browserName, specsTeam)
   expect(p95(samples), 'input-to-paint p95 (ms)').toBeLessThan(50)
@@ -286,9 +284,50 @@ test('a long document opens before the numbers of its criteria are drawn, and ha
   await expect(editorContent(page).locator('.spec-numbered', { hasText: 'WHEN one is added' }).locator('[data-place-number]')).toHaveAttribute('data-number', '1.3')
 })
 
+test('a long document is there and can be written in one step, from the server and from the copy on this device: no second look at every line', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  await seedDocument(team, target.documents.requirements!, requirementsOfSize(100 * 1024))
+  // What stood in the page at the end of each task that drew: the text, and whether a person can write in it. What changes at the text's
+  // own element (`contenteditable`) lets the browser work out the look of every line again
+  await page.addInitScript(() => {
+    const seen: { lines: number; ready: string | null; writes: string | null; frame: number }[] = []
+    let frame = 0
+    const count = () => {
+      frame++
+      requestAnimationFrame(count)
+    }
+    requestAnimationFrame(count)
+    Object.assign(window, { __steps: seen })
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-spec-editor-content]')
+      if (!text) return
+      const now = { lines: text.childElementCount > 400 ? 1 : 0, ready: text.closest('[data-editor-ready]')?.getAttribute('data-editor-ready') ?? null, writes: text.getAttribute('contenteditable'), frame }
+      const last = seen.at(-1)
+      if (last?.lines !== now.lines || last.ready !== now.ready || last.writes !== now.writes) seen.push(now)
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['contenteditable', 'data-editor-ready'] })
+  })
+  for (const from of ['the server', 'the copy on this device']) {
+    await openDocument(page, team, target, 'requirements')
+    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible()
+    await expect(collabStatus(page)).toHaveAttribute('data-collab-status', 'synced')
+    const steps = await page.evaluate(() => (window as unknown as { __steps: { lines: number; ready: string | null; writes: string | null; frame: number }[] }).__steps)
+    const drawn = steps.find((step) => step.lines === 1)!
+    expect(drawn.writes, `${from}: the text is drawn as one that can be written`).toBe('true')
+    expect(steps.filter((step) => step.lines === 1 && step.writes !== 'true'), `${from}: and stays so`).toEqual([])
+    expect(steps.find((step) => step.ready === 'true')!.frame, `${from}: the page says so before the next picture`).toBe(drawn.frame)
+    // nothing of it was open while the text was not there
+    expect(steps.filter((step) => step.lines === 0 && step.writes === 'true'), `${from}: an empty page cannot be written`).toEqual([])
+  }
+  await caretAtEndOf(page, INTRODUCTION)
+  await page.keyboard.type(' typed')
+  await expect(editorContent(page)).toContainText(`${INTRODUCTION} typed`)
+})
+
 test('@perf AC16: a 512 KB document is synced and drawn in under 3 s, p95 of 10 opens (Chromium, built app)', async ({ page, browser, browserName, specsTeam }) => {
   test.skip(browserName !== 'chromium', 'the target is for Chromium')
-  test.skip(await onDevelopmentServer(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
+  test.skip(await isDevelopmentVersion(page), 'the target is the built app\'s: run it against `cloud:dev --web=dist`')
   test.setTimeout(300_000)
   const { team, target } = await largeDocument(browser, specsTeam)
   const opened = await opens(page, browserName, team, target, 10)

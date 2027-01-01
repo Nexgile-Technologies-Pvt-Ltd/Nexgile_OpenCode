@@ -376,6 +376,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ harms: harms('ask'), raisesApproval: true }),
   checked({ place: 'to_system', verdict: 'refuse', checks: [{ check: 'Export control', says: 'refuse', reason: 'We send nothing to Atlantis' }, { check: 'Second', says: 'note', reason: null }] }),
   checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: '101 pieces' }, { check: 'Second', says: 'ask', reason: null, isAway: true }] }),
+  checked({ place: 'input', found: found('hide', ['name']), checks: [{ check: 'Azure AI Language', says: 'note', reason: 'Person' }] }),
+  checked({ place: 'input', checks: [{ check: 'Azure AI Language', says: 'note', reason: 'Person' }] }),
   checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: null, isAway: true }], gaps: [{ kind: 'outside_check_failed', by: 'Export control', count: 1 }] }),
   checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
@@ -465,13 +467,21 @@ describe('every event has a sentence in every language', () => {
     // what stands in a fact or a word of the pages is not a sentence
     const keys = Object.keys(LOCALES.de).filter((key) => /^runs\.(story|content\.(kind|mark|gap)|code)\./.test(key))
     const ofTheStory = /^runs\.story\.(rounds_|items|loop|branches|helper$|helpers|workers|item$|round$|chosen|stepOpen)/
+    // an event that never reads a text is the same without it, so each text is taken away from those alone that read it
+    const readers = new Map<string, typeof events>()
+    for (const view of events) {
+      const read = new Set<string>()
+      const watched = new Proxy(LOCALES.de, { get: (texts, key: string) => { read.add(key); return texts[key] } })
+      sentenceOf(view, around(view), new Words(makeTexts('de', watched), NAMES, wordsFor('de', events).times))
+      for (const key of read) readers.set(key, [...(readers.get(key) ?? []), view])
+    }
     const notFound: string[] = []
     for (const key of keys) {
       if (ofTheStory.test(key)) continue
       const { [key]: _, ...lacking } = LOCALES.de
       const words = new Words(makeTexts('de', lacking), NAMES, wordsFor('de', events).times)
       try {
-        for (const view of events) sentenceOf(view, around(view), words)
+        for (const view of readers.get(key) ?? []) sentenceOf(view, around(view), words)
         notFound.push(key)
       } catch (err) {
         expect(String(err)).toContain('There is no text')
@@ -696,6 +706,19 @@ test('an agent of another package has its own name and that of its package, and 
   expect(sentenceOf(told[1]!, other, wordsFor('en', told)).facts.some(({ pages }) => pages)).toBe(false)
   // it stands below the agent that asked, as every helper
   expect(placeOf(step)).toMatchObject({ callerKey: 'assess', id: 'credit-check.expert' })
+})
+
+test('our own check of the rules in words has its name and its reason in both languages, and one of the company keeps its own', () => {
+  const event = checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'rules in words', says: 'ask', reason: 'The model that judges the text gave no answer.', isAway: true }, { check: 'exports', says: 'ask', reason: 'Look at it.' }] })
+  const [view] = views([event])
+  const of = (language: 'en' | 'de') => {
+    const { text, facts } = sentenceOf(view!, other, wordsFor(language, [view!]))
+    return `${text} ${JSON.stringify(facts)}`
+  }
+  expect(of('en')).toContain('“rules in words”')
+  expect(of('de')).toContain('„Regeln in Worten“')
+  expect(of('de')).toContain('{"name":"Regeln in Worten","value":"Das Modell, das den Text beurteilt, hat nicht geantwortet."}')
+  expect(of('de')).toContain('{"name":"exports","value":"Look at it."}')
 })
 
 test('a text of somebody else stays one line and brings no text of ours with it', () => {

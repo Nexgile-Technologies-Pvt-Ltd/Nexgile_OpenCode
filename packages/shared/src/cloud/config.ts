@@ -158,6 +158,11 @@ export const NEXGILE_SPECS_SOURCE_SLUG = 'nexgile-specs'
  * and `skills:write` (load the organisation's Skills Library, publish a skill to it).
  */
 export const NEXGILE_CLOUD_SCOPES = ['specs:read', 'specs:write', 'workspaces:connect', 'skills:read', 'skills:write'] as const
+/**
+ * CLI-2: threads in the cloud from the terminal: read them, start them and write to them, and say yes or no to what they ask. Asked for only where the
+ * cloud names them for `<address>/api`, because an older one refuses a sign-in with a scope that it does not know.
+ */
+export const NEXGILE_CLOUD_THREAD_SCOPES = ['cowork:read', 'cowork:write', 'cowork:approve'] as const
 /** The scopes a workspace's `nexgile-specs` source asks for (its MCP sign-in; covered by the account's grant). */
 export const NEXGILE_CLOUD_SPECS_SCOPES = ['specs:read', 'specs:write'] as const
 /** The scope a gateway token needs (HND-05). */

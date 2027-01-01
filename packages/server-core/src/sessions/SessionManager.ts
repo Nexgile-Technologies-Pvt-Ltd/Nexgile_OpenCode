@@ -70,18 +70,22 @@ import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
 import * as ownSignIns from './session-manager/own-sign-ins'
 import { setOwnSignInAsker, setOwnSignIns, type OwnSignInsHost } from '@nexgile/shared/sources/own-sign-ins'
+import { lookForComputers, type ComputersHost } from './session-manager/computers'
 import { lookForDatabases, type DatabasesHost } from './session-manager/databases'
 import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { goOnAfterBudget, goOnWith, leaveBudgetWait, type WentOn, nextBudgetWait, stopTurnAtBudget } from './session-manager/budget-end'
 import { actsForOf, alsoFrom, comesFrom, setWorksFor, spendingOf, type SessionWork, type SessionWorkKind } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/git/person-git'
+import type { CloudSignInHost } from '@nexgile/shared/sandbox'
+import * as cloudSignIn from './session-manager/cloud-sign-in'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
+import { checkStarts } from './session-manager/task-checks'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -119,6 +123,7 @@ import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
 import { costWithSubtasks, modelsUsedBy, subtasksOf, tryOutInChild, waitedSubtasksOf } from './session-manager/delegation'
 import type { PendingPermissionAsk } from '../handlers/session-manager-interface'
+import { chatsOfWorkspace, chatToLookAt, type ChatInWorkspace, type ChatToLookAt } from './session-manager/look-back'
 import * as transfer from './session-manager/transfer'
 import * as moves from './session-manager/moves'
 import type { MoreOfChat, NewChat, Partner } from '../chat-moves/take'
@@ -130,6 +135,7 @@ import * as messageRules from './session-manager/message-rules'
 import * as mcpElicitation from './session-manager/mcp-elicitation'
 import * as userQuestions from './session-manager/user-questions'
 import { onComputerUseAllowedAppsRemoved, setComputerUsePlace, setComputerUseUnavailableReason, type ComputerUseController, type ComputerUseHost, type ComputerUsePermissionAnswer, type ComputerUsePermissionPrompt } from '@nexgile/shared/computer-use'
+import type { PhoneToolHost } from '@nexgile/shared/agent/phone-tool'
 import { bindDevServerHost, type DevServerHost } from '@nexgile/shared/dev-servers'
 import { mergeSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import * as specRequest from './session-manager/spec-request'
@@ -229,7 +235,7 @@ export class SessionManager implements ISessionManager {
     description?: string
     arguments?: import('@nexgile/core/types').PermissionArgument[]
     change?: import('@nexgile/core/types').PermissionFileChange
-    alwaysAsk?: 'deletion' | 'protected_path' | 'rules'
+    alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules'
     at?: string
   }> = new Map()
   // Privileged approval binding + audit logger
@@ -292,6 +298,8 @@ export class SessionManager implements ISessionManager {
   browserPaneFnsOverride: ((sessionId: string) => BrowserPaneFns | null) | null = null
   /** Desktop screen capture + input (Electron main only); null where computer use is unavailable. */
   computerUseHost: ComputerUseHost | null = null
+  /** The phones of a cloud workspace (MCH-8), which its runner has. */
+  phoneToolHost: PhoneToolHost | null = null
   devServerHost: DevServerHost | null = null
   /** Where the specs of a Cowork workspace's repositories come from (CWK-1): the cloud runner sets it. */
   coworkSpecsHost: CoworkSpecsHost | null = null
@@ -299,6 +307,8 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** Which cloud accounts of the organisation the commands are signed in to (MCH-13): the cloud runner sets it. */
+  cloudSignInHost: CloudSignInHost | null = null
   /** The sources that each person signs in to with their own account (CTL-7): the cloud runner sets it. */
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
@@ -307,6 +317,8 @@ export class SessionManager implements ISessionManager {
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
   databasesHost: DatabasesHost | null = null
+  /** Folders of people's own computers, for their own chats (CLI-7): the cloud runner sets it. */
+  computersHost: ComputersHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -473,6 +485,11 @@ export class SessionManager implements ISessionManager {
     this.browserPaneFnsOverride = fn
   }
 
+  /** Provide the workspace's phones (the cloud runner). Sessions get `phone_tool` while `setPhoneToolOffered` says so. */
+  setPhoneToolHost(host: PhoneToolHost): void {
+    this.phoneToolHost = host
+  }
+
   /** Provide the desktop computer use host (Electron main). Sessions get `computer_use` while it is on in Settings. */
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
@@ -524,6 +541,15 @@ export class SessionManager implements ISessionManager {
     this.personGitHost = host
     this.stopPersonGit?.()
     this.stopPersonGit = host?.onAsk((ask, state) => personGit.onGitAccount.call(this, ask, state)) ?? null
+  }
+
+  setCloudSignInHost(host: CloudSignInHost | null): void {
+    this.cloudSignInHost = host
+  }
+
+  /** What a session works at now, for `CloudSignInHost`; null for one that is not here. */
+  signInWork(sessionId: string): { chat: string; folder: string | undefined; from: string[] } | null {
+    return cloudSignIn.signInWorkOf.call(this, sessionId)
   }
 
   setOwnSignInsHost(host: OwnSignInsHost | null): void {
@@ -644,6 +670,15 @@ export class SessionManager implements ISessionManager {
   /** The databases that the people of this Cowork workspace may ask (WIS-4). */
   setDatabasesHost(host: DatabasesHost | null): void {
     this.databasesHost = host
+  }
+
+  /** The computers of whose folders the people of this Cowork workspace let their own chats use some (CLI-7). */
+  setComputersHost(host: ComputersHost | null): void {
+    this.computersHost = host
+  }
+
+  lookForComputers(managed: ManagedSession): Promise<void> {
+    return lookForComputers(this.computersHost, managed, id => this.sessions.get(id))
   }
 
   lookForDatabases(managed: ManagedSession): Promise<void> {
@@ -1548,6 +1583,14 @@ export class SessionManager implements ISessionManager {
     return costWithSubtasks.call(this, sessionId)
   }
 
+  chatToLookAt(sessionId: string): Promise<ChatToLookAt | null> {
+    return chatToLookAt.call(this, sessionId)
+  }
+
+  chatsOfWorkspace(workspaceId: string): ChatInWorkspace[] {
+    return chatsOfWorkspace.call(this, workspaceId)
+  }
+
   modelsUsedBy(sessionId: string): SessionModelUsed[] {
     return modelsUsedBy.call(this, sessionId)
   }
@@ -1923,6 +1966,11 @@ export class SessionManager implements ISessionManager {
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
   startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer> {
     return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-4: scripts of the workspace say whether what came in starts a run. */
+  checkStarts(workspaceId: string, runs: unknown): Promise<{ results: import('@nexgile/shared/threads/task-starts').TaskCheckSaid[] }> {
+    return checkStarts(workspaceId, runs)
   }
 
   /** AUT-5: automations.json changed, or the workspace was opened. */

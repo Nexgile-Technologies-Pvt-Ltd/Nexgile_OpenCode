@@ -46,6 +46,7 @@ import { testBugPath, testCasePath } from '../paths'
 import { BugFields, BugStatusBadge, NewBugDialog, useBugList, type BugValues } from './bug-parts'
 import { bugNumberOf, fileBugFaults, NO_BUG_FILTERS } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
+import { NotRecorded } from './NotRecorded'
 import { CaseTestData } from './data/CaseTestData'
 import { faultOf, testsRights } from './model'
 import { AgentMark, AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
@@ -661,6 +662,18 @@ export function ExecutionPanel({
               }}
               onCancel={closeForm}
             />
+          ) : form ? (
+            <NotRecorded
+              result={form.result}
+              comment={form.comment === e.comment ? '' : form.comment}
+              bug={form.bug}
+              hasEnded={e.runStatus === 'completed'}
+              onLogBug={canFileBugs ? () => setLogging(true) : undefined}
+              onPutAway={() => {
+                setForm(null)
+                setProblem(null)
+              }}
+            />
           ) : null
         }
         evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} preview />}
@@ -683,10 +696,14 @@ export function ExecutionPanel({
           people={writers}
           where={{ executionId: e.id }}
           whereLabel={t('specs.tests.bugs.new.fromExecution', { key: e.caseKey, result: t(RESULT_KEYS[e.result]) })}
-          description={e.comment}
+          title={form?.bug?.title}
+          description={form ? form.bug?.description || form.comment : e.comment}
           onClose={() => setLogging(false)}
           onCreated={(created) => {
             setLogging(false)
+            // what the run did not take is a bug now
+            if (form) setForm(null)
+            setProblem(null)
             setLogged({ key: created.bug.key })
             bugList.reload()
           }}

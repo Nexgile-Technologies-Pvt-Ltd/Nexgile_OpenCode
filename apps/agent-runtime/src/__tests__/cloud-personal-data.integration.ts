@@ -155,6 +155,19 @@ describe('on', () => {
     expect(vendors.refused).toEqual([])
   })
 
+  test('what it alone finds does not stand in the name of a case either, which every list shows', async () => {
+    await choose('content', { places: { input: { tax_id: 'hide', name: 'hide' } } })
+    expect((await choose('checks', hides(['input']))).status).toBe(200)
+    const refusedStart = await start(`TFN ${NUMBER}`, 'the lamp')
+    expect(refusedStart.status).toBe(400)
+    expect(refusedStart.body.error.reason).toBe('case_key_hidden')
+    expect(JSON.stringify([refusedStart.body, (await ask('GET', '/runs')).body, t.lines])).not.toContain(NUMBER)
+    // the same number in the letter alone hides nothing of a name that says something else
+    const { status, body } = await start('P-4711', `my TFN ${NUMBER}`)
+    expect(status).toBe(201)
+    expect((await look(body.runId)).caseKey).toBe('P-4711')
+  })
+
   test('it fails with a part of the texts: once more is enough. Twice, and what the area chose happens, while our own check goes on', async () => {
     await choose('checks', hides(['input']))
     const { body: { runId } } = await start('P-3', 'my order <fails once>')

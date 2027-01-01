@@ -127,6 +127,7 @@ const DAY_MS = 86_400_000
 const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   defaultPermissionMode: 'settings.enterprise.managed.key.defaultPermissionMode',
   allowBypassPermissions: 'settings.enterprise.managed.key.allowBypassPermissions',
+  allowCloudFolders: 'settings.enterprise.managed.key.allowCloudFolders',
   highestPermissionMode: 'settings.enterprise.managed.key.highestPermissionMode',
   allowedModels: 'settings.enterprise.managed.key.allowedModels',
   allowedMcpServers: 'settings.enterprise.managed.key.allowedMcpServers',
@@ -165,6 +166,8 @@ function ManagedSettingsSection() {
         return t(permissionLevelLabelKey(settings.highestPermissionMode))
       case 'allowBypassPermissions':
         return settings.allowBypassPermissions === false ? t('settings.enterprise.managed.bypassForbidden') : t('settings.enterprise.managed.bypassAllowed')
+      case 'allowCloudFolders':
+        return settings.allowCloudFolders === false ? t('settings.enterprise.managed.cloudFoldersForbidden') : t('settings.enterprise.managed.cloudFoldersAllowed')
       case 'allowedModels':
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {

@@ -4,7 +4,7 @@ import { LOCALES, makeTexts } from '../../i18n/all.ts'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { indexRun } from '../run-index.ts'
 import { sentenceOf } from '../sentence.ts'
-import { sourceName, sourcesOf } from '../sentenced.ts'
+import { sourceName, sourcesOf } from '../source-name.ts'
 import { minutes, NAMES, started, views, wordsFor } from './made-up.ts'
 
 const [en, de] = [makeTexts('en', LOCALES.en), makeTexts('de', LOCALES.de)]

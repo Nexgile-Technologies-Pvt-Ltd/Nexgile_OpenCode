@@ -1,0 +1,41 @@
+/** How the graph says what an entry is (GRF-1), in the words of docs/cloud/company-map-words.md. */
+import type { TFunction } from 'i18next'
+import { Blocks, Box, Calculator, Eye, Gavel, Link2, MessageCircleQuestionMark, WholeWord, Zap, type LucideIcon } from 'lucide-react'
+import type { GraphEntry, GraphKind, GraphLine, GroupBy } from '@nexgile/agent-ontology/graph'
+import type { IconName } from '@nexgile/agent-picture/map'
+import { written } from '@nexgile/agent-spec/signs'
+import { activeLanguage, numberFormat, startSentence } from '../../format'
+import type { GraphState } from './address'
+
+/** The same signs as in Studio's map, in the page and in the picture. */
+export const KIND_ICON: Readonly<Record<GraphKind, LucideIcon>> = { thing: Blocks, object: Box, link: Link2, number: Calculator, word: WholeWord, rule: Gavel, read: Eye, action: Zap, example: MessageCircleQuestionMark }
+export const KIND_SIGN: Readonly<Record<Exclude<GraphKind, 'link'>, IconName>> = { thing: 'blocks', object: 'box', number: 'calculator', word: 'word', rule: 'gavel', read: 'eye', action: 'zap', example: 'question' }
+
+export const kindWord = (t: TFunction, kind: GraphKind): string => t(`companyMap.kind.${kind}`)
+export const stateWord = (t: TFunction, state: GraphState): string => t(`companyMap.state.${state}`)
+/** What people call it. A sign that nobody sees is written out, so that two names that look the same are not. */
+export const nameOf = ({ title, id }: Pick<GraphEntry, 'title' | 'id'>): string => written(title.trim() || id)
+
+/** The names of the people who are responsible, by `person:` and their id. */
+export type People = Readonly<Record<string, string>>
+/** `role:sales-head` as "Sales head": a role has no other name in an entry. */
+export function ownerWord(t: TFunction, owner: string | undefined, people: People = {}): string {
+  if (!owner) return t('companyMap.graph.filter.noOwner')
+  const [, kind, name] = /^(role|person):(.+)$/s.exec(owner) ?? []
+  if (!name) return written(owner)
+  if (kind === 'person') return written(people[owner] ?? name)
+  return written(startSentence(name.replace(/[-_]+/g, ' ').trim()))
+}
+export function groupWord(t: TFunction, by: GroupBy, name: string, people?: People): string {
+  if (name === '') return t(by === 'source' ? 'companyMap.graph.filter.noSource' : by === 'area' ? 'companyMap.graph.filter.noArea' : 'companyMap.graph.filter.noOwner')
+  return by === 'owner' ? ownerWord(t, name, people) : written(name)
+}
+export const shareWord = (share: number): string => numberFormat(activeLanguage(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(share)
+/** What stands on a line: the word of a link, and how sure it is as long as nobody has approved it. */
+export function wordOf({ word, entry, state }: Pick<GraphLine, 'word' | 'entry' | 'state'>): string | undefined {
+  if (word === undefined) return undefined
+  const text = written(word)
+  return entry?.share === undefined || state === 'approved' ? text : `${text} ${shareWord(entry.share)}`
+}
+/** The word between two entries in a sentence: "Order *was placed by* Customer". */
+export const betweenWord = (t: TFunction, line: GraphLine): string => wordOf(line) ?? t(line.kind === 'part' ? 'companyMap.graph.isPart' : 'companyMap.graph.about')

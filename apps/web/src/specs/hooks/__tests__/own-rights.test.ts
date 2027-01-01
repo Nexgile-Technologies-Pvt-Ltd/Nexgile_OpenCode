@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { concernsReader, isSameProject, losesRights, newsOf } from '../use-own-rights'
+import { allowsLess, concernsReader, isSameProject, losesRights, newsOf } from '../use-own-rights'
 
 const project = (over: Partial<SpecProjectDetail> = {}): SpecProjectDetail => ({
   id: 'p1', orgId: 'o1', key: 'SHOP', name: 'Shop', description: null, visibility: 'private', myRole: 'editor',
@@ -34,6 +34,12 @@ describe('what changed for the reader', () => {
     expect(losesRights(project(), viewer)).toBe(true)
     expect(losesRights(viewer, project())).toBe(false)
     expect(losesRights(project(), project({ areas: [] }))).toBe(true)
+  })
+  test('an answer of the page itself allows less: an action is missing, or a yes became a no', () => {
+    expect(allowsLess(['tests.read', 'tests.write'], ['tests.read'])).toBe(true)
+    expect(allowsLess(['tests.read'], ['tests.read', 'tests.write'])).toBe(false)
+    expect(allowsLess([], ['tests.read'])).toBe(false)
+    expect([allowsLess(true, false), allowsLess(false, true), allowsLess(true, true)]).toEqual([true, false, false])
   })
   test('a new name is no news', () => {
     expect(newsOf(project(), project({ name: 'New shop' }), true)).toBeNull()

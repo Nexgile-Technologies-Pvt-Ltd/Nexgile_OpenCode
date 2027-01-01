@@ -39,6 +39,8 @@ import {
   type OrgModelWords,
   type PutAiPolicyBody,
   type PutOrgDictationBody,
+  type OrgTalk,
+  type PutOrgTalkBody,
   type PutOrgModelWordsBody,
   type UpdateAiConnectionBody,
   type ValidationIssue,
@@ -58,6 +60,7 @@ import { textArray } from '../oauth/clients.ts'
 import { dictationConnections, dictationPlaceOf, getDictation } from '../dictation/place.ts'
 import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
 import { chosenWords, gone, isSame, offerOf, standing, suggestWords } from './model-words.ts'
+import { getTalk, talkChoiceOf, talkVoices } from '../../cowork/talk/place.ts'
 import { connectionIssues, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
 
 /** PLT-09's label of a connection key (associated data `org-ai-connection:<orgId>:<connectionId>:<keyVersion>`). */
@@ -109,6 +112,7 @@ interface PolicyRow {
   default_permission_mode: AiPermissionMode | null
   allow_bypass_permissions: boolean
   allow_workspace_connections: boolean
+  allow_look_back: boolean
   default_connection_slug: string | null
   uses_ai: boolean
   version: number
@@ -154,13 +158,14 @@ function connectionOf(r: ConnectionRow, workspaceIds: string[], showKey: boolean
 export type OrgAiPolicy = AiPolicy & { usesAi: boolean }
 
 function policyOf(r: PolicyRow | undefined): OrgAiPolicy {
-  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, defaultConnectionSlug: null, usesAi: true, version: 0, updatedAt: null }
+  if (!r) return { allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowBypassPermissions: true, allowWorkspaceConnections: true, allowLookBack: true, defaultConnectionSlug: null, usesAi: true, version: 0, updatedAt: null }
   return {
     allowedModels: r.allowed_models,
     allowedMcpServers: r.allowed_mcp_servers,
     defaultPermissionMode: r.default_permission_mode,
     allowBypassPermissions: r.allow_bypass_permissions,
     allowWorkspaceConnections: r.allow_workspace_connections,
+    allowLookBack: r.allow_look_back,
     defaultConnectionSlug: r.default_connection_slug,
     usesAi: r.uses_ai,
     version: Number(r.version),
@@ -179,6 +184,7 @@ function holdsNoPolicy(p: AiPolicy): boolean {
     p.defaultPermissionMode === null &&
     p.allowBypassPermissions &&
     p.allowWorkspaceConnections &&
+    p.allowLookBack !== false &&
     p.defaultConnectionSlug === null
   )
 }
@@ -196,7 +202,7 @@ const columns = (tx: OrgTx) =>
 /** The organisation's AI policy (the defaults before its first change), in the caller's transaction. */
 export async function readAiPolicy(tx: OrgTx): Promise<OrgAiPolicy> {
   const rows = await tx.named('ai_settings.policy_get')<PolicyRow>`
-    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, uses_ai, version, updated_by, updated_at
+    select allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, allow_look_back, default_connection_slug, uses_ai, version, updated_by, updated_at
     from org_ai_policies where org_id = ${tx.orgId}`
   return policyOf(rows[0])
 }
@@ -457,6 +463,7 @@ export class AiSettingsService {
       defaultPermissionMode: body.defaultPermissionMode,
       allowBypassPermissions: body.allowBypassPermissions ?? current.allowBypassPermissions,
       allowWorkspaceConnections: body.allowWorkspaceConnections,
+      allowLookBack: body.allowLookBack ?? current.allowLookBack ?? true,
       defaultConnectionSlug: body.defaultConnectionSlug,
     }
     // New sessions cannot start with the level that nothing may run with
@@ -485,6 +492,10 @@ export class AiSettingsService {
       details.changed.push('allow_workspace_connections')
       details.allow_workspace_connections = next.allowWorkspaceConnections
     }
+    if (next.allowLookBack !== current.allowLookBack) {
+      details.changed.push('allow_look_back')
+      details.allow_look_back = next.allowLookBack
+    }
     if (next.defaultConnectionSlug !== current.defaultConnectionSlug) {
       details.changed.push('default_connection_slug')
       details.default_connection_slug = next.defaultConnectionSlug
@@ -494,14 +505,14 @@ export class AiSettingsService {
     const now = new Date(this.o.now())
     const [row] = await tx.named('ai_settings.policy_put')<PolicyRow>`
       insert into org_ai_policies (org_id, allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections,
-        default_connection_slug, version, updated_by, updated_at)
+        allow_look_back, default_connection_slug, version, updated_by, updated_at)
       values (${tx.orgId}, ${textList(next.allowedModels)}::text[], ${textList(next.allowedMcpServers)}::text[], ${next.defaultPermissionMode},
-        ${next.allowBypassPermissions}, ${next.allowWorkspaceConnections}, ${next.defaultConnectionSlug}, 1, ${actor.userId}, ${now})
+        ${next.allowBypassPermissions}, ${next.allowWorkspaceConnections}, ${next.allowLookBack}, ${next.defaultConnectionSlug}, 1, ${actor.userId}, ${now})
       on conflict (org_id) do update set allowed_models = excluded.allowed_models, allowed_mcp_servers = excluded.allowed_mcp_servers,
         default_permission_mode = excluded.default_permission_mode, allow_bypass_permissions = excluded.allow_bypass_permissions,
-        allow_workspace_connections = excluded.allow_workspace_connections, default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
+        allow_workspace_connections = excluded.allow_workspace_connections, allow_look_back = excluded.allow_look_back, default_connection_slug = excluded.default_connection_slug, version = org_ai_policies.version + 1, updated_by = excluded.updated_by,
         updated_at = excluded.updated_at
-      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, default_connection_slug, uses_ai, version,
+      returning allowed_models, allowed_mcp_servers, default_permission_mode, allow_bypass_permissions, allow_workspace_connections, allow_look_back, default_connection_slug, uses_ai, version,
         updated_by, updated_at`
     await this.bump(tx, now)
     await this.audit(tx, actor, 'ai_policy.updated', { type: 'organization', id: tx.orgId }, details)
@@ -632,6 +643,30 @@ export class AiSettingsService {
   }
 
   /**
+   * EVR-4: who speaks the answers of a talk, and how long each person may talk in a day. It has a version of its own, as the dictation has. No runner hears of it.
+   * Audited `ai_talk.updated` when it changed.
+   */
+  async putTalk(tx: OrgTx, actor: AiSettingsActor, body: PutOrgTalkBody): Promise<OrgTalk> {
+    await this.lock(tx)
+    const current = await talkChoiceOf(tx)
+    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    const { place, minutesPerDay } = body
+    const named = (one: PutOrgTalkBody['place']) => (one.kind === 'connection' ? one.connection : null)
+    if (place.kind !== current.place.kind || named(place) !== named(current.place) || minutesPerDay !== current.minutesPerDay) {
+      if (place.kind === 'connection' && !(await talkVoices(tx)).some((one) => one.connection === place.connection)) {
+        refuseIssues([{ path: 'body.place.connection', message: 'web.settings.ai.talk.notOffered' }])
+      }
+      const now = new Date(this.o.now())
+      await tx.named('ai_settings.talk.put')`
+        insert into org_ai_policies (org_id, talk, talk_version, talk_at, updated_by, updated_at)
+        values (${tx.orgId}, ${{ place, minutesPerDay }}::jsonb, 1, ${now}, ${actor.userId}, ${now})
+        on conflict (org_id) do update set talk = excluded.talk, talk_version = org_ai_policies.talk_version + 1, talk_at = excluded.talk_at`
+      await this.audit(tx, actor, 'ai_talk.updated', { type: 'organization', id: tx.orgId }, { place: place.kind, ...(place.kind === 'connection' ? { connection: place.connection } : {}), minutesPerDay })
+    }
+    return getTalk(tx, { userId: actor.userId, mayTalk: true, mayChange: true }, this.o.now())
+  }
+
+  /**
    * PLT-15's `ai-settings` answer for one workspace's runner, in the caller's transaction: the connections whose scope
    * includes the workspace with their keys decrypted, the policy's managed keys, and the version of that moment. A key
    * that fails to decrypt fails the whole answer (`KeyUnavailableError`, 503): never a partial list.
@@ -682,6 +717,7 @@ export class AiSettingsService {
       ...(p.defaultPermissionMode !== null ? { defaultPermissionMode: p.defaultPermissionMode } : {}),
       ...(p.allowBypassPermissions ? {} : { allowBypassPermissions: false }),
       allowWorkspaceConnections: p.allowWorkspaceConnections,
+      ...(p.allowLookBack === false ? { allowLookBack: false } : {}),
       ...(p.defaultConnectionSlug !== null && listed.has(p.defaultConnectionSlug) ? { defaultConnectionSlug: `${ORG_CONNECTION_SLUG_PREFIX}${p.defaultConnectionSlug}` } : {}),
       ...(place.kind === 'connection' ? { dictation: { kind: place.kind, connection: `${ORG_CONNECTION_SLUG_PREFIX}${place.connection}` } } : place.kind === 'browser' ? { dictation: place } : {}),
     }

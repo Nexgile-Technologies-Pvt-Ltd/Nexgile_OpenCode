@@ -34,7 +34,7 @@ test('the score of conversations and of each tool is told apart from that of the
   expect(await causes({ kind: 'score', under: 4 })).toEqual([])
   expect(await causes({ kind: 'score', under: 4, work: 'run' })).toEqual([])
   expect(await causes({ kind: 'score', under: 4, work: 'answer' })).toEqual([])
-  expect(await causes({ kind: 'score', under: 4, work: 'talk' })).toMatchObject([{ about: { package: 'shop', agent: 'desk', work: 'talk' }, found: { score: 2.4, judged: 120 } }])
+  expect(await causes({ kind: 'score', under: 4, work: 'talk' })).toMatchObject([{ about: { package: 'shop', agent: 'desk', work: 'talk' }, found: { score: 2.4, judged: 120, days: 2 } }])
   expect(await causes({ kind: 'score', under: 4, work: 'call' })).toMatchObject([{ about: { package: 'shop', agent: 'desk', work: 'call', tool: 'action:book-refund' }, found: { score: 2, judged: 80 } }])
   expect(await causes({ kind: 'score', under: 4, work: 'talk', package: 'other' })).toEqual([])
   expect(await causes({ kind: 'score', under: 4, work: 'talk' }, 'sales')).toEqual([])

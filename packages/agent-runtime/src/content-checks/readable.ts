@@ -30,7 +30,11 @@ export class Readable {
   /** `@acme.test`: every mailbox there. */
   private readonly mailDomains: readonly string[]
 
-  constructor(entries: readonly string[]) {
+  /** Read only where the whole find is one of them: `Claude` of the engine, not of `Claude Dupont`. */
+  private readonly alone: ReadonlySet<string>
+
+  constructor(entries: readonly string[], alone: readonly string[] = []) {
+    this.alone = new Set(alone.map((entry) => entry.toLowerCase()))
     this.mailDomains = entries.filter((entry) => /^@[^\s@]+$/.test(entry.trim())).map((entry) => entry.trim().toLowerCase())
     for (const entry of entries) {
       if (entry.trim().startsWith('@')) continue
@@ -43,6 +47,7 @@ export class Readable {
   restOf<T extends { kind: ContentShape; start: number; end: number }>(text: string, hit: T): Array<Pick<T, 'start' | 'end'>> {
     const { kind, start, end } = hit
     if (!KINDS.has(kind)) return [hit]
+    if (this.alone.has(text.slice(start, end).toLowerCase())) return []
     if (kind === 'email' && this.mailDomains.some((domain) => text.slice(start, end).toLowerCase().endsWith(domain))) return []
     if (this.byWord.size === 0) return [hit]
     const from = Math.max(0, start - LONGEST_READABLE)

@@ -1,0 +1,9 @@
+id: contact-account
+title: belongs to
+from: { object: contact, fields: [account_no] }
+to: { object: account, fields: [account_no] }
+many: from
+state: approved
+source: { kind: database, ref: crm, place: crm.contacts.account_no }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

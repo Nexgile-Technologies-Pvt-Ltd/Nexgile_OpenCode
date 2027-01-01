@@ -192,7 +192,7 @@ const transferLines = () => lines.filter(l => l.includes(' runner.file_transfer 
 
 describe('the transfer channels\' timeouts', () => {
   it('outlast the default request timeout and the runner\'s handler timeout, on the client and in the runner', () => {
-    // WsRpcClient waits max(30 s, SLOW_CHANNEL_TIMEOUTS_MS) and WsRpcServer max(60 s, the same): a 480 MB import or a
+    // WsRpcClient waits max(30 s, SLOW_CHANNEL_TIMEOUTS_MS) and WsRpcServer max(60 s, the same): a 1 GB import or a
     // 2 GiB export behind two others takes minutes, so without these entries the tab saw a timeout while the runner
     // went on writing the file.
     for (const channel of [RPC_CHANNELS.file.IMPORT_TRANSFER, RPC_CHANNELS.file.EXPORT_TRANSFER]) {
@@ -207,7 +207,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
   it('writes the upload piece by piece into its own uploads folder, checks the hash, renames it and claims it', async () => {
     const bytes = randomBytes(3 * PIECE + 123)
     const id = fake.addUpload(bytes, 'Quarterly report.pdf')
-    const got = await transfers().importUpload(ctx(), WS, { transferId: id, dir: 'uploads' })
+    const got = await transfers().importUpload(ctx(), deps, WS, { transferId: id, dir: 'uploads' })
     expect(got.size).toBe(bytes.length)
     expect(got.sha256).toBe(sha(bytes))
     expect(got.path.startsWith(`${uploadsDir}/`)).toBe(true)
@@ -235,7 +235,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
   it('takes an upload of exactly one piece, and a dir left out', async () => {
     const bytes = randomBytes(PIECE)
     const id = fake.addUpload(bytes, 'one.bin')
-    const got = await transfers().importUpload(ctx(), WS, { transferId: id })
+    const got = await transfers().importUpload(ctx(), deps, WS, { transferId: id })
     expect(sha(readFileSync(got.path))).toBe(sha(bytes))
     expect(fake.calls.filter(c => c.startsWith('GET'))).toHaveLength(1)
   })
@@ -253,7 +253,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
     ]
     for (const [name, ok] of cases) {
       const id = fake.addUpload(randomBytes(10), name)
-      const got = await transfers().importUpload(ctx(), WS, { transferId: id })
+      const got = await transfers().importUpload(ctx(), deps, WS, { transferId: id })
       const written = got.path.slice(got.path.lastIndexOf('/') + 1)
       expect(ok(written)).toBe(true)
       expect(got.path.startsWith(`${uploadsDir}/`)).toBe(true)
@@ -263,7 +263,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
   it('refuses a file whose bytes are not the declared hash, leaving nothing and claiming nothing', async () => {
     const bytes = randomBytes(2 * PIECE + 5)
     const id = fake.addUpload(bytes, 'x.bin', { sha256: sha(randomBytes(8)) })
-    const f = await failure(transfers().importUpload(ctx(), WS, { transferId: id }))
+    const f = await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id }))
     expect(f.code).toBe('TRANSFER_VERIFICATION_FAILED')
     expect(f.data.reason).toBe('checksum_mismatch')
     expect(uploadsTree()).toEqual([])
@@ -281,7 +281,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
     ]) {
       const id = fake.addUpload(bytes)
       fake.setIntercept((method, route) => (route.endsWith('/content') && fake.calls.at(-1)?.includes('offset=') ? intercept('') : undefined))
-      const f = await failure(transfers().importUpload(ctx(), WS, { transferId: id }))
+      const f = await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id }))
       expect([f.code, f.data.reason]).toEqual(['TRANSFER_VERIFICATION_FAILED', 'short_piece'])
       expect(uploadsTree()).toEqual([])
     }
@@ -290,9 +290,9 @@ describe.skipIf(!posix)('file:importTransfer', () => {
   it('refuses an answer without a size or a hash, and an upload over the limit, before writing', async () => {
     const id = fake.addUpload(randomBytes(10))
     fake.setIntercept(() => new Response(new Uint8Array(10), { headers: { 'x-transfer-size': 'ten' } }))
-    expect((await failure(transfers().importUpload(ctx(), WS, { transferId: id }))).data.reason).toBe('bad_answer')
+    expect((await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id }))).data.reason).toBe('bad_answer')
     fake.setIntercept(() => new Response(new Uint8Array(10), { headers: { 'x-transfer-size': String(WORKSPACE_UPLOAD_MAX_BYTES + 1), 'x-content-sha256': sha(new Uint8Array(1)) } }))
-    const f = await failure(transfers().importUpload(ctx(), WS, { transferId: id }))
+    const f = await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id }))
     expect([f.code, f.data.reason, f.data.limit]).toEqual(['TRANSFER_TOO_LARGE', 'too_large', WORKSPACE_UPLOAD_MAX_BYTES])
     expect(uploadsTree()).toEqual([])
   })
@@ -316,7 +316,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
         }
       },
     }
-    const f = await failure(transfers({ fs }).importUpload(ctx(), WS, { transferId: id }))
+    const f = await failure(transfers({ fs }).importUpload(ctx(), deps, WS, { transferId: id }))
     expect([f.code, f.data.reason]).toEqual(['DISK_FULL', 'disk_full'])
     expect(f.message).toContain('out of disk space')
     expect(partial).not.toBe('')
@@ -326,32 +326,32 @@ describe.skipIf(!posix)('file:importTransfer', () => {
     // EDQUOT (a quota) is the same
     writes = 0
     const quota: TransferFileSystem = { ...fs, create: async () => ({ write: async () => { throw Object.assign(new Error('quota'), { code: 'EDQUOT' }) }, close: async () => {} }) }
-    expect((await failure(transfers({ fs: quota }).importUpload(ctx(), WS, { transferId: id }))).data.reason).toBe('disk_full')
+    expect((await failure(transfers({ fs: quota }).importUpload(ctx(), deps, WS, { transferId: id }))).data.reason).toBe('disk_full')
   })
 
   it('answers DISK_FULL before fetching anything while RUN-09\'s watcher says full, and stops when it turns full part way', async () => {
     const id = fake.addUpload(randomBytes(3 * PIECE))
-    expect((await failure(transfers({ diskFull: () => true }).importUpload(ctx(), WS, { transferId: id }))).code).toBe('DISK_FULL')
+    expect((await failure(transfers({ diskFull: () => true }).importUpload(ctx(), deps, WS, { transferId: id }))).code).toBe('DISK_FULL')
     expect(fake.calls).toEqual([])
     let checks = 0
-    const f = await failure(transfers({ diskFull: () => ++checks > 2 }).importUpload(ctx(), WS, { transferId: id }))
+    const f = await failure(transfers({ diskFull: () => ++checks > 2 }).importUpload(ctx(), deps, WS, { transferId: id }))
     expect([f.code, f.data.reason]).toEqual(['DISK_FULL', 'disk_full'])
     expect(uploadsTree()).toEqual([])
   })
 
   it('passes the platform\'s refusals on by reason: not ready, claimed, unknown, rate limited', async () => {
     const notReady = fake.addUpload(randomBytes(10), 'x', { state: 'awaiting_upload' })
-    expect(await failure(transfers().importUpload(ctx(), WS, { transferId: notReady }))).toMatchObject({ code: 'HANDLER_ERROR', data: { reason: 'transfer_not_ready', status: 409 } })
+    expect(await failure(transfers().importUpload(ctx(), deps, WS, { transferId: notReady }))).toMatchObject({ code: 'HANDLER_ERROR', data: { reason: 'transfer_not_ready', status: 409 } })
     const claimed = fake.addUpload(randomBytes(10), 'x', { state: 'claimed' })
-    expect((await failure(transfers().importUpload(ctx(), WS, { transferId: claimed }))).data.reason).toBe('transfer_claimed')
-    expect((await failure(transfers().importUpload(ctx(), WS, { transferId: randomUUID() }))).data.reason).toBe('transfer_not_found')
+    expect((await failure(transfers().importUpload(ctx(), deps, WS, { transferId: claimed }))).data.reason).toBe('transfer_claimed')
+    expect((await failure(transfers().importUpload(ctx(), deps, WS, { transferId: randomUUID() }))).data.reason).toBe('transfer_not_found')
     fake.setIntercept(() => apiError(429, 'rate_limited'))
     fake.calls.length = 0
-    expect((await failure(transfers().importUpload(ctx(), WS, { transferId: claimed }))).data.reason).toBe('rate_limited')
+    expect((await failure(transfers().importUpload(ctx(), deps, WS, { transferId: claimed }))).data.reason).toBe('rate_limited')
     // A 4xx is never retried
     expect(fake.calls.filter(c => c.startsWith('GET'))).toHaveLength(1)
     // A refused session token
-    expect((await failure(transfers({ token: () => 'nrs_other' }).importUpload(ctx(), WS, { transferId: claimed }))).data.reason).toBe('token_unknown')
+    expect((await failure(transfers({ token: () => 'nrs_other' }).importUpload(ctx(), deps, WS, { transferId: claimed }))).data.reason).toBe('token_unknown')
     expect(uploadsTree()).toEqual([])
   })
 
@@ -375,7 +375,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
       headers.set('content-length', String(PIECE))
       return new Response(new Uint8Array(100), { headers })
     }
-    const got = await transfers({ fetch: fetchBreaking }).importUpload(ctx(), WS, { transferId: id })
+    const got = await transfers({ fetch: fetchBreaking }).importUpload(ctx(), deps, WS, { transferId: id })
     expect(sha(readFileSync(got.path))).toBe(sha(bytes))
     expect([failures, broken.length]).toEqual([2, 2])
     expect(lines.filter(l => l.includes('body_broke_off'))).toHaveLength(2)
@@ -384,11 +384,11 @@ describe.skipIf(!posix)('file:importTransfer', () => {
     const again = fake.addUpload(bytes)
     fake.setIntercept(() => apiError(503, 'unavailable'))
     fake.calls.length = 0
-    const f = await failure(transfers().importUpload(ctx(), WS, { transferId: again }))
+    const f = await failure(transfers().importUpload(ctx(), deps, WS, { transferId: again }))
     expect([f.code, f.data.reason, f.data.status]).toEqual(['HANDLER_ERROR', 'platform_unavailable', 503])
     expect(fake.calls).toHaveLength(4)
     // No answer at all
-    const nowhere = await failure(transfers({ baseUrl: 'http://127.0.0.1:9', retries: 1 }).importUpload(ctx(), WS, { transferId: again }))
+    const nowhere = await failure(transfers({ baseUrl: 'http://127.0.0.1:9', retries: 1 }).importUpload(ctx(), deps, WS, { transferId: again }))
     expect(nowhere.data.reason).toBe('platform_unavailable')
     expect(uploadsTree()).toEqual([])
   })
@@ -396,7 +396,7 @@ describe.skipIf(!posix)('file:importTransfer', () => {
   it('removes the written file when the platform refuses the claim', async () => {
     const id = fake.addUpload(randomBytes(100))
     fake.setIntercept((method, route) => (route.endsWith('/claimed') ? apiError(422, 'checksum_mismatch') : undefined))
-    const f = await failure(transfers().importUpload(ctx(), WS, { transferId: id }))
+    const f = await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id }))
     expect([f.code, f.data.reason]).toEqual(['TRANSFER_VERIFICATION_FAILED', 'checksum_mismatch'])
     expect(uploadsTree()).toEqual([])
   })
@@ -404,12 +404,12 @@ describe.skipIf(!posix)('file:importTransfer', () => {
   it('refuses bad arguments and another workspace before calling the platform', async () => {
     const id = fake.addUpload(randomBytes(10))
     const t = transfers()
-    expect((await failure(t.importUpload(ctx(), WS, { transferId: 'not-a-uuid' }))).data.reason).toBe('bad_request')
-    expect((await failure(t.importUpload(ctx(), WS, { transferId: id, dir: '../config' }))).data.reason).toBe('bad_request')
-    expect((await failure(t.importUpload(ctx(), WS, null))).data.reason).toBe('bad_request')
-    expect((await failure(t.importUpload(ctx(), '', { transferId: id }))).data.reason).toBe('bad_request')
-    expect((await failure(t.importUpload(ctx(person(), 'ws-2'), WS, { transferId: id }))).message).toContain('this window shows')
-    expect((await failure(t.importUpload(ctx(person(), 'ws-2'), 'ws-2', { transferId: id }))).data.reason).toBe('workspace_not_found')
+    expect((await failure(t.importUpload(ctx(), deps, WS, { transferId: 'not-a-uuid' }))).data.reason).toBe('bad_request')
+    expect((await failure(t.importUpload(ctx(), deps, WS, { transferId: id, dir: '../config' }))).data.reason).toBe('bad_request')
+    expect((await failure(t.importUpload(ctx(), deps, WS, null))).data.reason).toBe('bad_request')
+    expect((await failure(t.importUpload(ctx(), deps, '', { transferId: id }))).data.reason).toBe('bad_request')
+    expect((await failure(t.importUpload(ctx(person(), 'ws-2'), deps, WS, { transferId: id }))).message).toContain('this window shows')
+    expect((await failure(t.importUpload(ctx(person(), 'ws-2'), deps, 'ws-2', { transferId: id }))).data.reason).toBe('workspace_not_found')
     expect(fake.calls).toEqual([])
   })
 
@@ -418,13 +418,124 @@ describe.skipIf(!posix)('file:importTransfer', () => {
     symlinkSync(elsewhere, uploadsDir)
     try {
       const id = fake.addUpload(randomBytes(10))
-      expect((await failure(transfers().importUpload(ctx(), WS, { transferId: id }))).data.reason).toBe('outside_workspace')
+      expect((await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id }))).data.reason).toBe('outside_workspace')
       expect(readdirSync(elsewhere)).toEqual([])
     } finally {
       rmSync(uploadsDir, { force: true })
       rmSync(elsewhere, { recursive: true, force: true })
       mkdirSync(elsewhere)
     }
+  })
+
+  it('says how much room there is and the largest file, and refuses a file the volume has no room for before it writes', async () => {
+    expect(transfers({ room: () => 9_000 }).room(ctx(), WS)).toEqual({ freeBytes: 9_000, maxBytes: WORKSPACE_UPLOAD_MAX_BYTES })
+    expect(transfers().room(ctx(), WS).freeBytes).toBe(null)
+    expect(transfers({ room: () => 9_000, diskFull: () => true }).room(ctx(), WS).freeBytes).toBe(0)
+    const id = fake.addUpload(randomBytes(2 * PIECE))
+    const f = await failure(transfers({ room: () => 2 * PIECE - 1 }).importUpload(ctx(), deps, WS, { transferId: id }))
+    expect([f.code, f.data.reason]).toEqual(['DISK_FULL', 'disk_full'])
+    expect(uploadsTree()).toEqual([])
+  })
+})
+
+describe.skipIf(!posix)('file:importTransfer into a folder of the workspace (SHW-8)', () => {
+  const src = join(root, 'src')
+  const recordsDir = join(base, 'config', 'file-imports')
+  beforeEach(() => {
+    for (const folder of [src, recordsDir]) rmSync(folder, { recursive: true, force: true })
+    mkdirSync(src, { recursive: true })
+  })
+
+  it('gives the file its own name, never over one that is there, and keeps nothing in the uploads', async () => {
+    writeFileSync(join(src, 'plan.pdf'), 'mine')
+    const bytes = randomBytes(2 * PIECE + 9)
+    const t = transfers()
+    const paths: string[] = []
+    for (const name of ['plan.pdf', 'plan.pdf', '.eslintrc', `${'ä'.repeat(200)}.tar`]) paths.push((await t.importUpload(ctx(), deps, WS, { transferId: fake.addUpload(bytes, name), folder: src })).path)
+    expect(paths.slice(0, 3)).toEqual(['plan (2).pdf', 'plan (3).pdf', '.eslintrc'].map(name => join(src, name)))
+    expect(Buffer.byteLength(paths[3]!.slice(src.length + 1))).toBeLessThanOrEqual(255)
+    expect(paths[3]!.endsWith('ä.tar')).toBe(true)
+    expect(readFileSync(join(src, 'plan.pdf'), 'utf8')).toBe('mine')
+    for (const path of paths) expect(sha(readFileSync(path))).toBe(sha(bytes))
+    expect(uploadsTree()).toEqual([])
+  })
+
+  it('refuses a folder outside the workspace, Git\'s own, the settings of the app, one that is gone, and names that are not names', async () => {
+    mkdirSync(join(root, '.git', 'hooks'), { recursive: true })
+    mkdirSync(join(src, 'sub', '.nexgile'), { recursive: true })
+    symlinkSync(join(root, '.git', 'hooks'), join(src, 'looks-harmless'))
+    const id = fake.addUpload(randomBytes(10), 'pre-commit')
+    const refused = async (folder: unknown, transferId = id) => failure(transfers().importUpload(ctx(), deps, WS, { transferId, folder }))
+    expect((await refused(elsewhere)).message).toContain('Access denied')
+    for (const folder of [join(root, '.git', 'hooks'), join(src, 'looks-harmless'), join(src, 'sub', '.nexgile')]) expect((await refused(folder)).data.reason).toBe('closed_folder')
+    for (const folder of [join(src, 'gone'), 'src', 7, null]) expect((await refused(folder)).data.reason).toBe('bad_folder')
+    expect(fake.calls).toEqual([])
+    for (const name of ['.git', '..', '.env']) expect((await refused(src, fake.addUpload(randomBytes(10), name))).data.reason).toBe('bad_name')
+    expect((await failure(transfers().importUpload(ctx(), deps, WS, { transferId: id, folder: src, dir: 'uploads' }))).data.reason).toBe('bad_request')
+    expect(readdirSync(src).sort()).toEqual(['looks-harmless', 'sub'])
+    expect(readdirSync(join(root, '.git', 'hooks'))).toEqual([])
+    rmSync(join(root, '.git'), { recursive: true, force: true })
+  })
+
+  it('is one file however often it is asked: together, afterwards, and by a runner that started again', async () => {
+    const bytes = randomBytes(3 * PIECE)
+    const id = fake.addUpload(bytes, 'film.mp4')
+    const t = transfers({ recordsDir })
+    const answers = await Promise.all([1, 2, 3].map(() => t.importUpload(ctx(), deps, WS, { transferId: id, folder: src })))
+    answers.push(await t.importUpload(ctx(), deps, WS, { transferId: id, folder: src }))
+    answers.push(await transfers({ recordsDir }).importUpload(ctx(), deps, WS, { transferId: id, folder: src }))
+    expect(new Set(answers.map(a => a.path))).toEqual(new Set([join(src, 'film.mp4')]))
+    expect(readdirSync(src)).toEqual(['film.mp4'])
+    expect(fake.calls.filter(c => c.startsWith('GET'))).toHaveLength(3)
+  })
+
+  it('a runner that was stopped after the file had its name reports it at the next start; half files go', async () => {
+    const bytes = randomBytes(2 * PIECE)
+    const id = fake.addUpload(bytes, 'film.mp4')
+    // Stopped between the name and the claim: the record says "named", the platform knows nothing
+    writeFileSync(join(src, 'film.mp4'), bytes)
+    mkdirSync(recordsDir, { recursive: true })
+    const entry = { state: 'named', path: join(src, 'film.mp4'), size: bytes.length, sha256: sha(bytes), at: new Date().toISOString() }
+    writeFileSync(join(recordsDir, `${id}.json`), JSON.stringify(entry))
+    // Stopped while it wrote: a half file of another transfer; and an upload that is whole
+    const half = join(uploadsDir, randomUUID())
+    const whole = join(uploadsDir, randomUUID())
+    for (const folder of [half, whole]) mkdirSync(folder, { recursive: true })
+    writeFileSync(join(half, '.import-1.part'), 'half')
+    writeFileSync(join(whole, 'kept.txt'), 'whole')
+    // Written down, but the file never got its name; and one that is old
+    const never = fake.addUpload(bytes, 'other.mp4')
+    writeFileSync(join(recordsDir, `${never}.json`), JSON.stringify({ ...entry, path: join(src, 'other.mp4') }))
+    writeFileSync(join(recordsDir, `${randomUUID()}.json`), JSON.stringify({ ...entry, state: 'done', at: '2020-01-01T00:00:00.000Z' }))
+
+    const t = transfers({ recordsDir })
+    await t.settle(WS)
+    expect(fake.uploads.get(id)?.claimed).toEqual({ workspacePath: join(src, 'film.mp4'), sha256: sha(bytes) })
+    expect(existsSync(half)).toBe(false)
+    expect(readFileSync(join(whole, 'kept.txt'), 'utf8')).toBe('whole')
+    expect(readdirSync(recordsDir)).toEqual([`${id}.json`])
+    // The page asks again: the same file; and the one that never got its name is fetched
+    expect((await t.importUpload(ctx(), deps, WS, { transferId: id, folder: src })).path).toBe(join(src, 'film.mp4'))
+    expect((await t.importUpload(ctx(), deps, WS, { transferId: never, folder: src })).path).toBe(join(src, 'other.mp4'))
+    expect(readdirSync(src).sort()).toEqual(['film.mp4', 'other.mp4'])
+  })
+
+  it('takes a file away again that the platform does not know any more, and keeps one while the platform is away', async () => {
+    const bytes = randomBytes(PIECE)
+    const id = fake.addUpload(bytes, 'film.mp4')
+    const t = transfers({ recordsDir, retries: 0 })
+    fake.setIntercept((method, route) => (route.endsWith('/claimed') ? apiError(422, 'checksum_mismatch') : undefined))
+    expect((await failure(t.importUpload(ctx(), deps, WS, { transferId: id, folder: src }))).data.reason).toBe('checksum_mismatch')
+    expect([readdirSync(src), uploadsTree(), readdirSync(recordsDir)]).toEqual([[], [], []])
+    // The next start, with the platform away: nothing is lost, and the one after it reports the file
+    writeFileSync(join(src, 'film.mp4'), bytes)
+    writeFileSync(join(recordsDir, `${id}.json`), JSON.stringify({ state: 'named', path: join(src, 'film.mp4'), size: bytes.length, sha256: sha(bytes), at: new Date().toISOString() }))
+    fake.setIntercept(() => apiError(503, 'unavailable'))
+    await transfers({ recordsDir, retries: 0 }).settle(WS)
+    expect(readdirSync(src)).toEqual(['film.mp4'])
+    fake.setIntercept(null)
+    await transfers({ recordsDir, retries: 0 }).settle(WS)
+    expect(fake.uploads.get(id)?.state).toBe('claimed')
   })
 })
 
@@ -551,11 +662,11 @@ describe.skipIf(!posix)('two transfers at a time, eight waiting', () => {
     })
     const t = transfers()
     const ids = Array.from({ length: 10 }, () => fake.addUpload(randomBytes(PIECE + 1)))
-    const running = ids.map(id => t.importUpload(ctx(), WS, { transferId: id }))
+    const running = ids.map(id => t.importUpload(ctx(), deps, WS, { transferId: id }))
     await Bun.sleep(50)
     expect(t.load()).toEqual({ running: 2, waiting: 8 })
     expect(started).toBe(2)
-    const busy = await failure(t.importUpload(ctx(), WS, { transferId: fake.addUpload(randomBytes(1)) }))
+    const busy = await failure(t.importUpload(ctx(), deps, WS, { transferId: fake.addUpload(randomBytes(1)) }))
     expect([busy.code, busy.data.reason]).toEqual(['HANDLER_ERROR', 'busy'])
     release()
     const done = await Promise.all(running)
@@ -566,8 +677,8 @@ describe.skipIf(!posix)('two transfers at a time, eight waiting', () => {
 
   it('a failed transfer gives its slot back', async () => {
     const t = transfers({ running: 1, waiting: 0 })
-    expect((await failure(t.importUpload(ctx(), WS, { transferId: randomUUID() }))).data.reason).toBe('transfer_not_found')
-    const ok = await t.importUpload(ctx(), WS, { transferId: fake.addUpload(randomBytes(5)) })
+    expect((await failure(t.importUpload(ctx(), deps, WS, { transferId: randomUUID() }))).data.reason).toBe('transfer_not_found')
+    const ok = await t.importUpload(ctx(), deps, WS, { transferId: fake.addUpload(randomBytes(5)) })
     expect(ok.size).toBe(5)
     expect(t.load()).toEqual({ running: 0, waiting: 0 })
   })
@@ -580,13 +691,13 @@ describe.skipIf(!posix)('two transfers at a time, eight waiting', () => {
       return undefined
     })
     const t = transfers()
-    const importing = failure(t.importUpload(ctx(), WS, { transferId: fake.addUpload(randomBytes(3 * PIECE)) }))
+    const importing = failure(t.importUpload(ctx(), deps, WS, { transferId: fake.addUpload(randomBytes(3 * PIECE)) }))
     await atSecondPiece
     t.stop()
     const f = await importing
     expect([f.code, f.data.reason]).toEqual(['HANDLER_ERROR', 'runner_stopping'])
     expect(uploadsTree()).toEqual([])
-    expect((await failure(t.importUpload(ctx(), WS, { transferId: fake.addUpload(randomBytes(3)) }))).data.reason).toBe('runner_stopping')
+    expect((await failure(t.importUpload(ctx(), deps, WS, { transferId: fake.addUpload(randomBytes(3)) }))).data.reason).toBe('runner_stopping')
   })
 })
 

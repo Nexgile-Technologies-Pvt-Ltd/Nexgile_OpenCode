@@ -1,0 +1,9 @@
+id: product-name-product
+title: is the name of
+from: { object: product-name, fields: [product_no] }
+to: { object: product, fields: [product_no] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.MAKT.MATNR }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

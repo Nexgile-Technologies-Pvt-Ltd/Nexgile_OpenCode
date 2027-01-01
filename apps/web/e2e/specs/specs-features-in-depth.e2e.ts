@@ -233,6 +233,8 @@ test('Details: everything that left the list; the next and the one before, movin
   await page.getByRole('dialog').getByRole('textbox').first().fill('Gift cards')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-side-sheet]').getByRole('heading', { name: 'Gift cards' })).toBeVisible()
+  // the new name can arrive before the answer that closes the dialog, and behind an open dialog no button takes a key
+  await expect(page.getByRole('dialog', { name: en('specs.features.rename.dialogTitle') })).toHaveCount(0)
   await details(page).locator('[data-feature-delete]').press('Enter')
   await expect(details(page).locator('[data-about-said]')).toBeEmpty()
   await page.getByRole('dialog', { name: en('specs.features.delete.dialogTitle') }).getByRole('button', { name: en('specs.features.delete.confirm') }).click()
@@ -449,11 +451,26 @@ test.describe('on a phone', () => {
     await clientOf(team, team.people[EDITOR]!).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: catalogue.id }, body: { anchor: { type: 'document' }, body: 'Does this hold for companies too?' } })
     await reloadShown(page, team, row(page, 'catalogue').locator('[data-unread-mark="1"]'))
     expect(await lines()).toEqual(['Catalogue', 1])
-    // nor does the smallest phone break it: there the depth stands below the name
-    await page.setViewportSize({ width: 320, height: 844 })
-    await expect.poll(lines).toEqual(['Catalogue', 1])
-    const [name, below] = [(await row(page, 'catalogue').locator('.in-depth-name').boundingBox())!, (await depth(page, 'catalogue').boundingBox())!]
-    expect(below.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+    // nor does any phone break a word of a name: the depth and the flags stand below it
+    const broken = () => page.locator('.in-depth-row .in-depth-name').evaluateAll((names) => names.flatMap((one) => {
+      const [texts, cut] = [document.createTreeWalker(one, NodeFilter.SHOW_TEXT), [] as string[]]
+      while (texts.nextNode()) {
+        for (const word of (texts.currentNode.textContent ?? '').matchAll(/\S+/g)) {
+          const range = document.createRange()
+          range.setStart(texts.currentNode, word.index)
+          range.setEnd(texts.currentNode, word.index + word[0].length)
+          if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) cut.push(word[0])
+        }
+      }
+      return cut
+    }))
+    for (const width of [430, 390, 360, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect.poll(lines).toEqual(['Catalogue', 1])
+      expect([width, await broken()]).toEqual([width, []])
+      const [name, below] = [(await row(page, 'catalogue').locator('.in-depth-name').boundingBox())!, (await depth(page, 'catalogue').boundingBox())!]
+      expect(below.y).toBeGreaterThanOrEqual(name.y + name.height - 1)
+    }
     await page.setViewportSize({ width: 390, height: 844 })
     await expectNoSeriousViolations(page)
     await row(page, 'basket').locator('[data-feature-details]').tap()

@@ -26,19 +26,6 @@ const MONO = 'font-mono text-mono-ui'
 /** Signs of a machine, the same in every language. */
 const EXAMPLE = { path: '/v2/reports/day', header: 'X-Report' }
 
-/** Nobody can call anything without a connection, so the way to one stands in the place of the form. */
-export function NoConnection({ area }: { area: AreaOfMe }) {
-  const { t } = useTexts()
-  return (
-    <p className="text-label">
-      {t('schedules.call.none')}{' '}
-      <Link to={areaPath(area.id, 'connections')} className="font-medium underline underline-offset-2">
-        {t('schedules.call.none.to')}
-      </Link>
-    </p>
-  )
-}
-
 export function CallFields({ draft, choices, wrongOf, set }: CallPartProps) {
   const { t } = useTexts()
   const { connection, method, path, body } = draft

@@ -20,7 +20,7 @@ import { TextSave } from '../components/TextSave'
 import { useWordHelp } from '../help/useWordHelp'
 import { useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { FromPastMark } from './FromPastMark'
 import type { TableClient } from './model/table-store'
 
@@ -98,6 +98,8 @@ export function PhasesDialog(props: PhasesDialogProps) {
   /** A field is stored: the dialog stays open, and the buttons stay usable, or the click that leaves the field is lost. */
   const [isSaving, setIsSaving] = useState(false)
   const turns = useSaveTurns()
+  /** **Done** or Escape right after a field: it closes when the field is stored. When it is not, the dialog stays with the words and says why. */
+  const [isLeaving, setLeaving] = useState(false)
   const help = useWordHelp('phase', phases.length === 0)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
@@ -122,6 +124,14 @@ export function PhasesDialog(props: PhasesDialogProps) {
     }
     return isStored
   }
+  const isWaiting = busy || isSaving
+  const { onClose } = props
+  const leave = () => (turns.busy ? setLeaving(true) : onClose())
+  useEffect(() => {
+    if (!isLeaving || isWaiting) return
+    setLeaving(false)
+    if (!turns.failed) onClose()
+  }, [isLeaving, isWaiting, onClose, turns])
   const move = (phaseId: string, position: number) => void run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body: { position } }))
 
   /** What this dialog stored of a field, and what its person had begun with: their own save is no change of somebody else. */
@@ -177,8 +187,8 @@ export function PhasesDialog(props: PhasesDialogProps) {
       besideTitle={help.button}
       name="phases"
       wide
-      busy={busy || isSaving}
-      onClose={props.onClose}
+      busy={busy}
+      onClose={leave}
       onSubmit={() => {
         const name = draft.name.trim()
         if (!name || !newDatesOk) return
@@ -189,7 +199,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
           }),
         ).then((ok) => ok && setDraft({ name: '', startDate: '', targetDate: '' }))
       }}
-      actions={<SecondaryButton onClick={props.onClose}>{t('specs.views.phases.done')}</SecondaryButton>}
+      actions={<SecondaryButton onClick={leave} aria-disabled={isLeaving || undefined} data-phases-done="">{isLeaving ? t('common.saving') : t('specs.views.phases.done')}</SecondaryButton>}
     >
       <div className="flex flex-col gap-4">
         {help.card}
@@ -232,7 +242,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
                     <DangerButton
                       onClick={() => {
                         setDeleting(null)
-                        void run(() => client.call('specs.phases.delete', { params: { orgId, phaseId: p.id } }))
+                        void run(() => unlessGone(client.call('specs.phases.delete', { params: { orgId, phaseId: p.id } })))
                       }}
                       disabled={busy}
                       data-phase-delete-confirm={p.id}

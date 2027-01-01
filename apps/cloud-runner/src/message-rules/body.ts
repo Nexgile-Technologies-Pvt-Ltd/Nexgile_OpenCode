@@ -5,9 +5,10 @@
  * - Everything counts as a text that a model reads unless it is known to be none: names and ids that the provider itself looks at, and what is not text (pictures,
  *   sound, a thought with its signature, which the provider refuses once a letter of it is another one).
  * - The arguments of a call are values of the work whatever their fields are called, also where they travel as JSON in a string.
- * - Of the tools and of a schema only the descriptions are words.
+ * - Of the tools and of a schema only the descriptions are words, and nobody looks at those of the tools that Nexgile or the engine brings along itself.
  * - A PDF that travels whole is no text that anybody could look at: `files` has them, so that whoever checks can leave them out.
  */
+import { isToolOfOurs } from '@nexgile/shared/message-rules'
 
 /** Fields that the provider reads, not the model. */
 const STRUCTURE = new Set([
@@ -17,8 +18,9 @@ const STRUCTURE = new Set([
 ])
 /** Settings of the request, with nothing that a model reads. */
 const SETTINGS = new Set(['metadata', 'cache_control', 'cachePoint', 'tool_choice', 'toolChoice', 'thinking', 'reasoning', 'stream_options', 'safetySettings', 'include', 'betas', 'anthropic_beta', 'context_management', 'usage', 'labels', 'store', 'stop', 'stop_sequences'])
-/** Tools and schemas. */
-const DESCRIBED = new Set(['tools', 'functions', 'toolConfig', 'functionDeclarations', 'response_format', 'output_config', 'output_format', 'generationConfig', 'schema', 'responseSchema', 'mcp_servers'])
+const TOOLS = new Set(['tools', 'functions', 'toolConfig', 'functionDeclarations'])
+/** Schemas and what else has descriptions. */
+const DESCRIBED = new Set(['response_format', 'output_config', 'output_format', 'generationConfig', 'schema', 'responseSchema', 'mcp_servers'])
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 type Fields = { [key: string]: Json }
@@ -39,7 +41,8 @@ export interface ReadBody {
   with(texts: readonly string[], file: string | null): Json
 }
 
-type Mode = 'structure' | 'values' | 'described'
+/** `tools`: on the way to the single tools; what one of them says is `described`. */
+type Mode = 'structure' | 'values' | 'tools' | 'described'
 interface Walk {
   /** Null while the texts are read. */
   next: { texts: readonly string[]; file: string | null } | null
@@ -63,7 +66,7 @@ function one(text: string, origin: TextOrigin, on: Walk): string {
 }
 
 function walk(value: Json, mode: Mode, origin: TextOrigin, on: Walk): Json {
-  if (typeof value === 'string') return mode === 'described' ? value : one(value, origin, on)
+  if (typeof value === 'string') return mode === 'described' || mode === 'tools' ? value : one(value, origin, on)
   if (Array.isArray(value)) {
     let isOther = false
     const next = value.map((item) => {
@@ -74,6 +77,10 @@ function walk(value: Json, mode: Mode, origin: TextOrigin, on: Walk): Json {
     return isOther ? next : value
   }
   if (!isFields(value)) return value
+  if (mode === 'tools' && typeof value.name === 'string') {
+    if (isToolOfOurs(value.name)) return value
+    mode = 'described'
+  }
   if (mode === 'structure') {
     const file = fileIn(value)
     if (file) {
@@ -92,10 +99,11 @@ function walk(value: Json, mode: Mode, origin: TextOrigin, on: Walk): Json {
 
 function field(parent: Fields, key: string, item: Json, mode: Mode, origin: TextOrigin, on: Walk): Json {
   if (mode === 'values') return walk(item, 'values', origin, on)
-  if (mode === 'described') return typeof item === 'string' ? (key === 'description' ? one(item, origin, on) : item) : walk(item, 'described', origin, on)
+  if (mode === 'described' || mode === 'tools') return typeof item === 'string' ? (key === 'description' ? one(item, origin, on) : item) : walk(item, mode, origin, on)
   if (key === 'arguments' && typeof item === 'string') return inJson(item, origin, on)
   if (typeof item === 'string') return STRUCTURE.has(key) || isOpaque(parent, key, item) ? item : one(item, origin, on)
   if (SETTINGS.has(key)) return item
+  if (TOOLS.has(key)) return walk(item, 'tools', origin, on)
   if (DESCRIBED.has(key)) return walk(item, 'described', origin, on)
   // the arguments of a call and the answer to one: Anthropic and Bedrock `input`, Google `args` and `response`, Bedrock's `json`
   if ((key === 'input' && (typeof parent.toolUseId === 'string' || /tool_use$/.test(String(parent.type)))) || ((key === 'args' || key === 'response') && typeof parent.name === 'string') || (key === 'json' && Object.keys(parent).length === 1)) {

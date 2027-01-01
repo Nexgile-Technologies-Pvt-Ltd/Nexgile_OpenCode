@@ -1,0 +1,13 @@
+id: paid-late
+title: Share of invoices paid late
+description: "How many of a hundred invoices that were paid came after their due day, by the day on which they were paid. Orders of our test accounts do not count."
+object: invoice
+formula: 100 * count(paid_on > due_on) / count()
+where: is_missing(cancelled) and not is_missing(paid_on)
+unit: "%"
+day: paid_on
+known: { from: 2026-10-01, to: 2026-12-31, is: "12.72" }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

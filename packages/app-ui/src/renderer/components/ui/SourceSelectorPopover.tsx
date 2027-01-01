@@ -16,6 +16,8 @@ export interface SourceSelectorPopoverProps {
   onToggleSlug: (slug: string) => void
   /** Opens the connector directory (#63); shows a "Browse connectors" item under the list */
   onBrowseConnectors?: () => void
+  /** CLI-7: what the host adds below the sources */
+  below?: React.ReactNode
 }
 
 export function SourceSelectorPopover({
@@ -26,22 +28,28 @@ export function SourceSelectorPopover({
   selectedSlugs,
   onToggleSlug,
   onBrowseConnectors,
+  below,
 }: SourceSelectorPopoverProps) {
   const { t } = useTranslation()
   return (
     <FilterableSelectPopover
-      footer={onBrowseConnectors ? (
-        <button
-          type="button"
-          onClick={() => {
-            onOpenChange(false)
-            onBrowseConnectors()
-          }}
-          className="flex w-full cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-left text-[0.8125rem] text-secondary hover:bg-foreground/5 hover:text-foreground"
-        >
-          <Store className="h-4 w-4 shrink-0" aria-hidden />
-          {t('chat.browseConnectors')}
-        </button>
+      footer={onBrowseConnectors || below ? (
+        <>
+          {below}
+          {onBrowseConnectors && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenChange(false)
+                onBrowseConnectors()
+              }}
+              className="flex w-full cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-left text-[0.8125rem] text-secondary hover:bg-foreground/5 hover:text-foreground"
+            >
+              <Store className="h-4 w-4 shrink-0" aria-hidden />
+              {t('chat.browseConnectors')}
+            </button>
+          )}
+        </>
       ) : undefined}
       open={open}
       onOpenChange={onOpenChange}

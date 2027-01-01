@@ -1,10 +1,10 @@
 /** What the page "Laws and standards" says of a set (GRD-1, docs/agents/rules-for-laws.md), without React: how much of it is kept, what is missing, and how a setting stands in each area. */
 import type { TFunction } from 'i18next'
 import {
-  type AreaFactId, AREA_FACTS, asksPerson, bringsOf, findLawSet, isWithin, type LawRule, type LawSetId, numberIn, type PointList, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
+  type AreaFactId, AREA_FACTS, askedTogether, asksPerson, type Bound, bringsOf, findLawSet, howPointStands, isWithin, type LawRule, type LawSetId, numberIn, numberOf, type PointList, type PointStands, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
   wordsOfRule, wordsOfValue, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
-import type { StudioRuleFact, StudioRuleSetArea, StudioRuleSetsSeen } from '@nexgile/platform-client'
+import { RULE_PAPERS_SETS, type StudioRuleFact, type StudioRuleSetArea, type StudioRuleSetsSeen } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, lowerCase } from '../../format'
 import type { Rules } from './rules'
 import type { RuleNow } from './use-sets'
@@ -13,6 +13,13 @@ import { factWords } from './words'
 export const answerOf = (rules: Rules, id: LawSetId, rule: string): SetAnswer | undefined => {
   const answers = rules.sets?.[id]?.answers
   return answers && Object.hasOwn(answers, rule) ? answers[rule] : undefined
+}
+
+/** The other sets in use that ask for a stricter number of the same than this one, and which number holds because of them. Null when none does. */
+export function stricterOnes(rules: Rules, wanted: { fact: AreaFactId; bound: Bound }): { holds: Bound; sets: LawSetId[] } | null {
+  const same = askedTogether(rules as WrittenRules).find(({ fact, holds }) => fact === wanted.fact && 'least' in holds === 'least' in wanted.bound)
+  if (!same || numberOf(same.holds) === numberOf(wanted.bound)) return null
+  return { holds: same.holds, sets: same.asks.filter(({ bound }) => numberOf(bound) === numberOf(same.holds)).map(({ set }) => set) }
 }
 
 // ── how much is kept ─────────────────────────────────────────────────────────
@@ -127,20 +134,30 @@ export interface PointNow {
   /** What somebody wrote about a point that has no rule. */
   answer: SetAnswer | undefined
   /** Null: it has nothing to do with agents. */
-  state: SetRuleState | 'outside' | null
+  state: PointStands
 }
-const WORST: readonly SetRuleState[] = ['not_kept', 'old', 'needs_answer', 'not_known', 'kept', 'not_ours']
-const worstOf = (states: readonly SetRuleState[]): SetRuleState => WORST.find((state) => states.includes(state)) ?? 'not_known'
 /** `answerKey`: under which name the answer to a point stands in the rules (`answerOfPoint`). */
 export function pointsNow(t: TFunction, id: LawSetId, rules: Rules, lines: readonly RuleNow[], answerKey: (point: string) => string): PointNow[] {
   const byId = new Map(lines.map((line) => [line.rule.id, line]))
   return pointsOfSet(findLawSet(id)).map(({ id: point, list, rules: ids }): PointNow => {
     const held = ids.map((one) => byId.get(one)!).map(({ rule, state }) => ({ id: rule.id, title: t(wordsOfRule(id, rule, 'title')), state }))
     const answer = held.length === 0 ? answerOf(rules, id, answerKey(point)) : undefined
-    const said = answer ? ({ yes: 'kept', no: 'not_kept', not_ours: 'not_ours' } as const)[answer.says] : 'outside'
-    return { id: point, list, title: t(wordsOfPoint(id, point)), rules: held, answer, state: list === 'not_touched' ? null : held.length > 0 ? worstOf(held.map(({ state }) => state)) : said }
+    return { id: point, list, title: t(wordsOfPoint(id, point)), rules: held, answer, state: howPointStands({ list }, held.map(({ state }) => state), answer) }
   })
 }
+
+/** A point that is not about this organisation, or has nothing to do with agents, counts nowhere. */
+export function pointsKept(points: readonly Pick<PointNow, 'state'>[]): Kept {
+  const ours = points.filter(({ state }) => state !== 'not_ours' && state !== null)
+  return { kept: ours.filter(({ state }) => state === 'kept').length, all: ours.length }
+}
+/**
+ * How much of a set is kept, for its card. A set that an assessor brings as a list of points (IRAP) is counted by them, as on the page of its papers: that
+ * every rule of it is kept says nothing about the papers that nobody has written yet.
+ */
+export const setKept = (id: LawSetId, lines: readonly RuleNow[], points: readonly PointNow[]): Kept => (Object.hasOwn(RULE_PAPERS_SETS, id) ? pointsKept(points) : keptOf(lines))
+/** No rule of the program meets it, and nobody has said yet that it is done. */
+export const isLeftToYou = ({ rules, state }: Pick<PointNow, 'rules' | 'state'>): boolean => rules.length === 0 && (state === 'outside' || state === 'not_kept')
 
 // ── finding a line ───────────────────────────────────────────────────────────
 

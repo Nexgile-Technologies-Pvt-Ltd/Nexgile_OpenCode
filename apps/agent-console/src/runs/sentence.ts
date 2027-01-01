@@ -57,6 +57,8 @@ export interface Asked {
   isPackage?(requestKey: string): boolean
   /** The title of a job in the plan of a step. */
   titleOfJob?(planKey: string, job: string): string | undefined
+  /** The action that got this receipt. */
+  actionOf?(receipt: string): EventOf<'action.asked'> | undefined
   /** What a file of the run is called. */
   nameOfFile?(id: string): string | undefined
 }
@@ -485,7 +487,9 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more, request && maySeeValues(view.values) ? searchFact(request.tool.id, receipt, words) : null)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
-        const undone = words.quoted(request.undoes)
+        const first = asked.actionOf?.(request.undoes)
+        // a run can have done the same more than once, so the receipt stays beside the name
+        const undone = first ? `${words.tool(first.tool)} (${request.undoes})` : words.quoted(request.undoes)
         return say('good', actor.kind === 'person' ? sentence('runs.story.undoneBy', { who: words.person(actor.id), tool, undone, receipt }) : sentence('runs.story.undone', { tool, undone, receipt }), ...more)
       }
       return say('good', sentence('before' in event && event.before ? 'runs.story.actionDoneBefore' : 'runs.story.actionDone', { tool, receipt }), ...more)
@@ -831,9 +835,11 @@ function contentSentence(event: EventOf<'content.checked'>, words: Words): Sente
   const parts: string[] = []
   const judged = (event.checks ?? []).filter((one) => one.judged)
   const checks = (event.checks ?? []).filter((one) => !one.judged)
-  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(check)))
+  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(words.checkName(check))))
+  // a check of the company only notes a kind of personal data, and the rule of the area then hides it. Or it is another check that stops the text
+  const isWhole = event.verdict === 'pass' && event.found.every(({ rule }) => rule === 'note')
   // what holds the text back comes first
-  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', 'runs.story.checkNoted']] as const) {
+  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', isWhole ? 'runs.story.checkNoted' : 'runs.story.checkFound']] as const) {
     const [answered, away] = [checksThat(says, false), checksThat(says, true)]
     if (answered) parts.push(sentence(text, { what: answered }))
     if (away) parts.push(sentence('runs.story.checkAway', { what: away }))

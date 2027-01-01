@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 15
+version: 16
 points: 20
 pass: 15
 ---
@@ -59,6 +59,9 @@ instead of leading to Reverse engineering. In this scenario the product is new a
 Version 15 (EAS-2, #2276) makes the interview of step 2 a conversation, one question on each card, where the switch
 `specs.full_depth` is on. The scenario answers every card with the option that the agent recommends, so the criteria are the
 same; the interview then is all cards up to the product documents.
+
+Version 16 (WLK-5, #2287) looks at a picture part by part: what no source explains in a sketch, such as a number that nobody says what it
+counts, is asked or stands among the open questions. No criterion of this rubric changed.
 
 ## Scenario
 

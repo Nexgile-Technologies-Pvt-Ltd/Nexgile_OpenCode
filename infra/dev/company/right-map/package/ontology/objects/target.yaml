@@ -1,0 +1,16 @@
+id: target
+title: Targets
+description: The turnover that was planned for each region and month.
+table: LOGISTICS.TARGETS
+key: [month, region]
+fields:
+  month: { type: string, format: date, title: First day of the month, column: MONTH, agents_may: [show, group] }
+  region: { type: string, title: Region, column: REGION, enum: [NORTH, SOUTH, EAST, WEST], agents_may: [show, group, join] }
+  amount: { type: string, format: decimal, currency: EUR, title: Planned amount, column: TARGET_EUR, agents_may: [show, add_up] }
+questions:
+  connection: warehouse
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.TARGETS }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

@@ -94,8 +94,13 @@ const taskLink: NotificationLink = (item, org) => {
 }
 registerNotificationLink('workspace.task_full', taskLink)
 registerNotificationLink('workspace.task_off', taskLink)
+// AUT-4: there somebody says whether a message runs, and the check is changed
+registerNotificationLink('workspace.task_asks', taskLink)
+registerNotificationLink('workspace.task_check_failed', taskLink)
 // TIM-4: the list of the busy workspaces, where the person stops their own work
 registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/agents?busy'))
+// CTL-11: every member sees it there, for as long as the list is shown
+registerNotificationLink('benefit.people_shown', (_item, org) => orgPath(org, '/settings/usage'))
 // SHW-4: the page of the shared chat, which needs no place in its workspace
 registerNotificationLink('chat.shared', (item, org) => {
   const id = payloadString(item, 'sharedChatId')
@@ -131,7 +136,10 @@ registerNotificationLink('security.', (item, org) => {
   const [finding, repository] = [payloadString(item, 'findingId'), payloadString(item, 'repositoryId')]
   return orgPath(org, `/agents/security${finding ? `/${enc(finding)}` : repository ? `?repository=${enc(repository)}` : ''}`)
 })
+// SCN-4: every weakness that is new stands there
+registerNotificationLink('security.packages.hit', (_item, org) => orgPath(org, '/agents/security/packages'))
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
+registerNotificationLink('browser.sign_in_stopped', (_item, org) => orgPath(org, '/settings/browser-sign-ins'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
 // WIS-5: the page of a kept answer
 registerNotificationLink('data.', (item, org) => {

@@ -28,6 +28,7 @@ import { navigateShell } from '../../shell/router'
 import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
 import { SuggestionsMark } from '../components/SuggestionsMark'
+import { useBeforePaint } from '../components/before-paint'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
@@ -103,6 +104,7 @@ const REFUSAL_KEYS: Record<MoveRefusal, string | null> = {
   top: 'specs.features.tree.refused.top',
   tooDeep: 'specs.features.tree.refused.tooDeep',
   cycle: 'specs.features.tree.refused.cycle',
+  gone: 'specs.features.tree.refused.gone',
   notInTree: 'specs.features.tree.refused.notInTree',
   readOnly: 'specs.features.tree.refused.readOnly',
   self: null,
@@ -201,7 +203,8 @@ export function FeatureTree(props: FeatureTreeProps) {
   useEffect(() => {
     if (shownKey !== focusKey) setFocusKey(shownKey)
   }, [shownKey, focusKey])
-  useEffect(() => {
+  // Before the page is painted: a later effect of an older drawing would take a key that was pressed just after it for its own
+  useBeforePaint(() => {
     if (!wantFocus.current || shownKey === null) return
     wantFocus.current = false
     const row = drawnRow(Math.max(0, focusAt))

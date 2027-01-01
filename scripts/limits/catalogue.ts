@@ -21,13 +21,15 @@ import {
   COWORK_THREAD_LIMITS,
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
+  COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS,
+  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
   TAKE_OVER_LIMITS,
   REPOSITORY_FILTERS_MAX,
+  TASK_CHECK_LIMITS,
   TASK_START_LIMITS,
   TASK_TRIGGER_LIMITS,
   AGENT_JOB_LIMITS,
@@ -192,7 +194,7 @@ import {
   GUEST_LIMITS,
   OWN_ROLE_LIMITS,
   MESSAGE_RULE_LIMITS,
-  RULE_SET_LIMITS,
+  CLOUD_SIGN_IN_LIMITS, PERSONAL_SECRET_LIMITS, RULE_SET_LIMITS,
   SETTINGS_LIMITS,
   PRODUCT_MERGE_LIMITS,
   PROGRAMME_LIMITS,
@@ -236,6 +238,7 @@ import {
   STUDIO_GIVEN_LIMITS,
   STUDIO_STORE_LIMITS,
   STUDIO_CONTENT_RULES_LIMITS,
+  STUDIO_RULE_PAPERS_LIMITS,
   STUDIO_CASE_TEST_LIMITS,
   STUDIO_TREND_LIMITS,
   STUDIO_CLASS_LIMITS,
@@ -273,6 +276,8 @@ import {
   SHARED_CHAT_LIMITS,
   CHAT_MOVE_LIMITS,
   PUBLICATION_DAYS,
+  COMPUTER_LIMITS,
+  TALK_LIMITS,
   PUBLICATION_LIMITS,
   PUBLICATION_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
@@ -313,7 +318,10 @@ import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/expla
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
+import { MAP_ASK_SECONDS } from '../../apps/platform-api/src/company-map/ask/answer.ts'
+import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
 import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/routes.ts'
+import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
@@ -374,6 +382,9 @@ import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
 import { COMMITS } from '../../apps/platform-api/src/specs/release-fixes/look.ts'
+import { FINDING_SOURCE_LIMITS } from '../../packages/platform-client/src/schemas/finding-sources.ts'
+import { ADVISORY_LIMITS } from '../../apps/platform-api/src/security/packages/advisories.ts'
+import { PACKAGE_LIMITS } from '../../apps/platform-api/src/security/packages/env.ts'
 import { SERVICE_MS } from '../../apps/platform-api/src/security/public-code/outside.ts'
 import { MAX_SET_BYTES } from '../../apps/platform-api/src/security/public-code/set.ts'
 import { CHECKS_KEPT_DAYS } from '../../apps/platform-api/src/security/public-code/store.ts'
@@ -501,6 +512,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.push.*', 'EVR-1'],
   ['push.arrived', 'EVR-1'],
   ['orgs.containers.*', 'MCH-5'],
+  ['orgs.phones.*', 'MCH-8'],
   ['orgs.push.*', 'EVR-1'],
   ['orgs.pushMessages.*', 'EVR-1'],
   ['me.objects.*', 'PLT-17'],
@@ -516,6 +528,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.*', 'PLT-04'],
   ['orgs.setup.*', 'PLT-04'],
   ['orgs.timeZone.*', 'TRC-4'],
+  ['orgs.fileLimit.*', 'SHW-8'],
   ['orgs.domainJoin.*', 'PLT-18'],
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.specsWebSearch.*', 'AGT-8'],
@@ -524,10 +537,13 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
+  ['companyMap.ask', 'USE-10'],
+  ['companyMap.ask.*', 'USE-10'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
   ['data.deleteNote', 'WIS-5'],
+  ['companySources.*', 'CMP-3'],
   ['data.*', 'WIS-4'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
@@ -554,6 +570,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['git.commits.*', 'PRQ-6'],
   ['git.signing.*', 'PRQ-7'],
   ['git.peopleCallback', 'PRQ-6'],
+  ['repositoryRights.*', 'CTL-5'],
   ['webhooks.jira', 'JSY-2'],
   ['webhooks.azure_boards', 'JSY-4'],
   ['webhooks.github_issues', 'JSY-4'],
@@ -574,12 +591,16 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
   ['publications.*', 'SHW-3'],
+  ['computers.*', 'CLI-7'],
+  ['talk.*', 'EVR-4'],
   ['previews.create', 'SHW-1'],
   ['previews.end', 'SHW-1'],
   ['previews.list', 'SHW-1'],
   ['previews.open', 'SHW-1'],
   ['previews.*', 'SHW-2'],
   ['runner.previews.*', 'SHW-2'],
+  ['runner.computers', 'CLI-7'],
+  ['runner.computerCall', 'CLI-7'],
   ['webEditor.*', 'SHW-6'],
   ['runner.webEditor.*', 'SHW-6'],
   ['workspaces.rpc', 'PLT-08'],
@@ -619,9 +640,11 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['incidents.*', 'AUT-6'],
   ['security.sources.*', 'SCN-3'],
   ['security.batches.*', 'SCN-3'],
+  ['security.packages.*', 'SCN-4'],
   ['security.*', 'SCN-1'],
   ['codeIndex.*', 'WIS-1'],
   ['codeSearches.*', 'SCN-2'],
+  ['attackTests.*', 'SCN-6'],
   ['publicCode.*', 'SCN-7'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeOwners.*', 'RPO-12'],
@@ -746,6 +769,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['relay.systems', 'MCH-12'],
   ['relay.*', 'SRC-10'],
   ['network.systems.*', 'MCH-12'],
+  ['browserSignIns.*', 'SHW-9'],
+  ['runner.browserSignIns.*', 'SHW-9'],
   ['personSources.*', 'CTL-7'],
   ['addressList.*', 'CTL-4'],
   ['me.waysBack.*', 'CTL-4'],
@@ -785,6 +810,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.contentRules.time*', 'GRD-1'],
   ['studio.contentRules.measure*', 'GRD-4'],
   ['studio.contentRules.*', 'SAF-1'],
+  ['studio.rulePapers.*', 'GRD-3'],
   ['studio.caseTests.*', 'QUA-3'],
   ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
@@ -1030,10 +1056,17 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['sourceSignIns.*', 'WEB-16'],
   ['runner.sourceSignIns.*', 'WEB-16'],
   ['ai.*', 'WEB-17'],
+  ['benefit.*', 'CTL-11'],
   ['budgets.*', 'CTL-1'],
   ['roles.*', 'CTL-3'],
   ['ruleSets.*', 'CTL-6'],
   ['messageRules.*', 'CTL-13'],
+  ['cloudSignIns.*', 'MCH-13'],
+  ['personalSecrets.*', 'CTL-8'],
+  ['me.secrets.*', 'CTL-8'],
+  ['runner.personalSecrets', 'CTL-8'],
+  ['identity.*', 'MCH-13'],
+  ['runner.identityTokens', 'MCH-13'],
   ['settingsApi.*', 'CLI-10'],
   ['runner.spend', 'CTL-1'],
   ['runner.aiSettings', 'WEB-17'],
@@ -1048,6 +1081,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.personGitPull', 'PRQ-6'],
   ['runner.personGitPush', 'PRQ-6'],
   ['runner.personGitRead', 'PRQ-6'],
+  ['runner.personGitBot', 'CTL-5'],
   ['runner.repositoryWiki', 'WIS-3'],
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],
@@ -1115,6 +1149,7 @@ const CALLER_NAMES: Record<NonNullable<RateLimitRule['callers']>, string> = {
 const KEY_NAMES: Record<CountedKey, string> = {
   ip: 'IP address',
   user: 'person',
+  caller: 'person, or token of the organisation',
   org: 'organisation',
   token: 'API token',
   runner: 'runner instance',
@@ -1325,6 +1360,12 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       { what: 'Own roles ([roles.md](roles.md))', key: 'organisation', limit: num(OWN_ROLE_LIMITS.roles), window: 'at once', over: '422 `limit_reached` (`details.limit`: `own_roles`)', owner: 'CTL-3' },
       { what: 'People, groups and tokens that get a role together', key: 'request', limit: num(OWN_ROLE_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-3' },
       { what: 'Sets of rules ([rule-sets.md](rule-sets.md))', key: 'organisation', limit: num(RULE_SET_LIMITS.sets), window: 'at once', over: '422 `limit_reached` (`details.limit`: `rule_sets`)', owner: 'CTL-6' },
+      { what: 'Sign-ins to cloud accounts ([cloud-sign-in.md](cloud-sign-in.md))', key: 'organisation', limit: num(CLOUD_SIGN_IN_LIMITS.signIns), window: 'at once', over: '422 `limit_reached` (`details.limit`: `cloud_sign_ins`)', owner: 'MCH-13' },
+      { what: 'Repositories, or sets of rules, of one sign-in to a cloud account', key: 'sign-in', limit: num(CLOUD_SIGN_IN_LIMITS.places), window: 'at once', over: '400 `validation_failed`', owner: 'MCH-13' },
+      { what: 'Tokens for cloud accounts that one piece of work gets together', key: 'request', limit: num(CLOUD_SIGN_IN_LIMITS.atOnce), window: '—', over: 'The first ones by the names of the sign-ins; a command gets any other by its audience', owner: 'MCH-13' },
+      { what: 'Secrets of their own ([personal-secrets.md](personal-secrets.md))', key: 'person in an organisation', limit: num(PERSONAL_SECRET_LIMITS.perPerson), window: 'at once', over: '422 `limit_reached` (`details.limit`: `personal_secrets`)', owner: 'CTL-8' },
+      { what: 'All secrets of one person together, because each command gets them', key: 'person in an organisation', limit: bytesInWords(PERSONAL_SECRET_LIMITS.bytesPerPerson), window: 'at once', over: '422 `limit_reached` (`details.limit`: `personal_secrets_bytes`)', owner: 'CTL-8' },
+      { what: 'Workspaces, or repositories, of one secret of a person', key: 'secret', limit: num(PERSONAL_SECRET_LIMITS.places), window: 'at once', over: '400 `validation_failed`', owner: 'CTL-8' },
       { what: 'Rules for messages ([message-rules.md](message-rules.md))', key: 'organisation', limit: num(MESSAGE_RULE_LIMITS.rules), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules`)', owner: 'CTL-13' },
       { what: 'What all rules for messages look for, together', key: 'organisation', limit: bytesInWords(MESSAGE_RULE_LIMITS.allBytes), window: 'at once', over: '422 `limit_reached` (`details.limit`: `message_rules_bytes`)', owner: 'CTL-13' },
       { what: 'Places that get a set of rules together', key: 'request', limit: num(RULE_SET_LIMITS.give), window: '—', over: '400 `validation_failed`', owner: 'CTL-6' },
@@ -1336,13 +1377,14 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
         key: 'organisation',
         limit: withVariable(num(c.runners.maxRunning), 'PLATFORM_DEFAULT_MAX_RUNNING'),
         window: 'at once',
-        over: `${planQuota('runners.running.max')}; a scheduled wake is tried again ${duration(WAKE_DEFER_MS / 1000)} later; with \`specs.full_depth\` on it waits in [the line](workspaces-and-runners.md#the-line) instead`,
+        over: `${planQuota('runners.running.max')}; a scheduled wake is tried again ${duration(WAKE_DEFER_MS / 1000)} later; work that can wait stands in [the line](workspaces-and-runners.md#the-line) instead`,
         owner: 'PLT-07, PLT-11',
         variables: ['PLATFORM_DEFAULT_MAX_RUNNING'],
       },
       { what: 'Asking the people of a busy workspace to stop it ([who is busy](workspaces-and-runners.md#who-is-busy))', key: 'person and workspace', limit: num(WORKSPACE_LINE_LIMITS.asksPerHour), window: '1 hour', over: '429 `rate_limited` with `Retry-After`', owner: 'TIM-4' },
       ...planRows,
       { what: 'Machines of its threads ([a machine for a thread](workspaces-and-runners.md#a-machine-for-a-thread)), those that wait to be deleted included', key: 'workspace', limit: num(THREAD_MACHINES_MAX), window: 'at once', over: 'the one that is over for the longest time is deleted for a new one; when none is over, 409 `conflict` (`too_many_thread_machines`)', owner: 'MCH-1' },
+      { what: 'One file that a person puts into a workspace, where the organisation chose no smaller limit (Settings, Workspaces)', key: 'file', limit: withVariable(`${num(c.fileTransfers.uploadMaxMb)} MiB`, 'PLATFORM_FILE_UPLOAD_MAX_MB'), window: '—', over: '413 `payload_too_large` (`details.maxBytes`)', owner: 'SHW-8', variables: ['PLATFORM_FILE_UPLOAD_MAX_MB'] },
       { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
       { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },
       { what: 'The value of one secret', key: 'secret', limit: bytes(SECRET_VALUE_MAX_BYTES), window: '—', over: '400 `validation_failed`', owner: 'PLT-09' },
@@ -1382,6 +1424,9 @@ const taskStartLimits = (): Limit[] => [
     over: '400 `validation_failed`, 422 `limit_reached`',
     owner: 'AUT-2, AUT-3',
   },
+  { what: 'The check of a task before a run begins ([only when](start-a-task.md#only-when))', key: 'task', limit: `a sentence of ${num(TASK_CHECK_LIMITS.sentence)} characters, or a script with ${num(TASK_CHECK_LIMITS.scriptSeconds)} seconds, ${num(TASK_CHECK_LIMITS.results)} values of ${num(TASK_CHECK_LIMITS.resultChars)} characters for the run`, window: '—', over: '400 `validation_failed`; a script is ended, and the check failed', owner: 'AUT-4' },
+  { what: 'Questions of a check that wait for a person', key: 'task', limit: `${num(TASK_CHECK_LIMITS.asking)}, each for ${duration(TASK_START_LIMITS.askingHours * 3600)}`, window: 'at once', over: 'what comes after them is skipped, and the list says so', owner: 'AUT-4' },
+  { what: 'Contents of messages that a check skipped, for Run it anyway', key: 'task', limit: `the last ${num(TASK_CHECK_LIMITS.kept)}`, window: `${num(TASK_CHECK_LIMITS.keptDays)} days`, over: 'the older ones are deleted; the line stays', owner: 'AUT-4' },
   { what: 'Runs that the same ticket, document, pull request or work item starts of a task', key: 'task and thing', limit: num(TASK_TRIGGER_LIMITS.sameInAnHour), window: '1 hour', over: 'the list of the task says that it may be a loop', owner: 'AUT-2' },
   {
     what: 'Looks at a repository whose events start a task ([events of a Git host](start-a-task.md#events-of-a-git-host))',
@@ -1562,6 +1607,41 @@ function publicationsArea(): LimitArea {
   }
 }
 
+/** CLI-7: folders of people's own computers. */
+function computersArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-7' })
+  return {
+    title: 'Folders of own computers',
+    intro: 'A folder of a computer that its person lets their own chats in the cloud use ([share-a-folder.md](../desktop/share-a-folder.md)). Computers are counted together over all copies of platform-api, calls by the computer itself.',
+    limits: [
+      row('Computers that share', 'person and organisation', num(COMPUTER_LIMITS.perPerson), '422 `limit_reached` (`details.reason`: `computers`)'),
+      row('Folders', 'computer', num(COMPUTER_LIMITS.folders), 'the desktop app says it'),
+      row('How long a computer shares', 'share', duration(COMPUTER_LIMITS.hours * 3600), 'it ends (`time`); the person allows it again'),
+      row('A file that a chat reads', 'file', bytes(COMPUTER_LIMITS.readBytes), 'the agent is told'),
+      row('A file that a chat writes', 'file', bytes(COMPUTER_LIMITS.writeBytes), 'the agent is told'),
+      row('How long a question waits at the computer', 'question', duration(COMPUTER_LIMITS.askSeconds), 'it counts as a No'),
+      row('How long a command runs', 'command', duration(COMPUTER_LIMITS.runSeconds), 'it is ended, and the chat is told what it said until then'),
+    ],
+  }
+}
+
+/** EVR-4: talking with the agent. */
+function talkArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'EVR-4' })
+  return {
+    title: 'Talking with the agent',
+    intro: 'A talk of a person with the agent ([talk-with-the-agent.md](talk-with-the-agent.md)). The minutes are counted in the database, so together over all copies of platform-api.',
+    limits: [
+      row('Minutes of talking', 'person and organisation', `${num(TALK_LIMITS.minutesPerDay)}; an Owner or Admin chooses 1 to ${num(TALK_LIMITS.minutesMax)}, or no limit`, 'the talk ends and says so (`limit`)', 'a day (UTC)'),
+      row('Talks at once', 'person and organisation', '1', 'the one that begins takes the place of the other (`elsewhere`)', 'at once'),
+      row('What one turn says', 'turn', `${num(TALK_LIMITS.message)} characters`, '400 `validation_failed`'),
+      row('One sentence for the voice', 'sentence', `${num(TALK_LIMITS.sentence)} characters`, '400 `validation_failed`'),
+      row('Things that one answer proposes', 'turn', num(TALK_LIMITS.deeds), 'the others are left out'),
+      row('How long the use of a day is kept', 'person and organisation', `${num(TALK_DAYS_KEPT)} days`, 'it is deleted'),
+    ],
+  }
+}
+
 /** CLI-5: a chat that goes from a computer into a workspace. */
 function chatMovesArea(): LimitArea {
   const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'CLI-5' })
@@ -1605,6 +1685,7 @@ function sharedChatsArea(): LimitArea {
     intro: 'One chat of a workspace, shared with people of the organisation ([share-a-chat.md](share-a-chat.md)).',
     limits: [
       row('People and groups that a chat is shared with', 'chat', num(L.people), '422 `limit_reached`'),
+      row('People and groups that one search shows', 'request', num(L.found), 'the panel says that there are more; type more of the name'),
       row('Chats that are shared at the same time', 'workspace', num(L.perWorkspace), '422 `limit_reached`'),
       row('How far away the day may be on which it ends', 'person or group', `${num(L.days)} days`, '400 `validation_failed`; without a day it does not end by itself'),
       row('Messages and steps in the copy', 'chat', num(L.entries), 'the first ones are left out, and the page says so'),
@@ -1789,7 +1870,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Length of a step of a switch-over, and of its window', key: 'plan', limit: `${num(CUTOVER_LIMITS.stepMinutes / 1440)} days and ${num(CUTOVER_LIMITS.windowDays)} days`, window: '—', over: '400 `validation_failed`', owner: 'RPL-5' },
       { what: 'Long recovery runs that have not ended', key: 'project', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `recovery_active`)', owner: 'RPO-7' },
       { what: 'Areas of a long recovery run', key: 'run', limit: num(RECOVERY_LIMITS.areas), window: '—', over: `the files of any more are left out of the plan; dividing one more: ${reached('recovery_areas')}`, owner: 'RPO-7' },
-      { what: 'Pages of the design that a long recovery run writes beside its features (only with `specs.full_depth`), the overview among them', key: 'run', limit: num(RUN_MAP_LIMITS.pages), window: '—', over: 'the parts of the system that come after have no page; the overview names them', owner: 'DGN-2' },
+      { what: 'Pages of the design that a long recovery run writes beside its features, the overview among them', key: 'run', limit: num(RUN_MAP_LIMITS.pages), window: '—', over: 'the parts of the system that come after have no page; the overview names them', owner: 'DGN-2' },
       { what: 'Features of the tree of a long recovery run; levels', key: 'run', limit: `${num(RECOVERY_TREE_LIMITS.features)}; ${num(RECOVERY_TREE_LIMITS.levels)}`, window: '—', over: '409 `conflict` (`details.reason`: `tree_too_many`, `tree_too_deep`)', owner: 'WHL-2' },
       { what: 'Changes of a tree in one request; that can be taken back', key: 'run', limit: `${num(RECOVERY_TREE_LIMITS.changes)}; ${num(RECOVERY_TREE_LIMITS.undoSteps)}`, window: '—', over: '400 `validation_failed`; older ones stay as they are', owner: 'WHL-2' },
       { what: 'Files that a place of a tree shows; the text of one', key: 'answer', limit: `${num(RECOVERY_TREE_LIMITS.placeFiles)}; ${num(RECOVERY_TREE_LIMITS.fileChars)} characters`, window: '—', over: 'the answer says how many more there are, or that the text is cut', owner: 'WHL-2' },
@@ -2615,6 +2696,7 @@ function dataArea(): LimitArea {
   const [d, usual] = [DATA_LIMITS, DATA_DEFAULTS]
   const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'WIS-4' })
   const noted = (...of: Parameters<typeof row>): Limit => ({ ...row(...of), owner: 'WIS-5' })
+  const asks = (...of: Parameters<typeof row>): Limit => ({ ...row(...of), owner: 'USE-10' })
   const invalid = '400 `validation_failed`'
   const size = (from: number, to: number) => `${bytesInWords(from)} to ${bytesInWords(to)}`
   const notAsked = (reason: string) => `the question is not asked, and stands in the record with ${code(reason)}`
@@ -2644,6 +2726,27 @@ function dataArea(): LimitArea {
       noted('How long the record of the times is kept', 'time', `${num(DATA_PAGE_LIMITS.runsKeptDays)} days`, 'it is deleted'),
       noted('Notes that an agent gets at once', 'question', num(RUNNER_DATA_LIMITS.notes), 'those that fit come first, and it is said that there are more'),
       row('How long the record of the questions is kept', 'question', `${num(d.questionsKeptDays)} days`, 'it is deleted'),
+      asks('The length of a question to the company map', 'question', `${num(MAP_ASK_LIMITS.questionChars)} characters`, invalid),
+      asks('Questions that a question goes on from', 'question', num(MAP_ASK_LIMITS.follows), 'the older ones are not told to the model'),
+      asks('How long a question to the company map is worked on', 'question', duration(MAP_ASK_SECONDS), 'it ends with `timeout`, and can be asked once more'),
+      asks('Questions to the company map that are kept', 'person', `${num(MAP_ASK_LIMITS.kept)}, for ${num(MAP_ASK_LIMITS.keptDays)} days`, 'the oldest ones are deleted'),
+    ],
+  }
+}
+
+/** CMP-3's sources of the company map (docs/cloud/company-map-sources.md). */
+function sourcesArea(): LimitArea {
+  const s = COMPANY_SOURCE_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CMP-3' })
+  return {
+    title: 'Sources of the company map',
+    intro: 'CMP-3 ([company-map-sources.md](company-map-sources.md)): the systems of a company that can be asked, whoever reaches them.',
+    limits: [
+      row('Sources', 'organisation', num(s.sources), '422 `limit_reached` (`details.limit`: `company_sources`); a database of Cowork can still be connected, and waits outside the list'),
+      row('Ways to one source', 'source', num(s.ways), '422 `limit_reached` (`details.limit`: `company_source_ways`)'),
+      row('Name and sentence of a source', 'source', `${num(s.nameChars)} and ${num(s.aboutChars)} characters`, '400 `validation_failed`'),
+      row('People who see a source that only Runtimes reach', 'source', num(s.people), '400 `validation_failed`'),
+      row('What waits for a word, in one answer', 'organisation', num(s.found), 'the first ones are given, and how many there are'),
     ],
   }
 }
@@ -2671,6 +2774,7 @@ function threadsArea(c: PlatformConfig): LimitArea {
       row('Threads and cloud runs that wait', 'organisation', num(t.waitingPerOrg), 'at once', '402 `quota_exceeded` (`details.limitKey`: `cowork_threads.waiting`)', 'DOR-1'),
       row('Messages that wait for one thread', 'thread', num(t.waitingMessages), 'at once', '409 `conflict` (`details.reason`: `too_many_waiting`)', 'DOR-1'),
       row('How long `waitFor=change` waits', 'call', `${num(a.waitMax)} s; ${num(a.wait)} s when the call names none`, '—', `${invalid}; at the end of the time the thread comes back as it stands`),
+      row('Time that a call waits which starts a thread or writes to one, while others of the organisation do so', 'organisation', `${num(TURN_WAIT_MS / 1000)} s`, '—', '429 `rate_limited` with `Retry-After` (`details.limitKey`: `cowork_threads.turns`)'),
       row('Calls that wait for a change', 'caller', num(WAITING_PER_CALLER), 'at once', '429 `rate_limited` (`details.limitKey`: `cowork_threads.waiting_calls`)'),
       row('Calls that wait for a change', 'instance', num(WAITING_PER_PROGRAM), 'at once', 'the same'),
       row('Workspaces of a service token', 'token', num(a.tokenWorkspaces), '—', invalid),
@@ -2798,6 +2902,9 @@ function studioArea(): LimitArea {
       { what: 'Versions of these content rules that somebody writes at the same time', key: 'organisation', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `has_draft`)', owner: 'SAF-1' },
       { what: 'Characters of why a version of them is as it is, and of what the reviewer says', key: 'request', limit: num(STUDIO_CONTENT_RULES_LIMITS.words), window: '—', over: '400 `validation_failed`', owner: 'SAF-1' },
       { what: 'Lines of a difference between two versions of them', key: 'answer', limit: num(STUDIO_CONTENT_RULES_LIMITS.changes), window: '—', over: 'the answer says how many more there are', owner: 'SAF-1' },
+      { what: 'Files for an assessor, and their size together', key: 'assessment', limit: `${num(STUDIO_RULE_PAPERS_LIMITS.files)} and ${bytes(STUDIO_RULE_PAPERS_LIMITS.bytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_rule_papers` or `studio_rule_paper_bytes`)', owner: 'GRD-3' },
+      { what: 'Points that such a file shows', key: 'file', limit: num(STUDIO_RULE_PAPERS_LIMITS.pointsOfFile), window: '—', over: '400 `validation_failed`', owner: 'GRD-3' },
+      { what: 'Characters of why a control of a standard stands as somebody says', key: 'control', limit: num(STUDIO_RULE_PAPERS_LIMITS.reason), window: '—', over: '400 `validation_failed`', owner: 'GRD-3' },
       { what: 'Tests of real cases that wait for a person, and the size of one', key: 'project; test', limit: `${num(STUDIO_CASE_TEST_LIMITS.open)}; ${bytes(STUDIO_CASE_TEST_LIMITS.testBytes)}`, window: '—', over: 'Studio does not take it: the Runtime keeps it, says why, and sends it again', owner: 'QUA-3' },
       { what: 'Such tests that were taken over or declined, and are kept', key: 'project', limit: num(STUDIO_CASE_TEST_LIMITS.decided), window: '—', over: 'the oldest one goes. What was taken over stays in the project', owner: 'QUA-3' },
       { what: 'Test reports whose numbers are kept for the trend, and the tests of one whose outcome is', key: 'project; report', limit: `${num(STUDIO_TREND_LIMITS.reports)}; ${num(STUDIO_TREND_LIMITS.tests)}`, window: '—', over: 'the numbers of the oldest report go, unless a release has it; of a larger report nobody can say which test began to fail', owner: 'QUA-6' },
@@ -3362,12 +3469,12 @@ function agentRows(c: PlatformConfig): Limit[] {
     // BRN-1.1: a turn that runs a workflow skill (Get started, Reverse engineering) has caps of its own
     { what: "An Ask the agent answer that runs a workflow skill (Get started, Reverse engineering, Demand list, Parity, Missing topics, Compare releases, Questions for each role, the reviews of a whole document): its model cost, reserved the same way", key: 'answer', limit: withVariable(usd(a.chatWorkflowMaxCostUsd), 'SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'), window: '—', over: "the runner stops the turn; the answer ends `failed` / `cost_limit`, and the workflow's state keeps its last finished step. When the day's agent cost has no room for it, the answer has the cap above", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD'] },
     { what: "An Ask the agent answer that runs a workflow skill (also one its agent took by itself), and an automation's", key: 'answer', limit: withVariable(duration(Math.max(a.chatWorkflowTimeoutMs, a.chatTimeoutMs) / 1000), 'SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'), window: '—', over: "the answer ends `failed` / `timeout`, and the workflow's state keeps its last finished step", owner: 'BRN-1', variables: ['SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS'] },
-    { what: 'One request to write in Ask the agent, all parts of its answer together (only with `specs.full_depth`): its model cost; each part at most a workflow\'s, and what the day still has', key: 'answer', limit: withVariable(usd(a.chatRequestMaxCostUsd), 'SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD'), window: '—', over: 'the work ends with what is written and says what the rest needs; `requestUsd` of the organisation holds in its place', owner: 'TIM-1', variables: ['SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD'] },
+    { what: 'One request to write in Ask the agent, all parts of its answer together: its model cost; each part at most a workflow\'s, and what the day still has', key: 'answer', limit: withVariable(usd(a.chatRequestMaxCostUsd), 'SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD'), window: '—', over: 'the work ends with what is written and says what the rest needs; `requestUsd` of the organisation holds in its place', owner: 'TIM-1', variables: ['SPECS_AGENT_CHAT_REQUEST_MAX_COST_USD'] },
     { what: 'How long such a request goes on, all parts of its answer together', key: 'answer', limit: withVariable(duration(a.chatRequestTimeoutMs / 1000), 'SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS'), window: '—', over: 'the work ends with what is written and says what is left, with **Go on**', owner: 'TIM-1', variables: ['SPECS_AGENT_CHAT_REQUEST_TIMEOUT_MS'] },
     // RPO-7.2: an answer that works on an area of a long recovery run
     { what: 'One try of an area of a long recovery run: its model cost, reserved while it is worked on', key: 'try', limit: withVariable(usd(c.specsRecovery.areaMaxCostUsd), 'SPECS_RECOVERY_AREA_MAX_COST_USD'), window: '—', over: 'the runner stops the answer; the area waits for its next try, `cost_limit`', owner: 'RPO-7', variables: ['SPECS_RECOVERY_AREA_MAX_COST_USD'] },
     { what: "Long recovery runs' cost, all together, apart from the day's agent cost", key: 'organisation', limit: withVariable(usd(c.specsRecovery.orgDailyCostUsd), 'SPECS_RECOVERY_ORG_DAILY_COST_USD'), window: '1 day (UTC)', over: 'the run pauses, `daily_limit`, and goes on the next day by itself', owner: 'RPO-7', variables: ['SPECS_RECOVERY_ORG_DAILY_COST_USD'] },
-    { what: 'Branches of a long recovery run with a tree that write (only with `specs.full_depth`)', key: 'run', limit: `${num(RECOVERY_LIMITS.branchesAtOnce)}, or what the plan lets run (but ${num(RECOVERY_LIMITS.areasAtOnce)} at least), or what an admin set for the agents' work`, window: 'at once', over: 'the others wait, and the page of the run says which of the two it is', owner: 'WHL-3' },
+    { what: 'Branches of a long recovery run with a tree that write', key: 'run', limit: `${num(RECOVERY_LIMITS.branchesAtOnce)}, or what the plan lets run (but ${num(RECOVERY_LIMITS.areasAtOnce)} at least), or what an admin set for the agents' work`, window: 'at once', over: 'the others wait, and the page of the run says which of the two it is', owner: 'WHL-3' },
     { what: 'Branches of a long recovery run that fail one after another, those that worked at the same time counted once', key: 'run', limit: num(RECOVERY_LIMITS.branchFailuresInARow), window: '—', over: 'the run pauses, `failures`', owner: 'WHL-3' },
     { what: 'What a person can let one branch of a long recovery run cost, at least; the part of the budget of a run with branches that no answer gets', key: 'branch; run', limit: `${usd(RECOVERY_LIMITS.branchMinUsd)}; ${num(KEPT_BACK * 100)} %`, window: '—', over: '400 `validation_failed`, or 409 `conflict` (`details.reason`: `recovery_branch_budget`) when it cost as much; the run pauses, `budget`, before it costs more than its budget', owner: 'WHL-3' },
     { what: 'Areas of a long recovery run that are worked on, each in another repository', key: 'run', limit: num(RECOVERY_LIMITS.areasAtOnce), window: 'at once', over: 'the others wait', owner: 'RPO-7' },
@@ -3383,7 +3490,7 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Features that one branch of a tree writes', key: 'branch', limit: num(CUT_LIMITS.pages), window: '—', over: 'the family is divided into several branches', owner: 'WHL-1' },
     { what: 'Tries of an area of a long recovery run; tries that fail one after another', key: 'area; run', limit: `${num(RECOVERY_LIMITS.tries)}; ${num(RECOVERY_LIMITS.failuresInARow)}`, window: '—', over: 'the area failed, with the reason; the run pauses, `failures`', owner: 'RPO-7' },
     { what: 'An answer that works on an area; answers of one try', key: 'answer; try', limit: `${duration(AREA_TIMEOUT_MS / 1000)}; ${num(ROUNDS_PER_TRY)}`, window: '—', over: 'it goes on in the next answer when it proposed something and money is left; else the try failed, `timeout`', owner: 'RPO-7' },
-    { what: 'An answer of a long recovery run that looks for the parts of the system (only with `specs.full_depth`); its model cost; answers for one map', key: 'answer; run', limit: `${duration(MAP_TIMEOUT_MS / 1000)}; ${usd(MAP_MAX_USD)}; ${num(MAP_TRIES)}`, window: '—', over: 'the map is drawn with what the rules found', owner: 'DGN-1' },
+    { what: 'An answer of a long recovery run that looks for the parts of the system; its model cost; answers for one map', key: 'answer; run', limit: `${duration(MAP_TIMEOUT_MS / 1000)}; ${usd(MAP_MAX_USD)}; ${num(MAP_TRIES)}`, window: '—', over: 'the map is drawn with what the rules found', owner: 'DGN-1' },
     { what: 'Notifications that areas of a long recovery run are ready', key: 'run', limit: '1', window: '1 h', over: 'the next one has them too', owner: 'RPO-7' },
     { what: 'Features a long recovery run proposes to put together', key: 'run', limit: num(RECOVERY_LIMITS.merges), window: '—', over: 'the clearest are kept', owner: 'RPO-7' },
     { what: 'Ask the agent answers a person asks for (deleted chats count)', key: 'person and organisation', limit: withVariable(num(a.chatTurnsPerPersonPerDay), 'SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'), window: '1 day (UTC)', over: '429 `rate_limited` with `Retry-After` (the next UTC midnight)', owner: 'SAG-09', variables: ['SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY'] },
@@ -3488,6 +3595,13 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Checks of public code kept', key: 'organisation', limit: `${num(CHECKS_KEPT_DAYS)} days`, window: '—', over: 'the daily sweep deletes them', owner: 'SCN-7' },
     { what: 'Time for the outside service that compares with public code', key: 'check', limit: `${num(SERVICE_MS / 1000)} s`, window: '—', over: 'the check goes on with our own set and says that the service gave no answer', owner: 'SCN-7' },
     { what: 'The set of fingerprints of public code', key: 'installation', limit: `${num(MAX_SET_BYTES / 1024 / 1024)} MB, in the memory of each instance`, window: '—', over: '`public-code-set.ts put` refuses it', owner: 'SCN-7' },
+    // SCN-4: the packages of the repositories
+    { what: 'Files that name packages', key: 'version of a repository', limit: `${num(PACKAGE_LIMITS.files)} files of ${num(PACKAGE_LIMITS.fileBytes / 1_000_000)} MB, ${num(PACKAGE_LIMITS.packages)} packages in each`, window: '—', over: 'the page names the file with the reason, and says that not every file was read', owner: 'SCN-4' },
+    { what: 'Versions that are marked', key: 'repository', limit: num(PACKAGE_LIMITS.marked), window: '—', over: '422 `limit_reached` with `marked_versions`', owner: 'SCN-4' },
+    { what: 'Repositories whose packages are read by themselves', key: 'organisation', limit: `${num(PACKAGE_LIMITS.dueOfOne)} at once`, window: '1 minute', over: 'the others come in the next minutes; a push is read at once', owner: 'SCN-4' },
+    { what: 'A repository is looked at without a push', key: 'repository', limit: 'once', window: `${num(PACKAGE_LIMITS.everyMs / 3_600_000)} hours`, over: '—', owner: 'SCN-4' },
+    { what: 'The open database of weaknesses is read', key: 'installation', limit: 'once for each system of packages', window: `${num(ADVISORY_LIMITS.everyMs / 3_600_000)} hours`, over: 'a file that is broken, or that holds less than four fifths of what was known, changes nothing; it is asked again after an hour', owner: 'SCN-4' },
+    { what: 'Repositories in one start of a repair of a package', key: 'request', limit: num(FINDING_SOURCE_LIMITS.repositoriesAtOnce), window: '—', over: '400 that names `repositoryIds`; without the list the first ones are taken', owner: 'SCN-4' },
     // PRQ-9: approving by a rule
     { what: 'Days that a rule watches before it may approve', key: 'rule', limit: num(APPROVAL_WATCH_DAYS), window: '—', over: '409 `still_watching`; a change of its conditions begins them again', owner: 'PRQ-9' },
     { what: 'Rules that approve small pull requests', key: 'organisation', limit: num(APPROVAL_RULES_MAX), window: '—', over: '409 `too_many_rules`', owner: 'PRQ-9' },
@@ -3511,6 +3625,8 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     previewsArea(),
     webEditorArea(),
     publicationsArea(),
+    computersArea(),
+    talkArea(),
     chatMovesArea(),
     allWorkArea(),
     sharedChatsArea(),
@@ -3521,6 +3637,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     pullRequestReviewArea(),
     wikiArea(),
     dataArea(),
+    sourcesArea(),
     threadsArea(config),
     studioArea(),
   ]

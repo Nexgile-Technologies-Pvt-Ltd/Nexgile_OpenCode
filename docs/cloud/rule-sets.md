@@ -56,6 +56,20 @@ all. Everything else that is not named is refused, also for commands of the agen
 Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things out**
 (auto mode, two threads at a time and twenty a day, a small machine). They are ordinary sets: change them or delete them.
 
+## Who tried it
+
+When a rule keeps an agent, a terminal or a schedule from something, whoever wanted it reads the sentence that says so and names the set. Administrators read it in the
+[audit log](audit-log.md) as `workspace.work_refused`: when, in which workspace and chat, for whom, which rule, and for `network` which address. The same row says when a
+[right was missing](roles.md#what-the-agent-may-do-for-somebody) (`by`: `right`). No command, file name or message is in it.
+
+- An agent that is refused often tries again, and one page can ask for a hundred addresses. So the same thing stands there once an hour for a chat and its person, and at
+  most 20 things of one chat in an hour.
+- `threadsAtOnce` refuses nothing: the others wait, and the chat of the workstream says so. `mode`, `approvals`, `secrets` and `size` hold before the work begins or ask a person first.
+- What a rule for messages finds has [a list of its own](message-rules.md). What the platform refuses at a door has rows of its own ([threads-from-other-tools.md](threads-from-other-tools.md)).
+- A size or a sharing that the platform itself refuses because of a set stands there as `authz.denied`, with the person, the action `rule_set.size` or `rule_set.sharing`
+  and the reason `rule_set`. Where the organisation's own rules for apps, chats and published pages say no, the reason is `preview_rules`, `shared_chat_rule` or `reach`.
+- A workspace whose runner is older than this tells nothing until it starts with today's image. What it cannot send while the platform is away it sends later.
+
 ## How a workspace gets them
 
 The platform puts together which sets can hold for some work in a workspace, signs the answer with its own key for that machine alone, and says its version in
@@ -81,7 +95,7 @@ own that no command of an agent can reach.
 | `GET /api/v1/orgs/:orgId/rule-sets` | all sets with their rules and places, and what the organisation itself says |
 | `POST /api/v1/orgs/:orgId/rule-sets` `{ name, description?, ready?, rules }` | makes one; 409 `name_taken`, 422 `limit_reached` at 200 sets |
 | `PATCH /api/v1/orgs/:orgId/rule-sets/:setId` `{ expectedVersion, name?, description?, rules? }` | changes it; 409 `version_conflict` when somebody else was first |
-| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
+| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it, and with it the [rules for messages](message-rules.md) that hold only with it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
 | `GET /api/v1/orgs/:orgId/rule-sets/:setId/places?q=&offset=` | where it holds, 50 on a page |
 | `POST /api/v1/orgs/:orgId/rule-sets/:setId/places` `{ to: [{ kind, id, workspaceId? }] }` | gives it to a `repository`, `group`, `directory` (a group of the company's directory), `workspace`, `task` (with its workspace), `automation` or `door`; up to 100 at once, all or none |
 | `DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId` | takes it away |
@@ -104,4 +118,6 @@ All of them need the right "Manage sets of rules" (`rules.manage`; Owners and Ad
   holds what it is told: the addresses, and the secrets that a command does not get any more (`set_rules`, `chat-rules.ts` there; before its first call, at each
   change and before each answer to a call). Whatever else starts something in another process has to tell it too. `apps/web/e2e/rule-sets-in-a-workspace.e2e.ts`
   tries every kind of rule from inside a real workspace.
+- Whatever refuses something for a rule or a missing right calls `noteRefusedWork` of `@nexgile/shared/rule-sets/refused-work` where it is tried, not where it is only asked
+  (a list of what is offered). The runner makes the event `work.refused` of it (`apps/cloud-runner/src/refused-work.ts`), the platform the row (`apps/platform-api/src/cowork/refused-work.ts`).
 - Tables: `org_rule_sets`, `org_rule_set_places` and `workspace_rules_held` ([database.md](database.md)).

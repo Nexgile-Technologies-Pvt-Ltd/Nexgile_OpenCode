@@ -2,7 +2,7 @@
 import type { Answer } from '../api/client.ts'
 import type { Language, TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
-import { clockIn, dateIn, momentIn } from '../ui/time.ts'
+import { dateIn, momentIn, wallOf } from '../ui/time.ts'
 
 export type Activity = Answer<'memory.activity'>
 export type Call = Answer<'memory.calls'>['calls'][number]
@@ -45,7 +45,7 @@ export function callerText({ t }: Pick<Texts, 't'>, { by, who, package: name, ag
 
 /** When this part of the time began: an hour of a day, or a day. */
 export const partText = (language: Language, at: string, period: Period, timeZone: string, isLong = true): string =>
-  period !== 'day' ? dateIn(language, Date.parse(at), timeZone) : isLong ? momentIn(language, Date.parse(at), timeZone) : clockIn(language, Date.parse(at), timeZone)
+  period !== 'day' ? dateIn(language, Date.parse(at), timeZone) : isLong ? momentIn(language, Date.parse(at), timeZone) : wallOf(Date.parse(at), timeZone).slice(-5)
 
 /** The part with the most of it, the latest one of several. Null: there was none at all. */
 export const mostOf = (times: Activity['times'], what: Counted): Activity['times'][number] | null => times.reduce<Activity['times'][number] | null>((most, one) => (one.counts[what] > 0 && one.counts[what] >= (most?.counts[what] ?? 0) ? one : most), null)

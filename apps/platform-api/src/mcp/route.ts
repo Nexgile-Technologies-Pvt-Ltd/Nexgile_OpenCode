@@ -42,6 +42,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken } from '../http/middleware/authenticate.ts'
+import { onPurpose } from '../http/waited.ts'
 import { comesFrom, whereFrom } from '../modules/address-lists/came-from.ts'
 import { cut } from '../modules/identity/store.ts'
 import { COWORK_CLIENT_ID } from '../modules/oauth/cowork-client.ts'
@@ -51,7 +52,7 @@ import { callerKeyOf, clientInfoOf, mcpTokenPrincipal, specsActorOf, tokenOrgOf,
 import { newCallScope, toolCallRecorder } from './audit.ts'
 import { clientMayCall, SPECS_AGENT_CLIENT_ID } from './client-tools.ts'
 import { organisationsWithThreads, type CoworkCaller } from './cowork/access.ts'
-import { INSIDE_THREAD_HEADER, isOurs, mayRead, mayWrite, namesThreads, SCOPES_TO_WRITE } from './cowork/scopes.ts'
+import { INSIDE_THREAD_HEADER, isOurs, mayRead, mayWrite, namesThreads, SCOPES_TO_WRITE, THREADS_OFF } from './cowork/scopes.ts'
 import { jsonRpcErrorBody } from './errors.ts'
 import { InflightLimiter, InflightRefusal, MCP_INFLIGHT_RETRY_AFTER_SECONDS } from './inflight.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
@@ -245,9 +246,9 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       if (writes.length > 0 && !principal.scopes.includes('specs:write')) await refuseForScope(writes, insufficientScope(deps.config.publicUrl, writes, principal.kind, principal.kind === 'oauth' ? principal.scopes : []))
       // DOR-3: the tools for threads of Cowork, for a caller that asks for them or has a scope of theirs
       const threadTools = isOurs(principal) ? [] : coworkToolsCalled(body)
-      const organisations = threadTools.length > 0 || mayRead(principal) ? await organisationsWithThreads(deps, store, principal.userId, tokenOrgOf(principal)) : []
+      const places = threadTools.length > 0 || mayRead(principal) ? await organisationsWithThreads(deps, store, principal.userId, tokenOrgOf(principal)) : { organisations: [], without: THREADS_OFF }
       const refusedTools = threadTools.filter((name) => !(COWORK_MCP_TOOLS[name].access === 'write' ? mayWrite(principal) : mayRead(principal)))
-      if (refusedTools.length > 0 && organisations.length > 0) await refuseForScope(refusedTools, insufficientCoworkScope(deps.config.publicUrl, refusedTools, principal))
+      if (refusedTools.length > 0 && places.organisations.length > 0) await refuseForScope(refusedTools, insufficientCoworkScope(deps.config.publicUrl, refusedTools, principal))
       const messages = messagesOf(body)
       const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKey, chargeOf(body, principal.clientId, principal.scopes, limitTurn), deps.now())
       if (over) {
@@ -269,14 +270,14 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       const insideThread = ctx.headers.get(INSIDE_THREAD_HEADER)
       const codeThreads: CoworkCaller | null = namesThreads(principal)
         ? {
-            organisations,
+            ...places,
             ...(insideThread === null ? {} : { insideThread }),
             // of several calls in one request each could wait: they keep the place that they share
             standAside: async (wait) => {
-              if (messages.length > 1) return wait()
+              if (messages.length > 1) return onPurpose(ctx, wait)
               release()
               try {
-                return await wait()
+                return await onPurpose(ctx, wait)
               } finally {
                 // whoever went away needs none any more
                 if (!ctx.signal.aborted) release = await admit(ctx, limitKey, principal)

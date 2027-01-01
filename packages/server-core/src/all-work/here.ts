@@ -5,7 +5,7 @@
  */
 import { statSync } from 'node:fs'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
-import { THREAD_WORDS, WORK_LIMITS, type WorkAnswer, type WorkAnswerResult, type WorkEntry, type WorkKind } from '@nexgile/shared/all-work/types'
+import { THREAD_WORDS, WORK_LIMITS, type WorkAnswer, type WorkAnswerResult, type WorkEntry, type WorkKind, type WorkTellResult } from '@nexgile/shared/all-work/types'
 import { projectThreadsPaths, readThreadsIndex } from '@nexgile/shared/threads'
 import type { ThreadsIndex } from '@nexgile/shared/threads/types'
 import type { UserQuestionAnswer } from '@nexgile/shared/protocol'
@@ -16,6 +16,8 @@ import { LastWords } from './last-words'
 import { FoldersInGit } from './repository'
 
 const MARKS = 1_000
+/** What the name of a message begins with that came out of a talk. */
+const TOLD = 'talk:'
 
 export interface WorkspaceHere {
   id: string
@@ -31,6 +33,10 @@ export interface WorkHereDeps {
   /** The same of a thread. */
   allowThread(workspaceId: string, projectId: string, threadId: string, askId: string, isAllowed: boolean): boolean
   tellThread(workspaceId: string, projectId: string, threadId: string, text: string, author?: MessageAuthor): Promise<unknown>
+  /** Whether the chat has a message that came under this name. */
+  hasMessage(chatId: string, sentAs: string): Promise<boolean>
+  /** Brings a person's words into a chat, also into that of a thread. Resolves once they are kept there. */
+  say(workspaceId: string, chatId: string, text: string, options: { author?: MessageAuthor; sentAs: string }): Promise<void>
   /** The person's own folder, for `~/billing`; null where folders say nothing to a person. */
   home: string | null
   log?: { warn(message: string): void }
@@ -51,6 +57,8 @@ export class WorkHere {
   private readonly asked = new Map<string, Map<string, number>>()
   /** What was answered, or is being: two people who press at once are one answer. An entry says a moment later that it asks no more. */
   private readonly answered = new Set<string>()
+  /** Messages on their way, by their name. */
+  private readonly telling = new Map<string, Promise<void>>()
 
   constructor(private readonly o: WorkHereDeps) {
     this.now = o.now ?? Date.now
@@ -81,6 +89,30 @@ export class WorkHere {
       this.answered.delete(mark)
       throw error
     }
+  }
+
+  /**
+   * EVR-4: a person's message to a chat or a thread, from where they talk. `key`: the same again is one message. `not_begun`: a thread that waits for its
+   * turn has no chat yet.
+   */
+  async tell(workspace: WorkspaceHere, kind: WorkKind, id: string, key: string, text: string, author?: MessageAuthor): Promise<WorkTellResult> {
+    const found = (await this.find(workspace)).find(({ entry }) => entry.kind === kind && entry.id === id)
+    if (!found || !text.trim()) return 'gone'
+    if (!found.chat) return kind === 'thread' && found.entry.state === 'queued' ? 'not_begun' : 'gone'
+    const [chatId, sentAs] = [found.chat.id, `${TOLD}${key}`]
+    // Two at once are one. Whether it is there already is asked before the thread hears of it, which would begin a turn for words that it has
+    const running = this.telling.get(sentAs)
+    if (running) await running
+    else {
+      const sending = this.o.hasMessage(chatId, sentAs).then(isThere => (isThere ? undefined : this.o.say(workspace.id, chatId, text.trim(), { ...(author ? { author } : {}), sentAs })))
+      this.telling.set(sentAs, sending)
+      try {
+        await sending
+      } finally {
+        this.telling.delete(sentAs)
+      }
+    }
+    return 'taken'
   }
 
   private async give({ id: workspaceId }: WorkspaceHere, { entry, chat }: Found, askId: string, answer: WorkAnswer, author?: MessageAuthor): Promise<boolean> {

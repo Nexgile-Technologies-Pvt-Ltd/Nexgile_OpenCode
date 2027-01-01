@@ -4,7 +4,8 @@
  */
 import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import { languageOf } from '@nexgile/agent-spec/judges'
-import { STUDIO_AGENTS_LIMITS as L, type StudioAgentAnswer, type StudioAgentCan, type StudioAgentDoes, type StudioAgentItem, type StudioAgentStart } from '@nexgile/platform-client'
+import type { StudioAgentAnswer, StudioAgentCan, StudioAgentDoes, StudioAgentItem, StudioAgentStart } from '@nexgile/platform-client'
+import { STUDIO_AGENTS_LIMITS as L } from '@nexgile/platform-client/schemas/studio-agents'
 import type { Texts } from '../reading/tasks.ts'
 import { ofWorkbench } from './parts.ts'
 

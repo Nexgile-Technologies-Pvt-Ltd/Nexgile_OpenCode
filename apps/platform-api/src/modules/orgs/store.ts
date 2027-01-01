@@ -18,7 +18,7 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, type MemberCreatedAccess, memberAllows, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
@@ -35,6 +35,7 @@ import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
+import { chosenFileLimit } from '../file-transfers/limit.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
@@ -47,6 +48,16 @@ import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
  * open connections with 4106, and their next connection carries the new role.
  */
 export const MEMBERSHIP_CHANGED_CHANNEL = 'membership_changed'
+
+/** Whose membership of which organisation a `membership_changed` notification is about; without a person it is everybody's. */
+export function parseMembershipChange(payload: string): { orgId: string; userId: string | null } | null {
+  try {
+    const said = JSON.parse(payload) as { org_id?: unknown; user_id?: unknown } | null
+    return typeof said?.org_id === 'string' ? { orgId: said.org_id, userId: typeof said.user_id === 'string' ? said.user_id : null } : null
+  } catch {
+    return null
+  }
+}
 
 /** The `membership_changed` notification, sent on commit. */
 export async function notifyMembershipChanged(tx: OrgTx, userId: string | null): Promise<void> {
@@ -653,14 +664,29 @@ export class OrgStore {
     return knownLanguage(row.language)
   }
 
-  /** EVR-5: change it; `org.language_changed` when it changed. */
-  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null): Promise<AppLanguageCode | null> {
+  /** EVR-5: change it; `org.language_changed` when it changed. `was`: what they saw; somebody else was faster when it is another one now. */
+  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null, was?: AppLanguageCode | null): Promise<AppLanguageCode | null> {
     await tx.named('orgs.language_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
-    if ((await this.language(tx)) === language) return language
+    const now = await this.language(tx)
+    if (now === language) return language
+    if (was !== undefined && was !== now) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict' } })
     await tx.named('orgs.language_set')`
       update organizations set settings = case when ${language}::text is null then settings - 'language' else jsonb_set(settings, '{language}', to_jsonb(${language}::text), true) end where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.language_changed', { type: 'organization', id: tx.orgId }, { language })
     return language
+  }
+
+  /** SHW-8: change the largest file for a workspace, when it is still what the person saw; `org.file_limit_changed` when it changed. */
+  async setFileLimit(tx: OrgTx, actor: Actor, { mb, was }: SetOrgFileLimitBody, mostMb: number): Promise<OrgFileLimit> {
+    if (mb !== null && mb > mostMb) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.mb', message: `must be at most ${mostMb}, which this installation allows` }] })
+    await tx.named('orgs.file_limit_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await chosenFileLimit(tx)
+    if (now === mb) return { mb, mostMb }
+    if (now !== was) throw new ApiError('conflict', 'Somebody else changed the limit in the meantime.', { details: { reason: 'changed_elsewhere', mb: now } })
+    await tx.named('orgs.file_limit_set')`
+      update organizations set settings = case when ${mb}::int is null then settings - 'fileLimitMb' else jsonb_set(settings, '{fileLimitMb}', to_jsonb(${mb}::int), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.file_limit_changed', { type: 'organization', id: tx.orgId }, { mb, was_mb: now })
+    return { mb, mostMb }
   }
 
   /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */

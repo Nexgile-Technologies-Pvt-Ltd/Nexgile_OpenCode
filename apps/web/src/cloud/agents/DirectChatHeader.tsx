@@ -4,6 +4,7 @@ import { Check, Circle, CodeXml, Ellipsis, GitBranch, Globe, Info, List, Share, 
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { settingsPath } from '../../settings/registry'
 import { ShellLink } from '../../shell/ShellLink'
+import { TalkLink } from '../../talk/TalkLink'
 import type { Thread } from './direct-chat'
 import { agentsPath } from './agents-model'
 
@@ -19,12 +20,13 @@ interface Props {
   repository?: string
   busy: boolean
   mayConnect: boolean
+  mayTalk: boolean
   onOpenWorkspace: () => Promise<void>
 }
 
 const LINK = 'flex items-center text-accent pointer-coarse:min-h-11'
 
-export function DirectChatHeader({ slug, thread, model, repository, busy, mayConnect, onOpenWorkspace }: Props) {
+export function DirectChatHeader({ slug, thread, model, repository, busy, mayConnect, mayTalk, onOpenWorkspace }: Props) {
   const { t } = useTranslation()
   const [panel, setPanel] = useState<Panel | null>(null)
   const [opening, setOpening] = useState(false)
@@ -69,6 +71,7 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
     </span>
     {repository && <span className="hidden truncate text-label-sm font-normal text-secondary md:inline">{repository}</span>}
     <div className="ms-auto flex shrink-0 items-center gap-0.5">
+      {mayTalk && <TalkLink slug={slug} className="direct-action" />}
       {icon('info', Info)}
       <button type="button" className="direct-action" disabled={!thread || busy} onClick={copy}
         aria-label={label('copy')} title={label('copy')}>{copied ? <Check className="text-accent" /> : <Share />}</button>

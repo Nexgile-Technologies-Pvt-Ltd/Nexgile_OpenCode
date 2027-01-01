@@ -12,7 +12,12 @@ type Choices = NonNullable<StudioSkillTakeNewer['choices']>
 export type SideOf = Choices[number]['side']
 
 const WHAT: Readonly<Record<NewerFile['change'], FilePair['what']>> = { new: 'new', gone: 'deleted', changed: 'changed' }
-export const pairsOf = (files: readonly NewerFile[]): FilePair[] => files.map(({ path, change }) => ({ path, what: WHAT[change] }))
+/** Those in which somebody has to choose come first, so that one of them is open. */
+export const pairsOf = (files: readonly NewerFile[]): FilePair[] =>
+  [...files.filter(({ own }) => own === 'against'), ...files.filter(({ own }) => own !== 'against')].map(({ path, change }) => ({ path, what: WHAT[change] }))
+/** What stands below the name of such a file in the list. */
+export const noteFor = (t: TFunction, files: readonly NewerFile[], sides: ReadonlyMap<string, SideOf>) => (path: string): string | null =>
+  files.some((file) => file.path === path && file.own === 'against') ? t(sides.has(path) ? 'studio.skills.from.next.sideChosen' : 'studio.skills.from.next.sideToChoose') : null
 
 /** The person chose the own places, and nothing else of this file is new. */
 export const staysAsItIs = ({ own, before, kept }: NewerFile, side: SideOf | undefined): boolean => own === 'against' && side === 'own' && before !== null && kept === before

@@ -8,6 +8,7 @@ import { nameOfRun } from '../../runs/name.ts'
 import { timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
@@ -58,6 +59,7 @@ function One({ area, me, test }: ConsolePageProps & { test: string }) {
               </p>
             )}
             <Test area={area} me={me} known={known} test={data} isWhole onChanged={() => undefined} onGone={goBack} />
+            <AreaClock timeZone={data.timeZone} />
           </div>
         )}
       </KnownTest>

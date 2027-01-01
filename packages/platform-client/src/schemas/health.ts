@@ -13,7 +13,8 @@ const CheckName = z.string().min(1).max(64)
 export const HealthReadyResponse = z.union([
   z.strictObject({
     status: z.literal('ready'),
-    checks: z.record(CheckName, z.literal('ok')),
+    /** All of them `ok`, but for one that every instance shares and that was `ok` before, such as the object storage. */
+    checks: z.record(CheckName, z.enum(['ok', 'failed', 'timeout'])),
   }),
   z.strictObject({
     status: z.literal('not_ready'),

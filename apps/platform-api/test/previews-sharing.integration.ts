@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { PREVIEW_RULES, type OrgPreview, type Preview, type PreviewRules } from '@nexgile/platform-client'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
+import { withOnly } from './helpers/own-role.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
 import { addMember, type Person } from './helpers/two-orgs.ts'
 
@@ -51,6 +52,8 @@ const newApp = async (body: Record<string, unknown> = {}, who = people().owner, 
   all.chats.add(chat)
   return { ...(await all.share(workspace, { port, sessionId: chat, ...body }, who)), port, chat }
 }
+/** The last thing that administrators read of somebody who was refused: who, and why. */
+const lastDenied = async () => (await all.w.t.admin`select actor_id as "who", details->>'action' as action, details->>'reason' as reason from audit_events where org_id = ${all.ctx.orgA.id} and action = 'authz.denied' order by occurred_at desc, id desc limit 1`)[0]
 const audits = async (id: string, action: string) => (await all.w.t.admin`select actor_type, actor_id, details from audit_events where target_id = ${id} and action = ${action} order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; details: Record<string, unknown> }>
 
 beforeAll(async () => {
@@ -123,6 +126,13 @@ describe('with whom an app is shared', () => {
     expect((await change(owner, { ...one, workspaceId: other }, { days: 3 })).status).toBe(404)
     expect((await listOf(owner)).previews.find(({ id }) => id === one.id)).toMatchObject({ audience: 'org', revision: 3 })
     expect((await audits(one.id, 'preview.changed')).map(({ actor_id }) => actor_id)).toEqual([owner.userId, editor.userId])
+    // who may only look hears that, and who works there and lost the right in the organisation hears which one, the owner of the workspace too
+    expect((await change(viewer, one, { days: 3 })).body.error.message).toBe("Only the workspace's owner and its editors can share an app.")
+    for (const who of [owner, editor]) {
+      const without = await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.threads.start', 'cowork.terminal'], () => change(who, one, { days: 3 }))
+      expect([without.status, without.body.error.message]).toEqual([403, 'Your roles in the organisation do not have the right "Use the browser", which sharing an app needs.'])
+      expect((await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.browser.use'], () => change(who, one, { days: 3 }))).status).toBe(200)
+    }
   })
 
   test('is changed by one of two who press at the same moment, and the other one hears of it', async () => {
@@ -217,6 +227,7 @@ describe('the rules of the organisation', () => {
     expect([more.status, more.body.error.message, more.body.error.details]).toEqual([
       403, 'Your organisation does not let you share an app with so many people (set of rules: Strict).', expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace'] }),
     ])
+    expect(await lastDenied()).toEqual({ who: editor.userId, action: 'rule_set.sharing', reason: 'rule_set' })
     // The address stands for whoever made it: the owner does not open it wider either
     expect((await change(owner, here, { audience: 'org' })).status).toBe(403)
     // Without a word it goes as far as it may
@@ -262,6 +273,7 @@ describe('the rules of the organisation', () => {
     expect((await listOf(editor)).previews.find(({ id }) => id === less.id)!.audience).toBe('workspace')
     const more = await change(editor, less, { audience: 'org' })
     expect([more.status, more.body.error.details]).toEqual([403, expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace', 'people'] })])
+    expect(await lastDenied()).toEqual({ who: editor.userId, action: 'preview.share', reason: 'preview_rules' })
     // The address stands for the editor who made it, so the owner cannot open it wider either
     expect((await change(owner, less, { audience: 'org' })).status).toBe(403)
     // Three days are asked, and two are given

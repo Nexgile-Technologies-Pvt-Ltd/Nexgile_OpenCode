@@ -33,6 +33,8 @@ const SECTIONS: Record<string, string> = {
   Source: '[source](#what-every-entry-says)',
   Validity: '[days](#what-every-entry-says)',
   Approved: '[approval of the entry](#what-every-entry-says)',
+  KeyRule: '[key rule](#key-rules)',
+  KeyReading: '[key rule](#key-rules)',
   Limit: '[limit](#limits)',
   Approval: '[approval](#approvals)',
   Check: '[check](#the-check)',
@@ -113,13 +115,18 @@ function rows(shape: Record<string, Schema>, before = ''): Row[] {
 
 const cell = (text: string) => text.replaceAll('|', '\\|').replaceAll('\n', ' ').replace(/</g, '&lt;')
 
-function table(list: Row[]): string {
-  return ['| Field | Needed | What stands there | Meaning |', '| --- | --- | --- | --- |', ...list.map((row) => `| \`${row.name}\` | ${row.needed ? 'yes' : ''} | ${row.kind.replaceAll('|', '\\|')} | ${cell(row.what)} |`)].join('\n')
+function table(list: Row[], part = ''): string {
+  const needed = (row: Row) => { const other = NEEDED_WITHOUT[`${part} ${row.name}`]; return row.needed ? 'yes' : other ? `yes, without \`${other}\`` : '' }
+  return ['| Field | Needed | What stands there | Meaning |', '| --- | --- | --- | --- |', ...list.map((row) => `| \`${row.name}\` | ${needed(row)} | ${row.kind.replaceAll('|', '\\|')} | ${cell(row.what)} |`)].join('\n')
 }
 
 const shapeOf = (schema: Schema) => defOf(open(schema)).shape!
 const withoutFields = (list: Row[], names: readonly string[]) => list.filter((row) => !names.includes(row.name.split('.')[0]!))
+/** A part of a thing has the fields of a key rule right beside its key. They have a list of their own. */
+const withoutRule = (list: Row[]) => list.filter((row) => !Object.keys(format.keyReadingFields).some((field) => row.name.replace('[]', '.').startsWith(`in.<name>.${field}`) && !row.name.startsWith('in.<name>.fields')))
 const kindOf = (option: Schema) => String(defOf(shapeOf(option).kind!).values![0])
+/** A field that is only needed as long as another one is not there. */
+const NEEDED_WITHOUT: Record<string, string> = { 'links from.object': 'from.thing', 'links from.fields': 'from.thing', 'links to.object': 'to.thing', 'links to.fields': 'to.thing', 'numbers object': 'thing' }
 const ENTRY = ['id', 'title', 'description', ...Object.keys(format.entryFields)]
 
 /** One list for the fields that all forms have, one for those that several have, and one for each form with the rest. */
@@ -150,6 +157,7 @@ function fields(name: string): string {
   if (name === 'form') return forms(format.FormFieldSchema as unknown as Schema, 'Every field of a form has `kind` and these fields:')
   if (name === 'judge-check') return forms(format.JudgeCheckSchema as unknown as Schema, 'Every check has `kind`.')
   const single: Record<string, Schema> = {
+    'key-rule': format.KeyReadingSchema,
     limit: format.SumLimitSchema,
     count: format.CountLimitSchema,
     approval: format.NeededApprovalSchema,
@@ -180,16 +188,18 @@ function fields(name: string): string {
   if (single[name]) return table(rows(shapeOf(single[name])))
   const part = format.PACKAGE_PARTS[name as format.PartName]
   if (!part) throw new Error(`docs/agents/package-format.md asks for the fields of "${name}", which this script does not know`)
-  const list = rows(shapeOf(part.schema))
-  return table(['objects', 'links', 'reads', 'rules', 'actions', 'numbers', 'examples'].includes(name) ? withoutFields(list, ENTRY) : list)
+  const list = name === 'things' ? withoutRule(rows(shapeOf(part.schema))) : rows(shapeOf(part.schema))
+  // the text of a word is its title, and what it means is its description
+  const ofEntry = name === 'words' ? ENTRY.filter((field) => field !== 'title' && field !== 'description') : ENTRY
+  return table(['objects', 'links', 'things', 'words', 'reads', 'rules', 'actions', 'numbers', 'examples'].includes(name) ? withoutFields(list, ofEntry) : list, name)
 }
 
 function limits(): string {
   const names: [keyof typeof format.PACKAGE_LIMITS, string][] = [
-    ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, reads, rules, actions, numbers and examples, each'],
+    ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, things, words, reads, rules, actions, numbers and examples, each'],
     ['steps', 'Steps of a workflow, with those inside others'], ['branches', 'Branches of a step'], ['rounds', 'Rounds of `repeat`'], ['id', 'Characters of an id'], ['title', 'Characters of a title'], ['instructions', 'Characters of instructions'],
     ['expression', 'Characters of an expression'], ['template', 'Characters of a text with `${…}`'], ['tools', 'Tools of an agent'], ['fields', 'Fields of an object, an input or an output'], ['rows', 'Rows of a decision table'], ['readRows', 'Rows that one read asks for'], ['tables', 'Files with rows of tables'],
-    ['templates', 'Templates of files'], ['writtenContent', 'Characters of the text of a file that a step writes'], ['otherNames', 'Other words for a table, a column or a number'], ['exampleValues', 'Example values of a column'], ['valueWords', 'Words for the values of a column'], ['roleRows', 'Roles with rows of a table'],
+    ['templates', 'Templates of files'], ['writtenContent', 'Characters of the text of a file that a step writes'], ['otherNames', 'Other words for a table, a column or a number'], ['exampleValues', 'Example values of a column'], ['valueWords', 'Words for the values of a column'], ['roleRows', 'Roles with rows of a table'], ['partsOfThing', 'Parts of a thing'], ['keyParts', 'Fields of a key'], ['keyValues', 'Lines of the table of a key rule'],
   ]
   return ['| What | At most |', '| --- | --- |', ...names.map(([name, words]) => `| ${words} | ${format.PACKAGE_LIMITS[name].toLocaleString('en-US')} |`)].join('\n')
 }

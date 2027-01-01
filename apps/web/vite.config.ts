@@ -17,7 +17,7 @@ import { localeChunk } from '@nexgile/shared/i18n/vite'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
-import { webBuildGuards } from './build/guards'
+import { TESTS_DIST, TESTS_MODE, webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
@@ -42,7 +42,7 @@ const locale = localeChunk()
 // in dist/, and the same addresses on the development server
 const notices = webThirdPartyLicenses()
 
-export default defineConfig(({ command }): UserConfig => ({
+export default defineConfig(({ command, mode }): UserConfig => ({
   plugins: [
     // First: it takes en.json from Vite's JSON plugin
     webLocaleSplit(),
@@ -102,17 +102,20 @@ export default defineConfig(({ command }): UserConfig => ({
   envDir: __dirname,
   cacheDir: resolve(__dirname, 'node_modules/.vite'),
   build: {
-    outDir: resolve(__dirname, 'dist'),
+    // The browser tests have a build of their own: the development version, in a few files (build/guards.ts)
+    outDir: resolve(__dirname, mode === TESTS_MODE ? TESTS_DIST : 'dist'),
     emptyOutDir: true,
     manifest: true,
     // Generated, uploaded nowhere (OPS-04 decides)
-    sourcemap: true,
+    sourcemap: mode !== TESTS_MODE,
     // A small font for letters that few pages have stays a file: written into the first stylesheet, everybody loads it
     assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
+      // What a test puts into the page itself: Vite's server gives it by its path, a build needs it as a file (specs-side-sheet.e2e.ts)
+      ...(mode === TESTS_MODE && { input: { index: resolve(__dirname, 'src/index.html'), 'sheet-with-text': resolve(__dirname, 'e2e/specs/support/sheet-with-text.tsx') }, preserveEntrySignatures: 'allow-extension' as const }),
+      output: { ...(mode === TESTS_MODE && { entryFileNames: (chunk: { name: string }) => (chunk.name === 'index' ? 'assets/[name]-[hash].js' : 'tests/[name].js') }), codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)

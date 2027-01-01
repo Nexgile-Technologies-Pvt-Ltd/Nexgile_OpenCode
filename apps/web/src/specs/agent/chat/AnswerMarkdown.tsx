@@ -3,7 +3,7 @@
  * never loaded; links with their full address, opened in a new tab only on a click, and those to a page of the app in
  * the same tab; citations as chips.
  */
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
@@ -29,6 +29,10 @@ export interface AnswerMarkdownProps {
   diagrams?: boolean
   /** The text of a page that is proposed: a link to another page of the project is its name alone, as the page itself will show it. */
   files?: FileLinks
+  /** What stands for words in backticks, such as a place in the code to click on (WIS-2). Null: the words. */
+  code?(words: string): ReactNode
+  /** Whether a link may be opened by a click; without this every one may. One that may not shows its address. */
+  opens?(href: string): boolean
   /** What draws (tests give their own). */
   draw?: DiagramProps['draw']
 }
@@ -83,23 +87,27 @@ function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; pl
   )
 }
 
-function Inline({ parts, citations, place, onCiteHere, files }: { parts: AnswerInline[] } & Omit<AnswerMarkdownProps, 'text'>): ReactNode {
+function Inline({ parts, citations, place, onCiteHere, files, code, opens }: { parts: AnswerInline[] } & Omit<AnswerMarkdownProps, 'text'>): ReactNode {
+  const inside = { citations, place, files, ...(code && { code }), ...(opens && { opens }) }
   return parts.map((p, i) => {
     switch (p.type) {
       case 'text':
         return <span key={i}><TextWithSigns text={p.text} /></span>
       case 'strong':
-        return <strong key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</strong>
+        return <strong key={i}>{p.parts ? <Inline parts={p.parts} {...inside} /> : p.text}</strong>
       case 'em':
-        return <em key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</em>
+        return <em key={i}>{p.parts ? <Inline parts={p.parts} {...inside} /> : p.text}</em>
       case 'strike':
-        return <s key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} files={files} /> : p.text}</s>
-      case 'code':
+        return <s key={i}>{p.parts ? <Inline parts={p.parts} {...inside} /> : p.text}</s>
+      case 'code': {
+        const drawn = code?.(p.text)
+        if (drawn) return <Fragment key={i}>{drawn}</Fragment>
         return (
           <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">
             {p.text}
           </code>
         )
+      }
       case 'link': {
         const page = p.href ? appPageOf(p.href) : null
         // a page of the app: the shell navigates, and the chat stays open beside it
@@ -110,6 +118,7 @@ function Inline({ parts, citations, place, onCiteHere, files }: { parts: AnswerI
             </ShellLink>
           )
         }
+        if (p.href && opens && !opens(p.href)) return <span key={i} data-answer-closed-link="">{p.text}{p.text !== p.href && <span className="break-all"> ({p.href})</span>}</span>
         // any other: the full address shows, so nobody follows a link without seeing where it goes; a guide of the app is behind Help too
         return p.href ? (
           <span key={i} data-answer-link="">
@@ -158,8 +167,8 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
   )
 }
 
-export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, files = 'address', draw }: AnswerMarkdownProps) {
-  const shared = { citations, place, files, ...(onCiteHere ? { onCiteHere } : {}) }
+export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, files = 'address', code, opens, draw }: AnswerMarkdownProps) {
+  const shared = { citations, place, files, ...(onCiteHere ? { onCiteHere } : {}), ...(code && { code }), ...(opens && { opens }) }
   return (
     <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" lang={langOf(text)} data-answer-body="">
       {answerBlocks(text, citations, files).map((b, i) => {

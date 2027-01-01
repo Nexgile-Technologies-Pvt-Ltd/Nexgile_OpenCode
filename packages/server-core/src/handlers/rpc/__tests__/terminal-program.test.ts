@@ -22,7 +22,7 @@ function engine(more: Partial<HandlerDeps> = {}) {
     ...more,
   } as unknown as HandlerDeps)
   const ask = (channel: string, client: string, ...args: unknown[]) => handlers.get(channel)!({ clientId: client }, ...args)
-  return { stopped, envs, warned, limits, shell: (client: string, ...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.SHELL, client, ...args), handOver: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.HAND_OVER, 'a', ...args) }
+  return { stopped, envs, warned, limits, shell: (client: string, ...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.SHELL, client, ...args), handOver: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.HAND_OVER, 'a', ...args), folderParts: (...args: unknown[]) => ask(RPC_CHANNELS.terminalProgram.FOLDER_PARTS, 'a', ...args) }
 }
 
 describe('what the program for the terminal asks of the engine (CLI-1)', () => {
@@ -79,5 +79,11 @@ describe('what the program for the terminal asks of the engine (CLI-1)', () => {
     const { handOver } = engine({ handOver: async (isStopping) => { asked.push(isStopping); return { working: [] } } })
     for (const value of [false, true, 'yes', undefined, 1]) await handOver(value)
     expect(asked).toEqual([false, true, false, false, false])
+  })
+
+  it('answers for a folder that is there, by its whole path, and for no other one', async () => {
+    const { folderParts } = engine()
+    for (const folder of ['shop', '../shop', '', null, '/no/such/folder']) await expect(folderParts('workspace', folder)).rejects.toThrow()
+    await expect(folderParts('no-such-workspace', process.cwd())).rejects.toThrow('Workspace not found')
   })
 })

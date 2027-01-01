@@ -221,6 +221,11 @@ describe('The secret that a connection has for itself', () => {
     expect(await get('own-key')).toMatchObject({ value: { by: { name: 'Ada' } }, uses: [{ id: 'connections.own' }] })
     expect((await api('GET', '/secrets/own-key/history')).events.findLast(({ what }: { what: string }) => what === 'moved')).toMatchObject({ from: 'connections.own', by: { name: 'Ada' } })
     expect(JSON.stringify(moved)).not.toContain('own-key-')
+    // #2231: whoever asks once more because no answer came hears that it is done. Somebody else, another reason and another name for people are another request
+    const again = { from: 'connections.own', title: 'Own key', about: 'Was the own one', ...why }
+    expect(await api('POST', '/secrets/move', again)).toEqual(moved)
+    for (const [other, who] of [[again, max], [{ ...again, reason: 'Another one' }, undefined], [{ ...again, about: 'Something else' }, undefined]] as const) expect(await api('POST', '/secrets/move', other, who)).toMatchObject({ status: 409, error: { reason: 'exists' } })
+    expect((await api('GET', '/secrets/own-key/history')).events.filter(({ what }: { what: string }) => what === 'moved')).toHaveLength(1)
     // a second time there is none of its own any more
     expect(await api('POST', '/secrets/move', { from: 'connections.own', name: 'again', ...why })).toMatchObject({ status: 409, error: { reason: 'own' } })
     // and nobody makes one out of what is not there

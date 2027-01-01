@@ -3,14 +3,14 @@ import { CHAT_STEP } from '../chats/index.ts'
 import { connectionsReached } from '../changes/connections-reached.ts'
 import { closest } from '../expr/problem.ts'
 import { callsFrom } from '../others/calls.ts'
-import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, keyFields, sourceOfPart, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
 import { BASIS } from '../schema/variants.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'things' | 'numbers' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', things: 'thing', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -201,13 +201,32 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, link] of Object.entries(pkg.links)) {
     const from = filePath('links', id)
     for (const side of ['from', 'to'] as const) {
-      file(from, [side, 'object'], 'objects', link[side].object)
-      link[side].fields.forEach((name, index) => field(from, [side, 'fields', index], link[side].object, name))
+      const { object, thing, fields } = link[side]
+      if (thing !== undefined) file(from, [side, 'thing'], 'things', thing)
+      if (object === undefined) continue
+      file(from, [side, 'object'], 'objects', object)
+      fields?.forEach((name, index) => field(from, [side, 'fields', index], object, name))
     }
-    if (link.when) field(from, ['when', 'field'], link.from.object, link.when.field)
+    if (link.when && link.from.object !== undefined) field(from, ['when', 'field'], link.from.object, link.when.field)
   }
 
-  for (const [id, { object }] of Object.entries(pkg.numbers)) file(filePath('numbers', id), ['object'], 'objects', object)
+  for (const [id, { object, thing }] of Object.entries(pkg.numbers)) {
+    if (object !== undefined) file(filePath('numbers', id), ['object'], 'objects', object)
+    if (thing !== undefined) file(filePath('numbers', id), ['thing'], 'things', thing)
+  }
+  for (const [id, thing] of Object.entries(pkg.things)) {
+    const from = filePath('things', id)
+    for (const [name, part] of Object.entries(thing.in)) {
+      inside(from, ['in', name, ...(part.source === undefined ? [] : ['source'])], 'connections', sourceOfPart(name, part))
+      file(from, ['in', name, 'object'], 'objects', part.object)
+      keyFields(part).forEach((key, index) => field(from, ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])], part.object, key))
+      for (const [common, own] of Object.entries(part.fields ?? {})) field(from, ['in', name, 'fields', common], part.object, own)
+    }
+  }
+  for (const [id, { stands_for }] of Object.entries(pkg.words)) {
+    if (stands_for?.thing !== undefined) file(filePath('words', id), ['stands_for', 'thing'], 'things', stands_for.thing)
+    if (stands_for?.number !== undefined) file(filePath('words', id), ['stands_for', 'number'], 'numbers', stands_for.number)
+  }
   for (const [id, { questions }] of Object.entries(pkg.objects)) {
     if (questions === undefined) continue
     const { connection } = questions

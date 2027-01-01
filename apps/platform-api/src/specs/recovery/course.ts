@@ -139,6 +139,9 @@ export function leastForPages({ done, cut }: { done: readonly number[]; cut: rea
   return usd(Math.max(mean, ...cut) * SPARE || 2 * (pageUsd ?? LEAST_USD))
 }
 
+/** What an answer needs that is to write so many pages of the features: with less it stops in the middle, and reads everything again. Null: no page says yet what one costs. */
+export const enoughForPages = (pages: number, pageUsd: number | null): number | null => (pageUsd === null ? null : usd(pages * pageUsd * SPARE))
+
 /** What is left of the budget for answers that begin now. */
 export const budgetLeft = (m: Pick<MoneyLeft, 'budgetUsd' | 'spentUsd' | 'reservedUsd'>): number => usd(m.budgetUsd - keptBack(m.budgetUsd) - m.spentUsd - m.reservedUsd)
 

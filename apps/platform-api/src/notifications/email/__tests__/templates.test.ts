@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -105,7 +105,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // AUT-5: each limit of a task, one start and many, with minimal email detail (no name of the task), and both reasons why it switched itself off
   for (const by of TASK_FULL_BY) for (const count of [1, 47]) one('workspace.task_full', { ...SAMPLE_PAYLOADS['workspace.task_full'], by, count, ...(['hour', 'day', 'month'].includes(by) ? {} : { until: null }) }, ctx)
   for (const why of ['skipped', 'failed'] as const) for (const count of [1, 20]) one('workspace.task_off', { ...SAMPLE_PAYLOADS['workspace.task_off'], why, count, title: count === 1 ? null : 'Sort new alarms' }, ctx)
-  for (const type of ['workspace.task_full', 'workspace.task_off'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // AUT-4: a question because the check was not sure, one because it failed, and each reason why it can fail
+  for (const problem of [null, ...TASK_CHECK_PROBLEMS]) for (const count of [1, 12]) one('workspace.task_asks', { ...SAMPLE_PAYLOADS['workspace.task_asks'], problem, count }, ctx)
+  // CTL-11: who switched on the list of single people, and a person whose account is gone
+  one('benefit.people_shown', { ...SAMPLE_PAYLOADS['benefit.people_shown'], byName: null }, ctx)
+  for (const problem of TASK_CHECK_PROBLEMS) for (const count of [1, 12]) one('workspace.task_check_failed', { ...SAMPLE_PAYLOADS['workspace.task_check_failed'], problem, count, title: count === 1 ? null : 'Sort new alarms' }, ctx)
+  for (const type of ['workspace.task_full', 'workspace.task_off', 'workspace.task_asks', 'workspace.task_check_failed'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
@@ -234,13 +239,20 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
   // PRQ-6: each reason why somebody links their account
-  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
+  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) {
+    one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
+    // CTL-5: and for what they may read
+    one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o, rights: true }, ctx)
+  }
+  one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], rights: true }, ctx)
   // QAL: each reason why an AI connection stopped
   // SCN-1: both reasons, of one and of many, with and without the repository (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     for (const why of ['taken', 'accepted_over'] as const) for (const count of [1, 3]) one('security.findings.new', { ...SAMPLE_PAYLOADS['security.findings.new'], why, count }, { ...ctx, detail })
     one('security.finding.assigned', SAMPLE_PAYLOADS['security.finding.assigned'], { ...ctx, detail })
+    for (const count of [1, 3]) one('security.packages.hit', { weaknesses: count, repositories: count, worst: 'critical' }, { ...ctx, detail })
   }
+  for (const why of BROWSER_SIGN_IN_STOPS) one('browser.sign_in_stopped', { ...SAMPLE_PAYLOADS['browser.sign_in_stopped'], why }, ctx)
   for (const stop of AI_CONNECTION_STOP_REASONS) one('ai.connection_failing', { ...SAMPLE_PAYLOADS['ai.connection_failing'], stop }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
@@ -585,7 +597,8 @@ describe("a person's personal space (ADR 0014)", () => {
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, no second person approves content rules, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
   // `studio.given.waits` goes to the people at Nexgile who check, and never from a personal space: it gives nothing to others
   // a budget of a group, and asking somebody for more, need a second person
-  const neverPersonal = (type: string) => type === 'budget.group' || type.startsWith('budget.request') || type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type === 'workspace.asked_for' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
+  // whoever switches on the list of single people is not told of it, and nobody else is there (CTL-11)
+  const neverPersonal = (type: string) => type === 'benefit.people_shown' || type === 'budget.group' || type.startsWith('budget.request') || type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type === 'workspace.asked_for' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
@@ -955,7 +968,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'budget.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'chat.shared', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'benefit.people_shown', 'chat.shared', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready', 'workspace.task_asks', 'workspace.task_check_failed'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected

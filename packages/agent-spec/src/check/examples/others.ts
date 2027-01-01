@@ -832,7 +832,11 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   },
   {
     code: 'PUBLIC_HAND_OVER', name: 'the-case-needs-a-number-too', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.hand_over.workflow' },
-    changes: [swap('workflows/service.yaml', '  required: [contact, message]', '  required: [contact, message, talk]'), swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+    changes: [swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+  },
+  {
+    code: 'PUBLIC_TALK_NOT_SHOWN', name: 'nobody-sees-what-was-said-before', base: 'lamp-help', at: { file: 'workflows/service.yaml', path: 'steps[0].question' },
+    changes: [swap('workflows/service.yaml', '\n      What was said before:\n\n      ${input.talk}\n', '')],
   },
   {
     code: 'PUBLIC_WORDS_MISSING', name: 'no-questions-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.texts.de' },
@@ -1010,6 +1014,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },
     changes: [swap(READER, 'skills:\n  - refund-letters\n', 'skills:\n  - refund-letters\nalways_read: [refund-letters]\n')],
     repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],
+  },
+  {
+    code: 'NO_TOOL_CALLS', name: 'a-skill-that-nobody-opens', base: 'refund', at: { file: READER, path: 'max_tool_calls' },
+    changes: [swap(READER, 'max_tool_calls: 5\n', 'max_tool_calls: 0\n')],
+    repair: [swap(READER, 'max_tool_calls: 0\n', 'max_tool_calls: 5\n')],
   },
   {
     code: 'ALWAYS_READ_TOO_LONG', name: 'a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },

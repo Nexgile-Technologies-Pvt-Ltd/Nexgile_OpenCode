@@ -2,20 +2,29 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ENGINE_PROTOCOL, engineDir, readEndpoint } from '@nexgile/server-core/bootstrap/engine-endpoint'
 import type { LlmConnectionWithStatus } from '@nexgile/shared/config/llm-connections'
 import { findConfigPlace } from '../src/engine/config-dir'
 import { choicesOf, findModel, keysInEnv, useKeyOfEnv } from '../src/engine/models'
-import { engineEnv, installedLib, proxyOf } from '../src/engine/start'
+import { engineEnv, installedLib, openEngine, proxyOf } from '../src/engine/start'
 import type { EngineApi } from '../src/engine/connection'
 import { serverOf } from '../src/commands/mcp'
 import { reportOf } from '../src/commands/doctor'
 import { folderOf, readBranch } from '../src/here'
-import { hasBrowser } from '../src/page'
+import { hasBrowser, openPage } from '../src/page'
 import { plain } from '../src/screen/text'
 
 let root = ''
+let other: ReturnType<typeof Bun.spawn> | null = null
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'nexgile-engine-')) })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => { other?.kill(); other = null; rmSync(root, { recursive: true, force: true }) })
+
+/** Says that an engine answers at `url`, which another process of this computer is. */
+function says(at: { kind: 'desktop' | 'terminal'; version: string; protocol?: number }): void {
+  other ??= Bun.spawn([process.execPath, '-e', 'await Bun.sleep(60_000)'])
+  mkdirSync(engineDir(root), { recursive: true })
+  writeFileSync(join(engineDir(root), 'here.json'), JSON.stringify({ protocol: ENGINE_PROTOCOL, url: 'ws://127.0.0.1:1', token: 'a'.repeat(32), startedAt: 1, pid: other.pid, ...at }))
+}
 
 describe('where the program keeps its files', () => {
   it('takes the folder of the desktop app, and one that a person names before all', () => {
@@ -53,12 +62,32 @@ describe('the engine', () => {
     expect(proxyOf(root)).toEqual({})
   })
 
+  it('is not spoken to in words of another time, and says which of the two is old', async () => {
+    const open = (kind: 'desktop' | 'terminal', protocol: number) => { says({ kind, version: '9.9.9', protocol }); return openEngine({ configDir: root, launch: { command: 'false', args: [], env: {} } }) }
+    expect(await open('desktop', ENGINE_PROTOCOL)).toMatchObject({ version: '9.9.9' })
+    expect(await open('desktop', ENGINE_PROTOCOL + 1).catch((error: unknown) => error)).toMatchObject({ problem: 'program-too-old' })
+    expect(await open('desktop', ENGINE_PROTOCOL - 1).catch((error: unknown) => error)).toMatchObject({ problem: 'desktop-too-old' })
+    expect(await open('terminal', ENGINE_PROTOCOL - 1).catch((error: unknown) => error)).toMatchObject({ problem: 'engine-too-old' })
+  })
+
+  it('is started anew where the one that is named does not answer, with the proxy of the app', async () => {
+    says({ kind: 'terminal', version: 'hangs' })
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ networkProxy: { enabled: true, httpsProxy: 'http://proxy.test:3128' } }))
+    const engine = join(root, 'engine.ts')
+    writeFileSync(engine, `import { publishEndpoint } from ${JSON.stringify(Bun.resolveSync('@nexgile/server-core/bootstrap/engine-endpoint', import.meta.dir))}
+      publishEndpoint({ kind: 'terminal', url: 'ws://127.0.0.1:2', token: 'b'.repeat(32), version: process.env.HTTPS_PROXY ?? 'none' }, process.env.NEXGILE_CONFIG_DIR)
+      await Bun.sleep(3_000)`)
+    const found = await openEngine({ configDir: root, launch: { command: process.execPath, args: ['run', engine], env: {} }, timeoutMs: 20_000, isSilent: (at) => at.version === 'hangs' })
+    expect(found).toMatchObject({ url: 'ws://127.0.0.1:2', version: 'http://proxy.test:3128' })
+    process.kill(readEndpoint(root)!.pid)
+  }, 30_000)
+
   it('is the one beside the program where it was installed, and the one of the checkout elsewhere', () => {
     mkdirSync(join(root, 'bin'))
     mkdirSync(join(root, 'lib'))
     writeFileSync(join(root, 'bin', 'nexgile'), '')
     expect(installedLib(join(root, 'bin', 'nexgile'))).toBeNull()
-    writeFileSync(join(root, 'lib', 'engine.js'), '')
+    writeFileSync(join(root, 'lib', 'version.json'), '{}')
     expect(installedLib(join(root, 'bin', 'nexgile'))?.endsWith('lib')).toBe(true)
   })
 })
@@ -134,6 +163,10 @@ describe('sources, pages and the doctor', () => {
     expect(() => serverOf([])).toThrow('nexgile mcp add')
     expect(() => serverOf(['https://user:secret@mcp.example.test'])).toThrow('password')
     expect(() => serverOf(['https://mcp.example.test', 'key'])).toThrow('nothing follows')
+  })
+
+  it('opens nothing but pages of the web, whatever a source names', async () => {
+    for (const url of ['file:///etc/passwd', 'vscode://open?x', 'javascript:1']) expect(openPage(url)).rejects.toThrow('Only pages of the web are opened.')
   })
 
   it('opens a page only where the person sits', () => {

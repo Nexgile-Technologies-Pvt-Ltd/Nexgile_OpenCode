@@ -16,6 +16,7 @@ import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgi
 import { type Functions, type InnerRuns, StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { MadeUpPictures } from '@nexgile/agent-runtime/pictures'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
+import { featuresOf } from '@nexgile/agent-runtime/releases'
 import { giveRole, putApprovedPage, putConnection, putPerson, sha256, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
@@ -24,7 +25,7 @@ import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, st
 import type { Lent } from '../connections-for-tests.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
-import { hasFeature } from '../features.ts'
+import { type AreaFeature, hasFeature } from '../features.ts'
 import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
 import type { Part } from '../parts.ts'
 import { KEYS_OF_TESTS } from '../protect-keys.ts'
@@ -145,6 +146,13 @@ function talkOf(pkg: AgentPackage, { agent, person }: PackageTest): { agent: str
 function withoutRows(pkg: AgentPackage, test: PackageTest): NonNullable<PackageTest['start']> {
   const rows = madeUpRows(pkg, test)
   return Object.fromEntries(Object.entries(test.start ?? {}).filter(([name]) => !rows.has(name)))
+}
+
+/** The values that a workflow keeps, and the tries of its starts: an area without these parts lacks only the pages on which people look at them, and a test looks for itself. */
+const OF_PACKAGES: readonly AreaFeature[] = ['memory', 'schedules']
+function giveParts(area: { features: AreaFeature[] }, packages: readonly AgentPackage[]): void {
+  const asked = new Set(packages.flatMap(featuresOf))
+  area.features.push(...OF_PACKAGES.filter((part) => asked.has(part) && !area.features.includes(part)))
 }
 
 /** What the test says that agents remember, as runs before it would have left it. */
@@ -357,7 +365,9 @@ export class ProgramBench implements Bench {
     try {
       const own = recordedConnections(pkg, test)
       const answered = [...own, ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
-      const all = withUsedByOthers(pkg, before.flatMap(({ real }) => (real ? [real] : [])))
+      const usedReal = before.flatMap(({ real }) => (real ? [real] : []))
+      const all = withUsedByOthers(pkg, usedReal)
+      giveParts(runtime.settings.areas.find(({ id }) => id === areaId)!, [pkg, ...usedReal])
       const recorded = test.recorded || own.length > 0 ? new RecordedSystems(pkg, test, () => runtime.clock.now()) : null
       if (recorded) this.recorded.set(areaId, recorded)
       const named = this.connections.filter(({ name }) => isNamed(all, name) && !answered.includes(name))
@@ -537,7 +547,7 @@ export class ProgramBench implements Bench {
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.ownKey()).key.trust] },
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
-      areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+      areas: areas.map((id) => ({ ...area, id, name: id, features: [...features], connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
     const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, ...(lent && { lentSecrets: lent.secrets }), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime

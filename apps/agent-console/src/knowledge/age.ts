@@ -6,6 +6,7 @@ import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { isFieldName } from './fields.ts'
+import { scoreText } from './score.ts'
 
 type T = Pick<Texts, 't' | 'language'>
 export type Age = NonNullable<Answer<'knowledge_bases.settings'>['settings']['age']>
@@ -100,9 +101,9 @@ const byText = ({ t }: Pick<T, 't'>, { day, field }: Pick<Age, 'day' | 'field'>)
 export const halfText = ({ t, language }: T, { days, floor }: Pick<Age, 'days' | 'floor'>): [after: string, never: string] => [t('bases.age.after', { count: days, days: number(language, days) }), t('bases.age.never', { floor: number(language, floor) })]
 /** In one line, beside other settings. */
 export const ageText = (texts: T, age: Age | null): string => (age === null ? texts.t('bases.age.not') : texts.t('bases.age.short', { count: age.days, days: number(texts.language, age.days), floor: number(texts.language, age.floor), day: byText(texts, age) }))
-/** `× 0.95` */
-export const weightText = ({ language }: Pick<T, 'language'>, weight: number): string => `× ${new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(weight)}`
-/** What stands beside a part is short, so there 1.00 × 0.80 can seem to make 0.79. In the sentence that explains it, whoever multiplies gets it to a thousandth. */
+/** `× 0.95`, cut like the score that it stands beside: a part that fits wholly has the same two digits in both. */
+export const weightText = (texts: Pick<T, 'language'>, weight: number): string => `× ${scoreText(texts, weight)}`
+/** What stands beside a part is short, so there 0.99 × 0.79 can seem to make 0.79. In the sentence that explains it, whoever multiplies gets it to a thousandth. */
 export function sumTexts({ language }: Pick<T, 'language'>, { fits, weight, score }: { fits: number; weight: number; score: number }): { fits: string; weight: string; score: string } {
   const exact = new Intl.NumberFormat(language, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
   return { fits: exact.format(fits), weight: `× ${exact.format(weight)}`, score: exact.format(score) }

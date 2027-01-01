@@ -4,10 +4,11 @@
  * (src/modules/git/person/proxy.ts, runner-routes.ts, docs/security/person-git-tokens.md).
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { useOwnRolesSwitch } from '@nexgile/db'
 import { RunnerPersonGit, RunnerPersonPull, RunnerPersonPush } from '@nexgile/platform-client/internal'
 import { git, gitEnv } from '../../../infra/dev/fake-github/repos.ts'
 import type { RunnerPrincipal } from '../src/http/context.ts'
@@ -118,7 +119,7 @@ function runnerApp(): WorldApp {
       }
     },
   }) as RunnerControl
-  return g.w.app({ config: { github: g.w.deps.config.github }, deps: { runnerControl, personGit: people, git: g.w.deps.git, keys: g.w.deps.keys, flags: g.w.deps.flags } })
+  return g.w.app({ config: { github: g.w.deps.config.github }, deps: { runnerControl, personGit: people, rights: g.w.deps.rights, git: g.w.deps.git, keys: g.w.deps.keys, flags: g.w.deps.flags } })
 }
 
 async function makeWorkspace(orgId: string, owner: Person, repositories: string[]): Promise<string> {
@@ -157,7 +158,7 @@ beforeEach(async () => {
   await admin()`delete from person_git_accounts`
   await admin()`delete from user_git_identities`
   await admin()`delete from org_git_settings`
-  earlier = ((await admin()`select id::text from audit_events where action in ('git.person_push', 'git.person_pull_request')`) as Array<{ id: string }>).map((r) => r.id)
+  earlier = ((await admin()`select id::text from audit_events where action in ('git.person_push', 'git.person_pull_request', 'git.bot_push')`) as Array<{ id: string }>).map((r) => r.id)
   g.fake.state.people.all.clear()
   g.fake.state.people.saml.clear()
   // ten links in ten minutes for each person
@@ -348,6 +349,42 @@ describe('what a person may and an agent may not', () => {
     expect(await audits('git.person_push')).toEqual([])
   })
 
+  test('nor to the main branch by somebody without the right to merge, and only while they lack it (LST-3)', async () => {
+    await link(eddie)
+    const db = admin()
+    useOwnRolesSwitch((orgId) => orgId === g.org.id)
+    const role = Bun.randomUUIDv7()
+    const rights = ['cowork.threads.start', 'cowork.approve', 'cowork.terminal']
+    await db`insert into org_roles (org_id, id, name, rights, known) values (${g.org.id}, ${role}, 'Writes', ${rights}, ${[...rights, 'cowork.merge']})`
+    await db`insert into org_role_grants (org_id, id, role_id, user_id) values (${g.org.id}, ${Bun.randomUUIDv7()}, ${role}, ${eddie.userId})`
+    await db`update memberships set role = 'viewer' where org_id = ${g.org.id} and user_id = ${eddie.userId}`
+    try {
+      await refused('refs/heads/main', 'do not have the right "Merge", so nothing is pushed to main from here')
+      expect([...(await audits('git.person_push'))].map(({ actor_id, details }) => ({ actor_id, details }))).toEqual([{ actor_id: eddie.userId, details: { provider: 'github', workspace_id: workspaceId, refs: 1, reason: 'right_missing' } }])
+      // several branches at once are one push: none of them goes
+      const dir = await clone()
+      const both = await push(dir, await pushAccess(eddie), 'refs/heads/work/beside', repositoryId, ['--atomic'])
+      expect(both.code).toBe(0)
+      git(['branch', 'work/two'], { cwd: dir })
+      const before = branchAt('main')
+      const url = addressOf().replace('://', `://nexgile-person:${await pushAccess(eddie)}@`)
+      const child = Bun.spawn(['git', '-c', 'credential.helper=', 'push', url, 'HEAD:refs/heads/work/three', 'HEAD:refs/heads/main'], { cwd: dir, env: { ...gitEnv(), GIT_TERMINAL_PROMPT: '0' }, stdout: 'pipe', stderr: 'pipe' })
+      expect(await child.exited).not.toBe(0)
+      expect([branchAt('main'), branchAt('work/three')]).toEqual([before, null])
+      await db`update org_roles set rights = known where id = ${role}`
+      expect(await push(await clone(), await pushAccess(eddie), 'refs/heads/main')).toMatchObject({ code: 0 })
+      // whoever may do no work any more pushes nothing, although their access is good for ten minutes
+      const token = await pushAccess(eddie)
+      await db`update org_roles set rights = '{specs.work}' where id = ${role}`
+      expect(await push(await clone(), token, 'refs/heads/work/after')).toMatchObject({ code: 128, said: expect.stringContaining('the person is not in it') })
+    } finally {
+      await db`delete from org_role_grants where role_id = ${role}`
+      await db`delete from org_roles where id = ${role}`
+      await db`update memberships set role = 'editor' where org_id = ${g.org.id} and user_id = ${eddie.userId}`
+      useOwnRolesSwitch((orgId) => g.w.deps.flags.isEnabled('cloud.own_roles', { orgId }))
+    }
+  })
+
   test('nor to a branch or a tag whose rules this person can pass by; rules that hold them are left to GitHub', async () => {
     await link(eddie)
     await dev(`repos/${ALPHA}/rulesets`, { rulesets: [{ name: '*', bypass: { 'octo-owner': 'always' } }] })
@@ -419,6 +456,193 @@ describe('the end of it', () => {
     expect(Date.now() - at).toBeLessThan(3_000)
     expect([res.status, text]).toEqual([200, expect.stringContaining('This push was ended: the account at GitHub was unlinked')])
     expect(branchAt('work/slow')).toBeNull()
+  })
+})
+
+describe('our bot, in an organisation where people do only what they may at GitHub (CTL-5)', () => {
+  const bot = (who: Person[], repository = repositoryId, at = {}) => ask('/bot', { for: who.map((p) => p.userId), repositoryId: repository }, at)
+  const access = async (...who: Person[]): Promise<string> => {
+    const res = await bot(who)
+    if (res.status !== 200) throw new Error(`bot answered ${res.status} ${res.text}`)
+    return RunnerPersonPush.parse(res.body).token
+  }
+  const role = (login: string, name: string) => dev(`repos/${ALPHA}/collaborators`, { login, role: name })
+  const rule = async (by: 'list' | 'person') => {
+    await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.repository_rights', ${{ enabled: by === 'person', percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
+      on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await Promise.all([g.w.deps.flags.refresh(), app.deps.flags.refresh()])
+    if (by === 'person') expect((await g.w.call(g.members.owner, 'PUT', `/api/v1/orgs/${g.org.id}/git/settings`, { repositories: { by } })).status).toBe(200)
+  }
+  /** Somebody else with a place in the workspace, whose account at GitHub is `octo-hidden-user`. */
+  let mia: Person
+  /** Every place is closed or open as what GitHub said has it. */
+  const ready = async () => {
+    await g.w.deps.rights.settled()
+    await g.w.deps.rights.settle(g.org.id)
+  }
+  /** Whoever has no account may read a public repository, so their place in the workspace stays open. */
+  const makePublic = async (isIt: boolean) => {
+    await admin()`update repositories set private = ${!isIt} where id = ${repositoryId}`
+    if (isIt) await ready()
+  }
+  const installation = () => g.fake.state.fixtures.installations.find((i) => i.account === 'octo-org')!
+  let seesIt: string[] | undefined
+  beforeEach(async () => {
+    mia = g.members.admin
+    seesIt = installation().users
+    installation().users = ['octo-owner', 'octo-hidden-user']
+    await rule('person')
+    await choose('bot')
+    await admin()`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${g.org.id}, ${mia.userId}, 'editor', ${eddie.userId}, now()) on conflict do nothing`
+    await ready()
+  })
+  afterEach(async () => {
+    installation().users = seesIt
+    await rule('list')
+    await makePublic(false)
+    await admin()`delete from workspace_access_held where workspace_id = ${workspaceId}`
+    await admin()`delete from workspace_access where workspace_id = ${workspaceId}`
+    await admin()`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${workspaceId}, ${g.org.id}, ${eddie.userId}, 'owner', ${eddie.userId}, now())`
+    await admin()`update workspaces set owner_user_id = ${eddie.userId} where id = ${workspaceId}`
+  })
+
+  test('the runner hears that pushes go through us, and for whom an account is missing, whoever\u2019s name stands on a commit', async () => {
+    await makePublic(true)
+    for (const identity of ['bot', 'bot_with_person']) {
+      await choose(identity)
+      expect(await status(eddie)).toMatchObject({ identity, servers: [{ provider: 'github', checksPushes: true, needs: 'not_linked' }] })
+    }
+    await flag(false)
+    expect(await status(eddie)).toMatchObject({ identity: 'bot', servers: [{ checksPushes: true }] })
+    await link(eddie)
+    expect(await status(eddie)).toMatchObject({ servers: [{ checksPushes: true, needs: null }] })
+    await rule('list')
+    expect((await status(eddie)).servers).toEqual([])
+    await flag(true)
+    await choose('person')
+    expect((await status(eddie)).servers[0]).not.toHaveProperty('checksPushes')
+    expect(refusalOf(await bot([eddie]))).toEqual([404, 'not_here'])
+  })
+
+  test('it pushes for somebody who may push there themselves: they are asked about, and its own access goes to GitHub', async () => {
+    await link(eddie)
+    await ready()
+    const dir = await clone()
+    const from = g.fake.requests.length
+    const { code, said } = await push(dir, await access(eddie), 'refs/heads/work/bot')
+    expect([code, said]).toEqual([0, expect.stringContaining('work/bot')])
+    expect(branchAt('work/bot')).toBe(headOf(dir))
+    expect(askedThere(from).filter((l) => l.startsWith('user'))).not.toContainEqual(expect.stringContaining('POST'))
+    expect(askedThere(from)).toContain('installation POST /git-receive-pack')
+    expect((await audits('git.bot_push')).at(-1)).toEqual({ details: { provider: 'github', workspace_id: workspaceId, refs: 1, people: 1 }, actor_type: 'user', actor_id: eddie.userId, target_id: repositoryId })
+    expect(await audits('git.person_push')).toEqual([])
+    expect((await g.scan()).found).toEqual([])
+  })
+
+  test('whoever may only read there has nothing pushed, also by our bot, and with an access from before', async () => {
+    await link(eddie)
+    await ready()
+    const token = await access(eddie)
+    await role('octo-owner', 'read')
+    const no = await bot([eddie])
+    expect(refusalOf(no)).toEqual([409, 'host_refused'])
+    expect(no.body.error.message).toContain(`You may not push to ${ALPHA} at GitHub`)
+    const { code, said } = await push(await clone(), token, 'refs/heads/work/no')
+    expect([code === 0, said]).toEqual([false, expect.stringContaining(`You may not push to ${ALPHA} at GitHub`)])
+    expect(branchAt('work/no')).toBeNull()
+    // a file of Git LFS does not go up either
+    const res = await fetch(`${addressOf()}/info/lfs/objects/batch`, { method: 'POST', headers: { authorization: `Basic ${btoa(`x:${token}`)}`, 'content-type': 'application/vnd.git-lfs+json' }, body: JSON.stringify({ operation: 'upload', objects: [] }) })
+    expect(res.status).toBe(403)
+    // straight to the second half of a push, without the look before it
+    const line = `${'0'.repeat(40)} ${headOf(await clone())} refs/heads/work/no\0 report-status`
+    const sent = await fetch(`${addressOf()}/git-receive-pack`, { method: 'POST', headers: { authorization: `Basic ${btoa(`x:${token}`)}` }, body: `${(line.length + 4).toString(16).padStart(4, '0')}${line}0000` })
+    expect(await sent.text()).toContain('You may not push')
+    expect((await audits('git.bot_push')).at(-1)).toMatchObject({ details: { refs: 1, people: 1, reason: 'no_write' } })
+  })
+
+  test('without an account there they are asked to link it, and one that GitHub took back is linked again', async () => {
+    await makePublic(true)
+    expect(refusalOf(await bot([eddie]))).toEqual([409, 'account_needed', 'not_linked'])
+    await link(eddie)
+    await ready()
+    const token = await access(eddie)
+    g.fake.state.people.endAll('octo-owner')
+    expect((await push(await clone(), token, 'refs/heads/work/ended')).said).toContain('Link your GitHub account again')
+    expect(branchAt('work/ended')).toBeNull()
+  })
+
+  test('the work of two goes out when both may, and says who may not', async () => {
+    await link(eddie)
+    await role('octo-hidden-user', 'read')
+    await link(mia, 'octo-hidden-user')
+    await ready()
+    const no = await bot([eddie, mia])
+    expect(refusalOf(no)).toEqual([409, 'host_refused'])
+    expect(no.body.error.message).toMatch(new RegExp(`^(?!You ).+ may not push to ${ALPHA} at GitHub`))
+    await role('octo-hidden-user', 'write')
+    expect((await push(await clone(), await access(eddie, mia), 'refs/heads/work/both')).code).toBe(0)
+    expect((await audits('git.bot_push')).at(-1)).toMatchObject({ actor_type: 'system', details: { people: 2 } })
+    await unlink(mia)
+    await ready()
+    // their place is closed with it, so they do no work here
+    expect(refusalOf(await bot([eddie, mia]))).toEqual([404, 'not_here'])
+  })
+
+  test('what nobody known asked for is pushed with the right of the owner of the workspace', async () => {
+    await link(eddie)
+    await ready()
+    const dir = await clone()
+    expect((await push(dir, await access(), 'refs/heads/work/schedule')).code).toBe(0)
+    await role('octo-owner', 'read')
+    const no = await bot([])
+    expect([refusalOf(no), no.body.error.message.startsWith('You ')]).toEqual([[409, 'host_refused'], false])
+    await admin()`update workspaces set owner_user_id = null where id = ${workspaceId}`.catch(() => {})
+    await admin()`delete from workspace_access where workspace_id = ${workspaceId} and user_id = ${eddie.userId}`
+    expect(refusalOf(await bot([]))).toEqual([404, 'not_here'])
+  })
+
+  test('nobody is pushed for who is not there, and nothing of another workspace, repository or organisation', async () => {
+    await link(eddie)
+    await ready()
+    expect(refusalOf(await bot([g.members.viewer]))).toEqual([404, 'not_here'])
+    expect(refusalOf(await bot([eddie], Bun.randomUUIDv7()))).toEqual([404, 'not_here'])
+    const other = await g.newOrg('far-away')
+    const far = await makeWorkspace(other.org.id, other.owner, [])
+    expect(refusalOf(await bot([eddie], repositoryId, { orgId: other.org.id, workspaceId: far }))).toEqual([404, 'not_here'])
+    for (const body of [{}, { repositoryId }, { repositoryId, for: ['x'] }, { repositoryId, for: [], more: 1 }, { repositoryId, for: Array.from({ length: 21 }, () => eddie.userId) }]) expect((await ask('/bot', body)).status).toBe(400)
+    // the access is for one repository, and for pushes alone
+    const token = await access(eddie)
+    expect((await push(await clone(), token, 'refs/heads/work/beta', betaId)).code).not.toBe(0)
+    const fetched = await fetch(`http://127.0.0.1:${server.port}/api/v1/git-person/read/${repositoryId}.git/info/refs?service=git-upload-pack`, { headers: { authorization: `Basic ${btoa(`x:${token}`)}` } })
+    expect(fetched.status).toBe(401)
+    // the rule is the list again: what is still good opens nothing
+    await rule('list')
+    expect(await push(await clone(), token, 'refs/heads/work/late')).toMatchObject({ code: 128, said: expect.stringContaining('Nothing is pushed for this session from here now') })
+    expect(branchAt('work/late')).toBeNull()
+  })
+
+  test('a push to the main branch needs the right to merge of everybody', async () => {
+    await link(eddie)
+    await role('octo-hidden-user', 'write')
+    await link(mia, 'octo-hidden-user')
+    await ready()
+    useOwnRolesSwitch((orgId) => orgId === g.org.id)
+    const id = Bun.randomUUIDv7()
+    await admin()`insert into org_roles (org_id, id, name, rights, known) values (${g.org.id}, ${id}, 'Writes too', ${['cowork.threads.start', 'cowork.terminal']}, ${['cowork.threads.start', 'cowork.terminal', 'cowork.merge']})`
+    await admin()`insert into org_role_grants (org_id, id, role_id, user_id) values (${g.org.id}, ${Bun.randomUUIDv7()}, ${id}, ${eddie.userId})`
+    await admin()`update memberships set role = 'viewer' where org_id = ${g.org.id} and user_id = ${eddie.userId}`
+    try {
+      const before = branchAt('main')
+      const { code, said } = await push(await clone(), await access(mia, eddie), 'refs/heads/main')
+      expect([code === 0, said, branchAt('main')]).toEqual([false, expect.stringContaining('do not have the right "Merge"'), before])
+      expect((await audits('git.bot_push')).at(-1)).toMatchObject({ details: { reason: 'right_missing', people: 2 } })
+      expect((await push(await clone(), await access(mia), 'refs/heads/main')).code).toBe(0)
+    } finally {
+      await admin()`delete from org_role_grants where role_id = ${id}`
+      await admin()`delete from org_roles where id = ${id}`
+      await admin()`update memberships set role = 'editor' where org_id = ${g.org.id} and user_id = ${eddie.userId}`
+      useOwnRolesSwitch((orgId) => g.w.deps.flags.isEnabled('cloud.own_roles', { orgId }))
+    }
   })
 })
 

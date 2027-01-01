@@ -179,7 +179,8 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await box(editor).fill(`${REQUEST}\n\nOnly "Booking rules 2019", please. Größe 📦`)
   await runDocumentAction(editor, ACTION_ID)
   await expect(box(editor)).toHaveValue(`${REQUEST}\n\nOnly "Booking rules 2019", please. Größe 📦`)
-  await box(editor).focus()
+  // what stands in the box unsent is there again after the next load: taken out
+  await box(editor).fill('')
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
   await expectFocusAt(editor, ACTION_ID)

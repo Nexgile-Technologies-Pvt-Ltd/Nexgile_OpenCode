@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
-import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName } from '@nexgile/platform-client'
+import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -279,6 +279,7 @@ export interface PlatformConfig {
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
+  fileTransfers: FileTransfersConfig
   audit: AuditConfig
   keys: KeysConfig
   /** The GitHub App (PLT-05): where GitHub is, and the App's settings (null until all of them are set). */
@@ -286,10 +287,16 @@ export interface PlatformConfig {
   storage: StorageConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** ADVISORIES_URL (SCN-4): where the open database of weaknesses of packages lies as files, one folder for each system of packages (https://google.github.io/osv.dev/data/). Null: no weaknesses are read. */
+  advisoriesUrl: string | null
   /** SOURCES_FAKE_URL (CTL-7): where the made-up sources of a developer's machine answer for people who sign in to them themselves (`infra/dev/fake-oauth-mcp.ts`). */
   sourcesFakeUrl: string | null
   /** CHAT_PROGRAMS_FAKE_URL (DOR-5): where the made-up chat programs of a developer's machine answer (`infra/dev/fake-apps.ts`). */
   chatProgramsFakeUrl: string | null
+  /** CLOUDS_FAKE_URL (MCH-13): where the made-up clouds of a developer's machine answer (`infra/dev/fake-clouds.ts`). */
+  cloudsFakeUrl: string | null
+  /** PLATFORM_IDENTITY_ISSUER (MCH-13): the address that customers' clouds trust, where it is another one than PLATFORM_PUBLIC_URL. */
+  identityIssuer: string | null
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
@@ -515,6 +522,12 @@ export interface NotificationsConfig {
   pushTestOrigin: string | null
 }
 
+/** Files between a person's browser and a workspace (WEB-14, SHW-8). */
+export interface FileTransfersConfig {
+  /** PLATFORM_FILE_UPLOAD_MAX_MB: the largest file that a person may put into a workspace, in MiB (default and most 1024). An organisation can choose less. */
+  uploadMaxMb: number
+}
+
 export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
 export type EmailProviderKind = (typeof EMAIL_PROVIDERS)[number]
 
@@ -668,6 +681,8 @@ export interface RunnersConfig {
   otlpEndpoint: string | null
   /** RUNNER_LAYERS_URL: a mirror of the programs that a workspace fetches when somebody asks for them (SHW-6, `NEXGILE_RUNNER_LAYERS_URL`); null: from their publishers. */
   layersUrl: string | null
+  /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
+  phonesOnTrial: string | null
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -836,8 +851,12 @@ export interface DockerRunnerConfig {
    * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
    */
   securityDir: string
+  /** RUNNER_DOCKER_KVM (MCH-8): containers of the larger sizes get this machine's `/dev/kvm`, for phones; default off. */
+  passesKvm: boolean
 }
 
+/** ADVISORIES_URL's default: what the makers of the open database offer for this, without a key (https://google.github.io/osv.dev/data/#data-dumps). */
+export const ADVISORIES_URL_DEFAULT = 'https://osv-vulnerabilities.storage.googleapis.com'
 /** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
 export const DEFAULT_RUNNER_DOCKER_SECURITY_DIR = resolvePath(import.meta.dir, '../../../infra/runner/security')
 
@@ -1355,6 +1374,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_METRICS_TOKEN',
   'PLATFORM_OPERATOR_TOKEN',
   'PLATFORM_PUBLIC_URL',
+  'PLATFORM_IDENTITY_ISSUER',
   'PLATFORM_ALLOWED_ORIGINS',
   'PLATFORM_TRUST_PROXY_HOPS',
   'PLATFORM_EDGE_SECRET',
@@ -1407,6 +1427,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_EMAIL_FROM',
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
+  'PLATFORM_FILE_UPLOAD_MAX_MB',
   'PLATFORM_EMAIL_MAX_PER_MINUTE',
   'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR',
   'PLATFORM_UNSUBSCRIBE_KEY',
@@ -1435,6 +1456,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'OPEN_GIT_FAKE_URL',
   'SOURCES_FAKE_URL',
   'CHAT_PROGRAMS_FAKE_URL',
+  'CLOUDS_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
@@ -1693,6 +1715,7 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
+  RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -1749,11 +1772,13 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
   RUNNER_DOCKER_DEV_GITLAB_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-gitlab/tls/cert.pem'),
   RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
+  RUNNER_DOCKER_KVM: bool.default(false),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
+  PLATFORM_FILE_UPLOAD_MAX_MB: int(1, WORKSPACE_UPLOAD_MAX_BYTES / 1024 / 1024).default(WORKSPACE_UPLOAD_MAX_BYTES / 1024 / 1024),
   PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
   PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: int(1, 100_000).default(EMAILS_PER_PERSON_HOUR),
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
@@ -1775,8 +1800,11 @@ const EnvSchema = z.object({
   PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: z.string().max(4096).optional(),
   AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
   BITBUCKET_FAKE_URL: z.string().max(200).optional(),
+  ADVISORIES_URL: z.string().max(2048).optional(),
   SOURCES_FAKE_URL: z.string().max(200).optional(),
   CHAT_PROGRAMS_FAKE_URL: z.string().max(200).optional(),
+  CLOUDS_FAKE_URL: z.string().max(200).optional(),
+  PLATFORM_IDENTITY_ISSUER: z.string().max(200).optional(),
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
@@ -1925,6 +1953,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
+  if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -1988,6 +2017,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
     layersUrl,
+    phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,
@@ -2003,6 +2033,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       devGhCaFile,
       devGitLabCaFile,
       securityDir,
+      passesKvm: e.RUNNER_DOCKER_KVM,
     },
   }
 }
@@ -2560,12 +2591,32 @@ function parseInboundMail(e: z.infer<typeof EnvSchema>, problems: string[]): Inb
   return domain === null || secret === null ? null : { domain, secrets: Object.freeze([secret, ...(previous === null ? [] : [previous])]) }
 }
 
+/** An empty text switches it off, and so do tests that say nothing. Over plain http only on a developer's machine, and never with a key in it. */
+function advisoriesUrlOf(said: string | undefined, env: string, problems: string[]): string | null {
+  const text = (said ?? (env === 'test' ? '' : ADVISORIES_URL_DEFAULT)).trim()
+  if (text === '') return null
+  const url = URL.parse(text)
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && (env === 'development' || env === 'test'))) || url.search || url.hash) problems.push('ADVISORIES_URL: must be an https address without a query (http only in development and test), or empty')
+  else if (url.username || url.password) problems.push('ADVISORIES_URL: must not contain a user name or password')
+  else return url.href.replace(/\/+$/, '')
+  return null
+}
+
 /** The address of a made-up service, for development and tests only; null: the real ones are called. */
-function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL' | 'CHAT_PROGRAMS_FAKE_URL', what: string, port: number, problems: string[]): string | null {
+function fakeUrlOf(e: z.infer<typeof EnvSchema>, name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL' | 'OPEN_GIT_FAKE_URL' | 'SOURCES_FAKE_URL' | 'CHAT_PROGRAMS_FAKE_URL' | 'CLOUDS_FAKE_URL', what: string, port: number, problems: string[]): string | null {
   const fake = e[name]?.trim() || null
   if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${what})`)
   else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
   return fake
+}
+
+/** PLATFORM_IDENTITY_ISSUER (MCH-13). Clouds compare it letter for letter with what a token says, so it is written as they read it. */
+function parseIdentityIssuer(e: z.infer<typeof EnvSchema>, problems: string[]): string | null {
+  const issuer = e.PLATFORM_IDENTITY_ISSUER?.trim() || null
+  if (issuer === null) return null
+  const isDevelopment = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
+  if (!(isDevelopment ? /^https?:\/\/[a-z0-9.:-]+(?:\/[\w.-]+)*$/ : /^https:\/\/[a-z0-9.-]+(?:\/[\w.-]+)*$/).test(issuer)) problems.push('PLATFORM_IDENTITY_ISSUER: must be an https address in small letters, without a port and without a slash at its end, such as https://id.example.com')
+  return issuer
 }
 
 /** A comma list of CIDRs, each checked: PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06), PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4). */
@@ -3342,8 +3393,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
+  const advisoriesUrl = advisoriesUrlOf(e.ADVISORIES_URL, e.NEXGILE_ENV, problems)
   const sourcesFakeUrl = fakeUrlOf(e, 'SOURCES_FAKE_URL', 'sources', 4130, problems)
   const chatProgramsFakeUrl = fakeUrlOf(e, 'CHAT_PROGRAMS_FAKE_URL', 'chat programs', 4145, problems)
+  const cloudsFakeUrl = fakeUrlOf(e, 'CLOUDS_FAKE_URL', 'clouds', 4146, problems)
+  const identityIssuer = parseIdentityIssuer(e, problems)
   const dataHosts: DataHostsConfig = { allowPrivateAddresses: rangesOf(e, 'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS', problems) }
   const ownMachines = parseOwnMachines(e, problems, process.cwd())
   const directModelFakeUrl = fakeModelUrl(e, 'PLATFORM_DIRECT_MODEL_FAKE_URL', problems)
@@ -3405,13 +3459,17 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
+    fileTransfers: { uploadMaxMb: e.PLATFORM_FILE_UPLOAD_MAX_MB },
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
     keys,
     github,
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
+    advisoriesUrl,
     sourcesFakeUrl,
     chatProgramsFakeUrl,
+    cloudsFakeUrl,
+    identityIssuer,
     runners,
     abuse,
     backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },
@@ -3563,6 +3621,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
     staff_email_domains: config.identity.staffEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
+    file_upload_max_mb: config.fileTransfers.uploadMaxMb,
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,
     activity_retention_days: config.audit.activityRetentionDays,

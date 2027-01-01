@@ -162,14 +162,19 @@ export async function deleteSort(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
 }
 const mayDelete = (sort: SortRow, running: number) => sort.state !== 'running' && running === 0
 
-/** A person says what these pieces are. Those that are gone meanwhile are left out; without any left it is 404. */
-export async function sayKind(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, id: string, { kind, pieceIds }: DecideCodeSortBody): Promise<CodeSortDecision> {
+/**
+ * A person says what these pieces are. Those that are gone meanwhile are left out; without any left it is 404. What a colleague decided after
+ * the person looked (`seen`) stays, and is answered as it is.
+ */
+export async function sayKind(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, id: string, { kind, pieceIds, seen }: DecideCodeSortBody): Promise<CodeSortDecision> {
   const sort = await sortOf(tx, projectId, id, { lock: true })
   const pieces = await piecesByIds(tx, id, [...new Set(pieceIds.map((p) => p.toLowerCase()))])
   if (pieces.length === 0) throw new ApiError('not_found', 'These pieces of code are not there any more: read the list again.')
   const at = new Date(ctx.now())
   // saying the same again changes nothing, and keeps who said it first
-  const news = pieces.filter((p) => p.settledBy !== 'person' || p.kind !== kind)
+  const since = seen === undefined ? null : seen === null ? 0 : Date.parse(seen)
+  const isUnseen = (p: PlacedPiece) => since !== null && p.decidedBy !== actor.userId && (p.decidedAt?.getTime() ?? 0) > since
+  const news = pieces.filter((p) => p.settledBy !== 'person' || (p.kind !== kind && !isUnseen(p)))
   const after = new Map(news.map((p): [string, PlacedPiece] => [p.id, { ...p, state: 'settled', kind, settledBy: 'person', decidedBy: actor.userId, decidedAt: at }]))
   await writePieces(tx, { sortId: id, projectId }, [...after.values()], at)
   if (news.length > 0) {
@@ -177,7 +182,8 @@ export async function sayKind(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeAc
     // the last one that an agent was to look at may be decided now
     await queueWork(tx, id)
   }
-  const alike = await alikePieces(tx, id, pieces, kind)
+  const ofKind = pieces.filter((p) => after.has(p.id) || p.kind === kind)
+  const alike = ofKind.length > 0 ? await alikePieces(tx, id, ofKind, kind) : { total: 0, pieces: [] }
   const shown = await piecesJson(tx, [...pieces.map((p) => after.get(p.id) ?? p), ...alike.pieces])
   return { decided: shown.slice(0, pieces.length), alike: { total: alike.total, pieces: shown.slice(pieces.length) } }
 }

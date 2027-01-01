@@ -28,7 +28,7 @@ export interface TextOf {
   isTried?: boolean
 }
 
-type Deps = Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now'>
+type Deps = Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now' | 'meaningFinder'>
 /** Tests put a service of their own in the place of the network. */
 export type MessageServiceCall = Pick<CallService, 'fetch' | 'resolve'>
 
@@ -45,7 +45,7 @@ export class MessageChecks {
     const ready = isByProgram ? { ...all, subjects: [], services: [] } : all
     return checkText(text, ready, {
       signs,
-      meanings: sharedFinder(),
+      meanings: this.deps.meaningFinder ?? sharedFinder(),
       isGiven: !isByProgram,
       askSubjects: ready.subjects.length > 0 ? await this.asksModel(of) : null,
       askService: (rule, words) => this.askService(rule.id, words, of),

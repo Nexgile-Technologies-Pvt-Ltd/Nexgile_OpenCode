@@ -8,9 +8,11 @@
  *   clients with PKCE S256 only, client ID metadata documents and `iss` in the authorization response (RFC 9207).
  * DOR-3: the scopes of Cowork's threads are named for `/mcp` and by the server while `cloud.start_outside` is on for anybody here (`cowork`).
  * CLI-1: signing in with a code (RFC 8628) is named while `cloud.terminal_program` is on for anybody here (`device`).
+ * CLI-2: for `/api`, which only our own programs may ask for, those of the terminal are named while both are on. So a program on a computer knows
+ * whether this server has them before it asks.
  * The SDK's `OAuthProtectedResourceMetadataSchema` and `OAuthMetadataSchema` parse both (metadata.test.ts).
  */
-import { COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, DEVICE_GRANT_TYPE, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
+import { TERMINAL_OAUTH_SCOPES, COWORK_OAUTH_SCOPES, DEFAULT_OAUTH_SCOPES, DEVICE_GRANT_TYPE, GATEWAY_OAUTH_SCOPE, OAUTH_PATHS, type OAuthAuthorizationServerMetadata, type OAuthProtectedResourceMetadata, type OAuthResourcePath } from '@nexgile/platform-client'
 import { resourceUrl } from './resources.ts'
 
 /** `Cache-Control` of the three documents. */
@@ -29,11 +31,11 @@ export function issuerOf(publicUrl: string): string {
 /** What any client may ask for. */
 export const scopesOf = (cowork: boolean) => [...DEFAULT_OAUTH_SCOPES, ...(cowork ? COWORK_OAUTH_SCOPES : [])]
 
-export function protectedResourceMetadata(publicUrl: string, path: OAuthResourcePath, cowork = false): OAuthProtectedResourceMetadata {
+export function protectedResourceMetadata(publicUrl: string, path: OAuthResourcePath, cowork = false, terminal = false): OAuthProtectedResourceMetadata {
   return {
     resource: resourceUrl(publicUrl, path),
     authorization_servers: [issuerOf(publicUrl)],
-    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : scopesOf(cowork && path === '/mcp'),
+    scopes_supported: path === '/gateway' ? [GATEWAY_OAUTH_SCOPE] : path === '/api' && cowork && terminal ? [...DEFAULT_OAUTH_SCOPES, ...TERMINAL_OAUTH_SCOPES] : scopesOf(cowork && path === '/mcp'),
     bearer_methods_supported: ['header'],
     resource_name: path === '/gateway' ? GATEWAY_RESOURCE_NAME : RESOURCE_NAME,
   }

@@ -5,7 +5,8 @@ import { useId, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { freeName } from '../../connections/names.ts'
 import { mayConnect } from '../../http-services/address.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
@@ -50,7 +51,14 @@ export function SetUp({ area, ...props }: SetUpProps & { area: AreaOfMe }) {
           </details>
         </>
       ) : (
-        <InFile {...props} />
+        <>
+          {maySee({ needs: 'connections.save' }, area.roles) && (
+            <div className="text-label">
+              <SettingsOff area={area} says="connect.closed.off" />
+            </div>
+          )}
+          <InFile {...props} />
+        </>
       )}
     </section>
   )

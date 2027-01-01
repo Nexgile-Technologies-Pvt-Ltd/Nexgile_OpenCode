@@ -96,6 +96,7 @@ import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench, showInsteadOfWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { ToComputerHost } from "@/components/chat-to-computer/ToComputerHost"
+import { LocalFoldersHost } from "@/components/local-folders/LocalFoldersHost"
 import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
 import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
@@ -1197,8 +1198,9 @@ function AppShellContent({
       contextValue.onSessionOptionsChange(effectiveSessionId, { permissionMode: nextMode })
     }
   }, {
-    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12)
-    enabled: () => shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
+    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12). Without a chat that has
+    // a mode (the web's chat that needs no workspace) it goes back to the control before, as everywhere
+    enabled: () => !!effectiveSessionId && shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
   })
 
   // Whether the next sidebar/list show-hide animates: pointer toggles glide (FLIP), keyboard toggles
@@ -3709,6 +3711,8 @@ function AppShellContent({
       <McpInstallHost workspaceId={activeWorkspaceId} />
       {/* A chat of the cloud goes on at this computer (CLI-6): asked in a menu, at a card or by a link */}
       <ToComputerHost />
+      {/* A chat of the cloud wants something on this computer (CLI-7) */}
+      <LocalFoldersHost />
       <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
       <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
 

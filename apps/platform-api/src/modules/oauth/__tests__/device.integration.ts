@@ -124,6 +124,49 @@ describe('the whole way', () => {
   })
 })
 
+describe('threads in the cloud (CLI-2)', () => {
+  const THREADS = 'cowork:read cowork:write cowork:approve'
+  const startOutside = async (orgs: string[]) => {
+    const rules = orgs.length ? { enabled: true, allowOrgs: orgs } : { enabled: false }
+    await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.start_outside', ${rules}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+    await w.deps.flags.refresh()
+  }
+  const named = async () => (await w.call(null, 'GET', '/.well-known/oauth-protected-resource/api')).body.scopes_supported as string[]
+
+  test('a computer asks for them where the server names them, its person sees each one, and the sign-in then reaches the threads', async () => {
+    expect(await named()).toEqual(['specs:read', 'specs:write'])
+    await startOutside([acme.id])
+    try {
+      expect(await named()).toEqual(['specs:read', 'specs:write', ...THREADS.split(' ')])
+      const signIn = async (who: Person, answer: object) => {
+        const codes = OAuthDeviceAuthorization.parse((await begin({ scope: `${SCOPE} ${THREADS}` })).body)
+        const id = await opened(who, codes.user_code)
+        const asked = (await look(who, id)).body
+        await decide(who, id, answer)
+        return { asked, tokens: (await ask(codes.device_code, { resource: `${BASE}/api` })).body }
+      }
+      const places = async (token: string) => {
+        const { status, body } = await w.call(null, 'GET', '/api/v1/threads/places', undefined, { authorization: `Bearer ${token}` })
+        return status === 200 ? body.items.map((p: { organisation: { id: string }; refused: string | null }) => [p.organisation.id, p.refused]) : status
+      }
+      const { asked, tokens } = await signIn(olivia, { allow: true })
+      expect(asked.scopes.map((one: { scope: string }) => one.scope)).toEqual(`${SCOPE} ${THREADS}`.split(' '))
+      expect(asked).not.toHaveProperty('coworkIn')
+      expect(tokens.scope).toBe(`${SCOPE} ${THREADS}`)
+      expect(await places(tokens.access_token)).toEqual([[acme.id, null]])
+      // the older sign-in of a computer, and one that is only to read
+      expect(await places((await signIn(olivia, { allow: true, scopes: ['specs:read'] })).tokens.access_token)).toBe(403)
+      // switched off there again: the sign-in stays, and says what it cannot
+      await setSwitch([])
+      expect(await places(tokens.access_token)).toEqual([[acme.id, 'off']])
+      expect((await bearer(tokens.access_token)).status).toBe(200)
+    } finally {
+      await Promise.all([setSwitch([acme.id]), startOutside([])])
+    }
+    expect(await named()).toEqual(['specs:read', 'specs:write'])
+  })
+})
+
 describe('time', () => {
   test('a program that asks too early is told to slow down, and has to wait longer from then on', async () => {
     const { device_code } = await begun()

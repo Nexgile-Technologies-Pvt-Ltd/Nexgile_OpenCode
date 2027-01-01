@@ -22,6 +22,9 @@
  *   is exempt (OPS-05 step 2). Dependabot updates the pins.
  * - workflow-run-checkout: a `workflow_run` workflow never checks out the code of
  *   the run that triggered it (it holds a token the triggering run did not have).
+ * - own-place-for-the-clock: a workflow that runs for a push and by the clock keeps the two
+ *   apart in `concurrency.group`. One run of a group goes on and one waits, so in one group
+ *   the next push cancels the run of the night, and nobody sees that it never ran.
  */
 
 import * as yaml from 'js-yaml'
@@ -36,6 +39,7 @@ export type WorkflowRule =
   | 'no-self-hosted-on-pull-request'
   | 'pinned-action'
   | 'workflow-run-checkout'
+  | 'own-place-for-the-clock'
 
 export interface WorkflowFile {
   /** Path shown in problems, for example `.github/workflows/test.yml`. */
@@ -152,6 +156,11 @@ export function checkWorkflow(file: WorkflowFile): WorkflowProblem[] {
   }
   if (triggers.has('pull_request_target')) {
     problems.push({ file: file.path, rule: 'no-pull-request-target', message: 'is triggered by `pull_request_target`, which runs fork code with a write token and secrets' })
+  }
+
+  const group = isObject(workflow.concurrency) ? workflow.concurrency.group : workflow.concurrency
+  if (triggers.has('schedule') && triggers.has('push') && typeof group === 'string' && !group.includes('github.event_name')) {
+    problems.push({ file: file.path, rule: 'own-place-for-the-clock', message: "a push cancels its run by the clock: they share one `concurrency.group` (end it with `${{ github.event_name == 'schedule' && '-nightly' || '' }}`)" })
   }
 
   for (const [name, value] of Object.entries(jobs)) {

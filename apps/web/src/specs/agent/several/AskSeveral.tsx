@@ -4,7 +4,8 @@
  *
  * - What is chosen is priced by the platform (`specs.severalAnswers.offer`), from what the models would have to read; the prices are read again
  *   when the list opens and with each other choice.
- * - It is a menu, and on a phone a sheet from below, as the choice of a model beside it is (`model-words/ModelWordPicker.tsx`).
+ * - It is a menu, and on a phone a sheet from below, as the choice of a model beside it is (`model-words/ModelWordPicker.tsx`): a box with the menu
+ *   in it, because nothing behind it can be reached then.
  */
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Check, ChevronDown, Users } from 'lucide-react'
@@ -13,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SEVERAL_ANSWERS_MODELS, type AgentChatModelChoice, type PlatformClient, type SeveralAnswersModel, type SeveralAnswersOffer, type SeveralAnswersOfferBody } from '@nexgile/platform-client'
 import { navigateShell } from '../../../shell/router'
-import { useIsPhone } from '../../components/PageBar'
+import { useIsPhone, useSheetPress } from '../../components/PageBar'
 import { aboutWords } from '../../model-words/model-words'
 import { chatProblem } from '../chat/model'
 import { costWords, type AgentProblem } from '../model'
@@ -43,6 +44,7 @@ const keyOf = ({ connection, model }: AgentChatModelChoice): string => `${connec
 export function AskSeveral({ client, orgId, projectId, question, notNow, leavesOut, settingsHref, locale, disabled, onAsk }: AskSeveralProps) {
   const { t } = useTranslation()
   const isPhone = useIsPhone()
+  const press = useSheetPress()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
   const [offer, setOffer] = useState<SeveralAnswersOffer | null>(null)
@@ -110,7 +112,7 @@ export function AskSeveral({ client, orgId, projectId, question, notNow, leavesO
         void read(chosen, models)
       }}
     >
-      <Menu.Trigger ref={trigger} className="model-word-quiet" disabled={disabled} data-ask-several="">
+      <Menu.Trigger ref={trigger} aria-haspopup={isPhone ? 'dialog' : 'menu'} className="model-word-quiet" disabled={disabled} data-ask-several="" {...press.trigger}>
         <Users aria-hidden="true" />
         <span className="model-word-now">{t('specs.severalAnswers.ask.button')}</span>
         <ChevronDown aria-hidden="true" />
@@ -128,52 +130,56 @@ export function AskSeveral({ client, orgId, projectId, question, notNow, leavesO
           aria-labelledby={undefined}
           aria-describedby={`${id}-how`}
           data-ask-several-menu={problem ? 'failed' : !offer ? 'reading' : (offer.hindrance ?? 'ready')}
+          {...press.content}
+          {...(isPhone ? { role: 'dialog', 'aria-orientation': undefined } : {})}
           onCloseAutoFocus={(event) => {
             // the question that was sent can have put the focus elsewhere already
             if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
           }}
         >
-          <Menu.Label className="model-word-question">{t('specs.severalAnswers.ask.question')}</Menu.Label>
-          <p id={`${id}-how`} className="ask-several-how">{t('specs.severalAnswers.ask.how')}</p>
-          {!offer && !problem && <p className="ask-several-line">{t('specs.severalAnswers.ask.reading')}</p>}
-          {problem && (
-            <>
-              <p className="ask-several-line" data-ask-several-problem={problem.key}>{failed}</p>
-              <Menu.Item className="model-word-entry" onSelect={(event) => { event.preventDefault(); void read(chosen, models) }} data-ask-several-again="">{t('specs.severalAnswers.ask.again')}</Menu.Item>
-            </>
-          )}
-          {reason && (
-            <>
-              <p className="ask-several-line" data-ask-several-none={offer?.hindrance}>{t(reason)}</p>
-              {settingsHref && offer?.hindrance !== 'guest' && <Menu.Item className="model-word-entry" onSelect={() => navigateShell(settingsHref)}>{t('specs.severalAnswers.ask.settings')}</Menu.Item>}
-            </>
-          )}
-          {!problem && !reason && offer && (
-            <>
-              <Menu.Group aria-label={t('specs.severalAnswers.ask.question')}>
-                {models.map((m) => {
-                  const on = isChosen(m)
-                  return <Model key={keyOf(m)} model={m} on={on} locked={!on && asked.length >= SEVERAL_ANSWERS_MODELS.most} onChange={(next) => choose(m, next)} />
-                })}
-              </Menu.Group>
-              <div className="ask-several-sum" aria-busy={isReading || undefined}>
-                <p id={`${id}-sum`} data-ask-several-cost={offer.costUsd ?? ''}>
-                  {sum}
-                </p>
-                {leavesOut && <p>{t('specs.severalAnswers.ask.without')}</p>}
-                {isEnough && notNow && <p id={`${id}-not-now`} data-ask-several-not-now="">{notNow}</p>}
-              </div>
-              <Menu.Item
-                className="ask-several-send"
-                disabled={cannot !== null || isReading}
-                aria-describedby={`${id}-sum${isEnough && notNow ? ` ${id}-not-now` : ''}`}
-                onSelect={() => onAsk(asked.map(({ connection, model }) => ({ connection, model })))}
-                data-ask-several-send={asked.length}
-              >
-                {t('specs.severalAnswers.ask.send', { count: asked.length })}
-              </Menu.Item>
-            </>
-          )}
+          <div role={isPhone ? 'menu' : 'none'} aria-label={isPhone ? t('specs.severalAnswers.ask.question') : undefined}>
+            <Menu.Label className="model-word-question">{t('specs.severalAnswers.ask.question')}</Menu.Label>
+            <p id={`${id}-how`} className="ask-several-how">{t('specs.severalAnswers.ask.how')}</p>
+            {!offer && !problem && <p className="ask-several-line">{t('specs.severalAnswers.ask.reading')}</p>}
+            {problem && (
+              <>
+                <p className="ask-several-line" data-ask-several-problem={problem.key}>{failed}</p>
+                <Menu.Item className="model-word-entry" onSelect={(event) => { event.preventDefault(); void read(chosen, models) }} data-ask-several-again="">{t('specs.severalAnswers.ask.again')}</Menu.Item>
+              </>
+            )}
+            {reason && (
+              <>
+                <p className="ask-several-line" data-ask-several-none={offer?.hindrance}>{t(reason)}</p>
+                {settingsHref && offer?.hindrance !== 'guest' && <Menu.Item className="model-word-entry" onSelect={() => navigateShell(settingsHref)}>{t('specs.severalAnswers.ask.settings')}</Menu.Item>}
+              </>
+            )}
+            {!problem && !reason && offer && (
+              <>
+                <Menu.Group aria-label={t('specs.severalAnswers.ask.question')}>
+                  {models.map((m) => {
+                    const on = isChosen(m)
+                    return <Model key={keyOf(m)} model={m} on={on} locked={!on && asked.length >= SEVERAL_ANSWERS_MODELS.most} onChange={(next) => choose(m, next)} />
+                  })}
+                </Menu.Group>
+                <div className="ask-several-sum" aria-busy={isReading || undefined}>
+                  <p id={`${id}-sum`} data-ask-several-cost={offer.costUsd ?? ''}>
+                    {sum}
+                  </p>
+                  {leavesOut && <p>{t('specs.severalAnswers.ask.without')}</p>}
+                  {isEnough && notNow && <p id={`${id}-not-now`} data-ask-several-not-now="">{notNow}</p>}
+                </div>
+                <Menu.Item
+                  className="ask-several-send"
+                  disabled={cannot !== null || isReading}
+                  aria-describedby={`${id}-sum${isEnough && notNow ? ` ${id}-not-now` : ''}`}
+                  onSelect={() => onAsk(asked.map(({ connection, model }) => ({ connection, model })))}
+                  data-ask-several-send={asked.length}
+                >
+                  {t('specs.severalAnswers.ask.send', { count: asked.length })}
+                </Menu.Item>
+              </>
+            )}
+          </div>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

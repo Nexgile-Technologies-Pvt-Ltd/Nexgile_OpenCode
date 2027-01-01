@@ -7,7 +7,7 @@ import { namedIn } from '@nexgile/agent-spec/asked'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
 import { checkRowsOfRoles } from '@nexgile/agent-spec/places'
 import { checkRule, headsOf, partOfId, wholeRuleOf, withOnly } from '@nexgile/agent-spec/tables'
-import { PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type PackageNumber, type Rule, type Source } from '@nexgile/agent-spec/schema'
+import { isObjectNumber, PACKAGE_PARTS, readPart, type BusinessObject, type PackageExample, type PackageNumber, type Rule, type Source } from '@nexgile/agent-spec/schema'
 import {
   STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapDecides, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
@@ -95,6 +95,10 @@ export async function problemsOf(tx: OrgTx, projectId: string, { kind, content }
   if (kind !== 'number') return []
   const number = read.value as PackageNumber
   const wrong = (message: string) => [{ path: ['object'], message }]
+  if (!isObjectNumber(number)) {
+    const [thing] = await readEntries(tx, projectId, [{ kind: 'thing', id: number.thing! }])
+    return thing && !thing.removed ? [] : asProblems([{ path: ['thing'], message: `The map has no thing "${number.thing}".` }])
+  }
   const [row] = await readEntries(tx, projectId, [{ kind: 'object', id: number.object }])
   if (!row || row.removed) return wrong(`The map has no business object "${number.object}".`)
   const object = readPart(PACKAGE_PARTS.objects.schema, { ...row.entry.content, state: 'draft' })

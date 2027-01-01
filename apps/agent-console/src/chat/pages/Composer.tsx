@@ -203,7 +203,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
         </ul>
       )}
       <Said className="text-label break-words empty:hidden">{note}</Said>
-      {desk && rules && (isLinking || wantsLink(own, limits)) && <OpenPage page={LINK} area={area} links={rules.links} of={t('chat.files')} isOff={isSending || own.length >= MOST_FILES} classOf={desk.files.classOf} onTaken={(there: LinkedFile) => setKeys((before) => [...before, desk.files.addLinked(there, limits)])} />}
+      {desk && rules && (isLinking || wantsLink(own, limits)) && <OpenPage page={LINK} area={area} links={rules.links} of={t('chat.files')} isOff={isSending || own.length >= MOST_FILES} isAsked={isLinking} classOf={desk.files.classOf} onTaken={(there: LinkedFile) => setKeys((before) => [...before, desk.files.addLinked(there, limits)])} />}
       <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
         <label htmlFor={id} className="sr-only">
           {t('chat.write', { agent })}
@@ -254,7 +254,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
             </>
           )}
           <Button type="submit" look="main" title={t('chat.send')} aria-label={t('chat.send')} className="shrink-0" disabled={isSending} {...(isComing && { 'aria-disabled': true, 'aria-describedby': `${id}-wait` })}>
-            <Icon name="send" />
+            {isSending ? <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" /> : <Icon name="send" />}
           </Button>
         </div>
       </div>

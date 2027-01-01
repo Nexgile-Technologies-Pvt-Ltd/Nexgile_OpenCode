@@ -54,6 +54,17 @@ export interface Suspicion {
   proposal: string;
   /** Only in searches that count something. */
   amount?: SearchAmount;
+  /** Only of a claim about a whole file: what is in it, each as the claim that it is when the rest of the file is used. */
+  pieces?: SuspectPiece[];
+}
+
+export interface SuspectPiece {
+  name: string;
+  line: number;
+  lines: number;
+  kind: string;
+  title: string;
+  why: string;
 }
 
 export interface SearchedFile {
@@ -97,7 +108,7 @@ export interface FollowAnswer {
 }
 
 export interface DisproveAnswer {
-  claims: Array<{ id: string; holds: boolean; why: string; severity: SearchSeverity | null; certainty: SearchCertainty | null; steps: SearchStep[]; amount?: SearchAmount }>;
+  claims: Array<{ id: string; holds: boolean; why: string; severity: SearchSeverity | null; certainty: SearchCertainty | null; steps: SearchStep[]; amount?: SearchAmount; /** Of a claim with pieces that does not hold: the names of those that nobody uses. */ unused?: string[] }>;
   known: Array<{ id: string; state: 'open' | 'gone' | 'unsure'; why: string; at: Pick<SearchStep, 'file' | 'line' | 'code'> | null }>;
 }
 
@@ -114,6 +125,8 @@ export const SEARCH_LIMITS = {
   protections: 12,
   notesChars: 20_000,
   known: 40,
+  pieces: 40,
+  pieceChars: 200,
   folders: 80,
   ways: 250,
   targetFiles: TARGET_FILES,
@@ -318,6 +331,7 @@ export function buildDisprovePrompt(o: DisprovePromptInput, texts: Pick<SearchTe
       escapeUntrustedData(c.title),
       escapeUntrustedData(c.why),
       ...(c.amount ? [escapeUntrustedData(`Counted: ${c.amount.value} ${c.amount.unit}${c.amount.of ? ` (${c.amount.of})` : ''}`)] : []),
+      ...(c.pieces?.length ? [escapeUntrustedData(`Its pieces: ${c.pieces.slice(0, SEARCH_LIMITS.pieces).map((one) => `${JSON.stringify(cut(one.name, SEARCH_LIMITS.pieceChars))} (line ${one.line})`).join(', ')}`)] : []),
       'The way:',
       ...c.steps.map((s, i) => escapeUntrustedData(`${i + 1}. ${s.file}:${s.line} \`${s.code}\` ${s.what}`)),
       ...(c.extract ? ['The code at its end:', escapeUntrustedData(c.extract)] : []),
@@ -392,6 +406,12 @@ function amountOf(v: unknown): SearchAmount | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1e12 || unit === null) return null;
   return { value, unit, of: sentence(v.of, SEARCH_LIMITS.ofChars) || null };
 }
+/** An agent may write the names as the prompt does, or as code. */
+const namesOf = (v: unknown): { unused?: string[] } => {
+  const names = [...new Set((Array.isArray(v) ? v : []).flatMap((one) => (typeof one === 'string' ? [one.trim().replace(/^[`"']+|[`"']+$/g, '').replace(/\(\)$/, '')] : [])))].filter((one) => one !== '' && one.length <= SEARCH_LIMITS.pieceChars);
+  return names.length > 0 ? { unused: names.slice(0, SEARCH_LIMITS.pieces) } : {};
+};
+
 const withAmount = (v: unknown): { amount?: SearchAmount } => {
   const amount = amountOf(v);
   return amount ? { amount } : {};
@@ -482,7 +502,7 @@ export function parseDisproveAnswer(reply: string): DisproveAnswer | null {
   return {
     claims: list(answer.claims).flatMap((e) => {
       const id = str(e.id).trim().toUpperCase();
-      return id ? [{ id, holds: isTrue(e.holds), why: paragraph(e.why, SEARCH_LIMITS.whyChars), severity: severityOf(e.severity), certainty: certaintyOf(e.certainty), steps: shorter(stepsOf(e.steps)), ...withAmount(e.amount) }] : [];
+      return id ? [{ id, holds: isTrue(e.holds), why: paragraph(e.why, SEARCH_LIMITS.whyChars), severity: severityOf(e.severity), certainty: certaintyOf(e.certainty), steps: shorter(stepsOf(e.steps)), ...withAmount(e.amount), ...namesOf(e.unused) }] : [];
     }),
     known: list(answer.known).flatMap((e) => {
       const id = str(e.id).trim().toUpperCase();

@@ -366,7 +366,8 @@ test('a file of 70 MB in an area that takes 100: the bar says how much is there 
   expect(Buffer.compare(await content.body(), bytes)).toBe(0)
 })
 
-test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench }, info) => {
+test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar and the time that is left are true all the way @speed', async ({ context, bench, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
   const large = info.outputPath('plans-hall-3.pdf')
   await mkdir(info.outputDir, { recursive: true })
   await writeFile(large, pdf().buffer).then(() => truncate(large, 100 * MB))
@@ -428,7 +429,7 @@ test('the page is closed at 90 %: the browser asks first, and the same file chos
   })
   await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(path)
   await expect.poll(() => sent.at(-1)?.from ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(0.9 * bytes.length)
-  await expect(row(page, 'plans-hall-4.pdf')).toContainText(/1[89] of 20 MB/)
+  await expect(row(page, 'plans-hall-4.pdf')).toContainText(/1[89] of 21 MB/)
   const there = sent.at(-1)!
   const asked: string[] = []
   page.once('dialog', (dialog) => (asked.push(dialog.type()), void dialog.accept()))

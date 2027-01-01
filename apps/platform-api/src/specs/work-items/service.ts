@@ -268,9 +268,11 @@ async function checkAssignee(tx: OrgTx, project: ProjectRef, userId: string, ite
 /** The item `ref` names in the project, or 400. */
 async function itemOfProject(tx: OrgTx, projectId: string, ref: string, path: string): Promise<string> {
   const found = WORK_ITEM_REF_PATTERN.test(ref) ? await findItem(tx, ref) : null
-  if (!found || found.projectId !== projectId) throw invalid(path, 'must be a work item of the same project')
+  if (!found || found.projectId !== projectId) throw notOfProject(path)
   return found.id
 }
+
+const notOfProject = (path: string) => invalid(path, 'must be a work item of the same project')
 
 /** 400 when setting `parentId` as the parent of `itemId` would make the item its own ancestor. AGT-2.2's `propose_move` checks it too. */
 export async function checkParent(tx: OrgTx, itemId: string, parentId: string): Promise<void> {
@@ -1065,10 +1067,14 @@ export async function restoreWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Wor
 /**
  * Delete an item (admins): refused (409 `work_item_linked`) while pull requests, threads or web addresses are linked, unless they go
  * with it (`withLinks`: a card of the chat is taken back, with the address it gave the item). Its number is never used again.
+ * 409 `run_active` while an agent builds it, whoever deletes it: the run would go with the item, and nobody could stop the agent.
  */
 export async function deleteWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, opts: { withLinks?: boolean } = {}): Promise<void> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
+  const [run] = await tx.named('specs.work_items.run_at_work')<{ id: string; status: string }>`
+    select id, status from work_item_runs where org_id = ${tx.orgId} and work_item_id = ${row.id} and status in ('starting', 'running', 'needs_you') limit 1`
+  if (run) throw new ApiError('run_active', `An agent builds ${keyOf(row)}: stop its run first.`, { details: { item: keyOf(row), runId: run.id, status: run.status } })
   const links = await tx.named('specs.work_items.link_count')<{ n: number }>`
     select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and unlinked_at is null`
   if (!opts.withLinks && (links[0]?.n ?? 0) > 0) throw new ApiError('work_item_linked', undefined, { details: { links: links[0]?.n ?? 0 } })
@@ -1094,6 +1100,11 @@ export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkI
   await lockCircles(tx, row.projectId)
   // one change of a project's graph at a time, so two adds cannot close a loop between them
   await tx.named('specs.work_items.dependency_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_dependencies:${row.projectId}`}, 0))`
+  // both stay until this is stored: one that somebody deleted since it was read answers as one that never was
+  const there = await tx.named('specs.work_items.dependency_ends')<{ id: string }>`
+    select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray([row.id, otherId])}::uuid[]) order by id for key share`
+  if (!there.some((item) => item.id === row.id)) throw new ApiError('not_found')
+  if (!there.some((item) => item.id === otherId)) throw notOfProject('body.waitsFor')
   const exists = await tx.named('specs.work_items.dependency_exists')<{ origin: string }>`
     select origin from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id} and waits_for_id = ${otherId}`
   if (exists[0]) return

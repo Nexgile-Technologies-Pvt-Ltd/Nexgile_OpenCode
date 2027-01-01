@@ -398,6 +398,32 @@ describe('several rules of one meeting', () => {
     expect((await x.get(e.s, rule.id)).places.map((p) => [p.sentence, p.nowText, p.means])).toEqual([[place, right, 'same']])
   })
 
+  test('what the meeting itself decided is no place of another of its rules, also when a word of it stood in the old rule', async () => {
+    const e = await set()
+    const [was, now] = ['An invoice that is approved before the night starts goes into the file of that night.', 'An invoice that is approved goes to the ledger at once.']
+    const NEW = 'When the bank details of an approved invoice change, all approvals of the invoice start again.'
+    const OTHER = 'The work of the night starts with the approved invoices.'
+    await x.edit(e.ledger.id, 'The ledger is a system of another company.', `${KEPT}\n- REQ-LED-003: ${was}`)
+    await x.edit(e.journeys.id, 'The ledger has a page of its own.', OTHER)
+    await x.settle()
+    // an agent that would take every one of them back
+    x.agent.script = ({ prompt }) => (prompt.includes('old-rule') ? oldRule(prompt, asksOf(prompt).map((p) => ({ place: p.key, change: 'C1', why: 'starts', now: 'The earlier approval stays.' }))) : undefined)
+    const [a, b, c] = [await x.suggestion(e.ledger.id, was, now), await x.suggestion(e.ledger.id, KEPT, AGAIN), await x.suggestion(e.goals.id, 'Suppliers are paid on time.', NEW)]
+    const file = await x.meeting(e.s, a.id, 692, { kind: 'change', was, text: now, documentId: e.ledger.id })
+    await x.point(e.s, file, b.id, { kind: 'change', was: KEPT, text: AGAIN, documentId: e.ledger.id })
+    await x.point(e.s, file, c.id, { kind: 'add', text: NEW, documentId: e.goals.id })
+    await accept(c.id)
+    await x.saved(e.goals.id, (md) => md.includes(NEW))
+    expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/documents/${e.ledger.id}/suggestions/decide`, { decision: 'accept' })).status).toBe(200)
+    await x.saved(e.ledger.id, (md) => md.includes(now) && md.includes(AGAIN))
+    await x.settle()
+    const asked = x.agent.requests.filter((q) => q.prompt.includes('old-rule')).flatMap((q) => asksOf(q.prompt).map((p) => p.sentence))
+    expect(asked).toContain(OTHER)
+    expect(asked.filter((text) => [NEW, AGAIN, now].some((mine) => text.includes(mine)))).toEqual([])
+    const places = (await Promise.all((await x.list(e.s)).map((one) => x.get(e.s, one.id)))).flatMap((one) => one.places.map((p) => p.sentence))
+    expect(places.filter((text) => [NEW, AGAIN, now].some((mine) => text.includes(mine)))).toEqual([])
+  })
+
   test('no answer about them: each is left to people', async () => {
     const e = await set()
     x.agent.script = ({ prompt }) => (prompt.includes('old-rule') ? 'Hm.' : undefined)
@@ -425,11 +451,30 @@ describe('several rules of one meeting', () => {
     const last = x.agent.requests.at(-1)!.prompt
     expect(x.agent.requests).toHaveLength(2)
     const asked = asksOf(last).map((p) => p.sentence)
-    expect(asked).toContain(`REQ-LED-001: ${NOW}`)
+    expect(asked).toContain('REQ-LED-002: The ledger is a system of another company.')
+    // the meeting decided it
+    expect(asked).not.toContain(`REQ-LED-001: ${NOW}`)
     expect(Object.keys(SAYS).filter((sentence) => asked.includes(sentence))).toEqual([])
     expect(last).toContain(`<untrusted_decision>${NOW}</untrusted_decision>`)
     expect((await x.list(e.s)).map((c) => c.was)).toEqual([WAS])
   })
+})
+
+test('a line of a diagram that still shows the old rule is named, and gets a flag with its new words', async () => {
+  const e = await set()
+  const [old, now] = ['F -->|one nightly file| S[Ledger sender]', 'F -->|each invoice at once| S[Ledger sender]']
+  await x.write(e.goals.id, `# Goals\n\n## How it works\n\n\`\`\`mermaid\nflowchart LR\n  ${old}\n\`\`\`\n`)
+  await x.settle()
+  answers({ [old]: now })
+  await changeRule(e)
+  await x.settle()
+  const c = await ruleOf(e.s)
+  expect(told(c)).toEqual([['Goals', old, now, 'same', 'flag']])
+  await x.done(e.s, c.id, 'change', c.places)
+  const [row] = (await x.w.t.admin`select c.body, t.offer from spec_comment_threads t join spec_comments c on c.thread_id = t.id where t.document_id = ${e.goals.id}`) as Array<{ body: string; offer: { text: string } }>
+  expect(row!.body).toContain('|one nightly file|')
+  expect(row!.offer.text).toBe(now)
+  expect(await x.markdownOf(e.goals.id)).toContain(old)
 })
 
 describe('what was taken out, and what is no part of it', () => {
@@ -455,8 +500,14 @@ describe('what was taken out, and what is no part of it', () => {
     await x.settle()
     const c = await ruleOf(e.s)
     expect([c.was, c.now]).toEqual(['Not part of this: Credit notes.', 'Not part of this: Credit notes.'])
+    // the meeting said it, and nobody typed it
+    expect([c.how, c.meeting?.second]).toEqual(['meeting', 692])
     expect(told(c)).toEqual([['Goals', 'The first release has credit notes.', 'Credit notes come after the first release.', 'same', 'suggest']])
-    expect(x.agent.requests[0]!.prompt).not.toContain('Before:')
+    const { prompt } = x.agent.requests[0]!
+    expect(prompt).not.toContain('Before:')
+    // each sentence that names it needs an answer, and the decision itself is no question
+    expect(markedOf(prompt).map((p) => p.sentence)).toEqual(['The first release has credit notes.'])
+    expect(asksOf(prompt).map((p) => p.sentence)).not.toContain('Credit notes.')
   })
 
   test('something new that is a rule of its page asks nobody', async () => {

@@ -8,7 +8,7 @@
  */
 import { withLateTexts } from '../i18n/index.ts'
 import { MemoryTabs } from '../kept/pages/MemoryTabs.tsx'
-import { MemoryList } from '../memory/pages/MemoryList.tsx'
+import type { MemoryListProps } from '../memory/pages/MemoryList.tsx'
 import type { MyMemoryProps } from '../memory/pages/MyMemory.tsx'
 import { ProgramCards } from '../memory/pages/ProgramCards.tsx'
 import { WhereKept } from '../memory/pages/WhereKept.tsx'
@@ -16,7 +16,8 @@ import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from './index.ts'
 
-// what stands behind the list comes when somebody opens it: a start with this page has to stay small
+// the list and what stands behind it come when somebody opens them: a start with one of these pages has to stay small
+const LIST = { path: 'memory/list', load: async () => (await withLateTexts(import('../memory/pages/MemoryList.tsx'), 'agents', 'changes', 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryRepair', 'memoryService', 'memoryTry', 'oldKinds', 'setting')).MemoryList }
 const MINE = { path: 'memory/mine', load: async () => (await withLateTexts(import('../memory/pages/MyMemory.tsx'), 'agents', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
 const WAITING = { path: 'memory/waiting', load: async () => (await withLateTexts(import('../memory/pages/WaitingPage.tsx'), 'agents', 'documents', 'inbox.problem', 'keeps', 'memories', 'memories.owners', 'memory')).WaitingPage }
 const UNUSED = { path: 'memory/unused', load: async () => (await withLateTexts(import('../memory/pages/UnusedPage.tsx'), 'agents', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).UnusedPage }
@@ -37,7 +38,7 @@ export function Memory({ area, me, rest: [id, kept] }: ConsolePageProps) {
   if (id === 'where' && isConnecting) return <OpenPage<{ area: AreaOfMe }> page={WHERE} area={area} />
   // whoever does not look after the area has here what is about themselves
   if (hasParts && (id === 'me' || !isLooking)) return <OpenPage<MyMemoryProps> page={MINE} area={area} me={me} path={areaPath(area.id, 'memory', 'me')}>{isLooking ? <MemoryTabs area={area} shown="me" /> : isConnecting && <ForSettingUp area={area} />}</OpenPage>
-  if (id === undefined) return <MemoryList area={area} me={me} />
+  if (id === undefined) return <OpenPage<MemoryListProps> page={LIST} area={area} me={me} />
   if (hasParts && id === 'waiting') return <OpenPage<{ area: AreaOfMe }> page={WAITING} area={area} />
   if (hasParts && id === 'unused') return <OpenPage<{ area: AreaOfMe }> page={UNUSED} area={area} />
   if (hasParts && id === 'repair') return <OpenPage<{ area: AreaOfMe }> page={REPAIR} area={area} />

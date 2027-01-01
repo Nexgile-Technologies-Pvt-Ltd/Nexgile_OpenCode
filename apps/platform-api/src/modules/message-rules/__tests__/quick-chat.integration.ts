@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { CoworkRulesKnown, CoworkRulesLine } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { give, group } from '../../rule-sets/__tests__/rules-world.ts'
-import { A, app, B, ctx, EMAIL, HERON, list, make, makeSet, openMessagesWorld, ownService, path, service, turnMessages, w } from './messages-world.ts'
+import { A, app, B, change, ctx, EMAIL, HERON, list, make, makeSet, NAMES, openMessagesWorld, ownService, path, service, turnMessages, w, withoutNames } from './messages-world.ts'
 
 openMessagesWorld()
 
@@ -210,6 +210,23 @@ describe('the chat that needs no workspace', () => {
     service.answer = () => Response.json({ answer: 'yes' })
     await say('Third', { turns: [{ question: 'First', answer: 'Second' }] })
     expect(service.asked.map(({ body }) => body.text)).toEqual(['Third'])
+  })
+
+  test('while nobody can look for names, no message goes to a model, nor one whose history is not looked at, and the chat says that it could not be checked', async () => {
+    const { rule } = await make({ name: 'People', what: NAMES })
+    const turns = [{ question: 'Who is Petra Schneider?', answer: 'A colleague.' }]
+    await withoutNames(async () => {
+      expect(await say('Mail it to Petra Schneider')).toEqual({ ruled: { ruled: 'refused', rules: [], isUnchecked: true }, rest: [] })
+      expect(model.asked).toEqual([])
+    })
+    await withoutNames(async () => {
+      expect(await say('And now?', { turns })).toEqual({ ruled: { ruled: 'refused', rules: [], isUnchecked: true }, rest: [] })
+      expect(model.asked).toEqual([])
+    }, /Petra/)
+    await withoutNames(async () => {
+      expect((await change(rule, { looks: { what: NAMES, then: 'note' } })).status).toBe(200)
+      expect((await say('Mail it to Petra Schneider', { turns })).rest).toEqual(ANSWERED)
+    })
   })
 
   test('the rules of a set hold for the people that have it, and those of another organisation for nobody here', async () => {

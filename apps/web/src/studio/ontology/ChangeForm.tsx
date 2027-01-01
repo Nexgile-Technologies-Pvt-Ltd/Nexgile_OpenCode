@@ -1,12 +1,13 @@
 /** Changing an entry (ONT-6): its single values in a form, or all of it as the text of its file. What is saved is a draft of this person. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import type { StudioAsked, StudioMapEntry } from '@nexgile/platform-client'
+import type { StudioAsked } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hasPlace, placeWords, valueGroups, withNewValues, type EntryValue, type NewValue, type UnsavedChange, type ValuePath } from './change-values'
 import { fieldLabel } from './entry-words'
-import type { StudioClient } from '../home-store'
+import type { MapCalls } from './map-calls'
+import type { MapEntry } from './map-entry'
+import { useMapText } from './map-text'
 import { FIELD, LABEL } from './parts'
 import { AskedForm, drawnFields } from './questions/AskedForm'
 import { cleaned } from './questions/form-parts'
@@ -21,7 +22,7 @@ const KEPT_IN_SIGHT = '[@media(min-height:40rem)]:sticky [@media(min-height:40re
 const CLEAR_OF_IT = '[&_:is(input,select,textarea,button,summary)]:scroll-mb-24'
 
 export interface ChangeFormProps {
-  entry: StudioMapEntry
+  entry: MapEntry
   busy: boolean
   /** What the person wrote before and did not save. */
   first?: UnsavedChange | null
@@ -29,8 +30,7 @@ export interface ChangeFormProps {
   about?: { field: string | null } | null
   /** The tables and numbers beside it, for the forms of a table that agents may ask and of a number. Missing while that part of Studio is off. */
   asked?: StudioAsked | null
-  client?: StudioClient
-  params?: { orgId: string; projectId: string }
+  calls?: Pick<MapCalls, 'get'>
   /** The entry says something else than when they wrote it. */
   isOlder?: boolean
   /** What stands in the form and not in the entry. Null: nothing. */
@@ -45,21 +45,22 @@ const keyOf = (path: ValuePath) => path.map((name) => encodeURIComponent(String(
 const withoutRule = ({ rule: _rule, by: _by, owner: _owner, owner_of_rule: _isOfRule, ...said }: Content): Content => said
 const NOTHING: UnsavedChange = { whole: null, values: [], text: null }
 
-export function ChangeForm({ entry, busy, first, about = null, asked, client, params, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
-  const { t } = useTranslation()
+export function ChangeForm({ entry, busy, first, about = null, asked, calls, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
+  const t = useMapText()
   const id = useId()
   const fits = (one: NewValue) => hasPlace(first?.whole ?? entry.content, one)
   const [{ whole, values: written, text }, setWritten] = useState<UnsavedChange>(() => (first ? { ...first, values: first.values.filter(fits) } : NOTHING))
   const [leftOut] = useState(() => first?.values.filter((one) => !fits(one)) ?? [])
   const { content, wrong } = useMemo(() => withNewValues(whole ?? entry.content, written), [whole, entry.content, written])
   const [problems, setProblems] = useState<string[]>([])
-  const hasForm = asked !== undefined && client !== undefined && params !== undefined
+  const hasForm = asked !== undefined && calls !== undefined
   const isVariant = entry.kind === 'variant'
   /** For whom a variant holds, and what it is called, is a decision about the table. */
   const isAll = entry.decides === 'all'
   const drawn = drawnFields(entry.kind, content, hasForm)
   const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content]).filter(({ field }) => !drawn.has(field) && (isAll || field !== 'values'))
-  const file = entry.file
+  /** Only its ending counts here: how the text is written. */
+  const file = entry.file ?? `${entry.kind}.yaml`
 
   const form = useRef<HTMLFormElement>(null)
   const isText = text !== null
@@ -178,7 +179,7 @@ export function ChangeForm({ entry, busy, first, about = null, asked, client, pa
             {input(['valid', 'from'], day(valid?.from), t('studio.map.change.from'), { type: 'date' })}
             {input(['valid', 'until'], day(valid?.until), t('studio.map.change.until'), { type: 'date', hint: t('studio.map.change.untilHint') })}
           </div>}
-          {hasForm && <AskedForm kind={entry.kind} content={content} disabled={busy} asked={asked} client={client} params={params} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={(next) => write({ whole: next, values: written.filter((one) => wrong.some((path) => keyOf(path) === keyOf(one.path))), text: null })} />}
+          {hasForm && <AskedForm kind={entry.kind} content={content} disabled={busy} asked={asked} calls={calls} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={(next) => write({ whole: next, values: written.filter((one) => wrong.some((path) => keyOf(path) === keyOf(one.path))), text: null })} />}
           {groups.map(({ field, values }) => (values.length === 1 && values[0]!.path.length === 1 ? input(values[0]!.path, values[0]!.value, fieldLabel(t, entry.kind, field)) : (
             <details key={field} open={values.length <= SHORT_GROUP || undefined} className="min-w-0 rounded-md border border-border p-3" data-change-group={field}>
               <summary className="cursor-pointer rounded-sm text-label font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{fieldLabel(t, entry.kind, field)}</summary>

@@ -15,7 +15,7 @@ holds back a start now, a red line says which one, and when there is room again.
 
 | Limit | What it does |
 | --- | --- |
-| One run | A run ends with the step of the agent that reaches this cost: the request that reached it is paid, so its calls end first and its report counts, and no other request is made. That one step may take it above. An owner can give a run that stopped more, in its thread or chat |
+| One run | A run ends with the step of the agent that reaches this cost: the request that reached it is paid, so its calls end first and its report counts, and no other request is made: the workspace asks before each one leaves whether there is money for it (the desktop app breaks off the one that is on its way). That one step may take it above. An owner can give a run that stopped more, in its thread or chat |
 | Runs in an hour, runs in a day | A start above it is skipped, or waits until there is room, as **A start while it is full** says |
 | A month | When the runs of this month have cost this much, nothing starts until the first of the next month. A run may cost at most what is left |
 | Runs at once | A start above it waits until a run ends. A scheduled time is skipped, because the next one comes anyway |

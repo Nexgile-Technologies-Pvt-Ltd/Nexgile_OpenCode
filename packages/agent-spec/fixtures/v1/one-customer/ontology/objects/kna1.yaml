@@ -1,0 +1,21 @@
+id: kna1
+title: Customers of the ERP
+description: The companies to which we send invoices.
+table: dbo.KNA1
+key: [kunnr]
+fields:
+  kunnr: { type: string, title: Customer number, description: 'Ten digits, such as 0000004711.', column: KUNNR, agents_may: [show, join] }
+  name: { type: string, title: Name, column: NAME1, agents_may: [show, group] }
+  country: { type: string, title: Country, column: LAND1, agents_may: [show, group] }
+  credit_limit: { type: string, format: decimal, currency: EUR, title: Credit limit, column: KLIMK, agents_may: [show, add_up] }
+  delivering_plant: { type: integer, title: Plant that delivers, description: 'A whole number here, such as 1000.', column: VWERK, agents_may: [show, group, join] }
+  account_manager: { type: string, title: Person in charge, column: VKBUR, personal: true, agents_may: [show] }
+questions:
+  connection: erp
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: erp, place: dbo.KNA1 }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

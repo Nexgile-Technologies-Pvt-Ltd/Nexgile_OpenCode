@@ -18,7 +18,7 @@ import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
-import { ListSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
+import { ListSearch, SEARCH_CHARS, SEARCH_IN_WINDOW, useHasSearch } from '../components/ListSearch'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectCopy } from '../components/use-project-copy'
 import { COPY_LOOKS_MS } from '../home/UnfinishedCopy'
@@ -144,7 +144,7 @@ export function BranchChoice({ branches, chosen, error, busy, onChoose }: { bran
     <fieldset className="flex min-w-0 flex-col gap-1.5" disabled={busy} aria-describedby={error ? `${id}-error ${id}-count` : `${id}-count`} aria-invalid={error ? true : undefined} data-divide-parts="">
       <legend className="mb-1 text-label-sm font-medium">{t('specs.room.divided.legend')}</legend>
       {hasSearch && (
-        <div className="[&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
+        <div className={SEARCH_IN_WINDOW}>
           <ListSearch aria-label={t('specs.room.divided.search')} placeholder={t('specs.room.divided.search')} value={search} maxLength={SEARCH_CHARS} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} data-divide-search="" />
         </div>
       )}

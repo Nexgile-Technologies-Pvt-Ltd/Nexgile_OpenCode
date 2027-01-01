@@ -317,6 +317,35 @@ describe('messages that do not arrive', () => {
     expect((await T.row(thread.id)).state).toBe('finished')
   })
 
+  test('it ends after a message was sent and before it arrived: it goes on with the message', async () => {
+    for (const end of [T.report('finished', 'Done.'), T.report('failed', 'It broke.'), { running: false, stopped: { reason: 'app_closed' as const, at: new Date(T.w.clock.now).toISOString() } }]) {
+      const thread = await T.working(T.P.dana)
+      await sendMessage(me(), thread.id, { key: 'x', text: 'Look at the second error too.' })
+      // the program that does the jobs is away, and the thread ends in the meantime
+      await T.say(thread.id, end)
+      expect(await readThread(me(), thread.id)).toMatchObject({ state: 'queued', error: null })
+      await T.jobs(WORK_JOB, thread.id)
+      expect(T.at.get(thread.id)!.told.slice(1)).toEqual(['Look at the second error too.'])
+      expect(await T.row(thread.id)).toMatchObject({ state: 'working' })
+      expect([...(await T.w.t.admin`select state from cowork_thread_messages where thread_id = ${thread.id}`)]).toEqual([{ state: 'taken' }])
+      // with nothing more to do its next end is its end
+      await T.say(thread.id, T.report('finished', 'Both are repaired.'))
+      expect((await T.row(thread.id)).state).toBe('finished')
+      await T.jobs(WORK_JOB, thread.id)
+      expect(T.at.get(thread.id)!.told).toHaveLength(2)
+    }
+  })
+
+  test('a person stops it in the app before a message arrived: it stays stopped, and the message is given back', async () => {
+    const thread = await T.working(T.P.dana)
+    await sendMessage(me(), thread.id, { key: 'x', text: 'Look at the second error too.' })
+    await T.say(thread.id, { running: false, stopped: { reason: 'person', at: new Date(T.w.clock.now).toISOString() } })
+    expect(await readThread(me(), thread.id)).toMatchObject({ state: 'stopped', error: { code: 'stopped_by_person' } })
+    await T.jobs(WORK_JOB, thread.id)
+    expect(T.at.get(thread.id)!.told).toHaveLength(1)
+    expect([...(await T.w.t.admin`select state, error_code as code from cowork_thread_messages where thread_id = ${thread.id}`)]).toEqual([{ state: 'refused', code: 'stopped_by_person' }])
+  })
+
   test('its budget is spent: the message waits there until a person approves more, and nothing here can', async () => {
     const thread = await T.working(T.P.dana)
     const ask = { usd: 5, base: 5, spentUsd: 5.01, ask: { at: new Date(T.w.clock.now).toISOString(), usd: 10 } }

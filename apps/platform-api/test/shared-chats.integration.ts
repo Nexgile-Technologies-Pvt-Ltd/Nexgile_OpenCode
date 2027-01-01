@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { NOTHING_HIDDEN, SHARED_CHAT_LIMITS, SharedChat, SharedChatEntries, type SharedChatEntry, type SharedChatHides, SharedChatList, type SharedChatNow, SharedChatOfChat, SharedChatRules, type SharedChatTo } from '@nexgile/platform-client'
+import { NOTHING_HIDDEN, SHARED_CHAT_LIMITS, SharedChat, SharedChatEntries, type SharedChatEntry, type SharedChatHides, SharedChatList, type SharedChatNow, SharedChatOfChat, SharedChatRules, type SharedChatTo, SharedChatWhom } from '@nexgile/platform-client'
 import type { RunnerSharedChatCopy, RunnerSharedChats, RunnerSharedChatTell } from '@nexgile/platform-client/internal'
 import { OWN_ROLES_FLAG } from '../src/authz/own-roles.ts'
 import { registerSharedChatHooks, sweepSharedChats } from '../src/cowork/shares/jobs.ts'
@@ -146,6 +146,8 @@ const read = async (who: Person, id: string, query = '') => {
 }
 const status = async (who: Person | null, id: string) => (await entriesOf(who, id)).status
 const words = (text = `Please check it ${CONTENT}`) => ({ id: Bun.randomUUIDv7(), text })
+/** The last thing that administrators read of somebody who was refused. */
+const lastDenied = async () => (await w.t.admin`select actor_id, details from audit_events where org_id = ${A} and action = 'authz.denied' order by occurred_at desc, id desc limit 1`)[0]
 const audits = async (action: string, id?: string) =>
   ((await w.t.admin`select actor_type, actor_id, target_id, details from audit_events where org_id = ${A} and action = ${`shared_chat.${action}`} and (${id ?? null}::text is null or target_id = ${id ?? null}) order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; target_id: string; details: Record<string, unknown> }>)
 const reasonOf = (res: { status: number; body: any }) => [res.status, res.body?.error?.details?.reason ?? res.body?.error?.code]
@@ -206,20 +208,72 @@ describe('sharing one', () => {
       app.call(who, 'POST', chatPath(ws, 'chat-1', '/look').replace(A, orgId), { hides: NOTHING_HIDDEN }),
       app.call(who, 'PUT', chatPath(ws, 'chat-1', '/people').replace(A, orgId), { to: to(P.owner), can: 'read', until: null, was: null }),
       app.call(who, 'PUT', chatPath(ws, 'chat-1', '/hides').replace(A, orgId), { hides: { ...NOTHING_HIDDEN, files: true }, revision: 1 }),
+      app.call(who, 'GET', `${chatPath(ws, 'chat-1', '/whom')}?words=a`.replace(A, orgId)),
       app.call(who, 'DELETE', path(`/${share.id}/people/${person}`).replace(A, orgId)),
       app.call(who, 'DELETE', path(`/${share.id}`).replace(A, orgId)),
     ].map(async (r) => (await r).status))
     const looks = () => runner.calls.filter(({ channel }) => channel === 'sharedChats:look').length
     const before = looks()
-    expect(await asks(P.viewer)).toEqual([403, 403, 403, 403, 404, 404])
-    expect(await asks(P.vera)).toEqual([404, 404, 404, 404, 404, 404])
-    expect((await asks(P.admin)).slice(0, 4)).toEqual([404, 404, 404, 404])
-    expect(await asks(P.outsider)).toEqual([404, 404, 404, 404, 404, 404])
-    expect(await asks(P.outsider, c.orgB.id)).toEqual([404, 404, 404, 404, 404, 404])
-    expect(await asks(null)).toEqual([401, 401, 401, 401, 401, 401])
+    expect(await asks(P.viewer)).toEqual([403, 403, 403, 403, 403, 404, 404])
+    expect(await asks(P.vera)).toEqual([404, 404, 404, 404, 404, 404, 404])
+    expect((await asks(P.admin)).slice(0, 5)).toEqual([404, 404, 404, 404, 404])
+    expect(await asks(P.outsider)).toEqual([404, 404, 404, 404, 404, 404, 404])
+    expect(await asks(P.outsider, c.orgB.id)).toEqual([404, 404, 404, 404, 404, 404, 404])
+    expect(await asks(null)).toEqual([401, 401, 401, 401, 401, 401, 401])
     expect(looks()).toBe(before)
     // that the administrator ended it above is their right
     expect(await status(P.vera, share.id)).toBe(404)
+  })
+
+  test('with whom: people and groups by a part of the name, a person also by the whole address, and nobody of another organisation', async () => {
+    const ws = await workspace()
+    const whom = async (words: string, who: Person = P.owner) => {
+      const res = await app.call(who, 'GET', `${chatPath(ws, 'chat-1', '/whom')}?words=${encodeURIComponent(words)}`)
+      expect(res.status).toBe(200)
+      return SharedChatWhom.parse(res.body)
+    }
+    const [groupId, directoryGroupId, one, two] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const [vera, outsider] = [(await w.t.admin`select display_name as name from users where id = ${P.vera.userId}`)[0]!.name as string, (await w.t.admin`select display_name as name from users where id = ${P.outsider.userId}`)[0]!.name as string]
+    try {
+      await w.t.admin`update users set display_name = 'Élodie O’Zwhom' where id = ${P.vera.userId}`
+      await w.t.admin`update users set display_name = 'Ozwhom Elsewhere' where id = ${P.outsider.userId}`
+      await w.t.admin`insert into org_groups (id, org_id, name) values (${groupId}, ${A}, 'OZwhom group')`
+      await w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${A}, ${groupId}, ${P.vera.userId})`
+      await w.t.admin`insert into org_directory_groups (id, org_id, display_name) values (${directoryGroupId}, ${A}, 'The ozwhom directory')`
+      // one of them has no place in the organisation, so nobody can read by it
+      await w.t.admin`insert into org_directory_people (id, org_id, user_name, user_id, active) values (${one}, ${A}, ${P.vera.email}, ${P.vera.userId}, true), (${two}, ${A}, 'nobody@shw4.test', null, true)`
+      for (const person of [one, two]) await w.t.admin`insert into org_directory_members (org_id, group_id, person_id) values (${A}, ${directoryGroupId}, ${person})`
+
+      expect(await whom(' ozwhom ')).toEqual({
+        found: [{ to: { groupId }, name: 'OZwhom group', people: 1 }, { to: to(P.vera), name: 'Élodie O’Zwhom', people: null }, { to: { directoryGroupId }, name: 'The ozwhom directory', people: 1 }], hasMore: false,
+      })
+      expect((await whom('elodie o\'zw')).found.map((found) => found.to)).toEqual([to(P.vera)])
+      // whoever looks sees the chat already
+      expect((await whom('ozwhom', P.editor)).found.length).toBe(3)
+      expect((await whom(P.vera.email.toUpperCase())).found.map((found) => found.to)).toEqual([to(P.vera)])
+      expect((await whom(P.owner.email)).found).toEqual([])
+      expect((await whom(P.outsider.email)).found).toEqual([])
+      // a part of an address tells nobody whose it is, and an answer has no address in it
+      expect((await whom(P.vera.email.slice(0, -2))).found).toEqual([])
+      expect(JSON.stringify(await whom('ozwhom'))).not.toContain('@')
+      // signs that mean something to a pattern are only signs
+      for (const words of ['%', '_', '\\', '*', '’', '$1', "'; select 1 --"]) expect((await whom(words)).found).toEqual([])
+      // what is found can be shared with
+      for (const { to: found } of (await whom('ozwhom')).found) expect((await give(P.owner, ws, found)).status).toBe(200)
+
+      const names = Array.from({ length: 21 }, (_, i) => `Many ${String(i).padStart(2, '0')}`)
+      for (const name of names) await w.t.admin`insert into org_groups (id, org_id, name) values (${Bun.randomUUIDv7()}, ${A}, ${name})`
+      const many = await whom('many')
+      expect([many.found.map(({ name }) => name), many.hasMore]).toEqual([names.slice(0, 20), true])
+
+      for (const query of ['', '?words=', '?words=%20', `?words=${'a'.repeat(201)}`, '?words=a&more=1']) expect((await app.call(P.owner, 'GET', `${chatPath(ws, 'chat-1', '/whom')}${query}`)).status).toBe(400)
+    } finally {
+      await w.t.admin`update users set display_name = ${vera} where id = ${P.vera.userId}`
+      await w.t.admin`update users set display_name = ${outsider} where id = ${P.outsider.userId}`
+      await w.t.admin`delete from org_groups where org_id = ${A}`
+      await w.t.admin`delete from org_directory_groups where org_id = ${A}`
+      await w.t.admin`delete from org_directory_people where org_id = ${A}`
+    }
   })
 
   test('what is asked for wrongly', async () => {
@@ -316,6 +370,34 @@ describe('who reads', () => {
     await w.t.admin`delete from org_groups where id = ${groupId}`
     await w.t.admin`delete from org_directory_people where org_id = ${A}`
     expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).share!.people.map(({ name }) => name)).toEqual([expect.any(String), 'Finance'])
+  })
+
+  test('a group of 400 people: each of them gets it by the group, who has the page open is listed up to fifty, and who also works in the workspace has both', async () => {
+    const ws = await workspace()
+    const [groupId, run] = [Bun.randomUUIDv7(), ws.slice(-6)]
+    await w.t.admin`insert into org_groups (id, org_id, name) values (${groupId}, ${A}, ${`Everybody ${run}`})`
+    await w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'reads-' || n || ${`-${run}@many.test`}, true, 'Reader ' || lpad(n::text, 3, '0') from generate_series(1, 398) n returning id),
+      placed as (insert into memberships (org_id, user_id, role) select ${A}, id, 'viewer' from made)
+      insert into org_group_members (org_id, group_id, user_id) select ${A}, ${groupId}, id from made`
+    for (const who of [P.vera, P.editor]) await w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${A}, ${groupId}, ${who.userId})`
+    const share = SharedChat.parse((await give(P.owner, ws, { groupId }, { can: 'write' })).body)
+    expect(share.people).toMatchObject([{ to: { groupId }, people: 400, can: 'write' }])
+    expect((await read(P.vera, share.id)).share.can).toBe('write')
+    // In the workspace and in the group: the page of the readers, and the chat itself, which they may share as well
+    expect((await read(P.editor, share.id)).share.can).toBe('write')
+    expect(SharedChatOfChat.parse((await app.call(P.editor, 'GET', chatPath(ws))).body).share!.id).toBe(share.id)
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into shared_chat_reads (org_id, shared_chat_id, user_id, since, last_at) select ${A}, ${share.id}, user_id, ${at}, ${at} from org_group_members where org_id = ${A} and group_id = ${groupId} on conflict do nothing`
+    const began = performance.now()
+    const { share: known } = SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body)
+    expect(performance.now() - began).toBeLessThan(1_000)
+    expect(known!.reading).toHaveLength(50)
+    // Out of the group, one is out; who works in the workspace has the chat there
+    await w.t.admin`delete from org_group_members where org_id = ${A} and group_id = ${groupId} and user_id in (${P.vera.userId}, ${P.editor.userId})`
+    expect([await status(P.vera, share.id), await status(P.editor, share.id)]).toEqual([404, 404])
+    expect((await app.call(P.editor, 'GET', chatPath(ws))).status).toBe(200)
+    await w.t.admin`delete from org_groups where id = ${groupId}`
+    await w.t.admin`delete from users where primary_email like ${`reads-%-${run}@many.test`}`
   })
 
   test('it ends with the day that was named, and the copy goes with the next sweep', async () => {
@@ -416,6 +498,13 @@ describe('who reads', () => {
       await read(P.viewer, share.id)
       expect(await reading()).toEqual([P.viewer.userId])
       expect((await audits('opened', share.id)).length).toBe(2)
+      const two = SharedChat.parse((await give(P.owner, ws, to(P.vera))).body)
+      await read(P.vera, share.id)
+      expect((await reading()).sort()).toEqual([P.viewer.userId, P.vera.userId].sort())
+      // whoever cannot open it any more does not read along either
+      const viewer = two.people.find((one) => 'userId' in one.to && one.to.userId === P.viewer.userId)!
+      expect((await app.call(P.owner, 'DELETE', path(`/${share.id}/people/${viewer.id}`))).status).toBe(200)
+      expect(await reading()).toEqual([P.vera.userId])
     } finally {
       w.clock.now = began
     }
@@ -620,6 +709,10 @@ describe('a page that waits', () => {
     const got = SharedChatEntries.parse((await waits).body)
     expect([got.n, got.entries.map(({ entry: e }) => e.id)]).toEqual([2, ['m2']])
     expect(performance.now() - began).toBeLessThan(1_500)
+    // LST-4: the time that a page waits is no slowness of ours in the numbers
+    const line = app.logs().findLast((l) => l.event === 'request' && Number(l.waited_ms) > 0)!
+    expect(line.waited_ms).toBeWithin(200, 5_000)
+    expect(line.duration_ms).toBeLessThan(1_000)
 
     // what the reader may do has changed, and no entry
     const second = entriesOf(P.viewer, share.id, `?after=2&mark=${got.mark}&waitFor=change`)
@@ -745,6 +838,9 @@ describe('who writes', () => {
     expect((await give(P.owner, ws, to(P.vera), { can: 'read', was: { can: 'write', until: null } })).status).toBe(200)
     expect((await r.list()).words).toEqual([])
     expect((await read(P.vera, share.id)).share.can).toBe('read')
+    // Nor later, when they may write again
+    expect((await give(P.owner, ws, to(P.vera), { can: 'write', was: { can: 'read', until: null } })).status).toBe(200)
+    expect((await r.list()).words).toEqual([])
   })
 
   test('the chat is gone, and what the workspace refuses', async () => {
@@ -780,7 +876,9 @@ describe('who writes', () => {
     })
     const both = await Promise.all([answers(P.vera), answers(P.vera, { askId: 'ask-1', answer: { text: `Neither ${CONTENT}` } })])
     expect(both.map((res) => res.body.result).sort()).toEqual(['over', 'taken'])
-    expect(runner.calls[0]).toMatchObject({ channel: 'sharedChats:answer', wake: false, actingFor: { userId: P.vera.userId, oneChat: 'chat-1' }, args: [{ chatId: 'chat-1', askId: 'ask-1', answer: { choices: [['CSV']] }, from: { id: P.vera.userId }, mayChange: true }] })
+    // the two of them are on their way at the same time: whichever came first is the one that was taken
+    const first = both[0]!.body.result === 'taken' ? { choices: [['CSV']] } : { text: `Neither ${CONTENT}` }
+    expect(runner.calls[0]).toMatchObject({ channel: 'sharedChats:answer', wake: false, actingFor: { userId: P.vera.userId, oneChat: 'chat-1' }, args: [{ chatId: 'chat-1', askId: 'ask-1', answer: first, from: { id: P.vera.userId }, mayChange: true }] })
     expect((await audits('answered', share.id)).length).toBe(1)
     const fails = async (...args: ConstructorParameters<typeof RunnerCallError>) => {
       runner.onCall('sharedChats:answer', () => { throw new RunnerCallError(...args) })
@@ -870,12 +968,14 @@ describe('what is shared, all of it', () => {
     expect([(await read(P.vera, share.id)).share.can, (await read(P.vera, share.id)).waiting]).toEqual(['read', []])
     expect(reasonOf(await app.call(P.vera, 'POST', path(`/${share.id}/messages`), words()))).toEqual([403, 'read_only'])
     expect(reasonOf(await give(P.owner, ws, to(P.viewer), { can: 'write' }))).toEqual([403, 'shared_chat_rule'])
+    expect(await lastDenied()).toEqual({ actor_id: P.owner.userId, details: expect.objectContaining({ action: 'shared_chat.give', reason: 'shared_chat_rule' }) })
     expect((await give(P.owner, ws, to(P.viewer))).status).toBe(200)
     expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).most).toBe('read')
     expect((await rule(P.admin, { most: 'nobody', revision: 1 })).status).toBe(200)
     expect([await status(P.vera, share.id), await status(P.viewer, share.id)]).toEqual([404, 404])
     expect((await audits('ended', share.id)).map(({ details }) => details.reason)).toEqual(['rules'])
     expect(reasonOf(await give(P.owner, ws, to(P.viewer)))).toEqual([403, 'shared_chat_rule'])
+    expect((await app.call(P.owner, 'GET', `${chatPath(ws, 'chat-1', '/whom')}?words=${encodeURIComponent(P.vera.email)}`)).body).toEqual({ found: [], hasMore: false })
     const changes = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'shared_chat.rules_changed' order by occurred_at, id`) as Array<{ details: unknown }>
     expect(changes.map(({ details }) => details)).toEqual([{ from: 'write', to: 'read', ended: 0 }, { from: 'read', to: 'nobody', ended: 1 }])
   })
@@ -897,6 +997,7 @@ describe('what is shared, all of it', () => {
       const refused = await give(P.editor, ws, to(P.admin))
       expect(refused.status).toBe(403)
       expect(refused.body.error.message).toContain('Strict')
+      expect(await lastDenied()).toEqual({ actor_id: P.editor.userId, details: expect.objectContaining({ action: 'rule_set.sharing', reason: 'rule_set' }) })
       expect(SharedChatOfChat.parse((await app.call(P.editor, 'GET', chatPath(ws))).body).most).toBe('nobody')
       expect(SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body).most).toBe('write')
       expect(await sweepSharedChats(app.deps)).toMatchObject({ ended: 0 })
@@ -921,6 +1022,7 @@ describe('what is shared, all of it', () => {
     await switchTo(false)
     for (const res of [
       await app.call(P.owner, 'GET', chatPath(ws)), await give(P.owner, ws, to(P.viewer)), await app.call(P.owner, 'POST', chatPath(ws, 'chat-1', '/look'), { hides: NOTHING_HIDDEN }), await entriesOf(P.vera, share.id),
+      await app.call(P.owner, 'GET', `${chatPath(ws, 'chat-1', '/whom')}?words=a`),
       await app.call(P.vera, 'GET', path(`/${share.id}`)), await app.call(P.vera, 'POST', path(`/${share.id}/messages`), words()), await app.call(P.vera, 'POST', path(`/${share.id}/answer`), { askId: 'a', answer: { text: 'x' } }),
     ]) expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
     expect(runner.calls).toEqual([])

@@ -19,15 +19,18 @@
  * PRQ-7: where the organisation signs commits, there are these folders too, whoever's name stands on a commit, with what signs it in the
  * settings (docs/cloud/signed-commits.md). What the runner commits by itself gets the settings of a folder of its own, `ownEnv`.
  *
+ * CTL-5: where the organisation lets people do only what they may at the Git host (`checksPushes`), our bot pushes only what everybody whose work it is may push
+ * themselves. Then there are these folders too, whoever's name stands on a commit, a session has no access that could push, and its pushes go through the platform.
+ *
  * `turnBegins` tells the session manager what holds, `onAsk` that something waits for an account. It then asks the platform again
  * every `LOOK_MS`, for as long as somebody may be about to link it, and says so once it is there.
  */
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RunnerCommitSigning, RunnerPersonGit, RunnerPersonGitServer, RunnerPersonPull } from '@nexgile/platform-client/internal'
+import { BOT_PUSH_PEOPLE_MAX, type RunnerCommitSigning, type RunnerPersonGit, type RunnerPersonGitServer, type RunnerPersonPull } from '@nexgile/platform-client/internal'
 import type { PullRequestBy } from '@nexgile/server-core/github-host-hooks'
 import { verifySshSignature } from '@nexgile/shared/git/ssh-signature'
-import { isAccountNeed, type AccountAsk, type ActingAt, type GitTurnPerson, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
+import { isAccountNeed, type AccountAsk, type AccountNeed, type ActingAt, type GitTurnPerson, type NobodyReason, type PersonGitHost, type PersonGitSession, type PullRequestName } from '@nexgile/shared/git/person-git'
 import { gitSettingsEnv, OTHER_COMMANDS, SESSION_GIT_FILES, sessionGitEnv, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import type { GitHubHost } from '../github/host.ts'
 import type { LineSocket } from '../github/line-socket.ts'
@@ -82,7 +85,9 @@ export interface PersonGitOptions {
   /** The bot's tokens: all that it may, for `gh` without writing to a repository, and for reading only. */
   brokers: Record<'full' | 'talk' | 'read', GitHubTokenBroker>
   /** CTL-3: why whoever works in this session does not merge, or undefined. */
-  mergeRefusal?: (sessionId: string, who: GitTurnPerson | 'idle') => string | undefined
+  mergeRefusal?: (sessionId: string, who: GitTurnPerson | 'idle') => Promise<string | undefined>
+  /** CTL-5: whose right to push counts for what our bot pushes there; none: nobody known asked. Null: nobody can say whose work it is. */
+  writersFor: (sessionId: string, who: GitTurnPerson | 'idle') => readonly string[] | null
   /** PRQ-9: why no session approves a pull request, or undefined. */
   neverApproves?: () => string | undefined
   /** The hooks that read `nexgile.coAuthor` and `nexgile.noCommit`, for sessions without hooks of their own. */
@@ -106,6 +111,8 @@ export interface PersonGitSessions extends PersonGitHost {
    * Null: the bot opens it, as before.
    */
   openPull(by: PullRequestBy, remote: string, pull: Omit<PullToOpen, 'repository'>): Promise<RunnerPersonPull | null>
+  /** CTL-5: before the app itself writes to a repository for these people, as it does when it merges. It throws in words when one of them may not. */
+  mayWrite(people: readonly string[], remote: string): Promise<void>
   stop(): void
 }
 
@@ -205,7 +212,9 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   const isActive = (): boolean => options.isOn() && choice.identity !== 'bot'
   /** The organisation has a key: then whatever is committed here is signed. */
   const isSigning = (): boolean => signing.isOn() && signs.organisation !== null
-  const hasFolders = (): boolean => isActive() || isSigning()
+  /** CTL-5: a Git server is asked before our bot pushes there. */
+  const isChecking = (): boolean => options.isOn() && servers.some((server) => server.checksPushes)
+  const hasFolders = (): boolean => isActive() || isChecking() || isSigning()
   /** Only what is in a person's name can have their own key. */
   const signerId = (who: Who): string | null => (isActive() && choice.identity === 'person' ? personIdOf(who) : null)
 
@@ -221,6 +230,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const server = answer && find(answer.servers)
     return answer && server ? { acting: decide(answer, server, who), server, answer } : null
   }
+  /** Pushes go through the platform: in the person's name, or for our bot where the server is asked first. */
+  const goesThrough = (acting: Acting, { checksPushes }: RunnerPersonGitServer): boolean => acting.as !== 'bot' || checksPushes === true
   const isGitHub = ({ provider }: RunnerPersonGitServer): boolean => provider === 'github'
   const gitHub = (servers: readonly RunnerPersonGitServer[]) => servers.find(isGitHub)
   const named = (name: string) => (servers: readonly RunnerPersonGitServer[]) => servers.find((server) => nameOf(server) === name)
@@ -252,7 +263,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     const held: HeldName[] = []
     const names = (answer?.servers ?? []).map((server): ServerNames => {
       const acting = decide(answer!, server, who)
-      at.push(shown(acting, server))
+      const hasAccount = server.checksPushes === true && acting.as === 'bot' && personIdOf(who) !== null && answer!.isHere && server.needs === null
+      at.push({ ...shown(acting, server), ...(hasAccount ? { hasAccount } : {}) })
       const person = acting.as === 'bot' ? null : acting.person
       held.push({ server: nameOf(server), personId: personIdOf(who), email: (acting.as === 'bot' ? acting.beside : person)?.email ?? null, why: acting.as === 'bot' ? acting.why : null })
       return {
@@ -261,7 +273,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         beside: acting.as === 'bot' ? acting.beside : null,
         noCommit: acting.as === 'nobody' && !person ? refusalWords(acting.why, server.provider) : null,
         // refused ones too: the platform's address is where the reason is said
-        repositories: acting.as === 'bot' ? [] : server.repositories.map((one) => ({ id: one.id, addresses: addressesOf(server, one, host) })),
+        repositories: !goesThrough(acting, server) ? [] : server.repositories.map((one) => ({ id: one.id, addresses: addressesOf(server, one, host) })),
         readsHere: server.readsHere === true,
       }
     })
@@ -303,10 +315,10 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
           // whoever works: a fetch that began before our bot's turn ends well
           return connection.read(ours.id).then((access) => ({ username: access.username, password: access.token }), (error) => refused(error instanceof PersonGitRefusal ? error.message : PLATFORM_AWAY))
         }
-        if (answer.identity !== 'person') return null
+        if (answer.identity !== 'person' && !answer.servers.some((server) => server.checksPushes)) return null
         if (ours === undefined) {
           const server = serverAt(answer.servers, address, host)
-          if (!server || decide(answer, server, worker).as === 'bot') return null
+          if (!server || !goesThrough(decide(answer, server, worker), server)) return null
           if (isGitHub(server)) {
             const repository = (path ?? '').replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
             if (!brokers.full.allows(repository)) return null
@@ -323,13 +335,13 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
           askFor(id, worker, server, answer.accountsPage, acting.why)
           return refused(refusalWords(acting.why, server.provider))
         }
-        if (acting.as === 'bot') return refused('Our bot pushes this straight to the Git server now. Push again.')
+        if (!goesThrough(acting, server)) return refused('Our bot pushes this straight to the Git server now. Push again.')
         try {
-          const access = await connection.push(acting.personId, repositoryId)
+          const access = acting.as === 'person' ? await connection.push(acting.personId, repositoryId) : await connection.bot(writersOf(id, worker), repositoryId)
           pushBegins(id, worker, nameOf(server))
           return { username: access.username, password: access.token }
         } catch (error) {
-          return refused(await wordsOf(id, worker, server, error))
+          return refused(await wordsOf(id, worker, server, error, acting.as === 'bot'))
         }
       },
       /** A commit that the hooks refused, since it would have had our bot's name. */
@@ -344,14 +356,30 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       /** Null: the token, as before. */
       async forGh(): Promise<CredentialAnswer | null> {
         const at = await actingAt(who(), gitHub)
-        if (!at || at.acting.as === 'bot') return null
+        if (!at || !goesThrough(at.acting, at.server)) return null
         return { token: NO_TOKEN, host: host.host, enterprise: !host.isDotCom && !host.hostname.endsWith('.ghe.com'), config: join(options.root, sessionGitName(id), SESSION_GIT_FILES.gitHubConfig) }
       },
     }
   }
 
-  /** The words of a refusal. One that an account would change is an ask, and what was known of the person is old. */
-  async function wordsOf(id: string, who: Who, server: RunnerPersonGitServer, error: unknown): Promise<string> {
+  /** Whose right to push counts for our bot. It throws in words. */
+  function writersOf(id: string, who: Who): readonly string[] {
+    const people = options.writersFor(id, who)
+    if (people === null || people.length > BOT_PUSH_PEOPLE_MAX) throw new PersonGitRefusal('Nobody can say for whom this is pushed, and in this organisation everybody does only what they may do at the Git host. Nothing was pushed. Write a message in the chat to go on.')
+    return people
+  }
+
+  /** The words of a refusal. One that an account would change is an ask, and what was known of the person is old. `isBots`: our bot would have done it. */
+  async function wordsOf(id: string, who: Who, server: RunnerPersonGitServer, error: unknown, isBots = false): Promise<string> {
+    if (error instanceof PersonGitRefusal && isBots) {
+      const personId = error.isAccount ? personIdOf(who) : null
+      if (personId) {
+        connection.forget(personId)
+        const next = await actingAt(who, named(nameOf(server)))
+        if (next && isAccountNeed(next.server.needs as NobodyReason | null)) askFor(id, who, server, next.answer.accountsPage, next.server.needs as AccountNeed, true)
+      }
+      return error.message
+    }
     if (!(error instanceof PersonGitRefusal)) return 'Nothing was done, in nobody\'s name: the platform could not be asked. Try again in a minute.'
     const personId = personIdOf(who)
     if (error.isAccount && personId) {
@@ -399,12 +427,20 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       path: join(folder, SESSION_GIT_FILES.gitHub),
       apiBase: host.apiBase,
       neverApproves: () => options.neverApproves?.(),
-      async token(use, repository) {
+      async botOpens() {
+        const at = await actingAt(who(), gitHub)
+        return at !== null && at.acting.as === 'bot'
+      },
+      async token(use, { repository, pull }) {
         // our bot's turn by now, although `gh` began in another one: it has no token to do it with
-        const refusal = use === 'merge' ? options.mergeRefusal?.(id, who()) : undefined
+        const refusal = use === 'merge' ? await options.mergeRefusal?.(id, who()) : undefined
         if (refusal) throw new Error(refusal)
         const at = await actingAt(who(), gitHub)
-        const access = await brokers[use === 'merge' || at?.acting.as === 'bot' ? 'full' : 'talk'].get()
+        if (use === 'merge' && at?.server.checksPushes) {
+          const name = repository ?? (pull === undefined ? null : await nameOfNode(pull))
+          await mayWriteAt(writersOf(id, who()), at.server, name === null ? null : `${host.webBase}/${name}`)
+        }
+        const access = await brokers[use === 'merge' || (at !== null && !goesThrough(at.acting, at.server)) ? 'full' : 'talk'].get()
         return repository ? tokenForRepository(access, repository) : access.token
       },
       async openPull(pull) {
@@ -417,15 +453,23 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     })
   }
 
+  /** Asks the server about these people; what the answer opens is not used. It throws in words. */
+  async function mayWriteAt(people: readonly string[], server: RunnerPersonGitServer, remote: string | null): Promise<void> {
+    const repository = remote === null ? undefined : repositoryAt([server], remote, host)?.repository
+    if (!repository) throw new PersonGitRefusal(NOT_CONNECTED)
+    await connection.bot(people, repository.id)
+  }
+
+  /** The repository with this id, or the one of the pull request with this id. */
   async function nameOfNode(id: string): Promise<string> {
     const response = await fetch(`${host.apiBase.replace(/\/v3$/, '')}/graphql`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `token ${(await brokers.talk.get()).token}`, 'user-agent': 'nexgile-runner' },
-      body: JSON.stringify({ query: 'query($id: ID!) { node(id: $id) { ... on Repository { nameWithOwner } } }', variables: { id } }),
+      body: JSON.stringify({ query: 'query($id: ID!) { node(id: $id) { ... on Repository { nameWithOwner } ... on PullRequest { repository { nameWithOwner } } } }', variables: { id } }),
       signal: AbortSignal.timeout(20_000),
     })
-    const { data } = (await response.json()) as { data?: { node?: { nameWithOwner?: unknown } | null } | null }
-    const name = data?.node?.nameWithOwner
+    const { data } = (await response.json()) as { data?: { node?: { nameWithOwner?: unknown; repository?: { nameWithOwner?: unknown } } | null } | null }
+    const name = data?.node?.nameWithOwner ?? data?.node?.repository?.nameWithOwner
     if (typeof name !== 'string') throw new Error('GitHub did not say which repository this is. Try again.')
     return name
   }
@@ -465,14 +509,15 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     for (const listener of listeners) listener(ask, state)
   }
 
-  function askFor(id: string, who: Who, server: RunnerPersonGitServer, page: string, why: Extract<Acting, { as: 'nobody' }>['why']): void {
+  /** `isBots`: what waits is a push of our bot. */
+  function askFor(id: string, who: Who, server: RunnerPersonGitServer, page: string, why: Extract<Acting, { as: 'nobody' }>['why'], isBots = false): void {
     const personId = personIdOf(who)
     // only a session waits; who types into a shell reads the answer there
     if (!isAccountNeed(why) || !personId || !turns.has(id)) return
     const name = nameOf(server)
     const key = `${id}\n${name}`
     const before = waiting.get(key)
-    const ask: AccountAsk = { sessionId: id, personId, provider: server.provider, host: name, needs: why, page }
+    const ask: AccountAsk = { sessionId: id, personId, provider: server.provider, host: name, needs: why, page, ...(isBots ? { isBots } : {}) }
     waiting.set(key, { ask, until: now() + LOOK_FOR_MS })
     if (before?.ask.personId !== personId || before.ask.needs !== why) tell(ask, 'needed')
     looking ??= setInterval(() => void look(), options.lookMs ?? LOOK_MS)
@@ -483,9 +528,11 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   async function look(): Promise<void> {
     for (const personId of new Set([...waiting.values()].map((w) => w.ask.personId))) connection.forget(personId)
     for (const [key, { ask, until }] of [...waiting]) {
-      const at = await actingAt({ kind: 'person', id: ask.personId }, named(ask.host)).catch(() => null)
+      const who: GitTurnPerson = { kind: 'person', id: ask.personId }
+      const answer = await answerFor(who).catch(() => null)
+      const server = answer && named(ask.host)(answer.servers)
       if (waiting.get(key)?.ask !== ask) continue
-      const isThere = at?.acting.as === 'person'
+      const isThere = ask.isBots ? answer?.isHere === true && (!server?.checksPushes || server.needs === null) : !!server && decide(answer, server, who).as === 'person'
       if (!isThere && now() < until && options.isOn()) continue
       waiting.delete(key)
       if (!isThere) continue
@@ -603,7 +650,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     await answerFor(who)
     // who made the first key and then sends a message expects signed commits of it: "no key" is asked again
     await signingFor(who, isSigning() ? undefined : NO_KEY_MS)
-    const holds = JSON.stringify([isActive(), choice, isSigning(), signs.organisation])
+    const holds = JSON.stringify([isActive(), isChecking(), choice, isSigning(), signs.organisation])
     const isNew = holds !== held
     held = holds
     if (hasFolders() && !places.has(OTHER_COMMANDS)) {
@@ -611,7 +658,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       // what was committed before the runner started anew
       void commits.look()
     } else if (isNew) await Promise.all([...places.keys()].map(refresh))
-    if (isActive() && !isRenewed) {
+    if ((isActive() || isChecking()) && !isRenewed) {
       isRenewed = true
       await options.onFirst()
     }
@@ -634,7 +681,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
         const place = await ensure(session.id, () => whoOf(session.id), session.hasHooks)
         place.hasHooks = session.hasHooks
         const at = await refresh(session.id)
-        return isActive() ? at : []
+        return isActive() || isChecking() ? at : []
       } catch (error) {
         logEvent('git.person_folder', { result: 'error', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error')
         return []
@@ -692,6 +739,11 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
       return gitHubs?.as === 'bot' ? nameOfPull(gitHubs) : null
     },
     openPull: (by, remote, pull) => ('sessionId' in by ? open(by.sessionId, whoOf(by.sessionId), remote, pull) : open(handsOf(by.personId), { kind: 'person', id: by.personId }, remote, pull)),
+    async mayWrite(people, remote) {
+      const answer = await answerFor({ kind: 'nobody' })
+      const at = answer && (repositoryAt(answer.servers, remote, host)?.server ?? serverAt(answer.servers, remote, host))
+      if (at?.checksPushes) await mayWriteAt(people, at, remote)
+    },
     async handsOf(personId) {
       const who: GitTurnPerson = { kind: 'person', id: personId }
       const id = handsOf(personId)

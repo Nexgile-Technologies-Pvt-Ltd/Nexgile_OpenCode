@@ -29,7 +29,7 @@ export async function readDriftSettings(tx: OrgTx, projectId: string, forUpdate 
     drift_second_after_days as "secondAfterDays", drift_admins_after_days as "adminsAfterDays", coalesce(time_zone, ${DRIFT_SETTING_DEFAULTS.timeZone}) as "timeZone",
     drift_settings_updated_by as "updatedBy", created_by as "createdBy"`
   const rows = forUpdate
-    ? await tx.named('drift.settings_lock')<DriftSettingsRow>`select ${columns} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    ? await tx.named('drift.settings_lock')<DriftSettingsRow>`select ${columns} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('drift.settings')<DriftSettingsRow>`select ${columns} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   return rows[0] ?? null
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  classInDocument, type ClassRules, ClassRulesSchema, classInWords, classSaid, classesOf, hiddenFrom, highestClass, highestNamed, INFORMATION_CLASSES, isAtLeast, isInformationClass, isRestricted, nameOfClass, needsOf, unmarkedClass, whyNoModel, whyNoSystem,
+  classInDocument, classOfDocument, type ClassRules, ClassRulesSchema, classInWords, classSaid, classesOf, hiddenFrom, highestClass, highestNamed, INFORMATION_CLASSES, isAtLeast, isInformationClass, isRestricted, nameOfClass, needsOf, unmarkedClass, whyNoModel, whyNoSystem,
 } from '../index.ts'
 
 const ORG: ClassRules = {
@@ -35,6 +35,13 @@ test('what a workflow says: the class by its word or its name, and what is no cl
   expect(classSaid('no class', [])).toBeNull()
 })
 
+test('a document of a package has the class of its head or of a marking in it, whichever is higher', () => {
+  const of = (more: object, body = 'The visit is on Friday.') => classOfDocument({ title: 'The visit', body, ...more })
+  const marked = 'PROTECTED\n\nThe visit is on Friday.\n\nPROTECTED'
+  expect([of({}), of({ class: 'official' }), of({}, marked), of({ class: 'official' }, marked), of({ class: 'secret' }, marked)]).toEqual([null, 'official', 'protected', 'protected', 'secret'])
+  // a sentence about a class is no marking
+  expect(of({}, 'What is protected here is told on page 4.')).toBeNull()
+})
 test('a document has the highest class of its head and its texts, also before the area has a rule', () => {
   expect(classInDocument({ title: 'Plan' }, ['Nothing is planned.'])).toBeNull()
   expect(classInDocument({ title: 'Plan', class: 'x' }, ['PROTECTED\n\nThe plan'])).toBe('protected')

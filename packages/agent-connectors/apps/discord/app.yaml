@@ -242,6 +242,7 @@ actions:
     docs: https://docs.discord.com/developers/resources/message#edit-message
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: [VIEW_CHANNEL, READ_MESSAGE_HISTORY]
     input: { type: object, properties: { channel: *channel, message: *message, before: { type: string, title: "The text that stood there, from the answer of the change", minLength: 1, maxLength: 2000 } }, required: [channel, message, before] }
@@ -263,6 +264,7 @@ actions:
     docs: https://docs.discord.com/developers/resources/message#delete-message
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     right: [VIEW_CHANNEL, READ_MESSAGE_HISTORY]
@@ -457,6 +459,7 @@ actions:
     docs: https://docs.discord.com/developers/resources/channel#deleteclose-channel
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     right: [VIEW_CHANNEL, MANAGE_CHANNELS, MANAGE_THREADS]

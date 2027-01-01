@@ -1,9 +1,11 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { closePackageReading } from '../../reading/index.ts'
 import type { Point } from '../history.ts'
 import { Past, type PastFiles } from '../past.ts'
 import { differencesOf, saidIn } from '../said.ts'
 
+// the reader of the packages starts a program of its own, which takes a while on a busy machine
+setDefaultTimeout(60_000)
 afterAll(closePackageReading)
 
 const RULE = (limit: string, more = '') => `id: refund\nlimit: ${limit}   # in EUR\nrows:\n  - { id: small, most: 5 }\nto: [desk, head]\n${more}`

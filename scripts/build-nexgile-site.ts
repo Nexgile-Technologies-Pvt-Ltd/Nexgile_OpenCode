@@ -13,6 +13,7 @@
  *   docs/index.html, docs/<page>/index.html   Product docs rendered from packages/agent-resources/resources/docs/*.md
  *   auth/callback/index.html                  OAuth relay page (Slack and self-hosted callbacks)
  *   install-app.sh, install-app.ps1           Command-line installers (read the releases/ feed)
+ *   install-terminal.sh, install-terminal.ps1 The same for the program for the terminal (read manifest.json)
  *   privacy/index.html, security/index.html   PRIVACY.md and SECURITY.md (DSK-08), linked from the app
  *   .well-known/security.txt                  RFC 9116: SECURITY.md's contact address, Expires within a year.
  *                                             Not written while SECURITY.md names no address (a warning says so)
@@ -277,7 +278,7 @@ export async function buildNexgileSite(options: BuildSiteOptions = {}): Promise<
   const relayPage = join(relayDir, 'index.html')
   writeFileSync(relayPage, relayPageHtml(await bundleRelayScript()))
 
-  const installers = ['install-app.sh', 'install-app.ps1'].map(name => {
+  const installers = ['install-app.sh', 'install-app.ps1', 'install-terminal.sh', 'install-terminal.ps1'].map(name => {
     const target = join(outDir, name)
     copyFileSync(join(REPO_ROOT, 'scripts', name), target)
     return target

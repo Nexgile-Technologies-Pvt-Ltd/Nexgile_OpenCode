@@ -77,6 +77,8 @@ export interface Doors {
 export interface DoorNeeds {
   /** With what the round needs to take things away again, beside the actions of the catalogue. */
   app: AppDescription
+  /** The names of those that only the check has. No settings can name them, so whoever allows some actions by name has not left them out. */
+  own: readonly string[]
   files: ReadonlyMap<string, OwnFile>
   hears(heard: Heard): void
   /** So long one request took. */

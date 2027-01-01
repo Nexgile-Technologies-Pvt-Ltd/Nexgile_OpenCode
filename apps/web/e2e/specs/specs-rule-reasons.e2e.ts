@@ -13,6 +13,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import { en } from '../support/session-checks.ts'
@@ -149,7 +150,7 @@ test('the whole way: five kept, two refused, one taken back, and the tickets tha
   await page.locator('[data-reasons-report]').click()
   const download = await file
   expect(download.suggestedFilename()).toMatch(/\.xlsx$/)
-  expect(readFileSync(await download.path()).subarray(0, 2).toString()).toBe('PK')
+  expect(readFileSync(await savedAt(download)).subarray(0, 2).toString()).toBe('PK')
 })
 
 test('who may only read sees it all; two people at once; slow and failed answers', async ({ browser, specsTeam }) => {

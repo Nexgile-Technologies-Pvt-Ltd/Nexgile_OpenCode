@@ -199,6 +199,7 @@ test('on a phone, in German and in the dark: a request for a copy is put off onc
   await expectAccessible(page)
   await fits(page)
   await picture(page, 'phone-new')
+  await settled(page)
   await main(page).getByRole('button', { name: 'Anfrage eintragen' }).click()
   await main(page).getByRole('button', { name: 'Einmal verschieben' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Verschieben', exact: true }).click()

@@ -421,6 +421,11 @@ export const TryStep = z.object({
     /** Those that it has handed out. */
     files: list(z.object({ name: Name })),
   }).optional(),
+  /**
+   * The files that the step or its agent wrote, the last ones when they are many: a page, a letter, data for a program. They stay with the Runtime, and `run` and `file` name
+   * the place in its Console where somebody looks at one. A file with a newer version is there once, as its newest. A Runtime from before #2215 does not say it.
+   */
+  written: list(z.object({ run: z.string().max(100), file: z.string().max(100), name: Name })).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */

@@ -48,6 +48,14 @@ export const RULE_SET_LIMITS = {
 export const RULE_KINDS = ['models', 'mode', 'approvals', 'network', 'sources', 'skills', 'secrets', 'threadsAtOnce', 'threadsADay', 'mergeWhenReady', 'sharing', 'size'] as const
 export type RuleKind = (typeof RULE_KINDS)[number]
 
+/** The rules that refuse what somebody tries. The others let it wait, ask a person first, or hold before the work begins. */
+export const RULES_THAT_REFUSE = ['models', 'network', 'sources', 'skills', 'threadsADay', 'mergeWhenReady', 'sharing'] as const satisfies readonly RuleKind[]
+export type RefusedByRules = (typeof RULES_THAT_REFUSE)[number]
+
+/** What an agent, a terminal or a schedule does not do for a person whose roles leave the right out (CTL-3). */
+export const ACTS_THAT_NEED_A_RIGHT = ['merge', 'sources', 'sign_ins', 'threads'] as const
+export type RefusedByRight = (typeof ACTS_THAT_NEED_A_RIGHT)[number]
+
 /** What a person says yes to each time, whatever the permission mode. */
 export const RULE_APPROVALS = ['commands', 'push', 'pull_request', 'sources', 'web'] as const
 export type RuleApproval = (typeof RULE_APPROVALS)[number]

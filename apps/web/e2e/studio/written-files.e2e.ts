@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
 import { readTemplate, writeText } from '@nexgile/agent-spec/file-templates'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -104,7 +105,7 @@ test('a first letter with a place for each value, the letter that somebody made 
   // out into Word, and back as the letter of the company
   const [download] = await Promise.all([page.waitForEvent('download'), places(form).getByRole('button', { name: 'Download' }).click()])
   expect(download.suggestedFilename()).toBe('write-the-letter.docx')
-  expect(readTemplate('docx', new Uint8Array(await readFile(await download.path()))).places.length).toBe(made.places.length)
+  expect(readTemplate('docx', new Uint8Array(await readFile(await savedAt(download)))).places.length).toBe(made.places.length)
   await places(form).locator('input[type=file]').setInputFiles({ name: 'our letter.docx', mimeType: WORD, buffer: claimLetter })
   await expect(places(form)).toContainText('5 of 8 values are not filled in yet.')
   expect(await statesOf(form)).toEqual({ supplier: 'filled', day: 'missing', order: 'filled', delivered: 'filled', lines: 'filled', total: 'missing', answer_by: 'missing', wish: 'missing' })
@@ -175,7 +176,7 @@ test('an agent writes files: the switch, a template that it fills, and the text 
   const project = await open(page, org, example('refund'), { workflow: 'refund', thing: 'agents/letter-reader' })
   const panel = page.locator('[data-thing="agents/letter-reader"]')
   const row = panel.locator('[data-writes]')
-  await expect(row).toContainText('Word, PDF, Excel, PowerPoint, and pictures')
+  await expect(row).toContainText('Word, PDF, Excel, PowerPoint, HTML, JSON for programs, and pictures')
   await row.getByRole('switch', { name: 'Write a file' }).focus()
   await page.keyboard.press('Space')
   await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true')

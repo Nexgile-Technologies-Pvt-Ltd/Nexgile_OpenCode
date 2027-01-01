@@ -84,6 +84,8 @@ export interface ThreadsWorld {
   /** How many workspaces of the organisation may run at once by its plan. */
   mayRun(workspaces: number): Promise<void>
   repository(name: string, o?: { org?: string; provider?: string; archived?: boolean }): Promise<{ id: string; name: string }>
+  /** Who was refused at a door, oldest first and each once: `<door> <asked> <reason>`, and by whom. */
+  refusals(): Promise<Array<{ said: string; by: string | null; threadId: string | null }>>
   audit(threadId: string): Promise<Array<{ action: string; actorType: string; actorId: string | null; details: Record<string, unknown> }>>
   close(): Promise<void>
 }
@@ -170,7 +172,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
       }
       at.set(req.id, thread)
     }
-    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}) }
+    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}), ...(req.changes ? { hasChanges: true } : {}) }
   })
   runner.onCall('threads:sendToOutsideThread', (args) => {
     const req = args[1] as SendToOutsideThreadRequest
@@ -199,6 +201,8 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }
     const said = thread.inside?.[req.what]
     if (said) return said
+    if (req.what === 'patch') return { ok: true, what: 'patch' }
+    if (req.what === 'now') return { ok: true, what: 'now', report: null, asks: [] }
     if (req.what === 'changes') return { ok: true, what: 'changes', files: [], more: false, base: 'main' }
     return { ok: true, what: 'messages', messages: thread.told.map((text, i) => ({ id: `${thread.id}-m${i + 1}`, from: 'person', door: 'api', text, at: new Date(w.clock.now).toISOString() })), more: false }
   })
@@ -216,6 +220,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
   configureCoworkThreads(env)
   const callbacks: CallbacksEnv = { ...callbacksEnvOf(w.deps), now: () => w.clock.now }
   configureCallbacks(callbacks)
+  const toldRefusals = new Set<string>()
   const removers = [registerCoworkThreadHooks(), registerRunnerHooks({ runners: w.deps.runners, auditSink: w.deps.auditSink, logger: w.deps.logger })]
   const registry = new JobRegistry()
   registerCoworkThreadJobs(registry)
@@ -290,6 +295,12 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
       })
     },
     report: (outcome, summary, question) => ({ running: false, lastReport: { at: nextAt(), report: { outcome, summary, ...(question ? { question } : {}) } } as unknown as ThreadRecord['lastReport'] }),
+    refusals: async () => {
+      const rows = (await w.t.admin`
+        select concat_ws(' ', details ->> 'door', details ->> 'asked', details ->> 'reason') as said, actor_id as by, target_id as "threadId", id from audit_events
+        where org_id = ${A} and action = 'cowork_thread.refused' and outcome = 'denied' order by occurred_at, id`) as Array<{ said: string; by: string | null; threadId: string | null; id: string }>
+      return rows.filter(({ id }) => !toldRefusals.has(id) && toldRefusals.add(id)).map(({ id: _, ...row }) => row)
+    },
     audit: async (threadId) => (await w.t.admin`select action, actor_type as "actorType", actor_id as "actorId", details from audit_events where target_id = ${threadId} order by occurred_at, id`) as Awaited<ReturnType<ThreadsWorld['audit']>>,
     async close() {
       configureCoworkThreads(null)

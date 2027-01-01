@@ -56,8 +56,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', by: 'hour', count: 12, until: at(60 * 60_000) }
     case 'workspace.task_off':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', why: 'failed', count: 20 }
+    case 'workspace.task_asks':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', count: 2, problem: null }
+    case 'workspace.task_check_failed':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', taskId: 'dev', title: 'A development task', count: 3, problem: 'no_script' }
     case 'workspace.asked_for':
       return { name: 'A development project', work: 'run', byName: 'A development colleague' }
+    case 'benefit.people_shown':
+      return { byName: 'A development administrator' }
     case 'chat.shared':
       return { sharedChatId: crypto.randomUUID(), title: 'A development chat', can: 'read', actorName: 'A development member' }
     case 'member.joined':
@@ -109,6 +115,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: at(14 * day) }
     case 'knowledge.connection_ending':
       return { connectionId: crypto.randomUUID(), name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: at(14 * day), closesOn: at(21 * day) }
+    case 'browser.sign_in_stopped':
+      return { signInId: crypto.randomUUID(), name: 'staging.shop.test', environment: 'staging', why: 'not_let_in' }
     case 'knowledge.relay_away':
       return { connectionId: crypto.randomUUID(), name: 'Company network', since: at(-3_600_000) }
     case 'data.answer':
@@ -133,6 +141,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { connectionId: crypto.randomUUID(), name: 'Anthropic', stop: 'key' }
     case 'security.findings.new':
       return { repositoryId: crypto.randomUUID(), repository: 'acme/shop', why: 'taken', count: 3, worst: 'high', findingId: null }
+    case 'security.packages.hit':
+      return { weaknesses: 1, repositories: 3, worst: 'critical' }
     case 'security.finding.assigned':
       return { findingId: crypto.randomUUID(), repository: 'acme/shop' }
     case 'sso.domain_lapsed':

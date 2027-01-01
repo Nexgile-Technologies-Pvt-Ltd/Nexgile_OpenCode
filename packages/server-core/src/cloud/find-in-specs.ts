@@ -6,7 +6,7 @@
  *
  * Without an answer it finds nothing: the menu has files and skills besides.
  */
-import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import type { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { parseAnswer } from '@nexgile/platform-client/newer-answers'
 import { CraftMcpClient } from '@nexgile/shared/mcp'
 import type { CoworkSpecsFound, CoworkSpecsHost, CoworkSpecsProject } from '@nexgile/shared/specs/cowork-specs'
@@ -92,6 +92,7 @@ export class SpecsFinder {
     const { url } = await this.host.accessOf(personId)
     const client = new CraftMcpClient({ transport: 'http', url, fetch: signedSpecsFetch(this.host, () => ({ kind: 'person', id: personId }), this.send) as typeof fetch }, { logSource: 'cowork-specs', serverName: 'Nexgile Specs' })
     try {
+      const { SPECS_MCP_TOOLS } = await import('@nexgile/platform-client/mcp-tools')
       // Before two calls at once: each of them would connect
       await client.connect()
       return await work(async (tool, input) => {

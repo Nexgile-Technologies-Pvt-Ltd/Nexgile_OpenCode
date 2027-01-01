@@ -209,9 +209,8 @@ test(`the program is killed at a random moment, ${KILLS} times: each step is don
       expect(await ask('POST', '/secrets', { name: plain, value: newValue('plain'), ...why })).toMatchObject({ status: 201 })
       const own = newValue('own')
       expect(await connect(connection, { secret: { token: own } })).toMatchObject({ status: 200 })
-      const { status, error } = await ask('POST', '/secrets/move', { from: `connections.${connection}`, name: moved, ...why })
-      // 409: it was done, and the program was killed before it could say so
-      if (status !== 201) expect([status, error.reason]).toEqual([409, 'own'])
+      // also when it was done and the program was killed before it could say so
+      expect(await ask('POST', '/secrets/move', { from: `connections.${connection}`, name: moved, ...why })).toMatchObject({ status: 201 })
       expect(await ask('GET', `/secrets/${moved}`)).toMatchObject({ hasValue: true, uses: [{ id: `connections.${connection}` }] })
       await known(connection)
       expect(shop.calls.findLast(({ key }) => key === own)).toBeDefined()

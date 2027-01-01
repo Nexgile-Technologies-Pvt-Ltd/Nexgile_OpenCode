@@ -1,15 +1,21 @@
 /** Why a decision was refused, in words (ONT-6). */
 import type { TFunction } from 'i18next'
-import { StudioMapConflict } from '@nexgile/platform-client'
+import { CompanyMapConflict, StudioMapConflict } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { detailsOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 
 const MAP_LIMIT = 'studio_map_entries_per_project'
 
+/** `entry`: of the company map, how it is now. */
+type Conflict = StudioMapConflict | (CompanyMapConflict & { last?: undefined })
+
 /** The details of a 409 of the map, or null for any other failure. A reason that only a newer version of the app knows is one too. */
-export function conflictOf(error: unknown): StudioMapConflict | null {
-  const { success, data } = StudioMapConflict.safeParse(detailsOf(error))
+export function conflictOf(error: unknown): Conflict | null {
+  const details = detailsOf(error)
+  const ofProject = StudioMapConflict.safeParse(details)
+  if (ofProject.success) return ofProject.data
+  const { success, data } = CompanyMapConflict.safeParse(details)
   return success ? data : null
 }
 

@@ -1,6 +1,7 @@
 /** What the check of the content has found, in the words of a question about it: `2 card numbers, 1 × "Customer number", 1 sentence with threats (high)`. Never the values themselves. */
 import { CONTENT_HARMS, CONTENT_SHAPES, type ContentHarm, type ContentShape, HARM_LEVELS, type HarmLevel } from '../content-rules/words.ts'
 import { nameOfRuleIn } from '../content-rules/judged/names.ts'
+import { checkIn } from '../content-rules/judged/without.ts'
 import { SEVERITIES, type Severity } from '../content-rules/severity.ts'
 import type { Language } from './index.ts'
 
@@ -117,7 +118,10 @@ function oneIn(language: Language, one: Counted): string {
     }
     case 'rule': return language === 'de' ? `ein Satz gegen „${nameOfRuleIn(one.name, 'de')}“ (${SEVERITY_WORDS.de[one.severity]})` : `a sentence against "${one.name}" (${SEVERITY_WORDS.en[one.severity]})`
     case 'check':
-      if (language === 'de') return one.isAway ? `etwas, das die Prüfung „${one.name}“ nicht ansehen konnte` : `etwas, nach dem die Prüfung „${one.name}“ fragt`
+      if (language === 'de') {
+        const { name } = checkIn('de', one.name, null)
+        return one.isAway ? `etwas, das die Prüfung „${name}“ nicht ansehen konnte` : `etwas, nach dem die Prüfung „${name}“ fragt`
+      }
       return one.isAway ? `something that the check "${one.name}" could not look at` : `something about which the check "${one.name}" asks`
     default: return `${one.count} ${SHAPE_WORDS[language][one.kind][isOne ? 0 : 1]}`
   }

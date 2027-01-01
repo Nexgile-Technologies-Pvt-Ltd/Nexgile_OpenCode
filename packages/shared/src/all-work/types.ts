@@ -92,6 +92,9 @@ export type WorkAnswer = { text: string } | { isAllowed: boolean }
 /** `over`: somebody was first, or it waits for something else by now. */
 export type WorkAnswerResult = 'taken' | 'over'
 
+/** What became of a message to an entry (EVR-4). `gone`: there is no such chat any more; `not_begun`: the thread waits for its turn and has no chat yet. */
+export type WorkTellResult = 'taken' | 'gone' | 'not_begun'
+
 /** Where an entry is. */
 export type WorkPlace =
   | { side: 'computer'; workspaceId: string; workspaceName: string }

@@ -218,7 +218,8 @@ test('@speed another place stands within 200 ms when its data are there', async 
   if (await budgetCounts(page)) expect(Math.max(...took.map(({ named }) => named))).toBeLessThan(200)
 })
 
-test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a part of the project, a guest; another organisation finds nothing', async ({ page, browser, specsTeam }) => {
+// Each opens every place that they have, so all six at once are too much for one test in Firefox on a slow machine
+for (const some of [['owner', 'admin', 'editor'], ['viewer', 'part', 'guest']]) test(`everybody has the places that are theirs: ${some.join(', ')}`, async ({ page, browser, specsTeam }) => {
   test.setTimeout(480_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: MEMBER, orgRole: 'editor' }])
   const project = await shop(team)
@@ -227,22 +228,26 @@ test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a 
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const feature = await clientOf(team).call('specs.projectDocs.create', { params, body: { kind: 'feature', title: 'Shipping', name: 'shipping' } })
   await clientOf(team).call('specs.areas.put', { params: { ...params, userId: team.people[MEMBER]!.userId }, body: { role: 'editor', documentIds: [feature.id] } })
-  const email = newAddress('ada')
-  const endsOn = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
-  const invited = await clientOf(team).call('specs.guests.invite', { params, body: { email, wholeProject: true, role: 'viewer', endsOn } })
-  if (invited.result !== 'invited') throw new Error('the guest was one already')
-  const guest = await newGuest(browser, email)
-  await signInNew(guest.page, email, '/account')
-  await guest.page.goto(invited.acceptUrl)
-  await guest.page.locator('[data-guest-open]').click()
-  await expect(guest.page.locator('[data-project-guest], [data-guest-project-link]').first()).toBeVisible()
-  signedInNow(guest)
+  const invite = async () => {
+    const email = newAddress('ada')
+    const endsOn = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+    const invited = await clientOf(team).call('specs.guests.invite', { params, body: { email, wholeProject: true, role: 'viewer', endsOn } })
+    if (invited.result !== 'invited') throw new Error('the guest was one already')
+    const guest = await newGuest(browser, email)
+    await signInNew(guest.page, email, '/account')
+    await guest.page.goto(invited.acceptUrl)
+    await guest.page.locator('[data-guest-open]').click()
+    await expect(guest.page.locator('[data-project-guest], [data-guest-project-link]').first()).toBeVisible()
+    signedInNow(guest)
+    return guest
+  }
+  const guest = some.includes('guest') ? await invite() : null
 
   const base = home(team)
   const people = [
     { who: 'owner', page }, { who: 'admin', page: team.people[ADMIN]!.page }, { who: 'editor', page: team.people[EDITOR]!.page }, { who: 'viewer', page: team.people[VIEWER]!.page },
-    { who: 'part', page: team.people[MEMBER]!.page }, { who: 'guest', page: guest.page },
-  ]
+    { who: 'part', page: team.people[MEMBER]!.page }, ...(guest ? [{ who: 'guest', page: guest.page }] : []),
+  ].filter(({ who }) => some.includes(who))
   const seesFew = (who: string) => who === 'part' || who === 'guest'
   const isDeep = await isInDepth(team)
   const isNew = (id: string) => NEW_TOOLS.includes(id) || (isDeep && TOOLS_IN_DEPTH.includes(id))
@@ -266,14 +271,18 @@ test('everybody has the places that are theirs: Owner, Admin, Editor, Viewer, a 
       await expect(active(own)).toHaveAttribute('data-place', id === 'features' || id === 'product' || id === 'wholeProduct' ? 'specs' : id)
     }
     await expectNoSeriousViolations(own)
-    if (who === 'guest') expect(guest.refused, 'nothing that the guest\'s pages asked for was refused').toEqual([])
+    if (who === 'guest') expect(guest!.refused, 'nothing that the guest\'s pages asked for was refused').toEqual([])
     // All tools is no page of theirs, as every other page that they do not have
     await openShown(own, team, `${base}/tools`, seesFew(who) ? notFound(own) : menu(own))
   }
-  // everybody has a window of their own, so three of them go at once
-  for (const some of [people.slice(0, 3), people.slice(3)]) await Promise.all(some.map(walk))
+  // everybody has a window of their own, so they go at once
+  expect(people.map(({ who }) => who)).toEqual(some)
+  await Promise.all(people.map(walk))
+})
 
-  // somebody of another organisation: no project, no numbers
+test('somebody of another organisation finds no project and no numbers', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await shop(team)
   const { request } = await signedInRequestContext('owner@globex.test')
   try {
     const answer = await request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/menu-counts`)
@@ -407,7 +416,12 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   await expect(active(own)).toHaveAttribute('data-place', 'releases')
 
   // Signed out and in again in this browser: still there. The Owner of the project has none of them
-  await own.request.post('/api/v1/auth/sign-out')
+  // (in a session of its own: the sign-out ends it, and the run's is the one of every other test)
+  await signInAs(own, EDITOR, home(team), { fresh: true })
+  await openShown(own, team, home(team), menu(own))
+  await own.locator('[data-org-switcher]').click()
+  await own.getByRole('menuitem', { name: en('web.signOut.action') }).click()
+  await expect(own).toHaveURL(/\/sign-in/)
   await signInAs(own, EDITOR, home(team))
   await openShown(own, team, home(team), menu(own))
   await pinned(own)
@@ -685,8 +699,11 @@ test('at every width, light and dark, with 200 % zoom and large letters nothing 
   await lower(40)
   await expect.poll(isWhole).toBe(true)
   await list.hover()
-  await page.mouse.wheel(0, -2_000)
-  await expect.poll(() => list.evaluate((one) => one.scrollTop)).toBe(0)
+  // Firefox can lose a turn of the wheel that comes right after the list got lower. Whoever sees that nothing moved turns it again
+  await expect(async () => {
+    await page.mouse.wheel(0, -2_000)
+    await expect.poll(() => list.evaluate((one) => one.scrollTop), { timeout: 2_000 }).toBe(0)
+  }).toPass({ timeout: 15_000 })
   await lower(60)
   await steady(() => list.evaluate((one) => `${one.clientHeight} ${one.scrollTop}`), 300)
   expect(await list.evaluate((one) => one.scrollTop)).toBe(0)

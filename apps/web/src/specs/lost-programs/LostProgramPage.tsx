@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { AttachmentSummary, LostProgram, ProgramNote, ProgramScreenJson, ProgramTryJson, SpecProjectDetail, WantedThingJson } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDate, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -211,7 +212,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
             onAside={(w, words) => setDialog({ kind: 'note', of: { kind: 'aside', key: w.key, words } })}
             onWish={() => setDialog({ kind: 'note', of: { kind: 'wish' } })}
             onNote={(note, isDone) => change(() => client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: note.id }, body: { done: isDone, seenDoneAt: note.doneAt } }), { key: isDone ? 'specs.lostPrograms.said.wishDone' : 'specs.lostPrograms.said.back' })}
-            onBack={(note) => change(() => client.call('specs.lostPrograms.deleteNote', { params: { ...at, noteId: note.id } }), { key: 'specs.lostPrograms.said.back' })}
+            onBack={(note) => change(() => unlessGone(client.call('specs.lostPrograms.deleteNote', { params: { ...at, noteId: note.id } })), { key: 'specs.lostPrograms.said.back' })}
           />
           <section aria-labelledby="lost-screens" className="flex min-w-0 flex-col gap-3">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -338,13 +339,13 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
           onClose={close}
           onDelete={async () => {
             if (dialog.kind === 'delete-program') {
-              await client.call('specs.lostPrograms.delete', { params: at })
+              await unlessGone(client.call('specs.lostPrograms.delete', { params: at }))
               return navigateShell(lostProgramsPath(org.slug, project.key), { isGone: true })
             }
-            if (dialog.kind === 'delete-screen') await client.call('specs.lostPrograms.deleteScreen', { params: { ...at, screenId: dialog.screen.id } })
-            else if (dialog.kind === 'delete-try') await client.call('specs.lostPrograms.deleteTry', { params: { ...at, screenId: dialog.screen.id, tryId: dialog.one.id } })
-            else if (dialog.kind === 'delete-picture') await client.call('specs.attachments.delete', { params: { orgId, attachmentId: dialog.picture.id } })
-            else if (dialog.kind === 'delete-note') await client.call('specs.lostPrograms.deleteNote', { params: { ...at, noteId: dialog.note.id } })
+            if (dialog.kind === 'delete-screen') await unlessGone(client.call('specs.lostPrograms.deleteScreen', { params: { ...at, screenId: dialog.screen.id } }))
+            else if (dialog.kind === 'delete-try') await unlessGone(client.call('specs.lostPrograms.deleteTry', { params: { ...at, screenId: dialog.screen.id, tryId: dialog.one.id } }))
+            else if (dialog.kind === 'delete-picture') await unlessGone(client.call('specs.attachments.delete', { params: { orgId, attachmentId: dialog.picture.id } }))
+            else if (dialog.kind === 'delete-note') await unlessGone(client.call('specs.lostPrograms.deleteNote', { params: { ...at, noteId: dialog.note.id } }))
             done({ key: 'specs.lostPrograms.said.deleted' })
           }}
         />

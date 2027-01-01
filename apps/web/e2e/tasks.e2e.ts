@@ -21,6 +21,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { Workspace } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeResponder } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
+import { inContainer } from './support/door.ts'
 import { deleteOrg, expect, fakeGithubHelpers, signInAs, startScriptedModel, test as base, type FakeGithubHelpers, type InstalledApp, type TestOrg } from './support/fixtures.ts'
 import { recordOrg } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
@@ -401,6 +402,63 @@ test.describe('threads', () => {
     await page.getByTestId('thread-reopen').click()
     await expect(paneState(pane)).not.toHaveAttribute('data-thread-state', 'resolved', { timeout: 30_000 })
     await expect(pane.getByTestId('thread-resolve')).toBeVisible()
+    await expectNoSeriousViolations(page)
+  })
+
+  // LST-4: the output of a command goes to a file in /tmp, which is 1 GB of memory for the whole workspace
+  test('threads that print 100 MB each: the others go on, the model gets the end of it, and the workspace keeps its room', async ({ page, taskWorkspace }) => {
+    test.setTimeout(600_000)
+    const hex = randomBytes(3).toString('hex')
+    const [cue, meanwhile] = [`Print the long log ${hex}`, `Are you still there ${hex}`]
+    const titles = Array.from({ length: 4 }, (_, i) => `Long log ${i + 1} ${hex}`)
+    /** 100 MB in lines, three times, and then the end that counts. */
+    const command = (title: string) => `yes 'one line of a very long log of ${hex}' | head -c 100000000; echo; echo 'the end of ${title}'`
+    const RUNS = 3
+    const results = new Map<string, string[]>()
+    let isAsked = false
+    taskWorkspace.script((body) => {
+      if (askedBy(body) === 'coordinator') {
+        if (lastMessageRole(body) === 'user' && lastUserText(body).includes(meanwhile)) return { content: `Yes, still here ${hex}.` }
+        if (isAsked || !personSaid(body).includes(cue)) return undefined
+        isAsked = true
+        return { toolCalls: titles.map(title => ({ name: offeredToolName(body, /start_thread$/)!, arguments: { title, task: 'Print the log.' } })) }
+      }
+      const title = titles.find(one => threadOf(body, one))
+      if (!title) return undefined
+      if (lastMessageRole(body) === 'user' || (lastMessageRole(body) === 'tool' && resultsThisTurn(body) < RUNS)) return { toolCalls: [{ name: offeredToolName(body, /(^|_)bash$/)!, arguments: { command: command(title) } }] }
+      if (lastMessageRole(body) === 'tool' && resultsThisTurn(body) <= RUNS + 1) {
+        const said = toolResultTexts(body).at(-1) ?? ''
+        results.set(title, [...(results.get(title) ?? []), said])
+        // the model gets the end itself, or a summary with the file that holds it, which it may read then
+        const file = /saved to: (\S+\/long_responses\/[\w.:-]+)/.exec(said)?.[1]
+        if (file && resultsThisTurn(body) === RUNS) return { toolCalls: [{ name: offeredToolName(body, /(^|_)bash$/)!, arguments: { command: `tail -c 2000 '${file}'` } }] }
+        return report(body, { outcome: 'finished', summary: 'Printed the log.', did: 'Nothing was changed.' })
+      }
+      return { content: 'Reported.' }
+    })
+    await openProject(page, taskWorkspace)
+    await askProjectChat(page, cue, titles[0]!)
+    // the project's own chat answers while they print
+    const input = page.getByTestId('project-chat-input')
+    await input.fill(meanwhile)
+    await input.press('Enter')
+    const asked = Date.now()
+    await expect(page.getByText(`Yes, still here ${hex}.`).first()).toBeVisible({ timeout: 60_000 })
+    const answeredMs = Date.now() - asked
+    for (const title of titles) await expect(cardState(page, title)).toHaveAttribute('data-thread-state', 'finished', { timeout: 300_000 })
+
+    for (const title of titles) {
+      const said = results.get(title)!
+      expect(said.join('').length).toBeLessThan(100_000)
+      expect(said.at(-1)).toContain(`the end of ${title}`)
+    }
+    const room = inContainer(taskWorkspace.workspace.id, "df -m /tmp | tail -1; cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.current 2>/dev/null | tr '\\n' ' '; ls -la /tmp | head -30")
+    console.log(`[output] an answer meanwhile after ${answeredMs} ms; /tmp and memory: ${room}`)
+    const used = Number(/(\d+)% \/tmp/.exec(room)?.[1])
+    expect(used).toBeLessThan(40)
+    expect(answeredMs).toBeLessThan(30_000)
+    const pane = await openThread(page, titles[0]!)
+    await expect(paneState(pane)).toHaveAttribute('data-thread-state', 'finished')
     await expectNoSeriousViolations(page)
   })
 

@@ -139,7 +139,7 @@ export async function listRecommendedAutomations(tx: OrgTx, projectId: string, e
  */
 export async function countForCreate(tx: OrgTx, projectId: string): Promise<number | null> {
   const project = await tx.named('automations.project_lock')<{ id: string }>`
-    select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for update`
+    select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for no key update`
   if (!project[0]) return null
   const rows = await tx.named('automations.count')<{ n: number }>`
     select count(*)::int as n from automations where org_id = ${tx.orgId} and project_id = ${projectId}`

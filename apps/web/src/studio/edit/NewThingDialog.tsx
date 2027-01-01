@@ -16,6 +16,8 @@ export interface NewThingDialogProps {
   problem: string | null
   /** Instead of "Add: rule". */
   heading?: string
+  /** Instead of the sentence about this kind of thing. */
+  about?: string
   /** What else a person has to say about it. `isAsked`: they wanted to go on, so what is missing is said now. */
   more?: { fields(isAsked: boolean): ReactNode; isMissing: boolean }
   /** Another way to one, below the fields: who only gives it a name begins with the title. */
@@ -24,7 +26,7 @@ export interface NewThingDialogProps {
   onClose(): void
 }
 
-export function NewThingDialog({ part, files, problem, heading, more, instead, onMake, onClose }: NewThingDialogProps) {
+export function NewThingDialog({ part, files, problem, heading, about, more, instead, onMake, onClose }: NewThingDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [title, setTitle] = useState('')
@@ -42,7 +44,7 @@ export function NewThingDialog({ part, files, problem, heading, more, instead, o
   }
   return (
     <SettingsDialog
-      name="new-thing" title={heading ?? t('studio.edit.parts.add', { what: partWord(t, part) })} onClose={onClose} onSubmit={make} description={<p>{t(`studio.code.newFile.about.${part}`)}</p>}
+      name="new-thing" title={heading ?? t('studio.edit.parts.add', { what: partWord(t, part) })} onClose={onClose} onSubmit={make} description={<p>{about ?? t(`studio.code.newFile.about.${part}`)}</p>}
       actions={
         <>
           <SecondaryButton onClick={onClose}>{t('common.cancel')}</SecondaryButton>

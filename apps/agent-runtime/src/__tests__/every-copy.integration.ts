@@ -89,6 +89,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
   qualityRounds: [[null, { money: '0.50' }]],
   runQuestions: [[null, { model: 'main', money: '0.50' }]],
   schedules: [['nights_returns__k3f9a2xy', { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: { order: { value: 'O-1' } } }]],
+  tellsSources: [[null, true]],
   tellsUse: [[null, 'numbers']],
   tellsWhoChanged: [[null, true]],
   testsFromCases: [[null, false]],

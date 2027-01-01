@@ -29,16 +29,19 @@
  * `POST /v1/messages`, as one asks Anthropic, is answered by `made-up-messages.ts`: the Runtimes of trials ask this way.
  * `POST /v1/images/generations` makes pictures, as OpenAI does (FIL-6). A word in square brackets in the prompt asks for something else: `[refuse]`, `[jpeg]`,
  * `[webp]`, `[fewer]`, `[no_picture]`, or a status such as `[503]`.
+ * `POST /voices/<service>/…` speaks in tones, as each of the speech services does (`made-up-voices.ts`, EVR-4).
  * `POST /v1/audio/transcriptions` hears speech that is made of tones (`made-up-speech.ts`, EVR-3); the log has the fields and the seconds, never the sound.
  * A request for any other model gets the fixed reply, as before. Development and test only.
  */
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { answerAsOpenAi, oddIn } from '../../packages/agent-runtime/src/testing/picture-vendors.ts'
 import { layerFiles, LAYERS_PATH } from './layer-files.ts'
 import { answerMessages } from './made-up-messages.ts'
 import { madeUpSpeechService } from './made-up-speech.ts'
+import { madeUpVoice, VOICE_DELAY_MS } from './made-up-voices.ts'
 
 /** `scripted-` and 8 lowercase hex digits: the ids `scriptedModel` (apps/web/e2e) makes. */
 export const SCRIPTED_MODEL_PATTERN = /^scripted-[0-9a-f]{8}$/
@@ -388,6 +391,15 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
     }
 
     const body = parseBody(bytes, String(req.headers['content-type'] ?? ''))
+    const voice = madeUpVoice(method, path, req.headers, body)
+    if (voice) {
+      record(req, body)
+      await sleep(VOICE_DELAY_MS)
+      res.writeHead(voice.status, { 'content-type': voice.contentType, 'cache-control': 'no-store' })
+      for (const chunk of voice.chunks) if (!res.write(chunk)) await new Promise<void>((resolve) => { res.once('drain', resolve); res.once('close', resolve) })
+      res.end()
+      return
+    }
     const model = body && typeof body === 'object' && !Array.isArray(body) ? (body as { model?: unknown }).model : undefined
     const upstream = typeof model === 'string' ? upstreams.get(model) : undefined
     record(req, body, upstream ? (model as string) : undefined)

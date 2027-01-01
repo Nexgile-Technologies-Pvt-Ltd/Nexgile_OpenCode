@@ -20,6 +20,7 @@ import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { azureTokens } from '@nexgile/agent-runtime/models'
 import { type GivenModelKeys, KeptSecrets, localSecrets, ModelKeys, tellSecretsToRenew } from '@nexgile/agent-runtime/secrets'
+import { seriesGoesOn } from '@nexgile/agent-runtime/series'
 import { SignsOfLife } from '@nexgile/agent-runtime/signs'
 import { StoredCaseFiles, tellsOfHarm, tellsOfRules } from '@nexgile/agent-runtime/people'
 import { MadeUpPictures, type PictureModels } from '@nexgile/agent-runtime/pictures'
@@ -163,6 +164,7 @@ import { StudioImproving } from './studio-improving.ts'
 import { createRuleMeasures } from './rule-measures.ts'
 import { createStudioJudging } from './studio-judging.ts'
 import { createStudioFields } from './studio-fields.ts'
+import { createStudioSources } from './studio-sources.ts'
 import { createStudioTables } from './studio-tables.ts'
 import { TableDesk } from './table-desk/index.ts'
 import { OrderPrograms } from './studio-program.ts'
@@ -582,7 +584,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
     const harm = harmDesk(policyOf)
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys, tell: async (...told) => { await tellsOfHarm(harm)(...told); await tellsOfRules(...told) } })
-    const engine = createEngine({ settings, objects, log, clock, awayWhileOpeningMs: Math.max(waitForDatabaseMs, 5_000), onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
+    const engine = createEngine({ settings, objects, log, clock, awayWhileOpeningMs: Math.max(waitForDatabaseMs, 5_000), onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release), whenItGoesOn: (tx, runId) => seriesGoesOn(tx, runId, clock.now()) }, retry) })
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const secrets = createSecrets({ settings, store, network, env: options.lentSecrets ? { ...env, ...options.lentSecrets } : env, clock: machineClock, log, isKey: (area, name) => isKeyOf(areaSettings.of(area, 'secrets'), name) })
@@ -722,9 +724,10 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const inPrograms = orderPrograms && { tests: createStudioTests({ programs: orderPrograms, log, wanted: wantedTests, showsRuns: settings.studio?.orders.includes('try') ?? false, fileOf: (release, signal) => studio!.fileForOrder(release, signal) }), simulate: createStudioRounds({ programs: orderPrograms, log }) }
     const improving = new StudioImproving({ settings, areaSettings, store, record, releases, files: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), content, policyOf: contentRules.policyOf, meanings, models, stops, programs: orderPrograms, clock, log })
     const { caseTests, caseSets, part: caseSetsPart } = createCaseTests({ settings, areaSettings, store, record, releases, files, classes, content, policyOf: contentRules.policyOf, meanings, stops, clock, log, programId }, options.caseSetTimes)
+    // an area of whoever runs this Runtime is no work of the customer
+    const ofCustomer = { ...settings, areas: settings.areas.filter(({ id }) => !options.whole?.without.includes(id)) }
     const studio: StudioLink | null = createStudio({
-      // an area of whoever runs this Runtime is no work of the customer
-      settings: { ...settings, areas: settings.areas.filter(({ id }) => !options.whole?.without.includes(id)) }, connectionsNow, areaSettings, store, network, releases, budgets, code, contentRules: organizationRules, mailDesigns, trust: studioTrust, caseTests, caseSets, ruleMeasures, factsOfModels: modelFactsForStudio(() => runtime), clock, log, classes, runners: { try: tries.run, ...inPrograms, groups: improving.groups, ...(orderPrograms && { improve: improving.improve }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, code, log }), classify: createStudioClassifying({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), fields: createStudioFields({ settings, now: connectionsNow, connectors, log }), text: createStudioText({ settings, areaSettings, meanings, topics, judged: judgedCheck({ ...judges, remembers: false }), measures: ruleMeasures, clouds: companyChecks, byMeaning: search.topics, outsideWith: (checks) => checksWith(() => checks).outside, models, labelsOf: labelsOfAgents(releases), log }) },
+      settings: ofCustomer, connectionsNow, areaSettings, store, network, releases, budgets, code, contentRules: organizationRules, mailDesigns, trust: studioTrust, caseTests, caseSets, ruleMeasures, factsOfModels: modelFactsForStudio(() => runtime), sources: createStudioSources({ settings: ofCustomer, areaSettings, store, connectors, stops, clock, log }), clock, log, classes, runners: { try: tries.run, ...inPrograms, groups: improving.groups, ...(orderPrograms && { improve: improving.improve }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, code, log }), classify: createStudioClassifying({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), fields: createStudioFields({ settings, now: connectionsNow, connectors, log }), text: createStudioText({ settings, areaSettings, meanings, topics, judged: judgedCheck({ ...judges, remembers: false }), measures: ruleMeasures, clouds: companyChecks, byMeaning: search.topics, outsideWith: (checks) => checksWith(() => checks).outside, models, labelsOf: labelsOfAgents(releases), log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

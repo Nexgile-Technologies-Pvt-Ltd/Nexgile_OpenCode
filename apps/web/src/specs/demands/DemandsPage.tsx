@@ -99,7 +99,7 @@ function Demands({ org, project, client }: PageProps) {
               {([null, outside ?? 'open'] as const).map((to) => {
                 const isHere = (to === null) === (outside === null)
                 return (
-                  <li key={to ?? 'lists'}>
+                  <li key={to ?? 'lists'} className="flex">
                     <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex min-h-8 items-center px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
                       {t(to === null ? 'specs.demands.lists' : 'specs.demands.outside.title')}
                     </ShellLink>

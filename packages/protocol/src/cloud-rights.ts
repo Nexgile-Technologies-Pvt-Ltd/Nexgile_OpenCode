@@ -107,12 +107,43 @@ const goalNeeds = ([, , goal]: readonly unknown[]): readonly CloudNeed[] => {
   return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
 }
 
+/** WIS-6: a proposal of a look back is written with the right that writing it by hand needs. */
+const LOOK_BACK_NEEDS: Readonly<Record<string, readonly CloudNeed[]>> = {
+  workstream: [SETTINGS],
+  memory: [SETTINGS],
+  skill: [SETTINGS],
+  service: [SETTINGS],
+  folder: [FILES],
+  rule: [FILES],
+  packages: [FILES],
+  // a line beside the person's own box
+  ask: [],
+}
+const lookBackNeeds = (target: unknown, usual: readonly CloudNeed[]): readonly CloudNeed[] => (typeof target === 'string' && Object.hasOwn(LOOK_BACK_NEEDS, target) ? LOOK_BACK_NEEDS[target]! : usual)
+
 /** The channels whose arguments ask for more than the channel does: what it usually needs is needed by every call. */
+/** What a kind of setup is made with by hand (CLI-9): `<scope>:<tool>:<kind>:<name>` is what names an item, and the runner takes over nothing under another kind. */
+const SETUP_KIND_NEEDS: Readonly<Record<string, readonly CloudNeed[]>> = {
+  instructions: [FILES], command: [FILES], agent: [], skill: [], source: [], memory: [FILES], hook: [TERMINAL], permission: [APPROVE], key: [],
+}
+function setupNeeds(choices: unknown): readonly CloudNeed[] {
+  if (!Array.isArray(choices)) return []
+  const needs = new Set<CloudNeed>()
+  for (const choice of choices) {
+    const id = fieldOf(choice, 'id')
+    const [scope, , kind = ''] = typeof id === 'string' ? id.split(':', 3) : []
+    // A kind that is not known here needs all of them
+    for (const need of Object.hasOwn(SETUP_KIND_NEEDS, kind) ? SETUP_KIND_NEEDS[kind]! : [FILES, TERMINAL, APPROVE] as const) needs.add(need)
+    if (scope !== 'person') needs.add(FILES)
+  }
+  return [...needs]
+}
 const MORE_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[]) => readonly CloudNeed[]>> = {
   'sessions:create': ([, options]) => [...permissionModeNeeds(fieldOf(options, 'permissionMode')), ...(isEmpty(fieldOf(options, 'enabledSourceSlugs')) ? [] : [SOURCES] as const)],
   // the mode that every new chat begins in
   'projects:create': ([, input]) => permissionModeNeeds(fieldOf(fieldOf(input, 'sessionDefaults'), 'permissionMode')),
   'projects:update': ([, , patch]) => permissionModeNeeds(fieldOf(fieldOf(patch, 'sessionDefaults'), 'permissionMode')),
+  'setupImport:take': ([, , choices]) => setupNeeds(choices),
   'threads:setGoal': goalNeeds,
   'threads:tryGoal': goalNeeds,
   'workspaceSettings:update': ([, key, value]) => (key === 'permissionMode' ? permissionModeNeeds(value) : []),
@@ -123,6 +154,8 @@ const OTHER_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[], usu
     const type = fieldOf(command, 'type')
     return typeof type === 'string' && Object.hasOwn(SESSION_COMMANDS, type) ? SESSION_COMMANDS[type]!(command) : usual
   },
+  'lookBack:answer': ([, , target], usual) => lookBackNeeds(target, usual),
+  'lookBack:undo': ([, target], usual) => lookBackNeeds(target, usual),
   'threads:cardAction': ([, , , action], usual) => {
     const name = fieldOf(action, 'action')
     return typeof name === 'string' && Object.hasOwn(CARD_ACTIONS, name) ? CARD_ACTIONS[name]! : usual

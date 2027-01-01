@@ -4,14 +4,19 @@ import type { Language } from '../i18n/index.ts'
 const tagOf = (language: Language): string => (language === 'en' ? 'en-GB' : 'de-DE')
 
 /** `10:42` */
-export const clockIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }).format(at)
+export const clockIn = (language: Language, at: number, timeZone?: string): string => clearly(new Intl.DateTimeFormat(tagOf(language), { hour: '2-digit', minute: '2-digit', timeZone }), at)
 
 /** `4 December 2026 at 10:42`, and `25 October 2026 at 02:30 (GMT+1)` in the hour that comes twice when summer time ends. */
 export function momentIn(language: Language, at: number, timeZone?: string): string {
-  const moment = new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone })
-  const shown = moment.format(at)
-  if (!CLOCKS_GO_BACK.some((ms) => moment.format(at - ms) === shown || moment.format(at + ms) === shown)) return shown
-  const offset = new Intl.DateTimeFormat(tagOf(language), { timeZone, timeZoneName: 'shortOffset' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')
+  return clearly(new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone }), at)
+}
+
+/** What a format with hours and minutes shows, and how far it is from UTC where the clocks show the same once more an hour before or after: `02:30 (GMT+1)`. */
+export function clearly(format: Intl.DateTimeFormat, at: number): string {
+  const shown = format.format(at)
+  if (!CLOCKS_GO_BACK.some((ms) => format.format(at - ms) === shown || format.format(at + ms) === shown)) return shown
+  const { locale, timeZone } = format.resolvedOptions()
+  const offset = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'shortOffset' }).formatToParts(at).find(({ type }) => type === 'timeZoneName')
   return offset ? `${shown} (${offset.value})` : shown
 }
 /** By an hour, and by half of one on Lord Howe Island. */
@@ -33,6 +38,9 @@ export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00
 /** `4 Dec`, for such a day too. */
 export const shortDayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
 
+/** `4 Dec`, and of another year than now `4 Dec 2025`: in a sentence or a list, where nothing else says the year. */
+export const nearDayIn = (language: Language, day: string, today = new Date().toISOString()): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
+
 /** `Monday` */
 export const weekdayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
 
@@ -40,7 +48,7 @@ export const weekdayIn = (language: Language, day: string): string => new Intl.D
 export function sinceIn(language: Language, at: number, now: number, timeZone?: string): string {
   const day = (moment: number): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(moment)
   const ago = Math.round((Date.parse(day(now)) - Date.parse(day(at))) / 86_400_000)
-  if (ago !== 0 && ago !== 1) return day(at).slice(0, 4) === day(now).slice(0, 4) ? shortDayIn(language, day(at)) : dayIn(language, day(at))
+  if (ago !== 0 && ago !== 1) return nearDayIn(language, day(at), day(now))
   const word = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'auto' }).format(-ago, 'day')
   return `${word.charAt(0).toLocaleUpperCase(tagOf(language))}${word.slice(1)}${ago === 0 ? `, ${clockIn(language, at, timeZone)}` : ''}`
 }
@@ -52,7 +60,8 @@ export const agoIn = (language: Language, ms: number): string => relativeIn(lang
 export const aheadIn = (language: Language, ms: number): string => relativeIn(language, ms, 1)
 
 function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
-  const seconds = Math.max(Math.round(ms / 1000), 0)
+  // never "0 seconds ago": what happened this moment was a second ago
+  const seconds = Math.max(Math.round(ms / 1000), 1)
   const format = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'always' })
   if (seconds < 60) return format.format(sign * seconds, 'second')
   if (seconds < 3600) return format.format(sign * Math.floor(seconds / 60), 'minute')

@@ -317,6 +317,29 @@ describe('the changes of a card', () => {
     expect((await read(moved.key))!.phaseId).toBe(late.id)
   })
 
+  test('#2231: the phases that a plan brings are made with it, in their order, and go again with it; one that is there by then is the one', async () => {
+    const [one1, two, three] = [await made('Take in'), await made('Give back'), await made('Write to people')]
+    const card = (names: string[]) => names.map((name) => ({ id: Bun.randomUUIDv7(), name }))
+    const plan = card(['Somebody can use it', 'Messages', 'For later'])
+    const put = (i: WorkItem, n: number) => ({ item: label(i), version: i.version, phase: plan[n]!, reason: 'It comes then.' })
+    const a = await answered(P.editor, { ...changesCard([put(one1, 0), put(two, 0), put(three, 1), put(await made('A game'), 2)]), newPhases: plan })
+    const there = await phase('For later')
+    await pressed(a, 'apply', 'work_item_changes')
+    const order = ((await w.t.admin`select name from spec_project_phases where project_id = ${projectId} order by position`) as Array<{ name: string }>).map((p) => p.name)
+    expect(order.slice(-3)).toEqual(['For later', 'Somebody can use it', 'Messages'])
+    const first = (await phaseNamed('Somebody can use it'))!.id
+    expect([(await read(one1.key))!.phaseId, (await read(two.key))!.phaseId]).toEqual([first, first])
+    expect(first).not.toBe(plan[0]!.id)
+
+    // somebody plans one of them: it stays, and the empty one goes
+    const own = await made('Mine', { phaseId: (await phaseNamed('Messages'))!.id })
+    expect((await pressed(a, 'take-back', 'work_item_changes')).takenBack).toMatchObject({ gone: 4, stays: [] })
+    expect([(await read(one1.key))!.phaseId, (await phaseNamed('Somebody can use it'))?.id ?? null, (await phaseNamed('For later'))!.id]).toEqual([null, null, there.id])
+    expect((await phaseNamed('Messages'))!.id).toBe((await read(own.key))!.phaseId!)
+    await pressed(a, 'apply', 'work_item_changes')
+    expect((await read(three.key))!.phaseId).toBe((await phaseNamed('Messages'))!.id)
+  })
+
   test('WLK-6: lines are added behind those that stand there now, once; taken back they go, unless somebody wrote there since', async () => {
     const line = (...addDoneWhen: string[]) => (i: WorkItem) => ({ item: label(i), version: i.version, addDoneWhen, reason: 'It says too little.' })
     const doneWhen = async (i: WorkItem) => (await read(i.key))!.description.acceptance

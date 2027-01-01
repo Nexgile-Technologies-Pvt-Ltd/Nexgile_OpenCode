@@ -32,7 +32,12 @@ export interface NewProductScript {
   asked: string[][]
   /** What a tool refused. */
   refused: string[]
+  /** The tree asks about its one idea too, before its other question. */
+  asksAboutIdea?: true
 }
+/** The feature that no text of the invoices asks for, and the question whose recommended answer does (#2421). */
+export const IDEA = 'Seeing who did what'
+export const ABOUT_IDEA = { ask: 'Shall an auditor see who did what?', why: 'No text asks for it.', answers: [{ say: 'Yes', for: 'The auditor needs it', against: 'One feature more to build', wants: ['LOG'] }, { say: 'No', for: 'Less to build', against: 'The auditor asks a clerk' }], recommended: 1 }
 
 /** A page with one requirement of its own, or the purpose alone. */
 function featurePage(title: string, code: string | null): Record<string, unknown> {
@@ -64,7 +69,7 @@ export async function newProductModel(scriptedModel: StartScriptedModel, key: st
     const { step, answered } = turnOf(body)
     const job = promptOf(body, JOB)
     const planned = job === null ? undefined : plans({ prompt: job })
-    if (planned !== undefined) return { content: planned }
+    if (planned !== undefined) return { content: script.asksAboutIdea ? planned.replace('"questions":[', `"questions":[${JSON.stringify(ABOUT_IDEA)},`) : planned }
 
     const product = promptOf(body, PRODUCT)
     if (product !== null) {

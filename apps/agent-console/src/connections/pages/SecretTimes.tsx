@@ -26,6 +26,8 @@ interface SecretTimesProps {
   mayChange: boolean
   /** When the page heard last what holds. */
   at: number | null
+  /** The id of the line that names the secret, where several stand below each other. */
+  of?: string
   refresh(): Promise<void>
 }
 /** What the person has asked for, to see after a lost answer whether it was done. */
@@ -34,13 +36,15 @@ interface Wish {
   isDone(times: SecretTimesProps['times']): boolean
 }
 
-export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, timeZone, mayChange, at, refresh }: SecretTimesProps) {
+export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, timeZone, mayChange, at, of, refresh }: SecretTimesProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const now = useNow(60_000)
   const focusOn = useFocusAfterDrawing()
   const box = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
+  /** The end that stood there when the person began to change it. */
+  const [was, setWas] = useState(endsAt)
   const [wrong, setWrong] = useState(false)
   const [state, setState] = useState<'idle' | 'sends' | 'set' | 'ended' | Lost | ApiError>('idle')
   const wish = useRef<Wish | null>(null)
@@ -64,15 +68,18 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
       await refresh()
       done(asked.what)
     } catch (error) {
-      setState(failureOf(error))
-      void refresh()
+      const failure = failureOf(error)
+      setState(failure)
+      await refresh()
+      // somebody else was faster: the day that they have set stands there then, and whoever wants another one says so again
+      if (!(failure instanceof Lost) && failure.reason === 'changed') setDraft(null)
     }
   }
   const setEnd = (day: string): void => {
     const end = day === '' ? null : endOfDay(day, timeZone)
     if (day !== '' && (end === null || end <= Date.now())) return setWrong(true)
     const next = end === null ? null : new Date(end).toISOString()
-    void send({ what: 'set', isDone: (times) => times.endsAt === next }, () => client('connections.set_secret_end', { params, body: { endsAt: next, ...(part !== null && { part }) } }))
+    void send({ what: 'set', isDone: (times) => times.endsAt === next }, () => client('connections.set_secret_end', { params, body: { endsAt: next, was, ...(part !== null && { part }) } }))
   }
   const end = endsAt === null ? null : Date.parse(endsAt)
   const days = end === null ? null : daysUntil(end, now)
@@ -89,8 +96,10 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
           {mayChange && (
             <Button
               disabled={state === 'sends'}
+              aria-describedby={of}
               onClick={() => {
                 setDraft(end === null ? '' : dayOf(end, timeZone))
+                setWas(endsAt)
                 setWrong(false)
                 setState('idle')
                 focusOn(() => box.current?.querySelector<HTMLElement>('input'))

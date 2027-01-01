@@ -5,19 +5,23 @@
  * - A statement is found again by its number and its words. Where it reads differently since the meeting was read, nothing is written:
  *   the decision was about other words (`changed`).
  * - Only the words that differ are marked, so that a new number is one word to accept (`rewordLine`).
- * - A new statement goes below the requirement it belongs to, with the next free number. A page without a fitting one gets a requirement
- *   of its own for it, and a feature a rule in the section where its others are, unless it belongs to a requirement in full depth there.
+ * - A new statement goes below the requirement it belongs to, with the next free number: the one that is named, or the one that has a
+ *   criterion for the same occasion. A page without a fitting one gets a requirement of its own for it. A feature whose rules are lines gets one more line in the section
+ *   where its others are; one in full depth gets a criterion or a requirement as every page does (`placeOfNew`).
  * - SOU-4: a requirement that is made for a decision comes with every criterion the decision needs (`more`), so that nobody accepts half
  *   of it. What a page is not about is a line of its list of that, and no rule.
  */
 import { proposeSuggestion, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import { parseEarsStatement } from '@nexgile/spec-model/ears'
+import { criterionLanguage, EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { isOutsideHeading } from '@nexgile/spec-model/feature-template'
 import { featureRuleSectionOf, plainRuleText, ruleNames, statementsOf as statementsOfRules, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { wordsOfRule } from '@nexgile/spec-model/decided-rules'
 import { countedCriteria } from '@nexgile/spec-model/requirement-form'
 import { criterionIdFor, requirementHeadingText, writtenCriterionId, type RequirementIdStyle } from '@nexgile/spec-model/requirement-ids'
 import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { sameAnchorWords, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
+import { likeness } from '@nexgile/spec-model/value-places'
 import { placeOfNewRule } from '../feature-rechecks/findings.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import { correctRule, lineAt, onLine, rewordLine, rightWords, takeRuleOut, type LiveWriter } from '../rule-checks/correction.ts'
@@ -124,7 +128,7 @@ export function pageEdit(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDoc
   if (change.kind !== 'remove' && saysIt(statements, text)) return 'there'
   const outside = change.kind === 'add' ? outsideHeading(statements, change.at) : undefined
   if (outside) return outsideLine(live, adapter, kind, markdown, outside, text)
-  if (change.kind === 'add') return kind === 'feature' && !isInRequirement(markdown, change.at) ? newRule(markdown, statements, change.at, text, style) : newStatement(live, adapter, kind, markdown, statements, { ...change, text }, style)
+  if (change.kind === 'add') return kind === 'feature' && placeOfNew(markdown, change.at, text) === 'line' ? newRule(markdown, statements, change.at, text, style) : newStatement(live, adapter, kind, markdown, statements, { ...change, text }, style)
   const statement = standing(statements, change.at, change.was)
   // one that is gone needs no taking out
   if (!statement) return change.kind === 'remove' && change.was !== null && !saysIt(statements, change.was) ? 'there' : 'changed'
@@ -155,10 +159,54 @@ export function pageEdit(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDoc
   }
 }
 
-/** Whether a place of a feature is a requirement in full depth, or one of its criteria. */
-function isInRequirement(markdown: string, at: string | null): boolean {
-  const named = at === null ? undefined : sourceAnchorsOf(markdown, 'feature').find((a) => a.id === at)
-  return named !== undefined && (named.kind === 'criterion' || named.of !== undefined || (named.kind === 'requirement' && !named.isLine))
+/** Whether a line, counted from 1, belongs to this requirement. */
+const holds = (r: SourceAnchor, line: number): boolean => r.line <= line && line <= r.endLine
+/** The requirements in full depth: in a feature a rule of one line is none. */
+const requirementsOf = (anchors: readonly SourceAnchor[]): SourceAnchor[] => anchors.filter((a) => a.kind === 'requirement' && !a.isLine)
+/** In a feature a criterion may have the id of the rule it was. */
+const criteriaOf = (anchors: readonly SourceAnchor[]): SourceAnchor[] => anchors.filter((a) => a.kind === 'criterion' || a.of !== undefined)
+
+/** So much of its words two occasions share that are the same one. */
+const SAME_OCCASION = 0.7
+/** When a statement holds, by its words: of "WHEN a change is saved after the first approval THEN …" what stands before THEN. */
+function occasionOf(text: string): string[] {
+  const said = parseEarsStatement(text, criterionLanguage(text) ?? 'en')
+  return said ? wordsOfRule([said.feature, said.state, said.trigger, said.condition].filter(Boolean).join(' ')) : []
+}
+/** The requirement that has a criterion for the same occasion as a new statement; undefined when none has. */
+function speaksOfIt(anchors: readonly SourceAnchor[], among: readonly SourceAnchor[], text: string): SourceAnchor | undefined {
+  const when = occasionOf(text)
+  // "WHEN a customer pays" is every second one
+  if (when.length < 3) return undefined
+  const shares = criteriaOf(anchors).map((c) => ({ of: among.find((r) => holds(r, c.line)), share: likeness(when, occasionOf(c.text)) }))
+  return shares.reduce<{ of: SourceAnchor | undefined; share: number }>((best, one) => (one.of && one.share >= SAME_OCCASION && one.share > best.share ? one : best), { of: undefined, share: 0 }).of
+}
+
+/** The requirement that a new statement goes below: the one it names, the one of the statement it names, the one below the heading it names. Of several, and without a place, the one that speaks of the same occasion. */
+function requirementFor(anchors: readonly SourceAnchor[], at: string | null, text: string): SourceAnchor | undefined {
+  const requirements = requirementsOf(anchors)
+  const named = at === null ? undefined : anchors.find((a) => a.id === at)
+  if (!named) return requirements.length === 1 ? requirements[0] : speaksOfIt(anchors, requirements, text)
+  const own = requirements.find((r) => holds(r, named.line))
+  if (own || named.kind !== 'heading') return own
+  // the headings of a requirement are its own
+  const next = anchors.find((a) => a.kind === 'heading' && a.line > named.line && !requirements.some((r) => holds(r, a.line)))?.line ?? Infinity
+  const below = requirements.filter((r) => r.line > named.line && r.line < next)
+  return below.length === 1 ? below[0] : speaksOfIt(anchors, below, text)
+}
+
+/** What a new statement becomes in a feature: one more line where its rules are lines, a criterion of a requirement in full depth, or a requirement of its own. */
+export function placeOfNew(markdown: string, at: string | null, text: string): 'line' | 'criterion' | 'requirement' {
+  const anchors = sourceAnchorsOf(markdown, 'feature')
+  if (requirementsOf(anchors).length === 0) return 'line'
+  const requirement = requirementFor(anchors, at, text)
+  if (requirement) return 'criterion'
+  const lines = statementsOf(markdown, 'feature').filter((s) => !s.isHeading && !requirementsOf(anchors).some((r) => holds(r, s.line + 1)))
+  const named = at === null ? undefined : statementsOf(markdown, 'feature').find((s) => s.id === at)
+  if (!named) return 'requirement'
+  if (!named.isHeading) return 'line'
+  const next = anchors.find((a) => a.kind === 'heading' && a.line > named.line + 1)?.line ?? Infinity
+  return lines.some((s) => s.line > named.line && s.line + 1 < next) ? 'line' : 'requirement'
 }
 
 const sectionOfRule = (markdown: string, statements: readonly Statement[], at: string | null): FeatureRuleSection => {
@@ -197,16 +245,12 @@ function outsideLine(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumen
 /** The first letter as the start of a name. */
 const asTitle = (text: string): string => text.replace(/^\p{Ll}/u, (c) => c.toUpperCase()).replace(/(?<![.:])[.:]+$/, '')
 
-function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind, markdown: string, statements: readonly Statement[], change: PageChange, { requirementIds, language }: PageStyle): PageEdit | NotWritten {
+function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind, markdown: string, statements: readonly Statement[], change: PageChange, { requirementIds, language, ruleId }: PageStyle): PageEdit | NotWritten {
   const { text } = change
   const anchors = sourceAnchorsOf(markdown, kind)
-  // in a feature a rule of one line is no requirement, and a criterion may have the id of the rule it was
-  const requirements = anchors.filter((a) => a.kind === 'requirement' && !a.isLine)
-  const criteria = anchors.filter((a) => a.kind === 'criterion' || a.of !== undefined)
+  const criteria = criteriaOf(anchors)
   const named = change.at === null ? undefined : anchors.find((a) => a.id === change.at)
-  // the requirement it names, the one of the statement it names, the first below the heading it names; the only one there is
-  const holds = (r: SourceAnchor, line: number) => r.line <= line && line <= r.endLine
-  const requirement = named ? (requirements.find((r) => holds(r, named.line)) ?? (named.kind === 'heading' ? requirements.find((r) => r.line > named.line && !anchors.some((a) => a.kind === 'heading' && a.line > named.line && a.line < r.line)) : undefined)) : requirements.length === 1 ? requirements[0] : undefined
+  const requirement = requirementFor(anchors, change.at, text)
   const beside = kind !== 'bugfix' ? criteria.filter((c) => requirement && holds(requirement, c.line)) : named?.kind === 'criterion' ? [named] : criteria
   const last = beside.at(-1)
   const doc = adapter.read(live, kind)
@@ -225,7 +269,7 @@ function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocume
     const lead = own ? own.replace(/AC-[\w.-]*\d/i, id) : ''
     return { write: offerWriter({ change: 'insert', text: `\n${bullet ?? `${item}.`} ${lead}${text}` }, { from: line.start, to: line.letters.at(-1)!.pos + 1 }), source: { anchor: id, text } }
   }
-  if (kind !== 'requirements' && !requirement) return { write: blocksWriter((now) => ({ from: now.content.size, to: now.content.size, markdown: `- ${text}\n` })), source: null }
+  if (kind !== 'requirements' && kind !== 'feature' && !requirement) return { write: blocksWriter((now) => ({ from: now.content.size, to: now.content.size, markdown: `- ${text}\n` })), source: null }
   const heading = (level: number) => `${'#'.repeat(level)} ${EARS_LANGUAGES[language].headings.criteria.text}`
   // the first criteria of a requirement: all that it needs
   const fresh = [text, ...(change.more ?? []).map(asStatement)].map((words, i, all) => (i > 0 && (words === '' || saysIt(statements, words) || all.findIndex((o) => sameAnchorWords(o, words)) < i) ? null : words))
@@ -242,7 +286,9 @@ function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocume
     const level = Math.min(6, (/^\s*(#+)/.exec(markdown.split(/\r?\n/)[requirement.line - 1]!)?.[1]!.length ?? 3) + 1)
     return { write: blocksWriter(() => ({ from: at, to: at, markdown: `${heading(level)}\n\n${list}` })), ...placesIn(requirement.id) }
   }
-  const next = newRequirementAt(doc, requirementIds, language)
+  const place = newRequirementAt(doc, requirementIds, language)
+  // the number of a feature's requirement is given once, also when an earlier one is gone
+  const next = kind === 'feature' && ruleId !== null ? { ...place, id: ruleId } : place
   return {
     write: blocksWriter(() => ({ from: next.at, to: next.at, markdown: `${'#'.repeat(next.level)} ${requirementHeadingText(next.id, asTitle(change.title), language)}\n\n${heading(next.level + 1)}\n\n${list}` })),
     ...placesIn(next.id),

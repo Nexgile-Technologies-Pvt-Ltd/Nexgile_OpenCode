@@ -107,7 +107,7 @@ describe('what the app writes down of a workstream\'s threads (AUT-7)', () => {
     mkdirSync(threads(), { recursive: true })
     symlinkSync(threads(), join(repository, 'threads-link'))
     const own = [
-      join(threads(), 'goal.json'), join(threads(), 'threads.json'), join(threads(), 'chat.jsonl'), join(threads(), 'new', 'page.md'),
+      join(threads(), 'memory-tidy.json'), join(threads(), 'goal.json'), join(threads(), 'threads.json'), join(threads(), 'chat.jsonl'), join(threads(), 'new', 'page.md'),
       // A link in the repository that leads there, and a path that goes round
       join(repository, 'threads-link', 'goal.json'), join(workspace, 'projects', 'shop', 'memory', '..', 'threads', 'goal.json'),
       '../../config/workspaces/cloud/.nexgile/projects/shop/threads/goal.json',
@@ -122,6 +122,26 @@ describe('what the app writes down of a workstream\'s threads (AUT-7)', () => {
         expect(check('NotebookEdit', { notebook_path: own[0], new_source: '' }, mode)).toBe('the app\'s own')
       }
     }
+  })
+
+  it('nor what people decided about the notes of the account memory (WIS-7): no file tool writes into the settings folder, whoever asks', () => {
+    for (const fromOwner of [true, false]) {
+      setTurnFromOwner(SESSION, fromOwner)
+      for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask'] as const) expect([mode, check('Write', { file_path: join(config, 'memory-tidy.json'), content: '{}' }, mode)]).toEqual([mode, 'block'])
+    }
+    expect(check('Write', { file_path: join(repository, 'memory-tidy.json'), content: '{}' })).toBe('allow')
+  })
+
+  it('nor what people decided about the proposals of a look back (WIS-6), and what a model said of a chat', () => {
+    const [ofAll, ofChat] = [join(workspace, 'look-back.json'), join(workspace, 'sessions', '261231-quick-otter', 'look-back.json')]
+    for (const fromOwner of [true, false, undefined]) {
+      setTurnFromOwner(SESSION, fromOwner)
+      for (const mode of ['allow-all', 'guarded', 'accept-edits', 'ask'] as const) {
+        expect([mode, check('Write', { file_path: ofChat, content: '{}' }, mode)]).toEqual([mode, 'the app\'s own'])
+        expect([mode, check('Write', { file_path: ofAll, content: '{}' }, mode)]).toEqual([mode, fromOwner ? 'the app\'s own' : 'refused'])
+      }
+    }
+    for (const path of [join(repository, 'look-back.json'), join(repository, 'sessions', 'a', 'look-back.json')]) expect([path, write(path)]).toEqual([path, 'allow'])
   })
 
   it('leaves its notes, its files, and a folder of the same name in a repository to the agent', () => {

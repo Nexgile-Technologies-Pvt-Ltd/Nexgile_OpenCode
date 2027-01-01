@@ -21,7 +21,8 @@ export const algolia: Round = {
     await read('read-numbers-of-search', { index }, { has: { index } })
 
     await part(async () => {
-      const { records: [record] } = await make('add-records', { index, records: [{ values: [{ field: 'name', value: name('a record') }, { field: 'note', value: 'Only a check.' }] }] })
+      const { records } = await make('add-records', { index, records: [{ values: [{ field: 'name', value: name('a record') }, { field: 'note', value: 'Only a check.' }] }] })
+      const record = records[0]
       await read('read-record', { index, record }, { within: '2m', has: { record, values: has('value', name('a record')) } })
       await read('find', { index, words: name('a record') }, { within: '2m', has: { records: has('record', record) } })
       await change('change-records', { index, records: [{ record, values: [{ field: 'note', value: 'Still only a check.' }] }] })

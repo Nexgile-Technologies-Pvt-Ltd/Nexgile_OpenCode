@@ -98,6 +98,8 @@ export function ProjectSettingsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        // Escape closes what was opened last: a note that is being written comes before the settings
+        onEscapeKeyDown={(event) => { if (document.activeElement?.closest('[data-closes-on-escape]')) event.preventDefault() }}
         className="flex h-[min(85vh,760px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
         // The pop-up opens without a focus ring on its first menu item (Tab still reaches it)
         onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus() }}
@@ -140,7 +142,7 @@ export function ProjectSettingsDialog({
             {current === 'memory' && (
               <>
                 <ProjectInstructionsSection workspaceId={workspaceId} projectSlug={project.config.slug} saved={project.config.details ?? ''} readOnly={archived} />
-                <ProjectMemorySection workspaceId={workspaceId} projectId={project.config.id} projectSlug={project.config.slug} projectName={project.config.name} />
+                <ProjectMemorySection workspaceId={workspaceId} projectId={project.config.id} projectSlug={project.config.slug} projectName={project.config.name} onLeave={() => onOpenChange(false)} />
               </>
             )}
             {current === 'environment' && (

@@ -12,11 +12,13 @@ import { formAt, type FormField } from '../forms/index.ts'
 import { partOfPath, type PartName, type StepKind, type StepPath } from '../schema/index.ts'
 
 /** The groups of the plan, by the three letters of its epics: `studio.gaps.<group>` is their switch in Studio. */
-export type NewPartsGroup = 'cht' | 'chn' | 'kbs' | 'dat' | 'cnx' | 'fil' | 'mdl' | 'saf' | 'qua' | 'obs' | 'org' | 'opn' | 'flw' | 'sbx' | 'lib' | 'mem' | 'hst'
+export type StudioPartsGroup = 'cht' | 'chn' | 'kbs' | 'dat' | 'cnx' | 'fil' | 'mdl' | 'saf' | 'qua' | 'obs' | 'org' | 'opn' | 'flw' | 'sbx' | 'lib' | 'mem' | 'hst'
+/** `map`: one company map over several sources. It is no group of Studio: the switch of the platform `cloud.company_map` says whether it is offered (#2424). */
+export type NewPartsGroup = StudioPartsGroup | 'map'
 
 /** The kinds of files that came with a new part. A kind that is not here was there before. */
 export const GROUP_OF_PART = {
-  python: 'sbx', javascript: 'sbx', skillFiles: 'lib', templates: 'fil', tables: 'dat', numbers: 'dat', examples: 'dat', judges: 'qua', personas: 'qua', wishes: 'qua', notes: 'flw',
+  python: 'sbx', javascript: 'sbx', skillFiles: 'lib', templates: 'fil', tables: 'dat', numbers: 'dat', examples: 'dat', judges: 'qua', personas: 'qua', wishes: 'qua', notes: 'flw', things: 'map', words: 'map',
 } as const satisfies Partial<Record<PartName, NewPartsGroup>>
 
 /** The same for the kinds of steps. */
@@ -34,6 +36,10 @@ type Groups = NewPartsGroup | readonly NewPartsGroup[]
  * or in another step, and is `steps.*` in both. `call[search]` is a call that has the form "search".
  */
 const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
+  // the sides of a link that goes across sources
+  links: { 'from.thing': 'map', 'from.key_rule': 'map', 'to.thing': 'map', 'to.key_rule': 'map' },
+  // the kind is new itself, and this field came later
+  numbers: { thing: 'map' },
   manifest: { content_rules: 'saf', keep_files: 'fil' },
   agents: {
     always_read: 'lib', calculate: 'sbx', chat: 'cht', lists: 'flw', 'memory.propose': 'mem', model_labels: 'mdl', open_to: 'flw', prompts: 'cnx', sign_of_life: 'lib', sources: 'saf', temperature: 'mdl', top_p: 'mdl', workbench: 'sbx', write_files: 'fil',
@@ -65,14 +71,13 @@ function matches(place: string, path: StepPath, way: string | undefined): boolea
 }
 
 const listOf = (groups: Groups): readonly NewPartsGroup[] => (typeof groups === 'string' ? [groups] : groups)
-/** A kind of file that is new itself has its own switch, and is offered with all that it has. */
+/** A kind of file that is new itself has its own switch, and is offered with all that it has, but for what came later still and stands in `FIELDS`. */
 const isNewPart = (part: PartName): boolean => Object.hasOwn(GROUP_OF_PART, part)
 
 /** The groups with which this field came, or nothing for one of before. `way`: which form the group around it has. */
 export function groupsOfField(part: PartName, path: StepPath, way?: string): readonly NewPartsGroup[] | undefined {
-  if (isNewPart(part)) return undefined
   const name = String(path.at(-1))
-  if (path.length > 1 && Object.hasOwn(OF_VALUES, name) && !isAskedFile(path)) return [OF_VALUES[name]!]
+  if (!isNewPart(part) && path.length > 1 && Object.hasOwn(OF_VALUES, name) && !isAskedFile(path)) return [OF_VALUES[name]!]
   const found = Object.entries(FIELDS[part] ?? {}).find(([place]) => matches(place, path, way))
   return found && listOf(found[1])
 }
@@ -156,6 +161,12 @@ export interface NewPart {
 }
 const WHO_ASKS = /\$\{[^{}]*\brun\.person\./
 
+/** The fields right in a file. */
+const fieldsIn = (files: PackageFiles, file: string): readonly FormField[] => {
+  const input = formAt(files, file, [])?.input
+  return input?.kind === 'group' ? input.fields : []
+}
+
 /** Everything in these files that came with a new part. What stands inside of such a thing is not named again. */
 export function newPartsIn(files: PackageFiles): NewPart[] {
   const found: NewPart[] = []
@@ -168,6 +179,7 @@ export function newPartsIn(files: PackageFiles): NewPart[] {
     }
     if (Object.hasOwn(GROUP_OF_PART, part)) {
       say([], part, [GROUP_OF_PART[part as keyof typeof GROUP_OF_PART]])
+      for (const { path, name, value } of FIELDS[part] ? fieldsIn(files, file) : []) if (value !== undefined) say(path, String(name), groupsOfField(part, path))
       continue
     }
     const walk = ({ path, name, value, ways, way, input }: FormField, wayAround?: string): void => {

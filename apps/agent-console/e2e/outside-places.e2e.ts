@@ -94,7 +94,7 @@ test('an administrator connects an account with a reason, tries it before, chang
   await expect(dialog(page).getByRole('alert').filter({ hasText: 'Nothing would run there now' })).toContainText('key')
   await key.selectOption('Secret of the area: e2b-key')
   await dialog(page).getByRole('button', { name: 'Try it', exact: true }).click()
-  await expect(dialog(page)).toContainText(/It works: \d+ things were tried from the inside and refused, in [\d.]+ seconds\./, { timeout: 60_000 })
+  await expect(dialog(page)).toContainText(/It works: \d+ things were tried from the inside and refused, in [\d.]+ s\./, { timeout: 60_000 })
   // and it has changed nothing
   await expect(line(page, 'e2b')).toHaveAttribute('data-does', 'off')
   await dialog(page).getByLabel('Programs at the same time').fill('200')

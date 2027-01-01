@@ -19,6 +19,13 @@ export function noteDone(method: string | undefined, url: string): void {
   for (const listener of [...listeners]) listener()
 }
 
+/** Who hears of every answer to a request that changes something (`closed-typing.ts`, which is not loaded with the first page). */
+export const answerListeners = new Set<(status: number) => void>()
+/** `platform.ts` calls it with every answer. */
+export function noteAnswer(method: string | undefined, status: number): void {
+  if ((method ?? 'GET').toUpperCase() !== 'GET') for (const listener of answerListeners) listener(status)
+}
+
 /** Calls `listener` when what was refused is done after all. Returns the way out. */
 export function onDoneAfterReauth(listener: () => void): () => void {
   listeners.add(listener)

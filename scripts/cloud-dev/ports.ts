@@ -31,6 +31,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_BITBUCKET_PORT', default: 4142, label: 'fake Bitbucket (RPO-4)' },
   { env: 'NEXGILE_DEV_OPEN_GIT_PORT', default: 4143, label: 'fake open Git hosts (BLD-7)' },
   { env: 'NEXGILE_DEV_CHATS_PORT', default: 4145, label: 'made-up chat programs (DOR-5)' },
+  { env: 'NEXGILE_DEV_CLOUDS_PORT', default: 4146, label: 'made-up clouds (MCH-13)' },
   { env: 'NEXGILE_DEV_WEB_PORT', default: 5180, label: 'web app' },
   { env: 'NEXGILE_DEV_FRAMES_PORT', default: 5181, label: 'frames origin (WEB-13)' },
   { env: 'NEXGILE_DEV_PG_PORT', default: 5442, label: 'PostgreSQL', compose: 'postgres' },
@@ -62,6 +63,11 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_INDEXES_PORT', default: 4180, label: 'made-up indexes of the agent stack, with the eight ports after it (KBS-7)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_PG_PORT', default: 5446, label: 'PostgreSQL of the made-up company (PRV-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_ERP_PORT', default: 5447, label: 'ERP of the made-up company, a SQL Server (PRV-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_SUPPORT_PORT', default: 5448, label: 'Support of the made-up company, a MySQL (PRV-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_WAREHOUSE_PORT', default: 4190, label: 'warehouse of the made-up company, a made-up Snowflake (PRV-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_SALESFORCE_PORT', default: 4191, label: 'Salesforce of the made-up company (PRV-1)', profile: 'agents' },
 ]
 
 export interface ResolvedPort extends StackPort { port: number }

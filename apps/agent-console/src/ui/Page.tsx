@@ -18,6 +18,8 @@ export interface PageProps {
   of?: string | undefined
   /** What is open on this page, such as one thing of its list: the title of the window names it first. */
   open?: string | null
+  /** Which one of several pages stands below this heading, when they have one together, such as the parts of a knowledge base. */
+  part?: string
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
   known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh' | 'isLost'>>
   /** Above the heading, such as the way back to the list that this page belongs to. */
@@ -27,7 +29,7 @@ export interface PageProps {
   children?: ReactNode
 }
 
-export function Page({ title, of: own, open = null, known, above, actions, children }: PageProps) {
+export function Page({ title, of: own, open = null, part, known, above, actions, children }: PageProps) {
   const around = useContext(Whose)
   const of = own ?? around
   const { address } = useConsole()
@@ -43,6 +45,16 @@ export function Page({ title, of: own, open = null, known, above, actions, child
     if (link) link.focus({ preventScroll: true })
     else heading.current?.focus()
   }, [address])
+  const wasPart = useRef(part)
+  useEffect(() => {
+    if (wasPart.current === part) return
+    wasPart.current = part
+    // A tab that was pressed is still there, and the person goes on beside it. A button or a link of the part before is gone: the next one begins at its beginning.
+    // After "back", the browser shows the place where the person was
+    if (![null, document.body, heading.current].includes(document.activeElement as HTMLElement | null)) return
+    heading.current?.focus({ preventScroll: true })
+    if (address.cameBackFrom === null) window.scrollTo(0, 0)
+  }, [address, part])
   return (
     <>
       {above}

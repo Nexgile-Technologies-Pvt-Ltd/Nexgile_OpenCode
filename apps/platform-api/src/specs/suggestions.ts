@@ -144,6 +144,7 @@ import { onDocumentMaterialized, offDocumentMaterialized, runMaterializedHandler
 import { writeDocumentVersion, type VersionContext } from './collab/versions.ts'
 import { forgetUndone, keepDecision, keptDecisions, keptPlaces, wholePlaces, type KeptDecision, type KeptPlace } from './decision-undos.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
+import { belowHeading, goesOnInHeading, headingOf } from './heading-changes.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { suggestionsDecided } from './old-system/queue.ts'
 import { carryTo } from './restricted/carry.ts'
@@ -1080,8 +1081,8 @@ const linesWriter = (place: Exclude<NewLinesPlace, 'inline' | { refused: string 
  * `ownWords`: a person wrote the text for this passage, and says nothing about the lines that it begins (`ownWordsAt`).
  */
 export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { from: number; to: number }, ownWords = false): SuggestionWriter => (tr, id, kind) => {
-  const { change } = offer
-  const text = ownWords && change === 'insert' ? ownWordsAt(tr.doc, at.to, offer.text) : offer.text
+  const { change, text: said } = belowHeading(offer, headingOf(tr.doc, at))
+  const text = change === 'insert' && (ownWords || goesOnInHeading(tr.doc, at.to, said)) ? ownWordsAt(tr.doc, at.to, said) : said
   if (change === 'delete') {
     proposeSuggestion(tr, { id, kind: change, ...at })
     return true

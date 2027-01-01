@@ -51,7 +51,7 @@ describe('mode prompt placeholders (the Coding Agent\'s prompt-placeholders.ts)'
     expect(existsSync(join(REPO_ROOT, 'node_modules', 'mermaid', 'dist', 'mermaid.min.js'))).toBe(true);
     const copy = readFileSync(join(REPO_ROOT, 'apps', 'electron', 'scripts', 'copy-assets.ts'), 'utf8');
     expect(copy).toContain("require.resolve('mermaid/dist/mermaid.min.js')");
-    expect(copy).toContain("join('dist', 'resources', 'vendor')");
+    expect(copy).toContain("join(RESOURCES, 'vendor')");
   });
 
   it('from the repository root, the candidates name the shipped files', () => {

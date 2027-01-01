@@ -55,7 +55,7 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
     // RUL-2: concluded where the code was read, or from files alone
     expect(proposalLine(document({ evidenceCount: 1, concludedCount: 2 }), en)).toEndWith(' · with 1 piece of evidence from the code · 2 rules concluded, not read in the code')
-    expect(proposalLine(document({ sourceCount: 2, concludedCount: 7 }), en)).toEndWith(' · with 2 sources · 7 rules concluded, with no source named')
+    expect(proposalLine(document({ sourceCount: 2, concludedCount: 7 }), en)).toEndWith(' · with 2 sources · 7 rules concluded by the agent')
     expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')
@@ -280,6 +280,13 @@ describe('WI-2: a set of work item changes', () => {
     expect(itemChangesNote(changes({ changes: all.changes.slice(2) }), en)).toBe(
       'When you press Apply changes, these items are canceled, all together and as you. A merged item is canceled, and both discussions name the item the work goes on in. A canceled item can be restored.',
     )
+  })
+
+  test('#2231: the note names the phases that the plan makes, in their order', () => {
+    const plan = (...names: string[]) => changes({ changes: changes().changes.slice(0, 1), newPhases: names.map((name) => ({ id: name, name })) })
+    const set = 'When you press Apply changes, these phases are set, all together and as you.'
+    expect(itemChangesNote(plan('Intake'), en)).toBe(`${set} Intake is a new phase, which Apply changes makes.`)
+    expect(itemChangesNote(plan('Intake', 'Repair', 'Messages'), en, 'en')).toBe(`${set} Intake, Repair, and Messages are new phases, which Apply changes makes in this order.`)
   })
 
   test('WLK-6: lines for a Done when: how many, and that what stands there stays; no word of a phase', () => {

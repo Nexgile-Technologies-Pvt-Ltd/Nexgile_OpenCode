@@ -78,9 +78,12 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
 - `cowork:read` and `cowork:write` (DOR-3): see the workspaces and threads of the person in Cowork, and start threads, write to them and stop them, at
   `/mcp` ([Start and follow threads from another AI tool](threads-from-other-tools.md)). Every client may ask for them. They are the API token scopes
   `threads:read` and `threads:write` under another name.
+- `cowork:approve` (CLI-2): say yes or no to what a thread asks to be allowed, as the person. First-party clients only: the program for the terminal
+  asks for it on `/api`, together with the two above ([the cloud from the terminal](../terminal/cloud.md)). It is no API token scope.
 
 `cowork:*` exist only while the switch `cloud.start_outside` is on for anybody: the metadata documents of `/mcp` and of the server name them then, and so does the
-401 of `/mcp` (`scope="…"`), because some clients ask for that alone. A client that asks for them while the switch is off signs in without
+401 of `/mcp` (`scope="…"`), because some clients ask for that alone. The document of `/api` names them and `cowork:approve` while
+`cloud.terminal_program` is on for anybody too, so our own program knows whether to ask. A client that asks for them while the switch is off signs in without
 them, and gets `invalid_scope` when it asks for nothing else. A person in no organisation with the switch is not asked for them.
 
 A request without `scope` gets `specs:read` and `specs:write`. Organisation access is never stored in a token: every call is authorised again

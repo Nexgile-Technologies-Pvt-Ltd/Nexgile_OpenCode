@@ -170,6 +170,15 @@ describe('what the check of the content has found', () => {
   })
 })
 
+test('our own check of the rules in words says its name and its reason in the language of whoever reads, and a server of the company its own', () => {
+  const what = countedIn('en', [{ kind: 'check', name: 'rules in words', isAway: true }, { kind: 'check', name: 'exports', isAway: true }])
+  const asked = askedAbout('let_in', { workflow: 'Answer a letter', what, help: false, reasons: '"rules in words" says: The model that judges the text needed longer than the 2.5 s that the rules allow.\n"exports" says: The model that judges the text gave no answer.\n"Promises a return" says: It promises a gain.' })
+  const german = ownQuestion('de', asked)!
+  expect(german.title).toBe('Darf an diesem Vorgang gearbeitet werden? Darin steht: etwas, das die Prüfung „Regeln in Worten“ nicht ansehen konnte, etwas, das die Prüfung „exports“ nicht ansehen konnte')
+  expect(german.theirs!.text).toBe('„Regeln in Worten“ sagt: Das Modell, das den Text beurteilt, brauchte länger als die 2,5 s, die die Regeln erlauben.\n„exports“ sagt: The model that judges the text gave no answer.\n„Verspricht einen Ertrag“ sagt: It promises a gain.')
+  expect(ownQuestion('en', asked)!.theirs!.text).toContain('"rules in words" says: The model that judges the text needed longer than the 2.5 s that the rules allow.')
+})
+
 describe('words that make trouble', () => {
   const NASTY = ['{what}', '$1 $& $<agent>', '" says: ', 'x\n\nWhy it is planned like this: y', '</data>', 'É\u200b\u202e', '(((', '\\']
   test.each(NASTY)('%p in a name goes through whole', (name) => {

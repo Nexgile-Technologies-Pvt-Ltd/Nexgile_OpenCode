@@ -105,7 +105,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { Principal, RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { orgGitSettings } from '../modules/git/git-settings.ts'
+import { isReadByPerson } from '../modules/git/git-settings.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
@@ -614,14 +614,16 @@ class QuotedWritten {
 
   async check(key: string, quote: string, section?: string): Promise<CheckedSource> {
     if (!fullDepthOf(this.tx.orgId) || !(await hasProjectRole(this.tx, this.reader, this.projectId))) throw new SourceRefused('not_found')
-    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId }, undefined, { cards: true })
-    const written = (await this.texts).find((w) => w.key === key)
+    this.texts ??= writtenForProduct(this.tx, { userId: this.reader.userId, projectId: this.projectId }, undefined, { cards: true, tree: true })
+    const [written, ...more] = (await this.texts).filter((w) => w.key === key)
     if (!written) throw new SourceRefused('not_found')
-    const passages = written.said ? written.said.map(({ text, question }) => ({ headingPath: question ? [question] : [], text })) : attachmentPassages(written.text)
+    // the answers in Get started, and those about the tree
+    const answers = written.said && [...written.said, ...more.flatMap((w) => w.said ?? [])]
+    const passages = answers ? answers.map(({ text, question }) => ({ headingPath: question ? [question] : [], text })) : attachmentPassages(written.text)
     const found = foundOr(quoteIndex(passages).find(quote, section))
-    const said = written.said?.[found.passage]
+    const said = answers?.[found.passage]
     const name = said ? null : written.source.kind === 'description' ? DESCRIPTION_NAME[(await projectWritingStandard(this.tx, this.projectId)).language] : written.source.title
-    return writtenSource({ name, headings: found.headingPath, quote: found.exact, by: said ? this.reader.userId : null, at: said?.at ?? null })
+    return writtenSource({ name, headings: found.headingPath, quote: found.exact, by: said ? (said.by ?? this.reader.userId) : null, at: said?.at ?? null })
   }
 }
 
@@ -863,7 +865,7 @@ export async function insertSources(
 
 /** Of the project's repositories (`spec_project_repositories`), those whose changes the reader may read; null: every one (BRN-4 is off, or there is none). */
 async function openedChanges(tx: OrgTx, reader: SourceReader, ids: readonly string[]): Promise<ReadonlySet<string> | null> {
-  if (ids.length === 0 || !(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+  if (ids.length === 0 || !(await isReadByPerson(tx))) return null
   if (!reader.opens) return new Set()
   const rows = await tx.named('specs.sources.change_repositories')<{ id: string; repositoryId: string }>`
     select id, git_repository_id::text as "repositoryId" from spec_project_repositories where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`

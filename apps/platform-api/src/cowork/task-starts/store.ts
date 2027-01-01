@@ -2,8 +2,12 @@
  * AUT-1: the rows of what starts a task from outside (migration 0630): the tasks as their workspace told them, what can start them, what came
  * in, and the workspaces with messages that wait. Every statement runs inside its organisation (`Db.withOrg`).
  */
+import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import {
+  TASK_CHECK_ANSWERS,
+  TASK_CHECK_LIMITS,
+  TASK_CHECK_PROBLEMS,
   TASK_MESSAGE_REASONS,
   TASK_MESSAGE_STATES,
   TASK_RUN_KINDS,
@@ -108,13 +112,16 @@ export async function countSkipped(tx: OrgTx, { workspaceId, taskId }: TaskKey, 
 }
 
 /** The tasks that something outside can start, by their address or a trigger (AUT-2), and what was skipped here of each. `addresses` is their name between the platform and a workspace. */
-export async function limitsTold(tx: OrgTx, workspaceId: string): Promise<{ addresses: string[]; skipped: Array<{ taskId: string; total: number; by?: string }> }> {
-  const rows = await tx.named('cowork.task_limits_told')<{ taskId: string; total: number; by: string | null; canStart: boolean }>`
-    select t.task_id as "taskId", t.limit_skipped::float8 as total, t.limit_by as by, s.can as "canStart"
-    from cowork_tasks t, lateral (select exists (select 1 from cowork_task_starts s where s.org_id = t.org_id and s.workspace_id = t.workspace_id and s.task_id = t.task_id) as can) s
-    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.gone_at is null and (t.limit_skipped > 0 or s.can) order by t.task_id limit ${TASK_START_LIMITS.tasks}`
+export async function limitsTold(tx: OrgTx, workspaceId: string): Promise<{ addresses: string[]; checked: string[]; skipped: Array<{ taskId: string; total: number; by?: string }> }> {
+  const rows = await tx.named('cowork.task_limits_told')<{ taskId: string; total: number; by: string | null; canStart: boolean; isChecked: boolean }>`
+    select t.task_id as "taskId", t.limit_skipped::float8 as total, t.limit_by as by, s.can as "canStart", c.has as "isChecked"
+    from cowork_tasks t, lateral (select exists (select 1 from cowork_task_starts s where s.org_id = t.org_id and s.workspace_id = t.workspace_id and s.task_id = t.task_id) as can) s,
+      lateral (select exists (select 1 from cowork_task_checks c where c.org_id = t.org_id and c.workspace_id = t.workspace_id and c.task_id = t.task_id) as has) c
+    where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.gone_at is null and (t.limit_skipped > 0 or s.can or c.has) order by t.task_id limit ${TASK_START_LIMITS.tasks}`
   return {
     addresses: rows.filter((r) => r.canStart).map((r) => r.taskId),
+    // what the workspace sees of GitHub by itself is told here for them (AUT-4)
+    checked: rows.filter((r) => r.isChecked).map((r) => r.taskId),
     skipped: rows.filter((r) => r.total > 0).map((r) => ({ taskId: r.taskId, total: r.total, ...(r.by ? { by: r.by } : {}) })),
   }
 }
@@ -283,6 +290,13 @@ export interface MessageRow extends TaskKey {
   event: string | null
   why: unknown
   triggerNumber: number | null
+  /** AUT-4: what the check of the task said of it, and who decided then. */
+  checkAnswer: string | null
+  checkReason: string | null
+  checkProblem: string | null
+  decidedBy: string | null
+  decidedByName: string | null
+  decidedAt: Date | null
 }
 
 const MESSAGE = (tx: OrgTx) => tx.fragment`
@@ -290,6 +304,8 @@ const MESSAGE = (tx: OrgTx) => tx.fragment`
   (select u.display_name from users u where u.id = m.in_name_of) as "inNameOfName", m.again_of as "againOf", m.thread_id as "threadId", m.session_id as "sessionId",
   (select t.project_slug from cowork_tasks t where t.org_id = m.org_id and t.workspace_id = m.workspace_id and t.task_id = m.task_id and (m.project_id is null or t.project_id = m.project_id)) as "projectSlug",
   m.nothing_new as "nothingNew", m.spent_usd::float8 as "spentUsd", m.start_id as "startId", m.event, m.why,
+  m.check_answer as "checkAnswer", m.check_reason as "checkReason", m.check_problem as "checkProblem", m.decided_by as "decidedBy", m.decided_at as "decidedAt",
+  case when m.decided_by is null then null else (select u.display_name from users u where u.id = m.decided_by) end as "decidedByName",
   case when m.start_id is null then null else (
     select x.place from (select s.id, (row_number() over (order by s.created_at, s.id))::int as place from cowork_task_starts s
       where s.org_id = m.org_id and s.workspace_id = m.workspace_id and s.task_id = m.task_id and s.kind = 'trigger') x where x.id = m.start_id) end as "triggerNumber"`
@@ -312,13 +328,21 @@ export function messageJson(m: MessageRow): TaskMessage {
     times: m.times,
     lastCameAt: m.lastCameAt && iso(m.lastCameAt),
     title: m.title,
-    trigger: m.startId && m.event ? { id: m.startId, type: m.event, number: m.triggerNumber, why: whyOf(m.why) } : null,
+    trigger: m.event ? { id: m.startId, type: m.event, number: m.triggerNumber, why: whyOf(m.why) } : null,
     state: oneOf(TASK_MESSAGE_STATES, m.state, 'working'),
     reason: m.reason === null ? null : oneOf(TASK_MESSAGE_REASONS, m.reason, 'other'),
     detail: m.detail,
     nothingNew: m.nothingNew,
     run: m.threadId || m.sessionId ? { projectSlug: m.projectSlug, threadId: m.threadId, sessionId: m.sessionId } : null,
     spentUsd: m.spentUsd,
+    // one that a person started again holds what the check said of the first one for its run only (`keepCheck`)
+    check: m.checkAnswer === null || m.againOf !== null ? null : {
+      answer: oneOf(TASK_CHECK_ANSWERS, m.checkAnswer, 'failed'),
+      reason: m.checkReason,
+      problem: TASK_CHECK_PROBLEMS.find((one) => one === m.checkProblem) ?? null,
+      decidedBy: m.decidedBy === null ? null : { id: m.decidedBy, name: m.decidedByName ?? '' },
+      decidedAt: m.decidedAt && iso(m.decidedAt),
+    },
     againOf: m.againOf,
     againBy: m.againOf !== null && m.inNameOf ? { id: m.inNameOf, name: m.inNameOfName ?? '' } : null,
     hasContent: m.content !== null,
@@ -327,7 +351,8 @@ export function messageJson(m: MessageRow): TaskMessage {
 
 /** AUT-2: which trigger of the task it came through and why; `subject`: what it is about, `chainDepth`: how many tasks and automations led to it. */
 export interface FromTrigger {
-  startId: string
+  /** Null for an event that the workspace saw by itself (AUT-4, `task-checks/own-events.ts`). */
+  startId: string | null
   event: string
   why: readonly TaskTriggerCheck[]
   subject: string | null
@@ -335,8 +360,8 @@ export interface FromTrigger {
 }
 
 export interface NewMessage {
-  kind: 'address' | 'trigger'
-  /** Of the kind `trigger` only. */
+  kind: 'address' | 'trigger' | 'event'
+  /** Of the kinds `trigger` and `event`. */
   trigger?: FromTrigger
   title: string | null
   content: Content
@@ -348,6 +373,21 @@ export interface NewMessage {
 }
 
 const ofTrigger = (t: FromTrigger | undefined): Record<string, unknown> => (t ? { start_id: t.startId, event: t.event, why: t.why, subject: t.subject?.slice(0, 300) || null, chain_depth: Math.min(t.chainDepth, 100) } : {})
+
+const hashOfMark = (mark: string): string => createHash('sha256').update(mark).digest('hex')
+const markHash = (content: Content): string | null => ('mark' in content && content.mark ? hashOfMark(content.mark) : null)
+/** An event of GitHub comes on both ways within this time. */
+const BOTH_WAYS_MS = 7 * 24 * 3_600_000
+/** Which of these events (`Content.mark`) the task has from the other way already: `kind` is the way on which they come now. */
+export async function seenOtherwise(tx: OrgTx, { workspaceId, taskId }: TaskKey, marks: readonly string[], kind: 'trigger' | 'event', now: Date): Promise<Set<string>> {
+  if (marks.length === 0) return new Set()
+  const rows = await tx.named('cowork.task_marks')<{ hash: string }>`
+    select mark_hash as hash from cowork_task_messages
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and received_at > ${new Date(now.getTime() - BOTH_WAYS_MS)} and kind = ${kind === 'event' ? 'trigger' : 'event'}
+      and mark_hash = any(${textArray(marks.map(hashOfMark))}::text[])`
+  const found = new Set(rows.map((r) => r.hash))
+  return new Set(marks.filter((mark) => found.has(hashOfMark(mark))))
+}
 
 interface Known {
   keyHash: string
@@ -368,21 +408,27 @@ export type Taken = { result: 'taken'; id: string; number: number; repeated: boo
 /**
  * Puts messages of one task behind the ones that are there. The caller holds the task's row (`readTask` with `lock`), so they are counted one
  * after the other. An id that was here gives the number of then. `full`: a limit of the task skips them, so nobody has to look after them.
- * `isNew`: nobody looks after the workspace yet (`planStart`). `skipped`: how many the limit did.
+ * `isNew`: nobody looks after the workspace yet; `toCheck`: the check of the task is asked about some of them first (AUT-4); `planAfter` (start.ts) has both
+ * looked after. `skipped`: how many the limit did.
+ *
+ * What a person started again needs no answer of the check. A script gives its answer in the workspace, so such a message waits for that as the others do.
  */
-export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly NewMessage[], now: Date, full: Full | null = null): Promise<{ taken: Taken[]; isNew: boolean; skipped: number }> {
+export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly NewMessage[], now: Date, full: Full | null = null): Promise<{ taken: Taken[]; isNew: boolean; toCheck: boolean; skipped: number }> {
   const { workspaceId, taskId } = key
   const known = await knownKeys(tx, key, messages.flatMap((m) => m.keyHash ?? []))
   const [there] = await tx.named('cowork.task_messages_waiting')<{ n: number; bytes: number }>`
     select count(*)::int as n, coalesce(sum(bytes), 0)::float8 as bytes from cowork_task_messages
-    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'waiting'`
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state in ('waiting', 'checking')`
   let { n, bytes } = there!
   const rows: Array<Record<string, unknown>> = []
   const out: Taken[] = []
   const again = new Map<string, number>()
-  const [task] = await tx.named('cowork.task_number')<{ number: number }>`select last_number as number from cowork_tasks where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
+  const [task] = await tx.named('cowork.task_number')<{ number: number; check: string | null }>`
+    select t.last_number as number, (select c.kind from cowork_task_checks c where c.org_id = t.org_id and c.workspace_id = t.workspace_id and c.task_id = t.task_id) as "check"
+    from cowork_tasks t where t.org_id = ${tx.orgId} and t.workspace_id = ${workspaceId} and t.task_id = ${taskId}`
   let { number } = task!
   let waiting = 0
+  let checking = 0
   /** How many the limit skips; what comes after them goes to the workspace, which switches the task off then. */
   let toSkip = full && !full.waits ? (full.skips ?? Infinity) : 0
   let skipped = 0
@@ -399,16 +445,18 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
       continue
     }
     const id = Bun.randomUUIDv7()
+    const isChecked = !isSkipped && task!.check === 'sentence' && m.againOf === undefined
     number++
     if (isSkipped) {
       toSkip--
       skipped++
     } else {
-      waiting++
+      if (isChecked) checking++
+      else waiting++
       n++
       bytes += m.bytes
     }
-    rows.push({ id, number, kind: m.kind, key_hash: m.keyHash, title: m.title, content: JSON.stringify(m.content), bytes: m.bytes, in_name_of: m.inNameOf, again_of: m.againOf ?? null, ...ofTrigger(m.trigger), state: isSkipped ? 'skipped' : 'waiting', reason: isSkipped ? full!.reason : null })
+    rows.push({ id, number, kind: m.kind, key_hash: m.keyHash, title: m.title, content: JSON.stringify(m.content), bytes: m.bytes, in_name_of: m.inNameOf, again_of: m.againOf ?? null, mark_hash: m.againOf === undefined ? markHash(m.content) : null, ...ofTrigger(m.trigger), state: isSkipped ? 'skipped' : isChecked ? 'checking' : 'waiting', reason: isSkipped ? full!.reason : null })
     if (m.keyHash !== null) known.set(m.keyHash, { keyHash: m.keyHash, id, number })
     out.push({ result: 'taken', id, number, repeated: false, skipped: isSkipped })
   }
@@ -416,10 +464,10 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
   if (rows.length > 0) {
     // the content goes as text of its own, because a JSON for the database could not hold every character that a message can
     await tx.named('cowork.task_messages_add')`
-      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, title, content, bytes, state, reason, ended_at, in_name_of, again_of, start_id, event, why, subject, chain_depth)
-      select n.id, ${tx.orgId}, ${workspaceId}, ${taskId}, n.kind, n.number, n.key_hash, ${now}, n.title, n.content, n.bytes, n.state, n.reason, case when n.state = 'waiting' then null else ${now}::timestamptz end, n.in_name_of, n.again_of,
-        n.start_id, n.event, n.why, n.subject, coalesce(n.chain_depth, 0)
-      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (id uuid, kind text, number int, key_hash text, title text, content text, bytes int, state text, reason text, in_name_of uuid, again_of int, start_id uuid, event text, why jsonb, subject text, chain_depth int)`
+      insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, number, key_hash, received_at, title, content, bytes, state, reason, ended_at, in_name_of, again_of, start_id, event, why, subject, chain_depth, mark_hash)
+      select n.id, ${tx.orgId}, ${workspaceId}, ${taskId}, n.kind, n.number, n.key_hash, ${now}, n.title, n.content, n.bytes, n.state, n.reason, case when n.state = 'skipped' then ${now}::timestamptz else null end, n.in_name_of, n.again_of,
+        n.start_id, n.event, n.why, n.subject, coalesce(n.chain_depth, 0), n.mark_hash
+      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (id uuid, kind text, number int, key_hash text, title text, content text, bytes int, state text, reason text, in_name_of uuid, again_of int, start_id uuid, event text, why jsonb, subject text, chain_depth int, mark_hash text)`
     await tx.named('cowork.task_counted')`
       update cowork_tasks set last_number = ${number}, last_message_at = ${now} where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId}`
     if (skipped > 0) {
@@ -436,15 +484,21 @@ export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly Ne
       from jsonb_to_recordset((${{ cameAgain }}::jsonb)->'cameAgain') as n (id uuid, times int)
       where m.org_id = ${tx.orgId} and m.id = n.id`
   }
-  return { taken: out, isNew, skipped }
+  return { taken: out, isNew, toCheck: checking > 0, skipped }
 }
+
+/**
+ * Which ones first, then what is done with them by their ids, here and below. In one statement the table is joined with itself, and a plan that a connection made
+ * while the table was empty compares each row with each other one: with some thousand messages one start took eleven seconds (LST-4).
+ */
+const ids = (rows: ReadonlyArray<{ id: string }>): string => `{${rows.map(({ id }) => id).join(',')}}`
 
 /** Of the messages that a limit skipped only the latest stay in the list: a noisy sender fills no table. */
 export async function dropOldSkipped(tx: OrgTx, { workspaceId, taskId }: TaskKey): Promise<void> {
-  await tx.named('cowork.task_messages_skipped_old')`
-    delete from cowork_task_messages where org_id = ${tx.orgId} and id in (
-      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'skipped' and reason like 'limit%'
-      order by received_at desc, id desc offset ${TASK_START_LIMITS.skipped} for update skip locked)`
+  const old = await tx.named('cowork.task_messages_skipped_old')<{ id: string }>`
+    select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'skipped' and reason like 'limit%'
+    order by received_at desc, id desc offset ${TASK_START_LIMITS.skipped} for update skip locked`
+  if (old.length > 0) await tx.named('cowork.task_messages_skipped_drop')`delete from cowork_task_messages where org_id = ${tx.orgId} and id = any(${ids(old)}::uuid[])`
 }
 
 /** One that was not taken, for the list, with its reason; only the latest of them stay. */
@@ -456,10 +510,10 @@ export async function addRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey, re
 }
 
 async function dropOldRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey): Promise<void> {
-  await tx.named('cowork.task_messages_refused_old')`
-    delete from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null and id in (
-      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null
-      order by received_at desc, id desc offset ${TASK_START_LIMITS.refused})`
+  const old = await tx.named('cowork.task_messages_refused_old')<{ id: string }>`
+    select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is null
+    order by received_at desc, id desc offset ${TASK_START_LIMITS.refused}`
+  if (old.length > 0) await tx.named('cowork.task_messages_refused_drop')`delete from cowork_task_messages where org_id = ${tx.orgId} and number is null and id = any(${ids(old)}::uuid[])`
 }
 
 /** The same thing within this time is one line of the list. */
@@ -498,17 +552,35 @@ export async function lockMessages(tx: OrgTx, ids: readonly string[]): Promise<v
   if (ids.length > 1) await tx.named('cowork.task_messages_lock')`select 1 from cowork_task_messages where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for update`
 }
 
+/** AUT-4: a run that a person starts again from a message gets what the check said of it, such as a severity that its script worked out. */
+export async function keepCheck(tx: OrgTx, from: string, to: string): Promise<void> {
+  await tx.named('cowork.task_message_check_kept')`
+    update cowork_task_messages m set check_answer = o.check_answer, check_reason = o.check_reason, check_problem = o.check_problem, check_result = o.check_result
+    from cowork_task_messages o where o.org_id = ${tx.orgId} and o.id = ${from} and o.check_answer is not null and m.org_id = o.org_id and m.id = ${to}`
+}
+
+/** Those that the check skipped, or a person whom it asked: they can be run all the same. */
+const BY_CHECK = (tx: OrgTx) => tx.fragment`coalesce(reason in ('check_no', 'check_unsure', 'check_failed', 'person_no', 'questions_full'), false)`
+/** Bytes of those of a task that are kept. */
+const KEPT_BYTES = 8 * 1024 * 1024
+
 /**
- * Only the latest messages of a task keep their content, and those that wait. Waits for nobody: whoever writes a message at this moment comes
- * here next, or the message after it does.
+ * Only the latest messages of a task keep their content, those that wait, and of those that its check skipped the latest 200, so that they can be run anyway (for a week:
+ * `cleanUpTaskMessages`). Waits for nobody: whoever writes a message at this moment comes here next, or the message after it does.
  */
 export async function dropOldContents(tx: OrgTx, workspaceId: string, taskIds: readonly string[]): Promise<void> {
-  await tx.named('cowork.task_contents_old')`
-    with old as (
-      select id, row_number() over (partition by task_id order by received_at desc, id desc) as place from cowork_task_messages
-      where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = any(${textArray(taskIds)}::text[]) and content is not null),
-    free as (
-      select m.id from cowork_task_messages m where m.org_id = ${tx.orgId} and m.id in (select id from old where place > ${TASK_START_LIMITS.contents}) and m.state <> 'waiting'
+  const old = await tx.named('cowork.task_contents_old')<{ id: string }>`
+    select id from (
+      select id, state, by_check, row_number() over latest as place, sum(bytes) over latest as size
+      from (select id, state, task_id, received_at, bytes, ${BY_CHECK(tx)} as by_check from cowork_task_messages
+        where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = any(${textArray(taskIds)}::text[]) and content is not null) one
+      window latest as (partition by task_id, by_check order by received_at desc, id desc)) m
+    where state not in ('checking', 'asking', 'waiting')
+      and (place > case when by_check then ${TASK_CHECK_LIMITS.kept} else ${TASK_START_LIMITS.contents} end or (by_check and size > ${KEPT_BYTES}))`
+  if (old.length === 0) return
+  await tx.named('cowork.task_contents_drop')`
+    with free as (
+      select id from cowork_task_messages where org_id = ${tx.orgId} and id = any(${ids(old)}::uuid[]) and state not in ('checking', 'asking', 'waiting')
       for update skip locked)
     update cowork_task_messages m set content = null from free where m.org_id = ${tx.orgId} and m.id = free.id`
 }
@@ -526,7 +598,7 @@ export async function messagesOf(tx: OrgTx, { workspaceId, taskId }: TaskKey, o:
     where m.org_id = ${tx.orgId} and m.workspace_id = ${workspaceId} and m.task_id = ${taskId}
       ${o.after ? tx.fragment`and (m.received_at, m.id) < (${o.after.at}, ${o.after.id}::uuid)` : tx.fragment``}
       ${o.state ? tx.fragment`and m.state = ${o.state}` : tx.fragment``}
-      ${like ? tx.fragment`and (m.title ilike ${like} or m.detail ilike ${like} or m.number = ${number}::int)` : tx.fragment``}
+      ${like ? tx.fragment`and (m.title ilike ${like} or m.detail ilike ${like} or m.check_reason ilike ${like} or m.number = ${number}::int)` : tx.fragment``}
     order by m.received_at desc, m.id desc limit ${o.limit}`
 }
 

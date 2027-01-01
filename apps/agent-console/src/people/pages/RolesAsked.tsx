@@ -9,9 +9,6 @@ import { EVERY_KEY, EVERYBODY, searchFor } from '../asked.ts'
 import { roleName } from '../words.ts'
 import { useAsks } from './RoleDialogs.tsx'
 
-/** Whoever has no account has this role, and nobody gives it to them (docs/agents/public-agents.md). */
-const VISITORS = 'visitor'
-
 export function RolesAsked({ area }: { area: AreaOfMe }) {
   const texts = useTexts()
   const { t } = texts
@@ -33,7 +30,7 @@ export function RolesAsked({ area }: { area: AreaOfMe }) {
                 <RowName className="font-medium">{roleName(texts, one.role)}</RowName>
                 <Cell of="asks">{asks(one)}</Cell>
                 <Cell of="people">
-                  {one.people === 0 && one.role === VISITORS ? (
+                  {one.isOfVisitors ? (
                     t('access.roles.visitors')
                   ) : one.people === 0 ? (
                     <span className="font-medium text-destructive">{t('access.roles.nobody')}</span>

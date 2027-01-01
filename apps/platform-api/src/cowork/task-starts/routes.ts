@@ -19,10 +19,12 @@ import { addressJson, makeAddress, removeAddress, updateAddress, urlOf } from '.
 import { auditedBy, taskStartsEnvOf, type Actor } from './env.ts'
 import { TASK_READS, TASK_WRITES } from './limits.ts'
 import { cutTo, fieldsOf, type Content } from './message.ts'
+import { checkRoom, decide } from '../task-checks/change.ts'
+import { checkJson, readCheck, turnedAround } from '../task-checks/store.ts'
 import { planStart } from './start.ts'
-import { addMessages, contentsOf, fullNow, iso, messageJson, messagesOf, readAddress, readMessage, readTask, taskJson, tasksOfWorkspace, waitingOf, whyOf, type MessagePlace, type TaskKey, type TaskRow } from './store.ts'
+import { addMessages, contentsOf, iso, keepCheck, messageJson, messagesOf, readAddress, readMessage, readTask, taskJson, tasksOfWorkspace, waitingOf, whyOf, type MessagePlace, type TaskKey, type TaskRow } from './store.ts'
 
-const OWN_AUDIT = 'written in the transaction of the change: workspace.task_address_made, .task_address_changed, .task_address_removed, .task_started_again'
+const OWN_AUDIT = 'written in the transaction of the change: workspace.task_address_made, .task_address_changed, .task_address_removed, .task_started_again, .task_question_answered'
 /** Fields to pick from that the page shows, and how much of a value. */
 const KNOWN_FIELDS = 200
 const EXAMPLE = 120
@@ -126,12 +128,14 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         const messages = await messagesOf(tx, key, { limit: TASK_START_LIMITS.contents + 1 })
         const { userId } = actorOf(ctx, { changes: false })
         const place = await placeFor(tx, key.workspaceId, userId)
+        const check = await readCheck(tx, key, new Date(env.now()))
         return {
           task: taskJson(task),
           address: address && addressJson(address),
           triggers: await shownTriggers(tx, env, userId, await triggersOfTask(tx, key), new Date(env.now())),
           waiting: count === 0 ? null : { count, reason: queue?.reason ?? 'waking', since: iso(queue?.since ?? task.lastMessageAt ?? new Date(env.now())), nextTryAt: queue && queue.tries > 0 && queue.nextAt ? iso(queue.nextAt) : null },
           skipped: task.limitSkipped,
+          check: check && (await checkJson(tx, key, check)),
           messages: messages.slice(0, TASK_START_LIMITS.contents).map(messageJson),
           more: messages.length > TASK_START_LIMITS.contents,
           known: knownFields(await contentsOf(tx, key)),
@@ -206,20 +210,22 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         const task = await taskOr404(tx, key, { lock: true })
         const message = await readMessage(tx, key, params.messageId.toLowerCase())
         if (!message) throw new ApiError('not_found')
+        if (message.state === 'checking') throw new ApiError('conflict', 'The check of the task looks at this message still.', { details: { reason: 'checking' } })
+        if (message.state === 'asking') throw new ApiError('conflict', 'This message waits for an answer: say whether it runs.', { details: { reason: 'asking' } })
         if (message.state === 'waiting') throw new ApiError('conflict', 'This message waits for its workspace already.', { details: { reason: 'waiting' } })
         if (message.content === null || message.number === null) throw new ApiError('conflict', 'What this message held is not kept any more, so the task cannot start from it again.', { details: { reason: 'no_content' } })
-        if (!task.enabled) throw new ApiError('task_off', 'This task is switched off. Switch it on first.')
         const now = new Date(env.now())
-        const full = fullNow(task.full, now.getTime())
-        // it would be skipped at once: whoever pressed the button hears it now
-        if (full && !full.waits) throw new ApiError('conflict', 'A limit of this task is reached, so it starts nothing now. Raise the limit for today, or wait.', { details: { reason: full.reason } })
+        checkRoom(task, now.getTime())
+        // before the message is there: whoever writes several of these rows takes the queue of the workspace last
+        await turnedAround(tx, key, message.id, actor.userId, now)
         const content = JSON.parse(message.content) as Content
         const again = { title: message.title, content, bytes: Buffer.byteLength(message.content), keyHash: null, inNameOf: actor.userId, againOf: message.number }
         // of a trigger it says which one still; a person starts it, so it is about nothing that could go round in a circle
-        const from = message.startId && message.event ? { startId: message.startId, event: message.event, why: whyOf(message.why), subject: null, chainDepth: 0 } : null
-        const { taken, isNew } = await addMessages(tx, key, [from ? { ...again, kind: 'trigger', trigger: from } : { ...again, kind: 'address' }], now)
+        const from = message.event ? { startId: message.startId, event: message.event, why: whyOf(message.why), subject: null, chainDepth: 0 } : null
+        const { taken, isNew } = await addMessages(tx, key, [from ? { ...again, kind: from.startId ? 'trigger' : 'event', trigger: from } : { ...again, kind: 'address' }], now)
         const [one] = taken
         if (one?.result !== 'taken') throw new ApiError('conflict', 'Too many messages of this task wait for its workspace already.', { details: { reason: 'too_many' } })
+        await keepCheck(tx, message.id, one.id)
         if (isNew) await planStart(tx, env, key.workspaceId, now)
         await env.audit.record(
           {
@@ -233,6 +239,18 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
           tx,
         )
         return { message: messageJson((await readMessage(tx, key, one.id))!) }
+      },
+    },
+    'tasks.messages.decide': {
+      authz: onWorkspace('workspace.tasks.run'),
+      rateLimit: TASK_WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const key = keyOf(params)
+        const id = params.messageId.toLowerCase()
+        await decide(tx, env, actorOf(ctx), key, id, body.run)
+        return { message: messageJson((await readMessage(tx, key, id))!) }
       },
     },
   }

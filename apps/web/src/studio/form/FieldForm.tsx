@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-react'
-import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
+import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField, type Named } from '@nexgile/agent-spec/forms'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { groupsOfField, groupsOfWay, groupsOfWord, type GroupsOn, isOn, waysGroup } from '@nexgile/agent-spec/new-parts'
@@ -32,7 +32,8 @@ export interface FormContext {
   /** Opens the form of a thing that a field names. */
   onOpen?(part: PartName, id: string): void
   /** Makes a new thing of this kind for a field: `use` puts its name in. `at`: where the field stands. */
-  onNew?(part: PartName, use: (id: string) => void, at: StepPath): void
+  /** `kind`: of a connection, where only one kind of it fits. */
+  onNew?(part: PartName, use: (id: string) => void, at: StepPath, kind?: string): void
   /** The first sentence of the check about exactly this field. */
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
@@ -47,6 +48,10 @@ export interface FormContext {
   below?(path: StepPath, field: FormField): ReactNode
   /** Another way to a value than writing it, which the page has for this field: what a company has set up in one of its systems (CNX-7). */
   offers?(field: FormField, label: string, set: (value: Json | undefined) => void): ReactNode
+  /** Where the names are not in the files, such as in a map of thousands of entries: what somebody finds them with. Null: the list of the names in the files. */
+  named?(of: readonly Named[], control: ControlProps, name: string, set: (name: string | undefined) => void): ReactNode | null
+  /** What the page calls a field, where it has another word than Studio. */
+  calls?(field: FormField): string | null
   /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
   asTyped?: boolean
 }
@@ -89,8 +94,10 @@ const kindOf = (field: FormField | undefined): string | undefined => {
 }
 function useLabel() {
   const { t } = useTranslation()
-  const { part } = useForm()
+  const { part, calls } = useForm()
   return (field: FormField, group?: FormField): string => {
+    const own = calls?.(field)
+    if (own) return own
     if (field.title) return field.title
     if (typeof field.name === 'number') return t('studio.form.entry', { number: field.name + 1 })
     // Names that a person chose, and the ones of an input, are no words of the format
@@ -295,8 +302,10 @@ const NEW = '\u0000new:'
 
 function Name({ field: { value, isRequired, path }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
   const { t } = useTranslation()
-  const { onOpen, onNew } = useForm()
+  const { onOpen, onNew, named } = useForm()
   const name = typeof value === 'string' ? value : ''
+  const own = named?.(input.of, control, name, (next) => void onCommit(next))
+  if (own) return own
   const isThere = input.names.some((one) => one.name === name)
   const makes = onNew ? input.of : []
   const of = input.of.find(({ before }) => name.startsWith(before) && name !== '')
@@ -309,7 +318,7 @@ function Name({ field: { value, isRequired, path }, input, onCommit, ...control 
           if (!chosen.startsWith(NEW)) return void onCommit(chosen || undefined)
           // The new one gets its name later, when the list shows the old choice again
           const made = input.of[Number(chosen.slice(NEW.length))]!
-          onNew!(made.part, (id) => onCommit(made.before + id), path)
+          onNew!(made.part, (id) => onCommit(made.before + id), path, made.kind)
         }}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}
@@ -385,6 +394,8 @@ function Unknown({ field: { name, value } }: { field: FormField }) {
 function titleOf(value: unknown, instead: string): string {
   if (!isFields(value)) return instead
   for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column', 'repository']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
+  // Somebody outside the company. A value of the run is no name before the run has it
+  for (const name of ['name', 'email']) if (typeof value[name] === 'string' && value[name] !== '' && !value[name].includes('${')) return value[name]
   return instead
 }
 
@@ -470,7 +481,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
       })}
       {isAdding && !isOfGroups && (
         <div data-field={keyOf(next)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsAdding(false); toNext() } }}>
-          <NewSimple path={path} index={items.length} label={t('studio.form.addTo', { name: label })} onDone={() => { setIsAdding(false); toNext() }} />
+          <NewSimple path={path} index={items.length} list={label} onDone={() => { setIsAdding(false); toNext() }} />
         </div>
       )}
       {!disabled && !isFull && !isAdding && (
@@ -499,18 +510,19 @@ function Single({ field, label }: { field: FormField; label: string }) {
   )
 }
 
-/** The next entry of a list of simple values. It is written as soon as it says something. */
-function NewSimple({ path, index, label, onDone }: { path: StepPath; index: number; label: string; onDone(): void }) {
+/** The next entry of a list of simple values, `list` by its name. It is written as soon as it says something, and the change is said about the list. */
+function NewSimple({ path, index, list, onDone }: { path: StepPath; index: number; list: string; onDone(): void }) {
+  const { t } = useTranslation()
   const form = useForm()
   const { files, file, systems } = form
   const field = useMemo(() => formAt(files, file, [...path, index], systems), [files, file, path, index, systems])
   if (!field) return null
   return (
-    <Context.Provider value={{ ...form, onSet: (at, value, name) => {
-      if (value !== undefined && value !== '' && form.onSet(at, value, name) === false) return false
+    <Context.Provider value={{ ...form, onSet: (at, value) => {
+      if (value !== undefined && value !== '' && form.onSet(at, value, list) === false) return false
       onDone()
     } }}>
-      <Single field={{ ...field, value: undefined }} label={label} />
+      <Single field={{ ...field, value: undefined }} label={t('studio.form.addTo', { name: list })} />
     </Context.Provider>
   )
 }

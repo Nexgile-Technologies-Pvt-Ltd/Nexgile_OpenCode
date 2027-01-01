@@ -1,0 +1,366 @@
+diff --git a/dist/yjs.cjs b/dist/yjs.cjs
+index a29f8ef..e3db9ef 100644
+--- a/dist/yjs.cjs
++++ b/dist/yjs.cjs
+@@ -3525,18 +3525,33 @@ const popStackItem = (undoManager, stack, eventType) => {
+        * @type {Array<Item>}
+        */
+       const itemsToDelete = [];
++      /**
++       * Nexgile patch: what goes, as ranges of ids: an item can be split until it is deleted.
++       * @type {Array<{ client: number, clock: number, len: number }>}
++       */
++      const rangesToDelete = [];
+       let performedChange = false;
+       iterateDeletedStructs(transaction, stackItem.insertions, struct => {
+         if (struct instanceof Item) {
+-          if (struct.redone !== null) {
+-            let { item, diff } = followRedone(store, struct.id);
+-            if (diff > 0) {
+-              item = getItemCleanStart(transaction, createID(item.id.client, item.id.clock + diff));
++          // Nexgile patch: one letter after the other. An item that was deleted and redone can be split since, or be one with its neighbours:
++          // then a part of it stayed, or what somebody else wrote beside it went as well.
++          let at = 0;
++          while (at < struct.length) {
++            let found = struct;
++            let diff = at;
++            let same = struct.length - 1 - diff;
++            while (found.redone !== null) {
++              const clock = found.redone.clock + diff;
++              const next = getItem(store, createID(found.redone.client, clock));
++              if (!(next instanceof Item)) break
++              diff = clock - next.id.clock;
++              same = Math.min(same, next.length - 1 - diff);
++              found = next;
+             }
+-            struct = item;
+-          }
+-          if (!struct.deleted && scope.some(type => type === transaction.doc || isParentOf(/** @type {AbstractType<any>} */ (type), /** @type {Item} */ (struct)))) {
+-            itemsToDelete.push(struct);
++            if (!found.deleted && scope.some(type => type === transaction.doc || isParentOf(/** @type {AbstractType<any>} */ (type), /** @type {Item} */ (found)))) {
++              rangesToDelete.push({ client: found.id.client, clock: found.id.clock + diff, len: same + 1 });
++            }
++            at += same + 1;
+           }
+         }
+       });
+@@ -3553,6 +3568,11 @@ const popStackItem = (undoManager, stack, eventType) => {
+       itemsToRedo.forEach(struct => {
+         performedChange = redoItem(transaction, struct, itemsToRedo, stackItem.insertions, undoManager.ignoreRemoteMapChanges, undoManager) !== null || performedChange;
+       });
++      rangesToDelete.forEach(({ client, clock, len }) => {
++        iterateStructs(transaction, /** @type {Array<GC|Item>} */ (store.clients.get(client)), clock, len, struct => {
++          if (struct instanceof Item && !struct.deleted) itemsToDelete.push(struct);
++        });
++      });
+       // We want to delete in reverse order so that children are deleted before
+       // parents, so we have more information available when items are filtered.
+       for (let i = itemsToDelete.length - 1; i >= 0; i--) {
+@@ -9654,6 +9674,46 @@ const splitItem = (transaction, leftItem, diff) => {
+  */
+ const isDeletedByUndoStack = (stack, id) => array__namespace.some(stack, /** @param {StackItem} s */ s => isDeleted(s.deletions, id));
+ 
++/**
++ * Nexgile patch: what became of `item` in `parentItem`, one letter after the other: its end when something comes behind it (`isLeft`), else its
++ * beginning. An item can have been split since it was redone, and an item that is not redone yet must not be split here.
++ *
++ * @param {Transaction} transaction
++ * @param {Item} item
++ * @param {Item|null} parentItem
++ * @param {boolean} isLeft
++ * @return {Item|null}
++ *
++ * @private
++ * @function
++ */
++const redoneIn = (transaction, item, parentItem, isLeft) => {
++  const store = transaction.doc.store;
++  let at = isLeft ? item.length - 1 : 0;
++  while (at >= 0 && at < item.length) {
++    let found = item;
++    let diff = at;
++    // how many letters farther on are surely in the same items
++    let same = isLeft ? diff : item.length - 1 - diff;
++    while (found.redone !== null) {
++      const clock = found.redone.clock + diff;
++      const next = getItem(store, createID(found.redone.client, clock));
++      if (!(next instanceof Item)) break
++      diff = clock - next.id.clock;
++      same = Math.min(same, isLeft ? diff : next.length - 1 - diff);
++      // redone beside itself: what it became is a neighbour of its own, and that one's place counts
++      if (found === item && next.parent === item.parent) break
++      found = next;
++    }
++    if (/** @type {AbstractType<any>} */ (found.parent)._item === parentItem) {
++      const id = createID(found.id.client, found.id.clock + diff);
++      return isLeft ? /** @type {Item} */ (getItemCleanEnd(transaction, store, id)) : getItemCleanStart(transaction, id)
++    }
++    at += isLeft ? -(same + 1) : same + 1;
++  }
++  return null
++};
++
+ /**
+  * Redoes the effect of this operation.
+  *
+@@ -9693,44 +9753,49 @@ const redoItem = (transaction, item, redoitems, itemsToDelete, ignoreRemoteMapCh
+     }
+     while (parentItem.redone !== null) {
+       parentItem = getItemCleanStart(transaction, parentItem.redone);
++      // Nexgile patch: somebody else deleted the parent that was redone, and it is collected: nothing comes back there. Undo ended in an error.
++      if (!(parentItem instanceof Item)) return null
+     }
+   }
+   const parentType = parentItem === null ? /** @type {AbstractType<any>} */ (item.parent) : /** @type {ContentType} */ (parentItem.content).type;
+ 
+   if (item.parentSub === null) {
+     // Is an array item. Insert at the old position
++    // Nexgile patch: what stood on its left and comes back with it comes back first. In the order of their ids an item came back before its
++    // neighbours once those had been taken back before, and then words stood in another order than they were written ("ghijkl": "gijklh").
++    const before = [];
++    for (let n = item.left; n !== null; n = n.left) {
++      if (!redoitems.has(n)) continue
++      if (n.redone !== null) break
++      before.push(n);
++    }
++    while (before.length > 0) {
++      redoItem(transaction, /** @type {Item} */ (before.pop()), redoitems, itemsToDelete, ignoreRemoteMapChanges, um);
++    }
+     left = item.left;
+     right = item;
+-    // find next cloned_redo items
+-    while (left !== null) {
+-      /**
+-       * @type {Item|null}
+-       */
+-      let leftTrace = left;
+-      // trace redone until parent matches
+-      while (leftTrace !== null && /** @type {AbstractType<any>} */ (leftTrace.parent)._item !== parentItem) {
+-        leftTrace = leftTrace.redone === null ? null : getItemCleanStart(transaction, leftTrace.redone);
+-      }
+-      if (leftTrace !== null && /** @type {AbstractType<any>} */ (leftTrace.parent)._item === parentItem) {
+-        left = leftTrace;
+-        break
+-      }
+-      left = left.left;
+-    }
+-    while (right !== null) {
+-      /**
+-       * @type {Item|null}
+-       */
+-      let rightTrace = right;
+-      // trace redone until parent matches
+-      while (rightTrace !== null && /** @type {AbstractType<any>} */ (rightTrace.parent)._item !== parentItem) {
+-        rightTrace = rightTrace.redone === null ? null : getItemCleanStart(transaction, rightTrace.redone);
++    if (/** @type {AbstractType<any>} */ (item.parent)._item !== parentItem) {
++      // The parent was redone. Behind what its nearest left neighbour became there, else before what its nearest right one became, and directly
++      // beside it: what other neighbours became says nothing, two that stood apart can be one item by now.
++      while (left !== null) {
++        const trace = redoneIn(transaction, left, parentItem, true);
++        if (trace !== null) {
++          left = trace;
++          break
++        }
++        left = left.left;
+       }
+-      if (rightTrace !== null && /** @type {AbstractType<any>} */ (rightTrace.parent)._item === parentItem) {
+-        right = rightTrace;
+-        break
++      right = left === null ? item.right : left.right;
++      while (left === null && right !== null) {
++        const trace = redoneIn(transaction, right, parentItem, false);
++        if (trace !== null) {
++          right = trace;
++          left = right.left;
++          break
++        }
++        right = right.right;
+       }
+-      right = right.right;
++      if (left === null && right === null) right = parentType._start;
+     }
+   } else {
+     right = null;
+diff --git a/dist/yjs.mjs b/dist/yjs.mjs
+index bd77560..39347e8 100644
+--- a/dist/yjs.mjs
++++ b/dist/yjs.mjs
+@@ -3488,18 +3488,33 @@ const popStackItem = (undoManager, stack, eventType) => {
+        * @type {Array<Item>}
+        */
+       const itemsToDelete = [];
++      /**
++       * Nexgile patch: what goes, as ranges of ids: an item can be split until it is deleted.
++       * @type {Array<{ client: number, clock: number, len: number }>}
++       */
++      const rangesToDelete = [];
+       let performedChange = false;
+       iterateDeletedStructs(transaction, stackItem.insertions, struct => {
+         if (struct instanceof Item) {
+-          if (struct.redone !== null) {
+-            let { item, diff } = followRedone(store, struct.id);
+-            if (diff > 0) {
+-              item = getItemCleanStart(transaction, createID(item.id.client, item.id.clock + diff));
++          // Nexgile patch: one letter after the other. An item that was deleted and redone can be split since, or be one with its neighbours:
++          // then a part of it stayed, or what somebody else wrote beside it went as well.
++          let at = 0;
++          while (at < struct.length) {
++            let found = struct;
++            let diff = at;
++            let same = struct.length - 1 - diff;
++            while (found.redone !== null) {
++              const clock = found.redone.clock + diff;
++              const next = getItem(store, createID(found.redone.client, clock));
++              if (!(next instanceof Item)) break
++              diff = clock - next.id.clock;
++              same = Math.min(same, next.length - 1 - diff);
++              found = next;
+             }
+-            struct = item;
+-          }
+-          if (!struct.deleted && scope.some(type => type === transaction.doc || isParentOf(/** @type {AbstractType<any>} */ (type), /** @type {Item} */ (struct)))) {
+-            itemsToDelete.push(struct);
++            if (!found.deleted && scope.some(type => type === transaction.doc || isParentOf(/** @type {AbstractType<any>} */ (type), /** @type {Item} */ (found)))) {
++              rangesToDelete.push({ client: found.id.client, clock: found.id.clock + diff, len: same + 1 });
++            }
++            at += same + 1;
+           }
+         }
+       });
+@@ -3516,6 +3531,11 @@ const popStackItem = (undoManager, stack, eventType) => {
+       itemsToRedo.forEach(struct => {
+         performedChange = redoItem(transaction, struct, itemsToRedo, stackItem.insertions, undoManager.ignoreRemoteMapChanges, undoManager) !== null || performedChange;
+       });
++      rangesToDelete.forEach(({ client, clock, len }) => {
++        iterateStructs(transaction, /** @type {Array<GC|Item>} */ (store.clients.get(client)), clock, len, struct => {
++          if (struct instanceof Item && !struct.deleted) itemsToDelete.push(struct);
++        });
++      });
+       // We want to delete in reverse order so that children are deleted before
+       // parents, so we have more information available when items are filtered.
+       for (let i = itemsToDelete.length - 1; i >= 0; i--) {
+@@ -9617,6 +9637,46 @@ const splitItem = (transaction, leftItem, diff) => {
+  */
+ const isDeletedByUndoStack = (stack, id) => array.some(stack, /** @param {StackItem} s */ s => isDeleted(s.deletions, id));
+ 
++/**
++ * Nexgile patch: what became of `item` in `parentItem`, one letter after the other: its end when something comes behind it (`isLeft`), else its
++ * beginning. An item can have been split since it was redone, and an item that is not redone yet must not be split here.
++ *
++ * @param {Transaction} transaction
++ * @param {Item} item
++ * @param {Item|null} parentItem
++ * @param {boolean} isLeft
++ * @return {Item|null}
++ *
++ * @private
++ * @function
++ */
++const redoneIn = (transaction, item, parentItem, isLeft) => {
++  const store = transaction.doc.store;
++  let at = isLeft ? item.length - 1 : 0;
++  while (at >= 0 && at < item.length) {
++    let found = item;
++    let diff = at;
++    // how many letters farther on are surely in the same items
++    let same = isLeft ? diff : item.length - 1 - diff;
++    while (found.redone !== null) {
++      const clock = found.redone.clock + diff;
++      const next = getItem(store, createID(found.redone.client, clock));
++      if (!(next instanceof Item)) break
++      diff = clock - next.id.clock;
++      same = Math.min(same, isLeft ? diff : next.length - 1 - diff);
++      // redone beside itself: what it became is a neighbour of its own, and that one's place counts
++      if (found === item && next.parent === item.parent) break
++      found = next;
++    }
++    if (/** @type {AbstractType<any>} */ (found.parent)._item === parentItem) {
++      const id = createID(found.id.client, found.id.clock + diff);
++      return isLeft ? /** @type {Item} */ (getItemCleanEnd(transaction, store, id)) : getItemCleanStart(transaction, id)
++    }
++    at += isLeft ? -(same + 1) : same + 1;
++  }
++  return null
++};
++
+ /**
+  * Redoes the effect of this operation.
+  *
+@@ -9656,44 +9716,49 @@ const redoItem = (transaction, item, redoitems, itemsToDelete, ignoreRemoteMapCh
+     }
+     while (parentItem.redone !== null) {
+       parentItem = getItemCleanStart(transaction, parentItem.redone);
++      // Nexgile patch: somebody else deleted the parent that was redone, and it is collected: nothing comes back there. Undo ended in an error.
++      if (!(parentItem instanceof Item)) return null
+     }
+   }
+   const parentType = parentItem === null ? /** @type {AbstractType<any>} */ (item.parent) : /** @type {ContentType} */ (parentItem.content).type;
+ 
+   if (item.parentSub === null) {
+     // Is an array item. Insert at the old position
++    // Nexgile patch: what stood on its left and comes back with it comes back first. In the order of their ids an item came back before its
++    // neighbours once those had been taken back before, and then words stood in another order than they were written ("ghijkl": "gijklh").
++    const before = [];
++    for (let n = item.left; n !== null; n = n.left) {
++      if (!redoitems.has(n)) continue
++      if (n.redone !== null) break
++      before.push(n);
++    }
++    while (before.length > 0) {
++      redoItem(transaction, /** @type {Item} */ (before.pop()), redoitems, itemsToDelete, ignoreRemoteMapChanges, um);
++    }
+     left = item.left;
+     right = item;
+-    // find next cloned_redo items
+-    while (left !== null) {
+-      /**
+-       * @type {Item|null}
+-       */
+-      let leftTrace = left;
+-      // trace redone until parent matches
+-      while (leftTrace !== null && /** @type {AbstractType<any>} */ (leftTrace.parent)._item !== parentItem) {
+-        leftTrace = leftTrace.redone === null ? null : getItemCleanStart(transaction, leftTrace.redone);
+-      }
+-      if (leftTrace !== null && /** @type {AbstractType<any>} */ (leftTrace.parent)._item === parentItem) {
+-        left = leftTrace;
+-        break
+-      }
+-      left = left.left;
+-    }
+-    while (right !== null) {
+-      /**
+-       * @type {Item|null}
+-       */
+-      let rightTrace = right;
+-      // trace redone until parent matches
+-      while (rightTrace !== null && /** @type {AbstractType<any>} */ (rightTrace.parent)._item !== parentItem) {
+-        rightTrace = rightTrace.redone === null ? null : getItemCleanStart(transaction, rightTrace.redone);
++    if (/** @type {AbstractType<any>} */ (item.parent)._item !== parentItem) {
++      // The parent was redone. Behind what its nearest left neighbour became there, else before what its nearest right one became, and directly
++      // beside it: what other neighbours became says nothing, two that stood apart can be one item by now.
++      while (left !== null) {
++        const trace = redoneIn(transaction, left, parentItem, true);
++        if (trace !== null) {
++          left = trace;
++          break
++        }
++        left = left.left;
+       }
+-      if (rightTrace !== null && /** @type {AbstractType<any>} */ (rightTrace.parent)._item === parentItem) {
+-        right = rightTrace;
+-        break
++      right = left === null ? item.right : left.right;
++      while (left === null && right !== null) {
++        const trace = redoneIn(transaction, right, parentItem, false);
++        if (trace !== null) {
++          right = trace;
++          left = right.left;
++          break
++        }
++        right = right.right;
+       }
+-      right = right.right;
++      if (left === null && right === null) right = parentType._start;
+     }
+   } else {
+     right = null;

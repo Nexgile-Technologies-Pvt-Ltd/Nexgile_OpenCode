@@ -14,6 +14,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { type TrySheet, trySheetKey } from '@nexgile/agent-spec/studio-link'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -96,7 +97,7 @@ async function writeText(sheet: Locator, text: string, version: number): Promise
 async function saved(sheet: Locator, as: string): Promise<{ name: string; text: string }> {
   await sheet.locator('[data-sheet-save] > summary').click()
   const [download] = await Promise.all([sheet.page().waitForEvent('download'), sheet.locator(`[data-sheet-as=${as}]`).click()])
-  return { name: download.suggestedFilename(), text: await readFile(await download.path(), 'utf8') }
+  return { name: download.suggestedFilename(), text: await readFile(await savedAt(download), 'utf8') }
 }
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -200,8 +201,8 @@ test('the whole way with the real Runtime: a chart, the lines that one looks at,
 test('each kind is shown as what it is: a page that runs nothing, a document, a diagram, a picture, a program text, and what Studio cannot show', async ({ page, org, cspGuard, consoleGuard, requestGuard }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
-  // the browser says what it does not let out, and the test counts what gets out
-  for (const guard of [cspGuard, consoleGuard]) guard.allow(/evil\.example\.test|script-src 'none'/)
+  // the browser says what it does not let out or run, Safari without the words of the rule, and the test counts what gets out
+  for (const guard of [cspGuard, consoleGuard]) guard.allow(/evil\.example\.test|script-src 'none'|Refused to execute a script .* script-src directive/)
   requestGuard.allow('https://evil.example.test')
   const asked: string[] = []
   await page.route('https://evil.example.test/**', async (route) => {

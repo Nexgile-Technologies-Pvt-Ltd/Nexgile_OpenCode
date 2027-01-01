@@ -69,6 +69,8 @@ export const FeatureDesign = z.strictObject({
   /** The newest first. */
   behind: z.array(SpecNotInDesign).max(FEATURE_DESIGN_LIMITS.behind),
   behindCount: z.number().int().min(0),
+  /** Nothing of the feature is built, and its page says something else since the design was written: when it was last changed. Absent from an older server. */
+  pageChangedAt: Timestamp.nullable().optional(),
   /** Suggestions of the agent that wait on the design. */
   suggestions: z.number().int().min(0),
   /** The finished specs of the feature that have a design: what a first text is written from. */

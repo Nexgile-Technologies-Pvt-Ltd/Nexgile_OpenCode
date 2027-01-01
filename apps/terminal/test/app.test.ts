@@ -1,5 +1,6 @@
 /** The full screen with a made-up engine: what a person sees and what their keys do. */
 import { describe, expect, it } from 'bun:test'
+import { EngineGoneError } from '../src/engine/connection'
 import { SETTLES_MS } from '../src/screen/app'
 import { lineWidth } from '../src/screen/text'
 import { MadeUpEngine, show } from './support/engine'
@@ -39,6 +40,40 @@ describe('the full screen', () => {
     expect(shown.text()).not.toContain('waits')
   })
 
+  it('shows the first message from Enter on, and keeps it when the engine ends before the chat is made', async () => {
+    const engine = new MadeUpEngine()
+    const made = Promise.withResolvers<never>()
+    engine.answers.createSession = () => made.promise
+    const shown = show({ engine })
+    await shown.talk.start()
+    shown.type('Repair the voucher')
+    shown.key('enter')
+    expect(shown.text()).toContain('> Repair the voucher')
+    expect(shown.text()).not.toContain('What should be done here?')
+    engine.end()
+    made.reject(new EngineGoneError())
+    await shown.settle()
+    expect(shown.text()).toContain('> Repair the voucher  waits')
+    delete engine.answers.createSession
+    engine.comeBack()
+    await shown.settle()
+    expect(engine.called('sendMessage').map((args) => args[1])).toEqual(['Repair the voucher'])
+    expect(shown.text().split('Repair the voucher')).toHaveLength(2)
+  })
+
+  it('gives the first message back when no chat can be made for it', async () => {
+    const engine = new MadeUpEngine()
+    engine.answers.createSession = async () => { throw new Error('The folder is gone') }
+    const shown = show({ engine })
+    await shown.talk.start()
+    shown.type('Repair the voucher')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.talk.unsent).toEqual([])
+    expect(shown.app.editor.text).toBe('Repair the voucher')
+    expect(shown.text()).toContain('The folder is gone')
+  })
+
   it('shows steps folded, changes with their lines, and what failed in words', async () => {
     const shown = await chat()
     const { engine } = shown
@@ -50,6 +85,9 @@ describe('the full screen', () => {
     engine.say(step('t3', 'Edit', { file_path: '/work/shop/src/tax.ts', old_string: 'net * RATE', new_string: '(net - off) * RATE' }))
     engine.say(done('t3', 'Edit', 'ok'))
     engine.say({ type: 'text_complete', text: 'The basket takes the **voucher** off now.', turnId: 'turn', timestamp: 7 })
+    // Less than a cent is not nothing
+    engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.004 } })
+    expect(shown.rows()[0]).toMatch(/under 0\.01 US dollars$/)
     engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.18 } })
     const text = shown.text()
     expect(text).toMatch(/▸ .*1 failed/)
@@ -77,6 +115,45 @@ describe('the full screen', () => {
     await shown.settle()
     expect(engine.called('respondToPermission')).toEqual([['chat-1', 'p1', true, false, undefined]])
     expect(shown.text()).not.toContain('Allow this command?')
+  })
+
+  it('asks no longer once the turn was stopped', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'permission_request', request: { requestId: 'p1', sessionId: 'chat-1', toolName: 'Bash', command: 'npm test', description: '' } })
+    expect(shown.text()).toContain('Allow this command?')
+    shown.engine.say({ type: 'interrupted' })
+    expect(shown.text()).not.toContain('Allow this command?')
+  })
+
+  it('shows the mode that another window chose', async () => {
+    const shown = await chat()
+    expect(shown.rows()[0]).toContain('Manual')
+    shown.engine.say({ type: 'permission_mode_changed', permissionMode: 'safe' })
+    expect(shown.rows()[0]).toContain('Plan')
+  })
+
+  it('gives the words back when the engine does not take them', async () => {
+    const shown = await chat()
+    shown.engine.say({ type: 'complete' })
+    shown.engine.answers.sendMessage = async () => { throw new Error('The message is too long') }
+    shown.type('And the tax')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.app.editor.text).toBe('And the tax')
+    expect(shown.text()).toContain('The message is too long')
+  })
+
+  it('asks about a plan until it was answered, also in another window', async () => {
+    const shown = await chat()
+    const plan = { id: 'plan-1', role: 'plan', content: 'First the test, then the voucher.', timestamp: 3 }
+    shown.engine.say({ type: 'plan_submitted', message: plan })
+    shown.engine.say({ type: 'complete' })
+    expect(shown.text()).toContain('❯ ')
+    expect(shown.talk.chat!.asks.map((ask) => ask.kind)).toEqual(['plan'])
+    const session = shown.engine.sessions.get('chat-1')!
+    shown.engine.sessions.set('chat-1', { ...session, isProcessing: false, messages: [{ ...plan, planDecision: 'accepted' }] } as unknown as typeof session)
+    await shown.talk.chat!.load()
+    expect(shown.talk.chat!.asks).toEqual([])
   })
 
   it('takes a no with words to the agent', async () => {
@@ -114,12 +191,30 @@ describe('the full screen', () => {
     shown.key('escape')
     await shown.settle()
     expect(shown.engine.called('cancelProcessing')).toEqual([['chat-1']])
+    shown.engine.say({ type: 'interrupted' })
+    shown.engine.say({ type: 'complete' })
     shown.type('half a sentence')
     shown.key('text', { text: 'c', ctrl: true })
     expect(shown.text()).toContain('Press Ctrl+C again to leave')
     expect(shown.text()).toContain('> Write a message')
     expect(shown.quits).toBe(0)
     shown.key('text', { text: 'c', ctrl: true })
+    expect(shown.quits).toBe(1)
+  })
+
+  it('never leaves an agent at work with a Ctrl+C that was meant to stop it', async () => {
+    const shown = await chat()
+    const press = () => shown.key('text', { text: 'c', ctrl: true })
+    shown.engine.say(step('t1', 'Bash', { command: 'sleep 100' }))
+    shown.type('half a sentence')
+    press()
+    expect(shown.text()).toContain('> Write a message')
+    expect(shown.text()).toContain('Press Ctrl+C again to stop the agent')
+    press()
+    await shown.settle()
+    expect([shown.quits, shown.engine.called('cancelProcessing')]).toEqual([0, [['chat-1']]])
+    expect(shown.text()).toContain('Press Ctrl+C again to leave')
+    press()
     expect(shown.quits).toBe(1)
   })
 
@@ -190,6 +285,128 @@ describe('the full screen', () => {
     expect(shown.engine.called('createSession')).toEqual([['workspace', expect.objectContaining({ model: 'made-up-flash', llmConnection: 'made-up', costLimitUsd: 2, workingDirectory: '/work/shop', codingMode: true })]])
   })
 
+  it('says what the agent may do at every width, whatever else the first line has no room for', async () => {
+    for (const mode of ['safe', 'ask', 'allow-all'] as const) {
+      const name = { safe: 'Plan', ask: 'Manual', 'allow-all': 'Bypass permissions' }[mode]
+      for (const folder of ['/work/shop', '/work/a · folder with a long name of its own', 'C:\\work\\shop']) {
+        for (const columns of [name.length, 20, 24, 30, 44, 60, 72, 80, 120]) {
+          if (columns < name.length) continue
+          const shown = show({ columns, folder, wishes: { mode, costLimitUsd: 12 } })
+          await shown.talk.start()
+          const [first] = shown.rows()
+          expect([columns, first]).toEqual([columns, expect.stringMatching(new RegExp(`(^|· )${name}( |$)`))])
+          expect(first!.length).toBeLessThanOrEqual(columns)
+        }
+      }
+    }
+    // What goes first is what the person knows best
+    const at = async (columns: number) => { const shown = show({ columns }); await shown.talk.start(); return shown.rows()[0] }
+    expect([await at(60), await at(34), await at(26), await at(18), await at(8)]).toEqual(['/work/shop · main · Pro, medium · Manual', 'shop · main · Pro, medium · Manual', 'shop · main · Pro · Manual', 'Pro · Manual', 'Manual'])
+  })
+
+  it('puts the choices right under the question, also in a high window with a short chat', async () => {
+    const engine = new MadeUpEngine()
+    engine.answers = { isFolderTrusted: async () => false }
+    for (const rows of [24, 40, 80]) {
+      const shown = show({ engine, rows })
+      void shown.talk.start()
+      await shown.settle(20)
+      const lines = shown.rows()
+      const last = lines.findIndex((row) => row.includes('Trust only what you or your team wrote'))
+      expect(lines[last + 1]).toBe('')
+      expect(lines[last + 2]).toContain('❯ Yes, I trust this folder')
+      // The box stays where it is
+      expect(lines.at(-2)).toContain('> Write a message')
+    }
+  })
+
+  it('says the title of a failure once', async () => {
+    const shown = show()
+    await shown.talk.start()
+    shown.type('Go')
+    shown.key('enter')
+    await shown.settle(20)
+    shown.engine.say({ type: 'typed_error', error: { code: 'network_error', title: 'Connection Error', message: 'Could not reach the service.', actions: [], canRetry: true } })
+    await shown.settle(20)
+    expect(shown.text().match(/Connection Error/g)).toHaveLength(1)
+    expect(shown.text()).toContain('Connection Error: Could not reach the service.')
+  })
+
+  it('works with the model that was named, also when the first key comes after it', async () => {
+    const engine = new MadeUpEngine()
+    const all = await (engine.connection.api as unknown as { listLlmConnectionsWithStatus(): Promise<unknown[]> }).listLlmConnectionsWithStatus()
+    let isSetUp = false
+    engine.answers = { listLlmConnectionsWithStatus: async () => (isSetUp ? all : []), testLlmConnectionSetup: async () => ({ success: true }), setupLlmConnection: async () => { isSetUp = true; return { success: true } } }
+    const shown = show({ engine, wishes: { model: 'flash' }, env: { DEEPSEEK_API_KEY: 'made-up' } })
+    void shown.talk.start()
+    shown.type('Go')
+    shown.key('enter')
+    await shown.settle(20)
+    expect(shown.text()).toContain('Use the key in DEEPSEEK_API_KEY')
+    await shown.settle(450)
+    shown.key('enter')
+    await shown.settle(40)
+    expect(engine.called('createSession')).toEqual([['workspace', expect.objectContaining({ model: 'made-up-flash', llmConnection: 'made-up' })]])
+    expect(shown.rows()[0]).toContain('Flash, medium')
+  })
+
+  describe('a chat that is gone on with', () => {
+    const old = { id: 'old', messages: [{ id: 'm1', role: 'user', content: 'Before', timestamp: 1 }], isProcessing: false, lastMessageAt: 1, model: 'made-up-pro', llmConnection: 'made-up', permissionMode: 'allow-all', thinkingLevel: 'low', enabledSourceSlugs: ['notes'] }
+    const wishes = { model: 'flash', mode: 'safe', thinking: 'high', costLimitUsd: 2, sources: ['Tickets'] } as const
+    const shop = () => {
+      const engine = new MadeUpEngine()
+      for (const id of ['old', 'other']) engine.sessions.set(id, structuredClone({ ...old, id, name: `The ${id} one` }) as never)
+      engine.answers = { getSources: async () => [{ config: { slug: 'tickets', name: 'Tickets' } }] }
+      return engine
+    }
+    const told = (engine: MadeUpEngine) => engine.calls.filter((call) => ['sessionCommand', 'setSessionModel', 'sendMessage'].includes(call.name)).map(({ name, args }) => (name === 'sessionCommand' ? [args[0], args[1]] : [name, args[0]]))
+    const all = (id: string) => [
+      [id, { type: 'setPermissionMode', mode: 'safe' }], [id, { type: 'setThinkingLevel', level: 'high' }], [id, { type: 'setCostLimit', usd: 2 }],
+      ['setSessionModel', id], [id, { type: 'setSources', sourceSlugs: ['notes', 'tickets'] }],
+    ]
+    const settings = (engine: MadeUpEngine) => told(engine).filter((one) => !(one[1] as { type?: string }).type || /^set(Perm|Think|Cost|Sour)/.test((one[1] as { type: string }).type))
+
+    it('takes over what the call says, before the message goes out', async () => {
+      const engine = shop()
+      const shown = show({ engine, wishes: { ...wishes, sources: [...wishes.sources] }, isGoingOn: true })
+      shown.type('Go')
+      shown.key('enter')
+      await shown.talk.start(async () => 'old')
+      await shown.settle(20)
+      expect(settings(engine)).toEqual([...all('old'), ['sendMessage', 'old']])
+      expect(engine.called('setSessionModel')).toEqual([['old', 'workspace', 'made-up-flash', 'made-up']])
+      // Another chat that is opened from here stays as it is
+      await shown.talk.open('other')
+      expect(settings(engine).length).toBe(6)
+    })
+
+    it('does so for the one that is chosen from the list too, and for a new one not twice', async () => {
+      const engine = shop()
+      const shown = show({ engine, wishes: { ...wishes, sources: [...wishes.sources] }, isGoingOn: true })
+      await shown.talk.start()
+      await shown.talk.open('other')
+      expect(settings(engine)).toEqual(all('other'))
+      const anew = show({ engine: shop(), wishes: { mode: 'safe' }, isGoingOn: true })
+      await anew.talk.start()
+      anew.type('Go')
+      anew.key('enter')
+      await anew.settle(20)
+      expect(settings(anew.engine)).toEqual([['sendMessage', 'chat-3']])
+    })
+
+    it('sends nothing when it can not be so', async () => {
+      const engine = shop()
+      engine.answers.sessionCommand = async () => { throw new Error('This organisation does not allow it') }
+      const shown = show({ engine, wishes: { mode: 'safe' }, isGoingOn: true })
+      shown.type('Go')
+      shown.key('enter')
+      await expect(shown.talk.start(async () => 'old')).rejects.toThrow('This organisation does not allow it')
+      await shown.settle(20)
+      expect(engine.called('sendMessage')).toEqual([])
+      expect(shown.talk.unsent).toEqual(['Go'])
+    })
+  })
+
   it('asks for trust before anything of the folder runs, and sends nothing until then', async () => {
     const engine = new MadeUpEngine()
     let isTrusted = false
@@ -201,6 +418,10 @@ describe('the full screen', () => {
     await shown.settle(20)
     expect(shown.text()).toContain('Do you trust the files in this folder?')
     expect(engine.called('sendMessage')).toEqual([])
+    // An Enter that was on its way trusts nothing
+    shown.key('enter')
+    await shown.settle(SETTLES_MS + 10)
+    expect(engine.called('addTrustedFolder')).toEqual([])
     shown.key('enter')
     await shown.settle(20)
     expect(engine.called('addTrustedFolder')).toEqual([['/work/shop']])

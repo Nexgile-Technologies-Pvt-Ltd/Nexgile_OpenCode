@@ -11,7 +11,8 @@ credential check. The same text gives the same findings in both.
 - The open document is serialized with SPC-15's serializer 400 ms after the last change (anyone's) and checked, with
   the spec's other documents as stored, in a Web Worker (`apps/web/src/specs/checks/`). Typing never waits for it.
 - The checks start once the document has loaded (its collaborative content has arrived), so the first run is never of
-  an empty document.
+  an empty document. A document that is there is checked at once, without that wait: the number of what was found stands
+  with the rest of the page. One of more than 1,000 blocks is drawn first.
 - Each finding of the open document is underlined on its text: an error wavy, a warning dashed, an info dotted, in the
   severity's colour. The findings on the same text are one underline, in the most severe one's style, naming every
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder
@@ -34,7 +35,7 @@ credential check. The same text gives the same findings in both.
 - The project's terms ([terms.md](terms.md)) are read at most every 30 s while the document is open, and a list that
   changed starts another run. **Replace** under a word that is not to be used adds a suggestion with the agreed one; it
   shows to people who may suggest. System design documents are checked for terms and placeholders only, and so is the page
-  of a feature, except for its numbered requirements: with `specs.full_depth` they are checked like those of a spec (the EARS
+  of a feature, except for its numbered requirements: they are checked like those of a spec (the EARS
   form, words without a measure, what is written twice, a requirement that says nothing about what goes wrong).
 - A vague word that the catalogue of quality targets has questions for ("fast", "secure") has **Set a target**, which
   opens [Choose quality targets](quality-targets.md) with that topic, for people who may edit the document. Which criteria
@@ -260,12 +261,12 @@ the agent works in the chat they fold to one line; a card that stops the person,
 |---|---|---|
 | **Code and requirement differ** (or design, or this page) | a [difference](drift-checks.md#differences) between the code and a passage of this page waits for a decision | **Decide** opens the question beside the text |
 | **This page and another one differ** | the same between two documents | **Decide** |
-| **N places still say "14 days"** | a rule of this feature was changed to another value since its code was read ("21 days"), and other places still say the old one: a rule of the same feature, its design, or a rule of another feature that rests on the same lines of code. It goes when they say something else, or when code is named for the new words | **Let the agent suggest the changes** opens the agent with the rule, both values and the places; nothing changes before somebody accepts it. Who may not suggest gets **Look at the first**. While `specs.full_depth` is on, [the list of the places that still have the old value](value-changes.md) opens beside the page as soon as the rule changes |
+| **N places still say "14 days"** | a rule of this feature was changed to another value since its code was read ("21 days"), and other places still say the old one: a rule of the same feature, its design, or a rule of another feature that rests on the same lines of code. It goes when they say something else, or when code is named for the new words | **Let the agent suggest the changes** opens the agent with the rule, both values and the places; nothing changes before somebody accepts it. Who may not suggest gets **Look at the first**. [The list of the places that still have the old value](value-changes.md) opens beside the page as soon as the rule changes |
 | **N open flags on this page** | open [comments that say what is wrong](comments.md#the-kind-of-a-comment) and can be gone through | **Go through them with me** begins with the first question ([one at a time](comments.md#go-through-them-one-question-at-a-time)) |
 | **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
-| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about. A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
+| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about; or, while nothing of a feature is built, its page has [another rule than when its design was written](features.md#how-a-feature-works-inside). A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
 | **N work items were begun with other words** | work items of the spec that somebody began, or finished, name requirements that [say something else since](work-items.md#when-a-requirement-changes) | **Open SHOP-4**, or **See the items** for the list of them; there **It still fits** or a new state settles each |
 | **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked. Cases without an answer keep it from nothing: the card says how many there are | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
@@ -294,18 +295,18 @@ once the requirements are approved again, or were left alone for ten minutes, an
 ## Is it complete?
 
 When an agent has written requirements, a second agent looks whether something is missing, and the gaps are filled before a person reads the page (DPH-5).
-It is behind the switch `specs.full_depth`. While that is off nothing is looked at, and a check that is at work ends.
 
 **When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
 agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together, also when somebody accepts it at once. A person can
-have a page looked at with **Fill the gaps** under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
+have a page looked at with **Fill the 3 gaps** (as many as are open) under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
 
 **What.** Two readers go over the page, beside each other:
 
 1. The first goes through each requirement with the [cases of the project](templates.md) and says of each case where it is answered, that it is not
    needed and why, or that nothing answers it. It never sees what the writing agent thought. Where the words of the requirement bring
    a case up, its "answered" or "not needed" is then asked about once more: a sentence that is about something else does not answer a case. What does not hold is
-   a gap for the writing agent. When that one finds the case answered or not needed too, two of three say so and it is settled.
+   a gap for the writing agent, and so is an answer to **Each field and button**, **Dates and languages**, **Done twice** or **Two people at once** whose
+   sentence has no word of it, also when both looks take it for one ("shows the price before the member confirms" names no field and no button). When that one finds the case answered or not needed too, two of three say so and it is settled.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
    What people of the project decided under [Open points](open-points.md) is one of these sources, and it holds where a document says something else. So does
@@ -318,6 +319,11 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 The writing agent then closes what they found, with a new criterion, with the words of the page that say it already, or with the reason why none is needed, and
 the first reader looks again at what is new. A rule of the page that holds for everything ("of two changes the first is saved") answers its case for each requirement.
 That happens three times at most.
+
+Last, on a page of a feature that is still a card, the agent holds each criterion that names a source against all sources once more. A writer goes one step further than the
+source in about one of five without saying so: the brief says "reminded after three working days", and the criterion says from which day they count. Such a criterion
+stays as it is and keeps its source, and is marked as **concluded**, with what the sources say and what they leave open. So a person sees what is still theirs to decide. A
+criterion that this check wrote because it follows from another one of the page says that too. What a person decided is not looked at.
 
 **What becomes of it.**
 
@@ -344,7 +350,7 @@ That happens three times at most.
 
 - **Under the answer** in the chat, in one line: how many requirements the second agent looks at, with **Stop**; then what it added, how many questions are
   left with **Show the questions**, what it cost, and **Go on** where it ended early.
-- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the gaps**, and
+- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the 3 gaps**, and
   **Show what is open**.
 - **Under the requirement**, in a box: "Open question.", what nobody says, and a button for each answer. **Ask …** asks the person who might know in a comment.
   **Something else …** opens the comment, for an answer in your own words. When somebody changed the line, the answers go and the question stays. A page with
@@ -354,9 +360,11 @@ That happens three times at most.
 
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
 writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run, and may take what its
-requirements usually cost with the model of the run, also when that is more than one agent job may cost. The answer says what it
-did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's
-limit was reached, says why, and what it did not look at can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
+requirements usually cost with the model of the run, also when that is more than one agent job may cost. When what works in the run holds the rest of the budget,
+the check waits until some of it ended, and the run doesn't end before it: only when nothing works any more and less than US$0.05 is left it says that the budget is
+used up. The answer says what it did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. It has ten minutes. The time in
+which it waits for a free place on the machine of the workspace, because the agents of a long run write there, does not count, up to 20 minutes. A check that ended early,
+for example because the day's limit was reached or its time was over, says why, and what it did not look at, and the gaps that it did not come to, can be looked at later. Until then each page that it did not reach has a flag for it in the list of the pages, also
 when the check never began because the budget of a run was used up, and [the report](recovery-runs.md#the-report) names these pages under **What is missing**.
 
 When the server that works on a check is killed, another one goes on with it after about two minutes, from the last step that was kept: nothing is written twice,

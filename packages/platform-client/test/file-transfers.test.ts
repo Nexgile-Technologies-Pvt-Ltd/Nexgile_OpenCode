@@ -37,8 +37,8 @@ const ID = '0195d8a4-6c1e-7a00-8000-000000000001'
 const MiB = 1024 * 1024
 
 describe('limits', () => {
-  test('480 MiB up (one signed PUT, the Library limit), 2 GiB down, 200 MiB into a preview', () => {
-    expect(WORKSPACE_UPLOAD_MAX_BYTES).toBe(480 * MiB)
+  test('1 GiB up (in parts, the Library limit), 2 GiB down, 200 MiB into a preview', () => {
+    expect(WORKSPACE_UPLOAD_MAX_BYTES).toBe(1024 * MiB)
     expect(WORKSPACE_DOWNLOAD_MAX_BYTES).toBe(2 * 1024 * MiB)
     expect(WORKSPACE_PREVIEW_MAX_BYTES).toBe(200 * MiB)
     expect(FILE_TRANSFERS_IN_FLIGHT_PER_PERSON).toBe(4)

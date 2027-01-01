@@ -54,6 +54,8 @@ export class CodeMachines {
   private readonly pushed = new Map<string, Pushed>()
   /** What a machine is making or has made, until it is started again (`restart`). */
   private readonly packs = new Map<string, { ask: string; asked: number; answer: CodePackAnswer | null; bytes: Buffer | null }>()
+  /** What it says before a file is there, one word for each time it is asked. */
+  steps: ReadonlyArray<'cloning' | 'indexing' | 'writing'> = ['cloning', 'indexing', 'writing']
   /** Said instead of the real answer; null: the real one. */
   says: (call: AskedOfMachine) => CodePackAnswer | CodePackPiece | Error | null = () => null
   constructor(private readonly runs: (workspaceId: string) => Promise<string | null>) {}
@@ -62,6 +64,10 @@ export class CodeMachines {
   async push(repositoryId: string, files: Record<string, string>, commit = sha256(crypto.getRandomValues(new Uint8Array(20))).slice(0, 40), graph: Buffer | null = Buffer.from(`graph of ${commit}`)): Promise<string> {
     this.pushed.set(repositoryId, { commit, files: Object.keys(files).length, index: await indexOf(files, commit), graph })
     return commit
+  }
+  /** The same commit with an index that was made elsewhere (test/load). */
+  replaceIndex(repositoryId: string, index: Buffer, files: number): void {
+    this.pushed.set(repositoryId, { ...this.pushed.get(repositoryId)!, index, files })
   }
   empty(repositoryId: string): void {
     this.pushed.delete(repositoryId)
@@ -91,7 +97,7 @@ export class CodeMachines {
     let pack = this.packs.get(id)
     if (pack?.ask !== request.ask) this.packs.set(id, (pack = { ask: request.ask, asked: 0, answer: null, bytes: null }))
     if (pack.answer) return pack.answer
-    const step = (['cloning', 'indexing', 'writing'] as const)[pack.asked++]
+    const step = this.steps[pack.asked++]
     if (step && !(request.kind === 'graph' && step === 'cloning')) return { state: 'making', step }
     const pushed = this.pushed.get(request.repositoryId)
     if (!pushed) return (pack.answer = { state: 'failed', code: 'empty' })
@@ -191,7 +197,7 @@ export interface HostedCodeWorld {
   close(): Promise<void>
 }
 
-export async function hostedCodeWorld(tag: string, o: { runners?: Partial<PlatformConfig['runners']>; config?: Partial<PlatformConfig> } = {}): Promise<HostedCodeWorld> {
+export async function hostedCodeWorld(tag: string, o: { runners?: Partial<PlatformConfig['runners']>; config?: Partial<PlatformConfig>; store?: ObjectStore } = {}): Promise<HostedCodeWorld> {
   const w = await orgsWorld()
   const ctx = await twoOrgs(w, tag)
   const base = testConfig()
@@ -200,7 +206,7 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
   const fake = new FakeRunnerProvider()
   const auditSink = createAuditSink({ db: w.t.db, env: 'test' })
   const metrics = createHttpMetrics()
-  const runners = createRunnerServices({ config, db: w.t.db, logger: logs.logger, metrics, auditSink, keys: w.deps.keys, now: () => w.clock.now, provider: fake, inProcess: false, quota: w.deps.usage.runnerQuota })
+  const runners = createRunnerServices({ config, db: w.t.db, logger: logs.logger, metrics, auditSink, keys: w.deps.keys, now: () => w.clock.now, provider: fake, machines: w.deps.ownMachines.runners, inProcess: false, quota: w.deps.usage.runnerQuota })
   const code = new CodeMachines(async (id) => {
     const [ws] = (await w.t.admin`select state, desired_state from workspaces where id = ${id}`) as Array<{ state: string; desired_state: string }>
     return ws?.state === 'running' && ws.desired_state === 'running' ? null : 'not_running'
@@ -209,13 +215,13 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
   const flags = new FlagService({
     env: 'test', source: dbFlagSource(w.t.db), logger: logs.logger, now: () => w.clock.now, definitions: FLAGS.map((flag) => (flag.key === HOSTED_CODE_FLAG ? { ...flag, defaultOn: true } : flag)),
   })
-  const store = createMemoryStore({ baseUrl: 'http://127.0.0.1:4100', now: () => w.clock.now })
+  const store = o.store ?? createMemoryStore({ baseUrl: 'http://127.0.0.1:4100', now: () => w.clock.now })
   const objects = createObjectsService({ db: w.t.db, store, env: 'test', queue: createJobQueue(w.t.db), auditSink, now: () => w.clock.now, log: logs.logger })
   const runnerCalls = { callRunner: code.callRunner, subscribeRunner: () => { throw new Error('nobody listens to this machine') }, openConnections: () => 0, close: async () => {} } as unknown as AppDeps['runnerCalls']
   const deps = { ...w.deps, runners, runnerCalls, flags, objects, objectStore: store, auditSink, logger: logs.logger, metrics } as unknown as AppDeps
   const worker: HostedCodeWorld['worker'] = (changes = {}) => {
     const env = hostedCodeEnvOf({ ...deps, quotas: deps.usage.quotas })
-    return { ...env, flagOn: (orgId) => env.flagOn(orgId) && (isOn.orgs === null || isOn.orgs.has(orgId)), ...changes }
+    return { ...env, flagOn: (orgId) => env.flagOn(orgId) && (isOn.orgs === null || isOn.orgs.has(orgId)), momentMs: 0, ...changes }
   }
   const env = worker()
   let n = 0

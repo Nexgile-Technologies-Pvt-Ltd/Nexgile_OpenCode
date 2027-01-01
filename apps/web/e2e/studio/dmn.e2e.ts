@@ -4,6 +4,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -18,7 +19,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await closeStudio(page.request, org)
 })
 
@@ -78,7 +79,7 @@ test('a table goes into a DMN file and comes back as the same one, also with a f
     await page.goto(tablesPath(org, project, { rule: id }))
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-table-tool="save-dmn"]').click()])
     expect(file.suggestedFilename()).toBe(`${id}.dmn`)
-    return readFile((await file.path())!, 'utf8')
+    return readFile(await savedAt(file), 'utf8')
   }
   const text = await save('who-approves')
   await expect(page.getByText(en('studio.tables.dmn.told.saved'))).toBeVisible()
@@ -137,7 +138,7 @@ test('with the switch, each hit policy of the standard opens as this way, and go
       await page.locator('[data-value-field="days"]').fill('12')
       await expect(page.locator('[data-try-decided], [data-try-together]'), title).toContainText(says)
       const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-table-tool="save-dmn"]').click()])
-      const text = await readFile((await saved.path())!, 'utf8')
+      const text = await readFile(await savedAt(saved), 'utf8')
       for (const attribute of attributes.split(/ (?=aggregation)/)) expect(text).toContain(attribute)
       // nothing is saved here: the page asks before it is left
       await page.locator('[data-save-table]').click()

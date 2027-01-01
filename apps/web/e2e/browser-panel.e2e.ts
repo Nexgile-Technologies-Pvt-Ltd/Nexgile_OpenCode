@@ -38,10 +38,12 @@
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { orgsGoneElsewhere } from './support/people.ts'
 import { drawnAt, giveBack, GUIDE_REFUSAL, inPage, liveView, newChat, openPanel, openWithAddressBar, pagePointOf, screenPointOf, serveInRunner, sessionBrowserId, takeOver, type Target, terminalLines, terminalToggle, togglePanel, toolResults } from './support/live-view.ts'
 import { rescueCutLoads } from './support/load.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
@@ -209,7 +211,7 @@ async function joinAs(
   await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: target.workspaceId, userId }, body: { role } }))
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
   rescueCutLoads(page, { guard })
   const log = await recordLiveView(page, prefixes)
@@ -969,7 +971,7 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await shot(page, 'browser-panel-gif-preview')
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: en('web.files.download'), exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/\.gif$/)
-    expect((await readFile((await download.path())!)).equals(gif)).toBe(true)
+    expect((await readFile(await savedAt(download))).equals(gif)).toBe(true)
     await page.keyboard.press('Escape')
     await expect(picture).toHaveCount(0)
 

@@ -107,9 +107,9 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
               {some.map((one) => (
                 <li key={one.id} className="break-words">
                   {kind === 'workflow' ? (
-                    visible(one.title)
+                    <span id={`${id}-${kind}-${one.id}`}>{visible(one.title)}</span>
                   ) : (
-                    <Link to={areaPath(area.id, 'agents', name, one.id)} className="underline underline-offset-2">
+                    <Link id={`${id}-${kind}-${one.id}`} to={areaPath(area.id, 'agents', name, one.id)} className="underline underline-offset-2">
                       {visible(one.title)}
                     </Link>
                   )}
@@ -120,7 +120,7 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
                       {area.roles.includes('administrator') && (
                         <>
                           {' · '}
-                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} className="underline underline-offset-2">
+                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} aria-describedby={`${id}-${kind}-${one.id}`} className="underline underline-offset-2">
                             {t('connections.uses.giveAccess')}
                           </Link>
                         </>

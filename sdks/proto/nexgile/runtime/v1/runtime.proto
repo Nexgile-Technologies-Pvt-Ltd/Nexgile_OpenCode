@@ -507,6 +507,7 @@ message ListRunsRequest {
   optional string severity = 39;
   optional string rule = 40;
   optional string choice = 41;
+  optional string without = 42;
 }
 
 message RunPage {

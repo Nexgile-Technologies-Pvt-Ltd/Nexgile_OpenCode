@@ -6,46 +6,23 @@
 import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { Check, X } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { formatFileSize, Spinner } from '@nexgile/ui'
 import type { KeyDecision, MoveLook } from '@nexgile/shared/chat-moves/types'
 import type { MoveOrganisation, MoveProblem, MoveStep, MoveTargets, MoveUnderWay } from '@nexgile/shared/chat-moves/to-cloud'
 import { chatsToCloudAtom, moveOfChat } from '@/atoms/chats-to-cloud'
-import { SidePaneEdge, useSidePaneWidth } from '@/components/app-shell/SidePaneEdge'
-import { Button, IconButton } from '@/components/ui/button'
+import { ChatSidePane } from '@/components/app-shell/ChatSidePane'
+import { LocalFoldersCard } from '@/components/local-folders/LocalFoldersCard'
+import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { cn } from '@/lib/utils'
 import { Again, messageOf, Note, SignIn, useAnswer, Waiting } from './parts'
 import { firstPlace, newPlaceOf, placeOf, targetsOf } from './places'
 import { WhatGoesAlong } from './WhatGoesAlong'
 import { PROBLEM_WORDS, STEP_WORDS } from './words'
 
-const WIDTH_KEY = 'nexgile.chatToCloud.width'
-const DEFAULT_WIDTH = 460
-const MIN_WIDTH = 320
-const MAX_WIDTH = 800
 /** While a new workspace is made in the browser. */
 const LOOK_FOR_NEW_MS = 5_000
-
-/** The menu that opened the panel gives the focus back to its button while it closes: the panel takes it from there, until the person does something. */
-function holdFocus(panel: HTMLElement | null): (() => void) | undefined {
-  if (!panel) return undefined
-  const take = () => panel.focus({ preventScroll: true })
-  const onFocus = ({ target }: FocusEvent) => { if (!(target instanceof Node && panel.contains(target))) queueMicrotask(take) }
-  const end = () => {
-    clearTimeout(timer)
-    document.removeEventListener('focusin', onFocus)
-    document.removeEventListener('keydown', end, true)
-    document.removeEventListener('pointerdown', end, true)
-  }
-  const timer = setTimeout(end, 600)
-  take()
-  document.addEventListener('focusin', onFocus)
-  document.addEventListener('keydown', end, true)
-  document.addEventListener('pointerdown', end, true)
-  return end
-}
 
 interface ChatToCloudPaneProps {
   sessionId: string
@@ -57,47 +34,17 @@ interface ChatToCloudPaneProps {
 
 export function ChatToCloudPane({ sessionId, workspaceId, isProcessing, onClose }: ChatToCloudPaneProps) {
   const { t } = useTranslation()
-  const { width, setWidth, keep } = useSidePaneWidth(WIDTH_KEY, MIN_WIDTH, MAX_WIDTH)
   const move = moveOfChat(useAtomValue(chatsToCloudAtom), sessionId)
   // After a move that is over, or whose reason needs another look, the person begins again
   const [passed, setPassed] = React.useState<string | null>(null)
-  const panelRef = React.useRef<HTMLElement>(null)
-  const titleId = React.useId()
-  React.useEffect(() => holdFocus(panelRef.current), [sessionId])
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || hasOpenOverlay()) return
-    event.preventDefault()
-    event.stopPropagation()
-    onClose()
-  }
 
   return (
-    <aside
-      ref={panelRef}
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-      data-testid="chat-to-cloud"
-      style={{ '--chat-to-cloud-width': `${width ?? DEFAULT_WIDTH}px` } as React.CSSProperties}
-      className={cn(
-        'relative flex h-full w-[var(--chat-to-cloud-width)] min-w-0 shrink-0 flex-col border-l border-subtle bg-background outline-none',
-        // A narrow chat page: a sheet over the transcript, as the creation panel
-        '@max-[899px]/chatpage:absolute @max-[899px]/chatpage:inset-y-0 @max-[899px]/chatpage:right-0 @max-[899px]/chatpage:z-20',
-        '@max-[899px]/chatpage:w-[min(92%,var(--chat-to-cloud-width))] @max-[899px]/chatpage:shadow-modal-small',
-      )}
-    >
-      <SidePaneEdge label={t('chat.toCloud.resize')} min={MIN_WIDTH} max={MAX_WIDTH} onResize={setWidth} onResized={keep} className="@max-[899px]/chatpage:hidden" />
-      <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-4 pr-2">
-        <h2 id={titleId} className="min-w-0 flex-1 truncate text-label font-medium text-foreground">{t('chat.toCloud.title')}</h2>
-        <IconButton tooltipSide="bottom" size="md" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} />
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-        {move && move.id !== passed
-          ? <Progress move={move} onAgain={() => setPassed(move.id)} />
-          : <Choose sessionId={sessionId} workspaceId={workspaceId} isProcessing={isProcessing} />}
-      </div>
-    </aside>
+    <ChatSidePane sessionId={sessionId} title={t('chat.toCloud.title')} resizeLabel={t('chat.toCloud.resize')} widthKey="nexgile.chatToCloud.width" testId="chat-to-cloud" onClose={onClose}>
+      {move && move.id !== passed
+        ? <Progress move={move} onAgain={() => setPassed(move.id)} />
+        : <Choose sessionId={sessionId} workspaceId={workspaceId} isProcessing={isProcessing} />}
+      <LocalFoldersCard isQuiet />
+    </ChatSidePane>
   )
 }
 

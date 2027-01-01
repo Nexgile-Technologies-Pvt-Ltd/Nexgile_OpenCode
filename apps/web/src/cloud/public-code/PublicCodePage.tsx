@@ -23,6 +23,7 @@ import { useTypedSearch } from '../../shell/use-typed-search'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { CARD, FIELD, LABEL, LINK } from '../looks'
 import { repositoriesOf } from '../repositories'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { searchesPath } from '../searches/address'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
@@ -170,6 +171,7 @@ function Checks({ client, orgId, asked, onAsked, onOff }: { client: PublicCodeCl
           </select>
         </div>
       </search>
+      <div className="px-4 pb-3 empty:hidden"><RightsNote orgId={orgId} onlyProblems onLooked={() => { repositories.again(); again() }} /></div>
       <div className="px-4 empty:hidden"><Refused error={file.error} /></div>
       {error !== null && <div className="px-4 pb-4"><NotRead error={error} reading={rows.reading} onRetry={again} /></div>}
       {items === null && error === null && <div className="px-4 pb-4"><LoadingRows label={t('web.publicCode.reading')} /></div>}

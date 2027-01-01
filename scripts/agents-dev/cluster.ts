@@ -8,7 +8,7 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chownSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chownSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { exe } from '../cloud-dev/local-postgres.ts'
 import { alive } from './processes.ts'
@@ -74,7 +74,7 @@ export function postgresEnv(env: Readonly<Record<string, string | undefined>>): 
   return out
 }
 
-function run(cluster: Cluster, program: string, args: string[], stdio: 'pipe' | 'ignore' | number = 'pipe'): { code: number; out: string } {
+function run(cluster: Cluster, program: string, args: string[], stdio: 'pipe' | number = 'pipe'): { code: number; out: string } {
   const r = spawnSync(join(cluster.binDir, exe(program)), args, {
     cwd: dirname(cluster.dir),
     env: postgresEnv(process.env),
@@ -210,28 +210,41 @@ export function otherOwner(dir: string, owner: ClusterOwner | null, me: number |
   return `the cluster in ${dir} belongs to the user with the number ${has}, and PostgreSQL runs only as the owner of its data: here it would run as ${who}. Run this command as the user that made the cluster, or let that user (or root) delete it with \`bun run agents:dev reset --yes\`; it holds only made-up data.`
 }
 
+/** What `pg_ctl start` said itself, beside the log of the server. Its name is one that `reset` deletes. */
+export const PG_CTL_LOG = 'agents-pgctl.log'
+
 export function startCluster(cluster: Cluster): void {
   mkdirSync(dirname(cluster.logFile), { recursive: true })
-  // No pipes for a start: the server would inherit them and keep them open, and this call would never return (seen on
-  // Windows). What pg_ctl says itself goes to the end of the server's log, which is a file. On Windows nothing is
-  // passed on at all, as `local:dev` does it there: what pg_ctl says is lost, what the server says is in its log.
-  const log = openSync(cluster.logFile, 'a')
-  const before = fstatSync(log).size
-  try {
+  if (cluster.owner) {
     // The folder of the logs can be root's: the file is given to the user that writes it
-    if (cluster.owner) chownSync(cluster.logFile, cluster.owner.uid, cluster.owner.gid)
-    const started = run(cluster, 'pg_ctl', ['-D', cluster.dir, '-l', cluster.logFile, '-o', `-p ${cluster.port}`, '-w', '-t', '60', 'start'], process.platform === 'win32' ? 'ignore' : log)
-    if (started.code === 0) return
-    let said = ''
-    try {
-      // Only what this start wrote: the lines of earlier runs would mislead
-      said = lastLines(readFileSync(cluster.logFile, 'utf8').slice(before), 3)
-    } catch {
-      /* no log was written */
-    }
-    throw new Error(`PostgreSQL did not start (pg_ctl exit ${started.code})${said ? `: ${said}` : ''}. Its log is ${cluster.logFile}. If the cluster is broken, \`bun run agents:dev reset --yes\` deletes it; it holds only made-up data.`)
+    appendFileSync(cluster.logFile, '')
+    chownSync(cluster.logFile, cluster.owner.uid, cluster.owner.gid)
+  }
+  const before = existsSync(cluster.logFile) ? statSync(cluster.logFile).size : 0
+  // The log of the server is not held open here: on Windows pg_ctl opens it through cmd.exe, which gets no file that
+  // another program is writing, and the server would never start (seen on Windows Server 2025).
+  // No pipes for a start either: the server would inherit them and keep them open, and this call would never return (seen
+  // on Windows). What pg_ctl says itself goes to a file of its own.
+  const wordsFile = join(dirname(cluster.logFile), PG_CTL_LOG)
+  const words = openSync(wordsFile, 'w')
+  let code: number
+  try {
+    code = run(cluster, 'pg_ctl', ['-D', cluster.dir, '-l', cluster.logFile, '-o', `-p ${cluster.port}`, '-w', '-t', '60', 'start'], words).code
   } finally {
-    closeSync(log)
+    closeSync(words)
+  }
+  if (code === 0) return
+  // Only what this start wrote: the lines of earlier runs would mislead. A server that did not even begin wrote none
+  const said = lastLines(textFrom(cluster.logFile, before)) || lastLines(textFrom(wordsFile, 0))
+  throw new Error(`PostgreSQL did not start (pg_ctl exit ${code})${said ? `: ${said}` : ''}. Its log is ${cluster.logFile}. If the cluster is broken, \`bun run agents:dev reset --yes\` deletes it; it holds only made-up data.`)
+}
+
+/** The text of a file after its first `bytes`; empty when there is no file. */
+function textFrom(file: string, bytes: number): string {
+  try {
+    return readFileSync(file).subarray(bytes).toString('utf8')
+  } catch {
+    return ''
   }
 }
 

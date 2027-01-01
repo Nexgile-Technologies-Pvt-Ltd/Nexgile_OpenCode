@@ -1,0 +1,12 @@
+id: returns-paid-back-on-time
+title: Returns paid back on time
+description: "For how many of a hundred returns the money was paid back within 5 days after they arrived, by the day of arrival."
+thing: return
+formula: 100 * count(days_between(arrived_at, paid_back_on) <= 5) / count()
+unit: "%"
+day: arrived_at
+known: { from: 2026-07-01, to: 2026-09-30, is: "91.24" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: Returns are paid back within 5 days after they arrived with us. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

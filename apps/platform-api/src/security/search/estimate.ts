@@ -137,7 +137,7 @@ export async function estimateSearch(env: SearchEnv, orgId: string, asked: Asked
     }
     const parts = source ? await keptParts(env, [orgId, asked.repository.id, asked.search, head.commitSha, base?.commitSha ?? ''].join(), () => probableParts(source, files.map((file) => ({ path: file.path, bytes: file.size ?? 0 })), profile)) : []
     const times = base ? WITH_USERS : 1
-    const usd = costOfParts(model.price, parts, base ? inAll : undefined) * ratio * times
+    const usd = costOfParts(model.price, parts, base ? inAll : undefined, profile.claimsEach) * ratio * times
     return { ...about, usd: Math.round(usd * 100) / 100, why: null, files: files.length, parts: parts.length * times, suggestedLimitUsd: limitFor(usd), head: head.commitSha }
   } catch (err) {
     if (!(err instanceof SourceError)) throw err

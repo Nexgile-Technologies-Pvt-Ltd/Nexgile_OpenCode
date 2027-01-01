@@ -26,7 +26,7 @@
  *   unless the test allows it. `consoleGuard`'s page also loads again by itself when a runner's network
  *   change cut its app short (`rescueCutLoads`, `load.ts`), as each `specsTeam` member's page does.
  *
- * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
+ * Tests never write to the seeded "Acme Dev" organisation, so the workers never share data.
  */
 import { test as base, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@nexgile/platform-client'
@@ -44,7 +44,7 @@ import { enterTest, leaveTest } from './alone.ts'
 import { withErrorsInWords, withoutSound, withOwnTypes, withPhones } from './firefox.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
-import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { orgsGoneElsewhere, recordGoneOrg, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
 import { withSizeShown } from './window-size.ts'
@@ -98,6 +98,12 @@ export interface FakeGithubHelpers {
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** QAL-1's `POST /_dev/repos/:owner/:repo/change`: the repository has another name from now on, and its webhook is sent. */
   renameRepository(repo: string, fullName: string): Promise<void>
+  /** The same address: another branch is the default one from now on, and its webhook is sent. */
+  setDefaultBranch(repo: string, branch: string): Promise<void>
+  /** The id that GitHub gave the repository. */
+  repositoryNumber(repo: string): Promise<number>
+  /** GitHub's `POST /orgs/{org}/repos` with the App's token: a repository without a commit, in the installation of `beside`. Answers its full name. */
+  createEmptyRepository(beside: string, name: string): Promise<string>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
   /** `POST /_dev/pulls/:owner/:repo/:number/revert`: what the Revert button makes of a merged pull request; resolves with the new one's number. */
@@ -116,6 +122,8 @@ export interface FakeGithubHelpers {
    * (RPO-14), the commit is on that branch, which must be there.
    */
   pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string>; branch?: string }): Promise<string>
+  /** Runs `work` in a fresh clone of `repo`, which may push. What `work` puts into `env` is set for each git after it, such as the day of a commit. */
+  inClone<T>(repo: string, work: (git: (...args: string[]) => string, dir: string, env: Record<string, string>) => T): Promise<T>
   /** RPO-10: makes a branch or a tag (`refs/heads/release/5`, `refs/tags/v5`) name a commit of `owner/repo`, or deletes it (null). */
   pointRef(repo: string, ref: string, commit: string | null): Promise<void>
   /**
@@ -222,6 +230,7 @@ async function json<T>(response: Response, what: string): Promise<T> {
 export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
+  recordGoneOrg(org.id)
   try {
     await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
   } catch (error) {
@@ -269,7 +278,7 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
   const blobText = async (repo: string, sha: string) =>
     Buffer.from((await get<{ content: string; encoding: string }>(repo, `/git/blobs/${sha}`)).content.replaceAll('\n', ''), 'base64').toString('utf8')
   /** Runs `work` in a fresh clone of `repo`, which may push. */
-  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string) => T): Promise<T> => {
+  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string, env: Record<string, string>) => T): Promise<T> => {
     const token = await tokenFor(repo)
     const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
     const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
@@ -278,21 +287,23 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     // A machine with Git LFS would turn files that `.gitattributes` names into its pointers and send their content
     const NO_LFS = ['clean', 'smudge', 'process'].flatMap(name => ['-c', `filter.lfs.${name}=`]).concat('-c', 'filter.lfs.required=false', '-c', 'core.hooksPath=/dev/null')
     // git tidies up in the background after a commit of many files, and would still write while the folder is deleted
+    const env: Record<string, string> = {}
     const git = (...args: string[]): string => {
-      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
       // The token is in the remote's address: never in an error
       if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
       return run.stdout.trim()
     }
     try {
       git('clone', '--quiet', remote.toString(), '.')
-      return work(git, dir)
+      return work(git, dir, env)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   }
   const helpers: FakeGithubHelpers = {
     url: stack.fakeGithub,
+    inClone,
     async sendWebhook(event, payload, options = {}) {
       const r = await fetch(`${stack.fakeGithub}/_dev/webhooks/${encodeURIComponent(event)}`, {
         method: 'POST',
@@ -346,6 +357,16 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async renameRepository(repo, fullName) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ full_name: fullName }) })
       await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async setDefaultBranch(repo, branch) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default_branch: branch }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    repositoryNumber: async (repo) => (await get<{ id: number }>(repo, '')).id,
+    async createEmptyRepository(beside, name) {
+      const [account] = beside.split('/')
+      const r = await fetch(`${stack.fakeGithub}/orgs/${account}/repos`, { method: 'POST', headers: { authorization: `token ${await tokenFor(beside)}`, 'content-type': 'application/json' }, body: JSON.stringify({ name, private: true }) })
+      return (await json<{ full_name: string }>(r, `POST /orgs/${account}/repos`)).full_name
     },
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
@@ -496,7 +517,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   }, { auto: true, timeout: 0 }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard().attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
     // and so does a tab that the page opens

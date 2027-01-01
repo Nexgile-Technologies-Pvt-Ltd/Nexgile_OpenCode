@@ -172,8 +172,10 @@ export function turnLines(turn: Turn, options: ConversationOptions): Line[] {
     return wrap([{ text: `${clean(message.authSourceName ?? message.authSourceSlug ?? '')}: `, style: { bold: true } }, { text: message.authStatus === 'completed' ? 'signed in.' : message.authStatus === 'pending' ? 'wants a sign-in.' : 'the sign-in did not work.' }], cells)
   }
   const tone = message.role === 'error' ? 'bad' : LEVELS[message.infoLevel ?? 'info']
-  const title = message.errorTitle && message.errorTitle !== message.content ? `${clean(message.errorTitle)}: ` : ''
-  const lines = wrap([...(title ? [{ text: title, style: { bold: true as const, ...(tone ? { tone } : {}) } }] : []), { text: clean(message.content), style: tone ? { tone } : QUIET }], cells)
+  // The words of a failure begin with its title already
+  const title = message.errorTitle && message.errorTitle !== message.content ? `${message.errorTitle}: ` : ''
+  const words = title && message.content.startsWith(title) ? message.content.slice(title.length) : message.content
+  const lines = wrap([...(title ? [{ text: clean(title), style: { bold: true as const, ...(tone ? { tone } : {}) } }] : []), { text: clean(words), style: tone ? { tone } : QUIET }], cells)
   return [...lines, ...(options.isUnfolded ? (message.errorDetails ?? []).flatMap((detail) => wrap([{ text: clean(detail), style: QUIET }], cells, [{ text: '  ' }])) : [])]
 }
 

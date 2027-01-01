@@ -114,6 +114,48 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
       from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // CTL-8: whose secrets of their own there are, for what each one is, and what the organisation allows. Never a value
+  personal_secrets: {
+    columns: ['org_id', 'id', 'user_id', 'name', 'everywhere', 'ends_at', 'version', 'created_at', 'updated_at', 'used_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_personal_secrets')<Row>`
+      select org_id, id, user_id, name, everywhere, ends_at, version, created_at, updated_at, used_at
+      from personal_secrets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  personal_secret_places: {
+    columns: ['org_id', 'id', 'secret_id', 'workspace_id', 'repository_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_personal_secret_places')<Row>`
+      select org_id, id, secret_id, workspace_id, repository_id
+      from personal_secret_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  personal_secret_rules: {
+    columns: ['org_id', 'allowed', 'names', 'wins', 'version', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_personal_secret_rules')<Row>`
+      select org_id, allowed, names, wins, version, updated_by, updated_at from personal_secret_rules where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  // MCH-13: the sign-ins to cloud accounts, for what each one is, and for which threads there was a token; the keys that sign are the platform's
+  identity_names: {
+    columns: ['org_id', 'name', 'taken_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_identity_names')<Row>`
+      select org_id, name, taken_at from identity_names where org_id = ${tx.orgId} and ${id(after, 'org_id')}::uuid is null limit ${limit}`,
+  },
+  cloud_sign_ins: {
+    columns: ['org_id', 'id', 'name', 'settings', 'audience', 'minutes', 'outside', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_ins')<Row>`
+      select org_id, id, name, settings, audience, minutes, outside, version, created_by, created_at, updated_by, updated_at
+      from cloud_sign_ins where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cloud_sign_in_places: {
+    columns: ['org_id', 'id', 'sign_in_id', 'repository_id', 'rule_set_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_in_places')<Row>`
+      select org_id, id, sign_in_id, repository_id, rule_set_id
+      from cloud_sign_in_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  cloud_sign_in_uses: {
+    columns: ['org_id', 'sign_in_id', 'workspace_id', 'thread', 'subject', 'first_at', 'last_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_cloud_sign_in_uses')<Row>`
+      select org_id, sign_in_id, workspace_id, thread, subject, first_at, last_at from cloud_sign_in_uses
+      where org_id = ${tx.orgId} and (${id(after, 'sign_in_id')}::uuid is null or (sign_in_id, workspace_id, thread) > (${id(after, 'sign_in_id')}::uuid, ${id(after, 'workspace_id')}::uuid, ${id(after, 'thread')}::text)) order by sign_in_id, workspace_id, thread limit ${limit}`,
+  },
   // CTL-13: the rules for messages, and the record of what they found. The secret of a service and the words of an excerpt stay out
   org_message_rules: {
     columns: ['org_id', 'id', 'name', 'what', 'action', 'is_on', 'set_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
@@ -893,6 +935,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     columns: ['org_id', 'id', 'revision', 'chars', 'beginning', 'beginning_number', 'added_by', 'added_at', 'changed_by', 'changed_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_rule_examples')<Row>`
       select org_id, id, revision, chars, beginning, beginning_number, added_by, added_at, changed_by, changed_at from studio_rule_examples
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // the reasons are encrypted: studio-control-states.jsonl has them (studio/content-rules/privacy.ts)
+  studio_control_states: {
+    columns: ['org_id', 'law', 'point', 'state', 'evidence', 'edition', 'revision', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_control_states')<Row>`
+      select org_id, law, point, state, evidence, edition, revision, changed_by, changed_at from studio_control_states
+      where org_id = ${tx.orgId} and (${id(after, 'law')}::text is null or (law, point) > (${id(after, 'law')}::text, ${id(after, 'point')}::text)) order by law, point limit ${limit}`,
+  },
+  // the files themselves are under objects/studio_rule_paper/
+  studio_paper_files: {
+    columns: ['org_id', 'id', 'law', 'points', 'revision', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_paper_files')<Row>`
+      select org_id, id, law, points, revision, added_by, added_at from studio_paper_files
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   // BLD-2: what a model said in its words is the answer of the order, and stands in no table

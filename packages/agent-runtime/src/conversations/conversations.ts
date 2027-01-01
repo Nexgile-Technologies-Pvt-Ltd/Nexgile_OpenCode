@@ -50,7 +50,7 @@ import { type SaidBefore, type SaidFile, type SaidText, TalkTexts } from './text
 import { deleteOldMessages, deleteOldSummaries } from './old-messages.ts'
 import { Summaries, TOO_LONG } from './summaries.ts'
 import { refused, type Shown } from './talking.ts'
-import { titleOf } from './title.ts'
+import { signsOnly, titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
   type SheetChange, type SheetInTalk, type SheetSaved, type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type UsedInTalk, type WholeConversation, type WholeSheetView, type WholeSummaryView,
@@ -181,7 +181,7 @@ export class Conversations {
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
-    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')) || titleOf(checked.before[0]?.text ?? ''))
+    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')) || titleOf(checked.before[0]?.text ?? '') || signsOnly(checked.text))
     const workflow = chatWorkflowId(agent)
     const input = inputOfTurn({ conversation, turn: 1, first: runId, said: sha256(said), ...filesOf(handed) })
     const forPerson = request.seenBy === 'everyone' ? null : person.id

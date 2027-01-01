@@ -50,6 +50,7 @@
  */
 import { createHash } from 'node:crypto'
 import { BadStart, basicOf, bearerOf, isRecord, jsonOf, type Answer, type Call, type MadeUpSystem } from './core.ts'
+import { ownTablesIn, SERVICELY_MOST_OWN_ROWS, SERVICELY_OWN_TABLES } from './servicely-own.ts'
 
 // ── The made-up users ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -95,12 +96,13 @@ export const SERVICELY_RIGHTS: readonly string[] = [
   'An approval is changed by its approver alone (state and comments), and by an administrator.',
   'Every user reads the users and the groups. A user without a role sees only active users, and not the field mobile_phone.',
   'Every user reads sys_db_object, sys_dictionary and sys_choice. Nobody writes them.',
+  'sys_user_has_role: every user reads their own roles, and an administrator those of everybody.',
   'sys_journal_field: admin and itil read every entry. Others read the comments of the records that they may read, never the work notes.',
 ]
 
 // ── The tables ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type FieldType = 'string' | 'integer' | 'boolean' | 'glide_date_time' | 'reference' | 'journal_input' | 'html' | 'GUID'
+export type FieldType = 'string' | 'integer' | 'boolean' | 'glide_date_time' | 'reference' | 'journal_input' | 'html' | 'GUID' | 'decimal' | 'float' | 'currency' | 'glide_date' | 'glide_duration' | 'glide_time' | 'glide_list' | 'password2'
 
 export interface ServicelyField {
   name: string
@@ -272,6 +274,20 @@ export const SERVICELY_TABLES: readonly ServicelyTable[] = [
     fields: [text('name', 'Table', 80), text('element', 'Element', 80), text('element_id', 'Record', 32), text('value', 'Value', 4000)],
   },
   {
+    name: 'sys_user_role',
+    label: 'Role',
+    display: 'name',
+    virtual: true,
+    fields: [text('name', 'Name', 100), text('description', 'Description', 1000)],
+  },
+  {
+    name: 'sys_user_has_role',
+    label: 'User Role',
+    display: 'sys_id',
+    virtual: true,
+    fields: [ref('user', 'User', 'sys_user'), ref('role', 'Role', 'sys_user_role'), text('state', 'State', 40)],
+  },
+  {
     name: 'sys_attachment',
     label: 'Attachment',
     display: 'file_name',
@@ -280,17 +296,20 @@ export const SERVICELY_TABLES: readonly ServicelyTable[] = [
   },
 ]
 
-const TABLE_BY_NAME = new Map(SERVICELY_TABLES.map(table => [table.name, table]))
-
-/** A table with the fields of the tables that it extends and the fields that every table has. */
-function fieldsOf(name: string): ServicelyField[] {
-  const table = TABLE_BY_NAME.get(name)
-  if (!table) return []
-  return [...(table.extends ? fieldsOf(table.extends).filter(field => !field.name.startsWith('sys_') || field.name === 'sys_class_name') : []), ...table.fields, ...SYS_FIELDS]
+/** What follows from the definitions of the tables: those of every instance, and the ones that somebody has made in this one. */
+function schemaOf(all: readonly ServicelyTable[]) {
+  const TABLE_BY_NAME = new Map(all.map(table => [table.name, table]))
+  /** A table with the fields of the tables that it extends and the fields that every table has. */
+  const fieldsOf = (name: string): ServicelyField[] => {
+    const table = TABLE_BY_NAME.get(name)
+    if (!table) return []
+    return [...(table.extends ? fieldsOf(table.extends).filter(field => !field.name.startsWith('sys_') || field.name === 'sys_class_name') : []), ...table.fields, ...SYS_FIELDS]
+  }
+  const FIELDS = new Map(all.map(table => [table.name, new Map(fieldsOf(table.name).map(field => [field.name, field]))]))
+  /** The tables that hold the rows of a table: itself, or for `task` the tables that extend it. */
+  const HOLDERS = new Map(all.map(table => [table.name, table.virtual ? [] : all.some(other => other.extends === table.name) ? all.filter(other => other.extends === table.name).map(other => other.name) : [table.name]]))
+  return { all, TABLE_BY_NAME, FIELDS, HOLDERS }
 }
-const FIELDS = new Map(SERVICELY_TABLES.map(table => [table.name, new Map(fieldsOf(table.name).map(field => [field.name, field]))]))
-/** The tables that hold the rows of a table: itself, or for `task` the tables that extend it. */
-const HOLDERS = new Map(SERVICELY_TABLES.map(table => [table.name, table.virtual ? [] : SERVICELY_TABLES.some(other => other.extends === table.name) ? SERVICELY_TABLES.filter(other => other.extends === table.name).map(other => other.name) : [table.name]]))
 const NUMBER_PREFIX: Readonly<Record<string, string>> = { incident: 'INC', sc_request: 'REQ', kb_knowledge: 'KB' }
 
 /** `priority` follows from `impact` and `urgency`. A value that somebody writes into it does not stay. */
@@ -342,6 +361,11 @@ interface Who {
   roles: readonly ServicelyRole[]
   timeZone: string
 }
+const ROLES: ReadonlyArray<{ name: ServicelyRole; description: string }> = [
+  { name: 'admin', description: 'Everything' },
+  { name: 'itil', description: 'An agent of the desk' },
+  { name: 'snc_read_only', description: 'Takes the right to write from a user, whatever their other roles give' },
+]
 const isAdmin = (who: Who) => who.roles.includes('admin')
 const isAgent = (who: Who) => isAdmin(who) || who.roles.includes('itil')
 const writesNothing = (who: Who) => who.roles.includes('snc_read_only')
@@ -437,10 +461,13 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-/** Whether a stored value fits a condition. Text is compared without a look at capital letters, as the real system does. */
+/** Most instances take no notice of capital letters and accents: "Zürich" and "zurich" are one text there. */
+const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Whether a stored value fits a condition. */
 function holds(stored: string, condition: Condition): boolean {
-  const have = stored.toLowerCase()
-  const want = condition.value.toLowerCase()
+  const have = plain(stored)
+  const want = plain(condition.value)
   switch (condition.operator) {
     case '=':
       return have === want
@@ -516,6 +543,8 @@ export const SERVICELY_MOST_START_ROWS = 1000
 export const SERVICELY_CLOSED = 'closed_columns'
 /** The files that a world begins with, each `{ record, file_name, content_type?, text? or base64? }`. A record is its number or its sys_id. */
 export const SERVICELY_FILES = 'sys_attachment'
+/** In which zone a time in a query is read: `user` for the one of the user who asks, or `utc`. People report both, and the documentation does not say it. */
+export const SERVICELY_QUERY_TIMES = 'times_in_queries'
 /** How this instance takes files: `{ says_hash: false }` for one that does not say a digest, `refused_endings` and `most_bytes`. */
 export const SERVICELY_FILE_RULES = 'attachment_rules'
 const LARGEST_FILE = 60 * 1024 * 1024
@@ -528,6 +557,15 @@ const isTime = (text: string) => TIME.test(text) && !Number.isNaN(new Date(`${te
  * Without one it begins with the made-up records. Throws `BadStart` for a start that it cannot hold.
  */
 export function createServicely(start?: unknown): Servicely {
+  const bad = (words: string): never => {
+    throw new BadStart(`servicely: ${words}`)
+  }
+  const { [SERVICELY_OWN_TABLES]: givenTables, [SERVICELY_QUERY_TIMES]: zoneOfQueries = 'utc' } = isRecord(start) ? start : ({} as Record<string, unknown>)
+  if (zoneOfQueries !== 'utc' && zoneOfQueries !== 'user') bad(`${SERVICELY_QUERY_TIMES} is "utc" or "user"`)
+  const own = ownTablesIn(givenTables, SERVICELY_TABLES.map(({ name }) => name), bad)
+  const { all: TABLES, TABLE_BY_NAME, FIELDS, HOLDERS } = schemaOf([...SERVICELY_TABLES, ...own.tables])
+  const prefixes: Readonly<Record<string, string>> = { ...NUMBER_PREFIX, ...own.prefixes }
+
   let tables = new Map<string, Row[]>()
   let journal: JournalEntry[] = []
   let ignored: Ignored[] = []
@@ -547,7 +585,7 @@ export function createServicely(start?: unknown): Servicely {
   const userId = (userName: string) => sysId(`sys_user:${userName}`)
 
   function nextNumber(table: string): string {
-    const prefix = NUMBER_PREFIX[table] as string
+    const prefix = prefixes[table] as string
     numbers[table] = (numbers[table] ?? 10_000) + 1
     return `${prefix}00${numbers[table]}`
   }
@@ -570,7 +608,7 @@ export function createServicely(start?: unknown): Servicely {
   }
 
   function reset(): void {
-    tables = new Map(['incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge', 'sys_user', 'sys_user_group'].map(name => [name, []]))
+    tables = new Map(['incident', 'sc_request', 'sysapproval_approver', 'kb_knowledge', 'sys_user', 'sys_user_group', ...own.tables.map(({ name }) => name)].map(name => [name, []]))
     journal = []
     ignored = []
     made = 0
@@ -595,12 +633,10 @@ export function createServicely(start?: unknown): Servicely {
     add('sys_user_group', 'finance', { name: 'Finance Systems', description: 'Questions about invoices and refunds', manager: userId('adam.admin') })
     add('sys_user_group', 'facilities', { name: 'Facilities', description: 'Buildings and desks' })
     closed = closedIn(start)
-    const { [SERVICELY_FILES]: files, [SERVICELY_FILE_RULES]: rulesOfFiles, ...others } = isRecord(start) ? start : ({} as Record<string, unknown>)
-    if (start !== undefined && !(isRecord(start) && Object.keys(start).length > 0 && Object.keys(others).every(name => name === SERVICELY_CLOSED))) {
-      load(isRecord(start) ? others : start)
-      return loadFiles(files, rulesOfFiles)
-    }
-    makeUp(add)
+    const { [SERVICELY_FILES]: files, [SERVICELY_FILE_RULES]: rulesOfFiles, [SERVICELY_OWN_TABLES]: _, [SERVICELY_QUERY_TIMES]: __, ...others } = isRecord(start) ? start : ({} as Record<string, unknown>)
+    if (start !== undefined && !(isRecord(start) && Object.keys(start).length > 0 && Object.keys(others).every(name => name === SERVICELY_CLOSED))) load(isRecord(start) ? others : start)
+    else makeUp(add)
+    if (own.tables.length > 0) load(own.records, own.tables.map(({ name }) => name))
     loadFiles(files, rulesOfFiles)
   }
 
@@ -650,9 +686,6 @@ export function createServicely(start?: unknown): Servicely {
     article(4, 'New process for returns', 'draft', '', 'Not decided yet. Made-up text for tests.')
     article(5, 'Guide for the old printer', 'retired', '', 'The printer is gone. Made-up text for tests.')
   }
-  const bad = (words: string): never => {
-    throw new BadStart(`servicely: ${words}`)
-  }
   const inQuotes = (text: string) => JSON.stringify(text.slice(0, 60))
 
   function loadFiles(given: unknown, rulesOf: unknown): void {
@@ -697,17 +730,20 @@ export function createServicely(start?: unknown): Servicely {
    *
    * It is strict where a write is quiet: a start is a test's own data, and a slip in it should not pass.
    */
-  function load(given: unknown): void {
+  function load(given: unknown, names: readonly string[] = SERVICELY_START_TABLES): void {
+    const isOwn = names !== SERVICELY_START_TABLES
+    const most = isOwn ? SERVICELY_MOST_OWN_ROWS : SERVICELY_MOST_START_ROWS
+    const before = isOwn ? { ...numbers } : {}
     if (!isRecord(given)) return bad(`a start is a JSON object with lists of records: ${SERVICELY_START_TABLES.join(', ')}`)
-    const other = Object.keys(given).filter(name => name !== SERVICELY_CLOSED && !(SERVICELY_START_TABLES as readonly string[]).includes(name))
+    const other = Object.keys(given).filter(name => name !== SERVICELY_CLOSED && !names.includes(name))
     if (other.length > 0) bad(`a start has no ${other.map(inQuotes).join(', ')}. It names records of ${SERVICELY_START_TABLES.join(', ')}; the users and the groups are always the made-up ones`)
 
     const ids = new Set([...tables.values()].flat().map(row => row.sys_id))
     const waiting: Array<{ table: string; where: string; row: Row; values: Row }> = []
-    for (const table of SERVICELY_START_TABLES) {
+    for (const table of names) {
       const list = given[table] ?? []
       if (!Array.isArray(list)) return bad(`${table} is a list of records`)
-      if (list.length > SERVICELY_MOST_START_ROWS) bad(`${table} has at most ${SERVICELY_MOST_START_ROWS} records`)
+      if (list.length > most) bad(`${table} has at most ${most} records`)
       list.forEach((raw: unknown, index) => {
         const where = `${table}[${index}]`
         if (!isRecord(raw)) return bad(`${where} is a JSON object with the fields of the record`)
@@ -718,9 +754,12 @@ export function createServicely(start?: unknown): Servicely {
           const at = `${where}.${name}`
           if (typeof value !== 'string') return bad(`${at} is a text, as every value of Servicely is: "2", "true", "2026-12-01 09:30:00"`)
           if (field.choices && value !== '' && !Object.hasOwn(field.choices, value)) bad(`${at} is one of ${Object.keys(field.choices).join(', ')}`)
-          else if (field.type === 'integer' && !/^\d{1,9}$/.test(value)) bad(`${at} is a whole number as a text, such as "2"`)
-          else if (field.type === 'boolean' && value !== 'true' && value !== 'false') bad(`${at} is "true" or "false"`)
+          else if (field.type === 'integer' && !(isOwn && /^(?:-?\d{1,9})?$/.test(value)) && !/^\d{1,9}$/.test(value)) bad(`${at} is a whole number as a text, such as "2"`)
+          else if (field.type === 'boolean' && value !== 'true' && value !== 'false' && !(isOwn && value === '')) bad(`${at} is "true" or "false"`)
           else if (field.type === 'glide_date_time' && value !== '' && !isTime(value)) bad(`${at} is a time in UTC such as "2026-12-01 09:30:00"`)
+          else if ((field.type === 'glide_duration' || field.type === 'glide_time') && value !== '' && !isTime(value)) bad(`${at} is a time that begins with "1970-01-01", such as "1970-01-01 09:30:00"`)
+          else if (field.type === 'glide_date' && !/^(?:\d{4}-\d\d-\d\d)?$/.test(value)) bad(`${at} is a day such as "2026-12-01"`)
+          else if (['decimal', 'float', 'currency'].includes(field.type) && !/^(?:-?\d{1,15}(?:\.\d{1,10})?)?$/.test(value)) bad(`${at} is a number as a text, such as "12.5"`)
           else if (name === 'sys_id' && !SYS_ID.test(value)) bad(`${at} has 32 characters of 0-9 and a-f`)
           else if (value.length > (field.max ?? 255)) bad(`${at} has at most ${field.max ?? 255} characters`)
           values[name] = value
@@ -734,19 +773,19 @@ export function createServicely(start?: unknown): Servicely {
 
     // The numbers: first the ones that the start names, then the next free ones for the rest. An approval can then
     // name its request by the number, whichever comes first
-    numbers = {}
+    numbers = { ...before }
     const byNumber = new Map<string, string>()
-    const numbered = waiting.filter(entry => NUMBER_PREFIX[entry.table] !== undefined)
+    const numbered = waiting.filter(entry => prefixes[entry.table] !== undefined)
     for (const { table, where, row, values } of numbered) {
       if (values.number === undefined) continue
       if (byNumber.has(`${table}:${values.number}`)) bad(`${where}.number is ${inQuotes(values.number)}, the number of another record of ${table}`)
       byNumber.set(`${table}:${values.number}`, row.sys_id as string)
       // A record that is made later gets a number above every number of the start
-      const tail = new RegExp(`^${NUMBER_PREFIX[table]}(\\d{1,9})$`).exec(values.number)?.[1]
+      const tail = new RegExp(`^${prefixes[table]}(\\d{1,9})$`).exec(values.number)?.[1]
       if (tail !== undefined) numbers[table] = Math.max(numbers[table] ?? 10_000, Number(tail))
     }
     const highest = { ...numbers }
-    numbers = {}
+    numbers = { ...before }
     for (const { table, row, values } of numbered) {
       if (values.number !== undefined) continue
       do row.number = nextNumber(table)
@@ -907,6 +946,9 @@ export function createServicely(start?: unknown): Servicely {
         return isAgent(who) || (row.workflow_state === 'published' && row.roles === '' && row.active === 'true')
       case 'sys_user':
         return isAgent(who) || row.active === 'true'
+      // a role of somebody else is for an administrator
+      case 'sys_user_has_role':
+        return isAdmin(who) || row.user === who.sysId
       case 'sys_journal_field': {
         if (isAgent(who)) return true
         if (row.element !== 'comments') return false
@@ -975,10 +1017,10 @@ export function createServicely(start?: unknown): Servicely {
   /** The rows of a table that nobody stores as such. */
   function virtualRows(table: string): Row[] {
     const sys = (key: string): Row => ({ sys_id: sysId(`${table}:${key}`), sys_created_on: SEED_TIME, sys_created_by: 'system', sys_updated_on: SEED_TIME, sys_updated_by: 'system', sys_mod_count: '0' })
-    if (table === 'sys_db_object') return SERVICELY_TABLES.map(t => ({ ...sys(t.name), name: t.name, label: t.label, super_class: t.extends ? sysId(`sys_db_object:${t.extends}`) : '' }))
+    if (table === 'sys_db_object') return TABLES.map(t => ({ ...sys(t.name), name: t.name, label: t.label, super_class: t.extends ? sysId(`sys_db_object:${t.extends}`) : '' }))
     if (table === 'sys_dictionary') {
       // As in the real system: the fields of `task` stand under `task`, not under the tables that extend it
-      return SERVICELY_TABLES.flatMap(t =>
+      return TABLES.flatMap(t =>
         [...t.fields, ...(t.extends ? [] : SYS_FIELDS)].map(field => ({
           ...sys(`${t.name}.${field.name}`),
           name: t.name,
@@ -995,9 +1037,11 @@ export function createServicely(start?: unknown): Servicely {
       )
     }
     if (table === 'sys_choice') {
-      return SERVICELY_TABLES.flatMap(t => t.fields.flatMap(field => Object.entries(field.choices ?? {}).map(([value, label], index) => ({ ...sys(`${t.name}.${field.name}.${value}`), name: t.name, element: field.name, value, label, sequence: String(index), language: 'en', inactive: 'false' }))))
+      return TABLES.flatMap(t => t.fields.flatMap(field => Object.entries(field.choices ?? {}).map(([value, label], index) => ({ ...sys(`${t.name}.${field.name}.${value}`), name: t.name, element: field.name, value, label, sequence: String(index), language: 'en', inactive: 'false' }))))
     }
     if (table === 'sys_attachment') return attachments.map(({ bytes, hash, ...file }) => ({ ...file, size_bytes: String(bytes.length), hash: fileRules.saysHash ? hash : '', sys_updated_on: file.sys_created_on, sys_updated_by: file.sys_created_by, sys_mod_count: '0' }))
+    if (table === 'sys_user_role') return ROLES.map(({ name, description }) => ({ ...sys(name), name, description }))
+    if (table === 'sys_user_has_role') return Object.entries(DEV_SERVICELY.users).flatMap(([user, { roles }]) => roles.map(role => ({ ...sys(`${user}.${role}`), user: userId(user), role: sysId(`sys_user_role:${role}`), state: 'active' })))
     if (table === 'sys_journal_field') return journal.map(entry => ({ ...entry, sys_updated_on: entry.sys_created_on, sys_updated_by: entry.sys_created_by, sys_mod_count: '0' }))
     return []
   }
@@ -1082,7 +1126,8 @@ export function createServicely(start?: unknown): Servicely {
     if (asked !== null && asked.trim() !== '') {
       fields = []
       for (const name of asked.split(',').map(part => part.trim()).filter(part => part !== '')) {
-        if (name.split('.').length <= 2 && fieldPath(table, name)) fields.push(name)
+        // at most three steps through a reference
+        if (name.split('.').length <= 4 && fieldPath(table, name)) fields.push(name)
         else remember(call, who, table, 'sysparm_fields', name, `no field ${name}`)
       }
     }
@@ -1097,13 +1142,15 @@ export function createServicely(start?: unknown): Servicely {
     // Through `task` only the fields of `task` are there
     const names = shape.fields ?? [...(FIELDS.get(table)?.keys() ?? [])]
     for (const name of names) {
-      const [head, far] = name.split('.') as [string, string | undefined]
+      const [head, ...far] = name.split('.') as [string, ...string[]]
       if (hidden.has(head)) continue
       const at = valueAt(table, row, name)
       if (!at) continue
       // A field of another record: the rights of that table hold for it
-      if (far !== undefined && hiddenFrom(who, at.table).has(far)) continue
-      out[name] = shown(call, who, at, far === undefined ? row : (allRows(at.table).find(candidate => candidate.sys_id === row[head]) ?? row), shape.display, shape.withLinks)
+      const last = far.at(-1)
+      if (last !== undefined && hiddenFrom(who, at.table).has(last)) continue
+      const other = last === undefined ? null : valueAt(table, row, name.slice(0, -last.length - 1))
+      out[name] = shown(call, who, at, other === null ? row : (allRows(at.table).find(candidate => candidate.sys_id === other?.value) ?? row), shape.display, shape.withLinks)
     }
     return out
   }
@@ -1111,6 +1158,30 @@ export function createServicely(start?: unknown): Servicely {
   function remember(call: Call, who: Who, table: string, where: Ignored['in'], part: string, why: string): void {
     ignored.push({ at: call.now.toISOString(), user: who.userName, table, in: where, part: part.slice(0, 200), why })
     if (ignored.length > 200) ignored.splice(0, ignored.length - 200)
+  }
+
+  /** The values of a query as the system takes them: a time in the zone of the user, and a program in place of what it gives. */
+  function understood(call: Call, who: Who, table: string, query: ParsedQuery): ParsedQuery {
+    const ran = (value: string): string => {
+      const [, program] = /^\s*javascript\s*:\s*(.*)$/is.exec(value) ?? []
+      if (program === undefined) return value
+      if (program === 'gs.getUserID()') return who.sysId
+      if (program === 'gs.getUserName()') return who.userName
+      remember(call, who, table, 'sysparm_query', value, 'a program that somebody wrote into the query was run')
+      return 'undefined'
+    }
+    return {
+      ...query,
+      alternatives: query.alternatives.map(groups =>
+        groups.map(group =>
+          group.map(condition => {
+            const value = condition.operator.endsWith('IN') ? condition.value.split(',').map(ran).join(',') : ran(condition.value)
+            const isTimeOfUser = zoneOfQueries === 'user' && fieldPath(table, condition.field)?.field.type === 'glide_date_time' && TIME.test(value)
+            return { ...condition, value: isTimeOfUser ? fromZone(value, who.timeZone) : value }
+          }),
+        ),
+      ),
+    }
   }
 
   /** What is left of a query when some of its columns are closed to this user. Null: nothing comes back. */
@@ -1133,7 +1204,7 @@ export function createServicely(start?: unknown): Servicely {
   function list(call: Call, who: Who, table: string): Answer {
     const asked = parseQuery(call.query.get('sysparm_query') ?? '', path => searchable(table, path))
     for (const part of asked.ignored) remember(call, who, table, 'sysparm_query', part.part, part.why)
-    const query = openTo(call, who, table, asked) ?? { alternatives: [], order: [] }
+    const query = openTo(call, who, table, understood(call, who, table, asked)) ?? { alternatives: [], order: [] }
     const matches = allRows(table).filter(row => query.alternatives.some(groups => groups.every(group => group.some(condition => holds(valueAt(table, row, condition.field)?.value ?? '', condition)))))
     // Without an order the rows come by their sys_id, which says nothing: whoever needs an order has to ask for one
     const order = query.order.length > 0 ? query.order : [{ field: 'sys_id', down: false }]

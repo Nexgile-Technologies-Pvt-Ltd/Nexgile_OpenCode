@@ -108,7 +108,7 @@ The Runtime never has a large file in its memory. It lies in the object store in
 | ZIP | 100 MB | 40 PDFs | 277 MB | 8 s |
 | Email | 100 MB | a PDF as its attachment | 280 MB | 3 s |
 
-The page **Files** in the Console says the same under **Kinds and sizes**, with some room, and tests hold those numbers. The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, so [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of a large one, and hears what is missing. Of a table it gets the first 100,000 cells: for one with a million rows, let a step [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed), and give the agent these.
+The page **Files** in the Console says the same under **Kinds and sizes**, with some room, and tests hold those numbers. The program itself grows by less than 30 MB meanwhile. At most three such processes run at once, and of files with 25 MB or more only two, so that a small file never waits for large ones alone. Ten files of 100 MB that came in and were read together took 490 to 540 MB more than the program had before. So [plan 1 GB for them](sizing.md) in an area with large files. An agent gets the text of a file in pieces and never the whole of a large one, and hears what is missing. Of a table it gets the first 100,000 cells: for one with a million rows, let a step [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed), and give the agent these.
 
 **What a table cannot do.** A question to the rows of a file is answered from at most 200,000 rows, because all of them have to be compared. With more, it is refused with that reason. In a workflow, a step can [take the rows that are needed](reshape-data.md#only-the-rows-that-are-needed) out of a table of any length.
 
@@ -466,7 +466,7 @@ With five pages or more that nobody has read yet, the run does not hold a worker
 
 1. The step says which pages it needs, and the run waits. It takes no memory meanwhile, and a stop, a new version or a restart of the Runtime does it no harm.
 2. Every copy of the Runtime reads pages of it, eight of one file before the next file has its turn. Each page is kept as soon as it is read, so after a crash only the pages go again that somebody had in hand.
-3. When all are read, the run goes on by itself. A stop of the area holds the reading too. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
+3. When all are read, the run goes on by itself. A stop holds the reading too, whether it is one of the run, of its workflow, of its version or of the area: a page that is begun comes to its end, no other one is begun for this run, and those that are read stay. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
 
 Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
 

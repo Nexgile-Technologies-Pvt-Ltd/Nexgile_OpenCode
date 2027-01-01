@@ -279,6 +279,10 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
       return sessionRuntimeHooks.outsideThreadChanged
     },
     outsideOff: () => sessionRuntimeHooks.outsideThreadsOff?.() ?? false,
+    // AUT-8: the news of a workstream that lives in a channel
+    get workstreamTold() {
+      return sessionRuntimeHooks.workstreamTold
+    },
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
@@ -820,7 +824,9 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
     }
     const issueThreadsProblem = getThreadsService().issues.problem(project)
     const machines = await getThreadsService().machinesOffer()
-    return { ...(machines ? { machines } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
+    const { readThreadsIndex } = await import('@nexgile/shared/threads')
+    const channels = readThreadsIndex(project.workspaceRootPath, project.config.slug).channelHomes?.map(({ room }) => room)
+    return { ...(machines ? { machines } : {}), keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}), ...(channels?.length ? { channels } : {}) }
   })
 
   // Restart coordinator: the reply it is writing is lost; threads are not affected.

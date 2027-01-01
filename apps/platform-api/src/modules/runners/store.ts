@@ -10,7 +10,7 @@ import { type CoworkRight, isAgentWorkspace, type MachineKind, type OrgRole, pla
 import type { Who } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { encodeCursor, type Cursor } from '../orgs/store.ts'
-import { isOwnerPlace } from './access.ts'
+import { isOwnerPlace, ownerIsThereRow } from './access.ts'
 import { assertTransition } from './lifecycle.ts'
 import { revokeInstanceCredentials } from './credentials.ts'
 
@@ -489,7 +489,7 @@ type RawView = Omit<RawWorkspace, 'kind'> & {
   kind: WorkspaceKind
   personal: boolean
   owner_display_name: string | null
-  owner_member: boolean
+  owner_there: boolean
   repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
   my_role: WorkspaceRole | null
   project: { id: string; key: string; name: string } | null
@@ -505,7 +505,7 @@ function viewOf(r: RawView, who: Standing): WorkspaceView {
     kind: r.kind,
     personal: r.personal,
     ownerDisplayName: r.owner_display_name,
-    ownerLeft: !r.owner_member,
+    ownerLeft: !r.owner_there,
     managesAll: managesAll(who),
     repositories: (r.repositories ?? []).map((x) => ({ id: x.id, fullName: x.full_name, removed: x.removed })),
     myAccess: accessLevel(isAgents ? null : r.my_role, who),
@@ -547,7 +547,8 @@ export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<st
   const rows = await tx.named('runners.personal_workspace')<{ id: string }>`
     select w.id from workspaces w
     where w.org_id = ${tx.orgId} and w.owner_user_id = ${userId} and w.kind = 'interactive'
-      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
+      and (exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})
+        or exists (select 1 from workspace_access_held a where a.org_id = w.org_id and a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)}))
       and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and ${personalOf(tx)}
     order by w.created_at, w.id limit 1`
   return rows[0]?.id ?? null
@@ -557,7 +558,7 @@ export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<st
 export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, who: Standing): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, '0' as us,
-      exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
+      ${ownerIsThereRow(tx)} as owner_there,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       (select a.role from workspace_access a where a.workspace_id = w.id and a.user_id = ${viewerId}) as my_role,
@@ -589,7 +590,7 @@ export async function listWorkspaceViews(
   const after = q.cursor
   const rows = await tx.named('runners.workspaces_list')<RawView>`
     select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
-      exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
+      ${ownerIsThereRow(tx)} as owner_there,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
       a.role as my_role, ${projectOf(tx)} as project, ${machineOf(tx)} as machine, ${poolOf(tx)} as machine_pool
@@ -762,6 +763,7 @@ export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
         select w.org_id, w.id from workspaces w
         where w.state = 'stopped' and w.desired_state = 'stopped' and w.next_wake_at <= ${at} and w.kind <> 'thread'
           and exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id)
+          and not exists (select 1 from workspace_access_held h where h.org_id = w.org_id and h.workspace_id = w.id and h.user_id = w.owner_user_id)
         order by w.next_wake_at, w.id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id }))
     },

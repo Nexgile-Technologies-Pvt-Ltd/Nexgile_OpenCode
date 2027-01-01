@@ -249,6 +249,10 @@ export async function selectText(page: Page, text: string): Promise<void> {
   await expect(async () => {
     const found = await page.evaluate((text) => {
       const root = document.querySelector('[data-spec-editor-content]')!
+      // who may only read has no text that takes the focus: a press in it takes the focus from the page's title. With the focus still there, the
+      // selection goes when the paragraph is drawn again (a comment at it comes a moment after the text): in Firefox the bar goes with it
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && !root.contains(focused)) focused.blur()
       // not what stands under the name: who made the page and when is no text of the document, and its date has numbers ("Dec 30, 2026")
       const ofTheDocument = (node: Node) => (node.parentElement?.closest('[data-under-title]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: ofTheDocument })

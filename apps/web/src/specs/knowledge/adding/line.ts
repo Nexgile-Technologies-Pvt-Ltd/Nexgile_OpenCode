@@ -35,13 +35,13 @@ import { activeLanguage } from '../../../format'
 import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
 import { SignedPutError, xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
-import { codeOf, detailNumber, isHandledBySession, retryAfterOf, statusOf } from '../../../shell/errors'
+import { codeOf, detailNumber, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import type { SpecsProblem } from '../../specs-errors'
 import { canRetry, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeContentTypeOf, knowledgeProblem, sizeWords, stillWorking } from '../model'
 import { isBeingWrittenDown, recordingTypeOf, refusedFileProblem } from '../recordings-model'
 import { bytesOf, PICK_KEYS, type KnowledgeUploadDeps, type PickedFile } from '../upload'
 import { forEach } from './for-each'
-import { sendInParts } from './parts'
+import { sendInParts } from '../../../host/files/parts'
 import type { Picked } from './pick'
 
 /** Files that get an address with one request, and the bytes before the last of them: an address is good for 15 minutes. */
@@ -291,15 +291,19 @@ export class AddLine {
     if (this.stopping.signal.aborted) this.goOn()
     const chosen = this.data.entries.filter((e) => ids.includes(e.id))
     this.again(chosen.filter((e) => e.state === 'failed' && this.work.has(e.id)).map((e) => e.id))
+    let isBehind = false
     await forEach(chosen, AT_A_TIME, async ({ id, file, state }) => {
       if (state !== 'sent' || !file || !canRetry(file)) return
       try {
         const { file: now } = await this.patient(() => this.client.call('specs.knowledge.retry', { params: { orgId: this.orgId, fileId: file.id } }))
         this.patch(id, { file: now, isBeingRead: false, problem: null })
       } catch (error) {
-        this.patch(id, { problem: knowledgeProblem(error) })
+        // somebody else had it read again a moment before
+        if (reasonOf(error) === 'not_failed') isBehind = true
+        else this.patch(id, { problem: knowledgeProblem(error) })
       }
     })
+    if (isBehind) await this.readNow()
     this.follow()
   }
 

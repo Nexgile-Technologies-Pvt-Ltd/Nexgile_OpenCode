@@ -38,11 +38,11 @@ import { laneWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
 /** What a step did, with the story of its call: only whoever chooses a step needs it. */
-const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.steps', 'runs.story', 'runs.value', 'runs.values', 'severity')).StepSide }
+const SIDE = { path: 'runs/step-side', load: async () => (await withLateTexts(import('./StepSide.tsx'), 'inside', 'outside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.steps', 'runs.story', 'runs.value', 'runs.values', 'severity')).StepSide }
 /** Only for operators where the part `flows` is on. */
 const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'runs.steps')).RepeatCard }
 /** What happened at each moment, in sentences: only whoever goes through the run needs it. */
-const PLAY = { path: 'runs/play-bar', load: async () => (await withLateTexts(import('./PlayBar.tsx'), 'inside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).PlayBar }
+const PLAY = { path: 'runs/play-bar', load: async () => (await withLateTexts(import('./PlayBar.tsx'), 'inside', 'outside', 'picture', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'severity')).PlayBar }
 /** The runs to put beside this one: only whoever asks for them needs the list. */
 const BESIDE = { path: 'runs/beside-runs', load: async () => (await withLateTexts(import('./BesideRuns.tsx'), 'picture')).BesideRuns }
 const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }

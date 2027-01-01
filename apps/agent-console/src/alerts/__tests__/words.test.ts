@@ -78,6 +78,8 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'budget', percent: 80 }, { budget: 'each-day' }, { ...USED_UP, subjects: 1 }))[0]).toBe('The budget “each-day” is at 107 %')
   expect(foundMore(en, told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, USED_UP), VIENNA, Date.parse('2026-12-28T10:00:00Z')).map(({ name, text }) => [en.t(name), text])[0]).toEqual(['At the limit', 'Wait until there is room'])
   expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3.8, judged: 40 }))).toEqual(['Agent clerk of refunds: the score is 3.8', 'Agent clerk von refunds: Die Wertung ist 3,8'])
+  // the page Quality has the average of a week, so it says of which days this one is. An alert of before has none
+  expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3, judged: 52, days: 3 }))).toEqual(['Agent clerk of refunds: the score of the last 3 days is 3.0', 'Agent clerk von refunds: Die Wertung der letzten 3 Tage ist 3,0'])
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: false }))[0]).toBe('orders-old does not answer')
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: true }))[0]).toBe('orders-old does not take our sign-in')
   const ofModel = (reason: string) => say(told({ kind: 'model_away' }, { connection: 'main', model: 'large' }, { reason }))

@@ -67,8 +67,13 @@ interface Answers {
   tell(kind: PageAlertKind): Promise<void>
 }
 
-function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { set, refresh }: OpenAlerts): Answers {
+function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { state, set, refresh }: OpenAlerts): Answers {
   const [problem, setProblem] = useState<AlertProblem | null>(null)
+  // once what it was about is settled, it is not said at the next one of its kind
+  const isOver = problem !== null && state.status === 'ready' && ![...state.data.items, ...state.data.hidden].some(({ kind }) => kind === problem.kind) && !state.data.missing.includes(problem.kind)
+  useEffect(() => {
+    if (isOver) setProblem(null)
+  }, [isOver])
   const params = (kind: PageAlertKind) => ({ orgId, documentId, kind })
   const press = async (kind: PageAlertKind, action: () => Promise<Alerts>) => {
     setProblem(null)
@@ -219,13 +224,13 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
           : { label: t('specs.alerts.workBehind.see'), href: rewordedItemsPath(place.slug, place.key, ctx.specId), data: { 'data-alert-read': '' } }
       }
       case 'design_behind': {
-        if (alert.because === 'finished_specs') {
-          if (entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
-          return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
-        }
         const { source } = alert
+        // the design of a feature is brought up to date by one press; what it is older than leads who may not
+        if ((alert.because === 'finished_specs' || source?.kind === 'feature') && entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
+        if (alert.because === 'finished_specs') return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
         if (!source) return null
-        const text = new URL(documentAddress(window.location, source.kind)).pathname
+        if (source.kind === 'feature' && !(place && source.name)) return null
+        const text = source.kind === 'feature' ? ownDocPath(place!.slug, place!.key, { kind: 'feature', name: source.name! }) : new URL(documentAddress(window.location, source.kind)).pathname
         return leadsTo(source.versionId === null ? text : docChangesHref(text, source.versionId))
       }
       case 'summary_behind':

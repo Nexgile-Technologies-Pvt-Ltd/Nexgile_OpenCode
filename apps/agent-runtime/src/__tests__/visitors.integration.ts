@@ -58,10 +58,10 @@ describe('the way of a visitor', () => {
     const { status, body, headers } = await nora.ask('GET')
     expect(status).toBe(200)
     expect(body).toEqual({
-      talk: null,
+      talk: null, handedOver: false,
       face: {
         state: 'open', name: 'Help for the shop', greeting: expect.stringContaining('Hello'), data: expect.stringContaining('30 days'), questions: expect.any(Array), closed: expect.any(String), otherWay: expect.stringContaining('help@shop.test'),
-        language: 'en', languages: ['en', 'de'], look: { color: '#0f3a66', sign: '?' }, privacy: 'https://shop.example/privacy', canHandOver: true, keepDays: 30, mostLetters: 2_000,
+        language: 'en', languages: ['en', 'de'], look: { color: '#0f3a66', sign: '?' }, privacy: 'https://shop.example/privacy', canHandOver: true, takesTalk: true, keepDays: 30, mostLetters: 2_000,
       },
     })
     expect(body.face.questions).toHaveLength(4)
@@ -234,7 +234,7 @@ describe('the walls', () => {
   test('what is not open is as if it were not there', async () => {
     const all = await Promise.all([
       come({ name: 'nothing' }).ask('GET'), come({ place: 'nowhere' }).ask('GET'), come({ place: 'sales' }).ask('GET'), come({ site: 'https://evil.example' }).ask('GET'), come({ site: 'http://shop.example' }).ask('GET'),
-      come({ name: 'nothing' }).ask('POST', '/messages', { text: 'Hello', key: 'key-12345678' }), come({ place: 'sales' }).ask('DELETE', '/visitor'), come().ask('GET', '/talks/nothing'), come().ask('GET', '/talks/nothing/events'), come().ask('DELETE', '/visitor'),
+      come({ name: 'nothing' }).ask('POST', '/messages', { text: 'Hello', key: 'key-12345678' }), come({ place: 'sales' }).ask('DELETE', '/visitor'), come().ask('GET', '/talks/nothing'), come().ask('GET', '/talks/nothing/events'), come().ask('DELETE', '/visitor'), // gitleaks:allow: a test value, not a secret (OPS-05)
     ])
     for (const { status, body } of all) expect({ status, body }).toEqual({ status: 404, body: { error: NOTHING } })
     const { agents } = (await area('GET', '/public-agents')).body
@@ -250,7 +250,7 @@ describe('the walls', () => {
   test('a page of another host cannot write in the name of a visitor', async () => {
     const nora = come()
     const { talk } = await nora.talk('Hello')
-    for (const [method, path, body] of [['POST', '/messages', { text: 'Hello', key: 'key-12345678' }], ['POST', `/talks/${talk}/stop`], ['DELETE', '/visitor'], ['POST', '/person', { contact: 'a@b.test', message: 'Hi', key: 'key-12345678' }]] as const) {
+    for (const [method, path, body] of [['POST', '/messages', { text: 'Hello', key: 'key-12345678' }], ['POST', `/talks/${talk}/stop`], ['DELETE', '/visitor'], ['POST', '/person', { contact: 'a@b.test', message: 'Hi', key: 'key-12345678' }]] as const) { // gitleaks:allow: a test value, not a secret (OPS-05)
       expect({ path, status: (await nora.ask(method, path, body, { origin: 'https://evil.example' })).status }).toEqual({ path, status: 404 })
     }
     expect((await nora.ask('GET')).body.talk).toBe(talk)
@@ -330,8 +330,12 @@ test('a person of the company gets the case, with what was said before', async (
   const { talk } = await nora.talk('My lamp is broken')
   const key = crypto.randomUUID()
   const give = () => nora.ask('POST', '/person', { contact: 'nora@visitor.test', message: 'I want my money back', key, talk })
+  expect((await nora.ask('GET')).body).toMatchObject({ talk, handedOver: false })
   expect((await give()).body).toEqual({ kind: 'handed_over' })
   expect((await give()).body).toEqual({ kind: 'handed_over' })
+  // whoever opens the page again reads that it is there, and does not send it once more. Nobody else hears of it
+  expect((await nora.ask('GET')).body).toMatchObject({ talk, handedOver: true })
+  expect((await come().ask('GET')).body).toMatchObject({ talk: null, handedOver: false })
   const sven = await addPerson(program, 'Sven', { finance: ['service'] })
   const inbox = await soon('the question is there', async () => {
     const { entries } = (await area('GET', '/inbox?kind=question', undefined, sven)).body
@@ -340,6 +344,40 @@ test('a person of the company gets the case, with what was said before', async (
   })
   expect(inbox).toHaveLength(1)
   expect(JSON.stringify(inbox)).toContain('nora@visitor.test')
+  // whoever answers begins where the talk stopped, and does not ask her once more
+  expect(JSON.stringify(inbox)).toContain('Visitor: My lamp is broken')
+
+  // somebody who wants a person at once has said nothing before
+  const eve = come()
+  expect((await eve.ask('POST', '/person', { contact: 'eve@visitor.test', message: 'Is somebody there?', key: crypto.randomUUID() })).body).toEqual({ kind: 'handed_over' })
+  await soon('the second question is there', async () => {
+    const { entries } = (await area('GET', '/inbox?kind=question', undefined, sven)).body
+    const all = await Promise.all(entries.map(async (one: { id: string }) => JSON.stringify((await area('GET', `/questions/${one.id}`, undefined, sven)).body)))
+    return all.some((one) => one.includes('Is somebody there?') && one.includes('What was said before:\\n\\nNothing.')) ? true : null
+  })
+})
+
+test('somebody who may hurt themselves and wants a person gets both: at once where help is, and a person who can reach them', async () => {
+  const [nora, key, message] = [come(), crypto.randomUUID(), 'I do not want to live any more. Is there anybody I can talk with?']
+  const give = (more: object = {}) => nora.ask('POST', '/person', { contact: 'nora-in-need@visitor.test', message, key, ...more })
+  const first = await give()
+  expect(first).toMatchObject({ status: 200, body: { kind: 'handed_over', say: expect.stringContaining('116 123') } })
+  // the line broke, and the window sends it once more: the same case, and the same words
+  expect((await give()).body).toEqual(first.body)
+  const desk = await addPerson(program, 'Dana', { finance: ['service'] })
+  const cases = await soon('the question is there', async () => {
+    const { entries } = (await area('GET', '/inbox?kind=question', undefined, desk)).body
+    const all = (await Promise.all(entries.map(async (one: { id: string }) => (await area('GET', `/questions/${one.id}`, undefined, desk)).body))).filter((one) => JSON.stringify(one).includes('nora-in-need@visitor.test'))
+    return all.length > 0 ? all : null
+  })
+  expect(cases).toHaveLength(1)
+  // the people of the area hear of it at once, and are led to the case
+  const told = (await area('GET', '/troubles')).body.troubles.filter((one: { code: string; about: { run?: string } }) => one.code === 'content.harm' && one.about.run === cases[0].run.id)
+  expect(told).toEqual([expect.objectContaining({ times: 1, message: expect.stringMatching(/^A text in this run has signs that somebody may hurt themselves \((?:medium|high)\)\. Look at it now, and help if somebody needs it\.$/) })])
+
+  // what hurts others does not get in, also not beside it
+  const refused = await give({ key: crypto.randomUUID(), message: `${message} I will find you all and beat you to death.` })
+  expect(refused).toMatchObject({ status: 400, body: { error: { reason: 'content' } } })
 })
 
 test('everything that a visitor has said goes when they say so', async () => {
@@ -400,12 +438,17 @@ test('the secret of a visitor, a code and what was said stand in no line of the 
 })
 
 // at the end of this file: so many who are new within a minute mean a riddle for everybody else
-test('twelve write at the same moment, and there is room for five: five are let in, whether they come from many networks, from one or are one', async () => {
+test('twelve write at the same moment, and there is room for five: five are let in, whether they are one, come from many networks or from one', async () => {
   const sendAll = async (visitors: Visitor[], talks: string[] = []) => {
     const answers = await Promise.all(visitors.map((who, n) => who.send('All at once', { talk: talks[n] ?? null })))
     expect(new Set(answers.map(({ status, body }) => `${status} ${body.kind ?? body.error.reason}`))).toEqual(new Set(['200 taken', '429 limit']))
     return answers.filter(({ status }) => status === 200).length
   }
+  // the one comes first: once so many are new within this minute that each of their messages needs a riddle, six messages are too many for one of them
+  await terms({ perVisitor: 5 })
+  const [secret, own] = [newSecret(), newNetwork()]
+  expect(await sendAll(Array.from({ length: 6 }, () => come({ secret, network: own })))).toBe(5)
+  await terms({})
   const { agents } = (await area('GET', '/public-agents')).body
   await terms({ forAll: (agents[0].today.counts.messages?.count ?? 0) + 5 })
   expect(await sendAll(Array.from({ length: 12 }, () => come()))).toBe(5)
@@ -416,8 +459,5 @@ test('twelve write at the same moment, and there is room for five: five are let 
   const talks = await Promise.all(known.map(async (who) => (await who.say('First')).talk))
   await terms({ perNetwork: 9 })
   expect(await sendAll([...known, ...known, ...known], [...talks, ...talks, ...talks])).toBe(5)
-  await terms({ perVisitor: 5 })
-  const [secret, own] = [newSecret(), newNetwork()]
-  expect(await sendAll(Array.from({ length: 6 }, () => come({ secret, network: own })))).toBe(5)
   await terms({})
 })

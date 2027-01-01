@@ -15,9 +15,10 @@ import type { AppFunction, FunctionParts } from '../index.ts'
 import { each, refusalIn, sent } from '../asking.ts'
 import { columnFinder, columnName, columnsIn, givenIn, type Kind, numberShown } from '../cells.ts'
 import { zoneIn } from '../clock.ts'
-import { isText } from '../common.ts'
+import { isText, versionOf } from '../common.ts'
+import { lineOf } from './excel-tables.ts'
 import { below } from './files.ts'
-import { type Area, areaOfSheet, areaOfTable, type Book, bookIn, bookToChange, cellsIn, cellsOf, columnsOfTable, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
+import { type Area, areaOfSheet, areaOfTable, type Book, bookIn, bookToChange, cellsIn, cellsOf, columnsOfTable, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, seenAll, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
 
 export { areaOf, shownAs } from './workbook.ts'
 
@@ -106,6 +107,12 @@ const addRows: AppFunction = async (parts) => {
   const { wanted, isEmpty } = await rowsIn(parts, book, { ...data, top: Math.max(data.top, data.bottom - 1) }, columnFinder(columns, { width, from: area.left, what: `The table "${table.name}"`, where: 'It' }))
   const count = isEmpty ? 0 : data.bottom - data.top + 1
   const answer = { rows: wanted.length, table: table.name, sheet: area.sheet }
+  /** What "take-rows-away" needs to know them again: where each stands, and what is in it now. */
+  const withPlaces = async (there: ReadonlyArray<{ row: number }>): Promise<JsonObject> => {
+    const [top, bottom] = [Math.min(...there.map(({ row }) => row)), Math.max(...there.map(({ row }) => row))]
+    const seen = await seenAll(book, { ...data, top, bottom })
+    return { ...answer, added: await Promise.all(there.map(async ({ row }) => ({ row: row + 1, state: await versionOf(lineOf(seen[row - top]!)) }))) }
+  }
   const before = known === null ? count : Number(known.rows)
   // somebody can have taken rows out in the meantime, and then ours stand further up
   const ours = (now: Area) => rowsThere(book, { ...now, top: now.top + Math.max(0, Math.min(before, now.bottom - now.top + 1 - wanted.length)) }, wanted)
@@ -114,7 +121,7 @@ const addRows: AppFunction = async (parts) => {
     const there = await ours(data)
     if (there !== null) {
       await showDays(parts, book, data, wanted, there)
-      return answer
+      return withPlaces(there)
     }
   }
   const values = wanted.map((row) => row.map(asTyped))
@@ -122,12 +129,14 @@ const addRows: AppFunction = async (parts) => {
   if (size > MOST_BYTES - 100_000) throw new BadInput(`These rows have ${Math.ceil(size / 100_000) / 10} MB, and Excel takes less than 5 MB at once. Add fewer of them.`)
   const { status } = await sent(parts, 'POST', below(book.place, '/workbook/tables/{table}/rows'), { values: { ...book.place.values, table: table.name }, body: { index: null, values }, how: { takes: [409, 423] } })
   if (status === 409 || status === 423) throw new BadInput('Excel does not take these rows now. Somebody can have the workbook open alone, or something stands right below the table. Try it again later.')
-  if (wanted.some((row) => row.some(isDay))) {
-    const now = await areaOfTable(book, table.name)
-    const there = await ours({ ...data, bottom: now.bottom - (table.showTotals === true ? 1 : 0) })
-    if (there !== null) await showDays(parts, book, data, wanted, there)
+  const now = await areaOfTable(book, table.name)
+  const there = await ours({ ...data, bottom: now.bottom - (table.showTotals === true ? 1 : 0) })
+  if (there === null) {
+    parts.note('Excel shows these rows otherwise than they were written, or somebody has changed one already. So nothing can take them away again by itself.')
+    return answer
   }
-  return answer
+  if (wanted.some((row) => row.some(isDay))) await showDays(parts, book, data, wanted, there)
+  return withPlaces(there)
 }
 
 const objects = (value: Json | undefined): JsonObject[] => (Array.isArray(value) ? (value as JsonObject[]) : [])

@@ -8,6 +8,7 @@ import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -139,6 +140,7 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
           </div>
         </div>
       </KnownPart>
+      <AreaClock timeZone={zone} />
     </Page>
   )
 }

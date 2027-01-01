@@ -4,8 +4,9 @@
  */
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_SHARES, TRANSITION_USES, type Transition, type TransitionFeature, type TransitionOwner, type TransitionRecord, type TransitionShare, type TransitionStep, type TransitionUse } from '@nexgile/platform-client'
+import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_SHARES, TRANSITION_USES, type Transition, type TransitionFeature, type TransitionOwner, type TransitionRecord, type TransitionShare, type TransitionStep, type TransitionUse } from '@nexgile/platform-client'
 import type { TransitionFeatureRule, TransitionRecordRule } from '@nexgile/spec-model/transition'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -14,6 +15,7 @@ import { SpecsProblemNotice } from '../../components/parts'
 import { SavedMeanwhile, useOpenedWith } from '../../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion } from '../../edit-version'
+import { useRequestKey } from '../../hooks/useRequestKey'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { wordOf } from '../../places/model'
 import { PlaceChecks } from '../../places/parts'
@@ -84,7 +86,7 @@ export function StepDialog({ client, params, steps, step, places, onClose, onSav
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const first = useRef(step)
   const versionOf = useEditVersion(step)
   const others = steps.filter((s) => s.id !== step?.id)
@@ -112,7 +114,8 @@ export function StepDialog({ client, params, steps, step, places, onClose, onSav
     return run(
       async () => {
         if (!step) {
-          return onSaved(await client.call('specs.transition.addStep', { params, body: { name, plannedOn: form.plannedOn || null, entry: words('entry'), exit: words('exit'), wayBack: words('wayBack'), after: form.after || null, ...(placeIds.length > 0 ? { places: placeIds } : {}) } }, { idempotencyKey: key }))
+          const body = { name, plannedOn: form.plannedOn || null, entry: words('entry'), exit: words('exit'), wayBack: words('wayBack'), after: form.after || null, ...(placeIds.length > 0 ? { places: placeIds } : {}) }
+          return onSaved(await client.call('specs.transition.addStep', { params, body }, { idempotencyKey: keyFor(body) }))
         }
         // what the person changed, against the step as it was when the dialog opened
         const was = first.current!
@@ -213,7 +216,12 @@ export function DeleteDialog({ client, params, what, onClose, onSaved, onStale }
   const step = what.kind === 'step'
   const name = step ? what.step.name : what.record.name
   const remove = () =>
-    run(async () => onSaved(step ? await client.call('specs.transition.deleteStep', { params: { ...params, stepId: what.step.id } }) : await client.call('specs.transition.deleteRecord', { params: { ...params, recordId: what.record.id } })))
+    run(async () => {
+      const now = await unlessGone(step ? client.call('specs.transition.deleteStep', { params: { ...params, stepId: what.step.id } }) : client.call('specs.transition.deleteRecord', { params: { ...params, recordId: what.record.id } }))
+      if (now) return onSaved(now)
+      onStale()
+      onClose()
+    })
   return (
     <SettingsDialog
       name="transition-delete"
@@ -277,7 +285,7 @@ export function RecordDialog({ client, params, features, record, onClose, onSave
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   // what the person changed is told from the record as it was when the dialog opened
   const [opened] = useState(record)
   const versionOf = useEditVersion(record)
@@ -302,7 +310,7 @@ export function RecordDialog({ client, params, features, record, onClose, onSave
         if (tooMany) return
         void run(async () => {
           const features = [...chosen]
-          if (!record || !opened) return onSaved(await client.call('specs.transition.addRecord', { params, body: { name: text, features } }, { idempotencyKey: key }))
+          if (!record || !opened) return onSaved(await client.call('specs.transition.addRecord', { params, body: { name: text, features } }, { idempotencyKey: keyFor([text, features]) }))
           const sameFeatures = features.length === opened.features.length && features.every((f) => opened.features.includes(f))
           const body = { ...(text !== opened.name ? { name: text } : {}), ...(sameFeatures ? {} : { features }) }
           if (Object.keys(body).length === 0) return onClose()

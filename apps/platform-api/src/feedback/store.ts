@@ -212,7 +212,7 @@ export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolea
   const rows = opts.forUpdate
     ? await tx.named('feedback.item_lock')<ItemRow>`
         select ${ITEM_COLUMNS(tx)}
-        from feedback_items where org_id = ${tx.orgId} and id = ${id} for update`
+        from feedback_items where org_id = ${tx.orgId} and id = ${id} for no key update`
     : await tx.named('feedback.item')<ItemRow>`
         select ${ITEM_COLUMNS(tx)}
         from feedback_items where org_id = ${tx.orgId} and id = ${id}`
@@ -461,7 +461,7 @@ export async function readTheme(tx: OrgTx, id: string, opts: { forUpdate?: boole
     ? await tx.named('feedback.theme_lock')<ThemeRow>`
         select id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
       feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
-      updated_at as "updatedAt" from feedback_themes where org_id = ${tx.orgId} and id = ${id} for update`
+      updated_at as "updatedAt" from feedback_themes where org_id = ${tx.orgId} and id = ${id} for no key update`
     : await tx.named('feedback.theme')<ThemeRow>`
         select id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
       feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",

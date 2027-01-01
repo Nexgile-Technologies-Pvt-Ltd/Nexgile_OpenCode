@@ -1,0 +1,19 @@
+id: client
+title: Clients of the support
+description: The companies that have asked for help at least once.
+table: support.clients
+key: [ref]
+fields:
+  ref: { type: string, title: Number of the client, description: 'Typed by hand, such as c4711 or C 4711.', agents_may: [show, join] }
+  name: { type: string, title: Name, agents_may: [show, group] }
+  country: { type: string, title: Country, agents_may: [show, group] }
+  happy: { type: integer, title: How happy they are, description: From 1 to 5., agents_may: [show, group] }
+questions:
+  connection: support
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: support, place: support.clients }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

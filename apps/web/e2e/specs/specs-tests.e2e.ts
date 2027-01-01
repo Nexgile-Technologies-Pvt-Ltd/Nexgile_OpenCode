@@ -52,6 +52,7 @@
 import type { Page } from '@playwright/test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import { readFile } from 'node:fs/promises'
+import { savedAt } from '../support/downloads.ts'
 import { lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -579,6 +580,9 @@ test('two people at once, on a page that follows the project: a text that was op
   const problem = editor.locator('[data-case-problem="conflict"]')
   await expect(problem).toContainText(en('specs.tests.errors.versionConflict'))
   await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as a member')
+  // the form is closed and the page shows the words of the other person: one's own stand with the reason
+  const mine = editor.locator('[data-tests-unstored]')
+  await expect(mine).toContainText('Open the page as an admin')
   expect((await caseOf(team, made.id)).steps[0]!.action).toBe('Open the page as a member')
   await problem.locator('[data-case-reload-apply]').click()
   await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as an admin')
@@ -591,10 +595,12 @@ test('two people at once, on a page that follows the project: a text that was op
   await expect(title).toHaveValue('Sign in with a passkey, as a guest')
   await title.press('Enter')
   await expect(problem).toContainText(en('specs.tests.errors.versionConflict'))
+  await expect(mine).toContainText('Sign in with a passkey, as a guest')
   expect((await caseOf(team, made.id)).title).toBe('Sign in with a passkey, as a member')
   await problem.locator('[data-case-reload-apply]').click()
   await expect(shown).toHaveAttribute('data-case-version', '7')
   await expect(title).toHaveValue('Sign in with a passkey, as a guest')
+  await expect(mine).toHaveCount(0)
 
   // another field is saved after the refusal: it still says so, until the person decides. Discard shows what is stored
   await title.fill('Sign in as nobody')
@@ -915,7 +921,7 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await pressTool(editor, '[data-run-action="export"]')
   const file = await download
   expect(file.suggestedFilename()).toMatch(/\.csv$/)
-  const csv = csvRowsOf(await readFile((await file.path())!, 'utf8'))
+  const csv = csvRowsOf(await readFile(await savedAt(file), 'utf8'))
   expect(csv.map((r) => r[0])).toEqual(['Case', 'TC-1', 'TC-2', 'TC-3', 'TC-4', 'TC-5'])
   expect(csv.map((r) => r[3])).toEqual(['Result', 'Pass', 'Fail', 'Untested', 'Untested', 'Untested'])
   expect(csv[2]![5]).toBe(`'=HYPERLINK("http://evil.test","open") the card form stays blank`)
@@ -1266,6 +1272,87 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
 
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
+
+test('two people at once: what was written for a run that ended meanwhile stays and becomes a bug; a bug and a theme give one work item, the second person is told; long names have their lines; 320 px', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'TWO')
+  const [key, orgId, editor, client] = ['TWO', team.orgId, team.people[EDITOR]!.page, clientOf(team)]
+  team.people[EDITOR]!.consoleGuard.allow(/\/(?:test-executions|test-bugs|themes)\//)
+  const project = { orgId, projectId: target.project.id }
+  const long = 'A_name_without_a_single_space_that_goes_on_and_on_and_never_offers_a_place_to_break_it'
+  const tc = await newCase(team, target, { title: 'Checkout', status: 'active' })
+  const { run } = await client.call('specs.testRuns.create', { params: project, body: { name: 'Night', caseIds: [tc.id] } })
+  await client.call('specs.testRuns.start', { params: { orgId, runId: run.id } })
+
+  // the editor writes what went wrong while the owner ends the run
+  await editor.goto(runUrl(team, key, run.id))
+  await editor.locator('[data-execution-open="TC-1"]').click()
+  await editor.locator('[data-record="fail"]').click()
+  const words = `The total is 46.00, not 41.40.\n\n${long}`
+  await editor.locator('[data-add-result-comment]').fill(words)
+  await client.call('specs.testRuns.end', { params: { orgId, runId: run.id } })
+  await editor.locator('[data-add-result-save]').first().click()
+  const kept = editor.locator('[data-execution-not-recorded="fail"]')
+  await expect(kept).toContainText(en('specs.tests.execution.notRecorded.ended'))
+  await expect(kept.locator('[data-execution-kept-words]')).toHaveText(words)
+  await expect(editor.locator('[data-execution-locked]')).toBeVisible()
+  await expectNoSeriousViolations(editor)
+  await editor.setViewportSize({ width: 320, height: 640 })
+  await expect.poll(() => sideways(editor)).toEqual([])
+  await editor.setViewportSize({ width: 1280, height: 720 })
+  // Cancel in the dialog leaves the words; the bug takes them over
+  await kept.locator('[data-execution-kept-bug]').click()
+  const dialog = editor.locator('dialog[open]')
+  await expect(dialog.locator('[data-bug-description-input]')).toHaveValue(words)
+  await editor.keyboard.press('Escape')
+  await expect(kept.locator('[data-execution-kept-words]')).toHaveText(words)
+  await kept.locator('[data-execution-kept-bug]').click()
+  await dialog.locator('[data-bug-title-input]').fill(long)
+  await dialog.locator('[data-create-bug]').click()
+  await expect(editor.locator('[data-execution-bug-filed="BUG-1"]')).toBeVisible()
+  await expect(kept).toHaveCount(0)
+  const bug = (await client.call('specs.testBugs.list', { params: project, query: { limit: 10 } })).items[0]!
+  expect((await client.call('specs.testBugs.get', { params: { orgId, bugId: bug.id } })).bug).toMatchObject({ title: long, description: words })
+
+  // both press Create a work item: the owner's press reaches the service first
+  await editor.goto(bugUrl(team, key, 1))
+  await editor.route(/\/test-bugs\/[^/]+\/work-items$/, async (route) => {
+    await client.call('specs.testBugs.linkWorkItem', { params: { orgId, bugId: bug.id }, body: { create: true, seen: [] } })
+    await route.continue()
+  }, { times: 1 })
+  await editor.locator('[data-bug-create-item]').click()
+  const items = editor.locator('[data-bug-work-items]')
+  await expect(items).toContainText(en('specs.tests.bugs.errors.itemMeanwhile'))
+  await expect(items.locator('[data-bug-work-item]')).toHaveCount(1)
+  // its long title has lines of a readable length, also on a phone
+  for (const width of [1280, 320]) {
+    await editor.setViewportSize({ width, height: 720 })
+    expect((await items.getByText(long).boundingBox())!.width).toBeGreaterThan(120)
+    await expect.poll(() => sideways(editor)).toEqual([])
+  }
+  await editor.setViewportSize({ width: 1280, height: 720 })
+  // whoever sees it may still want another one
+  await editor.locator('[data-bug-create-item]').click()
+  await expect(items.locator('[data-bug-work-item]')).toHaveCount(2)
+
+  // the same with a theme of the feedback, for a work item and for a spec
+  const { theme } = await client.call('specs.themes.create', { params: project, body: { title: 'Totals' } })
+  await editor.goto(`${specsPaths.project(team.orgSlug, key)}/feedback/themes/${theme.key}`)
+  for (const [action, path, kind] of [['work-item', 'work-items', 'work_item'], ['spec', 'specs', 'spec']] as const) {
+    await editor.route(new RegExp(`/themes/[^/]+/${path}$`), async (route) => {
+      const params = { orgId, themeId: theme.id }
+      await (kind === 'spec' ? client.call('specs.themes.createSpec', { params, body: { type: 'feature', seen: [] } }) : client.call('specs.themes.createWorkItem', { params, body: { seen: [] } }))
+      await route.continue()
+    }, { times: 1 })
+    await editor.locator(`[data-desk-theme-menu="${theme.key}"]`).click()
+    await editor.locator(`[data-desk-action="${action}"]`).click()
+    await expect(editor.getByText(en('specs.feedback.theme.errors.madeMeanwhile'))).toBeVisible()
+    const links = (await client.call('specs.themes.get', { params: { orgId, themeId: theme.id } })).theme.links.filter((l) => l.toKind === kind)
+    expect(links).toHaveLength(1)
+    if (kind === 'work_item') await expect(editor.locator('main')).toContainText(links[0]!.key!)
+  }
+})
 
 test('WLK-6: Draft from requirements offers the features too, whose pages hold the requirements in full depth; one without any is said so; the other drawer texts are for the page', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(120_000)

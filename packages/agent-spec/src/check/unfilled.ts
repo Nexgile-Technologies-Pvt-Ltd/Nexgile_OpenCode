@@ -11,7 +11,7 @@ import type { Known } from './known.ts'
 /** The fields that hold a text for a person or a model. */
 const TEXTS: ReadonlySet<string> = new Set(['title', 'description', 'label', 'help', 'role', 'instructions', 'body'])
 /** The parts with such texts. A test is read by the one who writes it. */
-const PARTS = ['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'numbers', 'examples', 'skills'] as const satisfies readonly PartName[]
+const PARTS = ['agents', 'workflows', 'objects', 'links', 'things', 'words', 'reads', 'rules', 'actions', 'numbers', 'examples', 'skills'] as const satisfies readonly PartName[]
 const REFERENCE = /\$\{\s*(?:input|output|item|steps|run)\b[^{}]*\}/
 /** What a model reads: the field is there beside the instructions, and only its name is wanted. */
 const FOR_A_MODEL: ReadonlySet<string> = new Set(['agents', 'skills'])

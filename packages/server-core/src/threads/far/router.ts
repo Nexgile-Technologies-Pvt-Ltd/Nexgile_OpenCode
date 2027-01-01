@@ -114,7 +114,7 @@ export const THERE: Readonly<Record<string, There>> = {
   ...each([terminal.WRITE, terminal.RESIZE, terminal.CLOSE, terminal.STOP, terminal.GET_OUTPUT, terminal.LIST], shows('first')),
   // Its files
   ...each([
-    file.EXISTS, file.READ, file.READ_DATA_URL, file.READ_PREVIEW_DATA_URL, file.READ_BINARY, file.STAT, file.OFFICE_PREVIEW, file.READ_ATTACHMENT, file.EXPORT_TRANSFER, fs.SEARCH,
+    file.EXISTS, file.READ, file.READ_DATA_URL, file.READ_PREVIEW_DATA_URL, file.READ_BINARY, file.STAT, file.OFFICE_PREVIEW, file.READ_ATTACHMENT, file.EXPORT_TRANSFER, file.TRANSFER_ROOM, fs.SEARCH,
     fs.LIST_DIRECTORY, git.GET_BRANCH, workbench.READ_TEXT_FILE, workbench.READ_DIRECTORY, workbench.EXPLORER_STATUS, workbench.LIST_FILES, workbench.SEARCH_TEXT,
   ], shows('any', 120_000)),
   [file.IMPORT_TRANSFER]: does('any', LONG),

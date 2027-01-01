@@ -372,7 +372,7 @@ describe('what is kept for a person', () => {
 
   test('is in the person\'s own export, without what looks like a token', async () => {
     const { owner } = people()
-    await keep(owner, { files: { 'settings.json': '{"a.token": "ghp_0123456789abcdefghijABCDEFGHIJ012345", "editor.tabSize": 3}' } })
+    await keep(owner, { files: { 'settings.json': '{"a.token": "ghp_0123456789abcdefghijABCDEFGHIJ012345", "editor.tabSize": 3}' } }) // gitleaks:allow: a test value, not a secret (OPS-05)
     const [files, counts]: [Record<string, unknown>, Record<string, number>] = [{}, {}]
     await editorSettingsPart(all.w.deps.keys)({ db: all.w.t.db, userId: owner.userId, archive: { addRedactedJson: (name: string, value: unknown) => void (files[name] = value) }, count: (name: string, n: number) => void (counts[name] = n) } as unknown as ExportPartContext)
     expect(counts).toEqual({ editor_settings: 1 })

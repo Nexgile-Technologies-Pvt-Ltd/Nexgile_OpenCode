@@ -17,6 +17,31 @@ function page(): EventEmitter & { on: any } {
 }
 
 describe('ConsoleGuard', () => {
+  it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {
+    const NOT_FOUND = 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    const at = (orgId: string, rest = '/flags') => `http://localhost:5180/api/v1/orgs/${orgId}${rest}`
+    const p = page()
+    const guard = new ConsoleGuard(() => new Set(['gone-1', 'gone-2'])).attach(p)
+    for (const rest of ['/flags', '/home?as=me', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('gone-1', rest)))
+    p.emit('console', message('error', NOT_FOUND, at('gone-2', '/setup')))
+    expect(guard.problems()).toEqual([])
+    const wrong: Array<[string, string | undefined]> = [
+      [NOT_FOUND, at('own')],
+      [NOT_FOUND, at('gone-12')],
+      [NOT_FOUND, 'http://localhost:5180/assets/gone-1.js'],
+      [NOT_FOUND, 'https://elsewhere.test/api/v1/orgs/gone-1/flags'],
+      [NOT_FOUND, undefined],
+      ['Failed to load resource: the server responded with a status of 500 (Internal Server Error)', at('gone-1')],
+      ['Something broke', at('gone-1')],
+    ]
+    for (const [text, url] of wrong) p.emit('console', message('error', text, url))
+    expect(guard.problems().map(({ text, where }) => [text, where])).toEqual(wrong)
+    // without the list, as in a test of its own, nothing is let through
+    const alone = new ConsoleGuard().attach(p)
+    p.emit('console', message('error', NOT_FOUND, at('gone-1')))
+    expect(alone.problems()).toHaveLength(1)
+  })
+
   it('fails on a console.error and an uncaught exception, naming each', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)
@@ -81,12 +106,15 @@ describe('ConsoleGuard', () => {
     p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/api/v1/me/current-org due to access control checks.'))
     p.emit('console', message('error', 'Fetch API cannot load http://localhost:5180/assets/cedar_wasm_bg-BZ3oLoQZ.wasm due to access control checks.'))
     p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/ due to access control checks.'))
+    p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/assets/specs-rule-why-CgW-e2la.js due to access control checks.'))
     expect(guard.problems()).toEqual([])
     p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/ due to access control checks.'))
     p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/assets/x.wasm due to access control checks.'))
     p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/api/v1/me due to access control checks.'))
-    p.emit('pageerror', new Error('Fetch API cannot load http://localhost:5180/assets/app.js due to access control checks.'))
-    expect(guard.problems()).toHaveLength(4)
+    p.emit('pageerror', new Error('Fetch API cannot load http://localhost:5180/data/app.js due to access control checks.'))
+    p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/assets/app.js due to access control checks.'))
+    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 404 (Not Found)'))
+    expect(guard.problems()).toHaveLength(6)
   })
 
   it('allows Firefox\'s report of a lazily loaded app module a navigation cancelled, not of another site\'s or another error', () => {
@@ -117,7 +145,7 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(3)
   })
 
-  it('takes Firefox\'s words for an event stream of a project that did not open as the 403, 404 or network error that the others log', () => {
+  it('takes Firefox\'s words for an event stream of a project that did not open as the 403, 404, 502 or network error that the others log', () => {
     const refused = (path: string) => message('error', `[JavaScript Error: "Firefox can’t establish a connection to the server at http://localhost:5180/api/v1/orgs/01a2/${path}." {file: "http://localhost:5180/assets/events-D8sxp55u.js" line: 1}]`, 'http://localhost:5180/assets/events-D8sxp55u.js')
     const left = (allow: Pattern | null, path = 'spec-projects/01a3/events?lastEventId=7') => {
       const p = page()
@@ -126,7 +154,7 @@ describe('ConsoleGuard', () => {
       p.emit('console', refused(path))
       return guard.problems().length
     }
-    for (const allow of [/status of 404/, /status of 429/, /ERR_FAILED/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
+    for (const allow of [/status of 404/, /status of 429/, /502/, /ERR_FAILED/, /status of (403|404)/, 'status of 403', OFFLINE_ERRORS, /\/spec-projects\/[^/]+\/(design-documents|events)(\?|$)/]) expect([String(allow), left(allow)]).toEqual([String(allow), 0])
     for (const allow of [null, /status of (409|500)/, /\/design-documents$/]) expect([String(allow), left(allow)]).toEqual([String(allow), 1])
     expect(left(/status of 404/, 'spec-projects/01a3/files')).toBe(1)
     expect(left(OFFLINE_ERRORS, 'spec-projects/01a3/files')).toBe(1)

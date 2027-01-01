@@ -27,13 +27,13 @@
  * (packages/platform-client/src/gateway.ts).
  */
 import { hostname } from 'node:os'
-import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace } from '@nexgile/platform-client'
+import { GATEWAY_RESOURCE_PATH, gatewayCloseInfo, type PersonPlace, ROUTES, samePlace, writeAddress } from '@nexgile/platform-client'
 import { recordActivity } from '../../audit/activity.ts'
 import type { OAuthPrincipal, Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError, toErrorResponse } from '../../http/errors.ts'
 import { requireLegalAcceptance } from '../../legal/acceptance.ts'
-import { deniedError } from '../../authz/authorize.ts'
+import { deniedError, hasToSignInThere } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { parseTraceparent } from '../../observability/tracing.ts'
 import type { WebSocketRoute } from '../../server.ts'
@@ -273,6 +273,23 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
               tx,
             ),
           { name: 'gateway.audit_connected' },
+        ),
+      )
+    },
+    notAllowed(conn, { action, reason }) {
+      const d = conn.data
+      track(() =>
+        db.withOrg(
+          d.orgId,
+          (tx) =>
+            deps.auditSink.record(
+              {
+                action: 'authz.denied', orgId: d.orgId, actor: { type: 'user', id: d.userId }, target: { type: 'workspace', id: d.workspaceId }, outcome: 'denied', details: { action, reason },
+                requestId: typeof conn.ws.data.requestId === 'string' ? conn.ws.data.requestId : null, ip: d.from?.address ? writeAddress(d.from.address) : null, userAgent: d.from?.userAgent ?? null,
+              },
+              tx,
+            ),
+          { name: 'gateway.audit_not_allowed' },
         ),
       )
     },
@@ -816,17 +833,23 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
   const recheckRole = async (conn: GatewayConnection): Promise<void> => {
     const d = conn.data
-    const { place, suspended } = await db.withOrg(
+    const { place, suspended, hasToSignIn } = await db.withOrg(
       d.orgId,
       async (tx) => {
         const org = await tx.named('gateway.org_check')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${d.orgId}`
-        return { place: await placeFor(tx, d.workspaceId, d.userId), suspended: org[0]?.suspended === true }
+        return {
+          place: await placeFor(tx, d.workspaceId, d.userId),
+          suspended: org[0]?.suspended === true,
+          hasToSignIn: d.caller !== null && (await hasToSignInThere(tx, d.caller, { ssoEnforcementOff: config.sso.enforcementOff })),
+        }
       },
       { userId: d.userId, name: 'gateway.role_check' },
     )
     // OPS-13: an organisation an operator suspended (its notification may have been missed).
     if (suspended) conn.close(CLOSE.sessionEnded, 'org_suspended')
     else if (!samePlace(place, d.place)) conn.close(CLOSE.sessionEnded, place ? 'role_changed' : 'access_removed')
+    // LST-3: the organisation turned its own sign-in on meanwhile. The page asks again, and hears where to sign in
+    else if (hasToSignIn) conn.close(CLOSE.sessionEnded, 'sso_required')
   }
 
   /**

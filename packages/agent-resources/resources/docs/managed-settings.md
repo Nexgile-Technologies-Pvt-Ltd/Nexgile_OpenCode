@@ -10,6 +10,7 @@ Organizations can set some Nexgile Code settings centrally, with an MDM configur
 |---|---|---|
 | `defaultPermissionMode` | `ask` (Manual), `accept-edits` (Edit automatically), `safe` (Plan), `guarded` (Auto) or `allow-all` (Bypass permissions) | The permission level new chats start in. The workspace default is locked to it. Users can still change the level inside a chat. |
 | `allowBypassPermissions` | `true` or `false` | `false`: nothing runs with **Bypass permissions** ([Permissions](./permissions.md)). The level is gone from every picker and from Shift+Tab, and what asks for it (a saved chat, a project, an automation, a task, an agent, `defaultPermissionMode` itself) gets **Auto**, where a reviewer model checks each action that reaches outside the chat's folders. Chats that run with it when the policy arrives change to Auto at once. Without the key, or with `true`, everybody can choose the level. |
+| `allowCloudFolders` | `true` or `false` | `false`: nobody can let the cloud use a folder of this computer ([Your own computer](./cloud-workspaces.md#a-folder-of-your-own-computer)). What is open when the policy arrives is closed at once. Without the key, or with `true`, the setting of the organisation in Nexgile Cloud decides. |
 | `highestPermissionMode` | `safe` (Plan), `ask` (Manual), `accept-edits` (Edit automatically) or `guarded` (Auto) | Nothing runs at a higher [permission level](./permissions.md). The levels above it are gone from every picker, and what asks for one of them (a saved chat, a project, an automation, a task, `defaultPermissionMode` itself) runs at this one. |
 | `allowedModels` | List of model IDs or patterns | Only these models can be used. Others are hidden from the model pickers and refused for chats, titles, summaries, subagents, the LLM tool and Auto routing. An empty list allows no model. |
 | `allowedMcpServers` | List of entries | Only these MCP servers are started or connected. Others show **Blocked by your organisation** and never run. An empty list allows no MCP server. |
@@ -78,7 +79,7 @@ Policies are stored under `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Nexgile\NexgileC
 | Value | Type |
 |---|---|
 | `DefaultPermissionMode`, `UpdateChannel` | `REG_SZ` |
-| `AllowBypassPermissions` | `REG_DWORD` (0 or 1), or `REG_SZ` (`true` or `false`) |
+| `AllowBypassPermissions`, `AllowCloudFolders` | `REG_DWORD` (0 or 1), or `REG_SZ` (`true` or `false`) |
 | `AppUpdates` | `REG_SZ` (`automatic` or `off`), or `REG_DWORD` (1 or 0) |
 | `AllowedModels`, `AllowedMcpServers`, `TeamSteeringPaths` | a subkey of that name with values `1`, `2`, ... (`REG_SZ` or `REG_EXPAND_SZ`), or a `REG_MULTI_SZ` value |
 | `TeamSteering` | a subkey whose value names are the steering names and whose values are the Markdown text, or a `REG_SZ` / `REG_MULTI_SZ` value |

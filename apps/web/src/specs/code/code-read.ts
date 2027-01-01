@@ -131,6 +131,10 @@ const NOT_READ_KEYS: Record<NonNullable<CodeRepositoryView['reason']>, string> =
   no_access: 'specs.codeRead.notRead.noAccess',
   not_github: 'specs.codeRead.notRead.notGithub',
   github_unavailable: 'specs.codeRead.notRead.githubUnavailable',
+  account_needed: 'specs.codeRead.notRead.accountNeeded',
+  account_no_access: 'specs.codeRead.notRead.accountNoAccess',
+  host_unavailable: 'specs.codeRead.notRead.hostUnavailable',
+  no_sign_in: 'specs.codeRead.notRead.noSignIn',
 }
 
 /** The unknown types a sentence names before it only counts. */

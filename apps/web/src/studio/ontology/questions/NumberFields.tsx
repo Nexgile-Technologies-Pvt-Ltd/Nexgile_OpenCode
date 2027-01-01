@@ -1,7 +1,7 @@
 /** The form of a number with one meaning (DAT-4): out of which rows it is worked out and how, what people call it, and an answer that is known to be right. */
-import { useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useState, type ReactNode } from 'react'
 import type { StudioAsked } from '@nexgile/platform-client'
+import { useMapText } from '../map-text'
 import { FIELD } from '../parts'
 import { formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
 import { AmountField, comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
@@ -11,10 +11,12 @@ export interface NumberFieldsProps extends AskedFieldsProps {
   asked: Pick<StudioAsked, 'tables'> | null
   /** The columns of the table as the map says them. Null: they are on their way, or there is no such table. */
   fields: unknown
+  /** Another way to choose the rows than out of this list: a map of a whole company has too many tables for one. */
+  table?: ReactNode
 }
 
-export function NumberFields({ content, disabled, onChange, asked, fields }: NumberFieldsProps) {
-  const { t } = useTranslation()
+export function NumberFields({ content, disabled, onChange, asked, fields, table }: NumberFieldsProps) {
+  const t = useMapText()
   const { object, formula, where, unit, day, also, known } = content
   const tables = asked?.tables ?? []
   const columns = Object.entries(fieldsOf(fields)).map(([name, value]) => ({ name, ...columnOf(value) }))
@@ -35,14 +37,16 @@ export function NumberFields({ content, disabled, onChange, asked, fields }: Num
   return (
     <div className="flex min-w-0 flex-col gap-4" data-number-fields="">
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Labelled label={t('studio.map.questions.number.table')} group="object">
-          {(ids) => (
-            <select {...ids} value={textOf(object)} disabled={disabled} onChange={({ target }) => set('object', target.value)} className={INPUT} data-number-table="">
-              {!tables.some(({ id }) => id === object) && <option value={textOf(object)}>{textOf(object) || t('studio.map.questions.form.choose')}</option>}
-              {tables.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-            </select>
-          )}
-        </Labelled>
+        {table ?? (
+          <Labelled label={t('studio.map.questions.number.table')} group="object">
+            {(ids) => (
+              <select {...ids} value={textOf(object)} disabled={disabled} onChange={({ target }) => set('object', target.value)} className={INPUT} data-number-table="">
+                {!tables.some(({ id }) => id === object) && <option value={textOf(object)}>{textOf(object) || t('studio.map.questions.form.choose')}</option>}
+                {tables.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            )}
+          </Labelled>
+        )}
         <Labelled group="unit" label={t('studio.form.label.unit')} hint={t('studio.map.questions.form.unitHint')}>{(ids) => <input {...ids} type="text" dir="auto" maxLength={40} value={textOf(unit)} disabled={disabled} onChange={({ target }) => set('unit', target.value || undefined)} className={INPUT} data-number-unit="" />}</Labelled>
       </div>
       <div className="flex min-w-0 flex-col gap-2" data-change-group="formula">

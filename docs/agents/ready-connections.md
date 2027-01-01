@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-43 systems with 1376 actions, of which 563 only read and 813 change something, and 120 starts.
+43 systems with 1377 actions, of which 563 only read and 814 change something, and 120 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Jira Data Center](work-systems.md#jira) | 22 | 32 | 6 | A made-up service |
 | [Linear](work-systems.md#linear) | 8 | 11 | 4 | A made-up service |
 | [LinkedIn](visit-systems.md#linkedin) | 5 | 5 | 1 | A made-up service |
-| [Microsoft 365](microsoft-365.md) | 60 | 127 | 6 | A made-up service |
+| [Microsoft 365](microsoft-365.md) | 60 | 128 | 6 | A made-up service |
 | [n8n](content-systems.md#n8n) | 4 | 3 | 0 | A made-up service |
 | [Notion](work-systems.md#notion) | 11 | 26 | 3 | A made-up service |
 | [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
@@ -238,8 +238,8 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 | Part | What it shows |
 | --- | --- |
-| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it. With a connection for tests, the chosen action can be [tried here](#try-an-action-on-its-page) |
-| **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** has the lines for the settings file to copy |
+| **Actions** | Each action: whether the area allows it, whether it changes something and can be undone, whether a person is asked before it, and which right it needs over there. The chosen one in full: its fields, its limits, which action takes it back or why none does, what happens after a lost answer, an example with made-up data, and the page of the vendor. Below stand the [starts](#a-start). A right that is missing stands beside, with the link for whoever gives it. With a connection for tests, the chosen action can be [tried here](#try-an-action-on-its-page) |
+| **Accounts** | Each connection: how it stands, whose account it is, who agreed and when. An administrator connects an account, connects it again and takes it back. Where each person has an account of their own, everybody does this for themselves. Of a service account, it lists the addresses for which it works. **Set up a connection** says which rights the program or the key needs, what each is for and how many of them an administrator over there has to agree to, and has the lines for the settings file to copy |
 | **Test** | What the last test found: whether the sign-in works, whose account it is, and whether it may do everything that the area allows. Administrators and operators test one or all. An administrator can also [check everything](check-a-connection.md#from-the-page-of-a-connection): each action with the account of the connection, and the day of the last check stands beside it |
 | **Used by** | The agents and workflows of every package in use, what they do there, which action only takes another one back, and what begins when something happens there |
 | **Changes** | Who connected the account, took it back, or gave another secret, as the record of the area says it |
@@ -424,7 +424,7 @@ finish-task:
   words: { en: [tick off, mark as done], de: [abhaken] }
   docs: https://developer.todoist.com/api/v1/#tag/Sync/Tasks/Close-task
   changes: true                    # an action of a package. False: a read
-  undo: reopen-task                # or null: nothing takes it back
+  undo: reopen-task                # or null: nothing takes it back, and then `no_way_back` says why
   repeat: key                      # what a second time does, see below
   right: data:read_write
   record: "task/{task}"            # a read and a change with this name are about the same record
@@ -432,6 +432,20 @@ finish-task:
   output: { type: object, properties: {} }
   request: { method: POST, path: "/tasks/{task}/close", headers: { Idempotency-Key: "${run.key}" } }
 ```
+
+**A change without a way back says why.** Where `undo` is `null`, `no_way_back` names the reason, and the page of the system shows it as a sentence:
+
+| `no_way_back` | What it means |
+| --- | --- |
+| `sent` | Other people have it then, such as a mail |
+| `gone` | What it removes is gone for good |
+| `bin` | What it removes lies in the bin of the system, where a person can fetch it |
+| `before` | Somebody may have changed it since. The action itself puts the values of before back |
+| `history` | The system keeps the version of before, and a person can go back to it there |
+| `one_way` | There is no way back from there in the system |
+| `by_hand` | Whoever may do that removes it in the system |
+| `takes_back` | It takes back another action itself |
+| `spent` | What it costs is spent then |
 
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
 
@@ -612,6 +626,10 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `prepares: true`: nobody sees anything of it, such as a draft | It goes once. When it fails, nothing has happened, and the next try with the same key looks whether the draft is there |
 | `mayRepeat: true`: a second time leaves nothing more behind | It goes again by itself. After that, nobody knows. With `prepares: true` beside it, nothing has happened |
 | Any other one | A clear no is a no, when nothing was changed before it. Everything else is not known |
+
+**Something prepared can stand there for everybody already,** such as a quote that has no lines yet. Then a lost answer is no "nothing has happened": the next try would know nothing of it and make a second one. Write down first how to find it, and send the request through `preparedOnce` (`run/asking.ts`), so that the same try goes on with it. Its example has `stays: true` beside `prepares: true`. When the database of the Runtime goes away after such a request, the Runtime itself sees to that.
+
+While a look of your function cannot tell yet (`NotReady`, no answer, too many calls) and it has written something down, the `check` of the package is not asked: it would find the quote without its lines, and take a part for the whole. The Runtime looks again until your function can tell.
 
 An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. Where nobody could say afterwards what stood there before the change, `writeDown(value, 'before')` keeps that too, up to 2,000,000 characters, and it is deleted with the values of the run. `writeDown(value, 'paid')` keeps as much of what the system takes money for, so that the next try and the other steps of the run (`inRun`) have it without paying again. When it cannot be written, nothing more is sent.
 

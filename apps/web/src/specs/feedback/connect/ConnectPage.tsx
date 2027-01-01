@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Plus } from 'lucide-react'
 import { FEEDBACK_SENDER_LIMITS, type FeedbackSender, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { guidePath } from '../../../guides/guides'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
@@ -473,7 +474,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
           describe={senderProblem}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('specs.feedbackSenders.delete', { params: { orgId: org.orgId, senderId: sender.id } })
+            await unlessGone(client.call('specs.feedbackSenders.delete', { params: { orgId: org.orgId, senderId: sender.id } }))
             store.drop(sender.id)
             setDialog(null)
             go({ sender: null, open: null })

@@ -196,9 +196,11 @@ test('an answer of a thousand lines: the page is there within a second, and all 
     await page.goto('about:blank')
     const from = performance.now()
     await page.goto(address)
+    // looked at with each frame: `expect` looks again only after half a second
+    await page.waitForFunction(() => [...document.querySelectorAll('main button')].some((one) => one.textContent === 'Show all 1,000 lines' && one.checkVisibility()))
+    took.push(performance.now() - from)
     await expect(card.getByRole('row')).toHaveCount(51)
     await expect(all).toBeVisible()
-    took.push(performance.now() - from)
   }
   console.log(`an answer of a thousand lines: ${took.map(Math.round).join(', ')} ms`)
   expect(Math.max(...took)).toBeLessThan(1000)

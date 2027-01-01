@@ -5,6 +5,7 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioTestSet } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { idOf, part, row, type Row } from '../../../platform-api/src/studio/tests/__tests__/made-up-runs.ts'
 import { alone } from '../support/alone.ts'
@@ -213,7 +214,7 @@ test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken i
   await page.goto(path())
   const save = async (as: 'csv' | 'lines') => {
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-save-as="${as}"]`).click()])
-    return { name: download.suggestedFilename(), text: await readFile(await download.path(), 'utf8') }
+    return { name: download.suggestedFilename(), text: await readFile(await savedAt(download), 'utf8') }
   }
   const [csv, lines] = [await save('csv'), await save('lines')]
   expect([csv.name, lines.name]).toEqual([expect.stringMatching(/\.csv$/), expect.stringMatching(/\.jsonl$/)])
@@ -350,9 +351,14 @@ test('500 runs: on the page within a second, with the keyboard alone, on a phone
   console.log(`a set of 500 runs: p95 ${p95} ms`)
   expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-run]')).toHaveCount(50)
-  // the keys go on over the end of the page
+  // the keys go on over the end of the page, and none is lost that comes before the next page does
+  await page.route(({ pathname, searchParams }) => pathname.endsWith('/cases') && searchParams.has('after'), async (route) => {
+    await new Promise((later) => setTimeout(later, 1_500))
+    await route.continue()
+  })
   await nameOf(page, 1).focus()
   for (let press = 0; press < 55; press++) await page.keyboard.press('ArrowDown')
+  await expect(nameOf(page, 50)).toBeFocused()
   await expect(page.locator('[data-run]').nth(55).locator('[data-run-name]')).toBeFocused()
 
   for (const [width, height] of [[720, 450], [390, 760], [320, 640]] as const) {

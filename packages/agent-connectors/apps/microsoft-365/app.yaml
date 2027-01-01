@@ -398,6 +398,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/message-delete
     changes: true
     undo: null
+    no_way_back: bin
     repeat: key
     right: *mail_write
     right_with: *mail_write_shared
@@ -416,6 +417,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/message-send
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: &mail_send [Mail.ReadWrite, Mail.Send]
     right_with: &mail_send_shared { mailbox: [Mail.ReadWrite.Shared, Mail.Send.Shared] }
@@ -447,6 +449,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/message-createreply
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: *mail_send
     right_with: *mail_send_shared
@@ -562,6 +565,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/message-createreplyall
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: *mail_send
     right_with: *mail_send_shared
@@ -587,6 +591,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/message-createforward
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     shows: mail-that-goes-on
     right: *mail_send
@@ -977,6 +982,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/event-update
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: *events_write
     right_with: *events_write_shared
@@ -1011,6 +1017,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/event-cancel
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: *events_write
     right_with: *events_write_shared
@@ -1265,6 +1272,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-put-content
     changes: true
     undo: null
+    no_way_back: history
     repeat: key
     right: *files_write
     right_with: *library_right
@@ -1291,6 +1299,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-delete
     changes: true
     undo: null
+    no_way_back: bin
     repeat: key
     right: *files_write
     right_with: *library_right
@@ -1352,6 +1361,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/permission-delete
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *files_write
     right_with: *library_right
@@ -1538,6 +1548,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-checkin
     changes: true
     undo: null
+    no_way_back: history
     repeat: key
     right: *files_write
     right_with: *library_right
@@ -1565,6 +1576,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/driveitem-discardcheckout
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     asks_first: [{ because: deletes }]
     shows: file-that-is-held
@@ -1721,10 +1733,11 @@ actions:
     about:
       en: "A file, a page, a list or an entry goes back to where it lay. An area gets it only when its settings name it."
       de: "Eine Datei, eine Seite, eine Liste oder ein Eintrag kommt dorthin zurück, wo es lag. Ein Bereich bekommt es nur, wenn seine Einstellungen es nennen."
-    words: { en: [restore a deleted file, undelete a document, recover a deleted list, bring back a file that was deleted by mistake], de: [gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten, eine versehentlich gelöschte Datei zurückholen] }
+    words: { en: [get back what somebody threw away, restore a deleted file, undelete a document, recover a deleted list, bring back a file that was deleted by mistake], de: [Weggeworfenes zurückholen, gelöschte Datei aus dem Papierkorb zurückholen, Dokument wiederherstellen, gelöschte Liste retten, eine versehentlich gelöschte Datei zurückholen] }
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#recyclebinitem-resource
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     when_named: true
     right: [Sites.Selected, "SharePoint:AllSites.Write"]
@@ -1907,6 +1920,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     when_named: true
     asks_first: *asks_for_rights
@@ -2076,6 +2090,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn499819(v=office.15)#web-resource
     changes: true
     undo: null
+    no_way_back: bin
     repeat: key
     when_named: true
     asks_first: [{ because: deletes }]
@@ -2237,6 +2252,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/sitepage-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: Sites.Selected
     input: { type: object, properties: { site: *site, page: *page_in, before: *page_before, version: { type: string, title: Which version it was after the change, maxLength: 200 } }, required: [site, page, before] }
@@ -2364,7 +2380,7 @@ actions:
     answer: { list: rows }
 
   add-rows:
-    version: "1"
+    version: "2"
     part: tables
     title: { en: Add rows to a table in Excel, de: Zeilen an eine Tabelle in Excel anfügen }
     about:
@@ -2375,7 +2391,7 @@ actions:
       de: [an eine Excel-Liste anhängen, in Excel festhalten, neue Zeile in einer Liste, in eine Liste eintragen, eine Zeile unten an die Tabelle anhängen, eine neue Zeile in die Excel-Tabelle schreiben]
     docs: https://learn.microsoft.com/en-us/graph/api/table-post-rows
     changes: true
-    undo: null
+    undo: take-rows-away
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -2410,9 +2426,43 @@ actions:
         zone: { type: string, title: 'Time zone, by whose clock a day and time is written, such as "Europe/Berlin". Without it, UTC', maxLength: 60 }
         library: *library
       required: [file, rows]
-    output: { type: object, properties: { rows: { type: integer, title: New rows }, table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [rows, table, sheet] }
+    output:
+      type: object
+      properties:
+        rows: { type: integer, title: New rows }
+        table: { type: string, title: Name of the table }
+        sheet: { type: string, title: Name of the sheet }
+        added: &added_rows
+          type: array
+          title: Each new row, so that it can be taken out again
+          maxItems: 500
+          items: { type: object, properties: { row: { type: integer, title: Number of the row in the sheet }, state: { type: string, title: Checksum of what stands in it, maxLength: 100 } }, required: [row, state] }
+      required: [rows, table, sheet]
     bounds: *bound_book
     code: add-rows
+
+  take-rows-away:
+    version: "1"
+    part: tables
+    added: 2026-12-31
+    title: { en: Take added rows out of a table again, de: Angefügte Zeilen wieder aus einer Tabelle nehmen }
+    about:
+      en: "With the list that the adding has given. It finds the rows also when somebody has sorted the table since. When one of them was changed since, all of them stay."
+      de: "Mit der Liste, die das Anfügen ergeben hat. Es findet die Zeilen auch, wenn seither jemand die Tabelle sortiert hat. Wurde eine davon seither geändert, bleiben alle."
+    words:
+      en: [undo adding rows in excel, take back a new line of a list, remove the rows that were just added]
+      de: [Anfügen von Zeilen in Excel rückgängig machen, neue Zeile einer Liste zurücknehmen, die eben angefügten Zeilen entfernen]
+    docs: https://learn.microsoft.com/en-us/graph/api/range-delete
+    changes: true
+    undo: null
+    no_way_back: takes_back
+    repeat: key
+    right: *files_write
+    right_with: *book_right
+    input: { type: object, properties: { file: *book, table: *table, added: *added_rows, library: *library }, required: [file, table, added] }
+    output: { type: object, properties: { table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet }, rows: { type: integer, title: How many rows are out } }, required: [table, sheet, rows] }
+    bounds: *bound_book
+    code: take-rows-away
 
   # Sheets: https://learn.microsoft.com/en-us/graph/api/resources/worksheet
   list-sheets:
@@ -2595,6 +2645,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -2626,6 +2677,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/worksheet-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: sheet-that-goes
@@ -2872,6 +2924,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/range-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -2943,6 +2996,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/range-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     right: *files_write
@@ -3045,6 +3099,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/rangeformat-update
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -3195,6 +3250,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/tablerow-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: row-that-goes
@@ -3274,6 +3330,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/tablecolumn-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: column-that-goes
@@ -3360,6 +3417,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/table-clearfilters
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -3477,6 +3535,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/table-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -3691,6 +3750,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/chart-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *files_write
     right_with: *book_right
@@ -3713,6 +3773,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/chart-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: chart-that-goes
@@ -3912,6 +3973,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/listitem-update
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: Sites.Selected
     record: "list/{list}/{item}"
@@ -3938,6 +4000,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/listitem-delete
     changes: true
     undo: null
+    no_way_back: bin
     repeat: key
     right: Sites.Selected
     record: "list/{list}/{item}"
@@ -4031,6 +4094,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531433(v=office.15)#list-resource
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     when_named: true
     right: *list_care_right
@@ -4139,6 +4203,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: Sites.Selected
     input: { type: object, properties: { list: *list, column: *column_in, before: *column_before }, required: [list, column, before] }
@@ -4158,6 +4223,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/columndefinition-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     right: Sites.Selected
@@ -4388,6 +4454,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/plannertask-update
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: *tasks_write
     record: "plan-task/{task}"
@@ -4422,6 +4489,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/plannertask-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     right: Tasks.ReadWrite
     record: "plan-task/{task}"
@@ -4510,6 +4578,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/todotask-update
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: Tasks.ReadWrite
     person_only: true
@@ -4538,6 +4607,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/todotask-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     right: Tasks.ReadWrite
     person_only: true
@@ -5007,8 +5077,8 @@ actions:
       en: "Into a chat that is there, or to one person of the company, in the name of the account. It goes once. To look for it after a lost answer, the account needs the right to read there."
       de: "In einen Chat, den es gibt, oder an eine Person der Firma, im Namen des Kontos. Es geht einmal hinaus. Um nach einer verlorenen Antwort nachzusehen, braucht das Konto das Recht, dort zu lesen."
     words:
-      en: [send a teams message to somebody, chat message, ping somebody, tell a colleague, send a file in a chat]
-      de: [jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben, Datei in einem Chat schicken]
+      en: [tell somebody in a chat, send a teams message to somebody, chat message, ping somebody, tell a colleague, send a file in a chat]
+      de: [jemandem im Chat etwas sagen, jemandem eine Teams-Nachricht schicken, Chatnachricht, jemanden anschreiben, einem Kollegen Bescheid geben, Datei in einem Chat schicken]
     docs: https://learn.microsoft.com/en-us/graph/api/chat-post-messages
     changes: true
     undo: take-message-back
@@ -5090,6 +5160,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/chatmessage-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *right_to_change
     right_with: *right_to_change_chat
@@ -5256,6 +5327,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/team-update
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: [TeamSettings.ReadWrite.All, Team.ReadBasic.All]
     input:
@@ -5374,6 +5446,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/channel-patch
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: [ChannelSettings.ReadWrite.All, Channel.ReadBasic.All]
     input:
@@ -5396,6 +5469,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/channel-delete
     changes: true
     undo: null
+    no_way_back: bin
     repeat: key
     asks_first: [{ because: deletes }]
     shows: going-channel
@@ -5417,6 +5491,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/chat-post
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: key
     right: [Chat.Create, Chat.ReadBasic, User.ReadBasic.All]
     input:
@@ -5545,6 +5620,7 @@ actions:
     docs: https://learn.microsoft.com/en-us/graph/api/onlinemeeting-delete
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: OnlineMeetings.ReadWrite
     input: { type: object, properties: { meeting: { type: string, title: Number of the meeting, maxLength: 1000 } }, required: [meeting] }
@@ -5861,6 +5937,57 @@ starts:
       time: writtenAt
 
 older:
+  add-rows:
+    - version: "1"
+      part: tables
+      title: { en: Add rows to a table in Excel, de: Zeilen an eine Tabelle in Excel anfügen }
+      about:
+        en: "At the end of the table. A column is named by its head or by its letter. One that calculates is left out, and Excel fills it in."
+        de: "Am Ende der Tabelle. Eine Spalte wird mit ihrer Überschrift oder ihrem Buchstaben genannt. Eine, die rechnet, wird weggelassen, und Excel füllt sie aus."
+      words:
+        en: [append to an excel list, log something in excel, new line in a list, record in a table, append a line to the end of the table, write a new line into the Excel table]
+        de: [an eine Excel-Liste anhängen, in Excel festhalten, neue Zeile in einer Liste, in eine Liste eintragen, eine Zeile unten an die Tabelle anhängen, eine neue Zeile in die Excel-Tabelle schreiben]
+      docs: https://learn.microsoft.com/en-us/graph/api/table-post-rows
+      changes: true
+      undo: null
+      repeat: key
+      right: *files_write
+      right_with: *book_right
+      input:
+        type: object
+        properties:
+          file: *book
+          table: *table
+          rows:
+            type: array
+            title: Rows
+            minItems: 1
+            maxItems: 500
+            items:
+              type: object
+              properties:
+                cells:
+                  type: array
+                  title: Cells
+                  maxItems: 200
+                  items:
+                    type: object
+                    properties:
+                      column: { type: string, title: "Column, by its head or its letter", maxLength: 500 }
+                      text: { type: string, title: Text }
+                      number: { type: string, format: decimal, title: 'Number, such as "1234.5"' }
+                      date: { type: string, format: date, title: Day }
+                      moment: { type: string, format: date-time, title: Day and time }
+                      yesNo: { type: boolean, title: Yes or no }
+                    required: [column]
+              required: [cells]
+          zone: { type: string, title: 'Time zone, by whose clock a day and time is written, such as "Europe/Berlin". Without it, UTC', maxLength: 60 }
+          library: *library
+        required: [file, rows]
+      output: { type: object, properties: { rows: { type: integer, title: New rows }, table: { type: string, title: Name of the table }, sheet: { type: string, title: Name of the sheet } }, required: [rows, table, sheet] }
+      bounds: *bound_book
+      code: add-rows
+
   read-file:
     - version: "1"
       part: files

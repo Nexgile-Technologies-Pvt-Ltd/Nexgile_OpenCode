@@ -84,7 +84,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - **Runners cannot be reached** (`runner_unavailable`, `lost`): follow PLT-07's and PLT-15's runbooks. Nothing needs to
   be done for the jobs: they end with a clear message, documents are unchanged, and people press Draft again.
 - **A stuck job** (`dispatched` or `running` past `SPECS_AGENT_JOB_TIMEOUT_MS`): the watchdog ends it `lost` 60 s after
-  its timeout. To end one sooner, a project Admin cancels it (`POST /api/v1/orgs/<org>/agent-jobs/<id>/cancel`); the
+  its timeout. A check of depth (`check_depth`) may take 20 minutes more: the time in which its questions wait for the memory of the runner
+  does not count (`did not start: the memory is taken by the turns that work now` in the runner's log). To end one sooner, a project Admin cancels it (`POST /api/v1/orgs/<org>/agent-jobs/<id>/cancel`); the
   runner is told to stop its turn. Only when the API cannot be used, end it in the database as the organisation:
   `begin; set local app.org_id = '<org>'; update agent_jobs set status = 'canceled', error_code = 'canceled',
   instruction = null, selection = null, sources = null, finished_at = now() where id = '<id>' and finished_at is null;

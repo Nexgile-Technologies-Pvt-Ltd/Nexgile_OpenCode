@@ -187,6 +187,75 @@ test('a part goes on with the parts under it, says what is missing, and what the
   await expect(switchOf(page, 'Outside index')).toBeChecked()
 })
 
+test('an administrator turns the connections on: the dialog, the page and a release say that nobody adds one before "Changing settings" is on, and lead there', async ({ context, browser, bench }) => {
+  // it has no connection, and a release that needs one is installed there
+  const area = 'logistics'
+  await bench.asWritten(area)
+  const { releaseId } = await bench.tell('bookingRelease', { area })
+  const { page } = await open(bench, context, area)
+  const release = `${bench.address}/areas/${area}/releases/${releaseId}`
+  const closed = 'Nobody can add a connection on a page here, because the part “Changing settings” is switched off in this area.'
+  await page.goto(release)
+  await expect(main(page).getByRole('listitem').filter({ hasText: closed })).toHaveCount(1)
+  await expectAccessible(page)
+  // one link, also when the release needs other parts too
+  await main(page).getByRole('link', { name: 'To the page “New parts”' }).click()
+
+  await row(page, 'Connections').getByRole('button', { name: 'Turn on … Connections' }).click()
+  await expect(dialog(page)).toContainText('It can do more with “Changing settings”, which is off in this area.')
+  await expectAccessible(page)
+  await dialog(page).getByLabel(WHY).fill('We connect our systems')
+  await dialog(page).getByRole('button', { name: 'Turn it on' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).click()
+  await expect(main(page)).toContainText('There is no connection yet.')
+  await expect(main(page)).toContainText('Pages may not change settings in this area. An administrator turns the part “Changing settings” on, on the page “New parts”.')
+  await expect(main(page)).not.toContainText('An administrator of the area adds one.')
+  await expect(main(page).getByRole('link', { name: 'Add a connection' })).toHaveCount(0)
+  await expectAccessible(page)
+  // the same at the form, for whoever kept its address, on the page of one system, where its accounts are, and on the page of the secrets
+  for (const path of ['connections/new', 'connections?list=ready&system=todoist', 'connections/ready/todoist/accounts', 'secrets']) {
+    await page.goto(`${bench.address}/areas/${area}/${path}`)
+    await expect(main(page)).toContainText('Pages may not change settings in this area')
+    await expect(main(page).getByRole('link', { name: 'New parts', exact: true })).toHaveAttribute('href', new RegExp(`/areas/${area}/new-parts$`))
+    await expectAccessible(page)
+  }
+  // whoever may turn no part reads whom to ask, and gets no way that is closed to them
+  const other = await browser.newContext()
+  const { page: reads } = await open(bench, other, area, { name: 'Olga Operator', roles: ['operator'], path: 'connections' })
+  await expect(main(reads)).toContainText('An administrator of the area adds one.')
+  await expect(main(reads)).not.toContainText('Changing settings')
+  await expect(main(reads).getByRole('link', { name: 'New parts', exact: true })).toHaveCount(0)
+  await other.close()
+
+  // on a telephone, in German
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.goto(`${bench.address}/areas/${area}/connections`)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(main(page)).toContainText('Die Verwaltung schaltet dafür den Teil „Einstellungen ändern“ auf der Seite „Neue Teile“ ein.')
+  await fits(page)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  await main(page).getByRole('link', { name: 'New parts', exact: true }).click()
+  await turnOn(page, 'Changing settings')
+  await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' }).click()
+  await expect(main(page)).toContainText('Add the first one: a ready system, a service of your company, a database or an MCP server.')
+  await expect(main(page).getByRole('link', { name: 'Add a connection' })).toBeVisible()
+  await expect(main(page)).not.toContainText('Pages may not change settings')
+  await page.goto(release)
+  await expect(main(page)).toContainText('This area does not have these connections: ledgerly.')
+  await expect(main(page)).not.toContainText(closed)
+  // nothing is off beside it any more
+  await page.goto(`${bench.address}/areas/${area}/new-parts`)
+  await turnOff(page, 'Connections')
+  await row(page, 'Connections').getByRole('button', { name: 'Turn on … Connections' }).click()
+  await expect(dialog(page)).toContainText('An administrator connects business systems on a page')
+  await expect(dialog(page)).not.toContainText('It can do more with')
+})
+
 test('the list is searched and filtered, the address remembers it, and it is made for the keyboard', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'siding')
   const rows = main(page).getByRole('row')
@@ -324,7 +393,7 @@ test('two turn the same part at the same moment, and more works with it than som
 
 test('an error, an answer after five seconds and an impatient person: what somebody has written stays, and it is done once', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'signalbox')
-  await row(page, 'Values of workflows').getByRole('button').click()
+  await row(page, 'More for the memory').getByRole('button').click()
   await dialog(page).getByLabel(WHY).fill('It is <b>needed</b> 🗓️')
   const go = dialog(page).getByRole('button', { name: 'Turn it on' })
   const isTurn = (url: URL) => url.pathname.endsWith('/new-parts')
@@ -345,7 +414,7 @@ test('an error, an answer after five seconds and an impatient person: what someb
   await go.dblclick()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toContainText('Being sent…')
-  await expect(switchOf(page, 'Values of workflows')).toBeChecked({ timeout: 10_000 })
+  await expect(switchOf(page, 'More for the memory')).toBeChecked({ timeout: 10_000 })
   expect(sent).toBe(1)
   await expect(history(page).getByRole('listitem').filter({ hasText: 'It is <b>needed</b> 🗓️' })).toHaveCount(1)
 })

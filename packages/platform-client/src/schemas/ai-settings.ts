@@ -31,6 +31,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 
 /** Connections an organisation may hold. */
 export const AI_CONNECTIONS_PER_ORG = 50
@@ -245,6 +246,8 @@ export const AiPolicy = z.strictObject({
   allowBypassPermissions: z.boolean(),
   /** Whether members may add their own AI connections in their workspaces. */
   allowWorkspaceConnections: z.boolean(),
+  /** Whether a chat can be looked back at (WIS-6, docs/cloud/look-back.md). Left out by a service of before it existed: it can. */
+  allowLookBack: z.boolean().optional(),
   /** The shared connection a workspace without a default connection uses (its slug, without `org-`). */
   defaultConnectionSlug: AiConnectionSlug.nullable(),
   /** 0 until the policy is saved the first time. */
@@ -261,6 +264,8 @@ export const PutAiPolicyBody = z.strictObject({
   /** Left out: it stays as it is (a client of before it existed does not undo it). */
   allowBypassPermissions: z.boolean().optional(),
   allowWorkspaceConnections: z.boolean(),
+  /** Left out: it stays as it is. */
+  allowLookBack: z.boolean().optional(),
   defaultConnectionSlug: AiConnectionSlug.nullable(),
 })
 export type PutAiPolicyBody = z.input<typeof PutAiPolicyBody>
@@ -367,6 +372,69 @@ export const CoworkRulesLine = z.discriminatedUnion('ruled', [
 ])
 export type CoworkRulesLine = z.infer<typeof CoworkRulesLine>
 
+/**
+ * Questions about the code of the connected repositories in the same chat (WIS-2), answered from their index on the platform. Without the switch
+ * `cloud.platform_code_index` the chat answers as without `code`. `repositoryIds` left out: all that the person may open.
+ */
+export const COWORK_CODE_DEPTHS = ['quick', 'thorough'] as const
+export type CoworkCodeDepth = (typeof COWORK_CODE_DEPTHS)[number]
+export const COWORK_CODE_REPOSITORIES = 50
+export const CoworkCodeAsk = z.strictObject({ depth: z.enum(COWORK_CODE_DEPTHS), repositoryIds: z.array(Id).min(1).max(COWORK_CODE_REPOSITORIES).optional() })
+export type CoworkCodeAsk = z.infer<typeof CoworkCodeAsk>
+
+/** A line of the answer while it looks: what was said before it was no answer yet. `of`: the words, the name, the file or the folder. `check`: whether the places are there. */
+export const COWORK_CODE_STEPS = ['search', 'names', 'uses', 'read', 'files', 'repositories', 'check'] as const
+export const CoworkCodeStep = z.object({ do: z.enum(COWORK_CODE_STEPS), of: z.string(), repository: z.string().optional() })
+export type CoworkCodeStep = z.infer<typeof CoworkCodeStep>
+
+/** A place that the answer names, and the lines around it as they were at that commit. */
+export const CoworkCodePlace = z.object({
+  /** As it stands in the answer: `shop/src/orders/confirm.ts:58`. */
+  at: z.string(),
+  repositoryId: Id,
+  provider: z.enum(SPECS_REPOSITORY_PROVIDERS),
+  repository: z.string(),
+  path: z.string(),
+  line: z.number().int().min(1),
+  to: z.number().int().min(1).optional(),
+  commit: z.string(),
+  branch: z.string().nullable(),
+  /** The line on the Git host; null: the page of this kind of host is not known. */
+  url: z.string().nullable(),
+  /** The first line of `text`. */
+  from: z.number().int().min(1),
+  text: z.string(),
+})
+export type CoworkCodePlace = z.infer<typeof CoworkCodePlace>
+
+/** `rules`: a set of rules keeps this repository from the model. The others are those of `codeIndex.search`. */
+export const COWORK_CODE_MISSING = ['building', 'failed', 'off', 'loading', 'not_available', 'rules'] as const
+/** At the end of an answer: what it rests on. */
+export const CoworkCodeSaid = z.object({
+  pieces: z.number().int().min(0),
+  repositories: z.number().int().min(0),
+  seconds: z.number().min(0),
+  /** Null: nobody knows the price of the model. */
+  usd: z.number().min(0).nullable(),
+  places: z.array(CoworkCodePlace),
+  /** Places that the answer names and that are not in the code. */
+  lost: z.array(z.string()),
+  /** Repositories that could not be searched, the first ones by name, and how many there are. */
+  missing: z.array(z.object({ repository: z.string(), why: z.enum(COWORK_CODE_MISSING) })),
+  missingCount: z.number().int().min(0),
+  /** Those that were chosen and that are not there, or not open to this person any more. */
+  gone: z.array(Id),
+  /** Repositories that it looked into, where something newer was pushed that is not in the index yet. */
+  old: z.array(z.object({ repository: z.string(), commit: z.string(), builtAt: Timestamp })),
+  /** Files that a rule for messages keeps from models. */
+  heldBack: z.number().int().min(0),
+  /** The person's own account on the Git host is not known, or the host does not answer: what they may open there is left out. */
+  problem: z.enum(['not_linked', 'host_unavailable']).nullable(),
+  /** It had to stop looking before it was done. */
+  ended: z.enum(['steps', 'time', 'room']).optional(),
+})
+export type CoworkCodeSaid = z.infer<typeof CoworkCodeSaid>
+
 export const AI_SETTINGS_ROUTES = {
   'ai.cowork.models': defineRoute({
     id: 'ai.cowork.models',
@@ -390,6 +458,9 @@ export const AI_SETTINGS_ROUTES = {
       })).max(20),
       message: z.string().trim().min(1).max(64000),
       rules: CoworkRulesKnown.optional(),
+      code: CoworkCodeAsk.optional(),
+      /** The browser can show an answer of the company map (USE-10). `{done: true, data: true}` then says: this is a question for `companyMap.ask`. */
+      data: z.literal(true).optional(),
     }),
     response: { kind: 'stream', contentTypes: ['application/x-ndjson'] },
     auth: 'session',

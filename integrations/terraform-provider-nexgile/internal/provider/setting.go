@@ -87,7 +87,7 @@ func text(is string) tftypes.Value { return tftypes.NewValue(tftypes.String, is)
 var unknownText = tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
 
 // ModifyPlan says of every argument what it will be, so that a plan shows it and the same file is no change.
-func (s *setting) ModifyPlan(_ context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func (s *setting) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
 	}
@@ -157,6 +157,37 @@ func (s *setting) ModifyPlan(_ context.Context, req resource.ModifyPlanRequest, 
 		}
 	}
 	resp.Plan.Raw = tftypes.NewValue(req.Plan.Raw.Type(), map[string]tftypes.Value(plan))
+	if isNew && s.client != nil {
+		s.foresee(ctx, plan, &resp.Diagnostics)
+	}
+}
+
+// foresee says in the plan what would go wrong with a new one in the run: that this part of the platform cannot be used, or that there is one by this name.
+func (s *setting) foresee(ctx context.Context, plan row, diags *diag.Diagnostics) {
+	off, err := s.client.IsOff(ctx, s.kind.Kind)
+	if off {
+		// no error: somebody may switch it on before the run
+		diags.AddWarning("This part of the platform is off", fmt.Sprintf("%s: the organisation has it not switched on, and the platform refuses to change it until then.", s.name()))
+		return
+	}
+	items := []*api.Item{}
+	if err == nil {
+		items, err = s.client.List(ctx, s.kind.Kind)
+	}
+	if err != nil {
+		s.refused(diags, err, "It could not be read")
+		return
+	}
+	if !s.kind.CanMake() || s.kind.Key == nil {
+		return
+	}
+	name := plan.text(s.kind.Key.As)
+	for _, item := range items {
+		if name != "" && item.ManagedByCode == nil && strings.EqualFold(nameOf(s.kind, item), name) {
+			diags.AddAttributeWarning(path.Root(s.kind.Key.As), "There is one by this name", fmt.Sprintf("%s: somebody made %s by hand. To keep that one in this file: terraform import %[1]s.<name> %[3]s. Otherwise the platform makes a second one, or refuses it.", s.name(), name, item.ID))
+			return
+		}
+	}
 }
 
 // secrets gives what is written and never read back: what the file has, or what it has and no state may hold.
@@ -745,7 +776,8 @@ func refusal(diags *diag.Diagnostics, k *kinds.Kind, err error, what string) {
 			if name := at.Steps()[0].String(); k.Field(name).Secret {
 				diags.AddError(what, fmt.Sprintf("%s: %s", name, f.Message)+end)
 			} else {
-				diags.AddAttributeError(at, what, f.Message+end)
+				// a field that is not in the file has no line, so its name is said too
+				diags.AddAttributeError(at, what, fmt.Sprintf("%s: %s", at, f.Message)+end)
 			}
 			continue
 		}
@@ -762,7 +794,7 @@ func refusal(diags *diag.Diagnostics, k *kinds.Kind, err error, what string) {
 		words += "\nThe page asks people to sign in again for this. A token needs the scope " + kinds.ProtectedScope + " too, which lasts a day."
 	}
 	if r.Status == http.StatusUnauthorized {
-		words += "\nThe token has ended, was revoked, or belongs to another platform."
+		words += "\nOr the token belongs to another platform than the one at this address."
 	}
 	diags.AddError(what, words+end)
 }

@@ -256,6 +256,34 @@ func TestTheOrganisationByName(t *testing.T) {
 	}
 }
 
+func TestTheNameNeedsAScope(t *testing.T) {
+	refused := step{status: 403, body: `{"error":{"code":"insufficient_scope","message":"No.","details":{"requiredScopes":["org:read"]}}}`}
+	c, _, _ := platform(t, refused)
+	c.org = "acme"
+	if _, err := c.List(context.Background(), "groups"); err == nil || err.Error() != `To find the organisation "acme" by its name the token needs the scope org:read too. With the id of the organisation instead of the name it does not.` {
+		t.Error(err)
+	}
+	c, _, _ = platform(t, refused)
+	if _, err := c.List(context.Background(), "groups"); err == nil || err.Error() != "No.\nThe token needs the scope org:read." {
+		t.Error(err)
+	}
+}
+
+func TestIsOffAsksOnce(t *testing.T) {
+	c, asked, _ := platform(t, step{status: 403, body: `{"error":{"code":"insufficient_scope","message":"No."}}`}, step{status: 200, body: `{"kinds":[{"kind":"groups","isOn":true},{"kind":"budgets","isOn":false}]}`})
+	if _, err := c.IsOff(context.Background(), "groups"); err == nil {
+		t.Error("the refusal is not said")
+	}
+	for kind, want := range map[string]bool{"groups": false, "budgets": true, "unicorns": false} {
+		if off, err := c.IsOff(context.Background(), kind); err != nil || off != want {
+			t.Errorf("%s: %v %v", kind, off, err)
+		}
+	}
+	if len(*asked) != 2 {
+		t.Errorf("asked %v", *asked)
+	}
+}
+
 func TestClaim(t *testing.T) {
 	c, _, _ := platform(t, step{200, "", nil})
 	if !c.Claim("groups", "g1") || c.Claim("groups", "g1") || !c.Claim("roles", "g1") {

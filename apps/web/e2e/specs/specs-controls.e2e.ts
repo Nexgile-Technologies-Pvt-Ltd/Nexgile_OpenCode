@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { CONTROL_LIMITS, CONTROL_STATES, type Control, type ControlState } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
@@ -246,7 +247,7 @@ test('the files of a frozen release: named by it, the same after the project cha
   await expectNoSeriousViolations(viewer, { include: '[data-release-page]' })
   const save = async (format: 'docx' | 'csv') => {
     const [file] = await Promise.all([viewer.waitForEvent('download'), viewer.locator(`[data-release-controls-export="${format}"]`).click()])
-    return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) }
+    return { name: file.suggestedFilename(), bytes: readFileSync(await savedAt(file)) }
   }
   const [word, csv] = [await save('docx'), await save('csv')]
   expect([word.name, csv.name]).toEqual([expect.stringMatching(/^ctl-audit-2027-.*\.docx$/), expect.stringMatching(/^ctl-audit-2027-.*\.csv$/)])

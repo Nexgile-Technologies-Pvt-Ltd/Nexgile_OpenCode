@@ -4,7 +4,7 @@
  * The readers of `@nexgile/agent-ontology/from-sql` say much more about each table and ask much more for it, which is right for the few tables of an area
  * and not for the thousands of a warehouse. Here a few questions tell of all of them.
  */
-import { asList, asText, type SqlConnection, type TableListing, type TableName, tableKey } from '@nexgile/agent-ontology/from-sql'
+import { asList, asText, columnListsIn, type DatabaseReader, DOCUMENT_ENGINES, type SqlConnection, SqlFailed, type TableListing, type TableName, tableKey } from '@nexgile/agent-ontology/from-sql'
 import { ASKED_SYSTEMS, type AskedSystemName } from './asked-systems.ts'
 
 export interface ContentColumn {
@@ -14,6 +14,12 @@ export interface ContentColumn {
   about: string | null
   /** The database makes its values out of others, by these words. An empty text: it does, and does not say how. */
   madeOf: string | null
+}
+/** Columns of one table whose values stand in another one. The two lists have the same order. */
+export interface ContentReference {
+  columns: string[]
+  to: TableName
+  toColumns: string[]
 }
 export interface ContentTable extends TableName {
   kind: 'table' | 'view'
@@ -30,6 +36,9 @@ export interface ContentTable extends TableName {
   uses: { tables: TableName[]; hasFunctions: boolean } | null
   /** The tables that show the rows of this one as theirs. */
   isPartOf: TableName[]
+  /** As the database has them written down; most warehouses do not look whether they are true. Empty: it has none, or does not say them to this account. */
+  primaryKey: string[]
+  references: ContentReference[]
 }
 export interface Contents {
   /** What stands before the schema in the whole name of a table, exactly as the system writes it: a database, a project, a catalog. Null: nothing does. */
@@ -41,6 +50,8 @@ export interface Contents {
   tables: ContentTable[]
   /** There are more tables than were asked for. */
   isCut: boolean
+  /** False: the database did not say its keys, so that none of them stands in a table means nothing. */
+  hasKeys: boolean
 }
 
 /** What one system says about some of its tables. */
@@ -49,13 +60,27 @@ interface Told {
   definitions: Map<string, string>
   uses?: Map<string, NonNullable<ContentTable['uses']>>
   parents?: Map<string, TableName[]>
+  /** Of a system that says them beside the columns. */
+  keys?: KeyPart[]
 }
 type Row = Record<string, unknown>
+/** One column of a key: of the one of its table (`isPrimary`), or of one that leads to another table. */
+interface KeyPart {
+  table: TableName
+  /** What the key is called. */
+  key: string
+  column: string
+  isPrimary: boolean
+  to?: { table: TableName; column: string }
+}
+type TellKeys = (connection: SqlConnection, tables: readonly TableListing[]) => Promise<KeyPart[]>
 interface Asks {
   /** So many tables are asked for at once. */
   atOnce: number
   place(connection: SqlConnection): Promise<Pick<Contents, 'database' | 'schema'>>
   tell(connection: SqlConnection, tables: readonly TableListing[]): Promise<Told>
+  /** The parts of the keys, each key in the order of its columns. Left out: `tell` has said them. */
+  keys?: TellKeys
 }
 
 const isYes = (value: unknown): boolean => value === true || value === 1 || value === 't' || value === 'true' || value === 'YES'
@@ -70,6 +95,13 @@ const placeOf = (text: string) => async (connection: SqlConnection): Promise<Pic
   return { database: asText(row?.database) ?? null, schema: asText(row?.usual) ?? null }
 }
 const VIEWS = (tables: readonly TableListing[]) => tables.filter(({ kind }) => kind === 'view')
+const isGiven = (value: unknown): value is string | number => value !== null && value !== undefined
+/** Of rows with `schema`, `table`, `own`, `kind`, `name`, and for a reference `to_schema`, `to_table`, `to_name`. Where the other table is one that the account may not see, its name is null. */
+const partsIn = (rows: readonly Row[], primary: string): KeyPart[] => rows.flatMap((row) => {
+  const part = { table: tableOf(row), key: String(row.own), column: String(row.name), isPrimary: row.kind === primary }
+  if (part.isPrimary) return [part]
+  return isGiven(row.to_table) && isGiven(row.to_schema) && isGiven(row.to_name) ? [{ ...part, to: { table: { schema: String(row.to_schema), name: String(row.to_table) }, column: String(row.to_name) } }] : []
+})
 
 const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
   postgresql: {
@@ -101,6 +133,13 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
         parents: new Map([...Map.groupBy(parents, (row) => tableKey(tableOf(row)))].map(([key, rows]) => [key, rows.map((row) => ({ schema: String(row.to_schema), name: String(row.to_name) }))])),
       }
     },
+    keys: async (connection, tables) => partsIn(await connection.query(
+      `select n.nspname::text as schema, c.relname::text as "table", k.conname::text as own, k.contype::text as kind, a.attname::text as name, tn.nspname::text as to_schema, tc.relname::text as to_table, ta.attname::text as to_name
+      from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name
+      join pg_constraint k on k.conrelid = c.oid and k.contype in ('p', 'f') cross join lateral unnest(k.conkey) with ordinality o(num, at) join pg_attribute a on a.attrelid = c.oid and a.attnum = o.num
+      left join pg_class tc on tc.oid = k.confrelid left join pg_namespace tn on tn.oid = tc.relnamespace left join pg_attribute ta on ta.attrelid = tc.oid and ta.attnum = k.confkey[o.at] order by 1, 2, 3, o.at`,
+      [JSON.stringify(tables.map(({ schema, name }) => ({ schema, name })))],
+    ), 'p'),
   },
 
   sqlserver: {
@@ -120,6 +159,22 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       const views = await connection.query(`select s.name as [schema], o.name as [table], object_definition(o.object_id) as definition ${WANTED} and o.type = 'V'`, valuesOf(tables))
       return { columns: columns.map((row) => column(row, typeInSqlServer(row))), definitions: definitionsIn(views) }
     },
+    async keys(connection, tables) {
+      const PLACE = 's.name as [schema], o.name as [table]'
+      const WANTED = `join sys.schemas s on s.schema_id = o.schema_id where o.type = 'U' and (${only(tables, 's.name', 'o.name', (at) => `@p${at}`)})`
+      const primary = await connection.query(
+        `select ${PLACE}, i.name as own, 'p' as kind, col_name(k.object_id, k.column_id) as name from sys.indexes i join sys.index_columns k on k.object_id = i.object_id and k.index_id = i.index_id and k.key_ordinal > 0
+        join sys.objects o on o.object_id = i.object_id ${WANTED} and i.is_primary_key = 1 order by s.name, o.name, k.key_ordinal`,
+        valuesOf(tables),
+      )
+      const links = await connection.query(
+        `select ${PLACE}, f.name as own, 'f' as kind, col_name(k.parent_object_id, k.parent_column_id) as name, object_schema_name(f.referenced_object_id) as to_schema, object_name(f.referenced_object_id) as to_table,
+          col_name(k.referenced_object_id, k.referenced_column_id) as to_name
+        from sys.foreign_keys f join sys.foreign_key_columns k on k.constraint_object_id = f.object_id join sys.objects o on o.object_id = f.parent_object_id ${WANTED} and f.is_disabled = 0 order by s.name, o.name, f.name, k.constraint_column_id`,
+        valuesOf(tables),
+      )
+      return partsIn([...primary, ...links], 'p')
+    },
   },
 
   snowflake: {
@@ -135,6 +190,21 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       const views = VIEWS(tables)
       const made = views.length === 0 ? [] : await connection.query(`select c.table_schema as ${HEAD}, c.view_definition as "definition" from information_schema.views c where ${only(views, 'c.table_schema', 'c.table_name', () => '?')}`, valuesOf(views))
       return { columns: columns.map((row) => column(row, typeInSnowflake(row))), definitions: definitionsIn(made) }
+    },
+    // its catalogue has the names of the keys and not their columns, and this says both, of a whole schema at once: https://docs.snowflake.com/en/sql-reference/sql/show-primary-keys
+    async keys(connection, tables) {
+      const wanted = new Set(tables.map(tableKey))
+      const all: Row[] = []
+      const inOrder = (rows: readonly Row[]) => rows.toSorted((one, other) => Number(one.key_sequence) - Number(other.key_sequence))
+      for (const schema of new Set(tables.map((table) => table.schema))) {
+        const place = `in schema "${schema.replaceAll('"', '""')}"`
+        const primary = inOrder(await connection.query(`show primary keys ${place}`, [])).map((row) => ({ schema: row.schema_name, table: row.table_name, own: row.constraint_name, kind: 'p', name: row.column_name }))
+        const links = inOrder(await connection.query(`show imported keys ${place}`, [])).map((row) => ({
+          schema: row.fk_schema_name, table: row.fk_table_name, own: row.fk_name, kind: 'f', name: row.fk_column_name, to_schema: row.pk_schema_name, to_table: row.pk_table_name, to_name: row.pk_column_name,
+        }))
+        all.push(...primary, ...links)
+      }
+      return partsIn(all, 'p').filter(({ table }) => wanted.has(tableKey(table)))
     },
   },
 
@@ -152,6 +222,15 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       const made = views.length === 0 ? [] : await connection.query(`select c.table_schema as ${HEAD}, c.view_definition as definition from information_schema.views c where ${only(views, 'c.table_schema', 'c.table_name', place)}`, valuesOf(views))
       return { columns: columns.map((row) => column(row, String(row.type))), definitions: definitionsIn(made) }
     },
+    keys: async (connection, tables) => partsIn(await connection.query(
+      `select k.table_schema as \`schema\`, k.table_name as \`table\`, k.constraint_name as own, k.constraint_type as kind, u.column_name as name, o.table_schema as to_schema, o.table_name as to_table, o.column_name as to_name
+      from information_schema.table_constraints k
+      join information_schema.key_column_usage u on u.constraint_schema = k.constraint_schema and u.constraint_name = k.constraint_name and u.table_schema = k.table_schema and u.table_name = k.table_name
+      left join information_schema.referential_constraints r on r.constraint_schema = k.constraint_schema and r.constraint_name = k.constraint_name and k.constraint_type = 'FOREIGN KEY'
+      left join information_schema.key_column_usage o on o.constraint_catalog = r.unique_constraint_catalog and o.constraint_schema = r.unique_constraint_schema and o.constraint_name = r.unique_constraint_name and o.ordinal_position = u.position_in_unique_constraint
+      where ${only(tables, 'k.table_schema', 'k.table_name', (at) => `:p${at}`)} order by k.table_schema, k.table_name, k.constraint_name, u.ordinal_position`,
+      valuesOf(tables),
+    ), 'PRIMARY KEY'),
   },
 
   // it says at the address of each table all that there is to know of it: https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/tables
@@ -159,13 +238,15 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
     atOnce: 16,
     place: (connection) => connection.service!.place(),
     async tell(connection, tables) {
+      const { database } = await connection.service!.place()
       const all = await Promise.all(tables.map(async ({ schema, name }) => {
         const said = (await connection.service!.ask({ path: `/datasets/${encodeURIComponent(schema)}/tables/${encodeURIComponent(name)}` })) as BigQueryTable | null
-        return { schema, table: name, fields: said?.schema?.fields ?? [], definition: said?.view?.useLegacySql === false ? said.view.query : said?.materializedView?.query }
+        return { schema, table: name, fields: said?.schema?.fields ?? [], definition: said?.view?.useLegacySql === false ? said.view.query : said?.materializedView?.query, keys: keysInBigQuery({ schema, name }, said?.tableConstraints, database) }
       }))
       return {
         columns: all.flatMap(({ schema, table, fields }) => fields.map((field) => column({ schema, table, name: field.name, about: field.description }, typeInBigQuery(field)))),
         definitions: definitionsIn(all),
+        keys: all.flatMap(({ keys }) => keys),
       }
     },
   },
@@ -193,6 +274,19 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       const made = views.length === 0 ? [] : await connection.query(`select n.nspname as "schema", c.relname as "table", pg_get_viewdef(c.oid) as "definition" from pg_class c join pg_namespace n on n.oid = c.relnamespace where ${only(views, 'n.nspname', 'c.relname', at)}`, valuesOf(views))
       return { columns: [...columns, ...bound].map((row) => column(row, String(row.type))), definitions: definitionsIn(made) }
     },
+    // its leader gives no list of columns as a list, so they are read out of the words of the key
+    async keys(connection, tables) {
+      const rows = await connection.query(
+        `select n.nspname as "schema", c.relname as "table", k.conname as "own", k.contype as "kind", pg_get_constraintdef(k.oid) as "written", tn.nspname as "to_schema", tc.relname as "to_table"
+        from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace left join pg_class tc on tc.oid = k.confrelid left join pg_namespace tn on tn.oid = tc.relnamespace
+        where k.contype in ('p', 'f') and (${only(tables, 'n.nspname', 'c.relname', (at) => `$${at}`)}) order by n.nspname, c.relname, k.conname`,
+        valuesOf(tables),
+      )
+      return partsIn(rows.flatMap((row) => {
+        const [from = [], to = []] = columnListsIn(String(row.written))
+        return from.map((name, at) => ({ ...row, name, to_name: to[at] ?? null }))
+      }), 'p')
+    },
   },
 }
 
@@ -201,14 +295,18 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
  * one table.
  */
 export async function contentsOf(system: AskedSystemName, connection: SqlConnection, { mostTables, mostColumns }: { mostTables: number; mostColumns: number }): Promise<Contents> {
-  const { atOnce, place, tell } = ASKS[system]
+  const { atOnce, place, tell, keys: tellKeys } = ASKS[system]
   const listed = await ASKED_SYSTEMS[system].reader(connection, 'contents').list()
   const all = listed.filter(({ readable }) => readable)
   const chosen = all.slice(0, mostTables)
   const tables: ContentTable[] = []
+  let hasKeys = true
   for (let from = 0; from < chosen.length; from += atOnce) {
     const some = chosen.slice(from, from + atOnce)
-    const { columns, definitions, uses, parents } = await tell(connection, some)
+    const { columns, definitions, uses, parents, keys: toldKeys } = await tell(connection, some)
+    const keys = toldKeys ?? (await keysOr(connection, some, tellKeys))
+    hasKeys &&= keys !== null
+    const keysOf = Map.groupBy(keys ?? [], ({ table }) => tableKey(table))
     const columnsOf = Map.groupBy(columns, ({ table }) => tableKey(table))
     for (const { schema, name, kind, comment, rows } of some) {
       const key = tableKey({ schema, name })
@@ -223,14 +321,75 @@ export async function contentsOf(system: AskedSystemName, connection: SqlConnect
         definition: definitions.get(key) ?? null,
         uses: uses?.get(key) ?? null,
         isPartOf: parents?.get(key) ?? [],
+        ...keysIn(keysOf.get(key) ?? [], new Set(readable.slice(0, mostColumns).map(({ name: called }) => called))),
       })
     }
   }
-  return { ...(await place(connection)), schemas: [...new Set(listed.map(({ schema }) => schema))], tables, isCut: all.length > chosen.length }
+  return { ...(await place(connection)), schemas: [...new Set(listed.map(({ schema }) => schema))], tables, isCut: all.length > chosen.length, hasKeys }
+}
+
+export const isAskedSystem = (system: string): system is AskedSystemName => Object.hasOwn(ASKED_SYSTEMS, system)
+
+/** Each of these asks more of a database than `contentsOf` does, and one that keeps documents looks at some of them, so fewer tables are described. */
+const MOST_DESCRIBED = { tables: 2_000, collections: 200, atOnce: 50 }
+/** The same of a system for which there are no questions here (Oracle, MySQL, MongoDB, DynamoDB), in the words of its reader for the drafts of the map. */
+export async function describedContents(reader: Pick<DatabaseReader, 'engine' | 'list' | 'describe'>, signal: AbortSignal): Promise<Pick<Contents, 'tables' | 'isCut' | 'hasKeys'>> {
+  const ofDocuments = (DOCUMENT_ENGINES as readonly string[]).includes(reader.engine)
+  const all = (await reader.list()).filter(({ readable }) => readable)
+  const chosen = all.slice(0, ofDocuments ? MOST_DESCRIBED.collections : MOST_DESCRIBED.tables)
+  const tables: ContentTable[] = []
+  for (let from = 0; from < chosen.length; from += MOST_DESCRIBED.atOnce) {
+    signal.throwIfAborted()
+    const described = await reader.describe(chosen.slice(from, from + MOST_DESCRIBED.atOnce))
+    // a list inside of documents is no table of its own here
+    for (const { schema, name, kind, comment, rows, columns, primaryKey, foreignKeys, list } of described.tables) {
+      if (list) continue
+      tables.push({
+        schema, name, kind, about: comment ?? null, rows: rows.count,
+        columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.comment ?? null, madeOf: null })),
+        others: [], definition: null, uses: null, isPartOf: [],
+        primaryKey: primaryKey ?? [], references: foreignKeys.map(({ columns: own, to, toColumns }) => ({ columns: own, to, toColumns })),
+      })
+    }
+  }
+  return { tables, isCut: all.length > chosen.length, hasKeys: !ofDocuments }
+}
+
+/** Null: the database does not say its keys to this account, and is read without them. */
+async function keysOr(connection: SqlConnection, tables: readonly TableListing[], tell: TellKeys | undefined): Promise<KeyPart[] | null> {
+  const some = tables.filter(({ kind }) => kind === 'table')
+  if (some.length === 0 || !tell) return []
+  try {
+    return await tell(connection, some)
+  } catch (error) {
+    if (error instanceof SqlFailed) return null
+    throw error
+  }
+}
+
+/** A key with a column that the account may not read is none for whoever asks with it, and its name is not said. */
+function keysIn(parts: readonly KeyPart[], readable: ReadonlySet<string>): Pick<ContentTable, 'primaryKey' | 'references'> {
+  const primary = parts.filter(({ isPrimary }) => isPrimary).map((part) => part.column)
+  const links = [...Map.groupBy(parts.filter(({ to }) => to !== undefined), ({ key }) => key).values()]
+  const references = links.map((some): ContentReference => ({ columns: some.map((part) => part.column), to: some[0]!.to!.table, toColumns: some.map(({ to }) => to!.column) }))
+  const isReadable = (names: readonly string[]) => names.every((name) => readable.has(name))
+  return { primaryKey: isReadable(primary) ? primary : [], references: references.filter((one) => isReadable(one.columns)) }
 }
 
 interface BigQueryColumn { name: string; type: string; mode?: string; precision?: string; scale?: string; maxLength?: string; description?: string; fields?: BigQueryColumn[] }
-interface BigQueryTable { schema?: { fields?: BigQueryColumn[] }; view?: { query?: string; useLegacySql?: boolean }; materializedView?: { query?: string } }
+interface BigQueryKeys {
+  primaryKey?: { columns?: string[] }
+  foreignKeys?: Array<{ name?: string; referencedTable: { projectId?: string; datasetId: string; tableId: string }; columnReferences: Array<{ referencingColumn: string; referencedColumn: string }> }>
+}
+function keysInBigQuery(table: TableName, { primaryKey, foreignKeys = [] }: BigQueryKeys = {}, project: string | null): KeyPart[] {
+  const own = (primaryKey?.columns ?? []).map((name): KeyPart => ({ table, key: '', column: name, isPrimary: true }))
+  // one of another project is a table of another database
+  const links = foreignKeys.filter(({ referencedTable: { projectId = project } }) => projectId === project).flatMap(({ name, referencedTable, columnReferences }, nth) => columnReferences.map((pair): KeyPart => ({
+    table, key: `${nth} ${name ?? ''}`, column: pair.referencingColumn, isPrimary: false, to: { table: { schema: referencedTable.datasetId, name: referencedTable.tableId }, column: pair.referencedColumn },
+  })))
+  return [...own, ...links]
+}
+interface BigQueryTable { tableConstraints?: BigQueryKeys; schema?: { fields?: BigQueryColumn[] }; view?: { query?: string; useLegacySql?: boolean }; materializedView?: { query?: string } }
 /** The names in its answers are those of its old SQL. */
 const NEW_NAMES: Readonly<Record<string, string>> = { INTEGER: 'INT64', FLOAT: 'FLOAT64', BOOLEAN: 'BOOL', RECORD: 'STRUCT' }
 function typeInBigQuery({ type, mode, precision, scale, maxLength, fields }: BigQueryColumn): string {
@@ -239,7 +398,6 @@ function typeInBigQuery({ type, mode, precision, scale, maxLength, fields }: Big
   return (mode === 'REPEATED' ? `ARRAY<${name}${more}>` : `${name}${more}`).slice(0, 300)
 }
 
-const isGiven = (value: unknown): value is string | number => value !== null && value !== undefined
 /** What a text has when nobody says how long it can be. */
 const MOST_LETTERS = 16_777_216
 function typeInSnowflake({ type, precision, scale, max_length: letters }: Row): string {

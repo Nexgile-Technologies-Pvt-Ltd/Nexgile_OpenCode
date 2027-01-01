@@ -51,13 +51,15 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
   const begun = useRef<Answer<'memory.delete_found'> | null>(null)
   const pathOf = (more: Record<string, string>): string => `${areaPath(area, 'memory', 'repair')}?${new URLSearchParams({ what, ...more }).toString()}`
   const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), health.refresh()]))
-  // a look that has just ended has found something else
-  const lookedAt = now?.lookedAt
-  const seenAt = useRef(lookedAt)
+  // a look that has just ended has found something else, and one that goes on or waits for its model finds one thing after the other
+  const seen = useRef<{ what: What; lookedAt: string | null; open: number } | null>(null)
+  const [lookedAt, open] = [now?.lookedAt, now?.open[what]]
   useEffect(() => {
-    if (seenAt.current !== undefined && lookedAt !== seenAt.current) void known.refresh()
-    seenAt.current = lookedAt
-  }, [lookedAt])
+    if (lookedAt === undefined || open === undefined) return
+    const before = seen.current
+    if (before?.what === what && (before.lookedAt !== lookedAt || before.open !== open)) void known.refresh()
+    seen.current = { what, lookedAt, open }
+  }, [what, lookedAt, open])
   const left = now ? [undecidedText(texts, now), notReadText(texts, now, Date.now())].filter((text) => text !== null) : []
   return (
     <Page title={t('memory.title')}>

@@ -162,11 +162,16 @@ async function startWith(input: GetStartedInput, watch: DrawerCloseWatch): Promi
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
   const loaded = skills.load()
   await chat.open(null)
-  chat.setDraft(getStartedDraft(input.words, chat.snapshot().draft))
+  const fill = () => chat.setDraft(getStartedDraft(input.words, chat.snapshot().draft))
   // closed while the chats were read: the words wait in the box, and the drawer stays closed
-  if (watch.closed()) return 'closed'
+  if (watch.closed()) {
+    fill()
+    return 'closed'
+  }
   openDrawer(input.from)
+  // the words come into the box together with the skill: a second Enter that is in the box before that would send them without it
   await loaded
+  fill()
   const skill = getStartedSkillOf(skills.snapshot().skills)
   if (skill) chat.chooseSkill(skill)
   if (watch.closed() || !sendsGetStarted(chat.snapshot(), input.words, skill)) return watch.closed() ? 'closed' : 'filled'

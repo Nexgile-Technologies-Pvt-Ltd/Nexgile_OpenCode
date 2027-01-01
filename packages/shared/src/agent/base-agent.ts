@@ -17,6 +17,7 @@ import type { ArtifactsPromptContext } from '../prompts/artifacts-section.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed, modelNotAllowedMessage } from '../managed-settings/match.ts';
 import { saidBySets } from '../rule-sets/in-force.ts';
+import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import { ruledOutSecrets } from './extra-env.ts';
 import { SupervisedReviewGate } from './core/supervised-review.ts';
 import { getDefaultTerminalProfile } from '../terminal/default-profile.ts';
@@ -87,7 +88,7 @@ import { loadAllSkills, loadNestedSkills } from '../skills/storage.ts';
 import type { LoadedSkill } from '../skills/types.ts';
 import { buildSkillList, fileSkillsToOffer } from '../skills/skill-list-builder.ts';
 import { renderFileSkillOffer, renderSkillGuidance, renderSkillGuidanceUpdate } from '../skills/skill-list.ts';
-import { maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
+import { isShellSwitchedOffIn, maskShellCommands, runShellCommands, skillShellActive, unmaskAsWritten, unmaskShellCommands, type SkillShellEntry, type SkillShellHost, type SkillShellSource } from '../skills/skill-shell.ts';
 import type { CommandShellPlan } from '../slash-commands/commands.ts';
 import { createSkillShellHost } from './core/skill-shell-host.ts';
 import { recordSkillUse } from '../skills/usage.ts';
@@ -1299,7 +1300,7 @@ export abstract class BaseAgent implements AgentBackend {
     if (!skill || this.config.isSkillAllowed?.(skill.slug) === false) return null;
     const raw = readFileSync(path, 'utf-8');
     const masked = maskShellCommands(raw);
-    if (!masked) return null;
+    if (!masked || isShellSwitchedOffIn(raw)) return null;
     const run = await runShellCommands(masked.spans, {
       kind: 'skill',
       name: skill.slug,
@@ -2163,7 +2164,9 @@ ${formattedMessages}
     // Managed settings (issue #79): a model the organization's allow-list excludes is never called.
     const modelBlocked = modelNotAllowedMessage(getRuntimeManagedSettings(this._sessionId), this._model);
     if (modelBlocked) {
-      yield { type: 'error', message: `${modelBlocked}${saidBySets(this._sessionId, 'models')}` };
+      const sets = saidBySets(this._sessionId, 'models');
+      if (sets) noteRefusedWork({ by: 'rules', what: 'models', sessionId: this._sessionId });
+      yield { type: 'error', message: `${modelBlocked}${sets}` };
       yield { type: 'complete' };
       return;
     }

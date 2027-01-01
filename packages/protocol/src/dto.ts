@@ -649,7 +649,7 @@ export type SessionEvent =
   | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' | 'waiting_for_tools' | 'model_at_work' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
-  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice; /** Which limit of the chat ended the turn */ limit?: 'cost' | 'steps' }
+  | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete' | 'computer_waits' | 'computer_answered'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean; budgetEnd?: BudgetEndNotice; /** Which limit of the chat ended the turn */ limit?: 'cost' | 'steps' }
   | { type: 'title_generated'; sessionId: string; title: string }
   /** A guess at the person's next message, shown grey in the empty message box while `messageId` (the reply it follows) is still the chat's last reply */
   | { type: 'prompt_suggestion'; sessionId: string; suggestion: string; messageId: string }
@@ -1648,6 +1648,14 @@ export interface HookTrustResult {
   hooks: HookTrustItem[]
 }
 
+/** What files of a folder would run on this computer, for the program for the terminal (CLI-1); the desktop app asks for each kind by itself. */
+export interface FolderParts {
+  /** Off in Settings → Hooks, or by a rule of the organisation: none of `hooks` runs, allowed or not. */
+  areHooksOn: boolean
+  hooks: HookTrustResult
+  servers: import('@nexgile/shared/mcp-config/types').ProjectMcpReview | null
+}
+
 /** One hook for its detail page. */
 export interface HookDetailResult {
   scope: import('@nexgile/shared/hooks/types').HookScope
@@ -1864,6 +1872,10 @@ export interface BrowserSignInInfo {
   saved?: { savedAt: number; expiresAt: number }
   /** This browser session opened with it. */
   restored?: { savedAt: number }
+  /** SHW-9: an Owner or Admin can share the sign-in of this environment with the organisation (`browser-pane:sign-in` with `share`). */
+  mayShare?: true
+  /** This browser opened it with the sign-in of the organisation. `endsAt` null: made for this workspace alone. */
+  forAll?: { savedAt: number; endsAt: number | null }
 }
 
 // ---------------------------------------------------------------------------

@@ -28,10 +28,10 @@ const WORK: Record<string, readonly string[]> = {
     'test-executions', 'test-runs', 'themes', 'theme-proposals', 'feedback', 'feedback-forms', 'feedback-links', 'feedback-quotes', 'feedback-senders', 'feature-comparisons', 'security-findings', 'standard-exceptions', 'programmes', 'trackers',
     'tracker-mapping-sets', 'guest', 'cloud-runs', 'agent-chats', 'agent-jobs', 'automation-runs',
   ],
-  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'shared-chats', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
+  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'shared-chats', 'chat-workstreams', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
   'files of the library': ['knowledge', 'knowledge-folders', 'knowledge-links', 'knowledge-places', 'objects', 'skills'],
   'questions to databases and their answers': ['data-answers', 'data-pages'],
-  'a person, for themselves': ['me', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
+  'a person, for themselves': ['me', 'computers', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
   'what one person asks another': ['join-requests', 'role-request', 'role-requests', 'handover'],
   'the directory of the company, with its own token': ['scim'],
   'one agent of Studio and what is in it': ['studio/projects', 'studio/tours'],
@@ -39,20 +39,23 @@ const WORK: Record<string, readonly string[]> = {
 
 /** In the same part of the path as a setting, and nevertheless something that is done. */
 const DOING: Record<string, readonly RouteId[]> = {
-  'tries whether it works': ['git.signing.check', 'messageRules.try', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'audit.seal.prove'],
+  'tries whether it works': ['git.signing.check', 'messageRules.try', 'cloudSignIns.check', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'audit.seal.prove'],
   'starts, stops or repeats work': [
-    'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start',
-    'security.batches.stop', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
+    'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start', 'security.packages.read', 'security.packages.repair',
+    'security.batches.stop', 'attackTests.start', 'attackTests.stop', 'benefit.count', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
   'asks something of the code and changes nothing': ['codeIndex.search'],
+  'a question of one person to the company map, and their own list of them': ['companyMap.ask', 'companyMap.ask.forget', 'companyMap.ask.forgetAll'],
+  'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
-  'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
-  'ends what is running for people now, or what is left of somebody who went': ['guests.end', 'orgs.members.withdrawAccess', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
+  'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'repositoryRights.look', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
+  'ends what is running for people now, or what is left of somebody who went': ['guests.end', 'orgs.members.withdrawAccess', 'personSources.endAll', 'personSources.endOne', 'previews.endMany', 'personalSecrets.end'],
   'what somebody says about one finding, one pull request, one page or one row of the audit log': [
     'audit.look.see', 'audit.look.unsee',
     'reviews.findings.update', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.approvals.takeBack', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take', 'pullRequests.readFiles',
     'pullRequests.explain', 'pullRequestReview.save', 'pullRequestReview.saveDraft', 'pullRequestReview.deleteDraft', 'pullRequestReview.send', 'pullRequestReview.merge', 'pullRequestReview.ask', 'pullRequestReview.repair', 'wiki.page.put', 'wiki.page.decide',
   ],
+  'a version of one repository that is looked at as well': ['security.packages.mark', 'security.packages.unmark'],
   'what people and agents note about a database': ['data.addNote', 'data.updateNote', 'data.deleteNote'],
   'this API itself': ['settingsApi.create', 'settingsApi.change', 'settingsApi.delete', 'settingsApi.check', 'settingsApi.unmark'],
 }

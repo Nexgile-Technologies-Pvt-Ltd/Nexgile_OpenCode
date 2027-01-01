@@ -13,10 +13,11 @@
  * Like the checks of a person's rights it reads a command to know what it does. What a script does that a command starts is held by the network list and by
  * the workspace's access at the Git server.
  */
-import type { RuleApproval } from '@nexgile/platform-client'
+import type { RefusedByRules, RuleApproval } from '@nexgile/platform-client'
 import { matchesGlob, mcpServerEntryMatches, type McpServerIdentity } from '../../managed-settings/match.ts'
 import { isProductMcpServer } from '../../managed-settings/own-servers.ts'
 import { hostAllowedByRules, rulesOfSession, saidBySets } from '../../rule-sets/in-force.ts'
+import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { mcpSourceIdentity } from '../../sources/managed-mcp.ts'
 import type { FolderSourceConfig } from '../../sources/types.ts'
 import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts'
@@ -67,20 +68,24 @@ export interface RuledCall {
 /** Why this call does not run at all, or undefined. */
 export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, source }: RuledCall): string | undefined {
   const rules = rulesOfSession(sessionId)
+  const refused = (what: RefusedByRules, words: string, host?: string): string => {
+    noteRefusedWork({ by: 'rules', what, sessionId, host })
+    return words
+  }
   if (source && rules.sources) {
     const identity = seen.get(keyOf(workspaceRootPath, source.slug)) ?? { slug: source.slug }
-    if (!allows(sessionId, identity)) return `The rules of this chat do not allow the source "${(identity !== 'ours' && identity.name) || source.slug}"${saidBySets(sessionId, 'sources')}. Do the work without it, or tell the person which source is missing.`
+    if (!allows(sessionId, identity)) return refused('sources', `The rules of this chat do not allow the source "${(identity !== 'ours' && identity.name) || source.slug}"${saidBySets(sessionId, 'sources')}. Do the work without it, or tell the person which source is missing.`)
   }
-  if (rules.network && toolName === 'WebSearch') return `The rules of this chat do not allow a web search: they name the addresses that it may reach${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person what you need to know.`
+  if (rules.network && toolName === 'WebSearch') return refused('network', `The rules of this chat do not allow a web search: they name the addresses that it may reach${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person what you need to know.`)
   if (rules.network && toolName === 'WebFetch') {
     const url = typeof input.url === 'string' ? URL.parse(/^[a-z]+:\/\//i.test(input.url) ? input.url : `https://${input.url}`) : null
     if (!url || !hostAllowedByRules(rules, url.hostname, Number(url.port) || (url.protocol === 'http:' ? 80 : 443))) {
-      return `The rules of this chat do not allow the address ${url?.host ?? 'that you named'}${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person which address is missing.`
+      return refused('network', `The rules of this chat do not allow the address ${url?.host ?? 'that you named'}${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person which address is missing.`, url?.hostname)
     }
   }
   if (rules.mergeWhenReady === false) {
     const merges = source ? MERGE_TOOL.test(source.tool) : typeof input.command === 'string' && mergesChange(input.command)
-    if (merges) return `The rules of this chat do not let an agent merge a change or push to the main branch${saidBySets(sessionId, 'mergeWhenReady')}. Leave the pull request to a person.`
+    if (merges) return refused('mergeWhenReady', `The rules of this chat do not let an agent merge a change or push to the main branch${saidBySets(sessionId, 'mergeWhenReady')}. Leave the pull request to a person.`)
   }
   return undefined
 }

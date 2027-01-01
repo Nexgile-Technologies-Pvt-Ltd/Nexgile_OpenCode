@@ -64,7 +64,7 @@ export function partAfter(refusal: PlatformRefusal | null): 'off' | 'locked' | '
 }
 
 /** Why an answer did not arrive. The words are `allWork.refused.*`. */
-export type AnswerRefusal = 'failed' | 'offline' | 'gone' | 'right' | 'starting' | 'outdated' | 'unavailable' | 'signIn'
+export type AnswerRefusal = 'failed' | 'offline' | 'gone' | 'right' | 'starting' | 'outdated' | 'unavailable' | 'budget' | 'signIn'
 
 export function answerRefusal(refusal: PlatformRefusal | null): AnswerRefusal {
   if (!refusal) return 'offline'
@@ -74,6 +74,7 @@ export function answerRefusal(refusal: PlatformRefusal | null): AnswerRefusal {
   if (status === 403) return 'right'
   if (reason === 'workspace_starting') return 'starting'
   if (reason === 'workspace_outdated') return 'outdated'
+  if (reason === 'budget_ended') return 'budget'
   return reason === 'workspace_unavailable' ? 'unavailable' : 'failed'
 }
 

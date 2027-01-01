@@ -128,6 +128,25 @@ describe('a removed member’s leftovers (LST-5 #2419)', () => {
     expect((await w.t.admin<{ n: number }[]>`select count(*)::int as n from cowork_task_starts where org_id = ${ctx.orgA.id} and task_id = ${otherTs.taskId}`)[0].n).toBe(1)
   })
 
+  test('somebody who has gone is there as long as something of theirs is; an id of another organisation, or one that nobody has, is not there', async () => {
+    const ctx = await twoOrgs(w, 'lst5-gone')
+    const { owner, editor } = ctx.members.A
+    const read = (userId: string, orgId = ctx.orgA.id, by = owner) => w.call(by, 'GET', `/api/v1/orgs/${orgId}/members/${userId}/created-access`)
+    // a member who has made nothing
+    expect(await read(editor.userId)).toMatchObject({ status: 200, body: { taskStarts: [], invitations: [], alarms: [] } })
+    // members of the other organisation, also when they have made something there, and an id that nobody has
+    await anInvitation(ctx.orgA.id, editor.userId)
+    const strangers = [await read(editor.userId, ctx.orgB.id, ctx.members.B.owner), await read(ctx.members.B.editor.userId), await read(Bun.randomUUIDv7())]
+    expect(strangers.map(({ status, body }) => [status, body.error?.code])).toEqual([[404, 'not_found'], [404, 'not_found'], [404, 'not_found']])
+    // after they have gone, the invitation is still theirs, and with it they go
+    expect((await w.call(owner, 'DELETE', `/api/v1/orgs/${ctx.orgA.id}/members/${editor.userId}`)).status).toBe(204)
+    const left = await read(editor.userId)
+    expect(left.body.invitations).toHaveLength(1)
+    const last = await w.call(owner, 'POST', `/api/v1/orgs/${ctx.orgA.id}/members/${editor.userId}/created-access/withdraw`, { kind: 'invitation', invitationId: left.body.invitations[0].id })
+    expect(last).toMatchObject({ status: 200, body: { taskStarts: [], invitations: [], alarms: [] } })
+    expect((await read(editor.userId)).status).toBe(404)
+  })
+
   test('a viewer and an editor cannot withdraw', async () => {
     const ctx = await twoOrgs(w, 'lst5-authz')
     const leaver = ctx.members.A.editor

@@ -7,12 +7,15 @@
  *
  * Multi-root sessions (E2-10): with more than one folder, each folder is a top-level node of the
  * tree (as in a VS Code multi-root workspace) with its own git marks and branch.
+ *
+ * In the browser, files of the person's computer are added to a folder here (SHW-8): with the button, or dropped on the folder.
  */
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
-import { ChevronDown, ChevronRight, ChevronsDownUp, File, Folder, FolderOpen, GitBranch, RotateCw } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, File, FilePlus2, Folder, FolderOpen, GitBranch, RotateCw } from 'lucide-react'
+import { toast } from 'sonner'
 import type { WorkbenchExplorerStatus, WorkbenchGitDecoration } from '@nexgile/shared/protocol'
 import { cn } from '@/lib/utils'
 import { getPathBasename } from '@/lib/platform'
@@ -37,6 +40,8 @@ import {
   type TreeKey,
 } from './explorer-tree'
 import { ExplorerMenu } from './ExplorerMenu'
+import { FileUploads, RoomLine } from './FileUploads'
+import { droppedFiles, holdsFiles, useFileUploads } from './file-uploads'
 import { EXPLORER_FOCUS_EVENT, takeExplorerFocusRequest } from './focus-request'
 
 /** How often git status refreshes while the window has focus (changes in closed folders) */
@@ -249,6 +254,53 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
     return folder === null ? null : { folder, ...(row.entry.kind !== 'directory' && { file: path }) }
   }
 
+  // ── Files of the person's computer (SHW-8, only in the browser) ───────────
+  const uploads = useFileUploads()
+  const chooser = React.useRef<HTMLInputElement>(null)
+  /** The folder that files go to: the one of the row, or the first folder of the chat. */
+  const folderOf = (path: string | null): string | null => {
+    const row = path === null ? undefined : rows.find(one => one.entry.path === path)
+    if (!row) return root
+    if (row.entry.kind === 'directory') return row.entry.path
+    const cut = Math.max(path!.lastIndexOf('/'), path!.lastIndexOf('\\'))
+    return cut > 0 ? path!.slice(0, cut) : root
+  }
+  const addFolder = folderOf(focusedPath)
+  const addTo = (folder: string | null, files: readonly File[]) => {
+    if (!uploads || !folder || files.length === 0) return
+    uploads.host.add(folder, files)
+    if (folder !== root) toggleFolder(folder, true)
+  }
+  const [dropFolder, setDropFolder] = React.useState<string | null>(null)
+  const dragDepth = React.useRef(0)
+  const dropProps = uploads?.canAdd && root ? {
+    onDragEnter: (event: React.DragEvent) => {
+      if (!holdsFiles(event.dataTransfer)) return
+      dragDepth.current++
+      event.preventDefault()
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (!holdsFiles(event.dataTransfer)) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+      setDropFolder(folderOf((event.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path ?? null))
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!holdsFiles(event.dataTransfer)) return
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (dragDepth.current === 0) setDropFolder(null)
+    },
+    onDrop: (event: React.DragEvent) => {
+      if (!holdsFiles(event.dataTransfer)) return
+      event.preventDefault()
+      dragDepth.current = 0
+      setDropFolder(null)
+      const { files, hasFolders } = droppedFiles(event.dataTransfer)
+      if (hasFolders) toast.error(t('workbench.explorer.add.folders'))
+      addTo(folderOf((event.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path ?? null), files)
+    },
+  } : {}
+
   const focusRow = React.useCallback((path: string) => {
     setFocusedPath(path)
     requestAnimationFrame(() => document.getElementById(rowId(path))?.focus())
@@ -294,13 +346,40 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
   const rootName = multi ? t('workbench.explorer.sessionFolders') : root ? getPathBasename(root) || root : ''
 
   return (
-    <div className="h-full flex flex-col min-h-0" data-testid="explorer-view">
+    <div className="relative h-full flex flex-col min-h-0" data-testid="explorer-view" {...dropProps}>
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-separator pl-3 pr-1">
         <span className="min-w-0 flex-1 truncate text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground" title={multi ? roots.join('\n') : root ?? undefined}>
           {root ? rootName : t('workbench.explorer.title')}
         </span>
         {root && (
           <>
+            {uploads?.canAdd && addFolder && (
+              <>
+                <button
+                  type="button"
+                  aria-label={t('workbench.explorer.add.filesTo', { folder: getPathBasename(addFolder) || addFolder })}
+                  title={t('workbench.explorer.add.filesTo', { folder: getPathBasename(addFolder) || addFolder })}
+                  className="p-1 rounded hover:bg-fill-hover text-muted-foreground"
+                  onClick={() => chooser.current?.click()}
+                >
+                  <FilePlus2 className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  ref={chooser}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  data-testid="explorer-files"
+                  onChange={(event) => {
+                    const files = [...(event.target.files ?? [])]
+                    event.target.value = ''
+                    addTo(addFolder, files)
+                  }}
+                />
+              </>
+            )}
             <button
               type="button"
               aria-label={t('workbench.explorer.refresh')}
@@ -328,6 +407,12 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
         )}
       </div>
 
+      {uploads && uploads.uploads.length > 0 && <FileUploads uploads={uploads.uploads} room={uploads.room} host={uploads.host} />}
+      {dropFolder && (
+        <p role="status" className="pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-md bg-accent-solid px-3 py-1.5 text-center text-xs font-medium text-on-accent">
+          {t('workbench.explorer.add.dropTo', { folder: getPathBasename(dropFolder) || dropFolder })}
+        </p>
+      )}
       {!root && (
         <p className="pane-empty p-4 text-xs text-muted-foreground">{t('workbench.explorer.noFolder')}</p>
       )}
@@ -376,6 +461,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                     className={cn(
                       'flex h-[22px] cursor-pointer select-none items-center gap-1 pr-2 -outline-offset-2 hover:bg-fill-hover',
                       entry.path === focusedPath && 'bg-fill-hover',
+                      dropFolder === entry.path && 'bg-accent-tint ring-1 ring-inset ring-focus',
                     )}
                     style={{ paddingLeft: 6 + (row.level - 1) * 12 }}
                     onFocus={() => setFocusedPath(entry.path)}
@@ -427,6 +513,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
       {rootState && rootState !== 'loading' && !('error' in rootState) && rootState.truncated && (
         <p className="shrink-0 border-t border-separator px-3 py-1 text-[0.6875rem] text-muted-foreground">{t('workbench.explorer.truncated')}</p>
       )}
+      {uploads?.room && !uploads.uploads.some(upload => upload.parts > 1) && <RoomLine room={uploads.room} />}
       {!multi && status?.repo && (
         <div className="flex h-7 shrink-0 items-center gap-1.5 border-t border-separator px-3 text-[0.6875rem] text-muted-foreground" data-testid="explorer-branch">
           <GitBranch className="h-3 w-3 shrink-0" aria-hidden />

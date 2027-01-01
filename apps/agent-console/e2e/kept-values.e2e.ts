@@ -199,7 +199,7 @@ test('an auditor looks and has no buttons, a builder finds there only what is ab
   const builders = await browser.newContext()
   const builder = await open(bench, builders, { path: 'overview', roles: ['builder'] })
   await expect(builder.getByRole('heading', { name: 'New parts' })).toBeVisible()
-  await expect(main(builder)).toContainText('Values of workflows')
+  await expect(main(builder)).toContainText('Workflows keep a number, a text or a list from one run for the next one.')
   await builder.getByRole('link', { name: 'Memory' }).click()
   await expect(builder.getByRole('heading', { level: 1, name: 'What is kept about me' })).toBeVisible()
   await expect(main(builder).getByRole('link', { name: /All entries|Values of workflows/ })).toHaveCount(0)

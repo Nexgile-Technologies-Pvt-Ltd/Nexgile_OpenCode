@@ -62,6 +62,12 @@ export async function planItems(tx: OrgTx, projectId: string): Promise<PlanItem[
   }))
 }
 
+/** #2231: the project's phases with those that a plan makes, behind them in their order. */
+export const withNewPhases = (phases: readonly ProjectPhase[], made: ReadonlyArray<{ id: string; name: string }>): ProjectPhase[] => {
+  const last = phases.reduce((n, p) => Math.max(n, p.position), -1)
+  return [...phases, ...made.map(({ id, name }, i) => ({ id, name, position: last + 1 + i, startDate: null, targetDate: null, fromPast: false }))]
+}
+
 /** A phase of `phases` by its id or its name (any case), or null. */
 export function phaseByRef<P extends PhaseOrderPhase>(phases: readonly P[], ref: string): P | null {
   const want = ref.trim().normalize('NFKC').toLowerCase()

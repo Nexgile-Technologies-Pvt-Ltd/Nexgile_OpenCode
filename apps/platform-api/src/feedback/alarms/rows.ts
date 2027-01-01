@@ -79,7 +79,7 @@ async function lockAlarms(tx: OrgTx, itemIds: readonly string[]): Promise<AlarmR
   if (itemIds.length === 0) return []
   const rows = await tx.named('feedback.alarms_lock')<Raw>`
     select ${COLUMNS(tx)} from feedback_alarms a join feedback_items i on i.org_id = a.org_id and i.id = a.item_id
-    where a.org_id = ${tx.orgId} and a.item_id = any(${uuidArray(itemIds)}::uuid[]) order by a.item_id for update of i, a`
+    where a.org_id = ${tx.orgId} and a.item_id = any(${uuidArray(itemIds)}::uuid[]) order by a.item_id for no key update of i, a`
   return rows.map(rowOf)
 }
 

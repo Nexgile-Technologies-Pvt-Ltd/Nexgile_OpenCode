@@ -184,10 +184,10 @@ const ITEM_FROM = (tx: OrgTx) => tx.fragment`
   left join work_items wp on wp.id = w.parent_id and wp.org_id = w.org_id
   left join spec_work_item_statuses st on st.id = w.status_id and st.org_id = w.org_id`
 
-/** One item by id (any state), or null; `forUpdate` locks its row first. */
+/** One item by id (any state), or null; `forUpdate` locks its row first, as a change of it does (`getSpecRow` says why not more). */
 export async function readItem(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<WorkItemRow | null> {
   if (opts.forUpdate) {
-    const locked = await tx.named('specs.work_items.lock')<{ id: string }>`select id from work_items where id = ${id} and org_id = ${tx.orgId} for update`
+    const locked = await tx.named('specs.work_items.lock')<{ id: string }>`select id from work_items where id = ${id} and org_id = ${tx.orgId} for no key update`
     if (!locked[0]) return null
   }
   const rows = await tx.named('specs.work_items.read')<WorkItemRow>`select ${ITEM_COLUMNS(tx)} from ${ITEM_FROM(tx)} where w.id = ${id} and w.org_id = ${tx.orgId}`

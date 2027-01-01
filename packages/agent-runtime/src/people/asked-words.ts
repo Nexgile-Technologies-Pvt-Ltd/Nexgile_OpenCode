@@ -13,7 +13,8 @@ export interface AskedWords {
 }
 
 export interface WordsOf {
-  asks: { mail?: AskMail; outside?: Outside }
+  /** `deadline`: of the question or the approval, such as `3d`. */
+  asks: { deadline: string; mail?: AskMail; outside?: Outside }
   /** The checked words at a place, such as `mail.texts.en.subject`. */
   at(path: string): CheckedTemplate
   values: Omit<ExprValues, 'deadline'>
@@ -41,12 +42,21 @@ export const withFacts = (text: string, facts: Facts = []): string => [text, ...
 /** A subject is one line that a mailbox shows, whatever stands in the values. */
 const oneLine = (text: string): string => [...text.replace(/\s+/g, ' ').trim()].slice(0, PACKAGE_LIMITS.title).join('')
 
-export function askedWords({ asks: { mail, outside }, at, values, deadline, timeZone, page, from }: WordsOf): Filled {
+/**
+ * The time of people outside can end before the deadline of the question (`outside.end`). The email names the end of the link too, so the day in the
+ * words of the package is never a later one.
+ */
+const forOutside = (deadline: Date, asks: WordsOf['asks']): Date =>
+  asks.outside?.end === undefined ? deadline : new Date(deadline.getTime() - Math.max(0, durationMs(asks.deadline)! - durationMs(asks.outside.end)!))
+
+export function askedWords({ asks, at, values, deadline, timeZone, page, from }: WordsOf): Filled {
+  const { mail, outside } = asks
   if (!mail) return { ok: true, words: {} }
   const kinds = mail.allow ?? []
-  const write = (path: string, language: MailLanguage): string => {
+  const theirs = forOutside(deadline, asks)
+  const write = (path: string, language: MailLanguage, until: Date): string => {
     const reader: Reader = { language, timeZone }
-    const result = fillWords(at(path), { ...values, deadline: deadlineFor(deadline, reader) }, reader)
+    const result = fillWords(at(path), { ...values, deadline: deadlineFor(until, reader) }, reader)
     if (!result.ok) throw new NotFilled(path, result.problem)
     return result.text
   }
@@ -55,27 +65,27 @@ export function askedWords({ asks: { mail, outside }, at, values, deadline, time
     const result = evaluateTemplate(at(path), values)
     return result.ok && result.value !== null ? String(result.value).trim() || null : null
   }
-  const written = (language: MailLanguage) => ({ subject: oneLine(write(`mail.texts.${language}.subject`, language)), text: write(`mail.texts.${language}.text`, language) })
+  const written = (language: MailLanguage, until: Date) => ({ subject: oneLine(write(`mail.texts.${language}.subject`, language, until)), text: write(`mail.texts.${language}.text`, language, until) })
   /** What the question is about. A line whose value is not there says nothing, so it is left out. */
-  const facts = (language: MailLanguage): Facts =>
+  const facts = (language: MailLanguage, until: Date): Facts =>
     (mail.texts[language]!.facts ?? []).flatMap(({ label }, index) => {
       const reader: Reader = { language, timeZone }
-      const result = fillWords(at(`mail.texts.${language}.facts.${index}.value`), { ...values, deadline: deadlineFor(deadline, reader) }, reader)
+      const result = fillWords(at(`mail.texts.${language}.facts.${index}.value`), { ...values, deadline: deadlineFor(until, reader) }, reader)
       const value = result.ok ? oneLine(result.text) : ''
       return value === '' ? [] : [{ label, value }]
     })
   try {
     const first = languagesOf(mail)[0]!
-    const { subject, text } = written(first)
-    const words: AskedWords = { mail: { subject, text: withFacts(text, facts(first)), kinds, ...(mail.design !== undefined && { design: mail.design }) } }
+    const { subject, text } = written(first, deadline)
+    const words: AskedWords = { mail: { subject, text: withFacts(text, facts(first, deadline)), kinds, ...(mail.design !== undefined && { design: mail.design }) } }
     if (!outside) return { ok: true, words }
     const people = outside.people.map((person, index): OutsidePerson => {
       const { language, words: own } = wordsFor(mail, person.language === undefined ? null : value(`outside.people.${index}.language`))
-      const said = written(language)
-      const lines = facts(language)
+      const said = written(language, theirs)
+      const lines = facts(language, theirs)
       return {
         email: value(`outside.people.${index}.email`) ?? '', name: person.name === undefined ? null : value(`outside.people.${index}.name`), language, ...said,
-        page: own.page === undefined ? (page ?? said.text) : write(`mail.texts.${language}.page`, language), ...(own.fields && { fields: own.fields }),
+        page: own.page === undefined ? (page ?? said.text) : write(`mail.texts.${language}.page`, language, theirs), ...(own.fields && { fields: own.fields }),
         ...(lines.length > 0 && { facts: lines }), ...(own.button !== undefined && { button: own.button }), ...(own.no !== undefined && { no: own.no }), ...(person.group !== undefined && { group: person.group }),
       }
     })

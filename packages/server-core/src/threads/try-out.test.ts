@@ -32,7 +32,7 @@ import { portAnswers } from './apps'
 import { ThreadGitHub } from './github'
 import { ThreadsService } from './service'
 import { Chats, GitHub, ProcessHost } from './threads.test-support'
-import { browserCommands, type TryOutBrowser } from './try-out'
+import { browserCommands, TryOuts, type TryOutBrowser, type TryOutsHost } from './try-out'
 import { tryFilmsPath, WorkItemThreadEvents, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { ThreadWorktrees } from './worktrees'
 
@@ -1217,6 +1217,85 @@ it('tells the platform of the last try again after a restart, and not of a threa
   await updateThreadsIndex(root, slug(), index => { index.threads.at(-1)!.resolvedAt = new Date().toISOString() })
   events().changed('ws', 'p')
   expect(again).toHaveLength(2)
+})
+
+describe('on a machine with little memory', () => {
+  /** Runs whose try lasts until it is let go. */
+  function machine(hasRoom?: () => boolean) {
+    const began: string[] = []
+    const said: string[] = []
+    const letGo = new Map<string, () => void>()
+    const record = { runSteps: { steps: [{ step: 'try', state: 'running' }] } }
+    const tries = new TryOuts({
+      thread: () => record,
+      change: () => {},
+      place: () => undefined,
+      steps: {
+        tryBegins: async () => undefined,
+        tried: async (id: string) => {
+          began.push(id)
+          await new Promise<void>(resolve => { letGo.set(id, resolve) })
+          return 1
+        },
+      },
+      overBudget: () => false,
+      now: () => new Date(),
+      log: { info: (message: string) => { said.push(message) }, warn: () => {} },
+      ...(hasRoom ? { hasRoom } : {}),
+    } as unknown as TryOutsHost, 5)
+    const looks = () => new Promise(resolve => setTimeout(resolve, 60))
+    return { tries, began, said, looks, end: (id: string) => letGo.get(id)!() }
+  }
+
+  it('one is tried out at once, a second one waits until the first is through, and it is said once', async () => {
+    const { tries, began, said, looks, end } = machine(() => false)
+    const answers = [tries.fromAgent('a', {}), tries.fromAgent('b', {})]
+    await looks()
+    expect(began).toEqual(['a'])
+    expect(said.filter(line => line.includes('waits before it is tried out'))).toEqual(['[threads] thread b waits before it is tried out: the memory is taken by 1 other'])
+    expect((await tries.fromAgent('b', {})).message).toContain('It is being tried out already')
+    end('a')
+    await looks()
+    expect(began).toEqual(['a', 'b'])
+    end('b')
+    expect((await Promise.all(answers)).map(answer => answer.message)).toEqual([expect.stringContaining('It was not tried out'), expect.stringContaining('It was not tried out')])
+  })
+
+  it('the second one begins beside the first as soon as there is room, and where nobody can say how much there is', async () => {
+    let isRoomy = false
+    const small = machine(() => isRoomy)
+    const waiting = [small.tries.fromAgent('a', {}), small.tries.fromAgent('b', {})]
+    await small.looks()
+    expect(small.began).toEqual(['a'])
+    isRoomy = true
+    await small.looks()
+    expect(small.began).toEqual(['a', 'b'])
+    for (const id of small.began) small.end(id)
+    await Promise.all(waiting)
+
+    const own = machine()
+    const both = [own.tries.fromAgent('a', {}), own.tries.fromAgent('b', {})]
+    await own.looks()
+    expect(own.began).toEqual(['a', 'b'])
+    for (const id of own.began) own.end(id)
+    await Promise.all(both)
+  })
+
+  it('one that is stopped while it waits ends at once, and the others are not held up by it', async () => {
+    const { tries, began, looks, end } = machine(() => false)
+    const first = tries.fromAgent('a', {})
+    const second = tries.fromAgent('b', {})
+    await looks()
+    tries.cancel('b')
+    expect((await second).message).toBe('It was stopped before it was tried out.')
+    end('a')
+    await first
+    const third = tries.fromAgent('c', {})
+    await looks()
+    expect(began).toEqual(['a', 'c'])
+    end('c')
+    await third
+  })
 })
 
 it('speaks the words of the platform: states, kinds, results and lengths', () => {

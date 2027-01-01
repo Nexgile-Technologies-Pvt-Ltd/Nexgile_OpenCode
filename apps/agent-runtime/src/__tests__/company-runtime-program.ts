@@ -7,6 +7,8 @@
  *     bun apps/agent-runtime/src/__tests__/company-runtime-program.ts <what, as JSON>
  *
  * With `talks` people also talk with an agent there (the deed `helpdesk`), and a server of the company is asked about everything that leaves.
+ * With `judges` a model says in both areas which rules in words a text breaks, and to which topics it belongs: the made-up one knows the words that stand
+ * there, and with an `address` it is a real one, for a walk by hand.
  *
  * It says "ready" with its address when it is connected. Then it takes a line for each deed of `DEEDS`, `<name> <number> <JSON>`, and says
  * `did <number>` with what came of it. It ends with SIGTERM.
@@ -16,7 +18,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
-import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { asksForRules, asksForTopics, brokenRulesFor, COMPANY_SECRET, companyServer, type KnowsTopics, topicsFor } from '@nexgile/agent-runtime/testing'
 import { readsLetters, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { readSettings } from '../settings.ts'
@@ -27,8 +29,10 @@ import { helpdeskIn } from './helpdesk.ts'
 import { createInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-const { studio, code, publicKey, area, name, timeZone, keepsBack = [], talks = false } = JSON.parse(process.argv[2] ?? '{}') as
-  { studio: string; code: string; publicKey: string; area: string; name: string; timeZone: string; keepsBack?: string[]; talks?: boolean }
+/** `rules`: words of a sentence that is against a rule, as a pattern, by the name of the rule. */
+interface Judges { rules: Record<string, string>; topics: KnowsTopics; address?: string; model?: string }
+const { studio, code, publicKey, area, name, timeZone, keepsBack = [], talks = false, judges = null } = JSON.parse(process.argv[2] ?? '{}') as
+  { studio: string; code: string; publicKey: string; area: string; name: string; timeZone: string; keepsBack?: string[]; talks?: boolean; judges?: Judges | null }
 if (!studio || !code || !publicKey || !area) throw new Error('Needed: the address of Studio, a pairing code, the public key of the releases and the area.')
 
 const [business, port] = [await startFakeBusiness({ port: 0 }), await freePort()]
@@ -39,10 +43,17 @@ const signIn = await startFakeSignIn({
 const model = startScriptedModel()
 /** What the model has read, for a walk that looks for a word there. */
 const heard: string[] = []
+/** What the agent of the help desk says next, in the place of what it says always. */
+let nextWords: string | null = null
+let judgeIsAway = false
+const knownRules = Object.fromEntries(Object.entries(judges?.rules ?? {}).map(([name, source]) => [name, new RegExp(source, 'i')]))
 model.script = (request) => {
+  if (judgeIsAway && (asksForRules(request.system) || asksForTopics(request.system))) return { refuses: 401 }
+  if (asksForRules(request.system)) return { says: brokenRulesFor(request.asked[0]!, knownRules) }
+  if (asksForTopics(request.system)) return { says: topicsFor(request.asked[0]!, judges?.topics ?? {}) }
   heard.push([request.system, ...request.asked, ...request.answers].join('\n'))
   // it says again what a person at the help desk has written last
-  return request.system.includes('help desk') ? { says: `You wrote: ${request.asked.at(-1)}` } : readsLetters(request)
+  return request.system.includes('help desk') ? { says: nextWords ?? `You wrote: ${request.asked.at(-1)}` } : readsLetters(request)
 }
 /** The company's own check: a customer to whom nothing goes, and one about whom a person decides. */
 let isAway: 'for_actions' | null = null
@@ -56,7 +67,7 @@ const calls: unknown[] = []
 const onCall = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => (calls.push(await request.json()), Response.json({})) })
 
 const ledgerly = (more = '') => `connections: { ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY }${more} } }`
-const priced = (id: string) => `    ${id}: { ${['main', ...(talks ? ['reserve'] : [])].map((role, n) => `${role}: { connection: made-up, model: made-up-${n + 1}, prices: ${talks ? '{ input: "5.00", output: "25.00" }' : '{ input: "25.00", output: "50.00" }'} }`).join(', ')} }`
+const priced = (id: string) => `    ${id}: { ${['main', ...(talks ? ['reserve'] : [])].map((role, n) => `${role}: { connection: made-up, model: made-up-${n + 1}, prices: ${talks ? '{ input: "5.00", output: "25.00" }' : '{ input: "25.00", output: "50.00" }'} }`).join(', ')}${judges ? `, judge: { connection: judges, model: ${judges.model ?? 'made-up-judge'}, prices: { input: "0.10", output: "0.40" } }` : ''} }`
 let text = ''
 const t = await createInstallation((sound) => `${sound.slice(0, sound.indexOf('studio:'))
   .replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`)
@@ -76,18 +87,18 @@ ${talks ? `checks:\n  exports: { kind: http, name: Export control, url: "${expor
   ${area}:
     name: ${name}
     timeZone: ${timeZone}
-    features: [alerts, budgets, quality, settings, connections, usage${talks ? ', chat, files, answer_sources, runs' : ''}]${talks ? '\n    checks: { exports: { places: [to_system], away: ask } }' : ''}
+    features: [alerts, budgets, quality, settings, connections, usage${talks ? ', chat, files, answer_sources, runs' : ''}${judges ? ', organization_rules, programs' : ''}]${talks ? '\n    checks: { exports: { places: [to_system], away: ask } }' : ''}
     roles: { administrator: { people: [admin@acme.test] }, auditor: { people: [viewer@acme.test] } }
     ${ledgerly()}
   try-out:
     name: Try-out
     timeZone: ${timeZone}
     roles: { administrator: { people: [admin@acme.test] } }
-    forTests: true
+    forTests: true${judges ? '\n    features: [organization_rules]' : ''}
     ${ledgerly(`, test: { worlds: "${business.url}/_dev/worlds", system: ledgerly }`)}
 models:
   exchangeRates: { EUR: "1.10" }
-  connections: { made-up: { kind: openai-compatible, address: "${model.url}", key: none } }
+  connections: { made-up: { kind: openai-compatible, address: "${model.url}", key: none }${judges ? `, judges: { kind: openai-compatible, address: "${judges.address ?? model.url}", key: none }` : ''} }
   areas:
 ${[area, 'try-out'].map(priced).join('\n')}
 `)
@@ -151,6 +162,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     exportControl.fails('gone', away === 'for_all' ? Number.POSITIVE_INFINITY : 0)
     isAway = away === 'for_actions' ? away : null
   },
+  /** What the agent of the help desk says from now on, whatever somebody writes. Null: it repeats what they wrote. */
+  says: async ({ words }: { words: string | null }) => void (nextWords = words),
+  /** The model that judges does not answer any more, or it does again. */
+  judge: async ({ away }: { away: boolean }) => void (judgeIsAway = away),
   mails: async () => mails(),
   calls: async () => calls,
   onCall: async () => ({ address: `${onCall.url.origin}/agents` }),

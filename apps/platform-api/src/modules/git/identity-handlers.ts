@@ -16,7 +16,7 @@
  * `retireAccessWorkspaces`), after the change commits.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgGitSettings, ROUTES } from '@nexgile/platform-client'
+import type { OrgGitSettings, RepositoriesBy, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { actingPerson } from '../../http/acting.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -30,6 +30,9 @@ import { gitIdentitiesOf, startLink, unlinkGitHub } from './github/identity-link
 import { askTheOthers, gitOrganisationsOf, isMember, peopleLinked } from './person/places.ts'
 import { forgetCommits } from './person/commits.ts'
 import { commitChoice, PERSON_COMMITS_FLAG, type CommitChoice } from './person/service.ts'
+import { sweepOrganisation } from '../repository-rights/jobs.ts'
+import { chosenRule, isByPerson, putRepositoriesBy, REPOSITORY_RIGHTS_FLAG, repositoryRightsOn } from '../repository-rights/rule.ts'
+import { rightsShown } from '../repository-rights/shown.ts'
 import { metaOf } from './person/sign-in-handlers.ts'
 
 type Routes = typeof ROUTES
@@ -62,7 +65,9 @@ export function gitIdentityHandlers(deps: AppDeps): {
   const withApprovals = async (tx: OrgTx, settings: OrgGitSettings): Promise<OrgGitSettings> => (readsPullRequests(tx.orgId) ? { ...settings, approveOwn: await mayApproveOwn(tx) } : settings)
   /** The settings with whose name stands on commits, unless that is switched off. `counts`: with how many people have linked an account. */
   const withCommits = async (orgId: string, userId: string | undefined, settings: OrgGitSettings, choice: CommitChoice, counts: boolean): Promise<OrgGitSettings> =>
-    people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, choice.identity) : null } } : settings
+    people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, { name: choice.identity, rights: false }) : null } } : settings
+  /** ... and with which repositories a person sees (CTL-5), unless that is switched off. */
+  const withRights = async (tx: OrgTx, settings: OrgGitSettings, counts: boolean): Promise<OrgGitSettings> => (repositoryRightsOn(tx.orgId) ? { ...settings, repositories: await rightsShown(tx, deps, counts) } : settings)
   return {
     'me.gitIdentities.list': {
       authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
@@ -138,7 +143,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = ctx.principal.kind === 'user' ? ctx.principal.userId : undefined
         const mayChange = (await deps.authorizer.check(tx, ctx.principal, 'git.installation.manage', { orgId: tx.orgId })).allow
-        return withCommits(tx.orgId, userId, await withApprovals(tx, await orgGitSettings(tx)), await commitChoice(tx), mayChange)
+        return withRights(tx, await withCommits(tx.orgId, userId, await withApprovals(tx, await orgGitSettings(tx)), await commitChoice(tx), mayChange), mayChange)
       },
     },
 
@@ -148,11 +153,12 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const userId = signedIn(ctx)
-        const { settings, changed, was, choice, taken } = await deps.db.withOrg(
+        const { settings, changed, was, choice, taken, rule } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             if (body.commits && !people.isOn({ orgId: tx.orgId, userId })) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
             if (body.approveOwn !== undefined && !readsPullRequests(tx.orgId)) throw new ApiError('feature_disabled', 'The pages of pull requests are turned off for now.', { details: { flag: PULL_REQUESTS_FLAG } })
+            if (body.repositories && !repositoryRightsOn(tx.orgId)) throw new ApiError('feature_disabled', 'Repositories by the rights of each person are turned off for now.', { details: { flag: REPOSITORY_RIGHTS_FLAG } })
             const now = new Date(deps.now())
             const ownBefore = await mayApproveOwn(tx)
             const isOwnChanged = body.approveOwn !== undefined && (await putApproveOwn(tx, userId, body.approveOwn, now)) && body.approveOwn !== ownBefore
@@ -160,13 +166,17 @@ export function gitIdentityHandlers(deps: AppDeps): {
             const choice = body.commits ?? (await commitChoice(tx))
             const was = body.commits ? await putCommitChoice(tx, userId, choice, now) : choice
             const isAnother = was.identity !== choice.identity || was.required !== choice.required
+            const by = body.repositories?.by ?? (await chosenRule(tx))
+            const rule = { by, was: body.repositories ? await putRepositoriesBy(tx, userId, by, now) : by }
             const settings = await withApprovals(tx, await orgGitSettings(tx))
             // what is not needed any more goes in the same moment: the accounts with our bot, the access with names only
-            const taken = choice.identity === was.identity || choice.identity === 'person' ? []
-              : choice.identity === 'bot' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
+            const kept = (identity: CommitChoice['identity'], rule: RepositoriesBy) => (identity === 'person' || (rule === 'person' && repositoryRightsOn(tx.orgId)) ? 'access' : identity === 'bot' ? 'nothing' : 'name')
+            const keeps = kept(choice.identity, by)
+            const taken = keeps === 'access' || keeps === kept(was.identity, rule.was) ? []
+              : keeps === 'nothing' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
             if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx, deps.commitSigning)
             if (choice.identity !== 'person' && was.identity === 'person') await deps.commitSigning.forgetPeople(tx)
-            if (reads?.changed || isAnother || isOwnChanged) {
+            if (reads?.changed || isAnother || isOwnChanged || rule.by !== rule.was) {
               await deps.auditSink.record(
                 {
                   action: 'git.settings_changed',
@@ -174,13 +184,13 @@ export function gitIdentityHandlers(deps: AppDeps): {
                   actor: { type: 'user', id: userId },
                   target: { type: 'organization', id: tx.orgId },
                   outcome: 'success',
-                  details: { agent_reads_person_access: settings.agentReadsPersonAccess, ...(isAnother ? { commit_identity: choice.identity, commit_identity_required: choice.required } : {}), ...(isOwnChanged ? { approve_own: body.approveOwn! } : {}) },
+                  details: { agent_reads_person_access: settings.agentReadsPersonAccess, ...(isAnother ? { commit_identity: choice.identity, commit_identity_required: choice.required } : {}), ...(isOwnChanged ? { approve_own: body.approveOwn! } : {}), ...(rule.by !== rule.was ? { repositories_by: rule.by } : {}) },
                   ...metaOf(ctx),
                 },
                 tx,
               )
             }
-            return { settings, changed: reads?.changed === true, was, choice, taken }
+            return { settings, changed: reads?.changed === true, was, choice, taken, rule }
           },
           { userId, name: 'git.settings.update' },
         )
@@ -188,18 +198,28 @@ export function gitIdentityHandlers(deps: AppDeps): {
         if (was.identity !== choice.identity || was.required !== choice.required) {
           ctx.log.info('Whose name stands on commits changed', { event: 'git.commit_identity_changed', org_id: params.orgId, commit_identity: choice.identity, required: choice.required, accounts_ended: taken.length })
         }
-        if (choice.identity === 'person' && was.identity !== 'person') {
+        const isNewRule = rule.by !== rule.was
+        if ((choice.identity === 'person' && was.identity !== 'person') || (isNewRule && rule.by === 'person')) {
           // also those who linked GitHub for what agents read: that they allowed is less
-          const asked = await askTheOthers(deps, people, { orgId: params.orgId, userId }, 'person').catch((err: unknown) => {
+          const asked = await askTheOthers(deps, people, { orgId: params.orgId, userId }, { name: choice.identity, rights: rule.by === 'person' && repositoryRightsOn(params.orgId) }).catch((err: unknown) => {
             ctx.log.warn('People were not asked to link an account', { event: 'git.person_accounts_not_asked', org_id: params.orgId, detail: err instanceof Error ? err.name : 'error' })
             return 0
           })
           ctx.log.info('People were asked to link an account', { event: 'git.person_accounts_asked', org_id: params.orgId, people: asked })
         }
-        if (changed) {
+        if (isNewRule) {
+          ctx.log.info('Which repositories a person sees changed', { event: 'repository_rights.rule_changed', org_id: params.orgId, by: rule.by })
+          // the hosts are asked for everybody who has a place in a workspace, and until they answered it stays open; back to the list, every place is there again at once
+          const looked = sweepOrganisation(deps.db, deps.rights, params.orgId, () => new Date(deps.now()))
+            .catch((err: unknown) => ctx.log.error('The repository rights of an organisation were not looked at', { event: 'repository_rights.sweep_failed', org_id: params.orgId, detail: err instanceof Error ? err.name : 'error' }))
+          if (rule.by === 'list') await looked
+          else deps.rights.after(looked)
+        }
+        const isLimitedNoMore = !settings.agentReadsPersonAccess && !(rule.by === 'person' && repositoryRightsOn(params.orgId))
+        if (changed || (isNewRule && isLimitedNoMore)) {
           ctx.log.info('Organisation Git settings changed', { event: 'git.settings_changed', org_id: params.orgId, agent_reads_person_access: settings.agentReadsPersonAccess })
           // after the commit: every person's next turn runs on the project's own agent workspace again
-          if (!settings.agentReadsPersonAccess) {
+          if (isLimitedNoMore) {
             try {
               const n = await deps.runners.retireAccessWorkspaces(params.orgId, { userId, requestId: ctx.requestId })
               if (n > 0) ctx.log.info('Limited agent workspaces deleted', { event: 'git.person_access_workspaces_deleted', org_id: params.orgId, workspaces: n })
@@ -209,7 +229,8 @@ export function gitIdentityHandlers(deps: AppDeps): {
             }
           }
         }
-        return withCommits(params.orgId, userId, settings, choice, true)
+        const shown = await withCommits(params.orgId, userId, settings, choice, true)
+        return deps.db.withOrg(params.orgId, (tx) => withRights(tx, shown, true), { userId, name: 'repository_rights.shown' })
       },
     },
 
@@ -219,9 +240,9 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: { none: 'nothing is changed: people get a message, as when the setting was chosen' },
       async handle(ctx, { params }) {
         const who = { orgId: params.orgId, userId: signedIn(ctx) }
-        const { identity } = await deps.db.withOrg(who.orgId, (tx) => people.choiceOf(tx, who.userId), { userId: who.userId, name: 'git.settings.choice' })
-        if (identity === 'bot') throw new ApiError('conflict', 'Commits here are our bot’s: nobody has to link an account.')
-        const asked = await askTheOthers(deps, people, who, identity)
+        const needs = await deps.db.withOrg(who.orgId, async (tx) => ({ name: (await people.choiceOf(tx, who.userId)).identity, rights: await isByPerson(tx) }), { userId: who.userId, name: 'git.settings.choice' })
+        if (needs.name === 'bot' && !needs.rights) throw new ApiError('conflict', 'Commits here are our bot’s: nobody has to link an account.')
+        const asked = await askTheOthers(deps, people, who, needs)
         ctx.log.info('People were reminded to link an account', { event: 'git.person_accounts_asked', org_id: who.orgId, people: asked })
         return { people: asked }
       },

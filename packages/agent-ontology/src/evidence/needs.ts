@@ -1,6 +1,6 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
 import { checkNumber } from '@nexgile/agent-spec/meanings'
-import { answerOf, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { answerOf, isObjectLink, isObjectNumber, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
 import { partId } from '@nexgile/agent-spec/tables'
 import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
@@ -126,7 +126,9 @@ class Needs {
     }
   }
 
+  /** One that names a thing lies in several sources. Whoever answers for the objects of the thing hears when a column of theirs goes. */
   ofLink(link: AgentPackage['links'][string]): void {
+    if (!isObjectLink(link)) return
     const [from, to] = [this.pkg.objects[link.from.object], this.pkg.objects[link.to.object]]
     if (from?.table === undefined || to?.table === undefined) return
     const named = sourcesOf(link).filter((source) => source.kind === 'database' && this.isKind(source.ref, 'sql')).map(({ ref }) => ref)
@@ -142,8 +144,8 @@ class Needs {
 
   /** The columns that the formula and its conditions name, so that whoever answers for a number hears when one of them goes. */
   ofNumber(number: AgentPackage['numbers'][string]): void {
-    const object = this.pkg.objects[number.object]
-    if (!object) return
+    const object = isObjectNumber(number) ? this.pkg.objects[number.object] : undefined
+    if (!object || !isObjectNumber(number)) return
     const columns = checkNumber(number, object).columns.flatMap((name): ColumnNeed[] => {
       const field = object.fields[name]
       if (!field) return []

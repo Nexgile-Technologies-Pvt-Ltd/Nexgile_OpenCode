@@ -29,6 +29,7 @@ import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_RULE_MEASURE_ROUTES } from './schemas/studio-rule-measures.ts'
 import { STUDIO_RULE_SETS_ROUTES } from './schemas/studio-rule-sets.ts'
+import { STUDIO_RULE_PAPERS_ROUTES } from './schemas/studio-rule-papers.ts'
 import { STUDIO_RULES_PERIOD_ROUTES } from './schemas/studio-rules-period.ts'
 import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
@@ -115,6 +116,7 @@ export const STUDIO_AREA_ROUTES = {
   ...TRIAL_OPERATOR_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_RULE_SETS_ROUTES,
+  ...STUDIO_RULE_PAPERS_ROUTES,
   ...STUDIO_RULES_PERIOD_ROUTES,
   ...STUDIO_RULE_TRY_ROUTES,
   ...STUDIO_RULE_MEASURE_ROUTES,

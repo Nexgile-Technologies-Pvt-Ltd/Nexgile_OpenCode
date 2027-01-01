@@ -54,9 +54,10 @@ export interface ObjectStore {
   presignGet(bucket: BucketName, key: string, opts: { expiresInSeconds: number; downloadName: string; contentType: string; versionId?: string }): Promise<{ url: string }>
   /**
    * Whether the bucket answers (startup and the `object_storage` readiness check): a read of `MARKER_KEY`, where a
-   * missing key is fine and a missing bucket, a refusal or no answer is a problem naming the bucket.
+   * missing key is fine and a missing bucket, a refusal or no answer is a problem naming the bucket. `isAway`: the store itself answered that it has
+   * trouble or too much to do (5xx, 429), so nothing here is set wrong and it comes back by itself.
    */
-  check(bucket: BucketName): Promise<{ ok: true } | { ok: false; problem: string }>
+  check(bucket: BucketName): Promise<{ ok: true } | { ok: false; problem: string; isAway?: true }>
   /**
    * A write in parts (WEB-14): each part arrives in its own request, so no request holds more than one part. Parts
    * are numbered from 1 and every part but the last has at least `MULTIPART_MIN_PART_BYTES` (the S3 rule); writing a
@@ -106,6 +107,9 @@ export class PartLengthError extends Error {
 }
 
 /** Checks a part number, and an upload id as a driver hands them out (no path or URL characters). */
+/** What `check` adds to a problem when the store answered that it has trouble of its own, or too much to do. */
+export const awayOf = (status: number): { isAway?: true } => (status >= 500 || status === 429 ? { isAway: true } : {})
+
 export function assertPart(uploadId: string, partNumber: number): void {
   if (!/^[A-Za-z0-9._~=+/-]{1,1024}$/.test(uploadId) || uploadId.includes('..')) throw new TypeError('object store: an upload id is a driver token')
   if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > MULTIPART_MAX_PARTS) throw new TypeError('object store: a part number is 1 to 10,000')

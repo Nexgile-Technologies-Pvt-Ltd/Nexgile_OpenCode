@@ -1191,7 +1191,21 @@
  * it 2,100 KB and 516 KB. Questions to the code index of the platform (WIS-1: one route, three kinds of question and of answer, 3 KB) make it
  * 2,112 KB and 519 KB. Chats that are shared alone (SHW-4: fourteen routes and the copy of a chat, 13 KB) make it 2,124 KB and 524 KB.
  * The events of four Git hosts as starts of a task (AUT-3: eleven kinds, their fields and filters, and which host has which, 6 KB) make it
- * 2,132 KB and 527 KB.
+ * 2,132 KB and 527 KB. The sign-in to a cloud account (MCH-13: seven routes, the names of four clouds, and what stands
+ * in a token, 10 KB) makes it 2,142 KB and 530 KB. The numbers that show whether it helps (CTL-11: six routes, the numbers of the page and of its
+ * tables, 5 KB) make it 2,150 KB and 532 KB. A check before a run begins (AUT-4: its settings, what it said of a message, five routes, and the words
+ * of its limits, 7 KB) makes it 2,154 KB and 533 KB. Folders of people's own computers (CLI-7: seven routes, and what a computer can be asked, 5 KB)
+ * make it 2,160 KB and 535 KB. Workstreams that live in a channel (AUT-8: five routes, when a summary comes and what holds one, 5 KB) make it 2,165 KB
+ * and 537 KB.
+ * Secrets of one person (CTL-8: seven routes, what an organisation allows, and which names a shell needs itself, 4 KB) make it 2,169 KB and 538 KB.
+ * The browser's sign-ins for the whole organisation (SHW-9: six routes, one entry of the list, how an address is written, and the words of its limits,
+ * 6 KB) make it 2,184 KB and 536 KB.
+ * The company map (CMP-1: thirteen routes, an entry with what was decided about it, its drafts and its events, 11 KB) makes it 2,204 KB and 543 KB.
+ * Its sources (CMP-3: twelve routes, the ways to a source, what was found and what is in it, 6 KB) make it 2,212 KB and 545 KB.
+ * Attack tests (SCN-6: twelve routes, a target with its proof, the agreement, a run and the words of its ends, 6 KB) make it 2,218 KB and 547 KB.
+ * Are we affected by a weakness (SCN-4: nine routes, what an answer says of a package, and the lists as files, 6 KB) makes it 2,224 KB and 548 KB.
+ * Matches of the company map (ONE-3: five routes, what came out in numbers, why one found nothing, and how a pair came out, 4 KB) make it 2,228 KB and 549 KB.
+ * The company map as a graph (GRF-1: two routes, a box of it and where it stands, 3 KB) makes it 2,232 KB and 550 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1207,7 +1221,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2132 * 1024, gzipBytes: 527 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2232 * 1024, gzipBytes: 550 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -1362,9 +1376,13 @@ describe('browser build', () => {
       '.': './src/index.ts',
       // the files for a build server, which one page of Studio shows (OPN-1)
       './build-server': './src/build-server.generated.ts',
+      // CLI-7: the line between the platform and a person's own computer, which platform-api and the desktop app read
+      './computer-line': './src/computer-line.ts',
       './connect-snippets': './src/connect-snippets.ts',
       // DOR-3: the tools for threads of Cowork, which only the server reads
       './cowork-mcp-tools': './src/cowork-mcp-tools.ts',
+      // what the cloud refuses, for programs that load the client only when they ask the cloud (CLI-1): it needs zod only
+      './errors': './src/errors.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
       // a newer cloud's answers, read by the web app and the desktop app: it needs zod's types only

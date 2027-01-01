@@ -3,7 +3,7 @@
  * (migration 0674_data_connections.sql says what the rows mean). A connection is locked before its tables, and a question is written alone.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
+import type { CompanySourceReference, DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
@@ -237,11 +237,14 @@ export interface TableRow extends KnownTable {
   about: string | null
   rows: number | null
   columns: Array<{ name: string; type: string; about: string | null; madeOf: string | null }>
+  /** CMP-3: null where nobody has read the keys yet, or where the database does not say them. */
+  primaryKey: string[] | null
+  references: CompanySourceReference[] | null
   state: TableState
   hidden: Record<string, DataShown>
   lost: string[]
 }
-const tableColumns = (tx: OrgTx): SqlFragment => tx.fragment`t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, t.columns, t.others, t.definition, t.uses, t.is_part_of as "isPartOf", t.state, t.hidden, t.lost`
+const tableColumns = (tx: OrgTx): SqlFragment => tx.fragment`t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, t.columns, t.others, t.definition, t.uses, t.is_part_of as "isPartOf", t.primary_key as "primaryKey", t.refs as "references", t.state, t.hidden, t.lost`
 
 export async function allTables(tx: OrgTx, connectionId: string): Promise<TableRow[]> {
   const rows = await tx.named('data.tables_all')<TableRow>`select ${tableColumns(tx)} from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId}`
@@ -324,12 +327,13 @@ export interface KeptTable extends Omit<TableRow, 'uses'> {
 export async function putTables(tx: OrgTx, connectionId: string, tables: readonly KeptTable[], to: { at: Date; isCut: boolean; place: CataloguePlace }): Promise<void> {
   await tx.named('data.tables_out')`delete from data_tables where org_id = ${tx.orgId} and connection_id = ${connectionId}`
   for (let from = 0; from < tables.length; from += 500) {
-    const rows = tables.slice(from, from + 500).map((table) => ({ ...table, schema_name: table.schema, row_count: table.rows, is_part_of: table.isPartOf }))
+    const rows = tables.slice(from, from + 500).map((table) => ({ ...table, schema_name: table.schema, row_count: table.rows, is_part_of: table.isPartOf, primary_key: table.primaryKey, refs: table.references }))
     await tx.named('data.tables_in')`
-      insert into data_tables (org_id, connection_id, schema_name, name, kind, about, row_count, columns, others, definition, uses, is_part_of, state, hidden, lost)
-      select ${tx.orgId}, ${connectionId}, x.schema_name, x.name, x.kind, x.about, x.row_count, x.columns, x.others, x.definition, case when jsonb_typeof(x.uses) = 'object' then x.uses end, x.is_part_of, x.state, x.hidden, x.lost
+      insert into data_tables (org_id, connection_id, schema_name, name, kind, about, row_count, columns, others, definition, uses, is_part_of, primary_key, refs, state, hidden, lost)
+      select ${tx.orgId}, ${connectionId}, x.schema_name, x.name, x.kind, x.about, x.row_count, x.columns, x.others, x.definition, case when jsonb_typeof(x.uses) = 'object' then x.uses end, x.is_part_of,
+        case when jsonb_typeof(x.primary_key) = 'array' then x.primary_key end, case when jsonb_typeof(x.refs) = 'array' then x.refs end, x.state, x.hidden, x.lost
       from jsonb_to_recordset(${json(rows)}::text::jsonb)
-        as x(schema_name text, name text, kind text, about text, row_count double precision, columns jsonb, others jsonb, definition text, uses jsonb, is_part_of jsonb, state text, hidden jsonb, lost jsonb)`
+        as x(schema_name text, name text, kind text, about text, row_count double precision, columns jsonb, others jsonb, definition text, uses jsonb, is_part_of jsonb, primary_key jsonb, refs jsonb, state text, hidden jsonb, lost jsonb)`
   }
   await tx.named('data.catalogue')`update data_connections set catalogue_at = ${to.at}, catalogue_is_cut = ${to.isCut}, catalogue_place = ${json(to.place)}::text::jsonb where org_id = ${tx.orgId} and id = ${connectionId}`
 }

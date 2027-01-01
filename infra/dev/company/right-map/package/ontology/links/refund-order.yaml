@@ -1,0 +1,9 @@
+id: refund-order
+title: is for
+from: { object: refund, fields: [order_no] }
+to: { object: order, fields: [order_no] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.ZRUECK.AUBEL }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

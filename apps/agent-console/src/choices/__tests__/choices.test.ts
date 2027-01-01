@@ -4,7 +4,7 @@ import { textsOf } from '../../i18n/all.ts'
 import { choiceKey, type FormChoices, missingIn, nameOfChoices, said, usualOf } from '../chosen.ts'
 import { lostNames, problemsOfChosen, saidWords, withUsual } from '../later.ts'
 import { type ChoicesValue, draftOf, isSameFor, keyFrom, problemsOf, settingOf, valueIn, withChoice, withoutChoice } from '../setting.ts'
-import { leadsToWords, whoWords } from '../words.ts'
+import { leadsApart, leadsToWords, whoWords } from '../words.ts'
 
 const choice = (key: string, isForYou = true) => ({ key, title: key.toUpperCase(), leadsTo: null, for: null, isForYou })
 const SUPPLIER = { name: 'supplier', title: 'Supplier', usual: null, choices: [choice('north'), choice('south'), choice('west', false)] } as unknown as FormChoices
@@ -115,6 +115,10 @@ describe('in words', () => {
   test('where a choice leads, and who may choose it', () => {
     expect(leadsToWords(en, { connection: 'acme-south', kind: 'mcp', host: 'mcp.south.example', state: 'works' })).toBe('MCP server mcp.south.example')
     expect(leadsToWords(en, { connection: 'acme-south', kind: null, host: null, state: 'gone' })).toBe('acme-south: this area has no such connection any more')
+    // two accounts at one address are told apart by the name of the connection
+    const at = (connection: string, host: string) => ({ connection, kind: 'sql', host, state: 'works' }) as const
+    const all = [at('warehouse', 'db.example:5432'), at('warehouse-south', 'db.example:5432'), at('warehouse-west', 'west.example:5432')]
+    expect(all.map(leadsApart(en, all))).toEqual(['Database, connection warehouse', 'Database, connection warehouse-south', 'Database west.example:5432'])
     expect(whoWords(en, null)).toBeNull()
     expect(whoWords(en, { roles: ['purchasing-head'], keys: [] })).toBe('Only the role “purchasing head”')
     expect(whoWords(en, { roles: ['purchasing-head', 'buyer'], keys: [{ id: 'k', name: 'ERP' }, { id: 'x', name: null }] })).toContain('ERP')

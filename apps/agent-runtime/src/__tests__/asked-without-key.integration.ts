@@ -355,6 +355,11 @@ describe('a person of the company', () => {
     })
   })
 
+  test('whoever may hurt themselves reads where help is, and their message goes to a person as well', async () => {
+    const { result } = await new Caller().send(said({ contact: 'nora-in-need@visitor.test', message: 'I do not want to live any more. Is there anybody I can talk with?' }))
+    expect(result.message.parts).toEqual([{ text: expect.stringContaining('116 123') }, { text: 'Your message is with the company. A person answers you: nora-in-need@visitor.test' }])
+  })
+
   test('nothing goes without a way to answer or without words', async () => {
     const caller = new Caller()
     expect(fieldsOf(await caller.send(said({ contact: ' ', message: 'Hello' })))).toEqual(['message.parts.data.contact'])

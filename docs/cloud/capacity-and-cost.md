@@ -192,6 +192,46 @@ Other findings:
   a minute per address are far under L7's 7,200 an hour per client. Staging's L7 needs the `MCP_*` settings raised for
   the run and the generators spread over 20 addresses or more (#580 A).
 
+### One very large product with forty people
+
+S1 plays forty people in a product with 1,000 features for an hour, with three long runs beside them
+([what is in it, the numbers and what it found](../test-scenarios/depth/walks/large-product.md)). The API and the worker had
+one core each (Intel Xeon, 2.10 GHz), PostgreSQL two. `2026-12-31-S1-local.json` in `infra/load/results/` holds the hour.
+
+| What | Used in the hour | What to give |
+|---|---|---|
+| Processors of the API | 29 percent of one core | One core that is there all the time: one program uses one core, and a busy second fills it |
+| Processors of the worker | 12 percent of one core | A quarter of a core |
+| Processors of PostgreSQL | 72 percent of one core, 164 percent in the busiest half minute | Two cores that are there all the time |
+| Memory of the API | 1,508 MiB, of which it keeps 560 | 2 GB |
+| Memory of the worker | 915 MiB | 1 GB |
+| Connections of both programs | 73 | `DATABASE_POOL_MAX` 20 for each, and `max_connections` 200, as they are |
+| Memory of these connections | 6.5 GB | 12 GB for PostgreSQL with 1 GB of `shared_buffers` ([the memory of a connection](database.md#the-memory-of-a-connection)) |
+| The product itself | 163 MB with its indexes | Nothing: a hundred such products need 16 GB of disk |
+
+**In money**, with [Fly.io's prices](https://docs.fly.io/about/pricing) of 31 December 2026 for Machines that run all month:
+
+| Machine | Today on staging | For forty people in such a product |
+|---|---|---|
+| PostgreSQL | 2 shared CPUs, 4 GB, about US$25 | `performance-2x` with 12 GB, about US$114 |
+| API | 2 shared CPUs, 2 GB, together with the worker, about US$13 | `performance-1x` with 2 GB, about US$33 |
+| Worker | in the API's Machine | `shared-cpu-2x` with 2 GB, about US$13 |
+
+A shared CPU of Fly.io may work 6.25 percent of the time for long, and more only for [some minutes](https://docs.fly.io/machines/cpu-performance). That
+carries staging and small teams. With forty people at work PostgreSQL needs six times as much all day, so the pages would get slow after the first
+minutes; and their connections do not fit into 4 GB. This was calculated from the hour above and not tried on Fly.io.
+
+**What protects it.** These limits hold for each product and person, and were not in the way of anybody in the hour:
+
+- 1,000 features and 1,000 designs in a project, and six branches of a run that write at the same time ([limits.md](limits.md));
+- a statement ends after 15 seconds (`DATABASE_STATEMENT_TIMEOUT_MS`), and its connection is free again;
+- in a crowd, what changed elsewhere reaches an open page within half a minute and not at once
+  ([when many people are at work](../specs/editing.md#when-many-people-are-at-work)): without it, seven of ten questions to the server came from pages that were open already;
+- a plan of PostgreSQL that answers far too late is thrown away by itself ([database.md](database.md)), with the warning `db_plans_anew` in the log.
+
+When the pages get slow with many people, look at the processors of PostgreSQL first, then at those of the API. A second Machine for the API helps when
+its core is full; it opens 20 more connections, which take about 90 MB each.
+
 ### Values chosen
 
 | Setting | Staging | Production | Why |

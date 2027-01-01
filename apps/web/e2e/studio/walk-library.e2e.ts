@@ -44,7 +44,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'lib', true)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'lib', false)
   await leaveStudio(page, org)
@@ -276,6 +276,9 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     await expect(page.locator('article[data-release]')).toHaveAttribute('data-state', 'asked')
     await page.locator('[data-release-words="review"]').fill('Read and tried.')
     await press(page, page.locator('[data-approve]'))
+    // on a phone the note about what Eddie asked for lies over the button. It goes by itself, unless the mouse of the test rests on it
+    await page.mouse.move(1, 1)
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 30_000 })
     await press(page, page.locator('[data-sign-release]'))
     await expect(page.locator('article[data-release]')).toHaveAttribute('data-state', 'published')
 

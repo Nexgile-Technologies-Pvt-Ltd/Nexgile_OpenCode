@@ -77,7 +77,7 @@ test('somebody connects the Neo4j of the company, chooses what agents may read t
   await expect(answer(page)).toContainText('built: 2019')
   // the picture shows it too, and nothing leads to a page about a node that is not ours
   const picture = main(page).locator('[data-picture]')
-  expect((await picture.locator('[data-on-way]').evaluateAll((all) => all.map((one) => (one as HTMLElement).title))).sort()).toEqual(['Hall 3', 'Pump P-20', 'Unit U-7'])
+  await expect.poll(async () => (await picture.locator('[data-on-way]').evaluateAll((all) => all.map((one) => (one as HTMLElement).title))).sort()).toEqual(['Hall 3', 'Pump P-20', 'Unit U-7'])
   await expectAccessible(page)
   await fits(page)
   expect(await theirs(bench, graph)).toEqual(before)

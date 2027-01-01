@@ -13,7 +13,7 @@ import { checkCodePackReadRequest, checkCodePackRequest, CODE_PACK_LIMITS, type 
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CodeGraphs, hiddenFiles, resolveCodeGraphRuntime } from '../../code-graph/index.ts'
 import { desktopLimits } from '../../code-graph/limits.ts'
-import { CodePackFailure, CodePacks, RepoCodeIndexes, type CodePacksOptions } from '../index.ts'
+import { CodePackFailure, CodePacks, RepoCodeIndexes, type CodeIndexRoot, type CodePacksOptions } from '../index.ts'
 
 let tmp: string
 let n = 0
@@ -34,7 +34,7 @@ const FILES = {
   'README.md': '# Shop\n\nConfirms orders by mail.\n',
 }
 
-function world(overrides: Partial<CodePacksOptions> = {}) {
+function world(overrides: Partial<CodePacksOptions> = {}, { isPushed = true, ownClone = false } = {}) {
   const base = join(tmp, `w${++n}`)
   const remote = join(base, 'remote.git')
   const work = join(base, 'work')
@@ -51,12 +51,13 @@ function world(overrides: Partial<CodePacksOptions> = {}) {
     git(work, 'push', '-q', 'origin', 'HEAD:main')
     return git(work, 'rev-parse', 'HEAD')
   }
-  const first = push('first', FILES)
+  const first = isPushed ? push('first', FILES) : ''
   const workspace = join(base, 'workspace')
   const mountPath = join(workspace, 'shop')
   mkdirSync(workspace, { recursive: true })
   git(base, 'clone', '-q', remote, mountPath)
-  const root = { repository: 'acme/shop', path: join(workspace, '.index', 'acme__shop'), defaultBranch: 'main', mountPath }
+  // `ownClone`: the hidden machine reads the files of its clone themselves
+  const root: CodeIndexRoot = { repository: 'acme/shop', path: ownClone ? mountPath : join(workspace, '.index', 'acme__shop'), defaultBranch: 'main', mountPath, ...(ownClone ? { ownClone } : {}) }
   const indexes = new RepoCodeIndexes({ roots: () => [root], cacheDir: join(base, 'cache'), watch: false })
   const id = randomUUID()
   const lines: Array<Record<string, unknown>> = []
@@ -126,6 +127,27 @@ describe('the index as a file', () => {
     expect(w.bytesOf('index', before)).toBeNull()
     // An older commit is no step back
     expect(ready(await w.made('index', { commit: w.first })).commit).toBe(commit)
+  })
+
+  it('of a repository without a commit says so, and its first push is read; another default branch that is not there is something else', async () => {
+    for (const ownClone of [false, true]) {
+      const w = world({}, { isPushed: false, ownClone })
+      expect(await w.made()).toEqual({ state: 'failed', code: 'empty' })
+      const commit = w.push('first', FILES)
+      const first = ready(await w.made('index', { commit }))
+      expect(first.commit).toBe(commit)
+      expect((await (await w.open(w.bytesOf('index', first)!)).names('confirmOrder')).map(name => name.name)).toEqual(['confirmOrder'])
+      const next = w.push('refund', { 'src/refund.ts': 'export function refundOrder() {}\n' })
+      expect(ready(await w.made('index', { commit: next })).commit).toBe(next)
+    }
+
+    const other = world()
+    other.root.defaultBranch = 'trunk'
+    expect(await other.made()).toEqual({ state: 'failed', code: 'commit_not_found' })
+    // A clone that is not there says nothing
+    other.root.mountPath = join(other.base, 'gone')
+    expect(await other.indexes.hasNoCommit('acme/shop')).toBe(false)
+    expect(await other.indexes.hasNoCommit('acme/none')).toBe(false)
   })
 
   it('is made once for two that ask at the same time, and not again for the same commit', async () => {

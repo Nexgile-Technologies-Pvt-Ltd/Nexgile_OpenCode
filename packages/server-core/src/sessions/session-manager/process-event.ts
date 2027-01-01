@@ -20,7 +20,8 @@ import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionNa
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
-import { countOpenTurn, countTurnUsage } from './turn-usage-count'
+import { countOpenTurn, countTurnUsage, openTurnUsd } from './turn-usage-count'
+import { noteStep } from '../../look-back/recorder'
 import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
 import { stepEnded } from './moves'
@@ -419,6 +420,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         existingToolMsg.toolResult = formattedResult
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
         existingToolMsg.isError = inferredError
+        if (!wasAlreadyComplete) noteStep(managed, existingToolMsg, openTurnUsd(managed))
         if (toolDiffStats) existingToolMsg.toolDiffStats = toolDiffStats
         if (underRules) existingToolMsg.underRules = underRules
         if (redactedToolInput) existingToolMsg.toolInput = redactedToolInput

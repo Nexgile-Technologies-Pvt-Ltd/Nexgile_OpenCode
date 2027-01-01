@@ -381,6 +381,7 @@ actions:
     docs: https://developers.notion.com/reference/update-page-markdown
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: &writes [update_content, read_content]
     input:
@@ -407,6 +408,7 @@ actions:
     docs: https://developers.notion.com/reference/patch-page
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: *writes
     input: { type: object, properties: { page: *page, title: *title }, required: [page, title] }
@@ -427,6 +429,7 @@ actions:
     docs: https://developers.notion.com/reference/patch-page
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: *writes
     bounds: { database: { of: values } }
@@ -450,6 +453,7 @@ actions:
     docs: https://developers.notion.com/reference/move-page
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [update_content, insert_content, read_content]
     bounds: { toPage: { of: values }, toDatabase: { of: values } }
@@ -538,6 +542,7 @@ actions:
     docs: https://developers.notion.com/reference/delete-a-comment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [insert_comments, read_comments]
     input: { type: object, properties: { page: *page, comment: { type: string, title: Number of the comment, minLength: 1, maxLength: 40 } }, required: [page, comment] }
@@ -576,6 +581,7 @@ actions:
     docs: https://developers.notion.com/reference/delete-a-block
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writes
     input: *one_file
@@ -692,6 +698,7 @@ actions:
     docs: https://developers.notion.com/reference/update-a-block
     changes: true
     undo: null
+    no_way_back: history
     repeat: key
     right: [update_content, read_content]
     bounds: { page: { of: values } }
@@ -826,6 +833,7 @@ actions:
     docs: https://developers.notion.com/reference/update-database
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: [update_content, read_content]
     bounds: { database: { of: values } }
@@ -927,6 +935,7 @@ actions:
     docs: https://developers.notion.com/reference/update-data-source-properties
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [update_content, read_content]
     bounds: { database: { of: values } }
@@ -967,6 +976,7 @@ actions:
     docs: https://developers.notion.com/reference/update-data-source-properties
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: column-gone

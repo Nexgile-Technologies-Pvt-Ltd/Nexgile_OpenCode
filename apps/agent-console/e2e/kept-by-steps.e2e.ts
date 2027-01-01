@@ -88,7 +88,8 @@ test('a run says what it has kept, the document says from which run it came, and
   await expect(main(page)).toContainText('Clean the narrow glass beside the large one.')
   await expect(main(page).locator('[data-came-from]').getByRole('link')).toHaveAttribute('href', new RegExp(`/runs/${first}$`))
   await page.goto(at(bench, 'knowledge-bases'))
-  await expect(main(page).getByRole('row').filter({ hasText: base }).or(main(page).getByRole('row').filter({ hasText: 'Solutions of the help desk' })).first()).toContainText('Workflows')
+  // the bases of the other tests here have the same title, and the row says the id only then
+  await expect(main(page).locator(`[data-base="${base}"]`)).toContainText('Workflows')
 })
 
 test('where the owner has to say yes, the run leads to the version that waits, and after the yes the document is there', async ({ page, context, bench }) => {

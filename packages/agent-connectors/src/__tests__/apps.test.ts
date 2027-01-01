@@ -181,6 +181,15 @@ test('the guide of a system has the table of its rights, and it is of today', ()
   expect(guideOf(appOf('google-maps'))).toBeNull()
 })
 
+test('each action that changes something names what takes it back, or why nothing does', () => {
+  for (const app of appIds().map(appOf)) {
+    const wayBack = new Set(Object.values(app.actions).map(({ undo }) => undo))
+    for (const [name, { changes, undo, no_way_back: why }] of Object.entries(app.actions)) {
+      expect({ of: `${app.id}/${name}`, says: !changes || typeof undo === 'string' ? why === undefined : why !== undefined }).toEqual({ of: `${app.id}/${name}`, says: true })
+      if (why === 'takes_back') expect({ name, takesBack: wayBack.has(name) }).toEqual({ name, takesBack: true })
+    }
+  }
+})
 test('the guide of SharePoint says why a change has no way back, and names no other', () => {
   const guide = readFileSync(join(import.meta.dir, '../../../../docs/agents/microsoft-sharepoint.md'), 'utf8')
   const table = guide.split('## What has no way back, and why')[1]!.split('\n## ')[0]!.split('\n').filter((line) => line.startsWith('| `'))

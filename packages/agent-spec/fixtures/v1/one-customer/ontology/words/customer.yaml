@@ -1,0 +1,12 @@
+id: customer
+title: Customer
+description: A company that has ordered from us at least once. Somebody who only asked for an offer is none.
+also: [client, buyer]
+avoid: [account, debtor]
+language: en
+stands_for: { thing: customer }
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

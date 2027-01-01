@@ -25,11 +25,15 @@ export const FLAG_KEYS = [
   'cloud.findings',
   'cloud.weakness_search',
   'cloud.incident_agent',
+  // SCN-6: attack tests against a running app the organisation owns
+  'cloud.attack_tests',
   // SCN-7: new code is compared with public code before a pull request
   'cloud.public_code_check',
   'cloud.environments',
   // MCH-5: Docker and system packages in a workspace
   'cloud.containers',
+  // MCH-8: phones for the apps that a workspace builds
+  'cloud.phone_emulator',
   'cloud.runner.wake',
   'cloud.tasks.start',
   // AUT-1: something from outside starts a task of a Cowork workspace
@@ -57,14 +61,19 @@ export const FLAG_KEYS = [
   'cloud.gpu_size',
   // EVR-3: dictation in the person's language, everywhere one writes
   'cloud.dictation_languages',
+  // EVR-4: talk with the agent
+  'cloud.voice_talk',
   // EVR-1: messages on phones and computers
   'cloud.push',
   // EVR-6: a hint for a first message that leaves out something important
   'cloud.prompt_hints',
   // CTL-1: budgets in money for a person and for the organisation
   'cloud.person_budgets',
+  'cloud.adoption_numbers',
   // CTL-3: roles that an organisation puts together itself
   'cloud.own_roles',
+  // MCH-13: short-lived sign-in to a cloud account
+  'cloud.identity_tokens',
   // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
   'cloud.rule_sets',
   // CTL-13: what people write, files and results are checked before they go to a model
@@ -75,9 +84,15 @@ export const FLAG_KEYS = [
   'cloud.languages',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
+  // CTL-8: secrets of one person in a shared workspace
+  'cloud.personal_secrets',
+  // SHW-9: a sign-in of the browser that holds for the whole organisation
+  'cloud.org_sign_ins',
   'cloud.previews',
   // SHW-4: one chat shared with people of the organisation, to read or to work in
   'cloud.shared_chats',
+  // CTL-5: each person sees the repositories that they may read at the Git host
+  'cloud.repository_rights',
   // SHW-6: an open build of VS Code in the browser, for each person of a workspace
   'cloud.web_editor',
   // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
@@ -85,6 +100,8 @@ export const FLAG_KEYS = [
   // SHW-7: suggestions while somebody types in the code editor
   'cloud.code_completion',
   'cloud.handoff',
+  // CLI-7: a folder of a person's own computer, for that person's chats in the cloud
+  'cloud.local_folder',
   // SHW-3: a creation with an address that others open without a workspace
   'cloud.published_creations',
   'cloud.private_network',
@@ -94,9 +111,15 @@ export const FLAG_KEYS = [
   'cloud.repository_wiki',
   // WIS-4: databases and warehouses that a chat can ask
   'cloud.data_agent',
+  // #2424: one meaning of the data of the whole organisation, and questions that go to several sources
+  'cloud.company_map',
   'cloud.thread_machines',
   // AUT-7: a workstream with a goal that is a number, and regular work on it
   'cloud.workstream_goal',
+  // WIS-7: a look through the notes of a memory: doubles, contradictions, what is gone
+  'cloud.memory_tidy',
+  // WIS-6: what a chat cost, what went well, and what to do better next time
+  'cloud.look_back',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   'specs.enabled',

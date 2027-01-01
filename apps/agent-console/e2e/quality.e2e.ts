@@ -20,6 +20,8 @@ const ofRun = (page: Page) => main(page).getByRole('region', { name: 'How good w
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
 /** `21 Dec`, so many days before today in Tokyo, where these areas are. */
 const dayAgo = (ago: number, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }, language = 'en-GB'): string => new Intl.DateTimeFormat(language, { ...options, timeZone: 'Asia/Tokyo' }).format(Date.now() - ago * 86_400_000)
+/** The same in a sentence: a day of last year has its year there. */
+const nearDayAgo = (ago: number): string => dayAgo(ago, dayAgo(ago, { year: 'numeric' }) === dayAgo(0, { year: 'numeric' }) ? undefined : { dateStyle: 'medium' })
 
 async function open(bench: Bench, context: BrowserContext, area: string, { path = 'quality', name = 'Adam Admin', roles = ['administrator'] }: { path?: string; name?: string; roles?: string[] } = {}) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
@@ -198,7 +200,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await expect(card(page, 'Help desk').getByRole('link')).toHaveAttribute('aria-current', 'true')
   const days = chart(page, 'Help desk')
   await expect(days).toContainText(`Warning sent on ${dayAgo(0)}: −0.8 since release 1.8.0`)
-  await expect(days).toContainText('Warning: under 4.0 for 5 days')
+  await expect(days).toContainText(/Warning: 3\.\d in the last 5 days, under 4\.0/)
   await expect(days).toContainText('release 1.8.0')
   await expect(days).toContainText('warn under 4.0')
   await expect(days.getByRole('img')).toHaveAccessibleName(`The score by day: 4.5 of 5 on ${dayAgo(14, { dateStyle: 'medium' })}, 3.8 on ${dayAgo(1, { dateStyle: 'medium' })}. 1 release came in between.`)
@@ -318,7 +320,7 @@ test('a day that nobody could judge is a gap with its reason and never a zero, a
   const days = chart(page, 'Help desk')
   await expect(days).toContainText(`${dayAgo(10)} – ${dayAgo(9)}: no score. The model that judges did not answer.`)
   await expect(days).toContainText(`${dayAgo(5)}: no score. The money for the judges was used up for this day.`)
-  await expect(days).toContainText(`5 of 5 chosen runs of ${dayAgo(1)} were not judged`)
+  await expect(days).toContainText(`5 of 5 chosen runs of ${nearDayAgo(1)} were not judged`)
   await expect(days.getByRole('link', { name: 'To the models' })).toHaveAttribute('href', /areas\/sextet\/models$/)
   await expect(days.locator('[data-gap]')).toHaveCount(3)
   await expect(days.getByRole('img')).toContainText('3 releases')

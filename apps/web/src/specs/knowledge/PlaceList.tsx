@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText, Folder, type LucideIcon } from 'lucide-react'
 import { FoundSaid } from '../components/FoundSaid'
-import { ListSearch } from '../components/ListSearch'
+import { ListSearch, SEARCH_IN_WINDOW } from '../components/ListSearch'
 
 /** One place: how far it stands to the right, where that is in words, and why it cannot be chosen. */
 export interface PlaceRow {
@@ -45,7 +45,11 @@ export function PlaceList({ places, top, label, searchLabel, value, busy, onChan
   )
   return (
     <>
-      {places.length >= SEARCH_FROM && <ListSearch aria-label={searchLabel} placeholder={searchLabel} value={filter} maxLength={120} onChange={(event) => setFilter(event.target.value)} />}
+      {places.length >= SEARCH_FROM && (
+        <div className={SEARCH_IN_WINDOW}>
+          <ListSearch aria-label={searchLabel} placeholder={searchLabel} value={filter} maxLength={120} onChange={(event) => setFilter(event.target.value)} />
+        </div>
+      )}
       <FoundSaid isFiltered={words !== ''} words={words !== '' && shown.length === 0 ? t('specs.knowledge.tree.nothingFound') : t('specs.knowledge.places.found', { count: shown.length })} />
       <fieldset className="flex min-w-0 flex-col gap-0.5" data-knowledge-move-places={shown.length}>
         <legend className="sr-only">{label}</legend>

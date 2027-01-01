@@ -2,7 +2,7 @@
  * One decision table (STU-9, docs/agents/decision-tables.md): the grid, what is said about it, "Try it", and the bar that saves it as a new
  * version of the project.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, BetweenHorizontalStart, BetweenVerticalStart, ClipboardCheck, ClipboardPaste, Columns3Cog, Copy, FileDown, FileUp, FlaskConical, Plus, Redo2, Rows3, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
@@ -25,6 +25,7 @@ import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
+import { useKeysNowhere } from '../keys-nowhere'
 import { LockedSave, useLockEnd } from '../locks/SaveCopy'
 import { notNow } from '../not-now'
 import { useKeptBar } from '../kept-bar'
@@ -490,11 +491,12 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
     if (isSaved || refused === 'gone' || statusOf(why) === 404 || statusOf(why) === 403 || lockedOf(why)) void onReload()
     if (isSaved) after?.()
   }
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: Parameters<typeof isKey>[0] & { preventDefault(): void }) => {
     if (!isKey(event, 's')) return
     event.preventDefault()
     if (mayEdit) void save()
   }
+  useKeysNowhere(onKeyDown)
   const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
   useEffect(() => (isUnsaved ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut }), ['rule']) : undefined), [isUnsaved])
   /** The table that goes on under another id. The page moves there when nothing here is a change any more, or it would ask about that first. */

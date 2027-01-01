@@ -1,0 +1,188 @@
+/// Every order of the shop, also the cancelled ones
+table Orders
+	lineageTag: 0
+
+	column 'Order ID'
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Order ID
+		isKey
+		isHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column customer_id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: customer_id
+		isHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column Status
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Status
+
+		annotation SummarizationSetBy = Automatic
+
+	column Country
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Country
+		dataCategory: Country
+
+		annotation SummarizationSetBy = Automatic
+
+	column Channel
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Channel
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Ordered At'
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Ordered At
+		formatString: General Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Order Date'
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Order Date
+		formatString: Short Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Ship Date'
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Ship Date
+		formatString: Long Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Paid Date'
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Paid Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column Amount
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Amount
+		formatString: #,0.00
+
+		annotation SummarizationSetBy = Automatic
+
+	column Net
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Net
+
+		annotation SummarizationSetBy = Automatic
+
+	column Discount
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Discount
+
+		annotation SummarizationSetBy = Automatic
+
+	column Tax
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: tax
+
+		annotation SummarizationSetBy = Automatic
+
+	column Shipping
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: shipping
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Is Gift'
+		dataType: boolean
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Is Gift
+
+		annotation SummarizationSetBy = Automatic
+
+	column Items
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: items
+
+		annotation SummarizationSetBy = Automatic
+
+	column Priority
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: priority
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Amount after discount' = Orders[Amount] - Orders[Discount]
+		dataType: decimal
+		lineageTag: 0
+
+	column Size = 
+			IF(
+			    Orders[Amount] >= 300,
+			    "large",
+
+			    IF(Orders[Amount] >= 100, "middle", "small")
+			)
+		dataType: string
+		lineageTag: 0
+
+	column 'Week of order' = WEEKNUM(Orders[Order Date], 21)
+		dataType: int64
+		lineageTag: 0
+
+	hierarchy Place
+		lineageTag: 0
+
+		level Country
+			column: Country
+
+		level Channel
+			column: Channel
+
+	partition Orders = m
+		mode: import
+		source =
+				let
+				    Source = Shop,
+				    public_orders = Source{[Schema="public",Item="orders"]}[Data],
+				    #"Renamed Columns" = Table.RenameColumns(public_orders, {{"id", "Order ID"}, {"state", "Status"}, {"country", "Country"}, {"channel", "Channel"}, {"ordered_at", "Ordered At"}, {"ordered_on", "Order Date"}, {"shipped_on", "Ship Date"}, {"paid_on", "Paid Date"}, {"total", "Amount"}, {"net", "Net"}, {"discount", "Discount"}, {"is_gift", "Is Gift"}}),
+				    #"Changed Type" = Table.TransformColumnTypes(#"Renamed Columns",{{"Amount", type number}, {"Order Date", type date}, {"Items", Int64.Type}}),
+				    #"Sorted Rows" = Table.Sort(#"Changed Type",{{"Order Date", Order.Descending}})
+				in
+				    #"Sorted Rows"
+
+	annotation PBI_ResultType = Table

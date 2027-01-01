@@ -3,13 +3,13 @@
  * runner code in a production chunk, and the bundle report. The last group runs real Vite builds
  * of the fixtures in ./fixtures, as `bun run web:build` would.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
+import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -71,6 +71,7 @@ describe('bundleReport', () => {
       'assets/locale-en-specs-Ghi789.js': chunk('assets/locale-en-specs-Ghi789.js', 'specs-locale'.repeat(10), { isDynamicEntry: true }),
       'assets/locale-en-studio-Jkl012.js': chunk('assets/locale-en-studio-Jkl012.js', 'studio-locale', { isDynamicEntry: true }),
       'assets/locale-en-cowork-Mno345.js': chunk('assets/locale-en-cowork-Mno345.js', 'security-locale', { isDynamicEntry: true }),
+      'assets/locale-en-map-Stu901.js': chunk('assets/locale-en-map-Stu901.js', 'map-locale', { isDynamicEntry: true }),
       'assets/locale-en-settings-Pqr678.js': chunk('assets/locale-en-settings-Pqr678.js', 'settings-locale', { isDynamicEntry: true }),
       'assets/AppRoot.js': chunk('assets/AppRoot.js', 'app'.repeat(20), {
         isDynamicEntry: true,
@@ -90,6 +91,7 @@ describe('bundleReport', () => {
     expect(report.specsLocales.files).toEqual(['assets/locale-en-specs-Ghi789.js'])
     expect(report.studioLocales.files).toEqual(['assets/locale-en-studio-Jkl012.js'])
     expect(report.coworkLocales.files).toEqual(['assets/locale-en-cowork-Mno345.js'])
+    expect(report.mapLocales.files).toEqual(['assets/locale-en-map-Stu901.js'])
     expect(report.settingsLocales.files).toEqual(['assets/locale-en-settings-Pqr678.js'])
     expect(report.shell.js.gzipBytes).toBeGreaterThan(0)
   })
@@ -107,10 +109,11 @@ describe('studioAtStart (STU-1)', () => {
     expect(actions.length).toBeGreaterThan(5)
     expect(actions.filter(action => texts.some(text => text === action || text.startsWith(`${action}_`)))).toEqual([])
   })
+  // the company map shows its entries with the parts of Studio's map, and its page brings their texts along (`MAP_BOUNDARIES`)
   test('no file outside of the area names a text of Studio: it would load with the app, and the build stops only then', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     const source = join(import.meta.dir, '..', '..', 'src')
-    const outside = readdirSync(source, { recursive: true, encoding: 'utf8' }).map(name => name.replaceAll('\\', '/')).filter(name => /\.tsx?$/.test(name) && !name.startsWith('studio/') && !name.includes('__tests__/'))
+    const outside = readdirSync(source, { recursive: true, encoding: 'utf8' }).map(name => name.replaceAll('\\', '/')).filter(name => /\.tsx?$/.test(name) && !name.startsWith('studio/') && !name.startsWith('company-map/') && !name.includes('__tests__/'))
     expect(outside.length).toBeGreaterThan(500)
     const named = outside.flatMap(name => [...readFileSync(join(source, name), 'utf8').matchAll(/(["'`])(studio\.[\w.]+)\1/g)].filter(([, , key]) => texts.some(text => text === key || text.startsWith(`${key}_`))).map(([, , key]) => `${name}: ${key}`))
     expect(named).toEqual([])
@@ -173,15 +176,63 @@ describe('devEndpointHostsProblem (WEB-06)', () => {
   })
 })
 
+describe('developmentBuildProblem: the development version is built for the browser tests only', () => {
+  const TESTS = { isProduction: false, mode: 'tests', outDir: '/repo/apps/web/dist-tests', environment: undefined }
+
+  test('the build for the tests in its own folder passes, and so does every production build in `dist`', () => {
+    expect(developmentBuildProblem(TESTS)).toBeNull()
+    expect(developmentBuildProblem({ ...TESTS, environment: 'development' })).toBeNull()
+    for (const environment of [undefined, 'development', 'staging', 'production']) expect(developmentBuildProblem({ isProduction: true, mode: 'production', outDir: '/repo/apps/web/dist', environment }), environment).toBeNull()
+  })
+
+  test('a development version in the folder that a deployment takes is refused, whatever its mode', () => {
+    for (const mode of ['tests', 'production', 'development']) expect(developmentBuildProblem({ ...TESTS, mode, outDir: '/repo/apps/web/dist' }), mode).toContain('only the build for the tests may be the development version')
+    expect(developmentBuildProblem({ ...TESTS, mode: 'production' })).toContain('only the build for the tests may be the development version')
+  })
+
+  test('nor is it made for staging or production', () => {
+    for (const environment of ['staging', 'production']) expect(developmentBuildProblem({ ...TESTS, environment })).toContain(`may not go to ${environment}`)
+  })
+
+  test('a build for the tests without NODE_ENV=development would lack what the tests look at, and says so', () => {
+    expect(developmentBuildProblem({ ...TESTS, isProduction: true })).toContain('bun run web:build:tests')
+    expect(developmentBuildProblem({ ...TESTS, isProduction: true, mode: 'production' })).toContain('bun run web:build:tests')
+  })
+})
+
 describe('webBuildGuards in a real build', () => {
-  const run = (fixture: string) =>
+  // `vite build` takes an unset NODE_ENV for "production"; bun test sets it to "test"
+  const nodeEnv = process.env.NODE_ENV
+  beforeEach(() => { process.env.NODE_ENV = 'production' })
+  afterEach(() => { process.env.NODE_ENV = nodeEnv })
+
+  const run = (fixture: string, { mode, outDir = 'dist', input = 'index.js' }: { mode?: string; outDir?: string; input?: string } = {}) =>
     build({
       configFile: false,
       logLevel: 'silent',
+      mode,
       root: resolve(FIXTURES, fixture),
       plugins: [webBuildGuards()],
-      build: { write: false, rollupOptions: { input: resolve(FIXTURES, fixture, 'index.js') } },
+      build: { write: false, outDir, rollupOptions: { input: resolve(FIXTURES, fixture, input) } },
     }) as Promise<Rollup.RollupOutput>
+
+  test('the build for the browser tests may hold what only a development version has, and its page says what it is', async () => {
+    process.env.NODE_ENV = 'development'
+    for (const fixture of ['marker', 'frame-reports']) {
+      const output = await run(fixture, { mode: 'tests', outDir: 'dist-tests' })
+      expect(output.output.some(item => item.type === 'chunk'), fixture).toBe(true)
+      const failure = await run(fixture, { mode: 'tests' }).then(() => null, (error: Error) => error)
+      expect(failure?.message, fixture).toContain('only the build for the tests may be the development version')
+    }
+    const pageOf = async (options: Parameters<typeof run>[1]) => String(((await run('page', { input: 'index.html', ...options })).output.find(item => item.fileName === 'index.html') as Rollup.OutputAsset).source)
+    expect(await pageOf({ mode: 'tests', outDir: 'dist-tests' })).toContain('<meta name="nexgile-build" content="tests">')
+    process.env.NODE_ENV = 'production'
+    expect(await pageOf({})).not.toContain('nexgile-build')
+    // the modules of the desktop app stay out of it, too
+    process.env.NODE_ENV = 'development'
+    const desktop = await run('electron-import', { mode: 'tests', outDir: 'dist-tests' }).then(() => null, (error: Error) => error)
+    expect(desktop?.message).toContain('may not include')
+  }, 60_000)
 
   test('fails with a message naming the module when a file from apps/electron/src is imported', async () => {
     const failure = await run('electron-import').then(() => null, (error: Error) => error)

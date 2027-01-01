@@ -8,7 +8,7 @@ import { legacyConfigMigrationResult, legacyUserDataMigrationResult } from './le
 import { loadShellEnv } from './shell-env'
 loadShellEnv()
 
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, session, shell } from 'electron'
 import { applyAppChromiumFeatures } from './chromium-features'
 import { randomUUID } from 'crypto'
 import { homedir, userInfo } from 'os'
@@ -111,7 +111,7 @@ setCrashReportUserSink(id => Sentry.setUser(id ? { id } : null))
 const crashReportPlatform = { edition: NEXGILE_EDITION, arch: process.arch, platform: process.platform, packageType: process.platform === 'linux' ? readLinuxPackageType(process.resourcesPath) : undefined }
 Sentry.setTags(buildCrashReportTags(crashReportPlatform))
 
-import { join, delimiter } from 'path'
+import { join } from 'path'
 import { existsSync } from 'fs'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
@@ -119,6 +119,8 @@ import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-queue'
 import { captureHtmlToJpeg } from './thumbnail-capture'
+import { stopLookBack } from '@nexgile/server-core/handlers/rpc/look-back'
+import { stopMemoryTidy } from '@nexgile/server-core/handlers/rpc/memory-tidy'
 import { notifyArtifactThumbnail, notifyPagePoster, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
@@ -152,6 +154,7 @@ import { setPowerShellValidatorRoot } from '@nexgile/shared/agent'
 import { handleDeepLink, isSharedArtifactPath, openSharedArtifactFile } from './deep-link'
 import { initBackgroundMode, onBackgroundSettingsChanged, setBackgroundSettings, shouldKeepRunningInBackground, wasLaunchedAtLogin } from './background'
 import { createAppTray, destroyAppTray, refreshAppTray } from './tray'
+import { FoldersForTheCloud } from './local-folders'
 import { getSchedulesPaused } from '@nexgile/shared/config/storage'
 import { initCrafty, type CraftyController } from './crafty'
 import { BrowserPaneManager } from './browser-pane-manager'
@@ -164,11 +167,12 @@ import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logg
 import { setPerfEnabled, enableDebug, mirrorDebugTo } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
-import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, showTaskNotification, updateBadgeCount } from './notifications'
+import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showFolderQuestion, showNotification, showProjectNotification, showTaskNotification, updateBadgeCount } from './notifications'
 import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
+import { offerShippedTools } from '@nexgile/server-core/runtime/shipped-tools'
 import { stripMarkdown } from '@nexgile/app-ui/shared/plain-text'
 import { validateGitBashPath, checkVCRedistInstalled } from '@nexgile/server-core/services'
 
@@ -218,23 +222,16 @@ if (isDebugMode) {
   const resourcesBase = app.isPackaged
     ? join(process.resourcesPath, 'app')
     : join(__dirname, '..')
-  const platformKey = `${process.platform}-${process.arch}`
-  const uvPlatformDir = join(resourcesBase, 'resources', 'bin', platformKey)
-  const uvBinary = join(uvPlatformDir, process.platform === 'win32' ? 'uv.exe' : 'uv')
-  const binDir = join(resourcesBase, 'resources', 'bin')
   // The document tools are in dist/resources/scripts (copied from packages/agent-resources, FND-05),
   // the same in development and in packaged builds.
   const scriptsDir = join(__dirname, 'resources', 'scripts')
 
-  const bundledUvExists = existsSync(uvBinary)
-  const fallbackUv = bundledUvExists ? null : 'uv'
-
   // Runtime resolver hints for shared session tools
   process.env.NEXGILE_IS_PACKAGED = app.isPackaged ? '1' : '0'
-  process.env.NEXGILE_RESOURCES_BASE = resourcesBase
   process.env.NEXGILE_APP_ROOT = app.isPackaged ? app.getAppPath() : process.cwd()
 
-  process.env.NEXGILE_UV = bundledUvExists ? uvBinary : (fallbackUv ?? uvBinary)
+  // The commands for documents (pdf-tool, docx-tool, …), uv and, in a packaged app, the Bun that ships with it
+  const hasUv = offerShippedTools({ base: resourcesBase, scripts: scriptsDir })
 
   // PowerShell started by the agent or a terminal must not write its module analysis cache into
   // the project when Windows can't resolve LocalApplicationData (QA 2026-11-10 item 17).
@@ -243,13 +240,6 @@ if (isDebugMode) {
     if (psCache) process.env.PSModuleAnalysisCachePath = psCache
   }
 
-  // Bun runtime (packaged builds should prefer bundled runtime over PATH)
-  const bunBinary = join(resourcesBase, 'vendor', 'bun', process.platform === 'win32' ? 'bun.exe' : 'bun')
-  if (existsSync(bunBinary)) {
-    process.env.NEXGILE_BUN = bunBinary
-  }
-
-  process.env.NEXGILE_SCRIPTS = scriptsDir
   process.env.NEXGILE_COMMANDS_ENTRY = app.isPackaged
     ? join(app.getAppPath(), 'packages', 'craft-agents-commands', 'src', 'main.ts')
     : join(process.cwd(), 'packages', 'craft-agents-commands', 'src', 'main.ts')
@@ -261,20 +251,11 @@ if (isDebugMode) {
     : join(process.cwd(), 'packages', 'agent-resources', 'resources', 'docs', 'craft-cli.md')
   process.env.NEXGILE_CLI_DOC_PATH = process.env.NEXGILE_COMMANDS_DOC_PATH
   process.env.NEXGILE_AGENT_VERSION = app.getVersion()
-  // Prepend both generic wrappers dir and platform uv dir:
-  // - binDir exposes wrapper commands (pdf-tool, docx-tool, ...)
-  // - uvPlatformDir exposes raw `uv` for direct shell usage / debugging
-  process.env.PATH = `${binDir}${delimiter}${uvPlatformDir}${delimiter}${process.env.PATH}`
 
-  if (!bundledUvExists) {
-    mainLog.warn('Bundled uv binary missing, CLI document tools may fail unless uv is available on PATH.', {
-      expectedUvPath: uvBinary,
-      usingCraftUv: process.env.NEXGILE_UV,
-    })
-  }
+  if (!hasUv) mainLog.warn('Bundled uv binary missing, CLI document tools may fail unless uv is available on PATH.', { expectedBelow: resourcesBase })
 
   if (isDebugMode) {
-    mainLog.info('CLI tools configured:', { uvBinary: process.env.NEXGILE_UV, binDir, scriptsDir, bundledUvExists })
+    mainLog.info('CLI tools configured:', { uvBinary: process.env.NEXGILE_UV, path: process.env.NEXGILE_TOOLS_PATH, scriptsDir })
   }
 }
 
@@ -441,6 +422,16 @@ async function newSessionFromTray(): Promise<void> {
   await handleDeepLink(newChatLink, windowManager, moduleSink ?? undefined, moduleClientResolver ?? undefined)
 }
 
+/** CLI-7: folders of this computer that the person's chats in the cloud may use, in the bar of the system, as a message, and when the lid closes. */
+const foldersForTheCloud = new FoldersForTheCloud({
+  refreshTray: refreshAppTray,
+  isInFront: () => BrowserWindow.getFocusedWindow() !== null,
+  show: () => { void showOrCreateMainWindow().catch(err => mainLog.error('[local-folders] open window failed:', err)) },
+  notify: showFolderQuestion,
+  translate: (key, values) => i18n.t(key, values) as string,
+  log: mainLog,
+})
+
 /** Tray (Windows, Linux) or menu-bar (macOS) icon with the background-running menu. */
 function setupAppTray(): void {
   createAppTray({
@@ -451,6 +442,7 @@ function setupAppTray(): void {
         scheduledCount: schedule.scheduledCount,
         nextRunAt: schedule.nextRunAt,
         schedulesPaused: getSchedulesPaused(),
+        localFolders: foldersForTheCloud.inTheBar(),
       }
     },
     openWindow: () => {
@@ -462,6 +454,7 @@ function setupAppTray(): void {
     setSchedulesPaused: (paused) => {
       setBackgroundSettings({ schedulesPaused: paused })
     },
+    stopLocalFolders: () => foldersForTheCloud.stop(),
     quit: () => app.quit(),
   })
   onBackgroundSettingsChanged(() => refreshAppTray())
@@ -884,6 +877,7 @@ app.whenReady().then(async () => {
             oauthFlowStore: ofs,
             coworkSpecs: 'account',
             chatsToCloud: 'account',
+            localFolders: foldersForTheCloud,
           }
         },
         registerAllRpcHandlers,
@@ -1062,6 +1056,7 @@ app.whenReady().then(async () => {
       keepWindowStateSaved(() => (isQuitting || isUpdating() ? null : currentWindowState(manager)))
       // Tray / menu-bar icon (open window, new session, status, pause schedules, quit)
       setupAppTray()
+      foldersForTheCloud.watchPower(powerMonitor)
     }
 
     // Nexgile Assist (internally Crafty, upstream v0.16): the system-wide helper, macOS only.
@@ -1307,6 +1302,9 @@ async function performQuitCleanup(): Promise<void> {
     mainLog.error('Failed to stop the Office add-ins bridge:', error)
   }
 
+  // The cloud's way to folders of this computer: what is under way ends, what is shared goes on at the next start (CLI-7)
+  await Promise.race([foldersForTheCloud.close(), new Promise(resolve => setTimeout(resolve, 2500))])
+
   // Release Nexgile Assist's global shortcut, window and native host
   craftyController?.dispose()
 
@@ -1323,6 +1321,9 @@ async function performQuitCleanup(): Promise<void> {
   await Promise.race([stopAllLanguageServers().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
   // End a code graph that is being built (its work folder in the repository goes with it), at most 2.5 seconds
   await Promise.race([stopCodeGraphs().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
+
+  // A look through the notes of a memory, a look back at a chat, and their questions to a model
+  await Promise.race([Promise.allSettled([stopMemoryTidy(), stopLookBack()]), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

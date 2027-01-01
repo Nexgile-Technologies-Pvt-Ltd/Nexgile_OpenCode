@@ -18,6 +18,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { designWrittenAt } from '../design-behind.ts'
 import { factsBehind } from '../document-facts.ts'
+import { newerPages } from '../feature-designs/newer-page.ts'
 import { finishedSpecs, isBehind, isUnwritten, readDesign } from '../feature-designs/store.ts'
 import { canBeWalked } from '../review-walk/store.ts'
 import { changedSources } from '../source-changes/rows.ts'
@@ -201,6 +202,25 @@ async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[
   }))
 }
 
+/** WLK: the design of a feature of which nothing is built, and whose page says something else since (feature-designs/newer-page.ts). */
+async function olderThanItsPage({ tx, projectId, ids }: Question): Promise<FoundAlert[]> {
+  const out: FoundAlert[] = []
+  for (const page of await newerPages(tx, projectId, { designIds: ids })) {
+    const design = await readDesign(tx, page.designId)
+    if (!design || (await isUnwritten(tx, design))) continue
+    out.push({
+      kind: 'design_behind',
+      documentId: page.designId,
+      since: page.since,
+      causes: [`${page.featureId}:${page.revision}`],
+      because: 'requirements',
+      source: { documentId: page.featureId, kind: 'feature', name: page.featureName, versionId: page.versionId },
+      spec: null,
+    })
+  }
+  return out
+}
+
 /** The design of a feature, a part or a piece of the system that finished specs changed since (MAP-4). */
 async function olderThanFinishedSpecs({ tx, projectId, ids }: Question): Promise<FoundAlert[]> {
   const designs = await tx.named('specs.alerts.designs')<{ id: string; scope: string }>`
@@ -228,6 +248,13 @@ async function olderThanFinishedSpecs({ tx, projectId, ids }: Question): Promise
     })
   }
   return out
+}
+
+/** One for each design: a finished spec is what changed the product, so it is named before the page of the feature. */
+async function designBehind(q: Question): Promise<FoundAlert[]> {
+  const bySpecs = await olderThanFinishedSpecs(q)
+  const named = new Set(bySpecs.map((a) => a.documentId))
+  return [...(await olderThanRequirements(q)), ...bySpecs, ...(await olderThanItsPage(q)).filter((a) => !named.has(a.documentId))]
 }
 
 /** Work items that were begun, or are done, with other words of these requirements than they have now (work-items/begun-with.ts). */
@@ -287,7 +314,7 @@ const READ: ReadonlyArray<{ kinds: readonly PageAlertKind[]; read: (q: Question)
   { kinds: ['source_changed'], read: sourceChanged },
   { kinds: ['summary_behind'], read: summaryBehind },
   { kinds: ['work_behind'], read: workBehind },
-  { kinds: ['design_behind'], read: async (q) => [...(await olderThanRequirements(q)), ...(await olderThanFinishedSpecs(q))] },
+  { kinds: ['design_behind'], read: designBehind },
 ]
 
 // ── all of them ─────────────────────────────────────────────────────────────

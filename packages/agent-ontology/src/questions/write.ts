@@ -292,6 +292,11 @@ export class RowsWriter {
     return field.type === 'string' && field.format === 'date-time'
   }
 
+  isText(name: string): boolean {
+    const { field } = this.column(name)
+    return field.type === 'string' && field.format !== 'date' && field.format !== 'date-time' && field.format !== 'decimal'
+  }
+
   /** What stands in a column, for a line of an answer. An empty text is nothing. */
   shown(name: string): string {
     const column = this.column(name)

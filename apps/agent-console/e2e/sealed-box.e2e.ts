@@ -1,7 +1,7 @@
 /** The own box on the page "Sealed box and computers" (SBX-1): what code of agents and steps can do there, and whether an area allows it. Which place takes it stands in outside-places.e2e.ts. */
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
@@ -132,8 +132,8 @@ test('weaker walls say for whose code they are, and a service that is away is no
   await expect(region(page, WALLS)).toContainText(/Own container without rights.*In use.*Weaker: only for code of your own people/s)
   await bench.tell('boxes', { isAway: true })
   await page.reload()
-  // where code runs now, and in the part about the own box
-  await expect(main(page).getByText('Does not answer', { exact: true })).toHaveCount(2)
+  // where code runs now, and in the part about the own box. Where the step "computer" is on, its own one is made by the same service
+  await expect(main(page).getByText('Does not answer', { exact: true })).toHaveCount(ALL_ON ? 3 : 2)
   await expect(saidIn(main(page))).toContainText('the service that makes the sealed boxes does not answer')
   await expect(region(page, CAN)).toHaveCount(0)
   await expect(region(page, NOW)).toHaveCount(0)

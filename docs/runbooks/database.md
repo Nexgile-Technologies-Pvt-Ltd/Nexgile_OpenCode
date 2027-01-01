@@ -39,6 +39,9 @@ first large import into tables that were nearly empty. For three minutes the ins
 some computing, and by then autovacuum has counted the new rows. When the line comes again and again, look at `db_slow_query` for the same
 name: either the statement needs another form ([docs/cloud/database.md](../cloud/database.md)), or autovacuum does not get to its tables.
 
+A `db_plan_anew` line is nothing to act on. One statement (`query`) was late with its kept plan (`kept_ms`) and much faster with a plan for its
+values (`anew_ms`), so this instance gives it such plans for an hour. A name that comes every hour is worth another form of the statement.
+
 It does not by itself mean data was lost: whether a failover lost the last transactions depends on the managed
 database's replication (OPS-02's settings); `verify-db` of [docs/cloud/backups.md](../cloud/backups.md) checks the tables.
 

@@ -214,9 +214,9 @@ test('an operator starts one now, pauses it, and lets it go on with the last sta
   await expect(its).toContainText('Paused by Olga')
   await expect(main(page).getByRole('button', { name: 'Go on: Every night' })).toBeFocused()
   await expectAccessible(page)
-  // two nights pass
-  await bench.tell('due', { area: 'hourglass', schedule: NIGHTLY, at: new Date(Date.now() - 49 * 3_600_000).toISOString() })
-  await bench.tell('pausedSince', { area: 'hourglass', schedule: NIGHTLY, hours: 49 })
+  // two nights pass, less than two days: it starts at 02:30, and from there to 03:30 two days and an hour would be a night more
+  await bench.tell('due', { area: 'hourglass', schedule: NIGHTLY, at: new Date(Date.now() - 47 * 3_600_000).toISOString() })
+  await bench.tell('pausedSince', { area: 'hourglass', schedule: NIGHTLY, hours: 47 })
   await page.reload()
   await main(page).getByRole('button', { name: 'Go on: Every night' }).click()
   await expect(dialog(page)).toContainText(/[23] starts were missed in the meantime, the last one: Yesterday, 02:30|[23] starts were missed in the meantime, the last one: Today, 02:30/)
@@ -225,7 +225,8 @@ test('an operator starts one now, pauses it, and lets it go on with the last sta
   await dialog(page).getByRole('radio', { name: /^Also start one run now/ }).check()
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Go on', exact: true }).click()
-  await hears(page, '“Every night” goes on. It starts next on')
+  // by the clock of the schedule, as its row says it, wherever the person sits
+  await hears(page, /“Every night” goes on\. It starts next on \d+ \w+ \d{4} at 02:30, [^.]+\./)
   await hears(page, 'The last missed start is made up for.')
   await expect(its.getByText('On', { exact: true })).toBeVisible()
   expect((await api('GET', `schedules/${NIGHTLY}/starts`)).body.starts.filter(({ outcome }: { outcome: string }) => outcome === 'started')).toHaveLength(2)

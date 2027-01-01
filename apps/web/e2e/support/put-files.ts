@@ -8,7 +8,8 @@ export function putFiles(workspaceId: string, folder: string, files: Record<stri
     if (ran.status !== 0) throw new Error(`docker exec answered ${ran.status}: ${ran.stderr.toString().slice(0, 300)}`)
     return ran.stdout.toString().trim()
   }
-  const checkout = run('dirname "$(find /data/workspace -maxdepth 6 -name .git 2>/dev/null | head -1)"')
+  // The code index beside it (`.index`) is a git folder too
+  const checkout = run('dirname "$(find /data/workspace -maxdepth 6 -name .git -not -path "/data/workspace/.*" 2>/dev/null | head -1)"')
   run(`mkdir -p '${checkout}/${folder}'`)
   for (const [name, bytes] of Object.entries(files)) run(`cat > '${checkout}/${folder}/${name}'`, bytes)
   return `${checkout}/${folder}`

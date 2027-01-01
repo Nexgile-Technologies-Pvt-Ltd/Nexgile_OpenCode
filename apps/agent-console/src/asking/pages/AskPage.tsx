@@ -21,7 +21,7 @@ import { DescribedTables } from './DescribedTables.tsx'
 
 /** Each brings its code with it, so that nobody waits for all of them to read what a table means. */
 const LOOK = { path: 'connections/questions/look', load: async () => (await withLateTexts(import('./LookThere.tsx'), 'asking')).LookThere }
-const ASK = { path: 'connections/questions/ask', load: async () => (await withLateTexts(import('./AskHere.tsx'), 'asking', 'chat', 'inbox.problem', 'runs.budget', 'runs.fact', 'runs.reads', 'runs.scored', 'runs.sentences', 'sending', 'sentences', 'wrong')).AskHere }
+const ASK = { path: 'connections/questions/ask', load: async () => (await withLateTexts(import('./AskHere.tsx'), 'asking', 'chat', 'inbox.problem', 'runs.budget', 'runs.reads', 'runs.sentences', 'sending', 'sentences', 'wrong')).AskHere }
 const JSON_FILE = { path: 'connections/questions/json', load: async () => (await withLateTexts(import('./JsonCard.tsx'), 'asking')).JsonCard }
 
 export type Database = Answer<'connections.questions'>

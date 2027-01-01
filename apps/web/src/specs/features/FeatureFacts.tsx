@@ -156,7 +156,7 @@ export function FeatureFacts({ client, org, project, document, retirement }: Fea
       label: t('specs.frame.facts.label.rules'),
       details: (
         <div className="flex min-w-0 flex-col items-start gap-1" data-rule-counts="">
-          <p data-rule-counts-text="">{t(countsWords(counts).key, countsWords(counts).values)}</p>
+          <p data-rule-counts-text="">{t(countsWords(counts, rules?.withoutCode).key, countsWords(counts, rules?.withoutCode).values)}</p>
           <ShowAll panel="feature-rules">{t('specs.rules.certainty.open')}</ShowAll>
         </div>
       ),

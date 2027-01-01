@@ -677,7 +677,7 @@ export function resolveModelForProvider(
   if (provider === 'pi' && connection?.models?.length) {
     const connectionModelIds = connection.models.map(m => typeof m === 'string' ? m : m.id);
     if (managedModel && !connectionModelIds.includes(managedModel)) {
-      // The provider's own id (`deepseek-flash`, as `nexgile-cli --model` takes it) names the listed `pi/` model.
+      // The provider's own id (`deepseek-flash`, as `nexgile-test-client --model` takes it) names the listed `pi/` model.
       const prefixed = `pi/${managedModel}`;
       managedModel = connectionModelIds.includes(prefixed) ? prefixed : undefined;
     }

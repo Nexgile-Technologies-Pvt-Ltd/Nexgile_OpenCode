@@ -830,13 +830,18 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   return [...approvals, ...questions].sort((a, b) => a.until.getTime() - b.until.getTime() || (a.id < b.id ? -1 : 1)).slice(0, limit)
 }
 
-/** How many open entries wait for a person, at most `most`: a number beside a menu does not have to be exact above it. */
-export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' | 'who' | 'goesOut'>, most = 1000): Promise<number> {
+/**
+ * How many open entries wait for a person, at most `most`: a number beside a menu does not have to be exact above it. `forThem`: without what
+ * somebody else has to say, such as their own wish and what they have said yes to already.
+ */
+export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' | 'who' | 'goesOut'> & { forThem?: boolean }, most = 1000): Promise<number> {
   const who = JSON.stringify(q.who)
   const [row] = await sqlOf(tx)<{ n: number }>`
     select count(*)::int as n from (
-      (select 1 from approvals where area_id = ${tx.area} and state = 'open' and (goes_at is not null) = ${q.goesOut === true}
-        and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))))) limit ${most})
+      (select 1 from approvals a where area_id = ${tx.area} and state = 'open' and (goes_at is not null) = ${q.goesOut === true}
+        and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
+        and (${q.forThem !== true} or not (coalesce(${q.personId} = any(wanted_by), false) or (own_allowed is null and coalesce(${q.personId} = any(not_by), false))
+          or exists (select 1 from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes'))) limit ${most})
       union all
       (select 1 from questions where ${q.goesOut !== true} and area_id = ${tx.area} and state = 'open'
         and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${q.personId} = any(to_people)

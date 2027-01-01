@@ -138,6 +138,8 @@ async function toTry(bench: Bench, context: BrowserContext, action: string, fiel
   const words = unique('Tried')
   const written = (): Locator => form.getByLabel(field!)
   if (field) await written().fill(words)
+  // the list of the actions is long, and the form can come after its first button
+  await expect(form.getByRole('button', { name: 'Try it', exact: true })).toBeVisible()
   await settled(page)
   const tries = async (): Promise<Array<{ state: string }>> => (await get('runs?limit=100')).runs.filter((run: any) => run.startedBy.id === id && run.workflow === `action:${action}`)
   return { page, form, words, tries, ...(field && { written }) }
@@ -3253,7 +3255,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'more of a limit, for this month': {
     route: 'budgets.give',
-    hears: /^USD\s50\.00 more is there, only for this month\./,
+    hears: /^You gave USD\s50\.00 more, only for this month\./,
     async open(bench, context) {
       const { page, budgets, id, rows } = await budgetsOf(bench, context, 'made')
       await budgets.getByRole('button', { name: /^Give more: / }).click()

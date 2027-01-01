@@ -6,7 +6,7 @@ import {
   wordsOfValue,
 } from '@nexgile/agent-spec/content-rules'
 import type { StudioRuleSetsSeen } from '@nexgile/platform-client'
-import { formatDate, formatDateTime, formatNumber, typedNumber } from '../../format'
+import { formatDate, formatDateTime, formatList, formatNumber, typedNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -17,11 +17,11 @@ import { BADGE } from '../judges/parts'
 import { studioContentRulesPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { LABEL, WordsField } from '../release/parts'
 import { useUnsentFields } from '../unsent'
-import { type AreaNow, areasNow, consolePageOf, factOf, whyWords } from './laws'
+import { type AreaNow, areasNow, consolePageOf, factOf, stricterOnes, whyWords } from './laws'
 import { type CardProps, ChangeDialog, placeOf, SMALL_BUTTON } from './parts'
-import { type Rules, withAnswer } from './rules'
+import { isSameAnswer, type Rules, type SameQuestion, sameQuestion, withAnswer, withAnswerIn } from './rules'
 import type { RuleNow } from './use-sets'
-import { factWords } from './words'
+import { factWords, setTitle } from './words'
 
 const TONES: Record<SetRuleState | 'outside', string> = {
   kept: 'bg-success-tint text-success', not_kept: 'bg-destructive-tint text-destructive', needs_answer: 'bg-info-tint text-info', old: 'bg-info-tint text-info',
@@ -42,23 +42,33 @@ export const Radio = ({ name, value, isOn, onChoose, children, mark }: { name: s
   </label>
 )
 
-/** `again`: the answer is old after so many days, so the day on which it was done can be written beside it. `needsReason`: a standard asks why a point is left out. */
-export function AnswerDialog({ id, rule, question, was, again, needsReason, edit, onClose }: { id: LawSetId; rule: string; question: string; was: SetAnswer | undefined; again?: number | undefined; needsReason: boolean; edit: Edit; onClose(): void }) {
+/**
+ * `again`: the answer is old after so many days, so the day on which it was done can be written beside it. `needsReason`: a standard asks why a point is left out.
+ * `beside`: the other sets in use that ask the same. The answer goes to those that say the same as this one until now, and one that was given there already
+ * stands in the fields here.
+ */
+export function AnswerDialog({ id, rule, question, was, beside = [], again, needsReason, edit, onClose }: { id: LawSetId; rule: string; question: string; was: SetAnswer | undefined; beside?: readonly SameQuestion[]; again?: number | undefined; needsReason: boolean; edit: Edit; onClose(): void }) {
   const { t } = useTranslation()
   const group = useId()
-  const [says, setSays] = useState<SetAnswerWord | null>(was?.says ?? null)
-  const { fields: { words, on }, type, forget } = useUnsentFields(placeOf(edit, 'answer', `${id}.${rule}`), { words: was?.words ?? '', on: was?.on ?? '' })
+  const given = was ? undefined : beside.find(({ answer }) => answer)
+  const first = was ?? given?.answer
+  const others = beside.filter(({ answer }) => isSameAnswer(answer, was)).map(({ set }) => set)
+  const [goesToo, setGoesToo] = useState(true)
+  const [says, setSays] = useState<SetAnswerWord | null>(first?.says ?? null)
+  const { fields: { words, on }, type, forget } = useUnsentFields(placeOf(edit, 'answer', `${id}.${rule}`), { words: first?.words ?? '', on: first?.on ?? '' })
   const [isTried, setTried] = useState(false)
   const lacksReason = needsReason && says === 'not_ours' && words.trim() === ''
   const hasDay = again !== undefined && says === 'yes'
   const isToCome = hasDay && on > today()
   const change = () => {
     setTried(true)
-    return says === null || lacksReason || isToCome ? null : withAnswer(id, rule, { says, ...(words.trim() !== '' && { words: words.trim() }), ...(hasDay && on !== '' && { on }) })
+    if (says === null || lacksReason || isToCome) return null
+    return withAnswerIn(id, rule, { says, ...(words.trim() !== '' && { words: words.trim() }), ...(hasDay && on !== '' && { on }) }, was, goesToo ? others : [])
   }
   const isMissing = isTried && says === null
   return (
     <ChangeDialog name="answer" title={t('studio.contentRules.sets.answerTitle')} about={<p className="wrap-anywhere">{question}</p>} save={edit.save} change={change} forget={forget} onClose={onClose}>
+      {given && <p className="text-label-sm text-secondary wrap-anywhere" data-set-given={given.set}>{t('studio.contentRules.sets.answerGiven', { name: setTitle(t, given.set) })}</p>}
       <fieldset className="flex min-w-0 flex-col gap-1" aria-describedby={isMissing ? `${group}-missing` : undefined}>
         <legend className={`${LABEL} mb-1`}>{t('studio.contentRules.sets.answer')}</legend>
         {SET_ANSWERS.map((one) => <Radio key={one} name={group} value={one} isOn={says === one} onChoose={() => setSays(one)} mark="data-set-says">{t(`studio.contentRules.sets.says.${one}`)}</Radio>)}
@@ -72,6 +82,12 @@ export function AnswerDialog({ id, rule, question, was, again, needsReason, edit
       )}
       <WordsField name="answer" label={t('studio.contentRules.sets.answerWords')} hint={t(needsReason && says === 'not_ours' ? 'studio.contentRules.sets.holds.whyHint' : 'studio.contentRules.sets.answerHint')} value={words} onChange={(text) => type('words', text)} disabled={false} maxLength={SET_LIMITS.words} />
       {isTried && lacksReason && <p role="alert" className="text-label-sm text-destructive" data-rules-problem="">{t('studio.contentRules.sets.holds.whyMissing')}</p>}
+      {others.length > 0 && (
+        <label className="flex min-h-9 min-w-0 cursor-pointer items-start gap-2 text-label-sm max-md:min-h-11">
+          <input type="checkbox" checked={goesToo} onChange={() => setGoesToo(!goesToo)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" data-set-goes-too={others.length} />
+          <span className="min-w-0 wrap-anywhere">{t('studio.contentRules.sets.answerToo', { name: formatList(others.map((set) => setTitle(t, set))) })}</span>
+        </label>
+      )}
     </ChangeDialog>
   )
 }
@@ -161,9 +177,11 @@ export function RepairWords({ id, line, rules, seen, slug, onSwitchOn }: RepairP
   const answers = rules.sets?.[id]?.answers
   const fact = factOf(rule)
   const wanted = wantedOf(rule, answers)
+  const stricter = wanted && stricterOnes(rules, wanted)
   return (
     <>
       {wanted && <p className="text-label-sm" data-set-wanted="">{t('studio.contentRules.sets.period.wanted', { what: factWords(t, wordsOfBound(wanted.fact, wanted.bound)) })}{wanted.isOwn && <span className="block text-secondary">{t('studio.contentRules.sets.holds.isOwn')}</span>}</p>}
+      {stricter && <p className="text-label-sm wrap-anywhere" data-set-stricter="">{t('studio.contentRules.sets.repair.stricter', { name: formatList(stricter.sets.map((set) => setTitle(t, set))), what: factWords(t, wordsOfBound(wanted.fact, stricter.holds)) })}</p>}
       <How id={id} line={line} rules={rules} seen={seen} slug={slug} onSwitchOn={onSwitchOn} />
       {fact !== null && seen && seen.areas.length > 0 && <Areas fact={fact} areas={areasNow(rule, answers?.[rule.id], seen.areas)} />}
       {fact === null && where.length > 0 && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{whyWords(t, why!, where)}</p>}
@@ -174,7 +192,7 @@ export function RepairWords({ id, line, rules, seen, slug, onSwitchOn }: RepairP
 function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: Parameters<typeof RepairWords>[0]) {
   const { t } = useTranslation()
   const say = (key: string) => <p className="text-label-sm wrap-anywhere" data-set-how={key}>{t(`studio.contentRules.sets.repair.${key}`)}</p>
-  const link = (href: string, words: string) => <ShellLink href={href} className={`${LINK} self-start text-label-sm`} {...{ 'data-set-goes-to': '' }}>{words}</ShellLink>
+  const link = (href: string, words: string) => <ShellLink href={href} className={`${LINK} inline-flex min-h-6 items-center self-start text-label-sm`} {...{ 'data-set-goes-to': '' }}>{words}</ShellLink>
   const set = rules.sets?.[id]
   switch (why) {
     case 'not_in_rules':
@@ -192,7 +210,8 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
     default: {
       const wanted = wantedOf(rule, set?.answers)
       if (!wanted) return null
-      const { key, count } = wordsOfRepair(wanted.fact, wanted.bound)
+      // whoever writes the number of this set alone comes here again for the stricter one
+      const { key, count } = wordsOfRepair(wanted.fact, stricterOnes(rules, wanted)?.holds ?? wanted.bound)
       return <p className="text-label-sm wrap-anywhere" data-set-how="fact">{t(key, { count, number: formatNumber(count) })}</p>
     }
   }
@@ -279,11 +298,12 @@ export function RuleDialog({ id, line, rules, seen, edit, slug, turn, open, onOp
   const isOn = rules.sets?.[id] !== undefined
   // what was answered when the dialog opened: the answer that somebody gives here is in the rules before it is taken
   const [was] = useState(rules.sets?.[id]?.answers?.[rule.id])
+  const [beside] = useState(() => sameQuestion(rules, id, rule.id))
   if (open === 'repair') return <RepairDialog id={id} line={line} rules={rules} seen={seen} slug={slug} onClose={onClose} steps={{ onHolds: edit && isOn ? () => onOpen('holds') : null, onSwitchOn: edit && !isOn ? () => onOpen('turn') : null }} />
   if (open === 'turn') return turn(onClose)
   if (edit === null) return null
   if (open === 'holds') return <HoldsDialog id={id} rule={rule} was={was} edit={edit} onClose={onClose} />
-  return <AnswerDialog id={id} rule={rule.id} question={t(wordsOfRule(id, rule, 'ask'))} was={was} again={rule.held.by === 'person' ? rule.held.again : undefined} needsReason={findLawSet(id).points !== undefined} edit={edit} onClose={onClose} />
+  return <AnswerDialog id={id} rule={rule.id} question={t(wordsOfRule(id, rule, 'ask'))} was={was} beside={beside} again={rule.held.by === 'person' ? rule.held.again : undefined} needsReason={findLawSet(id).points !== undefined} edit={edit} onClose={onClose} />
 }
 /** "Yes. … Done on …": what somebody answered, with who and when. */
 export function Answered({ answer, by }: { answer: SetAnswer; by: string }) {

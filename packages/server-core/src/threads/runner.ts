@@ -201,6 +201,7 @@ import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
+import { treeOfSent } from './sent-changes'
 import { workstreamChat } from '@nexgile/shared/message-rules'
 import { lookAtWords } from '../message-rules/words'
 import { addToGivenWords, takeGivenWords } from './given-words'
@@ -229,7 +230,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith' | 'modelNotAllowedNow'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'bookTurn' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -399,6 +400,8 @@ interface ThreadSession {
   lastStep?: string | true
   /** The calls of its chat that work now, by their ids. */
   openCalls?: Set<string>
+  /** While it has a limit: its last request to a model left, and what that cost was not heard yet. */
+  costUnheard?: { heard: Promise<void>; hear: () => void }
   /** What it had spent when the pages were last told (`SPEND_SAID_USD`). */
   spendSaid?: number
   offActivity?: () => void
@@ -446,6 +449,13 @@ const STOP_SETTLE_MS = 7000
 const ACTIVITY_CHECK_MS = 150
 /** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
 const SUBTASK_CHECK_MS = 5000
+/**
+ * A request to a model of a thread with a limit (`mayAskModel`) waits until what the request before it cost was heard, at most so long: one that
+ * failed costs nothing and says nothing. Then a moment more, because some agents say it in two parts.
+ */
+const COST_HEARD_WITHIN_MS = 2_000
+const COST_IN_PARTS_MS = 25
+const wait = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.() })
 /** Whether a tool's call starts sub-tasks and waits for them. */
 const startsSubtasks = (tool: string | undefined): boolean => /(?:^|__)(?:new_task|new_parallel_tasks|message_task|try_it_out)$/.test(tool ?? '')
 /** A working thread's cost is told to who follows it when it moved by a cent, the smallest step the pages show. */
@@ -487,7 +497,11 @@ const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outsi
 
 /** DOR-1: words from outside are the thread's now: the same ones do not come again. */
 export function takeOutside(thread: ThreadRecord, id: string, waiting?: string): void {
-  if (!thread.outside) return
+  if (!thread.outside) {
+    // AUT-8: one of a workstream that lives in a channel
+    thread.channelTaken = [...(thread.channelTaken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
+    return
+  }
   thread.outside.taken = [...(thread.outside.taken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
   if (waiting !== undefined) thread.outside.waiting = [...(thread.outside.waiting ?? []), { id, text: waiting }]
 }
@@ -735,6 +749,9 @@ export class ThreadRunner {
   /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
   private readonly modelsBack = new Set<string>()
   private readonly lookedForModels = new Set<string>()
+  /** The projects whose chat was looked at since the start for a report that a stop cut off (`passOnCutOff`). */
+  private readonly lookedForReports = new Set<string>()
+  private readonly since = new Date().toISOString()
   /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
   private readonly placesGiven = new Map<string, number>()
   /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
@@ -803,6 +820,7 @@ export class ThreadRunner {
       browser: () => host.browser?.(),
       screen: () => host.sessions.tryOutScreen?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
+      hasRoom: () => host.sessions.bookTurn?.({ isJob: true }) ?? true,
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
       overBudget: id => {
         const { thread } = at(id)
@@ -2474,6 +2492,7 @@ export class ThreadRunner {
   /** A thread marked running that no session of this process runs was cut off (the app closed). */
   private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
     const { workspaceRootPath: root, config } = project
+    this.passOnCutOff(workspaceId, project)
     const stale = this.here(readThreadsIndex(root, config.slug).threads).filter(th => th.running && !th.machine && (!th.sessionId || !this.bySession.has(th.sessionId)))
     for (const th of stale) {
       if (await this.cutOffAtStart(project, th)) continue
@@ -2488,6 +2507,31 @@ export class ThreadRunner {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
         summary: 'Stopped when Nexgile Code stopped, before it reported.',
       }, 'app_closed')
+    }
+  }
+
+  /**
+   * A stop between a thread's record, which has its report, and the project chat, which does not have it yet (`finish`): once after each
+   * start the chat gets it, and what follows from a report follows.
+   */
+  private passOnCutOff(workspaceId: string, project: LoadedProject): void {
+    const { workspaceRootPath: root, config } = project
+    if (this.lookedForReports.has(config.id)) return
+    this.lookedForReports.add(config.id)
+    const reported = this.here(readThreadsIndex(root, config.slug).threads).filter(th => !!th.lastReport && !th.running && !th.machine)
+    if (reported.length === 0) return
+    const chat = readProjectChat(root, config.slug)
+    for (const { id, lastReport } of reported) {
+      const { at, report } = lastReport!
+      const hasIt = chat.some(entry => 'threadId' in entry && entry.threadId === id && entry.at >= at)
+      // Nothing came after it before the stop. Of a chat that went on without it, or that has no card of the thread, somebody took it out
+      const wentOn = chat.some(entry => entry.at > at && entry.at < this.since)
+      const hasCard = chat.some(entry => entry.kind === 'thread_card' && entry.threadId === id)
+      if (hasIt || wentOn || !hasCard) continue
+      this.host.log?.info(`[threads] ${config.slug}: the chat gets the report of thread ${id}, which a stop cut off`)
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId: id, report })
+      this.host.changed(workspaceId, config.id)
+      this.afterReport(workspaceId, project, id, report)
     }
   }
 
@@ -2612,6 +2656,8 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     if (folder === 'none') return { kind: 'folder', dir: folder, git: false, plain: false }
     const repoRoot = await this.worktrees.repoRootOf(folder)
+    const sent = thread.outside?.changes
+    if (sent && !(repoRoot && (await this.worktrees.hasCommits(repoRoot)))) return { kind: 'failed', detail: 'Changes came along, and the repository has no commit that they could belong to' }
     if (!wantsWorktree(thread) || !repoRoot) {
       return this.contractsPlaced(project, thread, folder) ?? { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
     }
@@ -2657,7 +2703,8 @@ export class ThreadRunner {
             const other = all.find(t => t.id === id)
             return other?.branch ? [other.branch] : []
           })
-          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...(after.length ? { after } : {}) })
+          const startAt = sent && { commit: sent.base, tree: await treeOfSent(repoRoot, sent, this.worktrees.base) }
+          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...(after.length ? { after } : {}), ...(startAt ? { startAt } : {}) })
         }
       } catch (error) {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
@@ -4009,7 +4056,7 @@ export class ThreadRunner {
       const name = requestName(pr.url, pr.number)
       if (!head) throw new Error(`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be read, so it was not merged.`)
       const method = await this.github.mergeMethod(cwd, pr)
-      await this.github.prMerge(cwd, pr, { method, head })
+      await this.github.prMerge(cwd, pr, { method, head, ...(personId ? { for: [personId] } : {}) })
       this.host.log?.info(`[threads] ${project.config.slug}: merged ${name} of thread ${threadId} (${method})`)
       // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
       await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)
@@ -4173,7 +4220,10 @@ export class ThreadRunner {
       if (event.toolName === 'TodoWrite') this.planWritten(live, event.input)
     }
     // What the request cost is counted while this event is handled, right after its announcement
-    if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
+    if (event?.type === 'usage_update') queueMicrotask(() => {
+      this.stopAtBudget(sessionId, event)
+      live.costUnheard?.hear()
+    })
     if (event?.toolUseId && !event.parentToolUseId) {
       const open = (live.openCalls ??= new Set())
       if (event.type === 'tool_start') open.add(event.toolUseId)
@@ -4267,6 +4317,9 @@ export class ThreadRunner {
    *
    * It stops with the step that reached the budget (#2352): the request of that step is paid, so its calls end first, and its report
    * among them holds. The next request is not waited for, nor are sub-agents, which ask on and on. `counted`: a request was just counted.
+   *
+   * The agent sends that next request in the same moment in which its calls end, so in the cloud it is asked for here before it leaves
+   * (`mayAskModel`); elsewhere it is broken off on its way.
    */
   private stopAtBudget(sessionId: string, counted?: SessionActivityEvent): boolean {
     const live = this.bySession.get(sessionId)
@@ -4303,6 +4356,41 @@ export class ThreadRunner {
       live.spendSaid = spent
       this.host.changed(live.workspaceId, config.id)
     }
+    return false
+  }
+
+  /**
+   * Before a request of a chat to a model leaves: whether its thread has money for it. One that has none stops when the calls of its last step
+   * have ended, as always, and a call that would ask a model itself gets nothing any more.
+   */
+  async mayAskModel(sessionId: string): Promise<boolean> {
+    if (!this.hasLimit(sessionId)) return true
+    // What the agent says of its last request comes on another way than its next one, and on a busy machine later
+    const before = this.bySession.get(sessionId)?.costUnheard
+    if (before) await Promise.race([before.heard, wait(COST_HEARD_WITHIN_MS)])
+    await wait(COST_IN_PARTS_MS)
+    if (this.stopAtBudget(sessionId)) return false
+    const live = this.bySession.get(sessionId)
+    if (!live || live.budgetStop || live.lastStep !== undefined) return !live
+    let hear = () => {}
+    const heard = new Promise<void>((resolve) => { hear = resolve })
+    live.costUnheard = { heard, hear }
+    return true
+  }
+
+  /** Whether the thread of a chat may cost only so much. */
+  private hasLimit(sessionId: string): boolean {
+    const live = this.bySession.get(sessionId)
+    if (!live) return false
+    try {
+      const { workspaceRootPath, config } = this.resolve(live.workspaceId, live.projectId)
+      const thread = readThreadsIndex(workspaceRootPath, config.slug).threads.find(th => th.id === live.threadId)
+      if (thread?.budget || thread?.goal) return true
+    } catch {
+      return false
+    }
+    // its limit was taken away in its last step
+    live.lastStep = undefined
     return false
   }
 
@@ -4712,6 +4800,7 @@ export class ThreadRunner {
     live.budgetStop = undefined
     live.lastStep = undefined
     live.openCalls = undefined
+    live.costUnheard = undefined
     // AUT-7: the goal's money is used: it asks nobody
     if (isAtGoal && !live.stopping && !live.report) {
       this.waitForGoal(live.workspaceId, project, thread.id)
@@ -5689,7 +5778,7 @@ export class ThreadRunner {
    * THR-19: copies the files a thread's report delivered into the project's Library, with its id
    * and title. Only files where it works (its worktree, else its folder), or that its session's tools
    * made (the session's folder, and what its browser kept: a recording, a download), of at most
-   * 480 MB; any other is left out and logged. Never fails the report.
+   * 1 GB; any other is left out and logged. Never fails the report.
    */
   private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): ThreadDeliveredCopy[] {
     const { workspaceRootPath: root, config } = project

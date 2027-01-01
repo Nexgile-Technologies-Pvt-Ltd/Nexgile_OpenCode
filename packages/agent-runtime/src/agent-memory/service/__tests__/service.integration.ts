@@ -183,6 +183,17 @@ describe('the rules of the area', () => {
     expect([bodies.includes('Who writes from'), bodies.includes('mia@acme.test')]).toEqual([true, false])
   })
 
+  test('what a run of a case with a class has kept does not go there, and stays here (GRD-3)', async () => {
+    const [closed, open] = [await place(), await place()]
+    const keepOf = (of: MemoryPlace, text: string) => one.memory.remember(of, { text, replaces: null, keepMs: 90 * DAY_MS, requestKey: `service-${++count}`, observationIds: [], personalReads: [] })
+    await world({ closed: () => [closed.scope.runId] })
+    await one.connect()
+    expect([(await keepOf(closed, 'Of a case with a class.')).kind, (await keepOf(open, 'Of a usual one.')).kind]).toEqual(['kept', 'kept'])
+    await one.round()
+    expect([one.there(), await counts(), one.errors]).toEqual([['Of a usual one.'], { there: 1, stays: 1 }, []])
+    expect(JSON.stringify(one.made.service.asked)).not.toContain('with a class')
+  })
+
   test('in an area that somebody has stopped nothing is sent, and what is to be deleted still is', async () => {
     let isStopped = false
     await world({ isStopped: () => isStopped })
@@ -236,6 +247,13 @@ describe('the service does not do as it should', () => {
     expect(one.away).toEqual(['It did not answer within 2 seconds.'])
     const search = await one.desk.find('finance', { text: 'shipping', package: null, agent: null, limit: 10, most: 10 })
     expect([search.entries.length, search.without]).toEqual([1, 'service_away'])
+    // an answer that had been asked for before the silence says nothing of now, and nobody waits two seconds for it again
+    one.services.answers('finance', new Date(w.clock.at - 1_000))
+    expect((await recall('shipping')).how).toMatchObject({ without: 'service_away' })
+    // and neither does a look that had no work, and so has asked nothing
+    await rounds(3, 1_000)
+    expect((await recall('shipping')).how).toMatchObject({ without: 'service_away' })
+    expect(one.away).toHaveLength(1)
     one.made.service.fault = 'none'
     w.clock.at += MINUTE
     expect((await recall('delivery')).how).toMatchObject({ without: null, model: 'Mem0' })
@@ -257,6 +275,22 @@ describe('the service does not do as it should', () => {
     await rounds(2, 5 * MINUTE)
     expect([one.there().length, await counts(), await troubles(), (await one.state()).row!.awaySince]).toEqual([13, { there: 13 }, [], null])
     expect(one.errors).toEqual([])
+  }, 30_000)
+
+  test('one that is away with nothing left to do is asked until it answers, and only an answer says that it is back', async () => {
+    await used(['Has a dog.'])
+    one.made.service.fault = { status: 503, headers: {} }
+    await remember('Likes tea.')
+    await one.round()
+    const away = (await one.state()).row!.awaySince
+    expect(away).not.toBeNull()
+    // what it was waiting for is not wanted any more, so nothing is to be carried
+    await w.sql`delete from memory_outside where there is null`
+    await rounds(6, 5 * MINUTE)
+    expect([(await one.state()).row!.awaySince, await troubles()]).toEqual([away, ['memory.service_away']])
+    one.made.service.fault = 'none'
+    await rounds(2, 20 * MINUTE)
+    expect([(await one.state()).row!.awaySince, await troubles(), one.errors]).toEqual([null, [], []])
   }, 30_000)
 
   test('an entry that opens and is in no list yet is not taken for a deleted one', async () => {

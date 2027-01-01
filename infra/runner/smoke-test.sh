@@ -415,17 +415,17 @@ fi
 if [ -n "$model_key" ]; then
   provider_args=()
   [ "$model_provider" = deepseek ] && provider_args=(--provider deepseek)
-  echo "  running apps/cli --validate-server against the container ($model_provider, key from $model_key)"
+  echo "  running apps/test-client --validate-server against the container ($model_provider, key from $model_key)"
   # The token goes in the environment, not on a command line that `ps` shows. umask 000: the CLI writes some
   # workspace files itself (automations.json, for one) and the runner, uid 10001, must be able to rewrite them.
-  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/cli/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
+  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/test-client/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
     ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
-    pass "apps/cli --validate-server against the container ($model_provider)"
+    pass "apps/test-client --validate-server against the container ($model_provider)"
   else
-    fail "apps/cli --validate-server against the container ($model_provider)"
+    fail "apps/test-client --validate-server against the container ($model_provider)"
   fi
 else
-  skip "apps/cli --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
+  skip "apps/test-client --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
 fi
 
 # 6. docker stop (SIGTERM): exit code 0 within 30 s.

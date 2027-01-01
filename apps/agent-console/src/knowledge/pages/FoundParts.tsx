@@ -14,7 +14,8 @@ import { useMoves } from '../../ui/use-moves.ts'
 import { documentPath } from '../address.ts'
 import { sumTexts, weightText } from '../age.ts'
 import { nameOfIndex } from '../name-of-index.ts'
-import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
+import { scoreText } from '../score.ts'
+import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, type Sent, whyText } from '../testing.ts'
 import { type OneBase, quotedList, standsOutside } from '../words.ts'
 import { placeText } from '../place-text.ts'
 import { NotAsked } from './NotAsked.tsx'
@@ -225,7 +226,7 @@ export function PartCard({ area, base, bases = [], question, version, part, plac
         <OutsideText text={text} />
       </p>
       {isLong && (
-        <button type="button" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)} className="min-h-6 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">
+        <button type="button" aria-expanded={isWhole} aria-describedby={id} onClick={() => setWhole(!isWhole)} className="min-h-6 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">
           {t(isWhole ? 'bases.test.less' : 'bases.test.whole')}
         </button>
       )}

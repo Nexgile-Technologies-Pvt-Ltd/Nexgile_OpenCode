@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, GitCompare } from 'lucide-react'
 import { OLD_SPEC_LIMITS, OLD_SPEC_VERDICTS, type OldSpecDifferenceState, type OldSpecFile, type OldSpecPlan, type SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatDate, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -348,7 +349,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
           onConfirm={async () => {
             deleting.current = true
             try {
-              await client.call('specs.oldSpecs.delete', { params })
+              await unlessGone(client.call('specs.oldSpecs.delete', { params }))
             } catch (error) {
               deleting.current = false
               throw error

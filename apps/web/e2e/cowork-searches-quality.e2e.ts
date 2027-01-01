@@ -34,7 +34,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setSearches(page.request, org, false)
   for (const flag of FLAGS) await setFlag(flag, '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)
@@ -172,6 +172,7 @@ test('@slow each of the four finds its place, and a slow one is repaired with a 
   expect(read[0]).toContain('MEASURED 51 questions')
   expect(read[0]).toContain('A count is a proof, a time is not')
   await inBothThemes(page)
+  await detail(page).locator('[data-proof="better"]').scrollIntoViewIfNeeded()
   await shot(page, 'quality-proof')
   const number = Number(await pull.getAttribute('data-repair-pull-request'))
   expect((await fakeGithub.pullRequestFiles(repository.fullName, number)).map(({ filename }) => filename)).toEqual([SLOW])

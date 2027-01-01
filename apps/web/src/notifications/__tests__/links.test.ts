@@ -44,14 +44,15 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'git.account_needed', payload: { why: 'asked', host: 'github.com' } }), ORG)).toBe('/account/git-accounts')
     expect(linkFor(item(1, { type: 'ai.connection_failing', payload: {} }), ORG)).toBe('/o/acme-dev/settings/ai')
     expect(linkFor(item(1, { type: 'knowledge.connection_ending', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
+    expect(linkFor(item(1, { type: 'browser.sign_in_stopped', payload: {} }), ORG)).toBe('/o/acme-dev/settings/browser-sign-ins')
     expect(linkFor(item(1, { type: 'knowledge.relay_away', payload: {} }), ORG)).toBe('/o/acme-dev/settings/connections')
     expect(linkFor(item(1, { type: 'org.suspended', payload: {} }), ORG)).toBe('/o/acme-dev/agents')
     expect(linkFor(item(1, { type: 'quota.warning', payload: {} }), ORG)).toBe('/o/acme-dev/settings/usage')
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
-  test('a task that is full, or that switched itself off, opens its own page (AUT-5)', () => {
-    for (const type of ['workspace.task_full', 'workspace.task_off']) {
+  test('a task that is full, that switched itself off, that asks or whose check fails opens its own page (AUT-5, AUT-4)', () => {
+    for (const type of ['workspace.task_full', 'workspace.task_off', 'workspace.task_asks', 'workspace.task_check_failed']) {
       expect(linkFor(item(1, { type, payload: { workspaceId: WS, taskId: 'k3xw9a' } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}?route=automations%2Fautomation%2Fk3xw9a`)
       const odd = linkFor(item(1, { type, payload: { workspaceId: WS, taskId: '../../x&thread=1' } }), ORG)!
       expect([...new URL(odd, 'https://app.example.test').searchParams.keys()]).toEqual(['route'])

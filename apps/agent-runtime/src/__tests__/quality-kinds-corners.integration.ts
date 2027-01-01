@@ -159,9 +159,9 @@ test('a conversation that is deleted before anybody judged it is judged by nobod
   const [stays, goes] = [await talker.begin('Good morning'), await talker.begin('Forget this')]
   await Promise.all([talker.answer(stays), talker.answer(goes)])
   await allOver()
-  // the judge is away when the lot is drawn, so both wait
+  // the judge is away when the lot is drawn, so both wait. Both have asked in vain: a question that is still on its way would arrive after the conversation is gone
   judges.judge.refuses = 503
-  await nextMorning('both wait', async () => ((await t.owner`select 1 from quality_pieces where state = 'waits' and problem is not null`)).length > 0)
+  await nextMorning('both wait', async () => ((await t.owner`select 1 from quality_pieces where state = 'waits' and problem is not null`)).length === 2)
   expect(await waits()).toBe(2)
   expect((await get('/quality?kind=talk')).agents.find(({ agent }: any) => agent === 'refunds').newest).toMatchObject({ chosen: 2, judged: 0, waits: 2, problem: 'judge_away' })
   expect((await talker.ask('DELETE', `/conversations/${goes.conversation}`)).status).toBe(204)

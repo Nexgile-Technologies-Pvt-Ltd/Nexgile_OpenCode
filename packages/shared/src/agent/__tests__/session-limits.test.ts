@@ -19,13 +19,13 @@ afterEach(() => {
 })
 
 describe('the secrets of a session', () => {
-  const secrets = { LOGS_KEY: 'logs-1234567', DEPLOY_KEY: 'deploy-1234567' }
+  const secrets = { LOGS_KEY: 'logs-1234567', DEPLOY_KEY: 'deploy-1234567' } // gitleaks:allow: a test value, not a secret (OPS-05)
 
   it('are those that were named, in the process of either agent; the variables that are no secrets stay', () => {
     setExtraCommandEnv(() => secrets)
     setPlainCommandEnv(() => ({ REGION: 'eu' }))
     setSessionLimits('s1', { secrets: ['LOGS_KEY'] })
-    expect(forChat('s1', getExtraCommandEnv)).toEqual({ REGION: 'eu', LOGS_KEY: 'logs-1234567' })
+    expect(forChat('s1', getExtraCommandEnv)).toEqual({ REGION: 'eu', LOGS_KEY: 'logs-1234567' }) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(forChat('s2', getSecretCommandEnv)).toEqual(secrets)
     expect(getExtraCommandEnv()).toEqual({ REGION: 'eu', ...secrets })
     for (const env of [forChat('s1', () => buildClaudeSubprocessEnv()), forChat('s1', () => buildPiSubprocessEnv({} as never))]) {

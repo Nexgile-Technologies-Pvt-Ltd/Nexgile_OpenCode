@@ -57,6 +57,18 @@ export type SeriesChange = { kind: 'done'; runId: string | null } | { kind: 'no_
 
 /** Of an entry on the page Problems. A schedule that calls a web address every few minutes has one for all of its calls, and the next one that goes well takes it away. */
 const aboutOf = ({ id, triggerId }: SeriesRow): Record<string, string> => (isCallId(triggerId) ? { trigger: triggerId } : { run: id, trigger: triggerId })
+/**
+ * An operator lets a run that failed go on at the step that failed, in the transaction that does it. The try that waits does not begin, nobody has to look at it
+ * any more, and what becomes of the run now is what became of the series. Tries that somebody has stopped stay stopped.
+ */
+export async function seriesGoesOn(tx: AreaTx, runId: string, at: Date): Promise<void> {
+  const id = await findSeriesOf(tx, runId)
+  const series = id === null ? null : await holdSeries(tx, id)
+  if (!series || series.runId !== runId || series.state === 'runs' || series.state === 'stopped') return
+  await moveSeries(tx, series.id, { state: 'runs', at })
+  for (const code of [TRIES_ASK, TRIES_OVER]) await deleteTrouble(tx, { code, about: aboutOf(series) })
+}
+
 const ACTIVE_KEY = ({ revokedAt, endsAt }: { revokedAt: Date | null; endsAt: Date }, now: Date): boolean => revokedAt === null && endsAt > now
 
 export class RunSeries {
@@ -180,10 +192,10 @@ export class RunSeries {
     await addTrouble(tx, { code: state === 'asks' ? TRIES_ASK : TRIES_OVER, about: aboutOf(series), message: wordsOfEnd(await this.nameOf(tx, series), now!, why, outside, (await getArea(tx))!.timeZone), at })
   }
 
-  private async nameOf(tx: AreaTx, { triggerId, plannedAt, id }: SeriesRow): Promise<SeriesName> {
+  private async nameOf(tx: AreaTx, { triggerId, plannedAt, id, setting }: SeriesRow): Promise<SeriesName> {
     const [trigger] = await findTriggers(tx, { id: triggerId })
     const run = (await getRun(tx, id))!
-    const title = trigger?.byArea?.title ?? trigger?.settings.title
+    const title = trigger?.byArea?.title ?? trigger?.settings.title ?? setting.called
     return { title: typeof title === 'string' ? title : `${run.package}.${run.workflow}`, plannedAt, isSchedule: run.startedBy.kind === 'schedule' }
   }
 

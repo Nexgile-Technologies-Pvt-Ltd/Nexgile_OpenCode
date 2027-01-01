@@ -26,6 +26,7 @@ describe('the rules', () => {
     expect(asks).toMatchObject({ version: 2, then: 'ask', what: { words: ['Project Heron', 'Egret'] }, updatedBy: { id: ctx.members.A.owner.userId } })
     const off = (await change(asks, { on: false, name: 'Birds' })).body.rule
     expect(off).toMatchObject({ version: 3, on: false, name: 'Birds' })
+    expect((await change(off, { setId: Bun.randomUUIDv7() })).body.error).toMatchObject({ code: 'not_found', details: { reason: 'set_not_found' } })
     // the same again is no change
     expect((await change(off, { on: false, looks: { then: 'ask', what: { words: ['Project Heron', 'Egret'], kind: 'words' } } })).body.rule.version).toBe(3)
     expect((await app.call(ctx.members.A.admin, 'DELETE', path(`/${rule.id}?expectedVersion=3`))).status).toBe(204)
@@ -82,12 +83,15 @@ describe('the rules', () => {
   test('one belongs to a set of rules, says so, and goes with it', async () => {
     const set = await makeSet('Strict', {})
     const { rule } = await make({ name: 'Emails', what: EMAIL, setId: set.id })
+    const { rule: everywhere } = await make({ name: 'Keys', what: { kind: 'keys' } })
     expect(rule.set).toEqual({ id: set.id, name: 'Strict' })
     expect((await list()).sets).toEqual([{ id: set.id, name: 'Strict' }])
     expect(shown((await tried({ text: 'a@b.test' })).text)).toBe('a@b.test')
     expect(shown((await tried({ text: 'a@b.test', setId: set.id })).text)).toBe('<email 1>')
     await app.call(ctx.members.A.admin, 'DELETE', `/api/v1/orgs/${A()}/rule-sets/${set.id}?expectedVersion=1`)
-    expect((await list()).items).toEqual([])
+    expect((await list()).items.map(({ id }) => id)).toEqual([everywhere.id])
+    // who reads the audit log sees that this rule holds no more, and why
+    expect((await events()).slice(-1).map(({ action, target_id, details }) => ({ action, target_id, details }))).toEqual([{ action: 'message_rule.deleted', target_id: rule.id, details: { rule: 'Emails' } }])
   })
 
   test('what a newer version wrote is not shown, is not looked for, and nobody writes over it', async () => {
@@ -107,6 +111,10 @@ describe('the rules', () => {
     const { version } = (await list()).forAll
     const now = MessageRulesForAll.parse((await set({ expectedVersion: version, contact: 'Ask Petra', exceptions: ['@acme.test'], excerpts: true })).body)
     expect(now).toEqual({ contact: 'Ask Petra', exceptions: ['@acme.test'], excerpts: true, version: version + 1 })
+    // the same again is no change
+    const before = (await events()).length
+    expect((await set({ expectedVersion: version + 1, contact: 'Ask Petra', exceptions: ['@acme.test'], excerpts: true })).body.version).toBe(version + 1)
+    expect((await events()).length).toBe(before)
     expect((await events()).at(-1)).toMatchObject({ action: 'message_rules.changed_for_all', target_type: 'organization', target_id: A(), details: { exceptions: 1, excerpts: true } })
     expect(JSON.stringify(await events())).not.toMatch(/Petra|acme\.test/)
     await make({ name: 'Emails', what: EMAIL })
@@ -230,8 +238,11 @@ describe('Try it', () => {
     const seen = await tried({ text: `Mail a@b.test or c@d.test, not a@b.test, call +49 171 1234567, key ${key}` })
     expect(seen.then).toBe('ask')
     expect(shown(seen.text)).toBe('Mail <email 1> or <email 2>, not <email 1>, call +49 171 1234567, key <secret 1>')
-    expect(seen.found.map(({ rule, kind, did, count }) => ({ rule: rule.name, kind, did, count }))).toEqual([{ rule: 'Emails', kind: 'email', did: 'hide', count: 3 }, { rule: 'Keys', kind: 'secret', did: 'ask', count: 1 }])
+    // Two different addresses, one of them twice: the count is of values, not of places.
+    expect(seen.found.map(({ rule, kind, did, count }) => ({ rule: rule.name, kind, did, count }))).toEqual([{ rule: 'Emails', kind: 'email', did: 'hide', count: 2 }, { rule: 'Keys', kind: 'secret', did: 'ask', count: 1 }])
     expect(seen.file).toBeNull()
+    // what somebody typed like a sign is their text, and no sign
+    expect((await tried({ text: 'Not [email 1 abcde], but a@b.test' })).text).toEqual(['Not [email 1 abcde], but ', { kind: 'email', number: '1' }])
   })
 
   test('reads a file: its text, its name, and says when nobody looks into it', async () => {

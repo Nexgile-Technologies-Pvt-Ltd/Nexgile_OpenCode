@@ -27,7 +27,7 @@ export function stateLine(design: Pick<FeatureDesign, 'state' | 'behindCount' | 
     case 'running':
       return { key: 'specs.featureDesigns.state.running' }
     case 'behind':
-      return { key: 'specs.featureDesigns.state.behind', values: { count: design.behindCount } }
+      return design.behindCount === 0 ? { key: 'specs.featureDesigns.state.behindPage' } : { key: 'specs.featureDesigns.state.behind', values: { count: design.behindCount } }
     case 'suggested':
       return { key: 'specs.featureDesigns.state.suggested', values: { count: design.suggestions } }
     case 'up_to_date':
@@ -35,10 +35,10 @@ export function stateLine(design: Pick<FeatureDesign, 'state' | 'behindCount' | 
   }
 }
 
-/** Older than which finished spec: the newest by name, the others by their number. */
-export function behindLine(design: Pick<FeatureDesign, 'behind' | 'behindCount'>, formatDate: (iso: string) => string): Line | null {
+/** Older than which finished spec: the newest by name, the others by their number. While nothing is built, older than the page of the feature. */
+export function behindLine(design: Pick<FeatureDesign, 'behind' | 'behindCount' | 'pageChangedAt'>, formatDate: (iso: string) => string): Line | null {
   const [newest] = design.behind
-  if (!newest) return null
+  if (!newest) return design.pageChangedAt ? { key: 'specs.featureDesigns.olderThanPage', values: { date: formatDate(design.pageChangedAt) } } : null
   const values = { title: newest.title, date: formatDate(newest.finishedAt) }
   return design.behindCount > 1 ? { key: 'specs.featureDesigns.olderThanMore', values: { ...values, count: design.behindCount - 1 } } : { key: 'specs.featureDesigns.olderThan', values }
 }

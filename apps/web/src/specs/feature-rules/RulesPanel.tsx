@@ -107,6 +107,8 @@ interface RuleItemProps {
   filter: RuleFilter
   selected: boolean
   marked: boolean
+  /** The project has no code. */
+  withoutCode?: boolean
   tested: boolean
   confirm: ConfirmProps | null
   decisions: RuleDecisions | null
@@ -116,19 +118,19 @@ interface RuleItemProps {
   reason: RuleReasonRow | undefined
   hrefOf: HrefOf
   date(iso: string): string
-  onShow(ruleId: string): void
+  onShow(rule: FeatureRuleView): void
   /** Of a requirement: its criteria that are listed. */
   children?: ReactNode
 }
 
 /** DPH-1: the criteria of a requirement, below its title. */
 const CriteriaList = ({ rule, children }: { rule: FeatureRuleView; children: ReactNode }) => (
-  <ul className="ml-1 flex min-w-0 flex-col gap-2 border-l border-border pl-3 pt-1" aria-label={ruleLabel(rule, 80)} data-rule-criteria={rule.id}>
+  <ul className="ml-1 flex min-w-0 flex-col border-l border-border pl-3 pt-1" aria-label={ruleLabel(rule, 80)} data-rule-criteria={rule.id}>
     {children}
   </ul>
 )
 
-function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, reason, hrefOf, date, onShow, children }: RuleItemProps) {
+function RuleItem({ rule, filter, selected, marked, withoutCode, tested, confirm, decisions, place, why, handbook, reason, hrefOf, date, onShow, children }: RuleItemProps) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -140,7 +142,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
   return (
     <li
       tabIndex={-1}
-      className={`flex min-w-0 flex-col gap-1.5 rounded-sm border-t border-border pt-2 outline-none first:border-t-0 first:pt-0 focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'bg-foreground/5' : ''}`}
+      className={`-mx-2 flex min-w-0 flex-col gap-1.5 rounded-sm border-t border-border px-2 py-2 outline-none first:border-t-0 first:pt-1 focus-visible:ring-2 focus-visible:ring-accent ${selected ? 'bg-foreground/5' : ''}`}
       data-rule={rule.id}
       data-rule-ref={rule.ref ?? ''}
       data-rule-state={rule.state}
@@ -164,7 +166,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           ))}
         </>
       )}
-      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} date={date} />}
+      {rule.certainty && ofTheCode === null && <RuleCertaintyState certainty={rule.certainty} marked={marked} isOther={isOtherRule(rule)} withoutCode={withoutCode} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
       {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.inText && place && <RuleReason row={reason} orgSlug={place.orgSlug} projectKey={place.projectKey} />}
@@ -179,7 +181,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
           {decisions && <RuleDecisionAction rule={rule} decisions={decisions} />}
           {/* only a rule with a mark in the text has a place to go to */}
           {(plans || rule.decision || wrong || (marked && rule.certainty)) && (
-            <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShow(rule.id)} aria-label={t('specs.rules.rule.showLabel', { rule: ruleLabel(rule, 60) })} data-rule-show="">
+            <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onShow(rule)} aria-label={t('specs.rules.rule.showLabel', { rule: ruleLabel(rule, 60) })} data-rule-show="">
               {t('specs.rules.rule.show')}
             </button>
           )}
@@ -231,7 +233,7 @@ export interface RulesListProps {
   /** SOU-5: who asked for a rule, by its id; empty while `specs.full_depth` is off, and where nothing was compared. */
   reasons?: ReadonlyMap<string, RuleReasonRow>
   /** Go to the rule's line in the text. */
-  onShow(ruleId: string): void
+  onShow(rule: FeatureRuleView): void
   onRetry(): void
 }
 
@@ -258,13 +260,13 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
     { id: 'retired', title: 'specs.rules.group.retired', blocks: inGroup(shown.filter((r) => r.state === 'retired')) },
   ].filter((g) => g.blocks.length > 0)
   const item = (rule: FeatureRuleView, criteria?: ReactNode) => (
-    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} reason={reasons?.get(rule.id)} hrefOf={hrefOf} date={date} onShow={onShow}>
+    <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} withoutCode={state.value.withoutCode} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} reason={reasons?.get(rule.id)} hrefOf={hrefOf} date={date} onShow={onShow}>
       {criteria}
     </RuleItem>
   )
   return (
     <section className="flex min-w-0 flex-col gap-3 text-label-sm" data-rules={holding(shown).length} data-rules-filter={filter}>
-      {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers).key, countsWords(numbers).values)}</p>}
+      {numbers && <p className="font-medium" data-rules-counts="">{t(countsWords(numbers, state.value.withoutCode).key, countsWords(numbers, state.value.withoutCode).values)}</p>}
       {read && <p data-rules-code={`${read.agree}/${read.checked}`}>{t('specs.rules.code.counts', { count: read.checked, agree: read.agree })}</p>}
       {tested && (
         <p data-rules-tested={tested.tested} data-rules-seen={tested.seen}>
@@ -294,13 +296,13 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
         groups.map((g) => (
           <div key={g.id} className="flex min-w-0 flex-col gap-2" data-rules-group={g.id}>
             <h3 id={`${id}-${g.id}`} className="font-semibold">{t(g.title)}</h3>
-            <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
+            <ul className="flex min-w-0 flex-col" aria-labelledby={`${id}-${g.id}`}>
               {g.blocks.map(({ rule, isListed, criteria }) => {
                 const below = criteria.length > 0 && <CriteriaList rule={rule}>{criteria.map((c) => item(c))}</CriteriaList>
                 if (isListed) return item(rule, below)
                 // only some of its criteria are listed: its title says whose they are
                 return (
-                  <li key={rule.id} className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-2 first:border-t-0 first:pt-0" data-rule-of={rule.id}>
+                  <li key={rule.id} className="flex min-w-0 flex-col gap-1.5 border-t border-border py-2 first:border-t-0 first:pt-1" data-rule-of={rule.id}>
                     <p className="min-w-0 break-words text-foreground/70">
                       {rule.ref && <span className="font-medium">{rule.ref} </span>}
                       {rule.text}
@@ -317,9 +319,10 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
   )
 }
 
-/** The first mark at the end of the rule's line, in the middle of the page and focused. */
-function showInText(ruleId: string): void {
-  const mark = document.querySelector<HTMLElement>(`[data-rule-mark="${CSS.escape(ruleId)}"]`)
+/** The first mark at the end of the rule's line, in the middle of the page and focused. A rule that only a source says has the mark of its sources there, and none of its own. */
+function showInText({ id, ref }: Pick<FeatureRuleView, 'id' | 'ref'>): void {
+  const find = (name: string, value: string) => document.querySelector<HTMLElement>(`.spec-editor [${name}="${CSS.escape(value)}"]`)
+  const mark = find('data-rule-mark', id) ?? (ref ? find('data-source-mark', ref) : null)
   if (mark) uncoverText()
   mark?.scrollIntoView({ block: 'center' })
   mark?.focus({ preventScroll: true })

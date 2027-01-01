@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { StudioTrend, StudioTrendReport } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
@@ -221,7 +222,7 @@ test('the files have every report, and a title that a spreadsheet would run is o
   await page.goto(testsPath(org, project))
   const saved = async (format: 'csv' | 'json') => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-trend-save="${format}"]`).click()])
-    return { name: file.suggestedFilename(), text: readFileSync(await file.path(), 'utf8') }
+    return { name: file.suggestedFilename(), text: readFileSync(await savedAt(file), 'utf8') }
   }
   const csv = await saved('csv')
   expect(csv.name).toBe('test-reports-Kunden-Geld-&-b-mehr-b.csv')

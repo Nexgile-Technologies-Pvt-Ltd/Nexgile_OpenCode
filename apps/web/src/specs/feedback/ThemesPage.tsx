@@ -209,11 +209,16 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       noValidate
       className="flex flex-col gap-3 rounded-lg border border-border p-4"
       aria-busy={busy}
-      onSubmit={(event: FormEvent) => {
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         const values = { title, description: description.trim() ? description : null }
         const found = checkThemeFields(values)
-        if (found.length > 0) return setLocal(fieldProblem(found[0]!))
+        if (found.length > 0) {
+          const first = fieldProblem(found[0]!)
+          setLocal(first)
+          event.currentTarget.querySelector<HTMLElement>(`[name="${first.field}"]`)?.focus()
+          return
+        }
         setLocal(null)
         onSubmit(values, {
           ...(values.title !== opened?.title ? { title: values.title } : {}),
@@ -222,7 +227,7 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       }}
       data-theme-form=""
     >
-      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
+      <TextField autoFocus id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.feedback.themes.descriptionField')}</label>
         <textarea

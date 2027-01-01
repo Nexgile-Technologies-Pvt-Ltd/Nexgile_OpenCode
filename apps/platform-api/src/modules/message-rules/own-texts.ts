@@ -17,10 +17,12 @@ export interface OwnTexts {
   leavesOut(path: string): boolean
   /** Null: nobody could look now, so nothing may be sent. */
   clean(texts: readonly string[], signal: AbortSignal): Promise<string[] | null>
+  /** The values again in the place of their signs, for what does not go to a model. */
+  putBack(text: string): Promise<string>
 }
 
 /** Null: no rule counts for this work. The signs are the same ones in all questions of it. */
-export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now'>, orgId: string, by: AskedFor): Promise<OwnTexts | null> {
+export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now' | 'meaningFinder'>, orgId: string, by: AskedFor): Promise<OwnTexts | null> {
   const rules = messageRulesOn(orgId) && await deps.db.withOrg(orgId, (tx) => rulesOfWork(tx, by), { name: 'message_rules.own_texts' })
   if (!rules) return null
   const ready = { ...rules.ready, subjects: [], services: [] }
@@ -28,6 +30,7 @@ export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now'>, orgId
   const seen = new Set<string>()
   const files = new Map<string, FoundThere>()
   return {
+    putBack: (text) => signs.putBack(text, () => true),
     leavesOut(path) {
       const rule = ruleOfFile(rules.ready, path)
       if (!rule) return false
@@ -44,7 +47,7 @@ export async function ownTexts(deps: Pick<AppDeps, 'db' | 'keys' | 'now'>, orgId
       const out: string[] = []
       for (const text of texts) {
         const checked = await checkText(text, ready, {
-          signs, meanings: sharedFinder(), isGiven: false, askSubjects: null, askService: () => Promise.reject(new Error('no service is asked')), excerpt: rules.forAll.excerpts ? MESSAGE_RULE_LIMITS.excerpt : 0, signal,
+          signs, meanings: deps.meaningFinder ?? sharedFinder(), isGiven: false, askSubjects: null, askService: () => Promise.reject(new Error('no service is asked')), excerpt: rules.forAll.excerpts ? MESSAGE_RULE_LIMITS.excerpt : 0, signal,
         })
         if (isUnseen(checked, rules)) return null
         out.push(checked.text)

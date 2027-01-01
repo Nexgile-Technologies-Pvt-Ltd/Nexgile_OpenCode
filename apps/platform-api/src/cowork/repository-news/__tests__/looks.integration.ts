@@ -9,7 +9,8 @@ import { HostRateLimitError, HostRequestError } from '../../../specs/repo-sync/h
 import { triggersWorld, type TriggersWorld } from '../../task-triggers/__tests__/triggers-world.ts'
 import { newsEnvOf, type NewsEnv } from '../env.ts'
 import { LOOK_JOB, lookAt, sweepLooks } from '../look.ts'
-import { NEWS_PARTS, NoRightToRead, type CheckNow, type CommentNow, type DeploymentNow, type IssueNow, type LabelledNow, type NewsHost, type NewsPerson, type PullNow, type ReleaseNow } from '../shape.ts'
+import { NEWS_PARTS, NoRightToRead, type CheckNow, type IssueNow, type NewsPerson, type PullNow } from '../shape.ts'
+import { MemoryHost } from './memory-host.ts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -20,37 +21,6 @@ const MIA: NewsPerson = { id: '1', login: 'mia', name: 'Mia Member', isProgram: 
 /** One of many: the guard against loops holds back what one person opens for the eleventh time within an hour. */
 const somebody = (): NewsPerson => ({ id: `p${n}`, login: `p${n}`, name: `Person ${n}`, isProgram: false })
 const EVE: NewsPerson = { id: '2', login: 'eve', name: 'Eve Reader', isProgram: false }
-
-/** A host that answers from lists, as long as nothing is made to fail. */
-class MemoryHost implements NewsHost {
-  readonly open = new Map<number, PullNow>()
-  readonly notes: CommentNow[] = []
-  readonly runs: CheckNow[] = []
-  readonly tags: ReleaseNow[] = []
-  readonly rollouts: DeploymentNow[] = []
-  readonly tickets: IssueNow[] = []
-  readonly labels: LabelledNow[] = []
-  asked = 0
-  /** Runs before each answer; may throw. */
-  before: () => void = () => {}
-  /** What happens while it answers. */
-  meanwhile: (() => Promise<void>) | null = null
-  private async say<T>(what: T): Promise<T> {
-    this.asked++
-    this.before()
-    await Bun.sleep(0)
-    await this.meanwhile?.()
-    // what a host answers is a copy: it changes, and a look does not see that
-    return structuredClone(what)
-  }
-  pulls = (since: Date) => this.say([...this.open.values()].filter((p) => p.state === 'open' || (p.mergedAt !== null && p.mergedAt >= since)))
-  // these lists begin with the newest, as those of the real hosts do
-  comments = (since: Date) => this.say(this.notes.filter((one) => one.at >= since).toReversed())
-  checks = (since: Date) => this.say(this.runs.filter((one) => one.at >= since).toReversed())
-  releases = (since: Date) => this.say(this.tags.filter((one) => one.at >= since).toReversed())
-  deployments = (since: Date) => this.say(this.rollouts.filter((one) => one.at >= since).toReversed())
-  issues = (since: Date) => this.say({ opened: this.tickets.filter((one) => one.openedAt! >= since), labelled: this.labels.filter((one) => one.at >= since) })
-}
 
 let W: TriggersWorld
 let repo: Awaited<ReturnType<TriggersWorld['repository']>>

@@ -96,9 +96,10 @@ const wrongWith = (page: Page, names: readonly string[]): Promise<string[]> =>
     return [...new Set(wrong)]
   }, names)
 
-const WIDTHS = [320, 390, 1280, 2560]
+/** A phone and a desk in each: all four together needed more than seven minutes in Firefox on GitHub. */
+const WIDTHS = [[320, 1280], [390, 2560]] as const
 
-test('names as long as they may be: nothing is wider than the window, every name can be read, and nothing lies over a button', async ({ browser, bigProject }) => {
+for (const widths of WIDTHS) test(`names as long as they may be, at ${widths.join(' and ')} px: nothing is wider than the window, every name can be read, and nothing lies over a button`, async ({ browser, bigProject }) => {
   test.setTimeout(420_000)
   const shop = await bigProject({ isAlone: true, members: [{ email: ADA, orgRole: 'admin', role: 'admin' }] })
   const message = await giveNames(shop, NAMES)
@@ -127,6 +128,6 @@ test('names as long as they may be: nothing is wider than the window, every name
       await context.close()
     }
   }
-  await Promise.all(WIDTHS.map((width) => look(browser, width)))
+  await Promise.all(widths.map((width) => look(browser, width)))
   expect(wrong.sort().join('\n')).toBe('')
 })

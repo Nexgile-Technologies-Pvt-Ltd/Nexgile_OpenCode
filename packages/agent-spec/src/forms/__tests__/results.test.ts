@@ -112,7 +112,9 @@ describe('the results of a step on a page', () => {
 })
 
 describe('the rows of a file on a page', () => {
-  const [bulk, at] = [good('bulk-order'), 'workflows/take-order.yaml']
+  const at = 'workflows/take-order.yaml'
+  // two tables of which neither needs the other
+  const bulk = after(good('bulk-order'), { do: 'setField', file: at, path: ['steps', 0, 'results', 'prices', 'where'], value: undefined })
   const line = { part: '00471', pieces: 1200, needed: '2027-03-31' }
   const price = { number: '00471', price: '0.05' }
   const input = { number: 'ORD-7', file: 'file-1' }
@@ -124,6 +126,22 @@ describe('the rows of a file on a page', () => {
     const now = outcomes({ values: { input } })
     expect(now).toMatchObject({ lines: ONLY_A_RUN, prices: ONLY_A_RUN })
     expect(now.total).toBeString()
+  })
+
+  test('of a table that takes only the rows which another one names: they hang on those of the other one', () => {
+    const both = good('bulk-order')
+    const now = (options: ResultsOptions) => outcomes(options, both)
+    // the sentence helps for both, and nobody hears of an expression that asks with is_missing
+    expect(now({ values: { input } })).toMatchObject({ lines: ONLY_A_RUN, prices: ONLY_A_RUN })
+    const other = { number: 'P-7', price: '3.00' }
+    const steps = { order: { output: { lines: [line], prices: [price, other] } } }
+    expect(now({ values: { input, steps } })).toMatchObject({ lines: [line], prices: [price], total: '60.00' })
+    const draft = { name: 'lines', result: { rows_of: '${input.file}', columns: { part: {} } } as DataResult }
+    expect(now({ values: { input, steps }, draft })).toMatchObject({ lines: ONLY_A_RUN, prices: ONLY_A_RUN })
+    const asked: unknown[] = []
+    const read = new Map([['${input.file}', ({ sheet }: { sheet?: string | number }, _: string, only?: unknown): RowsRead => { asked.push([sheet, only]); return { ok: true, rows: sheet === 'Order' ? EXAMPLE : [{ number: 'P-1', price: '2.50' }] } }]])
+    expect(now({ examples: read })).toMatchObject({ total: '2.50' })
+    expect(asked).toEqual([['Order', undefined], [2, { number: ['P-1'] }]])
   })
 
   test('are those of the last try, and the results that use them are calculated again', () => {

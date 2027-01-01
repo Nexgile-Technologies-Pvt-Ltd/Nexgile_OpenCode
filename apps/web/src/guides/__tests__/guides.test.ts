@@ -170,7 +170,7 @@ describe('the texts', () => {
   })
 
   test("have only addresses of the systems' makers and PnP, of the open standard a request is signed by, our releases, names that stand for the reader's own, and those Microsoft's documentation makes up", () => {
-    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|gitlab\.com|figma\.com|app\.notion\.com|api\.slack\.com|marketplace\.zoom\.us|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|linear\.app|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|the-address-of-your-nexgile|shop\.example|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co|www\.standardwebhooks\.com|developer\.hashicorp\.com|opentofu\.org|go\.dev)$/
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|(?:dev|portal)\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|gitlab\.com|figma\.com|app\.notion\.com|api\.slack\.com|marketplace\.zoom\.us|console\.cloud\.google\.com|docs\.cloud\.google\.com|admin\.google\.com|support\.google\.com|www\.googleapis\.com|iam\.googleapis\.com|linear\.app|pnp\.github\.io|github\.com|the-address-your-colleague-told-you|the-address-of-your-nexgile|shop\.example|developer\.konghq\.com|docs\.(?:aws\.amazon|apigee|datadoghq)\.com|www\.elastic\.co|www\.standardwebhooks\.com|developer\.hashicorp\.com|opentofu\.org|go\.dev|code\.nexgile\.com|app\.example\.com)$/
     for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
   })
 
@@ -214,7 +214,7 @@ describe('reading a guide', () => {
   })
 
   test("problems have the line of the file, and what is in a code block is nobody's problem", () => {
-    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image'])
+    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image (one of assets/ as .webp, alone on its line, with words that say what is to be seen)'])
     expect(guideProblems('# T\n\n```\n<b># x</b>\n> y\n```\n')).toEqual([])
     expect(guideProblems('# T\n\n```\nnever ends\n')).toEqual(['a code block that does not end'])
   })

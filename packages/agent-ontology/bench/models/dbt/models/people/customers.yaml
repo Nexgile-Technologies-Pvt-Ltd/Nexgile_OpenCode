@@ -1,0 +1,29 @@
+semantic_models:
+  - name: customers
+    description: "Who buys. {{ doc('customers') }}"
+    model: source('shop', 'people')
+    entities:
+      - { name: customer, type: primary, expr: id }
+    dimensions:
+      - { name: segment, type: categorical, label: Kind of customer }
+      - { name: since, type: time, type_params: { time_granularity: day } }
+      - { name: left_on, type: time, type_params: { time_granularity: day } }
+    measures:
+      - { name: customer_count, agg: count, expr: id, create_metric: true, label: Customers }
+      - { name: credit, agg: sum, expr: '"Credit limit"' }
+      - { name: credit_or_zero, agg: average, expr: 'coalesce("Credit limit", 0)' }
+      - { name: still_here, agg: sum, expr: "case when left_on is null or left_on > current_date then 1 else 0 end" }
+metrics:
+  - { name: companies, type: simple, type_params: { measure: customer_count }, filter: "{{ Dimension('customer__segment') }} = 'company'" }
+  - { name: no_companies, type: simple, type_params: { measure: customer_count }, filter: "{{ Dimension('customer__segment') }} <> 'company'" }
+  - { name: new_customers, type: simple, type_params: { measure: customer_count }, filter: "{{ Dimension('customer__since') }} >= date '2026-01-01'" }
+  - { name: credit_limit, type: simple, type_params: { measure: credit } }
+  - { name: average_credit, type: simple, type_params: { measure: credit_or_zero } }
+  - { name: active_customers, type: simple, type_params: { measure: still_here } }
+  - { name: active_share, type: ratio, type_params: { numerator: active_customers, denominator: customer_count } }
+sources:
+  - name: shop
+    schema: public
+    tables:
+      - name: people
+        identifier: customers

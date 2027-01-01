@@ -110,8 +110,8 @@ export class TestWorkers {
     this.silentMs = silentMs
     // the routes of a worker, as every Runtime has them, and nothing else. One worker comes for all areas, so its key names none
     const routes = workerRoutes.filter(({ who }) => who.kind === 'worker').map((route): Route => (route.id === 'worker.next' ? { ...route, handle: ({ body, request }) => nextCall(this, IN_NO_AREA, body as Parameters<typeof nextCall>[2], request.signal) } : route))
-    // they ask it for nothing beside this
-    const runtime = { settings: { address: { ...address, path: '' } }, stopping: false, version: VERSION, log, workers: this, workerFiles: this } as unknown as Runtime
+    // they ask it for nothing beside this. No class of a case hides anything from them: they ask in no area
+    const runtime = { settings: { address: { ...address, path: '' } }, stopping: false, version: VERSION, log, classes: { hiddenFrom: () => [] }, workers: this, workerFiles: this } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(routes), async (request) => callerWith(key, request))
     try {
       this.server = Bun.serve({ hostname: listen.host, port: listen.port, reusePort: false, development: false, idleTimeout: 60, fetch: answer })

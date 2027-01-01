@@ -1,0 +1,23 @@
+id: parcel
+title: Parcels
+description: "One row for each parcel that left one of our sites, since January 2026."
+table: LOGISTICS.SHIPMENTS
+key: [parcel_no]
+fields:
+  parcel_no: { type: integer, title: Number of the parcel, column: SHIPMENT_ID, agents_may: [show] }
+  order_no: { type: integer, title: Order number, column: ORDER_NO, agents_may: [show, join] }
+  customer_key: { type: string, title: Customer, column: CUSTOMER_KEY, description: "The country and the number, such as DE0004711.", agents_may: [show, join] }
+  carrier: { type: string, title: Carrier, column: CARRIER, agents_may: [show, group] }
+  site: { type: string, title: Site, column: SITE, value_words: [{ word: Hamburg, values: [HAM] }, { word: Lyon, values: [LYS] }, { word: Poznan, values: [POZ] }], agents_may: [show, group] }
+  sent_at: { type: string, format: date-time, title: Sent at, column: SENT_AT, agents_may: [show, group] }
+  arrived_at: { type: string, nullable: true, format: date-time, title: Arrived at, column: ARRIVED_AT, description: "Empty while nobody knows.", agents_may: [show, group] }
+  cost: { type: string, format: decimal, currency: EUR, title: Cost, column: COST_EUR, agents_may: [show, add_up] }
+questions:
+  connection: warehouse
+  also: [shipments]
+  rows: [{ who: role:staff, all: true }]
+  time_zone: Europe/Berlin
+state: approved
+source: { kind: database, ref: warehouse, place: LOGISTICS.SHIPMENTS }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

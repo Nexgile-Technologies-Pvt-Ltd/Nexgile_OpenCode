@@ -35,6 +35,9 @@ function plainPart(text: string): string {
     .replace(/^([^\S\n]*)(#{1,6}(?=\s|$)|[-+=>]|\d+(?=[.)](?:\s|$)))/gm, (_, space: string, sign: string) => (/^\d/.test(sign) ? `${space}${sign}${NO_WIDTH}` : `${space}\\${sign}`))
 }
 
+/** What somebody hears whose role in the organisation gives no work to an agent. */
+export const MAY_NOT_START = 'Your role in this organisation of Nexgile may not start work: ask somebody who may'
+
 /** A text as it is, where the host would read Markdown. What stands between backticks stays, as code; so does an address, which nobody can press. */
 export function plainText(text: string): string {
   return text

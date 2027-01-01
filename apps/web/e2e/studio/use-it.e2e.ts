@@ -13,6 +13,7 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioLinkAreaNow } from '@nexgile/agent-spec/studio-link'
+import { savedAt } from '../support/downloads.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
@@ -74,7 +75,8 @@ const shown = (page: Page, what: string) => page.locator(`[data-use-it-example="
 const way = (page: Page, name: string) => page.locator(`[data-use-it-way="${name}"]`)
 const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
 const link = (page: Page, what: string) => page.locator(`[data-use-it="${what}"]`)
-const copy = (page: Page) => page.getByRole('button', { name: /^Copy the example in / })
+// the button says "Copied." first where the browser lets a page write to the clipboard without a question, as Safari does
+const copy = (page: Page) => page.getByRole('button', { name: /^(Copied\. )?Copy the example in / })
 async function open(page: Page, org: StudioOrg, project: { id: string }, what: string, query = ''): Promise<void> {
   await page.goto(pathOf(org, project, what, query))
   await expect(ready(page)).toBeVisible()
@@ -152,7 +154,7 @@ test('from the picture of a workflow to code that somebody copies, for the area 
   await expect(page.locator('[data-use-it-key]')).toContainText('start “')
 
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: en('studio.useIt.settings.save'), exact: true }).click()])
-  const settings = JSON.parse(await readFile(await file.path(), 'utf8'))
+  const settings = JSON.parse(await readFile(await savedAt(file), 'utf8'))
   expect(file.suggestedFilename()).toBe('refund.json')
   expect(JSON.stringify(settings)).toContain(`${CONSOLE}/a2a/finance/give-back`)
   expect(JSON.stringify(settings)).not.toMatch(/nxa_|ngp_/)

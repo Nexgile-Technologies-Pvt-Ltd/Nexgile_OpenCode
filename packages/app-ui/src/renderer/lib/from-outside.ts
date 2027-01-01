@@ -22,6 +22,7 @@ const STARTED: Readonly<Record<string, { named: string; plain: string; service?:
   security: { named: 'threads.outside.started.securityNamed', plain: 'threads.outside.started.security' },
   ticket: { named: 'threads.outside.started.ticketNamed', plain: 'threads.outside.started.ticket' },
   alert: { named: 'threads.outside.started.alertNamed', plain: 'threads.outside.started.alert' },
+  voice: { named: 'threads.outside.started.voice', plain: 'threads.outside.started.voice' },
 }
 
 const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
@@ -34,6 +35,7 @@ const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
   security: { named: 'threads.outside.sent.securityNamed', plain: 'threads.outside.sent.security' },
   ticket: { named: 'threads.outside.sent.ticketNamed', plain: 'threads.outside.sent.ticket' },
   alert: { named: 'threads.outside.sent.alertNamed', plain: 'threads.outside.sent.alert' },
+  voice: { named: 'threads.outside.sent.voice', plain: 'threads.outside.sent.voice' },
   // SHW-4: no thread starts there; words come into the one chat that is shared
   shared_chat: { named: 'threads.outside.sent.sharedChat', plain: 'threads.outside.sent.sharedChat' },
 }
