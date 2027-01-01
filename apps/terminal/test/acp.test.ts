@@ -882,12 +882,11 @@ describe('the terminals of the editor', () => {
     await works(joined, 'Test it', id)
     const terminals = new EditorTerminals((one) => { void engine.services.get(CLIENT_EDITOR_TERMINAL)?.(id, one) }, root)
     const step = () => shown.steps.get('b')!
+    const announce = (command: string) => engine.say({ type: 'tool_start', toolUseId: 'b', toolName: 'Bash', toolInput: { command }, turnId: 't' })
+    const start = (command: string) => terminals.begin('b', command, root)!
     return {
-      ...joined, turn, step,
-      begin(command: string): string {
-        engine.say({ type: 'tool_start', toolUseId: 'b', toolName: 'Bash', toolInput: { command }, turnId: 't' })
-        return terminals.begin('b', command, root)!
-      },
+      ...joined, turn, step, announce, start,
+      begin(command: string): string { announce(command); return start(command) },
       /** The command is over, with what the model gets */
       end(result: string, isError = false): void { engine.say({ type: 'tool_result', toolUseId: 'b', toolName: 'Bash', result, isError, turnId: 't' }) },
       async finish() { done(engine, id); expect(await turn).toBe('end_turn') },
@@ -897,8 +896,12 @@ describe('the terminals of the editor', () => {
   const isReleased = ({ terminals: [terminal] }: MadeUpEditor) => terminal?.isReleased
 
   it('show a command while it runs and afterwards, in its step', async () => {
-    const { editor, begin, end, step, finish } = await working()
-    const place = begin('npm test\necho "$HOME"; rm -rf /nowhere')
+    const { editor, announce, start, end, step, finish } = await working()
+    const command = 'npm test\necho "$HOME"; rm -rf /nowhere'
+    announce(command)
+    await until('the step', step)
+    // Somebody had to say yes meanwhile. Nothing else happens in the chat while it runs
+    const place = start(command)
     await until('the terminal is in the step', () => step()?.content[0]?.type === 'terminal')
     const [terminal] = editor.terminals
     expect(step()).toMatchObject({ status: 'in_progress', content: [{ type: 'terminal', terminalId: terminal!.id }] })

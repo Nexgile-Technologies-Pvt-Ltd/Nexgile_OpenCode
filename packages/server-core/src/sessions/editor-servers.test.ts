@@ -153,6 +153,18 @@ describe('the servers of an editor', () => {
     expect(managed.mcpPool!.isConnected('editor-the-shop')).toBe(true)
   })
 
+  it('say what the server says, with dots for a key that stands in it', async () => {
+    const http = Bun.serve({ port: 0, fetch: async (request) => {
+      const { id } = JSON.parse(await request.text() || '{}') as { id?: number }
+      return Response.json({ jsonrpc: '2.0', id, error: { code: -32000, message: `Nobody knows the key ${request.headers.get('x-key')}` } })
+    } })
+    closing.push(() => http.stop(true))
+    give({ name: 'Wiki', url: `http://127.0.0.1:${http.port}/mcp`, headers: { 'X-Key': 'key-of-the-wiki' } })
+    await connect()
+    expect(events.map((one) => one.message).join()).toContain('Nobody knows the key •••')
+    expect(JSON.stringify(events)).not.toContain('key-of-the-wiki')
+  })
+
   it('never pass for a source or a server of the app, whatever they are called', () => {
     const named = (name: string) => shop([], {}, name)
     expect([...editorServerSlugs([named('session'), named('GitHub'), named('git hub'), named('GITHUB'), named('__'), named('日本'), named('x'.repeat(90))]).keys()])
