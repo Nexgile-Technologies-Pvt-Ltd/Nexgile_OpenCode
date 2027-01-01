@@ -50,7 +50,7 @@ export function TestConnection({ area, connection: { name, ready: { system, way 
       <Button className="whitespace-nowrap" aria-label={t('connections.test.of', { connection: name })} disabled={state === 'asks'} onClick={() => void test()}>
         {t('connections.test')}
       </Button>
-      <Said when={state} className="text-label empty:hidden">
+      <Said isResult when={state} className="text-label empty:hidden">
         {state === 'asks' ? t('connections.test.asks', { system }) : tested?.ok ? t(way === 'none' ? 'connections.test.works.none' : isAccountOpen(tested) ? 'connections.test.answers' : 'connections.test.works', { system }) : null}
       </Said>
       <div role="alert" className="empty:hidden">

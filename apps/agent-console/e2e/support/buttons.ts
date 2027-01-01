@@ -54,6 +54,8 @@ export interface PressedButton {
    * comes, which is read from its top.
    */
   hears: RegExp | null
+  /** What came of it can look the same as before, to the letter. Every other press leaves something else in the window. */
+  looksAsBefore?: true
   open(bench: Bench, context: BrowserContext): Promise<Opened>
 }
 
@@ -3870,6 +3872,8 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a look at the memory before the night': {
     route: 'memory.look',
+    // it says when somebody last looked, in minutes: twice in one minute is the same sentence
+    looksAsBefore: true,
     hears: /^The Runtime has looked at everything\.$/,
     async open(bench, context) {
       await bench.tell('forgotten')

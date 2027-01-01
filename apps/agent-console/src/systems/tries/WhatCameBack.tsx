@@ -145,7 +145,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
             </span>
           ))}
         </th>
-        <td role="cell" ref={place} tabIndex={-1} className="min-w-0 border-0 py-2 align-top break-words @max-2xs:block">
+        <td role="cell" ref={place} tabIndex={-1} data-press-result={isNewest ? '' : undefined} className="min-w-0 border-0 py-2 align-top break-words @max-2xs:block">
           <Pill tone={state.tone}>{result}</Pill>
         </td>
       </tr>

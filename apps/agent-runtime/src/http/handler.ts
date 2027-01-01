@@ -238,7 +238,10 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       response = await hearsBreaks(told, () => asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url)))
       if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
-      const error = httpError(err)
+      // a closed tab, a lost network: what was under way for this request was ended. Nothing of ours has failed, and nobody reads the answer
+      const hasLeft = request.signal.aborted && (err === request.signal.reason || (err instanceof Error && err.name === 'AbortError'))
+      const error = hasLeft ? new HttpError('bad_request', 'The connection was closed before the request was complete.') : httpError(err)
+      if (hasLeft) runtime.log.info('caller_gone', { request: requestId, route: routeId })
       if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)

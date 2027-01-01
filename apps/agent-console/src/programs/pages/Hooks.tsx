@@ -116,7 +116,7 @@ export function Last({ hook }: { hook: Hook }) {
 export function TestSaid({ answer }: { answer: TestAnswer | null }) {
   const texts = useTexts()
   return (
-    <Said when={answer} className="mt-3 empty:hidden">
+    <Said isResult when={answer} className="mt-3 empty:hidden">
       {answer && <Notice kind={answer.taken ? 'good' : 'bad'}>{texts.t(answer.taken ? 'programs.test.taken' : 'programs.test.not', { address: visible(shortOf(answer.address)), answer: outcomeWords(texts, answer) })}</Notice>}
     </Said>
   )

@@ -140,6 +140,33 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
+  test('what came out of a try comes into sight too, also when it is long or comes in a large part of its own', async () => {
+    const result = `document.getElementById('go').addEventListener('click', () => setTimeout(() => {
+      const part = document.createElement('section')
+      part.innerHTML = '<p>' + 'What was sent. '.repeat(60) + '</p><div id="why" data-press-result><span>200</span></div>'
+      document.getElementById('place').append(part)
+      setTimeout(() => { const line = document.createElement('div'); line.style.height = '300px'; line.textContent = 'The answer'; document.getElementById('why').append(line) }, 100)
+    }, 50))`
+    const body = '<div style="height: 370px"></div><button id="go">Try it</button><div id="place"></div><div class="far">Much more</div>'
+    await on(page(body, result, false), async (tab) => {
+      await tab.click('#go')
+      await tab.waitForTimeout(400)
+      expect(await at(tab)).toEqual({ isSeen: false, moved: 0 })
+    })
+    await on(page(body, result), async (tab) => {
+      await tab.click('#go')
+      await tab.waitForTimeout(400)
+      expect((await at(tab)).isSeen).toBe(true)
+    })
+    // whoever reads something else meanwhile stays there
+    await on(page(body, result), async (tab) => {
+      await tab.click('#go')
+      await tab.mouse.wheel(0, 40)
+      await tab.waitForTimeout(400)
+      expect(await at(tab)).toEqual({ isSeen: false, moved: 40 })
+    })
+  }, 30_000)
+
   test('stays in sight when the page gives the keyboard back to the button; whoever goes back to it by themselves is not moved', async () => {
     const question = `<dialog id="in">Sign in</dialog><div id="why" role="alert"></div><div style="height: 900px"></div><button id="go">Go</button>${'<button>Other</button>'.repeat(3)}`
     const gives = `const go = document.getElementById('go')
@@ -164,11 +191,43 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
-  test('nothing moves for whoever has gone on: with a key, the wheel, or a click beside it', async () => {
+  test('whoever presses the same button again while it is at work still sees the answer', async () => {
+    const works = `const go = document.getElementById('go')
+      go.addEventListener('click', () => { AT_WORK; setTimeout(() => { document.getElementById('why').textContent = 'It was not done.' }, 400) }, { once: true })`
+    const ways: [string, (tab: Page) => Promise<unknown>][] = [
+      ['go.disabled = true', (tab) => tab.mouse.click(60, 385)],
+      ['go.disabled = true', (tab) => tab.keyboard.press('Enter')],
+      ["go.setAttribute('aria-disabled', 'true')", (tab) => tab.mouse.click(60, 385)],
+      ["go.setAttribute('aria-disabled', 'true')", (tab) => tab.keyboard.press('Space')],
+    ]
+    for (const [atWork, again] of ways) {
+      await on(page(FORM, works.replace('AT_WORK', atWork)), async (tab) => {
+        await tab.focus('#go')
+        await tab.mouse.click(60, 385)
+        for (const _ of [1, 2]) await again(tab)
+        expect(await at(tab)).toEqual({ isSeen: false, moved: 0 })
+        await tab.waitForTimeout(600)
+        expect((await at(tab)).isSeen).toBe(true)
+      })
+    }
+  }, 30_000)
+
+  test('a button in a text that is written in is a button', async () => {
+    for (const is of ['', ' contenteditable="false"']) {
+      await on(page(FORM.replace('<button id="go">', `<div contenteditable="true"><button id="go"${is}>`).replace('</button>', '</button></div>')), async (tab) => {
+        await tab.click('#go')
+        await rest(tab)
+        expect((await at(tab)).isSeen).toBe(true)
+      })
+    }
+  }, 30_000)
+
+  test('nothing moves for whoever has gone on: with a key, the wheel, or a click into a field', async () => {
     const slow = SAYS.replace("'It was not done.'", "'It was not done.', 400")
     for (const goOn of [
       (tab: Page) => tab.keyboard.press('Shift'),
       (tab: Page) => tab.mouse.wheel(0, 1),
+      (tab: Page) => tab.click('#name'),
       (tab: Page) => tab.evaluate(() => history.pushState(null, '', '/other')),
     ]) {
       await on(page(FORM, slow), async (tab) => {
@@ -178,6 +237,16 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
         expect((await at(tab)).moved).toBeLessThanOrEqual(1)
       })
     }
+    // Enter in a field has sent it, and the next word is written there
+    const sends = slow.replace("getElementById('go')?.addEventListener('click'", "getElementById('name').addEventListener('change'")
+    await on(page(FORM, sends), async (tab) => {
+      await tab.focus('#name')
+      await tab.keyboard.type('a')
+      await tab.keyboard.press('Enter')
+      await tab.keyboard.press('Space')
+      await tab.waitForTimeout(600)
+      expect(await at(tab)).toEqual({ isSeen: false, moved: 0 })
+    })
   }, 30_000)
 
   test('nothing moves for a sentence that answers no press', async () => {

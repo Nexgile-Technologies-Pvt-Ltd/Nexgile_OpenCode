@@ -247,7 +247,7 @@ const testedOf = (places: readonly Look[]): { tested: number; missing: number } 
 function Outcome({ state }: { state: State }) {
   const { t } = useTexts()
   return (
-    <Said when={state} className="text-label font-medium empty:hidden">
+    <Said isResult when={state} className="text-label font-medium empty:hidden">
       {state === 'tests' || state === 'puts'
         ? t(`secrets.${state}`)
         : state === 'given' || state === 'taken' || state === 'dropped' || state === 'ended'

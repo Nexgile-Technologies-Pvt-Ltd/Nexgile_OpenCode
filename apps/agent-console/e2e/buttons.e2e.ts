@@ -30,6 +30,8 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
   /** Everything goes well from now on. */
   repair(): void
   press(): Promise<void>
+  /** What stood in the window before. */
+  saw: string[]
   /** Where the button stood. */
   place: Awaited<ReturnType<Locator['boundingBox']>>
 }
@@ -62,8 +64,9 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   // the press would bring it into sight, and then it lies somewhere else. At the lower edge, as for whoever has scrolled until they see it: what comes below it is not in the window
   if (!opened.file) await opened.button().evaluate((one) => one.scrollIntoView({ block: 'end', behavior: 'instant' }))
   const place = opened.file ? null : await opened.button().boundingBox()
+  const saw = await inWindow(page)
   await press()
-  return { ...opened, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
+  return { ...opened, saw, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => (isWrong = false) }
 }
 
 /** One of these sentences of the page, or none. */
@@ -83,6 +86,31 @@ const isInSight = (page: Page, says: readonly string[]): Promise<boolean> =>
     }
     return false
   }, says.map((key) => TEXTS[key]!))
+
+/** What a person sees: the words and the states that stand in the window, and that nothing lies over. */
+const inWindow = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const seen = (one: Element | Node, { left, top, right, bottom, width, height }: DOMRect): boolean => {
+    if (width < 2 || height < 2) return false
+    const [x, y] = [(Math.max(left, 0) + Math.min(right, innerWidth)) / 2, (Math.max(top, 0) + Math.min(bottom, innerHeight)) / 2]
+    if (bottom <= 2 || right <= 2 || top >= innerHeight - 2 || left >= innerWidth - 2) return false
+    const at = document.elementFromPoint(x, y)
+    return !!at && (at.contains(one) || one.contains(at) || (one.parentElement?.contains(at) ?? false))
+  }
+  const all: string[] = []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const words = node.textContent!.trim()
+    if (!words) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const box = range.getClientRects()[0]
+    if (box && seen(node, box)) all.push(words)
+  }
+  for (const one of document.querySelectorAll<HTMLInputElement>('input, select, textarea, [aria-checked], [aria-pressed], [aria-expanded]')) {
+    if (seen(one, one.getBoundingClientRect())) all.push(`${one.tagName} ${one.name ?? ''} ${one.id} ${one.type === 'password' ? one.value?.length : one.value ?? ''} ${one.checked ?? ''} ${one.ariaChecked} ${one.ariaPressed} ${one.ariaExpanded}`)
+  }
+  return all
+})
 
 const hasKeyboard = (page: Page): Promise<boolean> => page.evaluate(() => document.activeElement !== null && document.activeElement !== document.body)
 
@@ -163,6 +191,8 @@ for (const [name, button] of Object.entries(BUTTONS)) {
       }
       await expectDone(wrong)
       expect(wrong.sent()).toBe(1)
+      // and who sees the page does not have to look for it
+      if (!button.looksAsBefore) await expect.poll(() => inWindow(wrong.page), { message: 'something else is in the window' }).not.toEqual(wrong.saw)
     })
 
     if (!button.endsSession && !button.isOfStranger) {

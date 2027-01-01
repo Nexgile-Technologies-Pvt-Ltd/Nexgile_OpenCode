@@ -291,6 +291,16 @@ test('two large releases are compared beside the program: everybody else is answ
   expect(took).toBeGreaterThan(500)
   expect(longest).toBeLessThan(took / 3)
   expect(answers).toBeGreaterThan(10)
+
+  // whoever closes the page in the middle ends it, and the log does not call that a fault of the Runtime
+  const from = t.lines.length
+  const page = new AbortController()
+  const left = fetch(`${program.url}${at}/${first}/changes?from=${second}`, { headers: auditor.headers, signal: page.signal }).then(({ status }) => status, () => 'left')
+  await Bun.sleep(200)
+  page.abort()
+  expect(await left).toBe('left')
+  await until('the program has noticed it', async () => t.lines.slice(from).some(({ event }) => event === 'request'))
+  expect(t.lines.slice(from).map(({ event, route, status }) => [event, route, status])).toEqual([['caller_gone', 'releases.changes', undefined], ['request', 'releases.changes', 400]])
 }, 60_000)
 
 test('a run of the program takes its steps from the installed release, and its page has their names', async () => {

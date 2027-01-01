@@ -212,7 +212,7 @@ export function TestCard({ area, name, system, held, isUnsaved, refresh }: TestC
       )}
       <LastGood {...held} />
       {may && isUnsaved && <p className="text-label font-medium">{t('connect.check.saved')}</p>}
-      <Said when={state} className="text-label font-medium empty:hidden">
+      <Said isResult when={state} className="text-label font-medium empty:hidden">
         {state === 'asks' ? t('connect.check.asks', { system }) : tested?.ok ? t(isAccountOpen(tested) ? 'connect.check.answers' : 'connect.check.good', { name: visible(name) }) : null}
       </Said>
       <div role="alert" className="empty:hidden">

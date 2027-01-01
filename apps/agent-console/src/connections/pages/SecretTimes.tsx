@@ -155,7 +155,7 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
           )}
         </div>
       )}
-      <Said when={state} className="font-medium empty:hidden">
+      <Said isResult when={state} className="font-medium empty:hidden">
         {state === 'set' ? t('connect.said.end') : state === 'ended' ? t('connect.said.oldEnded') : null}
       </Said>
       <div role="alert" className="empty:hidden">

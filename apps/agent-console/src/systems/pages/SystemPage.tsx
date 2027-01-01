@@ -159,7 +159,7 @@ function TestAll({ area, connections, refresh }: { area: string; connections: re
       <Button look="main" disabled={state === 'asks'} onClick={() => void test()}>
         {t('connections.test.all')}
       </Button>
-      <Said when={state} className="text-label empty:hidden">
+      <Said isResult when={state} className="text-label empty:hidden">
         {state instanceof Lost ? t('connections.test.unsure') : typeof state === 'object' ? t('connections.test.all.done', { count: state.done }) : null}
       </Said>
     </>

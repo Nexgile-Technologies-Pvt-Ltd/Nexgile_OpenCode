@@ -165,7 +165,7 @@ export function EventSecret({ area, name, held, mayChange, at, refresh }: EventS
           <OpenPage page={SHARED_SECRET} area={area} place={`connections.${name}#${EVENTS}`} title={t('connect.secret.events')} named={named} hasOwn={eventSecret.state === 'kept'} mayChange={mayChange && held.from === 'page'} at={at} refresh={() => void refresh()} own={open} />
         </>
       )}
-      <Said when={state} className="text-label font-medium empty:hidden">
+      <Said isResult when={state} className="text-label font-medium empty:hidden">
         {state === 'kept' ? t('connect.said.secret') : null}
       </Said>
       <div role="alert" className="empty:hidden">

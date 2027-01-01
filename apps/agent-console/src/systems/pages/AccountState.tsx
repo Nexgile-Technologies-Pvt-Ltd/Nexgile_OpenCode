@@ -200,7 +200,7 @@ function Ways({ area, system, connection, whose, state: account, known: { at, re
           />
         </Lingers>
       )}
-      <Said when={state === 'done'} className="empty:hidden">
+      <Said isResult when={state === 'done'} className="empty:hidden">
         {state === 'done' && account === 'taken_back' && <Notice kind="good">{t('connections.account.tookBack', names)}</Notice>}
       </Said>
       <div role="alert" className="empty:hidden">

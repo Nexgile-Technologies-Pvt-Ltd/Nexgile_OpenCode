@@ -63,7 +63,7 @@ export function ConnectNow({ area, app: { id, name: system }, onDone }: ConnectN
           {t('connections.now.form')}
         </Link>
       </div>
-      <Said when={state} className="text-label empty:hidden">
+      <Said isResult when={state} className="text-label empty:hidden">
         {state === 'sends' ? t('connections.now.sends', { system }) : state === 'waits' ? t('connections.now.waits') : null}
       </Said>
       <div role="alert" className="empty:hidden">
