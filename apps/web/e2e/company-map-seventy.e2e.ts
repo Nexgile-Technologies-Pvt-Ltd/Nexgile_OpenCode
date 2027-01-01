@@ -1,6 +1,7 @@
 /**
  * Seventy proposals, and ten of them are wrong (GRF-3, #2453): somebody who reads what stands beside each of them decides on all of them in the graph, and nothing comes in that they did not
- * see. How fast a person is cannot be tested here. How often they have to press can: that is what the page asks of them.
+ * see. How fast a person is cannot be tested here. How often they have to press and how many words they have to read can: that is what the page asks of them. Somebody who reads 180 words
+ * a minute (most people read 200 to 250), needs three seconds for each press and types 100 letters a minute has to be through in less than 20 minutes.
  */
 import { box, graphPath } from './support/company-map-graph.ts'
 import { approveAll, readEntry, sendDrafts } from './support/company-map.ts'
@@ -36,7 +37,8 @@ test('seventy proposals are decided with about one press for each that has to be
   await expect(list(page)).toHaveAttribute('data-proposals', '70', { timeout: 30_000 })
   await expect(box(page, 'thing/customer')).toBeAttached()
   const wrong = new Set(WRONG_ONES.map(({ draft }) => keyOf(draft)))
-  let presses = 0
+  let [presses, words, typed] = [0, 0, 0]
+  const read = async (what: ReturnType<typeof proposal>) => { words += (await what.innerText()).split(/\s+/).filter(Boolean).length }
   const press = async (button: ReturnType<typeof proposal>) => { await button.click(); presses++ }
   const left = async () => Number(await list(page).getAttribute('data-proposals'))
   const inLists = new Set<string>()
@@ -51,6 +53,7 @@ test('seventy proposals are decided with about one press for each that has to be
       const keys = await entries.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.togetherEntry!))
       expect(keys.filter((one) => wrong.has(one) && inLists.has(one)), 'what was left out comes again').toEqual([])
       for (const key of keys) inLists.add(key)
+      await read(together(page))
       for (const key of keys.filter((one) => wrong.has(one))) await press(together(page).locator(`[data-together-entry="${key}"] [data-together-out]`))
       // a number whose thing does not count yet waits for the next list
       if (await together(page).locator('[data-take-out-blocked]').isVisible()) await press(together(page).locator('[data-take-out-blocked]'))
@@ -65,18 +68,25 @@ test('seventy proposals are decided with about one press for each that has to be
     await press(page.locator('[data-proposal-line] [data-proposal-open]').first())
     for (let n = await left(); n > 0; n--) {
       const key = (await proposal(page).getAttribute('data-proposal'))!
+      await expect(proposal(page).locator('[data-decide], [data-open="reject"]').first()).toBeVisible()
+      await read(page.locator('[data-map-entry]'))
       if (wrong.has(key)) {
         await press(proposal(page).getByRole('button', { name: en('studio.map.decide.reject'), exact: true }))
-        await proposal(page).getByRole('textbox').fill(WRONG_ONES.find(({ draft }) => keyOf(draft) === key)!.why)
+        const { why } = WRONG_ONES.find(({ draft }) => keyOf(draft) === key)!
+        await proposal(page).getByRole('textbox').fill(why)
+        typed += why.length
         await press(proposal(page).locator('[data-decide="reject"]'))
       } else await press(proposal(page).locator('[data-decide="approve"]'))
       await expect.poll(left, key).toBe(n - 1)
       if (n > 1) await expect(proposal(page)).not.toHaveAttribute('data-proposal', key)
     }
   })
+  const minutes = words / 180 + (presses * 3) / 60 + typed / 100
+  console.log(`[company map] ${words} words to read and ${typed} letters to type: about ${minutes.toFixed(1)} minutes`)
   console.log(`[company map] seventy proposals: ${together_} stood in a list for one press, ${pressed} presses for them; ${waiting} were read by themselves; ${presses} presses in all`)
   const states = Object.fromEntries(await Promise.all(SEVENTY.map(async (draft) => [keyOf(draft), (await readEntry(page, org, keyOf(draft))).state] as const)))
   expect(Object.entries(states).filter(([key, state]) => (state === 'approved') !== !wrong.has(key))).toEqual([])
   // five for a list at most, two for a wrong one, one for each of the rest
   expect(presses).toBeLessThan(70)
+  expect(minutes).toBeLessThan(20)
 })

@@ -65,7 +65,7 @@ describe('what a proposal rests on', () => {
 
 describe('several with one press', () => {
   const ALONE: ReadonlyArray<readonly [string, string, { content?: Record<string, unknown>; open?: Point[] }]> = [
-    ['number/money', 'money', {}], ['action/refund', 'action', {}], ['link/against', 'against', { open: [guess(0.98), against] }], ['link/unsure', 'unsure', { open: [guess(0.89)] }],
+    ['number/money', 'money', {}], ['action/refund', 'action', {}], ['link/risky', 'risk', { open: [guess(1, { risk: 'high' })] }], ['link/against', 'against', { open: [guess(0.98), against] }], ['link/unsure', 'unsure', { open: [guess(0.89)] }],
     ['link/unknown', 'unsure', { open: [guess(null)] }], ['link/asks', 'asks', { open: [asks] }],
   ]
   test('what needs a look of its own says why, and one of them stops the press, also by hand and also as the one that is open', async () => {

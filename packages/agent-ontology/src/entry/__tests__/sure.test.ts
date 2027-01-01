@@ -46,7 +46,9 @@ describe('what is decided by itself', () => {
   })
   test('what only a person knows, and what nobody is sure enough of', () => {
     expect(keepsAlone(entry('object', [point('question', 'time_zone')], { questions: { connection: 'crm' } }))).toBe('asks')
-    expect(keepsAlone(entry('link', [guess({ sure: SURE - 0.01 })]))).toBe('unsure')
+    // fifty of them go with one press: at nine out of ten, and not before
+    expect(SURE).toBe(0.9)
+    expect(keepsAlone(entry('link', [guess({ sure: 0.89 })]))).toBe('unsure')
     expect(keepsAlone(entry('link', [guess()]))).toBe('unsure')
     // one of its guesses is sure, and about the other one nobody says anything
     expect(keepsAlone(entry('thing', [guess({ sure: 1 }), guess()], found(99)))).toBe('unsure')
