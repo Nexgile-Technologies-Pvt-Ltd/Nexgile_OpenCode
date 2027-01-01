@@ -40180,6 +40180,7 @@
   "specs.questionSets.mine.askedBy": "{{name}} asks you",
   "specs.questionSets.mine.at": "Question {{n}} of {{of}}",
   "specs.questionSets.mine.back": "Back",
+  "specs.questionSets.mine.begun": "What you wrote here is not stored yet.",
   "specs.questionSets.mine.change": "Change",
   "specs.questionSets.mine.changeOf": "Change the answer to: {{question}}",
   "specs.questionSets.mine.changeUntil": "You can change your answers until {{date}}.",

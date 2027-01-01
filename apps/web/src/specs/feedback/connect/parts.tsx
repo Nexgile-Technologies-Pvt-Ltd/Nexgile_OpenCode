@@ -136,7 +136,7 @@ export function WordsField({ label, hint, value, placeholder, maxLength, error, 
 }
 
 /** One of the other ways in: what it is, how it stands, and below it what there is to set up. */
-export function Way({ name, icon: Icon, title, text, state, action, panel }: {
+export function Way({ name, icon: Icon, title, text, state, action, panel, isKept = false }: {
   name: string
   icon: LucideIcon
   title: string
@@ -145,8 +145,13 @@ export function Way({ name, icon: Icon, title, text, state, action, panel }: {
   /** The button at the end; `isOpen` when it opens the panel. */
   action?: { label: string; isOpen: boolean; onPress(): void } | null
   panel?: ReactNode
+  /** Once opened the panel stays, so that words typed in it and not saved are there when it is opened again. Not for one that shows a key once. */
+  isKept?: boolean
 }) {
   const id = useId()
+  const isOpen = action?.isOpen === true
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen && !wasOpen) setWasOpen(true)
   return (
     <li className="flex min-w-0 flex-col gap-3 py-3 first:pt-0 last:pb-0" data-connect-way={name}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -169,7 +174,7 @@ export function Way({ name, icon: Icon, title, text, state, action, panel }: {
           )}
         </div>
       </div>
-      {action?.isOpen && panel && <div id={`${id}-panel`} className="@container flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-sunken p-3 sm:p-4" data-connect-panel={name}>{panel}</div>}
+      {(isOpen || (isKept && wasOpen)) && panel && <div id={`${id}-panel`} hidden={!isOpen} className="@container flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-sunken p-3 sm:p-4" data-connect-panel={isOpen ? name : undefined}>{panel}</div>}
     </li>
   )
 }

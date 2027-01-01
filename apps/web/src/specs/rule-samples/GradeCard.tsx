@@ -42,6 +42,10 @@ export interface GradeCardProps {
   focus: boolean
   /** What the person said before, when they change it; the way back to it. */
   before: { answer: RuleGrade; right: string | null; onKeep(): void } | null
+  /** What was begun here before the person changed the answer about another rule. */
+  begun?: GradeForm | undefined
+  /** What is being written; null: nothing. */
+  onForm?(form: GradeForm | null): void
   onGrade(body: GradeRuleBody): void
 }
 
@@ -96,14 +100,21 @@ function InTheCode({ client, place, rule }: { client: SpecsClient; place: UsesPl
   )
 }
 
-export function GradeCard({ rule, size, left, client, place, keysOn, busy, problem, focus, before, onGrade }: GradeCardProps) {
+/** The words that go with a grade, as they are written. */
+export interface GradeForm {
+  answer: WrittenGrade
+  right: string
+}
+
+export function GradeCard({ rule, size, left, client, place, keysOn, busy, problem, focus, before, begun, onForm, onGrade }: GradeCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const buttons = useRef<HTMLDivElement>(null)
   const appeared = useRef(Date.now())
-  const [form, setForm] = useState<{ answer: WrittenGrade; right: string } | null>(null)
+  const [form, setForm] = useState<GradeForm | null>(begun ?? null)
+  useEffect(() => onForm?.(form), [onForm, form])
   const handbook = useLoaded<OldSpecsOfRule | null>(`grade-handbook:${rule.id}`, () => (rule.ruleId ? client.call('specs.oldSpecs.ofRule', { params: { orgId: place.orgId, projectId: place.projectId, ruleId: rule.ruleId } }) : Promise.resolve(null)))
   const said = handbook.state.status === 'ready' ? handbook.state.data : null
   const other = rule.nowText ?? rule.newWords

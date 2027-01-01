@@ -59,7 +59,7 @@ export function writeOn(mark: string): void {
   const nameOf = (field: Field | HTMLSelectElement): string => (field.getAttribute('aria-label') ?? [...(field.labels ?? [])].map((label) => label.textContent ?? '').join(' ') ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || field.name || field.id || ('placeholder' in field ? field.placeholder : '')
   const openWindow = (): Element | undefined => [...document.querySelectorAll('dialog:modal, [role="dialog"][aria-modal="true"]')].at(-1)
   const canWrite = (field: Field): boolean => {
-    if (field.disabled || field.readOnly || !field.checkVisibility({ checkVisibilityCSS: true }) || field.closest('[inert], [aria-hidden="true"]')) return false
+    if (field.matches(':disabled') || field.readOnly || !field.checkVisibility({ checkVisibilityCSS: true }) || field.closest('[inert], [aria-hidden="true"]')) return false
     return openWindow()?.contains(field) ?? true
   }
   const put = (field: Field, value: string): void => {

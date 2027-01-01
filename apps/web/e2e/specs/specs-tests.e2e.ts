@@ -793,6 +793,15 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   // Blocked with a log file, then back to Untested: it asks first and names what it clears; Escape keeps it
   await editor.locator('[data-record="blocked"]').click()
   await form.locator('[data-add-result-comment]').fill('Waiting for the test device')
+  // a look at the run and at another case in the middle of it: the result is there as far as it was written
+  await editor.locator('[data-execution-close]').click()
+  await editor.locator('[data-execution-open="TC-4"]').click()
+  await expect(editor.locator('[data-execution="TC-4"]')).toBeVisible()
+  await expect(form).toHaveCount(0)
+  await editor.locator('[data-execution-close]').click()
+  await editor.locator('[data-execution-open="TC-3"]').click()
+  await expect(form.locator('[data-add-result-pick="blocked"]')).toBeChecked()
+  await expect(form.locator('[data-add-result-comment]')).toHaveValue('Waiting for the test device')
   await form.locator('[data-item-attach-input]').setInputFiles({ name: 'device.log', mimeType: 'text/plain', buffer: Buffer.from('device=offline\n') })
   await expect(form.locator('[data-item-attachment]')).toHaveCount(1, { timeout: 30_000 })
   await form.locator('[data-add-result-save]').click()
