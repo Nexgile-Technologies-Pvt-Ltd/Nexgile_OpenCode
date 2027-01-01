@@ -351,6 +351,9 @@ test('two ways to write one number are one number, and what only looks like it i
   expect([bill(waits, 'not is_missing(paid_on)'), bill(waits, 'not is_missing(sent_on) and not is_missing(paid_on)')]).toEqual([bill(waits), bill(waits)])
   expect(bill(waits, 'late and not is_missing(paid_on)')).toBe(bill(waits, 'late'))
   expect([bill('count_different(no)'), bill('count_different(no, late)')]).toEqual([bill('count()'), bill('count(late)')])
+  // a program writes a list of one, and a person writes "is not"
+  expect([bill('count()', 'not one_of(no, "B-1")'), bill('count()', 'one_of(no, "B-1")')]).toEqual([bill('count()', 'no != "B-1"'), bill('count()', 'no == "B-1"')])
+  expect(bill('count()', 'one_of(no, "B-1", "B-2")')).not.toBe(bill('count()', 'no == "B-1"'))
   // of these some rows have no day, and the rows of a lesson are not the lessons
   expect(bill('count()', 'not is_missing(paid_on)')).not.toBe(bill('count()'))
   expect(bill('100 * count(late) / count()', 'not is_missing(paid_on)')).not.toBe(bill('100 * count(late) / count()'))

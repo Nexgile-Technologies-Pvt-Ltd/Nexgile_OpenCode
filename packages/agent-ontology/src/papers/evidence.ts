@@ -37,7 +37,12 @@ function bySentence(all: readonly FromPaper[], { of }: PaperGroup): { paper: num
   const papers = Map.groupBy(of.toSorted((a, b) => all[a]!.paper - all[b]!.paper || ABOUT.indexOf(all[a]!.meaning.about) - ABOUT.indexOf(all[b]!.meaning.about) || a - b), (index) => all[index]!.paper)
   return [...papers].map(([paper, own]) => {
     const sentences: PaperSentence[] = []
-    for (const one of own.flatMap((index) => all[index]!.meaning.sentences)) if (!sentences.some(({ text }) => text === one.text)) sentences.push(one)
+    for (const one of own.flatMap((index) => all[index]!.meaning.sentences)) {
+      // the same sentence with the next one behind it says both, and nobody reads it twice
+      const at = sentences.findIndex(({ text }) => one.text.startsWith(text))
+      if (at >= 0) { sentences[at] = one; continue }
+      if (!sentences.some(({ text }) => text.startsWith(one.text))) sentences.push(one)
+    }
     return { paper, sentences: sentences.slice(0, OF_A_PAPER) }
   })
 }
@@ -48,6 +53,14 @@ function meaningOf(sentences: readonly PaperSentence[]): string {
   for (const { text } of sentences) { const next = `${meaning} ${whole(text)}`.trim(); if ([...next].length > LONGEST_MEANING) break; meaning = next }
   return meaning
 }
+
+/** So far into a sentence its name can stand when the sentence says what it is: "A late order is …", "We call it turnover when …" says something else first. */
+const NAME_WITHIN = 24
+/** Whether a sentence says what this is: it begins with the name, or it stands beside it in a glossary and does without. "What they bought before still counts in the turnover" says something about it. */
+const saysWhatItIs = (word: string, text: string): boolean => !standsIn(text, word) || standsIn(text.slice(0, word.length + NAME_WITHIN), word)
+/** What it means, in the words of one paper: the newest one that says what it is, or else the newest one. */
+const meaningIn = (word: string, own: readonly { sentences: readonly PaperSentence[] }[]): string =>
+  meaningOf((own.find(({ sentences: [first] }) => first !== undefined && saysWhatItIs(word, first.text)) ?? own[0]!).sentences)
 
 /** What an entry gets from papers that were read in one go. */
 export function addedOf(all: readonly FromPaper[], papers: readonly PaperOrigin[], group: PaperGroup, against: readonly Against[], readAt: string): Omit<Added, 'sources'> & { sources: Source[] } {
@@ -63,7 +76,7 @@ export function addedOf(all: readonly FromPaper[], papers: readonly PaperOrigin[
   const sources = [...first!.slice(0, Math.max(OF_A_PAPER / 2, MOST_SOURCES - others.length)), ...others, ...charge.map((one) => sentenceSource(origin, one, readAt))].slice(0, MOST_SOURCES)
   const names = new Set<string>()
   return {
-    sources, description: meaningOf(newest!.sentences),
+    sources, description: meaningIn(group.word, own),
     also: group.of.flatMap((index) => all[index]!.meaning.also).filter((one) => !names.has(nameKey(one)) && names.add(nameKey(one))),
     open: [...(isAgainst ? [DISAGREE] : []), ...(charge.length > 0 ? [NAMES_OWNER] : [])],
   }
