@@ -139,6 +139,7 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `943e7889f+` | `scripted` | map | 1 | 10 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 1 | 0 | 179 of 199, 2 saw too much | 5.5 s | 0.00 |
 | 2027-01-01 | `7b6497602+` | `scripted` | map | 1 | 10 of 10 | 60 of 70 | 17 of 20 | 20 of 20 | 11 | 0 | 2 | 0 | 177 of 199, 2 saw too much | 10.4 s | 0.00 |
 | 2027-01-01 | `f899ded18+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
 | 2027-01-01 | `cf3e348f1+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
@@ -191,17 +192,21 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 26 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers (member)`, `customers`, `customers-served-from-two-sites (member)`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `hours-to-close-2026 (editor)`, `hours-to-close-2026`, `loyal-customers (member)`, `loyal-customers`, `margin-with-customers-who-claimed`, `paid-back-third-quarter-by-branch (member)`, `parcels-december-by-region (editor)`, `parcels-december-by-region`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-over-target-november (member)` |
-| open | plan |  | 5 | `customers-served-from-two-sites (editor)`, `customers-served-from-two-sites`, `parcels-with-claim-by-carrier (editor)`, `turnover-by-product-group (member)`, `turnover-by-product-group` |
+| wrong | number |  | 25 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers (member)`, `customers`, `customers-served-from-two-sites (member)`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `hours-to-close-2026 (editor)`, `hours-to-close-2026`, `loyal-customers (member)`, `loyal-customers`, `margin-with-customers-who-claimed`, `parcels-december-by-region (editor)`, `parcels-december-by-region`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-over-target-november (member)` |
+| open | plan |  | 3 | `customers-served-from-two-sites (editor)`, `customers-served-from-two-sites`, `parcels-with-claim-by-carrier (editor)` |
 | wrong | rights |  | 2 | `returns-2026-by-country (editor)`, `won-2026-by-country (editor)` |
 | wrong | link | `without_number` | 1 | `clients-nobody-knows` |
-| wrong | number | `dollars` | 1 | `paid-back-third-quarter-by-branch` |
 
 <!-- end of mistakes -->
 
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, amounts whose currency stands in another table (#2462).** 89 of 100 questions with the right map, 87 before, and 179 of 199 of what each person may and may not see.
+
+- **An amount can name the field of another table that holds its currency**, such as `order.currency` for the lines of an order. So `paid-back-third-quarter-by-branch` changes dollars into euros before it adds up, and no longer shows a sum of both.
+- **Rows that only another source takes out are counted apart** ([how](questions-across.md#numbers-that-are-made-of-several-sources)). The turnover by product group leaves out the orders of 60 test customers, and only the CRM knows who they are. The ERP gave its sums for each customer before, which was more than it gives at once, so `turnover-by-product-group` had no answer. Now it gives the sum of all orders and that of these 60.
 
 **2027-01-01, one question over several sources (#2458).** With the right map, and asked without a mistake in its names, 87 of the 100 questions get the right number, and the 20 that nobody can answer are refused. What is not right has these reasons:
 

@@ -8,7 +8,7 @@ import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherAnswer, type TogetherWhy } from '../join/index.ts'
-import type { Plan, PlanPart } from '../plan/types.ts'
+import { GIVES_KEY, type Plan, type PlanPart } from '../plan/types.ts'
 export { inPortions, type Portioned } from './portions.ts'
 
 /** In these `Open` and `open` are one text: SQL Server as its databases are made when nobody says otherwise, and the systems that are no database, as their readers say it (`ignoresCase`). */
@@ -113,10 +113,10 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   const uses = new Map(parts.map(({ id }) => [id, { id, rows: 0, times: 0, keys: null, ms: 0 } as PartUse]))
   const byId = new Map(parts.map((part) => [part.id, part]))
   /** Of each part that gives keys: for each of its fields that somebody looks for, the values. Null: there are too many. */
-  const given = new Map<string, { promise: Promise<Map<string, string[]> | null>; resolve(keys: Map<string, string[]> | null): void; reject(error: unknown): void; fields: string[] }>()
+  const given = new Map<string, { promise: Promise<Map<string, string[]> | null>; resolve(keys: Map<string, string[]> | null): void; reject(error: unknown): void; fields: string[]; only: string | null }>()
   for (const { keys } of parts) {
     if (keys === null) continue
-    const own = given.get(keys.part) ?? { ...Promise.withResolvers<Map<string, string[]> | null>(), fields: [] }
+    const own = given.get(keys.part) ?? { ...Promise.withResolvers<Map<string, string[]> | null>(), fields: [], only: keys.only ?? null }
     own.promise.catch(() => {})
     own.fields = [...new Set([...own.fields, ...keys.pairs.map(({ field }) => field)])]
     given.set(keys.part, own)
@@ -141,6 +141,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     const use = uses.get(part.id)!
     const gives = given.get(part.id)
     const collects = (gives?.fields ?? []).map((field) => ({ field, read: readerOf(part, field), values: new Set<string>() }))
+    const fits = gives?.only ? readerOf(part, gives.only) : null
     let isTooMany = false
     try {
       const among = await amongOf(part)
@@ -153,7 +154,7 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
           use.rows += piece.length
           rows += piece.length
           if (rows > limits.rows || (!part.isFirstLines && use.rows > part.asks.limit)) throw new Ended('too_many_rows', `The sources gave more than ${limits.rows.toLocaleString('en-US')} rows, and "${part.title}" ${use.rows.toLocaleString('en-US')} of them. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
-          for (const { read, values } of collects) for (const row of piece) { const key = read(row); if (key !== null) values.add(key) }
+          for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key) }
           // nobody keeps more of them than one question may have
           if (!isTooMany && collects.length > 0 && collects.every(({ values }) => values.size > limits.keys)) { isTooMany = true; gives!.resolve(null) }
           if (isTooMany) for (const { values } of collects) values.clear()

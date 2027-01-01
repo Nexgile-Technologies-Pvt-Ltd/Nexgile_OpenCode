@@ -51,11 +51,16 @@ export interface KeysFrom {
     /** The column with the new number of a row that got one (`PlanKey.moved`). */
     moved?: string
   }>
+  /** The field of the other part that says which of its rows give a key: those with `GIVES_KEY` in it. The others cannot be in the answer, and they still come, because they say which row of a thing counts. */
+  only?: string
   /** The most keys for which this part is asked. */
   atMost: number
   /** With more of them: this part is asked for all of its rows, or nobody gets an answer. */
   tooMany: 'all' | 'refuse'
 }
+
+/** What stands in `KeysFrom.only` of a row that gives its key. */
+export const GIVES_KEY = '0'
 
 export interface PlanPart {
   /** `p0`, `p1`, … in the order in which the question names them. */
@@ -105,6 +110,8 @@ export interface ToPlan {
   tables: readonly AskableTable[]
   /** About how many rows an object has, as its source or the last look at it says. Null: nobody knows. */
   rowsOf?: (object: string) => number | null
+  /** Of how many rows of an object it was counted that they fit this question. Where one table alone is asked for them, it begins, and so many keys go on. */
+  fits?: ReadonlyMap<string, number>
   /** Whether it is known that no two rows of an object have the same key as the part of a thing. Then its source can add up and choose the first lines itself. Without it, only a key that is made by no rule is taken as one. */
   isOnce?: (object: string) => boolean
   /** Whether the database of a connection can choose the rows of one table by those of another one in the same question (`EXISTS`). One of documents cannot, and then the two are asked one after the other. Without it all of them can. */

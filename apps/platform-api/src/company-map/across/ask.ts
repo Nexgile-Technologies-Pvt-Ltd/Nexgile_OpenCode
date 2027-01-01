@@ -134,7 +134,7 @@ interface Ready {
   /** One of the whole question. Of numbers that are made of several sources one for each sum, by what it asks. */
   plans: ReadonlyMap<string, Plan>
   /** The plan of a sum that hangs on what another one has answered. Throws `No`. */
-  planOf: (question: CheckedQuestion) => Plan
+  planOf: (question: CheckedQuestion, tables?: readonly AskableTable[], fits?: ReadonlyMap<string, number>) => Plan
   places: ReadonlyMap<string, Place>
   rests: readonly Rests[]
   uses: UseRecord[]
@@ -354,9 +354,9 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     const notes: string[] = []
     /** Why the first of them has none. The others only end because of it. */
     let why: { error: unknown } | null = null
-    const { columns, rows, more, notes: own } = await answerNumbers(question, ready.askable, async (asks) => {
+    const { columns, rows, more, notes: own } = await answerNumbers(question, ready.askable, async (asks, _tables, fits) => {
       try {
-        const one = planned.get(JSON.stringify(asks)) ?? (await later(asks))
+        const one = planned.get(JSON.stringify(asks)) ?? (await later(asks, fits))
         // such a question has as many lines as it has groups, and a source gives only so many of them at once
         if (one.plan.last !== null) { const lines = await linesOf(one); notes.push(...lines.notes); return { rows: lines.rows, more: lines.isCut } }
         return await everyLineOf(one, asks.limit)
@@ -380,8 +380,8 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     return { rows: rows.slice(0, most), more: rows.length > most }
   }
   /** A question that hangs on what the others have answered is looked at as they were, right before it is asked. */
-  async function later(asks: CheckedQuestion): Promise<Planned> {
-    const one = recorded(ready.planOf(asks))
+  async function later(asks: CheckedQuestion, fits?: ReadonlyMap<string, number>): Promise<Planned> {
+    const one = recorded(ready.planOf(asks, undefined, fits))
     planned.set(JSON.stringify(asks), one)
     if (records.length > DATA_ACROSS_LIMITS.partsOfNumbers) throw tooManyParts(records.length, DATA_ACROSS_LIMITS.partsOfNumbers)
     await whatIsGiven([one])
@@ -484,8 +484,8 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   const rowsOf = (object: string): number | null => [...found.values()].map(({ tables }) => tables.get(object)?.rows ?? null).find((rows) => rows !== null) ?? null
   const places = new Map<string, Place>()
   const placeIn = (connection: string): Place => { const { row, tables } = found.get(connection)!; return { row: row!, tables: new Map([...tables].flatMap(([id, table]) => (table ? [[id, table.described] as const] : []))) } }
-  const planOf = (one: CheckedQuestion, tables: readonly AskableTable[] = askable.tables): Plan => {
-    const planned = planQuestion({ question: one, tables: !isAcross(question) ? [...tables] : tablesOfSums(askable.tables), rowsOf })
+  const planOf = (one: CheckedQuestion, tables: readonly AskableTable[] = askable.tables, fits?: ReadonlyMap<string, number>): Plan => {
+    const planned = planQuestion({ question: one, tables: !isAcross(question) ? [...tables] : tablesOfSums(askable.tables), rowsOf, ...(fits && { fits }) })
     if (!planned.ok) throw planned.why === 'too_many_rows' ? new No('over_limit', 'too_much', planned.message) : new No('refused', 'not_possible', planned.message)
     const { plan } = planned
     if (plan.parts.length > DATA_ACROSS_LIMITS.parts) throw tooManyParts(plan.parts.length, DATA_ACROSS_LIMITS.parts)

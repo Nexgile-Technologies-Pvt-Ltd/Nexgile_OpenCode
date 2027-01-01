@@ -9,6 +9,7 @@ import { putTogether, type Row } from '../../join/index.ts'
 import { planQuestion } from '../../plan/index.ts'
 import { runPlan } from '../../run/index.ts'
 import { MadeUpSources } from '../../run/__tests__/made-up-sources.ts'
+import { apart, takenAway } from '../apart.ts'
 import { asking, mayAsk, questionOf } from '../index.ts'
 
 const QUESTIONS = Number(process.env.QUESTIONS_BY_CHANCE ?? 300)
@@ -114,6 +115,53 @@ describe('what a number asks of one table', () => {
   }
 })
 
+describe('rows that only another source takes out', () => {
+  /** As `byChance`, but what is asked can be added up, and the last condition is one of a table that says nothing else. */
+  const withOut = (seed: number, reach: Reach, map: MapForNumbers, askable: Askable): PartQuestion => {
+    const { chosen: _, ...made } = byChance(seed, reach, map, askable)
+    const { one, chance } = dice(seed + 7)
+    const objects = THREE_OBJECTS.filter((id) => id !== made.object && !made.ways.has(id) && isWay(reach.to(made.object, id)))
+    if (objects.length === 0) return { ...made, calls: made.calls.filter(({ name }) => name === 'sum' || name === 'count') }
+    const id = one(objects)
+    const fields = Object.entries(map.objects[id]!.fields) as [string, { type: string; format?: string }][]
+    const [field, { type, format }] = one(fields)
+    const text = type === 'boolean' ? `not ${id}.${field}` : type === 'integer' || format === 'decimal' ? `not (${id}.${field} > 20)` : format !== undefined ? `not (${id}.${field} < 2026-07-01)` : `${id}.${field} != ${JSON.stringify(one(['West', 'DE', 'open', 'de', '']))}`
+    const calls = made.calls.filter(({ name }) => name === 'sum' || name === 'count')
+    return {
+      ...made, calls: calls.length > 0 ? calls : [{ name: 'count', args: [] }], ways: new Map([...made.ways, [id, reach.to(made.object, id) as never]]),
+      where: made.where && chance(0.5) ? { kind: 'logic', op: 'and', left: made.where, right: expr(text), from: 0, to: 0 } : expr(text),
+    }
+  }
+  for (const [role, seed, isMoved] of [['boss', 11, false], ['sales', 12, true], ['boss', 13, true]] as const) {
+    test(`are counted apart, and the numbers stay the same (${role}${isMoved ? ', and numbers that changed' : ''})`, async () => {
+      const entries = isMoved ? THREE_MOVED_MAP : THREE_MAP
+      const map = entries as unknown as MapForNumbers
+      const { askable, tables, rows, run } = await company(role, isMoved ? withMoves(threeSources(seed), seed) : threeSources(seed), entries)
+      const named = tablesOfSums(tables)
+      const around = { map, tables: objectsOf(tables), today: THREE_TODAY, limit: 2_000 }
+      const reach = new Reach(map)
+      const all = Array.from({ length: QUESTIONS / 2 }, (_, at) => questionOf(withOut(seed * 1_000_000 + at, reach, map, askable), around)).flatMap((question) => { const two = apart(question, around.tables); return two ? [{ question, two }] : [] })
+      expect(all.length).toBeGreaterThan(QUESTIONS / 8)
+      const right = await putTogether(inOneDatabase(all.map(({ question }) => question), named, rows, role))
+      if (!right.ok) throw new Error(right.message)
+      const wrong: string[] = []
+      let taken = 0
+      for (const [at, { question, two }] of all.entries()) {
+        const limits = at % 3 === 1 ? { limits: { keys: 10 } } : {}
+        const fits = new Map([[two.other, Number((await run(two.size, named)).rows[0]![1])]])
+        const [every, out] = await Promise.all([two.all, two.out].map(async (one) => (await run(one, named, { ...limits, ...(at % 2 === 0 && { fits }), ...(at % 4 === 0 && { rowsOf: () => null }) })).rows))
+        if (out!.some((row) => row.at(-1) !== '0')) taken++
+        const keys = question.keys.length
+        // no amount and 0 are the same in a sum
+        const [got, wanted] = [takenAway(every!, out!, keys), right.answers[at]!.rows].map((lines) => lines.map((line) => JSON.stringify(line.map((value, index) => (index < keys ? value : Number(value ?? 0).toFixed(6))))).sort())
+        if (JSON.stringify(got) !== JSON.stringify(wanted)) wrong.push(`${at} ${question.tables.map(({ id }) => id).join(' ')}\n  got ${got!.slice(0, 3).join(' ')} (${got!.length})\n  not ${wanted!.slice(0, 3).join(' ')} (${wanted!.length})`)
+      }
+      expect(wrong.slice(0, 5)).toEqual([])
+      expect(taken).toBeGreaterThan(QUESTIONS / 20)
+    }, Math.max(120_000, QUESTIONS * 400))
+  }
+})
+
 const ticket = (id: number, client: string | null, company_ = '10', invoice = '1', opened: string | null = '2026-12-01 12:00:00', state = 'open'): Row => [String(id), client, opened, state, '1', '10', company_, invoice, 'Kern']
 const small = (): Record<string, Row[]> => ({
   // two accounts of the customer 12, and one without a number
@@ -140,7 +188,7 @@ async function worth(own: MapForNumbers, id: string, { by = [], day = null, role
   const known = shown ? shown(tables) : tables
   mayAsk([number], objectsOf(known), (one) => own.numbers[one]!.title)
   const splits = by.map((name) => splitsOf(own, number, reach).fields.find((one) => one.name === name)!)
-  const { lines, begins } = await workOut([number], [{ ...WHOLE, splits, day }], asking({ map: own, tables: known, today: THREE_TODAY, run, ...(limit !== undefined && { limit }) }))
+  const { lines, begins } = await workOut([number], [{ ...WHOLE, splits, day }], asking({ map: own, tables: known, today: THREE_TODAY, run: (one, over, fits) => run(one, over, fits && { fits }), ...(limit !== undefined && { limit }) }))
   return { values: Object.fromEntries(lines.map(({ keys, values: [value] }) => [keys.join('|'), value!.value ? Number(value!.value.over) / Number(value!.value.under) : value!.why])), begins, sources }
 }
 
@@ -197,4 +245,31 @@ describe('a number of three sources', () => {
     rows.ticket = [ticket(1, '12', '10', '1', '2027-01-01 05:00:00')]
     expect(await worth(withNumbers(numbers), 'each', {}, rows)).toMatchObject({ begins: [{ number: 'tickets', first: '2027-01-01' }] })
   })
+})
+
+test('the few that go are counted first and give their keys, none of them are not asked for at all, and with many of them everything is asked in one go', async () => {
+  const { tables, rows, run } = await company('boss')
+  const reach = new Reach(map)
+  const question = (text: string): PartQuestion => ({
+    ...WHOLE, object: 'invoice', calls: [{ name: 'sum', args: [expr('invoice.amount')] }], where: expr(text), keys: [], splits: [], ways: new Map([['account', reach.to('invoice', 'account') as never]]),
+  }) as unknown as PartQuestion
+  const asked = async (text: string) => {
+    const seen: Array<[objects: string, fits: number | null]> = []
+    const ask = asking({ map, tables, today: THREE_TODAY, run: (one, over, fits) => { seen.push([one.tables.map(({ id }) => id).join(' '), fits?.get('account') ?? null]); return run(one, over, fits && { fits }) } })
+    return { lines: await ask.part(question(text)), seen }
+  }
+  const names = rows.account!.map((row) => row[Object.keys(THREE_MAP.objects.account.fields).indexOf('name')]!)
+  const sumOf = async (one: PartQuestion) => (await run(questionOf(one, { map, tables: objectsOf(tables), today: THREE_TODAY, limit: 100 }), tablesOfSums(tables))).rows.map((row) => Number(row[0]))
+  const [name] = [...Map.groupBy(names, (one) => one)].sort(([, a], [, b]) => a.length - b.length)[0]!
+  const many = names.filter((one) => one === name).length
+  expect(names.length).toBeGreaterThan(many * 4)
+  for (const [text, seen] of [
+    [`account.name != ${JSON.stringify(name)}`, [['account', null], ['invoice', null], ['invoice debtor account', many]]],
+    ['account.name != "no such name"', [['account', null], ['invoice', null]]],
+    ['is_missing(account.name)', [['account', null], ['invoice debtor account', null]]],
+  ] as const) {
+    const got = await asked(text)
+    expect(got.seen).toEqual(seen as never)
+    expect(got.lines.map(({ values }) => Number(values[0]))).toEqual(await sumOf(question(text)))
+  }
 })

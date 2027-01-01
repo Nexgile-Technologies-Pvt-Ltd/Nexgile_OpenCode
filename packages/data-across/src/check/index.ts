@@ -45,8 +45,8 @@ export const askSeveral: AskSeveral = ({ map, tables, today, signal }) => {
 
   return asking({
     map, tables: tables.map(({ asked }) => asked), today,
-    async run(question, over) {
-      const made = planQuestion({ question, tables: over, rowsOf })
+    async run(question, over, fits) {
+      const made = planQuestion({ question, tables: over, rowsOf, ...(fits && { fits }) })
       if (!made.ok) throw new NoNumber(made.message, made.why === 'too_many_rows' ? 'too_much' : 'not_possible')
       const { plan } = made
       if (plan.last !== null) {

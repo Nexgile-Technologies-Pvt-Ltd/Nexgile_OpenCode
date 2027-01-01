@@ -1,11 +1,11 @@
 /** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
 import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
-import { expand, type Expanded, isAlone, listed } from './expand.ts'
+import { expand, type Expanded, isAlone, isChosen, listed } from './expand.ts'
 import { type Group, type Grouped, groupsOf } from './groups.ts'
 import { divide, type Divided, type Part } from './parts.ts'
 import { about, dayOf, type Size, sizeOf } from './size.ts'
-import { fieldOf, formulasOf, functionsIn, pathsOfKey, tableOf, takes } from './trees.ts'
+import { fieldOf, formulasOf, functionsIn, pathsOfKey, tableOf, takes, together } from './trees.ts'
 import { type KeysFrom, NoPlan, type Plan, PLAN_LIMITS, type PlanLimits, type PlanPart, type PlanResult, type PlanTable, type ToPlan } from './types.ts'
 
 export function planQuestion(given: ToPlan): PlanResult {
@@ -17,7 +17,7 @@ export function planQuestion(given: ToPlan): PlanResult {
   }
 }
 
-function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, limits: changed = {} }: ToPlan): Plan {
+function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, fits, limits: changed = {} }: ToPlan): Plan {
   if (question.across) throw new NoPlan('not_possible', 'This question asks for numbers that are made of several sources. Each of their sums has a plan of its own, and `answerNumbers` of packages/data-across/src/numbers puts them together.')
   const limits: PlanLimits = { ...PLAN_LIMITS, ...changed }
   const expanded = expand(question, tables, isOnce)
@@ -28,7 +28,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   if (groups.length === 1 && !isAlone(groups[0]!.tables[0]!)) return { parts: [alone(question, expanded, groups[0]!, rowsOf)], steps: [['p0']], needs: [], last: null, columns: question.columns, limits, notes }
 
   const { last, parts, once, needs } = divided(expanded.question, grouped)
-  const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf)]))
+  const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf, fits)]))
   const first = firstLines(expanded.question, grouped, last)
   const pairsOf = (id: string) => everyTableOf(last).find((one) => one.id === id)!.on!.pairs
   /** What is the same in this part and in the one from which it gets keys. Whoever gives the keys is the one by which this part is found, or the other way round. */
@@ -40,6 +40,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   }
   const { keys, steps } = ordered(groups, sizes, limits, first !== null, (from, to) => between(to, from.id).length > 0)
   tooLarge(parts, keys, sizes, limits)
+  const only = new Map([...new Set(keys.values())].map((id) => [id, givesKeys(parts.find(({ group }) => group.id === id)!, grouped)]))
   return {
     parts: parts.map((part): PlanPart => {
       const { group } = part
@@ -50,7 +51,7 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
       return {
         id: group.id, connection: group.connection, title: titleOf(group), tables: tablesOf(group),
         asks: part.asks(question, limits.rows, first?.part === group.id ? { order: first.order(part), limit: question.limit + 1 } : undefined),
-        keys: given === null ? null : lookedFor(part, from!, given, size.rows, limits),
+        keys: given === null ? null : { ...lookedFor(part, from!, given, size.rows, limits), ...(only.get(from!) && { only: only.get(from!)! }) },
         fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made,
         once: which ? fieldOf(which.path) : null, ...(which?.first && { first: which.first }), isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
       }
@@ -122,7 +123,7 @@ const ROWS_OF_A_KEY = 10
  * few. A part that only adds something to a line (LEFT JOIN) never takes rows away from the others, so its keys are not used. Who has too many keys gives none, and then both are asked at once.
  */
 function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, limits: PlanLimits, isFirstLines: boolean, canGive: (from: Group, to: Group) => boolean): { keys: Map<string, string>; steps: string[][] } {
-  const rows = ({ id }: Group): number => sizes.get(id)!.rows ?? Number.POSITIVE_INFINITY
+  const rows = ({ id }: Group): number => sizes.get(id)!.fits ?? sizes.get(id)!.rows ?? Number.POSITIVE_INFINITY
   const byId = new Map(groups.map((group) => [group.id, group]))
   // one that only adds to a line is reached from that line alone, so it never gives a key to it
   const mayGive = (from: Group, to: Group): boolean => to.other === from.id || from.other === to.id
@@ -146,6 +147,17 @@ function ordered(groups: readonly Group[], sizes: ReadonlyMap<string, Size>, lim
   const steps: string[][] = []
   for (const group of groups) (steps[level.get(group)!] ??= []).push(group.id)
   return { keys, steps: steps.filter((step) => step !== undefined) }
+}
+
+/**
+ * Where the map says which of several rows of a thing counts, all of them have to come, and the conditions are looked at in the last step. Their keys need not go on to the next source: a thing whose
+ * counting row does not fit is in no line. So the source says of each row whether it fits, and only those that do give their key. A row that fits and does not count gives one too many, which changes nothing.
+ */
+function givesKeys(part: Part, { groupOf, where }: Grouped): string | null {
+  const { group } = part
+  if (group.isOptional || group.choice !== null || !isChosen(group.tables[0]!)) return null
+  const fits = together(where.filter((expr) => { const paths = columnsIn(expr); return paths.length > 0 && paths.every((path) => groupOf.get(tableOf(path)) === group) }))
+  return fits === null ? null : fieldOf(part.choice({ kind: 'choice', cases: [{ when: fits, then: '' }], otherwise: null }))
 }
 
 /** Looking for a quarter of all rows, one portion of keys after the other, is more work for a source than giving all of them at once. */

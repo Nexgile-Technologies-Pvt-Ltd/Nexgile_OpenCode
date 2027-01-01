@@ -146,6 +146,25 @@ describe('what goes down into a source', () => {
   })
 })
 
+test('a table of which somebody has counted how many rows fit begins, also when nobody knows how many there are, and gives its keys', () => {
+  const sql = "select t.state, count(*) from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no where t.severity = 4 and i.state != 'paid' group by 1"
+  const steps = (more: Partial<ToPlan>) => short(plan(sql, more)).steps
+  const nobodyKnows = { rowsOf: () => null }
+  const fits = (rows: number) => ({ fits: new Map([['invoice', rows]]) })
+  expect(steps(nobodyKnows)).toEqual(['p0', 'p1'])
+  const counted = short(plan(sql, { ...nobodyKnows, ...fits(60) }))
+  expect(counted.steps).toEqual(['p1', 'p0'])
+  expect(counted.parts[0]).toEndWith('for p1.company+no')
+  // few rows of a large table fit, and then too many for their keys
+  const large = { rowsOf: (id: string) => ({ invoice: 20_000_000, ticket: 30_000 })[id]! }
+  expect(steps(large)).toEqual(['p0', 'p1'])
+  expect(steps({ ...large, ...fits(60) })).toEqual(['p1', 'p0'])
+  expect(steps({ ...nobodyKnows, ...fits(10_000_000) })).toEqual(['p0 p1'])
+  // what was counted of a table says nothing where it stands beside another one in its source
+  const two = "select d.country, count(*) from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no join debtor d on d.kunnr = i.kunnr group by 1"
+  expect(JSON.stringify(plan(two, fits(1)))).toBe(JSON.stringify(plan(two)))
+})
+
 describe('rows of another table that only say which lines count (EXISTS)', () => {
   const BOUGHT = "select c.name, sum(i.amount) from customer c join invoice i on i.kunnr = c.kunnr where during(i.booked, 'this quarter')"
   const OPEN = "exists (select 1 from ticket t where t.client_no = c.kunnr and t.state = 'open')"
