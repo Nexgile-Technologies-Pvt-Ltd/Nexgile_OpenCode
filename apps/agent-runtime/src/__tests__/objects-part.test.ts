@@ -65,6 +65,6 @@ describe('the object store of the settings', () => {
     const text = SOUND.replace('encryptionKeys:', `record:\n  copies:\n    s3: { bucket: audit, region: eu-central-1, endpoint: '${storage.url}', access: machine }\nencryptionKeys:`)
     const { values, copies } = await objectsForCommand(parseSettings(text, { folder, env: ENV }), {})
     expect([values.kind, copies?.kind]).toEqual(['folder', 's3'])
-    expect(copies!.check()).rejects.toThrow('Look at "record.copies.s3.access" in the settings.')
+    await expect(copies!.check()).rejects.toThrow('Look at "record.copies.s3.access" in the settings.')
   })
 })

@@ -172,7 +172,7 @@ describe('while nobody can judge', () => {
     const { check } = setUp(RULES, away)
     for (const request of [{ forPerson: true as const }, { onlyOwn: true as const }]) {
       const waits = check('You get 15 percent off.', 'to_system', request)
-      expect(waits).rejects.toBeInstanceOf(CheckAway)
+      await expect(waits).rejects.toBeInstanceOf(CheckAway)
       await waits.catch(() => {})
     }
   })

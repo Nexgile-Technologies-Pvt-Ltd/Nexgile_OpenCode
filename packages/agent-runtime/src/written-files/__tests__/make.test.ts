@@ -139,14 +139,14 @@ describe('a process of its own', () => {
   test('a file that takes too long or too much is not written, and a server without memory tries again later', async () => {
     expect(await ends({ ok: false, why: 'too_much' })).toMatchObject({ ok: false, message: expect.stringContaining('Give it less data') })
     expect(await ends({ ok: false, why: 'no_room' }).catch((error: unknown) => error)).toBeInstanceOf(NotNow)
-    expect(ends({ ok: false, why: 'broken' })).rejects.toThrow('ended with an error')
+    await expect(ends({ ok: false, why: 'broken' })).rejects.toThrow('ended with an error')
   })
 
   test('a stop of the run ends it', async () => {
     const stop = new AbortController()
     const made = createFileWriter().write(letter(), stop.signal)
     stop.abort(new Error('The run was stopped.'))
-    expect(made).rejects.toThrow('The run was stopped.')
+    await expect(made).rejects.toThrow('The run was stopped.')
   })
 })
 

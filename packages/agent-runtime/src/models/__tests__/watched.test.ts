@@ -121,7 +121,7 @@ test('a cancel counts more than a reader who has enough: the call rejects', asyn
     }, 20)
     return { kind: 'silent', afterHeaders: true }
   })
-  expect(clientOf('chat').call(request(), cancel.signal, reader)).rejects.toThrow('canceled')
+  await expect(clientOf('chat').call(request(), cancel.signal, reader)).rejects.toThrow('canceled')
 })
 
 test('a server that writes no pieces: all of it comes at the end', async () => {

@@ -439,6 +439,6 @@ describe('deleting a chat', () => {
     world.delete = error(404, 'not_found')
     await store.remove(OTHER)
     world.delete = error(500, 'internal')
-    expect(store.remove(OTHER)).rejects.toThrow('internal')
+    await expect(store.remove(OTHER)).rejects.toThrow('internal')
   })
 })

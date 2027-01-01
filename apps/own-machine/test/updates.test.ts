@@ -152,19 +152,19 @@ describe('a file of a release', () => {
     const name = 'nexgile-machine-linux-x64'
     const to = join(root, 'changed', 'file')
     served.files[name] = program(NEXT.replace('9', '8'))
-    expect(fetchFile(way, release, name, to, signal)).rejects.toMatchObject({ code: 'signature' })
+    await expect(fetchFile(way, release, name, to, signal)).rejects.toMatchObject({ code: 'signature' })
     await Bun.sleep(100)
     expect(existsSync(to)).toBe(false)
     served.files[name] = new Uint8Array(5_000)
-    expect(fetchFile(way, release, name, to, signal)).rejects.toMatchObject({ code: 'signature' })
-    expect(fetchFile(way, release, 'nexgile-machine-windows-x64', to, signal)).rejects.toMatchObject({ code: 'fetch_failed' })
+    await expect(fetchFile(way, release, name, to, signal)).rejects.toMatchObject({ code: 'signature' })
+    await expect(fetchFile(way, release, 'nexgile-machine-windows-x64', to, signal)).rejects.toMatchObject({ code: 'fetch_failed' })
   })
   // Windows makes no small disk without a driver for it
   test.skipIf(isWindows)('the disk is full in the middle of it: said as such, and the program goes on', async () => {
     serve(NEXT)
     const { to, away } = fullDisk()
     try {
-      expect(fetchFile(way, JSON.parse(served.release) as Release, 'nexgile-runner-linux-x64.tar.gz', to, signal, () => 1e9)).rejects.toMatchObject({ code: 'no_space' })
+      await expect(fetchFile(way, JSON.parse(served.release) as Release, 'nexgile-runner-linux-x64.tar.gz', to, signal, () => 1e9)).rejects.toMatchObject({ code: 'no_space' })
       await Bun.sleep(100)
     } finally {
       away()
@@ -174,7 +174,7 @@ describe('a file of a release', () => {
     serve(NEXT)
     const release = JSON.parse(served.release) as Release
     const to = join(root, 'full', 'file')
-    expect(fetchFile(way, release, 'nexgile-runner-linux-x64.tar.gz', to, signal, () => 1_400_000)).rejects.toMatchObject({ code: 'no_space' })
+    await expect(fetchFile(way, release, 'nexgile-runner-linux-x64.tar.gz', to, signal, () => 1_400_000)).rejects.toMatchObject({ code: 'no_space' })
     await fetchFile(way, release, 'nexgile-runner-linux-x64.tar.gz', to, signal, () => 1_600_000)
   })
 })

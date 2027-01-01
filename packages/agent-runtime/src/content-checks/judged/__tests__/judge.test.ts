@@ -129,7 +129,7 @@ describe('judging', () => {
   test('a run that was stopped does not get an answer', async () => {
     const stop = new AbortController()
     const asked = ask([LETTER], { call: () => (stop.abort(), Promise.reject(new Error('stopped'))) }, { signal: stop.signal })
-    expect(asked).rejects.toThrow()
+    await expect(asked).rejects.toThrow()
     await asked.catch(() => {})
   })
   test('what could cost more than allowed is not asked at all', async () => {

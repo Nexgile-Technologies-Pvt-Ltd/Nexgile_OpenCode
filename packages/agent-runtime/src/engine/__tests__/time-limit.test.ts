@@ -87,7 +87,7 @@ test('the limit is over by the clock all the same, and at once when the work is 
   const done = new AbortController()
   const one = inStep(() => timeLimit(clock, 60_000, done.signal))
   done.abort(new Error('done'))
-  expect(one).rejects.toThrow('done')
+  await expect(one).rejects.toThrow('done')
 })
 
 test('no other limit in this package is a pause of its step', () => {

@@ -61,15 +61,15 @@ test('a command speaks with the phone through the bridge, and reaches no port th
   expect((await adb.shell('echo here')).out).toBe('here\n')
   expect(await adb.state()).toBe('device')
   // The emulator's own service
-  expect(through(files.portsSocket, 8554)).rejects.toThrow('ERR')
-  expect(through(files.portsSocket, 22)).rejects.toThrow('ERR')
+  await expect(through(files.portsSocket, 8554)).rejects.toThrow('ERR')
+  await expect(through(files.portsSocket, 22)).rejects.toThrow('ERR')
   expect(openIn(files.ports)).toEqual([5037, 5554, 5555])
 })
 
 test('a phone reaches what the workspace listens on, and none of the ports that the commands have of the phones takes the place of the phones themselves', async () => {
   ports.setOwn([3000, ADB_PORT, 5554, 5555, 5556, 5557, 8554, 8555, 8000])
   expect(openIn(files.ownPorts)).toEqual([3000, 8000])
-  expect(through(files.ownPortsSocket, 5555)).rejects.toThrow('ERR')
+  await expect(through(files.ownPortsSocket, 5555)).rejects.toThrow('ERR')
 })
 
 test('a port that a test forwards is open before the command that asked for it goes on', async () => {
@@ -118,7 +118,7 @@ test('what comes while a port opens waits at the phone: a command that only says
 })
 
 test('the phones reach the ports of the workspace that are open, and with `adb reverse` the one that was asked for', async () => {
-  expect(through(files.ownPortsSocket, 3000)).rejects.toThrow('ERR')
+  await expect(through(files.ownPortsSocket, 3000)).rejects.toThrow('ERR')
   ports.setOwn([3000])
   const socket = await through(files.ownPortsSocket, 3000)
   expect(await new Promise<string>(resolve => socket.once('data', chunk => resolve(String(chunk))))).toBe('from the workspace')
@@ -136,7 +136,7 @@ test('the phones reach the ports of the workspace that are open, and with `adb r
 test('without a phone nothing is open', async () => {
   ports.close()
   expect(openIn(files.ports)).toEqual([])
-  expect(through(files.portsSocket, ADB_PORT)).rejects.toThrow()
+  await expect(through(files.portsSocket, ADB_PORT)).rejects.toThrow()
 })
 
 test('what the server says of forwarded ports', () => {

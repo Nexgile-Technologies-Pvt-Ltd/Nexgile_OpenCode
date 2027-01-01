@@ -325,7 +325,7 @@ describe('nothing can change the query or the data', () => {
         expect(await code('select id from shop.log for update')).toMatch(/^refused (read_only|no_access|bad_query)$/)
       }
       // and our own code sends no second statement and nothing that is no query
-      for (const text of ["insert into shop.log (text) values ('x')", 'select 1; delete from shop.log']) expect(read(query(text))).rejects.toThrow('no read of a database')
+      for (const text of ["insert into shop.log (text) values ('x')", 'select 1; delete from shop.log']) await expect(read(query(text))).rejects.toThrow('no read of a database')
       expect((await shop.admin.query('select count(*)::int as n from shop.log')).rows).toEqual([{ n: 0 }])
     } finally {
       await shop.admin.query(`drop owned by ${writer}; drop role ${writer}`)
@@ -338,7 +338,7 @@ describe('nothing can change the query or the data', () => {
     try {
       for (const text of ['select 1 as id; delete from shop.log', 'select 1 as id; commit; select 2']) {
         const question = { kind: 'query' as const, parts: [text], values: new Map() }
-        expect(session.read({ question, person: null, limit: 1, timeoutMs: 1_000 }, AbortSignal.timeout(5_000))).rejects.toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('multiple commands') })
+        await expect(session.read({ question, person: null, limit: 1, timeoutMs: 1_000 }, AbortSignal.timeout(5_000))).rejects.toMatchObject({ kind: 'refused', code: 'bad_query', message: expect.stringContaining('multiple commands') })
       }
     } finally {
       session.destroy()
@@ -563,8 +563,8 @@ test('how much a query would read is said before it runs, and nothing is read fo
   })
 })
 
-test('an output that is no schema, and an operation of another connector, are mistakes of our code', () => {
-  expect(read(BY_ID, { id: 'a' }, { outputSchema: { type: 'number' } })).rejects.toThrow(TypeError)
-  expect(read({ method: 'GET', path: '/a' })).rejects.toThrow(TypeError)
+test('an output that is no schema, and an operation of another connector, are mistakes of our code', async () => {
+  await expect(read(BY_ID, { id: 'a' }, { outputSchema: { type: 'number' } })).rejects.toThrow(TypeError)
+  await expect(read({ method: 'GET', path: '/a' })).rejects.toThrow(TypeError)
   expect(ROWS).toBeDefined()
 })

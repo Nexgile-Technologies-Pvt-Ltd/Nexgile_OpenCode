@@ -190,5 +190,5 @@ it('takes a set of payments to begin with, and refuses a command that it does no
   const world = apps.openWorld({ stripe: { payments: [{ customer: 'una', coins: 700, currency: 'jpy', order: 'J-1' }] } })
   expect(world.state('stripe')).toMatchObject({ payments: [{ amount: 700, currency: 'jpy', metadata: { order: 'J-1' } }], refunds: [] })
   expect(() => apps.openWorld({ stripe: { refunds: [] } })).toThrow('stripe begins with')
-  for (const [name, input] of [['pay', { customer: 'nobody' }], ['refund', { payment: 'B-2027-17', coins: 99_999 }], ['capture', { payment: 'B-2027-17' }], ['may', { person: 'mia', permissions: ['all'] }], ['refund_becomes', { refund: 're_x', status: 'failed' }]] as const) expect(apps.do('stripe', name, input)).rejects.toThrow()
+  for (const [name, input] of [['pay', { customer: 'nobody' }], ['refund', { payment: 'B-2027-17', coins: 99_999 }], ['capture', { payment: 'B-2027-17' }], ['may', { person: 'mia', permissions: ['all'] }], ['refund_becomes', { refund: 're_x', status: 'failed' }]] as const) await expect(apps.do('stripe', name, input)).rejects.toThrow()
 })

@@ -123,7 +123,7 @@ describe.each([...SYSTEM_KINDS])('%s', (system) => {
     const outside = sql.slice(0, sql.indexOf('(SELECT'))
     expect(outside).not.toContain('region')
     expect(sql).toMatch(/nx_rows\.\S?region\S? /)
-    expect(ask(system, 'select region from customers', only(system, ['North']), { region: 'nothing' })).rejects.toThrow('hidden in this connection')
+    await expect(ask(system, 'select region from customers', only(system, ['North']), { region: 'nothing' })).rejects.toThrow('hidden in this connection')
     // what stands there once more would be a guess at the whole number
     expect(await ask(system, "select id from customers where phone = '...4567' and city = 'Köln'", only(system, ['North']), { phone: 'last_four' })).not.toMatch(/AND \(nx_rows\.\S?phone/)
   })

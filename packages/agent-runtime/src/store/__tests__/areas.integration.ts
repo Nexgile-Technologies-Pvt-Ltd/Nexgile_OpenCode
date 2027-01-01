@@ -3915,7 +3915,7 @@ describe('no function reaches a row of another area', () => {
       await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`
       await tx`insert into connections (area_id, name, kind, changed_by, changed_at) values ('sales', 'x', 'openapi', 'p', now())`
     })
-    expect(insert).rejects.toThrow('row-level security')
+    await expect(insert).rejects.toThrow('row-level security')
     await insert.catch(() => {})
   })
 
@@ -3954,7 +3954,7 @@ describe('no function reaches a row of another area', () => {
   }, 60_000)
 
   test('an id of an area is a plain word, so that no area is all of them', async () => {
-    for (const area of ['*', '', 'Finance', 'a b', '../x', "x' or '1'='1", 'x'.repeat(64)]) expect(t.store.inArea(area, (tx) => store.getArea(tx))).rejects.toThrow('id of an area')
+    for (const area of ['*', '', 'Finance', 'a b', '../x', "x' or '1'='1", 'x'.repeat(64)]) await expect(t.store.inArea(area, (tx) => store.getArea(tx))).rejects.toThrow('id of an area')
     expect(await t.store.inArea('nowhere', (tx) => store.getArea(tx))).toBeNull()
   })
 })

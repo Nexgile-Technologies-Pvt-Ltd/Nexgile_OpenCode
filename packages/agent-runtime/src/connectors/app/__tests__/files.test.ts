@@ -117,9 +117,9 @@ describe('a function of the catalogue', () => {
   const change = { method: 'POST', path: '/drafts' } as const
 
   test('that a read has cannot change anything', async () => {
-    expect(run(({ ask }) => ask({ method: 'DELETE', path: '/papers' }).then(() => ({})), { action: 'read-paper' })).rejects.toThrow('The function "read-paper" for Odd Records changes something, and this is a read.')
-    expect(run(({ writeDown }) => writeDown({ a: 1 }).then(() => ({})), { action: 'read-paper' })).rejects.toThrow('writes down what nobody can keep')
-    expect(run(({ writeDown }) => writeDown({ a: 'x'.repeat(4_000) }).then(() => ({})))).rejects.toThrow('writes down what nobody can keep')
+    await expect(run(({ ask }) => ask({ method: 'DELETE', path: '/papers' }).then(() => ({})), { action: 'read-paper' })).rejects.toThrow('The function "read-paper" for Odd Records changes something, and this is a read.')
+    await expect(run(({ writeDown }) => writeDown({ a: 1 }).then(() => ({})), { action: 'read-paper' })).rejects.toThrow('writes down what nobody can keep')
+    await expect(run(({ writeDown }) => writeDown({ a: 'x'.repeat(4_000) }).then(() => ({})))).rejects.toThrow('writes down what nobody can keep')
     expect(got).toEqual([])
   })
   test('that keeps what stood there before may keep more, and says it when that is too much', async () => {
@@ -131,7 +131,7 @@ describe('a function of the catalogue', () => {
     expect([JSON.stringify(kept).length, got.length]).toEqual([1_900_008, 1])
     expect(await run(keeps(2_000_000), { memory })).toEqual({ kind: 'not_sent', code: 'bad_input', message: 'What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.' })
     expect(got).toEqual([])
-    expect(run(({ writeDown }) => writeDown({ a: 1 }, 'before').then(() => ({})), { action: 'read-paper' })).rejects.toThrow('writes down what nobody can keep')
+    await expect(run(({ writeDown }) => writeDown({ a: 1 }, 'before').then(() => ({})), { action: 'read-paper' })).rejects.toThrow('writes down what nobody can keep')
   })
   test('whose note cannot be kept sends nothing more', async () => {
     const memory = { known: null, write: () => Promise.reject(new Error('The database is away.')) }

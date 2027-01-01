@@ -149,7 +149,7 @@ describe('the id of a file', () => {
 
   test('nothing is written when the server does not say whether the old one is gone', async () => {
     const first = await listed({ 'a.txt': '1' })
-    expect(index.idsOf('files', [{ path: 'b.txt', number: '1' }], async () => Promise.reject(new Error('away')))).rejects.toThrow('away')
+    await expect(index.idsOf('files', [{ path: 'b.txt', number: '1' }], async () => Promise.reject(new Error('away')))).rejects.toThrow('away')
     expect(index.count('files')).toBe(1)
     expect(index.pathOf('files', first['a.txt']!)).toBe('a.txt')
   })

@@ -87,7 +87,7 @@ describe('a helper has no more rights than the agent that asked it', () => {
     for (const calledBy of ['refund-agent', 'clerk', 'nobody', 'constructor', '__proto__'])
       expect(await w.gateway.act(look({ calledBy }))).toMatchObject({ kind: 'refused', code: 'not_valid', message: 'This agent is no helper of the agent that asked it.' })
     expect(codeOf(await w.gateway.act(look({ agentId: 'refund-agent' })))).toBe('refused not_valid')
-    expect(w.gateway.act(look({ agentId: null }))).rejects.toThrow('Only an agent can be called by another one')
+    await expect(w.gateway.act(look({ agentId: null }))).rejects.toThrow('Only an agent can be called by another one')
     expect(w.finance.reads).toEqual([])
   })
 

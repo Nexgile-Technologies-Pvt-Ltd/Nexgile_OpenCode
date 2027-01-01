@@ -1207,7 +1207,7 @@ describe('answers without use, money, and runs that end early', () => {
     expect(askedSince()).toEqual([['check', AGE[0], FEE_WRONG], ['check', FEE_RIGHT]])
     const asks = (source: 'person' | 'automation') => verdictKind('check', () => null as never).authorize(null as never, { userId: P.editor.userId } as never, { kind: 'check_rules', projectId: s.projectId, source, ruleCheck: { runId: id, rules: 1 } } as never, { checkSpecs: async () => undefined } as never)
     expect((await asks('automation')).result).toMatchObject({ runId: id })
-    expect(asks('person')).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(asks('person')).rejects.toMatchObject({ code: 'validation_failed' })
   })
 
   test('a person sends the same request twice: one run', async () => {

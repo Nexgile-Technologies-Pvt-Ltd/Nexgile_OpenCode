@@ -470,7 +470,7 @@ describe('a cancel', () => {
     expect((await w.row(late)).state).toBe('canceled')
     expect(await w.engine.status(late)).toBe('canceled')
     // And after it
-    expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toBeInstanceOf(RunIsOver)
+    await expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] }, subject: null })).rejects.toBeInstanceOf(RunIsOver)
   }, 30_000)
 })
 

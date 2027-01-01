@@ -104,9 +104,9 @@ describe('a PDF of one page', () => {
   })
 
   test('of more text than a page is refused, and so is a table that needs a page of its own', async () => {
-    expect(pdf(say(2_500, 1), headOn('a4'))).rejects.toBeInstanceOf(NotOnePage)
+    await expect(pdf(say(2_500, 1), headOn('a4'))).rejects.toBeInstanceOf(NotOnePage)
     const wide = Array.from({ length: 24 }, (_, i) => `ColumnWithALongName${i}`)
-    expect(pdf(`# T\n\n| ${wide.join(' | ')} |\n|${wide.map(() => '---').join('|')}|\n| ${wide.join(' | ')} |`, headOn('a4'))).rejects.toBeInstanceOf(NotOnePage)
+    await expect(pdf(`# T\n\n| ${wide.join(' | ')} |\n|${wide.map(() => '---').join('|')}|\n| ${wide.join(' | ')} |`, headOn('a4'))).rejects.toBeInstanceOf(NotOnePage)
   })
 
   test("keeps the header and the colours of an organisation's template, on the paper that was asked for", async () => {
@@ -155,9 +155,9 @@ describe('a Word file of one page', () => {
     const [short, full] = [await word(SHORT, headOn('letter')), await word(FULL, headOn('letter'))]
     expect(normalSize(short)).toBeGreaterThan(normalSize(full))
     expect(normalSize(full)).toBeGreaterThanOrEqual(14)
-    expect(word(say(2_500, 1), headOn('letter'))).rejects.toBeInstanceOf(NotOnePage)
+    await expect(word(say(2_500, 1), headOn('letter'))).rejects.toBeInstanceOf(NotOnePage)
     // the longest text of a document is not even laid out
-    expect(word('a\n\n'.repeat(120_000), headOn('letter'))).rejects.toBeInstanceOf(NotOnePage)
+    await expect(word('a\n\n'.repeat(120_000), headOn('letter'))).rejects.toBeInstanceOf(NotOnePage)
   })
 
   test("takes an organisation's template in smaller type", async () => {
@@ -183,7 +183,7 @@ describe('the steps', () => {
       expect(tried.length).toBeLessThanOrEqual(i === 0 ? 1 : 5)
     }
     const tried: number[] = []
-    expect(onOnePage(async (scale) => (tried.push(scale), { pages: 40, file: scale }))).rejects.toBeInstanceOf(NotOnePage)
+    await expect(onOnePage(async (scale) => (tried.push(scale), { pages: 40, file: scale }))).rejects.toBeInstanceOf(NotOnePage)
     await Bun.sleep(0)
     expect(tried).toEqual([ONE_PAGE_SCALES[0], ONE_PAGE_SCALES.at(-1)!])
   })

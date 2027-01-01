@@ -22,7 +22,7 @@ describe('own fields', () => {
   test('are found by the name that people see, however it is written, by the number, and by the name of the package', async () => {
     for (const name of ['Story points', 'story POINTS', 'Story-Points', 'customfield_3']) expect(await sent([{ field: name, value: '3' }])).toEqual({ customfield_3: 3 })
     expect(await sent([{ field: 'Severity', value: 'High' }, { field: 'Regions', value: 'Nord' }])).toEqual({ customfield_1: { id: '101' }, customfield_2: [{ id: '100' }] })
-    expect(sent([{ field: 'Regions', values: ['Süd'] }, { field: 'regions', value: 'Nord' }])).rejects.toThrow('"Regions" stands there twice')
+    await expect(sent([{ field: 'Regions', values: ['Süd'] }, { field: 'regions', value: 'Nord' }])).rejects.toThrow('"Regions" stands there twice')
   })
   test('two with the same name are never guessed', () => {
     expect(() => known(METAS, { Customer: 'x' })).toThrow('More than one field is called "Customer" here: "customfield_4", "customfield_5". Take the one that you mean.')

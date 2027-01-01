@@ -100,7 +100,7 @@ test('while the database is away nobody hears that a text may go on, and nothing
     store: { inArea: (...args: Parameters<typeof store.inArea>) => (isAway ? Promise.reject(new Error('The database is away')) : store.inArea(...args)) } as typeof store,
     ofArea: () => ofArea, load: (...args) => (isAway ? Promise.reject(new Error('The files are away')) : load(...args)),
   })
-  for (const of of [{ caseId, about: { run: runId } }, { caseId }, { caseId, release: 'a'.repeat(64) }]) expect(away.of(area.id, of)).rejects.toThrow('away')
+  for (const of of [{ caseId, about: { run: runId } }, { caseId }, { caseId, release: 'a'.repeat(64) }]) await expect(away.of(area.id, of)).rejects.toThrow('away')
   isAway = false
   expect((await away.of(area.id, { caseId, about: { run: runId } })).places.input.email).toBe('refuse')
 })

@@ -74,8 +74,8 @@ describe('--from', () => {
   ] as const)('%s is refused', (text, parts, words) => expect(() => parseFrom(text, parts)).toThrow(words))
 
   test('without a run that came so far it says so', async () => {
-    expect(run(['existing'], { from: { part: 'existing', step: 'write' } })).rejects.toThrow('no run on this machine came as far as existing:write')
-    expect(run(['change'])).rejects.toThrow('run `bun run specs:depth new` first')
+    await expect(run(['existing'], { from: { part: 'existing', step: 'write' } })).rejects.toThrow('no run on this machine came as far as existing:write')
+    await expect(run(['change'])).rejects.toThrow('run `bun run specs:depth new` first')
   })
 })
 
@@ -171,7 +171,7 @@ describe('page', () => {
     expect(exitCodeOf(result, ['page'])).toBe(3)
     expect(sayResult(result, ['page'])).toContain('bun run specs:depth page --from=page:ask --budget=1')
     // the same limit again would end it at once
-    expect(run(['page'], { budgetUsd: 0.5, from: { part: 'page', step: 'ask' } })).rejects.toThrow('go on with a larger --budget')
+    await expect(run(['page'], { budgetUsd: 0.5, from: { part: 'page', step: 'ask' } })).rejects.toThrow('go on with a larger --budget')
   })
 
   test('a limit that has no room for one more request names a larger one, also with money left', async () => {
@@ -566,7 +566,7 @@ describe('what the machine must have', () => {
     const check = async () => {
       throw new CannotRun('DEEPSEEK_API_KEY is missing')
     }
-    expect(run(['page'], {}, { check })).rejects.toThrow('DEEPSEEK_API_KEY is missing')
+    await expect(run(['page'], {}, { check })).rejects.toThrow('DEEPSEEK_API_KEY is missing')
     expect([it.calls, readdirSync(dir)]).toEqual([[], []])
   })
 
@@ -607,13 +607,13 @@ describe('what the machine must have', () => {
   test('other switches than those a run began with are refused', async () => {
     it.answers.push(PAGE)
     await run(['page'], { switches: [] })
-    expect(run(['page'], { from: { part: 'page', step: 'ask' }, switches: ['specs.full_depth'] })).rejects.toThrow('was begun with no switch on')
+    await expect(run(['page'], { from: { part: 'page', step: 'ask' }, switches: ['specs.full_depth'] })).rejects.toThrow('was begun with no switch on')
   })
 
   test('another model than the one a run began with is refused', async () => {
     it.answers.push(PAGE)
     await run(['page'])
-    expect(run(['page'], { from: { part: 'page', step: 'ask' }, model: 'deepseek-v4-pro' })).rejects.toThrow('was begun with deepseek-flash')
+    await expect(run(['page'], { from: { part: 'page', step: 'ask' }, model: 'deepseek-v4-pro' })).rejects.toThrow('was begun with deepseek-flash')
   })
 })
 
@@ -637,7 +637,7 @@ describe('waiting for the platform', () => {
     expect(await api.call('specs.agentChats.get', { params })).toBe('there' as never)
     const once = twice(refused(504, 'timeout', 'Too late.'))
     const cancel = once.api.call('specs.agentChats.cancel', { params })
-    expect(cancel).rejects.toThrow('Too late.')
+    await expect(cancel).rejects.toThrow('Too late.')
     await cancel.catch(() => {})
     expect(once.tries()).toBe(1)
   })

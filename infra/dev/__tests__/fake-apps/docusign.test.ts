@@ -80,7 +80,7 @@ describe('sign-in', () => {
     const { private_key: second } = await act('rsa_key', {}) as { private_key: string }
     expect((await shows(statement({ sub: docusignUser('adam') }, second))).status).toBe(200)
     for (let i = 0; i < 3; i++) await act('rsa_key', {})
-    expect(act('rsa_key', {})).rejects.toThrow('maximum of 5')
+    await expect(act('rsa_key', {})).rejects.toThrow('maximum of 5')
   })
 })
 
@@ -96,7 +96,7 @@ describe('sending', () => {
       status: 'sent', emailSubject: 'Contract 1', recipients: { recipientCount: '3', currentRoutingOrder: '1', signers: [{ name: 'Kim Kunde', status: 'sent', routingOrder: '1' }, { status: 'created' }], carbonCopies: [{ status: 'created' }] },
       envelopeDocuments: [{ documentId: '1', name: 'Contract.pdf', type: 'content' }, { documentId: 'certificate', type: 'summary' }],
     })
-    expect(act('sign', { envelope: 'Contract 1', who: 'sam@acme.test' })).rejects.toThrow('not the turn')
+    await expect(act('sign', { envelope: 'Contract 1', who: 'sam@acme.test' })).rejects.toThrow('not the turn')
     await act('look', { envelope: 'Contract 1', who: 'kim@kunde.test' })
     expect(envelope('Contract 1').state).toBe('sent')
     await act('sign', { envelope: 'Contract 1', who: 'kim@kunde.test' })

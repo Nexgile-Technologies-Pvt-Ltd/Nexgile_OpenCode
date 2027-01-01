@@ -249,7 +249,7 @@ describe('a thing with many rows of which the map says which one counts', () => 
   })
   test('a source that is away says so once, and nobody waits for its keys', async () => {
     const source: Source = { mostKeys: () => 100, async *ask() { await Bun.sleep(1); throw new Error('The ERP does not answer.') } }
-    expect(runPlan(plan("select kunnr from customer where country = 'DE'", { rowsOf: () => 5_200_000 }, MOVED), source, { asker })).rejects.toThrow('The ERP does not answer.')
+    await expect(runPlan(plan("select kunnr from customer where country = 'DE'", { rowsOf: () => 5_200_000 }, MOVED), source, { asker })).rejects.toThrow('The ERP does not answer.')
   })
 })
 

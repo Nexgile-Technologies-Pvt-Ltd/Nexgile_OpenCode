@@ -112,7 +112,7 @@ test('one that ends by itself says so with its last words; without a phone the s
   await programs.start('phone-1', 0, 'android-15')
   await until(() => ended.length === 2)
   expect(asked).toHaveLength(2)
-  expect(programs.open(5037)).rejects.toThrow('The phone went away.')
+  await expect(programs.open(5037)).rejects.toThrow('The phone went away.')
 })
 
 test('without virtualisation it is told to calculate the processor', async () => {

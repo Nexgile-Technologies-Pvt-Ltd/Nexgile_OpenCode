@@ -17,6 +17,7 @@ import { resolve } from 'path'
 export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'infra/dr/__tests__/tables-list.test.ts', keeps: 'infra/dr/tables.json lists every table a migration makes' },
   { path: 'packages/db/src/__tests__', keeps: 'migration files: numbers without a gap, names, additive changes' },
+  { path: 'scripts/__tests__/waited-for-refusals.test.ts', keeps: 'every expect(…).rejects and expect(…).resolves of a test has its "await": from Bun 1.5 on nothing else waits for it' },
   { path: 'scripts/__tests__/looked-for.test.ts', keeps: 'every search field of the Runtime, the Console and Studio finds a text with and without its marks' },
   { path: 'scripts/__tests__/press-when-let-go.test.ts', keeps: 'a button, a link and an option act when they are let go, and not while the button is still down' },
   { path: 'scripts/__tests__/data-inventory.test.ts', keeps: 'docs/privacy/data-inventory.md names every table and column with personal data' },

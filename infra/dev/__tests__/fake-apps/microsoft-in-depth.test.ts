@@ -112,7 +112,7 @@ describe('files', () => {
     expect((await call(eddie, 'POST', at('Loan.txt', '/checkin'), { comment: 'x'.repeat(1_024) })).status).toBe(400)
     // what was written since the check-out goes when it is given up
     expect((await call(eddie, 'POST', at('Loan.txt', '/discardCheckout'))).status).toBe(204)
-    expect((await fetch((await call(eddie, 'GET', at('Loan.txt'))).body['@microsoft.graph.downloadUrl'])).text()).resolves.toBe('One')
+    await expect((await fetch((await call(eddie, 'GET', at('Loan.txt'))).body['@microsoft.graph.downloadUrl'])).text()).resolves.toBe('One')
   })
 })
 

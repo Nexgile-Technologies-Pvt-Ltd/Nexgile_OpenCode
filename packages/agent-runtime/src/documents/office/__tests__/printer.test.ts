@@ -46,7 +46,7 @@ describe('a PDF', () => {
 
   test('is waited for while the service is away, or the server has no memory left', async () => {
     const away = new NotNow('The service is away.')
-    expect(createPrinter(says(away)).print(TYPES.docx, FILE)).rejects.toBe(away)
+    await expect(createPrinter(says(away)).print(TYPES.docx, FILE)).rejects.toBe(away)
     const failure = await createPrinter(says({ ok: false, why: 'no_room' })).print(TYPES.docx, FILE).then(() => null, (error: unknown) => error)
     expect(NotNow.is(failure)).toBe(true)
   })

@@ -937,7 +937,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
     for (const source of ['api', 'agent', 'automation', 'mcp'] as const) {
       const actor = { userId: P.owner.userId, source } as Parameters<typeof confirmRule>[3]
       const principal = { kind: 'user', userId: P.owner.userId } as unknown as Parameters<typeof confirmRule>[2]
-      expect(w.t.db.withOrg(A, (tx) => confirmRule(tx, { audit: w.deps.auditSink }, principal, actor, documentId, one!.id, { text: one!.text }, new Date()), { userId: P.owner.userId })).rejects.toMatchObject({ code: 'forbidden' })
+      await expect(w.t.db.withOrg(A, (tx) => confirmRule(tx, { audit: w.deps.auditSink }, principal, actor, documentId, one!.id, { text: one!.text }, new Date()), { userId: P.owner.userId })).rejects.toMatchObject({ code: 'forbidden' })
     }
     expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 3 })
     for (const who of [P.editor, P.admin, P.owner]) {

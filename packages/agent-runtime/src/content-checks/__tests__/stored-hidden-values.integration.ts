@@ -98,7 +98,7 @@ describe('hidden values in the database', () => {
     await values.signsFor(ref, [card(CARD)])
     const [sign] = await values.signsFor(thief, [card(OTHER_CARD)])
     await owner`update hidden_values set ciphertext = (select ciphertext from hidden_values where case_id = ${ref.caseId} and area_id = 'finance') where case_id = ${thief.caseId}`
-    expect(values.valuesOf(thief, [sign!])).rejects.toBeInstanceOf(CannotDecrypt)
+    await expect(values.valuesOf(thief, [sign!])).rejects.toBeInstanceOf(CannotDecrypt)
   })
 
   test('after a change of the key a value keeps its sign, and new values take the new key', async () => {
