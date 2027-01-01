@@ -29,6 +29,9 @@ describe('the words of a table of verdicts (EAS-6)', () => {
     const says = { right: ['ok', 'O.K.', ' RIGHT ', 'Stimmt!', 'oui', '✓'], nearly: ['almost', 'nicht ganz'], wrong: ['No', 'falsch', 'not right', 'Nicht richtig'], handbook: ['see handbook'], unknown: ['?', 'keine Ahnung', "I don't know", 'I don’t know'] } as const;
     for (const [verdict, cells] of Object.entries(says)) for (const cell of cells) expect([cell, verdictOfCell(cell)]).toEqual([cell, verdict as never]);
     for (const cell of ['', ' ', 'hmm', 'ok but not on Mondays', 'right?', 'right or wrong', 'not wrong', 'constructor', '__proto__', '=TRUE()', '1', 'x']) expect([cell, verdictOfCell(cell)]).toEqual([cell, null]);
+    // as LibreOffice and Excel save "100%" that somebody typed into a cell of their own
+    expect(['100%', '100.00 %', '100,00%', '100.00%', '100'].map(surenessOfCell)).toEqual(['sure', 'sure', 'sure', 'sure', 'sure']);
+    expect(['80 %', '100.50 %', '1,00', '1000 %'].map(surenessOfCell)).toEqual([null, null, null, null]);
     expect([surenessOfCell('very sure'), surenessOfCell('ziemlich'), surenessOfCell('banana'), surenessOfCell('')]).toEqual(['sure', 'fairly', null, null]);
   });
 
