@@ -2791,9 +2791,11 @@ await db.withOrg(orgId, async (tx) => {
   the row or changes its key.
 - Two transactions that hold the same rows take them in the same order, whatever the caller's list looks like: the lock of an order or a number
   (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. A test run comes before
-  its tests, the work items before the statuses of the board. Two tests try it: each runs fourteen changes of one project in the same moment, chosen by
+  its tests, the work items before the statuses of the board. Three tests try it. Two run fourteen changes of one project in the same moment, chosen by
   chance. `CHANCE_MS=60000 bun test ./apps/platform-api/src/testing/__tests__/at-once.integration.ts` has test runs, bugs and feedback;
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/__tests__/api.integration.ts -t 'chosen by chance'` has the routes of Specs.
+  In the third three people work and type in a project while an agent writes in it, and nothing of theirs may go:
+  `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/recovery/__tests__/beside-people.integration.ts`.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

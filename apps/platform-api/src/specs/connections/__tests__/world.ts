@@ -62,6 +62,7 @@ export async function connectionsWorld(name: string, options: Parameters<typeof 
   const sctx: SpecsContext = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   const stopLinks = startDesignDocs({ db: w.t.db, logger: quiet })
   // a source is named at a place of the live document
+  const webSockets = new WebSocketRouteRegistry()
   const collab = await startCollab({
     db: w.t.db,
     config: { ...w.deps.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 20, materializeMaxMs: 100 },
@@ -69,7 +70,7 @@ export async function connectionsWorld(name: string, options: Parameters<typeof 
     authenticator: w.deps.authenticator,
     audit: w.deps.auditSink,
     now: () => w.clock.now,
-    webSockets: new WebSocketRouteRegistry(),
+    webSockets,
     flags: w.deps.flags,
   })
   const org = `/api/v1/orgs/${A}`
@@ -84,6 +85,8 @@ export async function connectionsWorld(name: string, options: Parameters<typeof 
 
   const x = {
     w, c, A, P, org, ok,
+    /** For a server that people open pages on (`startServers`). */
+    webSockets,
 
     async project(o: { guest?: boolean } = {}): Promise<Project> {
       const key = `CO${(++made).toString(36).toUpperCase().padStart(2, '0')}`
