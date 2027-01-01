@@ -2,7 +2,8 @@
  * The settings pages' dialog (WEB-07): a native `<dialog>` opened with `showModal()`, as WEB-04's delete dialog. The
  * browser keeps the focus inside and the page behind inert; when it closes the focus goes back to the button that
  * opened it, or near it when its row is gone (`focusPlace`). Escape and clicks on the backdrop cancel it unless an action is running (`busy`). A double click on its last
- * button presses nothing on the page behind it. A link in it to a page of the app closes it.
+ * button presses nothing on the page behind it. A link in it to a page of the app closes it. A press that is refused leads to the first field
+ * that has to be changed.
  *
  * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
  * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
@@ -12,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from './DialogSections'
 import { noteClosed } from '../../shell/left-typing'
 import { focusPlace } from './focus-place'
+import { leadToFault } from './lead-to-fault'
 import { dropSecondClick } from './second-click'
 
 /** Pages with several dialogs can use the same scroll layout for all of them, including confirmations. */
@@ -92,6 +94,7 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
           event.preventDefault()
           event.stopPropagation()
           onSubmit?.(event)
+          leadToFault(event.currentTarget)
         }}
         className={scroll ? `${DIALOG_SCROLL_LAYOUT} ${steady ? 'h-144 [&>[data-dialog-body]]:flex-1' : ''}` : 'flex flex-col gap-4 p-5'}
       >
