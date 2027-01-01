@@ -282,7 +282,7 @@ export class LocalFolders {
       } catch (error) {
         // What this computer cannot remember it could not stop after a restart either: nothing is shared
         this.o.log.warn(`[local-folders] The share could not be kept: ${error instanceof Error ? error.message : String(error)}`)
-        await this.forget(null, share).catch(() => {})
+        await this.forget(null, share)
         void this.tell()
         this.changed()
         return { ok: false, why: 'failed' }
@@ -360,6 +360,11 @@ export class LocalFolders {
     await rename(next, this.file)
   }
 
+  /** For what nobody waits for: what cannot be written is known until the app is closed, and is said in the log. */
+  private async keepIfItCan(kept: Kept): Promise<void> {
+    await this.keep(kept).catch((error: unknown) => this.o.log.warn(`[local-folders] What is shared could not be kept: ${error instanceof Error ? error.message : String(error)}`))
+  }
+
   private async begin(share: Share, secret: string): Promise<void> {
     const make = this.o.commands ?? ((options) => new LocalCommands(options))
     const files = new LocalFiles({ folders: share.folders, home: this.home, places: [...this.o.places(), this.o.dir] })
@@ -407,9 +412,10 @@ export class LocalFolders {
     })
   }
 
+  /** A share that ended stays ended, also on a full disk: without its secret the next start does not go on with it. */
   private async forget(ended: Kept['ended'], untold: Share | null): Promise<void> {
-    await this.keep({ ...this.kept, share: null, ended, untold: [...this.kept.untold, ...(untold ? [untoldOf(untold)] : [])].slice(-50) })
-    await this.o.secret.delete().catch(() => {})
+    await this.keepIfItCan({ ...this.kept, share: null, ended, untold: [...this.kept.untold, ...(untold ? [untoldOf(untold)] : [])].slice(-50) })
+    await this.o.secret.delete().catch((error: unknown) => this.o.log.warn(`[local-folders] The secret of a share that ended could not be deleted: ${error instanceof Error ? error.message : String(error)}`))
     this.changed()
   }
 
@@ -424,7 +430,7 @@ export class LocalFolders {
         // what is refused now is refused later too
         if (!(error instanceof PlatformApiError) || error.status >= 500 || error.status === 429 || error.status === 401) continue
       }
-      await this.inTurn(() => this.keep({ ...this.kept, untold: this.kept.untold.filter(({ id }) => id !== one.id) }))
+      await this.inTurn(() => this.keepIfItCan({ ...this.kept, untold: this.kept.untold.filter(({ id }) => id !== one.id) }))
     }
   }
 
