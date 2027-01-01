@@ -68,7 +68,7 @@ test('Enter twice, two tabs, Back and Forward and a reload in the middle: one qu
   await useModel(org, model)
   await open(page, org)
   await fill(page, CUSTOMERS, customers)
-  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), dialog(page).locator('[data-save-question]').click({ force: true }).catch(() => {})])
+  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), dialog(page).locator('[data-save-question]').click({ force: true, timeout: 5_000 }).catch(() => {})])
   await expect(dialog(page)).toHaveCount(0)
   await expect(row(page, CUSTOMERS)).toHaveCount(1)
   expect(await all(page, org)).toEqual([CUSTOMERS])

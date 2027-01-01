@@ -125,7 +125,8 @@ export default function AskPage({ rest }: MapTabProps) {
           {value.waits !== 'off' && (
             <AskedBefore
               orgId={orgId} slug={slug} shown={id} stamp={ends}
-              onForgotten={(ids) => {
+              onForgotten={(one) => {
+                const ids = one === 'all' ? one : book.withTheWordsOf(one)
                 const isShown = id !== null && (ids === 'all' || ids.includes(id))
                 book.forget(ids)
                 if (isShown) leadOn(askPath(slug), { replace: true })

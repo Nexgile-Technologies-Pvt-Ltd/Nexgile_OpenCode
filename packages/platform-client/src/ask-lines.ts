@@ -11,6 +11,9 @@ const QUIET_MS = 45_000
 /** After a line that broke. Another copy of the platform takes a question over after 20 seconds. */
 export const ASK_AGAIN_MS = [500, 3_000, 10_000, 20_000] as const
 
+/** The words by which two questions are the same one, however they were typed: the platform counts them in one way, and a list shows them once. */
+export const wordsAsked = (question: string): string => question.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').replace(/[\s?!.]+$/u, '').trim()
+
 /** Nobody of ours said no: the line broke. */
 export class AskLineBroken extends Error {
   constructor() {

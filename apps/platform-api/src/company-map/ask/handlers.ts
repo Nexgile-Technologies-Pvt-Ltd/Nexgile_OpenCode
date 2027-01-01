@@ -141,7 +141,7 @@ export function mapAskHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [
     'companyMap.ask.forget': {
       ...forgets,
       handle: (ctx, { params: { orgId, questionId } }) => inOrg(ctx, orgId, 'forget', async (tx) => {
-        const forgotten = await asked.forgetAsked(tx, actingPerson(ctx), [questionId])
+        const forgotten = await asked.forgetAsked(tx, actingPerson(ctx), questionId)
         // one of somebody else is not there, like one that nobody has
         if (forgotten === 0) throw new ApiError('not_found', 'You have no question with this id any more.')
         return { forgotten }

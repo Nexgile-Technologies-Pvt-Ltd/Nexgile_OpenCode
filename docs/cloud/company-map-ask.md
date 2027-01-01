@@ -15,7 +15,8 @@ Somebody who wants a number types a question and gets an answer with what it res
 - **Why there is no answer**, and [what comes closest and can be answered](questions-over-several-sources.md#all-or-nothing): nobody has said what a word means, the sources have nothing about it, it asks what will be, it may
   not be seen, it asks for a list or for a reason, it wants something changed, or it is no question about the company.
 - **The next question goes on from the last one**: "and in Berlin?", "by month".
-- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. They can delete what they asked, one by one or all at once.
+- **What they asked before**, for 90 days. It is theirs alone: nobody else sees it, also not whoever looks after the databases. Words that they
+  asked more than once stand there once, with the last time. They can delete what they asked, one by one or all at once, and it goes for each time that they asked it.
 
 ## Where a person asks
 

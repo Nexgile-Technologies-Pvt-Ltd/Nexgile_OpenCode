@@ -4,9 +4,9 @@
  *
  * GET    /api/v1/orgs/:orgId/company-map/ask                       companyMap.ask.start     org.read: whether the person can ask here, and what fits them
  * POST   /api/v1/orgs/:orgId/company-map/ask                       companyMap.ask           data.ask
- * GET    /api/v1/orgs/:orgId/company-map/ask/questions             companyMap.ask.questions data.ask, and their own alone
+ * GET    /api/v1/orgs/:orgId/company-map/ask/questions             companyMap.ask.questions data.ask, and their own alone: words that were asked more than once, one time
  * DELETE /api/v1/orgs/:orgId/company-map/ask/questions             companyMap.ask.forgetAll data.ask, and their own alone
- * DELETE /api/v1/orgs/:orgId/company-map/ask/questions/:questionId companyMap.ask.forget    data.ask, and their own alone
+ * DELETE /api/v1/orgs/:orgId/company-map/ask/questions/:questionId companyMap.ask.forget    data.ask, and their own alone: each time that its words were asked
  *
  * USE-2 (#2466): a program on somebody's computer, signed in as them or with a token of theirs that has `data:read`, asks the same way (docs/terminal/data.md):
  *

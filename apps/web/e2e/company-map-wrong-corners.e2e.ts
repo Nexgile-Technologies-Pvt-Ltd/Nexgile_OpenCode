@@ -54,7 +54,7 @@ test('Enter twice, two tabs, a reload and Back and Forward while the agent looks
   await button(one).click()
   await field(page, 'words').fill('There have to be fewer.')
   await field(page, 'number').fill('371')
-  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), send(page).click({ force: true }).catch(() => {})])
+  await Promise.all([page.keyboard.press('Enter'), page.keyboard.press('Enter'), send(page).click({ force: true, timeout: 5_000 }).catch(() => {})])
   await expect(dialog(page)).toHaveCount(0)
   expect(new Set(sent).size, 'one thing was said').toBe(1)
   await expect(became(one)).toHaveAttribute('data-wrong-state', 'looking')
