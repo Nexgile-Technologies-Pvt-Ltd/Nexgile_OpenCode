@@ -3,6 +3,7 @@ title: Share of cancelled orders
 description: "Cancelled orders out of all orders, by their number. Orders of our test accounts do not count."
 thing: order
 formula: 100 * count(state == "X") / count()
+where: not customer.is_test
 unit: "%"
 day: ordered_on
 known: { from: 2026-01-01, to: 2026-12-31, where: channel == "10", is: "6.16" }

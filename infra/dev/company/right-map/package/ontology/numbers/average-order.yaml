@@ -3,8 +3,9 @@ title: Worth of an order
 description: "What an order is worth on average, in euros. The same orders count as in the turnover."
 thing: order
 formula: sum(net_amount) / count()
-where: state != "X"
+where: state != "X" and not customer.is_test
 unit: EUR
+rates: { object: rate }
 day: ordered_on
 known: { from: 2026-12-01, to: 2026-12-31, is: "1033.17" }
 state: approved

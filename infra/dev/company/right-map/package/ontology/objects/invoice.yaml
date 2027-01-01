@@ -9,7 +9,7 @@ fields:
   written_on: { type: string, format: date, title: Written on, column: FKDAT, agents_may: [show, group] }
   due_on: { type: string, format: date, title: Due on, column: ZFBDT, agents_may: [show, group] }
   paid_on: { type: string, nullable: true, format: date, title: Paid on, column: AUGDT, description: "Empty as long as nobody has paid.", agents_may: [show, group] }
-  amount: { type: string, format: decimal, title: Amount, column: NETWR, description: "In the currency of the order.", agents_may: [show, add_up] }
+  amount: { type: string, format: decimal, currency_field: currency, title: Amount, column: NETWR, description: "In the currency of the order.", agents_may: [show, add_up] }
   currency: { type: string, title: Currency, column: WAERK, enum: [EUR, USD], agents_may: [show, group] }
   cancelled: { type: string, nullable: true, title: Cancelled, column: FKSTO, description: "X when it was cancelled.", agents_may: [show, group] }
 questions:

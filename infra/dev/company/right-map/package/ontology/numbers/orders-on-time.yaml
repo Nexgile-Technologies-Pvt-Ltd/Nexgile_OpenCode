@@ -3,7 +3,7 @@ title: Orders on time
 description: "How many of a hundred orders left our house on the promised day or before, by the day on which they left."
 thing: order
 formula: 100 * count(sent_on <= promised_on) / count()
-where: state != "X"
+where: state != "X" and not customer.is_test
 unit: "%"
 day: sent_on
 known: { from: 2026-12-01, to: 2026-12-31, is: "79.21" }

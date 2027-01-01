@@ -2,11 +2,11 @@ id: pieces-sold
 title: Pieces sold
 description: The pieces in all orders that count for the turnover.
 thing: order
-formula: sum(pieces)
-where: state != "X"
+formula: sum(order_line.pieces)
+where: state != "X" and not customer.is_test
 unit: pieces
 day: ordered_on
-known: { from: 2026-01-01, to: 2026-12-31, where: product_no == "000000000000000020", is: "24609" }
+known: { from: 2026-01-01, to: 2026-12-31, where: order_line.product_no == "000000000000000020", is: "24609" }
 state: approved
 source: { kind: person, ref: The lead of finance }
 owner: role:finance-head

@@ -21,7 +21,9 @@ const MOST_KEYS = 2_000
 export function rightAskable(): Askable {
   const read = readPackage(filesOfRightMap())
   if (!read.ok) throw new Error(read.problems.map(({ message }) => message).join('\n'))
-  const map = read.package.model as PackageModel
+  const map = structuredClone(read.package.model) as PackageModel
+  // these queries write down the rate of each month themselves. Of amounts that name their currency the language does not take that from anybody: for them there are the numbers of the map
+  for (const { fields } of Object.values(map.objects)) for (const field of Object.values(fields)) if (field.type === 'string') delete field.currency_field
   return askableOf(map, Object.keys(map.objects), () => true, ['staff'], { things: Object.keys(map.things), connections: Object.keys(SCHEMAS) })
 }
 
