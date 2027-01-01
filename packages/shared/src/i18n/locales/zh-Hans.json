@@ -16129,7 +16129,6 @@
   "steering.referenceMissing": "未找到",
   "steering.referenceOtherRepository": "在代码仓库 {{repository}} 中",
   "steering.referenceOutside": "在此文件夹之外：未添加。只有全局 steering 文件才能引用它",
-  "steering.rowLabel": "{{name}}（{{scope}}，{{inclusion}}）",
   "steering.saveFailed": "无法保存 steering 文件",
   "steering.saveFile": "保存 steering 文件",
   "steering.saved": "已保存 {{name}}",

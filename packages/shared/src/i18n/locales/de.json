@@ -16903,7 +16903,6 @@
   "steering.referenceMissing": "Nicht gefunden",
   "steering.referenceOtherRepository": "Im Repository {{repository}}",
   "steering.referenceOutside": "Außerhalb dieses Ordners: nicht hinzugefügt. Nur eine globale Steuerungsdatei kann sie nennen",
-  "steering.rowLabel": "{{name}} ({{scope}}, {{inclusion}})",
   "steering.saveFailed": "Die Steering-Datei konnte nicht gespeichert werden",
   "steering.saveFile": "Steering-Datei speichern",
   "steering.saved": "{{name}} gespeichert",

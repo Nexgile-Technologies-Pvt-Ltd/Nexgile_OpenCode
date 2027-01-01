@@ -159,6 +159,8 @@
 
 .legal-page [data-legal-text] :is(td, th) {
   padding: 0.875rem 1rem;
+  /* A narrow column is as wide as its longest word: "anywhere" of the page would let it cut "Number" into two lines */
+  overflow-wrap: break-word;
 }
 
 .legal-page [data-legal-text] th {
@@ -182,7 +184,6 @@
 @container (width < 60rem) {
   .legal-page [data-legal-text] :is(td, th) {
     padding: 0.75rem 0.625rem;
-    overflow-wrap: normal;
   }
 }
 
@@ -202,7 +203,6 @@
 
   .legal-page [data-legal-text] td {
     padding: 0.625rem 1rem;
-    overflow-wrap: anywhere;
   }
 
   .legal-page [data-legal-text] td:first-child {

@@ -16128,7 +16128,6 @@
   "steering.referenceMissing": "見つかりません",
   "steering.referenceOtherRepository": "リポジトリ {{repository}} 内",
   "steering.referenceOutside": "このフォルダーの外にあるため追加されません。グローバルの steering ファイルからのみ指定できます",
-  "steering.rowLabel": "{{name}}（{{scope}}、{{inclusion}}）",
   "steering.saveFailed": "steering ファイルを保存できませんでした",
   "steering.saveFile": "steering ファイルを保存",
   "steering.saved": "{{name}} を保存しました",

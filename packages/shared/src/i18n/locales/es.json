@@ -17548,7 +17548,6 @@
   "steering.referenceMissing": "No encontrado",
   "steering.referenceOtherRepository": "En el repositorio {{repository}}",
   "steering.referenceOutside": "Fuera de esta carpeta: no se añade. Solo un archivo de dirección global puede nombrarlo",
-  "steering.rowLabel": "{{name}} ({{scope}}, {{inclusion}})",
   "steering.saveFailed": "No se pudo guardar el archivo de dirección",
   "steering.saveFile": "Guardar archivo de dirección",
   "steering.saved": "Se guardó {{name}}",

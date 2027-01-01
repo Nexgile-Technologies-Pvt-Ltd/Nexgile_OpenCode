@@ -583,11 +583,10 @@ test.describe('the Tasks board', () => {
     await expect(subtasks).toHaveAttribute('aria-expanded', 'true')
     await expect(done.getByRole('button', { name: /List the changes/ }).last()).toBeVisible()
     // Known issues of the shared app's board and lists, not of the cloud page (reported in #473's closing comment):
-    // a task tile is one control holding its edit, subtasks and status buttons; a session list row (an option) holds
-    // its sub-session toggle and label chips; a Recents row holds its sub-session toggle (axe nested-interactive).
+    // a session list row (an option) holds its sub-session toggle and label chips; a Recents row holds its sub-session
+    // toggle (axe nested-interactive).
     await expectNoSeriousViolations(page, {
       allow: [
-        { rule: 'nested-interactive', selector: '[data-slot="context-menu-trigger"][role="button"]' },
         { rule: 'nested-interactive', selector: 'button[role="option"].entity-row-btn' },
         { rule: 'nested-interactive', selector: 'button[data-history-mode]' },
       ],

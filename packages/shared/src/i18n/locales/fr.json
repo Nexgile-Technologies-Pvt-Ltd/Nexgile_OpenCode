@@ -17547,7 +17547,6 @@
   "steering.referenceMissing": "Introuvable",
   "steering.referenceOtherRepository": "Dans le dépôt {{repository}}",
   "steering.referenceOutside": "Hors de ce dossier : non ajouté. Seul un fichier de steering global peut le nommer",
-  "steering.rowLabel": "{{name}} ({{scope}}, {{inclusion}})",
   "steering.saveFailed": "Impossible d’enregistrer le fichier de steering",
   "steering.saveFile": "Enregistrer le fichier de steering",
   "steering.saved": "{{name}} enregistré",

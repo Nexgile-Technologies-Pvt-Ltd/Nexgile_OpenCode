@@ -17548,7 +17548,6 @@
   "steering.referenceMissing": "Não encontrado",
   "steering.referenceOtherRepository": "No repositório {{repository}}",
   "steering.referenceOutside": "Fora desta pasta: não adicionado. Só um arquivo de steering global pode nomeá-lo",
-  "steering.rowLabel": "{{name}} ({{scope}}, {{inclusion}})",
   "steering.saveFailed": "Não foi possível salvar o arquivo de steering",
   "steering.saveFile": "Salvar arquivo de steering",
   "steering.saved": "{{name}} salvo",

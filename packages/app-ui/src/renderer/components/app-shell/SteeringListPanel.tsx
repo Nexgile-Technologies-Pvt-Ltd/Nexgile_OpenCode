@@ -130,7 +130,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
       groups={groups}
       getKey={steeringKey}
       className={className}
-      containerProps={{ 'data-list-role': 'steering', role: 'list', 'aria-label': t('steering.listLabel') }}
+      containerProps={{ 'data-list-role': 'steering', role: 'group', 'aria-label': t('steering.listLabel') }}
       emptyState={result ? (
         <EntityListEmptyScreen
           icon={<Compass />}
@@ -155,7 +155,6 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
             subtitle={subtitle}
             isSelected={selectedKey === steeringKey(file).toLowerCase()}
             onClick={() => navigate(routes.view.steering({ scope: file.scope, name: file.name }))}
-            buttonProps={{ 'aria-label': t('steering.rowLabel', { name: file.name, scope: t(`steering.scope.${file.scope}`), inclusion: inclusionLabel(file.inclusion) }) }}
             dataAttributes={{ 'data-steering-scope': file.scope, 'data-steering-name': file.name }}
           />
         )
