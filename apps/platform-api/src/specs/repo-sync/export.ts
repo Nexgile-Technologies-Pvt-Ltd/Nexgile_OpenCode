@@ -665,7 +665,8 @@ async function writeExportVersions(env: ExportEnv, orgId: string, row: ExportRow
     orgId,
     async (tx) => {
       const sel = await loadSelection(tx, row.projectId, { specIds: row.specIds, projectDocuments: row.includeProjectDocuments, repositoryId: row.repositoryId })
-      return [...sel.specs.flatMap((s) => exportedDocuments(s).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
+      // by id, as everybody takes several pages at once
+      return [...sel.specs.flatMap((s) => exportedDocuments(s).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)].sort()
     },
     { name: 'specs.repo_sync.export.documents' },
   )
