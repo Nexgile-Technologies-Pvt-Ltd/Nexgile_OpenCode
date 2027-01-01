@@ -1298,17 +1298,19 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
   // the watchdog took this turn for lost meanwhile: the run, and its session on the runner, belong to another turn
   if (now?.status === 'running' && !onIt) return
   const recorded = result.recorded || (now?.currentExecutionId === executionId && now.turnRecorded)
+  // what the turn saw belongs to the result that it left, never to one that a person recorded meanwhile
+  let isItsResult = recorded
   let failed: { code: TestAgentRunError; detail: string } | null = null
   if (!recorded && onIt) {
-    if (result.kind === 'error' && result.error === 'timeout') await recordBlocked(env, turn, BLOCKED_COMMENTS.timeout(Math.round(env.config.executionTimeoutMs / 60_000)))
-    else if (result.kind === 'error' && result.error === 'cost_limit') await recordBlocked(env, turn, BLOCKED_COMMENTS.cost(turn.maxCostUsd))
-    else if (result.kind === 'done') await recordBlocked(env, turn, BLOCKED_COMMENTS.noRecord())
+    if (result.kind === 'error' && result.error === 'timeout') isItsResult = await recordBlocked(env, turn, BLOCKED_COMMENTS.timeout(Math.round(env.config.executionTimeoutMs / 60_000)))
+    else if (result.kind === 'error' && result.error === 'cost_limit') isItsResult = await recordBlocked(env, turn, BLOCKED_COMMENTS.cost(turn.maxCostUsd))
+    else if (result.kind === 'done') isItsResult = await recordBlocked(env, turn, BLOCKED_COMMENTS.noRecord())
     else if (result.error === 'tools_unreachable' || result.error === 'browser_unavailable') failed = { code: 'runner_unavailable', detail: result.error }
     else if (result.detail === SPEC_AGENT_BUDGET_ENDED) failed = { code: SPEC_AGENT_BUDGET_ENDED, detail: SPEC_AGENT_BUDGET_ENDED }
     else failed = { code: 'turn_failed', detail: result.error ?? 'turn_failed' }
   }
   const names = now?.currentExecutionId === executionId ? now.turnEvidence : []
-  const stored = await storeEvidence(env, turn, rt, result.evidence ?? [], names)
+  const stored = isItsResult ? await storeEvidence(env, turn, rt, result.evidence ?? [], names) : { stored: 0, skipped: 0 }
   env.logger.info('Agent run turn ended', {
     event: 'tests.agent_run.turn_ended',
     agent_run_id: row.id,
