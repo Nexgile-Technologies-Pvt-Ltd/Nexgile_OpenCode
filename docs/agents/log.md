@@ -257,7 +257,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `sign_in_check_failed` | error | The look at who may still work here did not work | Nothing |
 | `groups_left_out` | warn | The service has left out the groups of a person because there are too many | [runtime.md](runtime.md#signing-in) |
 | `no_emails` | warn | The setting `mail` is missing, so nobody gets an email | Name your mail server ([runtime.md](runtime.md#settings)) |
-| `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |
+| `mail_server_does_not_take_emails` | warn | The mail server does not answer or refuses the login. `why`: what to repair, where the Runtime knows it | Go by the `code` ([approvals.md](approvals.md#when-an-email-does-not-go-out)) |
 | `people.mail_failed`, `people.outside_mail_failed` | warn | An email did not go out. `ends`: nobody tries it again | The same |
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
 | `people.no_address` | warn | A person has no email address, so nobody can write to them | Enter it in your sign-in service |

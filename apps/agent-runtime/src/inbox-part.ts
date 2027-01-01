@@ -2,13 +2,15 @@
 import type { ClassDesk } from '@nexgile/agent-runtime/classes'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
-import { fileMailer, InboxClockwork, MailRefused, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
+import { fileMailer, InboxClockwork, MailDelayed, MailRefused, OutsideDesk, OutsideRules, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type OutsideParts, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { PlanDesk } from '@nexgile/agent-runtime/plans'
+import { type AzureParts, azureLogin, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { hasSignedInSince, readWhereabouts, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
+import type { Environment } from './models-part.ts'
 import type { Part } from './parts.ts'
 import type { MailSettings, Settings } from './settings.ts'
 
@@ -30,7 +32,17 @@ export interface Inbox {
   part: Part
 }
 
-const mailerOf = (mail: MailSettings, store: Store): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : onlyToTesters(smtpMailer(mail), store))
+/** What the program has to sign in to a mail server with: its way to the internet, and the variables and the folder of its secrets. */
+type SignsInWith = Pick<AzureParts, 'fetch' | 'now'> & { env: Environment; folder: string }
+
+/** Microsoft switches passwords off for its mail servers in 2027. https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth */
+export function microsoftMailer({ mailbox, from, server, ...identity }: Extract<MailSettings, { kind: 'microsoft365' }>, { env, folder, ...parts }: SignsInWith): Mailer {
+  const login = azureLogin({ ...identity, setting: 'mail.microsoft365.access' }, { ...parts, own: localSecrets(env, folder), env })
+  return smtpMailer({ url: `smtp://${server}`, from, requireTls: true, token: { user: mailbox, get: (refused) => login.token(refused) } })
+}
+
+const mailerOf = (mail: MailSettings, store: Store, outside: SignsInWith): Mailer =>
+  mail.kind === 'folder' ? fileMailer(mail.folder) : onlyToTesters(mail.kind === 'smtp' ? smtpMailer(mail) : microsoftMailer(mail, outside), store)
 
 /**
  * Of a Runtime that was made from a copy of another one, only who has signed in there gets an email: it knows everybody whom the first one knows, and a question
@@ -58,15 +70,15 @@ function onlyToTesters(mailer: Mailer, store: Store): Mailer {
 }
 
 /** `isInTests`: the tests of a package, in which nobody gets an email and every address may stand there. */
-export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; log: Log; clock: Clock }): Inbox {
-  const { settings, store, record, engine, content, classes, harm, files, designs, isInTests, log, clock } = base
+export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; signsInWith: Omit<SignsInWith, 'folder'>; log: Log; clock: Clock }): Inbox {
+  const { settings, store, record, engine, content, classes, harm, files, designs, isInTests, signsInWith, log, clock } = base
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) || classes.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
   const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, ...(isInTests && { isInTests }) }
   const deps = { store, record, engine, content, classes, ...(harm && { harm }), clock, log, looksIntoFiles, outside: parts }
   const [approvals, questions] = [new PostgresApprovals(deps), new PostgresQuestions(deps)]
   // one for everything, so that a mail server sees one program
   let mailer: Mailer | null = null
-  const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail, store))
+  const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail, store, { ...signsInWith, folder: settings.folder }))
   const shared: Inbox['mailer'] = settings.mail && { send: (mail) => open()!.send(mail) }
   const desk = new OutsideDesk(deps, { questions, approvals, mailer: shared })
   return { approvals, questions, plans: new PlanDesk(deps), outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, open, settings, log) }
@@ -84,7 +96,7 @@ function inboxPart(deps: PeopleDeps & { clock: Clock }, open: () => Mailer | nul
       // Nobody waits for it, and nothing stops because of it: the emails go out when the server is there. But whoever starts the program
       // hears now that a setting is wrong, and not when the first approval waits. When it is right, what could not go out before goes out now.
       const clockwork = new InboxClockwork(deps, { mail: mailer && { mailer, address: `${address.origin}${address.path}` } })
-      void clockwork.hurryMails(over.signal).catch((err: unknown) => log.warn('mail_server_does_not_take_emails', errorWords(err)))
+      void clockwork.hurryMails(over.signal).catch((err: unknown) => log.warn('mail_server_does_not_take_emails', { ...errorWords(err), ...(err instanceof MailDelayed && err.why !== undefined && { why: err.why }) }))
       working = clockwork.run(over.signal)
     },
     // Without `check`: when a mail server is away, the program can do its work all the same

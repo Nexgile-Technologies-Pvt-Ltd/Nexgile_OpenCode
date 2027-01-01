@@ -231,7 +231,11 @@ export type ObjectSettings =
   | { kind: 'azure'; address: string; container: string; prefix?: string; access: AzureAccess; signInAddress: string; audience: string }
 
 /** Where the emails of the inbox go: to a mail server, or as files into a folder, for trying the Runtime out. */
-export type MailSettings = { kind: 'smtp'; url: string; from: string; requireTls: boolean } | { kind: 'folder'; folder: string }
+export type MailSettings =
+  | { kind: 'smtp'; url: string; from: string; requireTls: boolean }
+  /** A mailbox of Microsoft 365, which takes no password: the program signs in as an application of the company. `server`: with its port. */
+  | { kind: 'microsoft365'; mailbox: string; from: string; server: string; access: AzureAccess; signInAddress: string; audience: string }
+  | { kind: 'folder'; folder: string }
 
 /** A system of the customer that the Runtime sends something to. The texts of `tls` are certificates and a key as PEM. */
 export interface TargetSettings {
@@ -845,10 +849,26 @@ export function schemas({ folder, env }: SettingsSource) {
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),
+        microsoft365: z
+          .strictObject({
+            mailbox: text(320).regex(EMAIL, 'is not an email address'),
+            from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"').optional(),
+            access: azureAccess,
+            // other clouds of Microsoft have others
+            server: text(255).refine((v) => /^[a-z0-9.-]+(?::\d+)?$/i.test(v) && URL.canParse(`smtp://${v}`), 'is not the name of a mail server, such as smtp.office365.com').default('smtp.office365.com'),
+            signInAddress: azureSignIn,
+            audience: Web.default('https://outlook.office365.com'),
+          })
+          .optional(),
         folder: text(1000).transform(at).optional(),
       })
       .nullish()
-      .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
+      .transform((v): MailSettings | null => {
+        if (!v) return null
+        if (v.smtp) return { kind: 'smtp', ...v.smtp }
+        const { microsoft365: m } = v
+        return m ? { kind: 'microsoft365', ...m, from: m.from ?? m.mailbox, server: /:\d+$/.test(m.server) ? m.server : `${m.server}:587` } : { kind: 'folder', folder: v.folder! }
+      }),
     studio: z
       .strictObject({
         address: Web.transform((v) => v.replace(/\/+$/, '')),
@@ -992,7 +1012,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
   if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
   if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
-  if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
+  if (isGroup(mail) && ['smtp', 'microsoft365', 'folder'].filter((one) => one in mail).length !== 1) problem(['mail'], 'needs one of "smtp", "microsoft365" and "folder"')
   const needsKeyService = (path: string[], place: unknown) => {
     for (const service of KEY_SERVICES) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem([...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
   }

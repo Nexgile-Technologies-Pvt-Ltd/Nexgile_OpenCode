@@ -169,7 +169,7 @@ Let the service have two secrets for this client, change `signIn.clientSecret`, 
 
 ## The login of the mail server
 
-It stands in the address `mail.smtp.url`. Change it there and start the programs. Emails that did not go out in between, also those that were given up after 8 tries, go out within a minute after the start, when they are still needed. While the server refuses the login, the operators of each area with an email that waits have the entry `mail.not_sent`, with the code of the server.
+It stands in the address `mail.smtp.url`. Change it there and start the programs. With [`mail.microsoft365`](approvals.md#a-mailbox-of-microsoft-365) it is the secret of an application: make a second one in Microsoft Entra ID, put it in the place of the first, start the programs, and delete the first. Emails that did not go out in between, also those that were given up after 8 tries, go out within a minute after the start, when they are still needed. While the server refuses the login, the operators of each area with an email that waits have the entry `mail.not_sent`, with the code of the server.
 
 **When it has leaked:** somebody can send emails in the name of your sender. Change it at once. The emails of the Runtime hold no data of a case, and no button that decides.
 

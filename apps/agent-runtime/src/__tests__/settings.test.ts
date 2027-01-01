@@ -566,6 +566,34 @@ describe('the mail server', () => {
     expect(read(plain.text, plain.env).mail).toEqual({ kind: 'smtp', url: 'smtp://127.0.0.1:25', from: 'agents@localhost', requireTls: false })
   })
 
+  test('a mailbox of Microsoft 365, which takes no password: who the program is there, and the addresses of the usual cloud', () => {
+    const of = (more: string) => read(but('  folder: ./mail', `  microsoft365: { mailbox: agents@example.com${more} }`)).mail
+    const access = 'access: { tenant: example.onmicrosoft.com, clientId: 7c1f, secret: { env: MAIL_SECRET } }'
+    // the secret is read when the program signs in, as at a key service: one that was changed needs no start
+    expect(of(`, ${access}`)).toEqual({
+      kind: 'microsoft365', mailbox: 'agents@example.com', from: 'agents@example.com', server: 'smtp.office365.com:587',
+      access: { tenant: 'example.onmicrosoft.com', clientId: '7c1f', secret: { env: 'MAIL_SECRET' } }, signInAddress: 'https://login.microsoftonline.com', audience: 'https://outlook.office365.com',
+    })
+    expect(of(", from: 'Agents <agents@example.com>', access: machine, server: smtp.office365.us, signInAddress: https://login.microsoftonline.us, audience: https://outlook.office365.us")).toMatchObject({
+      from: 'Agents <agents@example.com>', access: 'machine', server: 'smtp.office365.us:587', signInAddress: 'https://login.microsoftonline.us', audience: 'https://outlook.office365.us',
+    })
+  })
+
+  const M365 = 'microsoft365: { mailbox: agents@example.com, access: machine }'
+  test.each<[what: string, from: string, to: string, field: string, says: string]>([
+    ['no mailbox', 'mailbox: agents@example.com, ', '', 'mailbox', 'is missing'],
+    ['a mailbox that is no address', 'agents@example.com', 'agents', 'mailbox', 'is not an email address'],
+    ['nothing to sign in with', ', access: machine', '', 'access', 'use machine, '],
+    ['a secret in the file', 'machine', '{ tenant: t, clientId: c, secret: hidden-word }', 'access.secret', 'Never write a key into the settings'],
+    ['a server with the kind of its address', 'machine', 'machine, server: "smtp://smtp.office365.com"', 'server', 'is not the name of a mail server'],
+    ['a port that does not exist', 'machine', 'machine, server: "smtp.office365.com:65536"', 'server', 'is not the name of a mail server'],
+    ['a sender without an address', 'machine', 'machine, from: Agents', 'from', 'is not a sender'],
+  ])('a mailbox of Microsoft 365 with %s', (_, from, to, field, says) => {
+    const found = problems(but('  folder: ./mail', `  ${M365.replace(from, to)}`))
+    expect(found.map((p) => p.field)).toEqual([`mail.microsoft365.${field}`])
+    expect(found[0]!.message).toContain(says)
+  })
+
   const wrong: Array<[what: string, url: string, from: string, to: string, field: string, says: string]> = [
     ['another kind of address', 'https://mail.example.com', '', '', 'mail.smtp.url', 'begins with smtps://'],
     ['a password with a sign that ends the address', 'smtps://agents:hidden-word#1@mail.example.com', '', '', 'mail.smtp.url', '"%23"'],
@@ -573,8 +601,8 @@ describe('the mail server', () => {
     ['no sender', 'smtps://mail.example.com', ", from: 'Agents <agents@example.com>'", '', 'mail.smtp.from', 'is missing'],
     ['a sender without an address', 'smtps://mail.example.com', 'Agents <agents@example.com>', 'Agents', 'mail.smtp.from', 'is not a sender'],
     ['a sender on two lines', 'smtps://mail.example.com', "'Agents <agents@example.com>'", '"A\\r\\nBcc: x <agents@example.com>"', 'mail.smtp.from', 'is not a sender'],
-    ['a server and a folder', 'smtps://mail.example.com', '  smtp:', '  folder: ./mail\n  smtp:', 'mail', 'needs "smtp" or "folder", and not both'],
-    ['neither', 'smtps://mail.example.com', SMTP, '  {}', 'mail', 'needs "smtp" or "folder", and not both'],
+    ['a server and a folder', 'smtps://mail.example.com', '  smtp:', '  folder: ./mail\n  smtp:', 'mail', 'needs one of "smtp", "microsoft365" and "folder"'],
+    ['neither', 'smtps://mail.example.com', SMTP, '  {}', 'mail', 'needs one of "smtp", "microsoft365" and "folder"'],
   ]
   test.each(wrong)('%s', (_, url, from, to, field, says) => {
     const { text, env } = smtp(url, (t) => t.replace(from, to))

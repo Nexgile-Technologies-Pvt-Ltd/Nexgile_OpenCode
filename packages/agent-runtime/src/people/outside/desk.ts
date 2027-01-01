@@ -20,7 +20,7 @@ import {
 import type { PostgresApprovals } from '../approvals.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
 import type { Mailer } from '../mail/mailer.ts'
-import { codeOf } from '../mail/outbox.ts'
+import { failureOf } from '../mail/outbox.ts'
 import type { PostgresQuestions } from '../questions.ts'
 import { contentRefused, MAY_NOT, refused, type Refused, sentenceProblem } from '../refusals.ts'
 import { askedIn } from '../signals.ts'
@@ -457,7 +457,7 @@ export class OutsideDesk {
       await mailer.send(mail)
       return true
     } catch (error) {
-      this.deps.log.warn('people.outside_code_failed', { outside: id, error: codeOf(error) })
+      this.deps.log.warn('people.outside_code_failed', { outside: id, ...failureOf(error) })
       await this.deps.store.inArea(areaId, (tx) => dropOutsideCode(tx, id, hash), 'outside.code_failed')
       return false
     }
