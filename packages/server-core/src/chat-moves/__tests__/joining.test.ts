@@ -322,7 +322,8 @@ describe('killed', () => {
         const reader = program.stdout.getReader()
         await reader.read()
         const at = performance.now()
-        const pause = Math.random() * 900
+        // A computer takes 200 ms for it and another 900: later each time, so that on both many are killed, from the first step to the last
+        const pause = Math.random() * 60 * 1.25 ** i
         await Promise.race([Bun.sleep(pause), program.exited])
         if (program.exitCode === null) kills++
         program.kill('SIGKILL')

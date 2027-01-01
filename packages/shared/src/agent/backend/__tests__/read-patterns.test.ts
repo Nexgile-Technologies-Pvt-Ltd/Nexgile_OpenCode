@@ -8,8 +8,12 @@
  * - Non-read commands return null
  */
 import { describe, it, expect } from 'bun:test';
+import { join } from 'node:path';
 import { parseReadCommand } from '../read-patterns.ts';
-import { looksLikePowerShell, isPowerShellAvailable } from '../../powershell-validator.ts';
+import { looksLikePowerShell, isPowerShellAvailable, setPowerShellValidatorRoot } from '../../powershell-validator.ts';
+
+// As a program does at its start. Without it these tests passed only when another file had done it in the same run of `bun test`
+setPowerShellValidatorRoot(join(import.meta.dir, '..', '..'));
 
 // ============================================================
 // Bash Read Commands
