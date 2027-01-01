@@ -95,6 +95,7 @@ const NAMES_NONE: Readonly<Record<string, string>> = {
   'git.settings.get': 'the rule, and the hosts that cannot say what a person may read (repository-rights.integration.ts)',
   'workspaces.access.list': 'names one only while a place is closed, and only to who may read it (repository-rights.integration.ts)',
   'companyMap.events': 'a stream that says which entry of the company map changed, and no repository',
+  'companyMapFiles.get': 'the approved entries of the company map as an archive: an entry names its source, and no repository',
   'environments.builds.list': OF_A_BUILD,
   'environments.builds.get': OF_A_BUILD,
   'environments.compare': OF_A_BUILD,
@@ -116,6 +117,7 @@ const NO_ADDRESSES = 'this world has no addresses for what runs in a workspace'
 const BROKEN_HERE: Readonly<Record<string, string>> = {
   'git.connections.repositories.add': NO_KEYS,
   'git.signing.check': 'no GitHub answers here',
+  'orgPlugins.fromRepository': 'no GitHub answers here',
   'specs.imports.create': 'no GitHub answers here',
   'chatPrograms.workstreams': 'no chat program answers here',
   'browserSignIns.share': NO_KEYS,
