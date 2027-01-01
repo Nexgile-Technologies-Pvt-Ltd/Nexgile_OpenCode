@@ -9,8 +9,9 @@
  * the stack's generated metrics token from `infra/.env.local` (never printed).
  */
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { oneProgram } from './one-program.ts'
 import { REPO_ROOT } from './people.ts'
@@ -69,4 +70,17 @@ export async function internalMetric(name: string): Promise<number> {
   // A gauge never set has no sample yet
   if (lines.some(l => l.startsWith(`# TYPE ${name} `))) return 0
   throw new Error(`no ${name} on the internal /metrics`)
+}
+
+/** The platform ends in the middle of its work and begins anew, as with a new version of it: the stack starts its service again when one of its files was written. */
+export async function renewPlatform(): Promise<void> {
+  const answers = () => internalMetric('process_cpu_seconds_total').then(() => true, () => false)
+  const file = join(PLATFORM_DIR, 'src', 'index.ts')
+  writeFileSync(file, readFileSync(file))
+  for (const isBack of [false, true]) {
+    for (const end = Date.now() + 60_000; await answers() !== isBack;) {
+      if (Date.now() > end) throw new Error(isBack ? 'the platform did not come back' : 'the platform did not end')
+      await wait(100)
+    }
+  }
 }
