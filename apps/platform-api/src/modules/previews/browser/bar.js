@@ -568,7 +568,12 @@
     again.hidden = !state.isHidden
     put()
     place()
-    const sizes = new ResizeObserver(() => place())
+    // In the next frame: a size that changes while sizes are told is an error at the window, and a dev server shows it over the whole app
+    let next = 0
+    const sizes = new ResizeObserver(() => {
+      cancelAnimationFrame(next)
+      next = requestAnimationFrame(place)
+    })
     sizes.observe(bar)
     sizes.observe(roomKept)
     // A framework that writes the whole page anew takes the bar away with it
