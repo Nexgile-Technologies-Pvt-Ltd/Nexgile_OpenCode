@@ -84,6 +84,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'knowledge/PlanFromFiles.tsx specs.repositories.list': ONE,
   'knowledge/useFileActions.tsx specs.knowledge.org.list': PASSES_ON,
   'knowledge/useFileActions.tsx specs.knowledge.project.list': PASSES_ON,
+  'merge/dialogs.tsx specs.productMerges.rows': 'finds the row that was just changed by the title of its feature; not found, the page says that somebody changed it',
   'new-change/NewChangePage.tsx specs.repositories.list': ONE,
   'old-system/Pieces.tsx specs.codeSorts.pieces': 'decided one after the other: what is decided leaves the list, and it is read again',
   'open-points/PointsOfDocument.tsx specs.openPoints.list': 'names a few of them; the number comes with the answer, and a link leads to all',
