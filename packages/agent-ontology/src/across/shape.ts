@@ -9,6 +9,8 @@ const SEEN_OFTEN = 0.05
 /** So many texts in front, texts behind and signs are tried. */
 const TRIED = 5
 const LONGEST_EDGE = 20
+/** The bank, the branch and half of an account are no text in front, and a rule is read by everybody who sees the map. */
+const LONG_NUMBER = /[0-9]{7}/
 
 export interface Shapes {
   /** Texts that stand in front of the keys, the longest one of each sort: `C-`, `DE/`. */
@@ -59,7 +61,7 @@ function edges(keys: readonly string[]): string[] {
   const common = inAll(keys)
   const found = [...new Set([...sorts.sort((left, right) => right[1] - left[1]).slice(0, TRIED).map(([text]) => text), ...(common === '' ? [] : [common])])]
   // zeros in front have a step of their own
-  return found.map((text) => text.replace(/0+$/, '')).filter((text, index, all) => text !== '' && all.indexOf(text) === index)
+  return found.map((text) => text.replace(/0+$/, '')).filter((text, index, all) => text !== '' && !LONG_NUMBER.test(text) && all.indexOf(text) === index)
 }
 
 export function shapesOf(keys: readonly string[]): Shapes {

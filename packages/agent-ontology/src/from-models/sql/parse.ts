@@ -54,8 +54,10 @@ const SIGN = /<=>|::|<>|!=|<=|>=|\|\||[-+*/%<>=(),.[\]:;{}?@&|^~!#]/y
 export const HOLE = '\u0001'
 const HOLES = /\u0001(\d{1,6})\u0001/y
 
-const MOST_CHARACTERS = 20_000
+export const MOST_CHARACTERS = 20_000
 const DEEPEST = 60
+/** So many parts one after the other, as in `a + b + c`. Each one puts the ones before it a step deeper into the tree. */
+const LONGEST = 1_000
 
 function tokensOf(text: string, { doubleQuotes = 'name', backslash = false }: SqlOptions): Token[] {
   const tokens: Token[] = []
@@ -132,16 +134,24 @@ class Reader {
     return value
   }
 
+  /** How many parts stand in a row. */
+  private inRow(): () => void {
+    let count = 1
+    return () => { if (++count > LONGEST) throw new Untold('too_large') }
+  }
+
   private either(): Sql {
     return this.deeper(() => {
+      const more = this.inRow()
       let left = this.both()
-      while (this.takeWord('or')) left = { is: 'logic', op: 'or', left, right: this.both() }
+      for (; this.takeWord('or'); more()) left = { is: 'logic', op: 'or', left, right: this.both() }
       return left
     })
   }
   private both(): Sql {
+    const more = this.inRow()
     let left = this.opposite()
-    while (this.takeWord('and')) left = { is: 'logic', op: 'and', left, right: this.opposite() }
+    for (; this.takeWord('and'); more()) left = { is: 'logic', op: 'and', left, right: this.opposite() }
     return left
   }
   private opposite(): Sql {
@@ -150,8 +160,9 @@ class Reader {
 
   /** A value with what is asked about it: `is null`, `in (…)`, `between … and …`, `like`, or a comparison. */
   private asked(): Sql {
+    const more = this.inRow()
     let of = this.sum()
-    for (;;) {
+    for (;; more()) {
       const { next } = this
       if (next.is === 'sign' && Object.hasOwn(COMPARE, next.text)) { this.at++; of = { is: 'compare', op: COMPARE[next.text]!, left: of, right: this.sum() }; continue }
       if (this.takeSign('<=>')) { of = { is: 'same', left: of, right: this.sum() }; continue }
@@ -189,8 +200,9 @@ class Reader {
   }
 
   private sum(): Sql {
+    const more = this.inRow()
     let left = this.product()
-    for (;;) {
+    for (;; more()) {
       if (this.isSign('||')) throw new Untold('no_number')
       const op = this.isSign('+') ? '+' : this.isSign('-') ? '-' : null
       if (!op) return left
@@ -199,8 +211,9 @@ class Reader {
     }
   }
   private product(): Sql {
+    const more = this.inRow()
     let left = this.signed()
-    for (;;) {
+    for (;; more()) {
       if (this.isSign('%')) throw new Untold('function', '%')
       const op = this.isSign('*') ? '*' : this.isSign('/') ? '/' : null
       if (!op) return left
@@ -210,9 +223,10 @@ class Reader {
   }
   private signed(): Sql {
     if (this.takeSign('-')) return this.deeper(() => ({ is: 'minus', of: this.signed() }))
-    if (this.takeSign('+')) return this.signed()
+    if (this.takeSign('+')) return this.deeper(() => this.signed())
+    const more = this.inRow()
     let of = this.one()
-    while (this.takeSign('::')) of = { is: 'cast', of, type: this.type() }
+    for (; this.takeSign('::'); more()) of = { is: 'cast', of, type: this.type() }
     if (this.isSign('[', ':', '.', '->')) throw new Untold('function', 'a part of a value')
     return of
   }

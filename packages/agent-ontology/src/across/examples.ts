@@ -28,12 +28,15 @@ function mixed(text: string, next: (below: number) => number): Map<string, strin
 
 /** The pieces of letters and of digits in a key: `DE`, `004711`, `01`. */
 const piecesOf = (key: string): string[] => key.toUpperCase().match(/[0-9]+|\p{L}+/gu) ?? []
-/** Pieces that come again and again are a part of the shape and no key: a country, a location, the year in front. */
+/** Short pieces that come again and again are a part of the shape and no key: a country, a location, the year in front. */
 const KEPT = 0.05
+/** A longer text can be the name of somebody who has several rows, so it stays only where most keys have it: `KUNDE-`, `acme.test`. */
+const SHORT = /^(?:\p{L}{1,2}|[0-9]{1,4})$/u
+const KEPT_LONG = 0.5
 function keptIn(keys: readonly RawKey[]): Set<string> {
   const counts = new Map<string, number>()
   for (const key of keys) for (const piece of new Set(key.flatMap((text) => piecesOf(text ?? '')))) counts.set(piece, (counts.get(piece) ?? 0) + 1)
-  return new Set([...counts].filter(([, count]) => count >= 3 && count >= KEPT * keys.length).map(([piece]) => piece))
+  return new Set([...counts].filter(([piece, count]) => count >= 3 && count >= (SHORT.test(piece) ? KEPT : KEPT_LONG) * keys.length).map(([piece]) => piece))
 }
 
 const startsOf = ({ steps }: KeyRule): string[] => steps.flatMap((step) => (step.do === 'start_off' ? [step.text.toUpperCase()] : []))

@@ -57,8 +57,18 @@ function partsOf(side: KeySide, one: KeySide, share: number): Omit<Split, 'side'
   const common = best.met.map(({ lead }) => lead.common)
   if (side.isKey && new Set(common.flatMap((keys) => [...keys])).size < common.reduce((sum, { size }) => sum + size, 0)) return null
   const next = chance(side.keys.length)
-  const parts = groups.map((group, at) => ({ group, part: { rule: best.met[at]!.lead.rule, keys: group.length, found: best.met[at]!.found[0], like: group[0]!.key.map((text) => madeUpLike(text ?? '', next)).join(' ') } }))
+  const there = new Set(side.keys.map((key) => key.map((text) => text?.trim() ?? '').join(' ')))
+  const parts = groups.map((group, at) => ({ group, part: { rule: best.met[at]!.lead.rule, keys: group.length, found: best.met[at]!.found[0], like: likeOf(group[0]!.key, there, next) } }))
   return { rule: best.rule.rule, parts: inTime(parts) }
+}
+
+/** A key in this shape that nobody has. Where all of them are taken, its shape alone: `A#`. */
+function likeOf(key: RawKey, there: ReadonlySet<string>, next: (below: number) => number): string {
+  for (let tries = 0; tries < 50; tries++) {
+    const made = key.map((text) => madeUpLike(text?.trim() ?? '', next)).join(' ')
+    if (!there.has(made)) return made
+  }
+  return key.map((text) => (text ?? '').trim().replace(/[0-9]/g, '#')).join(' ')
 }
 
 /** The shapes in the order of their days, when one begins where the one before it ends. */

@@ -4,6 +4,7 @@ import type { ModelFile, ModelFormat } from './model.ts'
 /** The files of a folder that can hold a part of a model. Everything else of a repository is not read. */
 export const isModelFile = (path: string): boolean => /\.(?:ya?ml|json|tmdl|bim)$/i.test(path) && !/(?:^|\/)(?:node_modules|dbt_packages|dbt_modules|\.git|\.github|\.venv|venv|logs|__MACOSX)\//.test(path)
 
+const LONGEST_NAME = 200
 /** The fields that stand at the beginning of the lines of a YAML file, or on the outside of a JSON file. */
 function outside(text: string): ReadonlySet<string> {
   const start = text.slice(0, 2_000_000)
@@ -11,10 +12,15 @@ function outside(text: string): ReadonlySet<string> {
   if (!isJson) return new Set([...start.matchAll(/^(?:- )?["']?([A-Za-z_][\w-]*)["']?\s*:/gm)].map(([, name]) => name!))
   const names = new Set<string>()
   let depth = 0
-  for (const [found, name] of start.matchAll(/"((?:[^"\\]|\\.)*)"(?=\s*:)|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
-    if (found === '{' || found === '[') depth++
-    else if (found === '}' || found === ']') depth--
-    else if (depth === 1 && name !== undefined) names.add(name)
+  for (let at = 0; at < start.length; at++) {
+    const sign = start[at]!
+    if (sign === '{' || sign === '[') depth++
+    else if (sign === '}' || sign === ']') depth--
+    if (sign !== '"') continue
+    const from = at + 1
+    // one way through the text and never back: a file can have a million quotes and no end of any
+    for (at = from; at < start.length && start[at] !== '"'; at++) if (start[at] === '\\') at++
+    if (depth === 1 && at - from <= LONGEST_NAME && /^"\s{0,100}:/.test(start.slice(at, at + 102))) names.add(start.slice(from, at))
   }
   return names
 }

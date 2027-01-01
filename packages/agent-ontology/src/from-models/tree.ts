@@ -3,8 +3,38 @@
  * two tables is noticed. `write` leaves the table out.
  */
 import { isKeptWord, type CompareOp, type Expr } from '@nexgile/agent-spec/expr'
+import { Untold } from './why.ts'
 
 const NOWHERE = { from: 0, to: 0 }
+
+/**
+ * A formula of the map has at most 2,000 characters. What grows far beyond that is no formula any more: a file of a few lines can make one that doubles
+ * with each line, and the work on it would not end.
+ */
+const MOST_PARTS = 20_000
+const DEEPEST = 1_000
+const MOST_BESIDE = 500
+const sizes = new WeakMap<Expr, { parts: number; depth: number }>()
+const ONE = { parts: 1, depth: 1 }
+const insideOf = (expr: Expr): readonly Expr[] => {
+  switch (expr.kind) {
+    case 'not':
+    case 'minus': return [expr.of]
+    case 'compare':
+    case 'math':
+    case 'logic': return [expr.left, expr.right]
+    case 'call': return expr.args
+    default: return []
+  }
+}
+/** Every tree that is made goes through here, from the inside to the outside. */
+function measured<Kind extends Expr>(expr: Kind): Kind {
+  let [parts, depth] = [1, 1]
+  for (const one of insideOf(expr)) { const size = sizes.get(one) ?? ONE; parts += size.parts; depth = Math.max(depth, size.depth + 1) }
+  if (parts > MOST_PARTS || depth > DEEPEST) throw new Untold('too_large')
+  if (parts > 1) sizes.set(expr, { parts, depth })
+  return expr
+}
 
 export const column = (table: string, field: string): Expr => ({ kind: 'reference', reference: { root: 'row', path: [table, field] }, ...NOWHERE })
 /** A number as it is written, such as `-0.5`. Null when the language has no such number: 1e9 is written out, `.5` gets its zero. */
@@ -25,32 +55,34 @@ export const ZERO = number('0')!
 export const text = (value: string): Expr => ({ kind: 'literal', type: 'text', value, ...NOWHERE })
 export const day = (value: string): Expr => ({ kind: 'literal', type: 'date', value, ...NOWHERE })
 export const yes = (value: boolean): Expr => ({ kind: 'literal', type: 'boolean', value, ...NOWHERE })
-export const call = (name: string, ...args: Expr[]): Expr => ({ kind: 'call', name, args, ...NOWHERE })
-export const compare = (op: CompareOp, left: Expr, right: Expr): Expr => ({ kind: 'compare', op, left, right, ...NOWHERE })
+export const call = (name: string, ...args: Expr[]): Expr => measured({ kind: 'call', name, args, ...NOWHERE })
+export const compare = (op: CompareOp, left: Expr, right: Expr): Expr => measured({ kind: 'compare', op, left, right, ...NOWHERE })
 export const missing = (of: Expr): Expr => call('is_missing', of)
 
 /** All rows of a table, or those that fit. The table stands beside it, because `count()` names no column, and the rows of two tables are two numbers. */
 export type CountOfRows = Extract<Expr, { kind: 'call' }> & { over?: string }
-export const count = (when: Expr, over: string): Expr => (isYes(when, false) ? ZERO : ({ ...call('count', ...(isYes(when, true) ? [] : [when])), over } as CountOfRows))
+export const count = (when: Expr, over: string): Expr => (isYes(when, false) ? ZERO : measured({ ...call('count', ...(isYes(when, true) ? [] : [when])), over } as CountOfRows))
 
 export const isYes = (expr: Expr, value: boolean): boolean => expr.kind === 'literal' && expr.type === 'boolean' && expr.value === value
-export const not = (of: Expr): Expr => (of.kind === 'not' ? of.of : isYes(of, true) ? yes(false) : isYes(of, false) ? yes(true) : of.kind === 'compare' && of.op === '==' ? { ...of, op: '!=' } : of.kind === 'compare' && of.op === '!=' ? { ...of, op: '==' } : { kind: 'not', of, ...NOWHERE })
+export const not = (of: Expr): Expr => (of.kind === 'not' ? of.of : isYes(of, true) ? yes(false) : isYes(of, false) ? yes(true) : of.kind === 'compare' && of.op === '==' ? measured({ ...of, op: '!=' }) : of.kind === 'compare' && of.op === '!=' ? measured({ ...of, op: '==' }) : measured({ kind: 'not', of, ...NOWHERE }))
 
 function logic(op: 'and' | 'or', given: readonly Expr[]): Expr {
   const [ends, goes] = op === 'and' ? [false, true] : [true, false]
   const other = op === 'and' ? 'or' : 'and'
   const parts = given.flatMap((one) => partsOf(one, op))
-  const kept: Expr[] = []
+  const beside = new Set(parts.map(bare))
+  const kept = new Map<string, Expr>()
   for (const part of parts) {
     // "a or (b and not a)" is "a or b"
     const inside = part.kind === 'logic' ? partsOf(part, other) : []
-    const shorter = inside.length > 1 ? inside.filter((one) => !parts.some((beside) => beside !== part && same(beside, not(one)))) : inside
+    const shorter = inside.length > 1 ? inside.filter((one) => !beside.has(bare(not(one)))) : inside
     const said = shorter.length < inside.length ? logic(other, shorter) : part
     // "a or not a" holds for every row
-    if (isYes(said, ends) || kept.some((before) => same(before, not(said)))) return yes(ends)
-    if (!isYes(said, goes) && !kept.some((before) => same(before, said))) kept.push(said)
+    if (isYes(said, ends) || kept.has(bare(not(said)))) return yes(ends)
+    if (!isYes(said, goes)) kept.set(bare(said), kept.get(bare(said)) ?? said)
+    if (kept.size > MOST_BESIDE) throw new Untold('too_large')
   }
-  return kept.length === 0 ? yes(goes) : kept.reduce((left, right) => ({ kind: 'logic', op, left, right, ...NOWHERE }))
+  return kept.size === 0 ? yes(goes) : [...kept.values()].reduce((left, right) => measured({ kind: 'logic', op, left, right, ...NOWHERE }))
 }
 export const all = (...parts: Expr[]): Expr => logic('and', parts)
 export const any = (...parts: Expr[]): Expr => logic('or', parts)
@@ -60,7 +92,16 @@ export const either = (on: Expr, then: Expr, otherwise: Expr): Expr =>
   : isYes(then, true) ? any(on, otherwise) : isYes(otherwise, true) ? any(not(on), then)
   : any(all(on, then), all(not(on), otherwise))
 /** What is joined by "and" on the outside, or by "or". */
-export const partsOf = (expr: Expr, op: 'and' | 'or' = 'and'): Expr[] => (expr.kind === 'logic' && expr.op === op ? [...partsOf(expr.left, op), ...partsOf(expr.right, op)] : [expr])
+export function partsOf(expr: Expr, op: 'and' | 'or' = 'and'): Expr[] {
+  const parts: Expr[] = []
+  const waiting = [expr]
+  while (waiting.length > 0) {
+    const one = waiting.pop()!
+    if (one.kind === 'logic' && one.op === op) waiting.push(one.right, one.left)
+    else parts.push(one)
+  }
+  return parts
+}
 
 export const isNumber = (expr: Expr, value?: string): boolean => expr.kind === 'literal' && (expr.type === 'whole' || expr.type === 'decimal') && (value === undefined || expr.value === value)
 export function math(op: '+' | '-' | '*' | '/', left: Expr, right: Expr): Expr {
@@ -70,21 +111,16 @@ export function math(op: '+' | '-' | '*' | '/', left: Expr, right: Expr): Expr {
   if (op === '+' && isNumber(left, '0')) return right
   if (op === '-' && isNumber(left, '0')) return minus(right)
   if (op === '+' && right.kind === 'minus') return math('-', left, right.of)
-  return { kind: 'math', op, left, right, ...NOWHERE }
+  return measured({ kind: 'math', op, left, right, ...NOWHERE })
 }
-export const minus = (of: Expr): Expr => (of.kind === 'minus' ? of.of : isNumber(of) ? number(`-${String((of as { value: string }).value)}`.replace('--', ''))! : { kind: 'minus', of, ...NOWHERE })
+export const minus = (of: Expr): Expr => (of.kind === 'minus' ? of.of : isNumber(of) ? number(`-${String((of as { value: string }).value)}`.replace('--', ''))! : measured({ kind: 'minus', of, ...NOWHERE }))
 
 export function* everyPart(expr: Expr): Generator<Expr> {
-  yield expr
-  switch (expr.kind) {
-    case 'not':
-    case 'minus': return yield* everyPart(expr.of)
-    case 'compare':
-    case 'math':
-    case 'logic':
-      yield* everyPart(expr.left)
-      return yield* everyPart(expr.right)
-    case 'call': for (const arg of expr.args) yield* everyPart(arg)
+  const waiting = [expr]
+  while (waiting.length > 0) {
+    const one = waiting.pop()!
+    yield one
+    waiting.push(...insideOf(one).toReversed())
   }
 }
 
@@ -111,17 +147,26 @@ export function changed(expr: Expr, change: (part: Expr) => Expr): Expr {
   switch (expr.kind) {
     case 'not': return change(not(changed(expr.of, change)))
     case 'minus': return change(minus(changed(expr.of, change)))
-    case 'compare': return change({ ...expr, left: changed(expr.left, change), right: changed(expr.right, change) })
+    case 'compare': return change(measured({ ...expr, left: changed(expr.left, change), right: changed(expr.right, change) }))
     case 'math': return change(math(expr.op, changed(expr.left, change), changed(expr.right, change)))
     case 'logic': return change(logic(expr.op, [changed(expr.left, change), changed(expr.right, change)]))
-    case 'call': return change({ ...expr, args: expr.args.map((arg) => changed(arg, change)) })
+    case 'call': return change(measured({ ...expr, args: expr.args.map((arg) => changed(arg, change)) }))
     default: return change(expr)
   }
 }
 
 /** Two trees that say the same with the same words. */
-export const same = (left: Expr, right: Expr): boolean => bare(left) === bare(right)
-const bare = (expr: Expr): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))
+export const same = (left: Expr, right: Expr): boolean => left === right || bare(left) === bare(right)
+const bares = new WeakMap<Expr, string>()
+/** The words of a tree, without the place where it stood. Two trees are the same when these are. */
+export function bare(expr: Expr): string {
+  const known = bares.get(expr)
+  if (known !== undefined) return known
+  const own = expr.kind === 'literal' ? [expr.type, expr.value] : expr.kind === 'reference' ? [expr.reference] : expr.kind === 'call' ? [expr.name, ('over' in expr && expr.over) || null] : 'op' in expr ? [expr.op] : []
+  const said = `${expr.kind}${JSON.stringify(own)}(${insideOf(expr).map(bare).join(',')})`
+  bares.set(expr, said)
+  return said
+}
 
 const quoted = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&').replaceAll('\n', '\\n').replaceAll('\t', '\\t').replaceAll('\r', '\\r')}"`
 

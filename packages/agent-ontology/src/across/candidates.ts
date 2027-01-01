@@ -25,6 +25,11 @@ function cuts({ starts, ends, signs, hasDigits, hasCapitals, hasSmallLetters }: 
   ]
 }
 
+/** The plainest ones, so many for each side. Real keys have less than a hundred; a column in which everything stands has thousands, and no rule. */
+const MOST_RULES = 150
+/** So many keys tell whether a rule leaves zeros in front. */
+const LOOKED_AT = 1_000
+
 /** `between`: signs of the other side, one of which may stand between two columns of this one. */
 export function candidatesOf(keys: readonly (readonly (string | null)[])[], between: readonly string[]): KeyRule[] {
   const width = keys[0]?.length ?? 0
@@ -33,8 +38,9 @@ export function candidatesOf(keys: readonly (readonly (string | null)[])[], betw
     const texts = keys.map((key) => keyBy({ ...join, steps: [] }, key)).filter((key) => key !== null)
     if (texts.length === 0) return []
     const shapes = shapesOf(texts)
-    return cuts(shapes).flatMap((cut) => (shapes.hasSmallLetters ? [cut, [step('capitals'), ...inCapitals(cut)]] : [cut]).flatMap((steps) => (texts.some((text) => keyBy({ steps }, [text])?.startsWith('0')) ? [steps, [...steps, step('zeros_off')]] : [steps]).map((all): KeyRule => ({ ...join, steps: all }))))
-  })
+    const some = texts.filter((_, at) => at % Math.ceil(texts.length / LOOKED_AT) === 0)
+    return cuts(shapes).flatMap((cut) => (shapes.hasSmallLetters ? [cut, [step('capitals'), ...inCapitals(cut)]] : [cut]).flatMap((steps) => (some.some((text) => keyBy({ steps }, [text])?.startsWith('0')) ? [steps, [...steps, step('zeros_off')]] : [steps]).map((all): KeyRule => ({ ...join, steps: all }))))
+  }).map((rule) => ({ rule, cost: costOf(rule) })).sort((left, right) => left.cost - right.cost).slice(0, MOST_RULES).map(({ rule }) => rule)
 }
 
 /** After capitals, a text that is taken off has capitals too. */

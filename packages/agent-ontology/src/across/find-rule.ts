@@ -6,7 +6,7 @@
 import { candidatesOf } from './candidates.ts'
 import type { KeyRule } from './rule.ts'
 import { chance, isSign, madeUpLike } from './shape.ts'
-import { bestOf, FEW_KEYS, fits, joins, meet, tryAll, type KeySide, type Met, type Tried } from './tried.ts'
+import { bestOf, FEW_KEYS, fits, joins, meet, tryAll, type KeySide, type Met, type RawKey, type Tried } from './tried.ts'
 
 export interface SideFound {
   rule: KeyRule
@@ -36,6 +36,25 @@ export interface FindOptions {
   sameEnd?: number
 }
 
+/** Signs that most keys of one column have, so that one of them can stand between two columns of the other side. */
+function betweenIn(keys: readonly RawKey[]): string[] {
+  const counts = new Map<string, number>()
+  for (const key of keys) if (key.length === 1) for (const sign of new Set([...(key[0] ?? '')].filter(isSign))) counts.set(sign, (counts.get(sign) ?? 0) + 1)
+  return [...counts].filter(([, count]) => count >= keys.length / 2).sort(([, left], [, right]) => right - left).map(([sign]) => sign)
+}
+
+/** So many keys are looked up at most for two sides. Far more than real keys need, and a few seconds of work. */
+const MOST_LOOKUPS = 100_000_000
+/** The plainest rules of both sides, as many as can all be tried with one another. */
+function within(left: readonly Tried[], right: readonly Tried[], keys: number): [Tried[], Tried[]] {
+  const pairs = MOST_LOOKUPS / Math.max(1, keys)
+  const even = Math.floor(Math.sqrt(pairs))
+  const [few, many] = [Math.min(left.length, right.length), Math.max(left.length, right.length)]
+  const most = few * many <= pairs ? many : Math.max(even, Math.floor(pairs / few))
+  const plain = (rules: readonly Tried[]) => (rules.length <= most ? [...rules] : rules.toSorted((one, other) => one.cost - other.cost).slice(0, most))
+  return [plain(left), plain(right)]
+}
+
 /**
  * The rule of the leading side and one for each other side. The leading side has one rule for all of them, because a thing has one common key. A side that fits
  * none of its rules says why, and does not disturb the others.
@@ -43,10 +62,12 @@ export interface FindOptions {
 export function findRules(lead: KeySide, others: readonly KeySide[], { sameEnd = 0 }: FindOptions = {}): Found[] {
   const filled = (side: KeySide): KeySide => ({ ...side, keys: side.keys.filter((key) => key.some((part) => part !== null && part.trim() !== '')) })
   const [own, all] = [filled(lead), others.map(filled)]
-  const signs = [...new Set([own, ...all].flatMap(({ keys }) => keys.flatMap((key) => (key.length === 1 ? [...(key[0] ?? '')].filter(isSign) : []))))].slice(0, 6)
+  const signs = [...new Set([own, ...all].flatMap(({ keys }) => betweenIn(keys)))].slice(0, 6)
   const enough = own.keys.length >= FEW_KEYS
-  const leads = enough ? tryAll(own, candidatesOf(own.keys, signs)) : []
-  const sides = all.map((side) => (enough && side.keys.length >= FEW_KEYS ? tryAll(side, candidatesOf(side.keys, signs)) : []))
+  const every = enough ? tryAll(own, candidatesOf(own.keys, signs)) : []
+  const limited = all.map((side) => within(every, enough && side.keys.length >= FEW_KEYS ? tryAll(side, candidatesOf(side.keys, signs)) : [], own.keys.length + side.keys.length))
+  const sides = limited.map(([, rules]) => rules)
+  const leads = limited.reduce((fewest, [rules]) => (rules.length < fewest.length ? rules : fewest), every)
 
   // what each rule of the leading side reaches with the best rule of each other side
   const table = leads.map((one) => ({ one, met: sides.map((rules) => bestOf(rules.filter((rule) => !joins(rule)).map((rule) => meet(one, rule)))) }))
@@ -85,6 +106,8 @@ function byChance(lead: Tried, other: Tried, isLead: boolean, sameEnd: number): 
 
 /** Whether all would be well without the last digit of one side: a digit that is worked out of the others. */
 function isCheckDigit(name: 'lead' | 'other', lead: KeySide, other: KeySide, signs: readonly string[]): boolean {
+  const own = (name === 'lead' ? lead : other).keys
+  if (own.filter((key) => /[0-9X]$/.test(key.at(-1)?.trim() ?? '')).length < 0.9 * own.length) return false
   const without = (side: KeySide): KeySide => ({ ...side, keys: side.keys.map((key) => key.map((part, at) => (at === key.length - 1 ? part!.trim().replace(/[0-9X]$/, '') : part))) })
   const [left, right] = name === 'lead' ? [without(lead), other] : [lead, without(other)]
   const rulesOf = (side: KeySide) => tryAll(side, candidatesOf(side.keys, signs)).filter((one) => !joins(one))

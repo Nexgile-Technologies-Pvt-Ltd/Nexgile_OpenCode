@@ -14,9 +14,9 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { unitOf, type Unit } from './days.ts'
 import { emptyModel, type Left, type Lies, type ModelFile, type Place, type ReadModel, type TheirModel, type TheirTable, type Translated } from './model.ts'
 import { refuse } from './model.ts'
-import type { Columns, Found, Names, Notes } from './scope.ts'
+import { Notes, type Columns, type Found, type Names } from './scope.ts'
 import { Formula, isSum, withCondition } from './sql/formula.ts'
-import { HOLE, readSql, type Sql } from './sql/parse.ts'
+import { HOLE, MOST_CHARACTERS, readSql, type Sql } from './sql/parse.ts'
 import { all, math, tablesOf, yes, type ColumnName } from './tree.ts'
 import { filled, get, groupOf, has, listOf, textsOf, unknownIn, valueOf } from './values.ts'
 import { Untold, type WhyCode } from './why.ts'
@@ -70,7 +70,11 @@ const MODEL_FIELDS: ReadonlySet<string> = new Set(['name', 'description', 'confi
 const SEMANTIC_FIELDS: ReadonlySet<string> = new Set(['name', 'description', 'label', 'model', 'node_relation', 'defaults', 'entities', 'dimensions', 'measures', 'primary_entity', 'config', 'meta', 'metadata', 'group', 'tags'])
 const METRIC_FIELDS: ReadonlySet<string> = new Set(['name', 'description', 'label', 'type', 'type_params', 'filter', 'config', 'meta', 'metadata', 'tags', 'group', 'hidden', 'agg', 'expr', 'percentile', 'percentile_type', 'agg_params', 'non_additive_dimension', 'join_to_timespine', 'fill_nulls_with', 'agg_time_dimension', 'time_granularity', 'numerator', 'denominator', 'input_metrics', 'input_metric', 'window', 'grain_to_date', 'period_agg', 'cumulative_type_params', 'entity', 'calculation', 'base_metric', 'conversion_metric', 'constant_properties', 'conversion_type_params', 'create_metric'])
 
-const REF = /\b(ref|source)\(\s*(['"])(.*?)\2\s*(?:,\s*(['"])(.*?)\4\s*)?(?:,[^)]*)?\)/
+/** Longer than this, no name and no reference is one. */
+const LONGEST_REFERENCE = 2_000
+/** So many numbers that are each made of the next one. */
+const DEEPEST = 100
+const REF = /\b(ref|source)\(\s*(['"])([^'"]*)\2\s*(?:,\s*(['"])([^'"]*)\4\s*)?(?:,[^)]*)?\)/
 
 export function readDbt(files: readonly ModelFile[]): ReadModel {
   const model = emptyModel('dbt')
@@ -99,7 +103,11 @@ class DbtReader {
   /** Models that only say what a table and its columns are. */
   private readonly described = new Map<string, { group: unknown; place: Place; isUsed: boolean }>()
   private readonly sources = new Map<string, { lies: Lies; place: Place; isUsed: boolean }>()
-  private readonly formulas = new Map<Metric, 'begun' | ((columns: Columns, notes: Notes) => Translated)>()
+  /** The numbers that are being translated, from the outside to the inside. */
+  private readonly begun = new Set<Metric>()
+  /** What each number became, so that one that stands in many others is translated once. */
+  private readonly ready = new WeakMap<Columns, Map<Metric, { made: Translated; notes: Notes['all'] }>>()
+  private readonly ids = new Map<string, number>()
   private readonly model: TheirModel
 
   constructor(model: TheirModel) { this.model = model }
@@ -137,9 +145,12 @@ class DbtReader {
   }
 
   private idFor(name: string): string {
-    let id = name
-    for (let at = 2; this.semantics.some(({ table }) => table.id === id); at++) id = `${name} (${at})`
-    return id
+    const before = this.ids.get(name)
+    if (before === undefined) { this.ids.set(name, 1); return name }
+    let at = before + 1
+    while (this.ids.has(`${name} (${at})`)) at++
+    this.ids.set(name, at)
+    return this.idFor(`${name} (${at})`)
   }
 
   /** A model of the newer form, with its fields, its keys and its numbers inside. */
@@ -200,7 +211,7 @@ class DbtReader {
     if (get(get(one, 'config'), 'enabled') === false) { this.leave('table', name, place, 'switched_off'); return }
     this.add(semantic)
     const relation = get(one, 'node_relation')
-    const reference = REF.exec(filled(get(one, 'model')) ?? '')
+    const reference = REF.exec((filled(get(one, 'model')) ?? '').slice(0, LONGEST_REFERENCE))
     if (relation !== undefined) {
       const own = filled(get(relation, 'alias'))
       if (own) table.lies = { ...pair('database', filled(get(relation, 'database'))), ...pair('schema', filled(get(relation, 'schema_name'))), name: own }
@@ -343,9 +354,19 @@ class DbtReader {
 
   private formulaOf(metric: Metric): (columns: Columns, notes: Notes) => Translated {
     return (columns, notes) => {
-      if (this.formulas.get(metric) === 'begun') throw new Untold('circle', metric.name)
-      this.formulas.set(metric, 'begun')
-      try { return this.translated(metric, columns, notes) } finally { this.formulas.delete(metric) }
+      if (this.begun.has(metric)) throw new Untold('circle', metric.name)
+      if (this.begun.size >= DEEPEST) throw new Untold('too_large')
+      const ready = this.ready.get(columns) ?? new Map<Metric, { made: Translated; notes: Notes['all'] }>()
+      this.ready.set(columns, ready)
+      let one = ready.get(metric)
+      if (!one) {
+        const own = new Notes()
+        this.begun.add(metric)
+        try { one = { made: this.translated(metric, columns, own), notes: own.all } } finally { this.begun.delete(metric) }
+        ready.set(metric, one)
+      }
+      for (const { code, name } of one.notes) notes.add(code, name)
+      return one.made
     }
   }
 
@@ -390,7 +411,8 @@ class DbtReader {
         const expr = filled(get(params, 'expr') ?? get(group, 'expr'))
         if (expr === undefined) throw new Untold('not_readable', '"expr" is missing')
         const byName = new Map<string, () => Translated>()
-        for (const { one, value } of inputs) if (one) { byName.set((one.alias ?? one.name).toLowerCase(), () => input(value, one.name)); if (one.alias === undefined || !inputs.some((other) => other.one !== one && (other.one?.alias ?? other.one?.name) === one.name)) byName.set(one.name.toLowerCase(), () => input(value, one.name)) }
+        const called = new Set(inputs.flatMap(({ one }) => (one ? [one.alias ?? one.name] : [])))
+        for (const { one, value } of inputs) if (one) { byName.set((one.alias ?? one.name).toLowerCase(), () => input(value, one.name)); if (one.alias === undefined || one.alias === one.name || !called.has(one.name)) byName.set(one.name.toLowerCase(), () => input(value, one.name)) }
         if (inputs.some(({ one }) => one?.isShifted)) throw new Untold('over_time')
         const parts: Translated[] = []
         const names: Names<Sql> = {
@@ -497,7 +519,7 @@ class DbtReader {
 
   /** `{{ Dimension('order__state') }}`: the key that leads there, and the dimension. */
   private holeIn(text: string, semantic: Semantic): Found<Sql> {
-    const call = /^\s*(Dimension|TimeDimension|Entity|Metric)\(\s*(['"])(.*?)\2\s*(?:,\s*(?:time_granularity_name\s*=\s*)?(['"])(\w+)\4\s*)?(?:,\s*)?\)\s*$/.exec(text)
+    const call = /^\s*(Dimension|TimeDimension|Entity|Metric)\(\s*(['"])([^'"]*)\2\s*(?:,\s*(?:time_granularity_name\s*=\s*)?(['"])(\w+)\4\s*)?(?:,\s*)?\)\s*$/.exec(text)
     if (!call) throw new Untold(/^\s*Metric\(/.test(text) ? 'own_result' : 'macro', text.trim())
     const [, sort, , path, , grain] = call
     if (sort === 'Metric') throw new Untold('own_result')
@@ -539,7 +561,8 @@ const pair = <Name extends string, Value>(name: Name, value: Value | undefined):
 function words(title: string | undefined, description: string | undefined, ...groups: unknown[]): { title?: string; description?: string; also?: string[] } {
   const also = groups.flatMap((group) => { const meta = get(group, 'meta'); return [...textsOf(get(meta, 'synonyms')), ...textsOf(get(meta, 'aliases'))] })
   // {{ doc('orders') }} stands in a Markdown file
-  const text = description !== undefined && /\{\{.*?\}\}/s.test(description) ? undefined : description
+  const from = description?.indexOf('{{') ?? -1
+  const text = from >= 0 && description!.includes('}}', from) ? undefined : description
   return { ...pair('title', title), ...pair('description', text), ...(also.length > 0 ? { also } : {}) }
 }
 
@@ -597,12 +620,14 @@ function filtersOf(value: unknown): string[] {
 
 /** SQL without anything of Jinja. */
 function readPlain(expr: string): Sql {
+  if (expr.length > MOST_CHARACTERS) throw new Untold('too_large')
   const macro = /\{\{.*?\}\}|\{%.*?%\}/s.exec(expr)
   if (macro) throw new Untold('macro', macro[0])
   return readSql(expr)
 }
 
 function withHoles(filter: string): { sql: Sql; holes: string[] } {
+  if (filter.length > MOST_CHARACTERS) throw new Untold('too_large')
   const holes: string[] = []
   const block = /\{%.*?%\}/s.exec(filter)
   if (block) throw new Untold('macro', block[0])

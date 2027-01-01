@@ -76,8 +76,12 @@ export const lineFrom = (text: string | undefined, max: number = PACKAGE_LIMITS.
   const line = text === undefined ? '' : withoutStrange(text.toWellFormed()).replace(/\s+/gu, ' ').trim()
   return line === '' || textProblem(upTo(line, max), 'one') !== null ? undefined : upTo(line, max)
 }
+/** A formula as it stands in the file, without signs that nobody can see. */
+const quoteFrom = (said: string): string => upTo(withoutStrange(said.slice(0, 4 * PACKAGE_LIMITS.quote).toWellFormed().replace(/\r\n?/g, '\n')).trim(), PACKAGE_LIMITS.quote)
 const titleOfName = (name: string): string => lineFrom(/[\s\p{Lu}]/u.test(name.slice(1)) && !/_/.test(name) ? name : titleFrom(wordsOf(name), name)) ?? 'No name'
-const titleOf = (said: Said, name: string): string => lineFrom(said.title) ?? titleOfName(name)
+/** An agent reads the title of an entry in every answer, so one that speaks to a program is none. */
+const titleOf = (said: Said, name: string): string => { const line = lineFrom(said.title); return line === undefined || isOrder(line) ? titleOfName(name) : line }
+const hasOrder = (...said: readonly (Said & { name?: string; column?: string })[]): boolean => said.some(({ title, description, name, column }) => [title, description, name, column].some(isOrder) || (name !== undefined && isOrder(titleOfName(name))) || (column !== undefined && isOrder(titleOfName(column))))
 
 /** Other words that are no order to a model, each once, and never the title again. */
 function otherWords(words: readonly (string | undefined)[], title: string): string[] {
@@ -123,7 +127,7 @@ const kindByName = (column: string): ColumnKind => {
 
 /** What is known about the columns of all tables. Of a table that no source has, the formulas tell more with each number. */
 class Known implements Columns {
-  private readonly learned = new Map<string, ColumnKind>()
+  private readonly learned = new Map<string, Map<string, ColumnKind>>()
   private readonly described = new Map<string, Map<string, ColumnDescription>>()
   private readonly said = new Map<string, Map<string, TheirField>>()
 
@@ -135,24 +139,27 @@ class Known implements Columns {
     }
   }
   column({ table, field }: ColumnName): ColumnDescription | undefined { const columns = this.described.get(table); return columns?.get(field) ?? columns?.get(field.toLowerCase()) }
-  private static key({ table, field }: ColumnName): string { return JSON.stringify([table, field]) }
   kindOf(name: ColumnName): ColumnKind | undefined {
     if (this.described.has(name.table)) return this.column(name)?.kind
-    return this.said.get(name.table)?.get(name.field)?.kind ?? this.learned.get(Known.key(name))
+    return this.said.get(name.table)?.get(name.field)?.kind ?? this.learned.get(name.table)?.get(name.field)
   }
   canBeMissing(name: ColumnName): boolean { return this.column(name)?.nullable ?? true }
-  learn(name: ColumnName, kind: ColumnKind): void { if (!this.described.has(name.table)) this.learned.set(Known.key(name), kind) }
-  learnedIn(table: string): [string, ColumnKind][] { return [...this.learned].flatMap(([key, kind]) => { const [own, field] = JSON.parse(key) as [string, string]; return own === table ? [[field, kind] as [string, ColumnKind]] : [] }) }
+  learn(name: ColumnName, kind: ColumnKind): void {
+    if (this.described.has(name.table)) return
+    const own = this.learned.get(name.table) ?? new Map<string, ColumnKind>()
+    this.learned.set(name.table, own.set(name.field, kind))
+  }
+  learnedIn(table: string): ReadonlyMap<string, ColumnKind> { return this.learned.get(table) ?? new Map() }
 }
 
 export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromModel): ModelDrafts {
   const left: Left[] = [...model.left]
   const format = FORMAT_NAMES[model.format]
   const sourceIn = (place: Place, said?: string): Source => {
-    const quote = said === undefined ? undefined : withoutStrange(said.toWellFormed().replace(/\r\n?/g, '\n')).trim()
+    const quote = said === undefined ? undefined : quoteFrom(said)
     return {
       kind: 'code', ref: lineFrom(ref, PACKAGE_LIMITS.value)!, place: upTo(lineFrom(place.at, PACKAGE_LIMITS.value) ?? 'model', PACKAGE_LIMITS.value), read_at: readAt,
-      ...(quote ? { quote: upTo(quote, PACKAGE_LIMITS.quote) } : {}), found_by: { method: 'description' },
+      ...(quote ? { quote } : {}), found_by: { method: 'description' },
     }
   }
 
@@ -188,18 +195,21 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
   const finds: Find[] = []
   const tables = new Map<string, Table>()
   const names = new Names(model.tables.map(({ id, lies }) => ({ schema: matches.get(id)?.table.schema ?? lies?.schema ?? '', name: lies?.name ?? id })))
-  const ids = new Set<string>()
+  const ids = new Map<string, number>()
   const idOf = (title: string, kind: Find['kind']): string => {
     const wish = idFrom(title, kind)
     let id = wish
-    for (let at = 2; ids.has(`${kind}/${id}`); at++) id = `${wish.slice(0, 55)}-${at}`
-    ids.add(`${kind}/${id}`)
+    let at = ids.get(`${kind}/${wish}`) ?? 1
+    while (ids.has(`${kind}/${id}`)) id = `${wish.slice(0, 55)}-${++at}`
+    ids.set(`${kind}/${wish}`, at)
+    ids.set(`${kind}/${id}`, ids.get(`${kind}/${id}`) ?? 1)
     return id
   }
+  const usedBy = Map.groupBy(translated.flatMap(({ formula, day }) => [...columnsOf(formula), ...(day ? [day] : [])]), ({ table }) => table)
   for (const theirs of byPlace.values()) {
     const [first] = theirs as [TheirTable]
     const match = matches.get(first.id) ?? null
-    const described = match?.table ?? describedBy(theirs, columns, joined, translated.flatMap(({ formula, day }) => [...columnsOf(formula), ...(day ? [day] : [])]))
+    const described = match?.table ?? describedBy(theirs, columns, joined, usedBy)
     const table: Table = { theirs, known: match, described, content: { id: '', title: '' }, find: null }
     if (match?.object) table.content = match.object
     else {
@@ -268,39 +278,51 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     if (problem) { stays('does_not_fit', problem.message); continue }
     const title = titleOf(number, number.name)
     const twins = names_.get(plain(title))!.filter((other) => other.number !== number)
-    for (const { number: twin } of twins) notes.add('same_name', `${twin.place.file} ${twin.place.at}`)
+    for (const { number: twin } of twins.slice(0, MOST_TWINS)) notes.add('same_name', `${twin.place.file} ${twin.place.at}`)
     const also = otherWords([...(number.also ?? []), number.title === undefined ? undefined : titleOfName(number.name)], title)
     giveRights(table, formula, where, draft.day)
-    numbers.push({ find: finds.length, name: title, place: number.place, said: number.said, notes: notes.all, source: table.known?.source ?? null })
+    numbers.push({ find: finds.length, name: title, place: number.place, said: quoteFrom(number.said), notes: notes.all, source: table.known?.source ?? null })
     finds.push({
       kind: 'number',
       content: { id: idOf(title, 'number'), title, ...descriptionFrom(number.description), object: table.content.id, ...draft, ...(also.length > 0 ? { also } : {}), source: sourceIn(number.place, number.said) },
-      open: openOf(notes.all, { format, isConnected: table.known !== null, orders: isOrder(number.description) }),
+      open: openOf(notes.all, { format, isConnected: table.known !== null, orders: hasOrder(number) }),
     })
   }
 
   const countOf = (kind: Left['kind'], taken: number): Counted => { const stayed = left.filter((one) => one.kind === kind).length; return { there: taken + stayed, taken, left: stayed } }
   const fields = model.tables.reduce((sum, table) => sum + table.fields.length, 0)
   const fieldsGone = left.filter(({ kind, why: { code } }) => kind === 'field' && (code === 'too_many_fields' || code === 'does_not_fit')).length
-  return { finds, numbers, left, unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
+  return { finds, numbers, left: left.map(clean), unmatched, counts: { tables: countOf('table', model.tables.length), fields: countOf('field', fields - fieldsGone), links: countOf('link', linksTaken), numbers: countOf('number', numbers.length) } }
 }
+
+/** What stays out is read by a person who decides, so nothing in it may hide or turn a text, and no name fills the page. */
+const clean = ({ name, place, why, said, ...one }: Left): Left => ({
+  ...one, name: lineFrom(name) ?? 'No name', place: { file: lineFrom(place.file, PACKAGE_LIMITS.value) ?? '?', at: lineFrom(place.at, PACKAGE_LIMITS.value) ?? '?' },
+  why: why.name === undefined ? why : { ...why, name: lineFrom(why.name, PACKAGE_LIMITS.value) ?? '?' }, ...(said === undefined ? {} : { said: quoteFrom(said) }),
+})
 
 /** The column as the source writes it, when a file writes its letters in another way. */
-function columnIn({ columns }: TableDescription, name: string): string {
-  return (columns.find((column) => column.name === name) ?? columns.find((column) => sameLetters(column.name, name)))?.name ?? name
+function columnIn(table: TableDescription, name: string): string {
+  let own = written.get(table)
+  if (!own) {
+    own = { exact: new Set(table.columns.map((column) => column.name)), small: new Map(table.columns.toReversed().map((column) => [column.name.toLowerCase(), column.name])) }
+    written.set(table, own)
+  }
+  return own.exact.has(name) ? name : own.small.get(name.toLowerCase()) ?? name
 }
+const written = new WeakMap<TableDescription, { exact: ReadonlySet<string>; small: ReadonlyMap<string, string> }>()
 
 /** A table that no source has, as its file and the formulas over it tell about it. */
-function describedBy(theirs: readonly TheirTable[], columns: Known, joined: ReadonlyMap<string, ReadonlySet<string>>, used: readonly ColumnName[]): TableDescription {
+function describedBy(theirs: readonly TheirTable[], columns: Known, joined: ReadonlyMap<string, ReadonlySet<string>>, used: ReadonlyMap<string, readonly ColumnName[]>): TableDescription {
   const [first] = theirs as [TheirTable]
   const found = new Map<string, ColumnDescription>()
   const add = (name: string, kind: ColumnKind | undefined, comment?: string) => { const before = found.get(name); if (!before) found.set(name, { name, kind: kind ?? kindByName(name), type: kind ?? '', nullable: true, ...(comment === undefined ? {} : { comment }) }) }
   for (const { id, fields, key } of theirs) {
-    const learned = new Map(columns.learnedIn(id))
+    const learned = columns.learnedIn(id)
     for (const field of fields) add(field.column, field.kind ?? learned.get(field.column), field.description)
     for (const name of [...key, ...(joined.get(id) ?? [])]) add(name, learned.get(name) ?? 'text')
     for (const [name, kind] of learned) add(name, kind)
-    for (const { table, field } of used) if (table === id) add(field, columns.kindOf({ table, field }))
+    for (const name of used.get(id) ?? []) add(name.field, columns.kindOf(name))
   }
   return { schema: first.lies?.schema ?? '', name: first.lies?.name ?? first.name, kind: 'table', columns: [...found.values()], primaryKey: first.key.length > 0 ? first.key : null, uniqueKeys: [], foreignKeys: [], rows: { count: null, how: 'unknown' }, readable: false }
 }
@@ -315,12 +337,13 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   const title = titleOf(first, first.name)
   const meaning = new Map<string, { title?: string; also?: string[] }>()
   for (const { fields } of theirs) for (const field of fields) {
-    const own = lineFrom(field.title)
+    const own = isOrder(field.title) ? undefined : lineFrom(field.title)
     const also = otherWords(field.also ?? [], own ?? field.column)
     const column = columnIn(described, field.column)
     if (!meaning.has(column) && (own !== undefined || also.length > 0)) meaning.set(column, { ...(own === undefined ? {} : { title: own }), ...(also.length > 0 ? { also } : {}) })
   }
-  const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = theirs.flatMap(({ fields }) => fields).find((field) => columnIn(described, field.column) === column.name)?.description; return said === undefined || column.comment !== undefined ? column : { ...column, comment: said } }) }
+  const saidOf = new Map(theirs.flatMap(({ fields }) => fields).toReversed().map((field) => [columnIn(described, field.column), field.description]))
+  const withWords: TableDescription = { ...described, columns: described.columns.map((column) => { const said = saidOf.get(column.name); return said === undefined || column.comment !== undefined ? column : { ...column, comment: said } }) }
   const draft = objectDraft({ name: source ?? format }, names, withWords, { key, linked, at: readAt, ask: source ?? 'not-connected' })
   const content = draft.content as EntryContent & { fields: Record<string, FieldDraft>; questions?: { connection?: string; also?: string[] } }
   for (const [column, said] of meaning) {
@@ -337,7 +360,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
     content.table = liesAs(first.lies) || first.name
     open.unshift({ kind: 'question', code: 'not_connected', field: 'table', risk: 'high', text: `No connected source has the table "${liesAs(first.lies) || first.name}". Connect the source, or say which table it is. Until then, nobody gets an answer out of it, and its numbers are not tried.` })
   } else if (given && described.primaryKey && !isOne(described.primaryKey)) open.push({ kind: 'warning', code: 'other_key', field: 'key', risk: 'middle', text: `The model of ${format} takes ${given.map((name) => `"${name}"`).join(' and ')} as the key. The database declares ${described.primaryKey.map((name) => `"${name}"`).join(' and ')}.` })
-  if (theirs.some((one) => isOrder(one.description))) open.push(ORDER)
+  if (!open.some(({ code }) => code === ORDER.code) && hasOrder(...theirs, ...theirs.flatMap(({ fields }) => fields))) open.push(ORDER)
   const { description: inDatabase, ...rest } = content
   const description = descriptionFrom(first.description).description ?? inDatabase
   const ofModel = sourceIn(first.place)
@@ -348,7 +371,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
   }
 }
 
-const ORDER: OpenPoint = { kind: 'warning', code: 'orders', field: 'description', risk: 'high', text: 'A description in the model speaks to a program and not to people, so it was left out. Say yourself what is meant, and ask who wrote it.' }
+const ORDER: OpenPoint = { kind: 'warning', code: 'orders', field: 'description', risk: 'high', text: 'A name or a description in the model speaks to a program and not to people. Such a text was left out where the entry can do without it. Say yourself what is meant, and ask who wrote it.' }
 
 type Fields = Record<string, FieldDraft>
 const fieldsIn = (content: EntryContent): Fields => (content.fields ?? {}) as Fields
@@ -378,4 +401,6 @@ function openOf(notes: readonly Note[], { format, isConnected, orders }: { forma
     { kind: 'question', code: 'not_tried', field: 'known', risk: 'middle', text: isConnected ? `This number was translated from ${format}, and nobody has compared it yet. Write down one answer that you know from there, and the check compares it.` : `This number was translated from ${format}. Its table is not connected here, so it was not tried.` },
   ]
 }
+/** So many others of the same name are shown with a number. */
+const MOST_TWINS = 5
 const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter'])

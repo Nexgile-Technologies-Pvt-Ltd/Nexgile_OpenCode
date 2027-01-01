@@ -7,6 +7,8 @@ import { LONGEST_KEY } from './keys.ts'
 import type { Meeting, NotHeard, Proof, SideCount } from './meet.ts'
 import type { KeyRule, KeyStep } from './rule.ts'
 
+/** A sign that nobody can see is called by its number. */
+const seen = (text: string): string => text.replace(/[^\S ]|[\p{C}\u3164]/gu, (sign) => `U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)
 const SAYS: Record<KeyStep['do'], (text: string) => string> = {
   capitals: () => 'in capitals',
   digits: () => 'only digits',
@@ -20,8 +22,8 @@ const SAYS: Record<KeyStep['do'], (text: string) => string> = {
 /** `take "C-" off, no zeros in front`. `columns`: the names of the columns of a key that is made of several. */
 export function sayRule({ columns: used, between, steps }: KeyRule, columns: readonly string[] = []): string {
   const names = (used ?? columns.map((_, at) => at)).map((at) => columns[at] ?? `column ${at + 1}`)
-  const join = columns.length < 2 ? [] : names.length === 1 ? [`only "${names[0]}"`] : [`${names.map((name) => `"${name}"`).join(' and ')} together${between ? `, with "${between}" between them` : ''}`]
-  const all = [...join, ...steps.map((step) => SAYS[step.do]('text' in step ? step.text : ''))]
+  const join = columns.length < 2 ? [] : names.length === 1 ? [`only "${names[0]}"`] : [`${names.map((name) => `"${name}"`).join(' and ')} together${between ? `, with "${seen(between)}" between them` : ''}`]
+  const all = [...join, ...steps.map((step) => SAYS[step.do]('text' in step ? seen(step.text) : ''))]
   return all.length === 0 ? 'as it stands' : all.join(', ')
 }
 
