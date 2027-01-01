@@ -207,8 +207,8 @@
     background: none;
   }
 
-  /* What says something with its colour alone, such as the bar of a chart: a browser leaves backgrounds out on paper */
-  main :empty {
+  /* What says something with its colour alone, such as the bar of a chart, or with light letters on it: a browser leaves backgrounds out on paper */
+  main :is(:empty, span.bg-accent-solid) {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }

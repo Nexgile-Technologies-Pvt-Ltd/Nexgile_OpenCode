@@ -32,7 +32,8 @@ describe.each([
       expect(said).toHaveLength(places.length)
       for (const [index, { file }] of places.entries()) expect(said[index]).toStartWith(`"${name}" is missing in ${file}: `)
     }
-  })
+    // the first one that reads all of them
+  }, 20_000)
 
   test('is named again when a kind that it knows is taken out of it', () => {
     for (const place of places) {

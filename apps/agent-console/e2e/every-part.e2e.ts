@@ -4,6 +4,7 @@
  */
 import type { BrowserContext, Page } from '@playwright/test'
 import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostOnPaper } from '@nexgile/ui/on-paper'
 import { palePartsOf } from '@nexgile/ui/pale-parts'
 import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { API_ROUTES } from '../src/api/routes.ts'
@@ -252,6 +253,21 @@ test('no page loses anything with wider spaces between letters and lines or in a
         await page.setViewportSize({ width, height: 2600 })
         lost.push(...(await lostWithWideText(page)).map((what) => `${path} at ${width}, with wider spaces: ${what}`))
       }
+    })
+  expect(lost).toEqual([])
+})
+
+test('each page is whole on paper, and every word stands out from white although the page is dark', async ({ context, bench, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser says it for all')
+  test.setTimeout(240_000)
+  const page = await open(bench, context, ['administrator', 'operator', 'builder', 'approver', 'auditor'])
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const lost: string[] = []
+  for (const path of await linksOf(page))
+    await test.step(path, async () => {
+      await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+      await isThere(page)
+      lost.push(...(await lostOnPaper(page, { words: true })).map((what) => `${path}: ${what}`))
     })
   expect(lost).toEqual([])
 })

@@ -98,7 +98,7 @@ export function EventSecret({ area, name, held, mayChange, at, refresh }: EventS
     }
   }
   return (
-    <section ref={box} aria-labelledby={id} className="space-y-3 rounded-lg border bg-paper p-4">
+    <section ref={box} aria-labelledby={id} className="max-w-4xl space-y-3 rounded-lg border bg-paper p-4">
       <div className="space-y-1">
         <h2 id={id} className="text-title">
           {t('connect.secret.events')}

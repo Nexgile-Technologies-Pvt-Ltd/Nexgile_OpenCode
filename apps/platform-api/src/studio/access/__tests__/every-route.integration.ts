@@ -14,7 +14,7 @@ import { STUDIO_ROUTE_IDS } from '../../../flags/registry.ts'
 import { createHandlers } from '../../../handlers.ts'
 import { accessWorld, type AccessWorld } from './access-world.ts'
 import { askEveryRoute, errorOf, routeOf } from './ask-every-route.ts'
-import { BELOW, FINDS, FOR_MORE, OF_THE_ORGANISATION, refusalOf } from './routes-by-right.ts'
+import { BELOW, BESIDE, FINDS, FOR_MORE, OF_THE_ORGANISATION, refusalOf } from './routes-by-right.ts'
 
 setDefaultTimeout(900_000)
 
@@ -101,7 +101,7 @@ describe('the role holds: the right to manage a project gives nobody more than t
       const who = await s.member(`role-${role}`, role)
       expect(await askAll(who, () => shutAll(who, 'manage'), ({ id }) => {
         const action = FOR_MORE[id]?.action ?? routeAction(handlers[id], { params: {} }, who)!
-        return roleAllows(role, action) ? null : 'role'
+        return [action, BESIDE[id] ?? action].every((one) => roleAllows(role, one)) ? null : 'role'
       })).toEqual([])
     })
   }
