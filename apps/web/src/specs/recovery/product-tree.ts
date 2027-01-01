@@ -75,6 +75,7 @@ const REFUSAL_KEYS = {
   tree_no_change: 'specs.recovery.tree.refused.noChange',
   tree_asked: 'specs.recovery.tree.refused.asked',
   tree_question_gone: 'specs.recovery.tree.refused.questionGone',
+  tree_question_answered: 'specs.recovery.tree.refused.questionAnswered',
 } as const satisfies Record<RecoveryTreeRefusal, string>
 /** Refusals that say something of the change itself, and not that the tree is another one by now. */
 const NOT_STALE: ReadonlySet<string> = new Set<RecoveryTreeRefusal>(['tree_cycle', 'tree_too_deep', 'tree_too_many', 'tree_code_taken', 'tree_two_pages', 'tree_nothing'])

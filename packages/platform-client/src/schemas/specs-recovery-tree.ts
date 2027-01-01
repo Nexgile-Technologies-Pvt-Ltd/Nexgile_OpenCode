@@ -436,6 +436,8 @@ export const AnswerRecoveryTreeBody = z
       .max(L.answerTextChars)
       .refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), { message: 'must be text' })
       .optional(),
+    /** When the answer was given that the person had before them; null: there was none. Another one by now is `tree_question_answered`. */
+    seen: Timestamp.nullable().optional(),
   })
   .refine((b) => (b.option === undefined) !== (b.text === undefined), { message: 'needs an option or a text, and not both' })
 export type AnswerRecoveryTreeBody = z.infer<typeof AnswerRecoveryTreeBody>
@@ -482,6 +484,8 @@ export const RECOVERY_TREE_REFUSALS = [
   'tree_asked',
   /** The tree has no such question, or the question no such answer. */
   'tree_question_gone',
+  /** Somebody else answered it, and this person had not seen that answer. */
+  'tree_question_answered',
 ] as const
 export type RecoveryTreeRefusal = (typeof RECOVERY_TREE_REFUSALS)[number]
 

@@ -883,7 +883,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await card.locator('input[value="0"]').focus()
       await page.keyboard.press('Enter')
       await card.locator('[data-tree-question="q2"]').waitFor()
-      expect(await calls(page, 'answer')).toEqual([{ questionId: 'q1', option: 0 }])
+      expect(await calls(page, 'answer')).toEqual([{ questionId: 'q1', option: 0, seen: null }])
       expect(await page.locator('[data-tree-answer]').count()).toBe(0)
       await hasFocus(page, '[data-tree-card="questions"] h3')
 
@@ -895,7 +895,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await card.locator('[data-tree-question-own]').fill('Only the big suppliers, once a week')
       await page.keyboard.press('Enter')
       await page.locator('[data-tree-answer="working"]').waitFor()
-      expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q2', text: 'Only the big suppliers, once a week' })
+      expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q2', text: 'Only the big suppliers, once a week', seen: null })
       expect(await card.locator('[data-tree-question]').count()).toBe(0)
       expect(await card.locator('p[role="status"]').innerText()).toBe('Your answer is kept. The agent changes the tree for it.')
       // nobody approves meanwhile, and what is decided can be looked at but not sent
@@ -911,7 +911,8 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await card.locator('input[value="0"]').check()
       await card.locator('[data-tree-question-take]').click()
       await waitForCalls(page, 'answer', 3)
-      expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q3', option: 0 })
+      // somebody had decided it before: that answer goes along, so that no other one is replaced unseen
+      expect((await calls(page, 'answer')).at(-1)).toEqual({ questionId: 'q3', option: 0, seen: '2026-12-22T09:00:00.000Z' })
     })
   }, 60_000)
 

@@ -2017,8 +2017,14 @@ describe('a product without code', () => {
       expect([same.version, same.ask, same.questions![0]!.answer]).toEqual([1, null, { option: 0, text: 'No, email only', person: { id: P.editor.userId, name: 'Eve Editor' }, at: expect.any(String) }])
       expect(asks()).toHaveLength(0)
 
+      // who had not seen that answer is told, and nothing of it is replaced
+      const first = same.questions![0]!.answer!
+      for (const body of [{ text: 'Only the big ones', seen: null }, { option: 1, seen: null }]) expect(answered(await post(s, id, 'answers', { questionId: 'q1', ...body }, P.second))).toEqual([409, 'conflict', 'tree_question_answered'])
+      expect((await treeIn(s, id)).questions![0]!.answer).toEqual(first)
+      expect(asks()).toHaveLength(0)
+
       script = (r) => (r.prompt.startsWith('# Specs agent job: change the tree') ? change([{ do: 'add', as: 'NEW1', name: 'Scanning invoices on paper', sentence: 'A clerk scans them.', under: 'INV' }]) : plans(r))
-      const working = ok(await post(s, id, 'answers', { questionId: 'q1', option: 1 }, P.second), RecoveryTree, 202)
+      const working = ok(await post(s, id, 'answers', { questionId: 'q1', option: 1, seen: first.at }, P.second), RecoveryTree, 202)
       expect([working.ask!.state, working.ask!.text, working.allowed.includes('answer')]).toEqual(['working', 'Shall invoices on paper be scanned?\n→ Yes', false])
       expect(answered(await post(s, id, 'answers', { questionId: 'q1', option: 0 }))).toEqual([409, 'conflict', 'tree_asked'])
       await settle()
