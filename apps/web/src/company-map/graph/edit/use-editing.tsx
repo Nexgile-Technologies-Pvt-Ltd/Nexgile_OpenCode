@@ -245,6 +245,8 @@ export function useEditing(edit: GraphEditing | undefined, { answer, again, open
     taken.current = work
     const step = work.steps[work.at - 1]
     if (step && work.at > before.at && work.steps !== before.steps && !before.steps.includes(step)) setSaid(t('companyMap.graph.edit.taken', { what: stepWords(t, step.what) }))
+    // saved, or all of it taken back: "not saved yet" stays nowhere for somebody who reads the page with a screen reader
+    else if (work.at === 0 && before.at > 0 && work.steps !== before.steps) setSaid('')
   }, [work, t])
 
   const change = open === null ? undefined : nets.find(({ key }) => key === open)

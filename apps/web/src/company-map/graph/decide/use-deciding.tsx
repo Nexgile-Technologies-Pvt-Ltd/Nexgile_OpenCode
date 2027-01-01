@@ -200,8 +200,9 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
       const isRejecting = letter === 'r'
       const button = (line ?? card)?.querySelector<HTMLButtonElement>(line ? `[data-line-${isRejecting ? 'reject' : 'approve'}]` : isRejecting ? '[data-open="reject"]' : '[data-decide="approve"]')
       if (button) button.click()
-      // what it rests on comes first. Where it is open already, the page says why there is no button
+      // what it rests on comes first. Where it is open already, the page says why there is no button, and the focus goes to that
       else if (open !== key) look(entry, isRejecting)
+      else if (!isRejecting) card?.querySelector<HTMLElement>('[data-entry-blocks]')?.focus()
       return true
     },
     isJustMine,

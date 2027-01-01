@@ -145,17 +145,18 @@ export function News({ entry, was, refused, onSeen }: { entry: MapEntry; was: Ma
 /** Why this person cannot approve it as it is. Nothing, when they can. */
 export function WhyNot({ entry, mayDecide, children }: { entry: MapEntry; mayDecide: boolean; /** More about it, in the same box. */ children?: ReactNode }) {
   const t = useMapText()
+  const id = useId()
   // Who may not decide needs one sentence, and not all that would be in the way of somebody else
   const userId = useKnownSession().session?.user.id
   // to whoever answers for a variant, the page says that the table comes first: with it they may decide
   const isMine = entry.kind === 'variant' && entry.ownerPerson !== null && entry.ownerPerson.id === userId
   const blocks = !mayDecide ? (isMine ? entry.blocks.filter((block) => block === 'rule_first') : []) : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right' && !(block === 'you_wrote' && entry.may?.approve === false))
-  if (blocks.length === 1 && blocks[0] === 'you_did') return <div data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div>
+  if (blocks.length === 1 && blocks[0] === 'you_did') return <div tabIndex={-1} data-entry-blocks="you_did"><Notice tone="info">{t('studio.map.refused.you_did')}</Notice></div>
   if (blocks.length === 0) return null
   return (
-    <div className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
-      <p className="font-medium">{t('studio.map.blocked')}</p>
-      <ul className="list-disc ps-5">
+    <div role="group" tabIndex={-1} aria-labelledby={`${id}-says`} aria-describedby={`${id}-why`} className="rounded-md border border-[color:var(--border-control)] p-3" data-entry-blocks={blocks.join(' ')}>
+      <p id={`${id}-says`} className="font-medium">{t('studio.map.blocked')}</p>
+      <ul id={`${id}-why`} className="list-disc ps-5">
         {blocks.map((block) => <li key={block} className="wrap-anywhere">{t(`studio.map.refused.${block}`, { name: entry.ownerPerson?.name ?? ownerWords(t, entry.owner) })}</li>)}
       </ul>
       {children}

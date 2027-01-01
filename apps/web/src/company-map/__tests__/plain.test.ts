@@ -113,6 +113,15 @@ describe('a link', () => {
     expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: order })).toEqual([sentence, 'The zeros in front go.'])
     expect(says('link', 'Placed by', { from: { thing: 'buyer' }, to: { thing: 'buyer' } })).toEqual([])
   })
+  test('of two things: a field of a thing is called by the title that its table gives it, whatever the thing calls it', () => {
+    const buyer = { title: 'Buyer', leading: 'crm', in: { crm: { object: 'customer', key: 'no', fields: { land: 'country' } } } }
+    const between = (field: string) => ({ from: { thing: 'buyer', fields: [field] }, to: { thing: 'buyer' } })
+    const withBuyer = new Map([...READ, ['thing/buyer', buyer] as const])
+    expect(says('link', 'Lives in', between('land'), withBuyer)).toEqual(['They belong together where Country of “Buyer” gives the common key of “Buyer”.'])
+    expect(says('link', 'Lives in', between('no'), withBuyer)).toEqual(['They belong together where Customer number of “Buyer” gives the common key of “Buyer”.'])
+    // not read yet, or not there: as it is written
+    expect(says('link', 'Lives in', between('land'))).toEqual(['They belong together where land of “Buyer” gives the common key of “Buyer”.'])
+  })
   test('says nothing before both ends are there', () => expect(says('link', 'Placed by', { from: { object: 'order', fields: [''] }, to: { object: '', fields: [''] }, many: 'from' })).toEqual([]))
 })
 
@@ -173,6 +182,8 @@ describe('every entry of the examples', () => {
     expect(fieldsOfOthers('thing', { in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer' } } })).toEqual(['object/customer', 'object/order'])
     expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { object: 'order' } })).toEqual(['object/order'])
     expect(fieldsOfOthers('link', { from: { object: 'order' }, to: { thing: 'buyer' } })).toEqual(['object/order'])
+    // the end that is meant with its common key is not read, the one whose fields the link names is
+    expect(fieldsOfOthers('link', { from: { thing: 'claim', fields: ['order_ref'] }, to: { thing: 'order' } })).toEqual(['thing/claim'])
     expect(fieldsOfOthers('rule', { object: 'order' })).toEqual([])
   })
 })

@@ -524,9 +524,10 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await box(page, 'object/shop-order').focus()
   await press('Enter')
   await tried(page, '1.000')
+  // the word that the page offers is marked, so what somebody types stands in its place
   await to('[data-link-word]')
-  await press('ControlOrMeta+a')
   await page.keyboard.type('brings')
+  await expect(page.locator('[data-link-word]')).toHaveValue('brings')
   await press('Enter')
   await steps(page, 1)
   await expect(page.locator('body:focus')).toHaveCount(0)
@@ -568,7 +569,10 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await expect(page.locator('[data-map-menu="number/turnover"] [data-entry-act]:focus')).toHaveCount(1)
   await press('Escape')
   await expect(box(page, 'number/turnover')).toBeFocused()
-  await press('m', 'End', 'Enter')
+  // End goes to the last line, also for somebody who presses it before the menu has given the first line the focus
+  await press('m', 'End')
+  await expect(at('[role="menu"] [data-entry-act="out"]')).toHaveCount(1)
+  await press('Enter')
   // a word speaks about it, so what becomes of that is said first
   await expect(dialog(page, 'out').locator('[data-take-out]')).toBeEnabled()
   await to('[data-take-out]')
@@ -582,6 +586,8 @@ test('with the keyboard alone: a link, two boxes that become one, a name, one st
   await to('[data-desk-save]')
   await press('Enter', 'Enter')
   await saved(page)
+  // "not saved yet" stays nowhere, for somebody who reads the page with a screen reader
+  await expect(page.locator('[data-desk-said]')).toHaveText('')
   expect((await readEntry(page, org, 'number/buyers')).title).toBe('Customers')
   expect((await readEntry(page, org, 'thing/customer')).state).toBe('approved')
 })
@@ -647,7 +653,9 @@ test('a personal space: the first entry is made in the picture, and no word is a
   const named = `Space ${Date.now()}`
   try {
     await sendDrafts(page, space, [SMALL_MAP[0]!])
-    // the space of this person is kept from one run to the next, and there it counts already
+    // the space of this person is kept from one run to the next, and there it counts already, or another test has taken it out
+    const { state: before, revision } = await readEntry(page, space, 'object/buyer')
+    if (before === 'removed') await client.call('companyMap.decide', { params: { orgId: space.id, kind: 'object', entryId: 'buyer' }, body: { decision: 'bring_back', revision } })
     if ((await readEntry(page, space, 'object/buyer')).state !== 'approved') await approveAll(page, space, ['object/buyer'])
     await openGraph(page, space)
     // in the empty room of the picture, wherever what was made in the runs before stands, and there it stands

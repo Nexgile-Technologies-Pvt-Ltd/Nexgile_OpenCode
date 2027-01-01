@@ -78,7 +78,7 @@ Everything in the graph can be done with the keyboard. The picture is one stop o
 | L | Draws a link from here. The next box that is pressed with Enter is the other end. |
 | J | Joins it with another thing or object, in the same way. |
 | M | Everything else that can be done with the box: another name, all its fields, splitting it, putting it somewhere else, taking it out. |
-| A and R | Approve and reject a proposal. Where it is not open yet, the first press opens it with what it rests on, and the next one decides. R asks for the reason. Each does what the button on the page does. |
+| A and R | Approve and reject a proposal. Where it is not open yet, the first press opens it with what it rests on, and the next one decides. R asks for the reason. Each does what the button on the page does. Where you may not approve it, A goes to the reason why. |
 | Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
 | T | The same as a list, at the same entry, and back. In the list the arrow keys, Home and End go from row to row. |
 | Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |

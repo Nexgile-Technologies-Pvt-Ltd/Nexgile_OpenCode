@@ -55,7 +55,9 @@ const tablesIn = (content: Content, names: MapEntry['names']): MapKey[] =>
 export function fieldsOfOthers(kind: MapKind, content: Content, names: MapEntry['names'] = []): string[] {
   const inFormula = kind === 'number' ? tablesIn(content, names).map(keyText) : []
   const ends = kind === 'link' || kind === 'match' ? [content.from, content.to] : kind === 'number' ? [content] : kind === 'thing' ? Object.values(fieldsOf(content.in)) : []
-  return [...new Set([...ends.map(fieldsOf).flatMap(({ object, thing }) => (textOf(object) !== null ? [`object/${textOf(object)}`] : kind === 'number' && textOf(thing) !== null ? [`thing/${textOf(thing)}`] : [])), ...inFormula])]
+  // the end of a link that is a thing is read only where the link names fields of it: else its common key is meant
+  const isNamed = ({ thing, fields }: Fields): boolean => textOf(thing) !== null && (kind === 'number' || (kind === 'link' && textsOf(fields).length > 0))
+  return [...new Set([...ends.map(fieldsOf).flatMap((end) => (textOf(end.object) !== null ? [`object/${textOf(end.object)}`] : isNamed(end) ? [`thing/${textOf(end.thing)}`] : [])), ...inFormula])]
 }
 
 /** A sentence begins with a capital letter, and a name stays as somebody wrote it. */
@@ -150,7 +152,8 @@ const link: Sentences = ({ t, content, named, isShort }) => {
   const end = (side: Fields): string | null => (textOf(side.thing) !== null ? named.titleOf({ kind: 'thing', id: textOf(side.thing)! }) : textOf(side.object) !== null ? named.titleOf({ kind: 'object', id: textOf(side.object)! }) : null)
   const [one, other] = [end(from), end(to)]
   if (one === null || other === null) return []
-  const columns = (side: Fields): string => { const titles = named.columnsOf(textOf(side.object) ?? ''); return formatList(textsOf(side.fields).map((name) => titles.get(name) ?? name)) }
+  const titlesOf = (side: Fields): ReadonlyMap<string, string> => (textOf(side.thing) !== null ? named.columnsOf(textOf(side.thing)!, 'thing') : named.columnsOf(textOf(side.object) ?? ''))
+  const columns = (side: Fields): string => { const titles = titlesOf(side); return formatList(textsOf(side.fields).map((name) => titles.get(name) ?? name)) }
   const { field, equals } = fieldsOf(content.when)
   // a thing without fields is meant with its common key
   const [hasFrom, hasTo] = [from, to].map((side) => textsOf(side.fields).length > 0)
@@ -161,7 +164,7 @@ const link: Sentences = ({ t, content, named, isShort }) => {
     textsOf(from.fields).length > 0 && textsOf(to.fields).length > 0 && t(isShort ? 'companyMap.plain.linkByShort' : 'companyMap.plain.linkBy', { from: one, to: other, fromFields: columns(from), toFields: columns(to) }),
     byKey && t(isShort ? 'companyMap.plain.linkByKeyShort' : 'companyMap.plain.linkByKey', hasFrom ? { fields: columns(from), one, thing: other } : { fields: columns(to), one: other, thing: one }),
     ...(byKey ? v.keyRuleLines((hasFrom ? from : to).key_rule, speakerOf(t, 'action')) : []),
-    textOf(field) !== null && equals !== undefined && t('companyMap.plain.linkWhen', { object: one, field: named.columnsOf(textOf(from.object) ?? '').get(String(field)) ?? String(field), value: String(equals) }),
+    textOf(field) !== null && equals !== undefined && t('companyMap.plain.linkWhen', { object: one, field: titlesOf(from).get(String(field)) ?? String(field), value: String(equals) }),
     content.missing !== undefined && missingWords(content.missing, t),
   ]
 }

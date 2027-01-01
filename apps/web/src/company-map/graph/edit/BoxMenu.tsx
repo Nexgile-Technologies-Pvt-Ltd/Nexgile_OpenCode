@@ -81,10 +81,10 @@ export function MenuAt({ at, isByKeys, entry, open, onPut, onAct, onNew, onClose
   // whoever opened it with a key is at that box again, and a dialog gives the focus back there
   const before = useRef(document.activeElement)
   const content = useRef<HTMLDivElement>(null)
-  // after the menu has taken the focus for itself
+  // after the menu has taken the focus for itself. Whoever was faster, and is at a line already (End), stays there
   useEffect(() => {
     if (!isByKeys) return
-    const soon = setTimeout(() => content.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus())
+    const soon = setTimeout(() => { if (!document.activeElement?.closest('[role="menuitem"]')) content.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus() })
     return () => clearTimeout(soon)
   }, [isByKeys])
   // with the page hidden behind it, a screen reader in Firefox does not say where the focus is when the menu has closed

@@ -311,6 +311,16 @@ test('who wrote all of them is offered no press for the sure ones, who does not 
     await expect(page.locator('[data-line-why="you_wrote"]').first()).toBeVisible()
     await expect(page.locator('[data-proposal-line]:not(:has([data-line-why="you_wrote"])), [data-approve-sure], [data-proposals-left], [data-line-approve]')).toHaveCount(0)
   })
+  await test.step('the key for "approve" finds no button: it opens the entry, and then it goes to the reason, which is read out', async () => {
+    await box(page, 'thing/customer').focus()
+    await page.keyboard.press('a')
+    await expect(proposal(page, 'thing/customer').locator('[data-entry-blocks]')).toBeVisible()
+    await expect(async () => {
+      await page.keyboard.press('a')
+      await expect(page.locator('[data-entry-blocks~="you_wrote"]:focus')).toHaveAccessibleDescription(/Somebody else has to approve it/, { timeout: 700 })
+    }).toPass({ timeout: 10_000 })
+    expect((await readEntry(page, org, 'thing/customer')).state).not.toBe('approved')
+  })
   const openAs = async (email: string, use: (page: Page) => Promise<void>): Promise<void> => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     try {
