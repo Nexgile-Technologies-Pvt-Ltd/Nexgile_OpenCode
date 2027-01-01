@@ -27,6 +27,8 @@ export const LATE = [
   'agents.studio',
   'agents.tool',
   'alerts',
+  'alerts.found',
+  'alerts.kind',
   'answer',
   'areaFiles',
   'areaFiles.links',
