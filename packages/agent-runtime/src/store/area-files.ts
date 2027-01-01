@@ -96,14 +96,15 @@ const beginnings = (types: readonly string[]): string[] => types.filter((type) =
 function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | null, table: 'files' | 'answers') {
   const part = partOf(tx)
   const { ids, search, kind, origin, before, only } = filter
-  const types = kind === undefined ? null : kind === 'other' ? NAMED_TYPES : typesOfWord(kind)
-  const isOfTypes = types && part`(f.type = any(array(select jsonb_array_elements_text(${JSON.stringify(exact(types))}::text::jsonb))) or exists (select 1 from jsonb_array_elements_text(${JSON.stringify(beginnings(types))}::text::jsonb) b (start) where f.type ^@ b.start))`
+  const isOne = (types: readonly string[]) => part`(f.type = any(array(select jsonb_array_elements_text(${JSON.stringify(exact(types))}::text::jsonb))) or exists (select 1 from jsonb_array_elements_text(${JSON.stringify(beginnings(types))}::text::jsonb) b (start) where f.type ^@ b.start))`
+  // as `wordOfType` says it: a type of text that has no word of its own, such as text/calendar, is a text
+  const isOfKind = kind === undefined ? null : kind === 'other' ? part`not ${isOne([...NAMED_TYPES, 'text/*'])}` : kind === 'text' ? part`(${isOne(typesOfWord(kind))} or (f.type ^@ 'text/' and not ${isOne(NAMED_TYPES)}))` : isOne(typesOfWord(kind))
   const isFile = table === 'files'
   const fit = part`f.area_id = ${tx.area}
     ${ids ? part`and f.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))` : part``}
     ${after ? part`and (f.added_at, f.id) < (${after.addedAt}, ${after.id})` : part``}
     ${before ? part`and f.added_at < ${before}` : part``}
-    ${isOfTypes ? (kind === 'other' ? part`and not ${isOfTypes}` : part`and ${isOfTypes}`) : part``}
+    ${isOfKind ? part`and ${isOfKind}` : part``}
     ${origin === undefined ? part`` : isFile ? (origin === 'written' ? part`and f.given_as in ('agent', 'workflow')` : part`and f.given_as not in ('agent', 'workflow')`) : origin === 'written' ? part`and false` : part``}
     ${only === 'personal' ? part`and f.personal is not null` : only === 'bank' ? part`and f.personal && ${`{${BANK_KINDS.join(',')}}`}::text[]` : part``}`
   // what somebody has only put into the form of an answer belongs to nobody else yet

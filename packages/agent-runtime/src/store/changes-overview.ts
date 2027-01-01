@@ -30,7 +30,7 @@ export function changesWhere(tx: AreaTx, { from, to, search, name, person, resul
   const part = partOf(tx)
   const done = result === undefined ? part`` : result === 'back' ? part`and s.back_to > 0` : result === 'file' ? part`and s.value is null` : result === 'new' ? part`and s.value is not null and s.back_to is null` : part`and false`
   return part`s.area_id = ${tx.area} ${from === undefined ? part`` : part`and s.at >= ${from}`} ${to === undefined ? part`` : part`and s.at < ${to}`} ${name === undefined ? part`` : part`and s.name = ${name}`}
-    ${person === undefined ? part`` : part`and ${person} in (s.by_id, s.approved_by)`} ${searchWhere(tx, search, part`s.approved_by`)} ${done}`
+    ${person === undefined ? part`` : part`and ${person} in (s.by_id, s.approved_by)`} ${searchWhere(tx, search, { second: part`s.approved_by` })} ${done}`
 }
 
 /** Those that were not done, as `s`. */
@@ -38,14 +38,15 @@ function endedWhere(tx: AreaTx, { from, to, search, name, person, result }: Whic
   const part = partOf(tx)
   const states = result === undefined ? part`s.state in ('refused', 'outdated')` : isDone(result) ? part`false` : part`s.state = ${result}`
   return part`s.area_id = ${tx.area} and ${states} ${from === undefined ? part`` : part`and s.decided_at >= ${from}`} ${to === undefined ? part`` : part`and s.decided_at < ${to}`}
-    ${name === undefined ? part`` : part`and s.name = ${name}`} ${person === undefined ? part`` : part`and s.by_id = ${person}`} ${searchWhere(tx, search, part`null::text`)}`
+    ${name === undefined ? part`` : part`and s.name = ${name}`} ${person === undefined ? part`` : part`and s.by_id = ${person}`} ${searchWhere(tx, search, { second: part`s.decided_by`, answer: part`s.decided_reason` })}`
 }
 
-function searchWhere(tx: AreaTx, search: string | undefined, second: SqlFragment): SqlFragment {
+/** `second`: whoever said yes or no to it. `answer`: what they wrote. */
+function searchWhere(tx: AreaTx, search: string | undefined, { second, answer }: { second: SqlFragment; answer?: SqlFragment }): SqlFragment {
   const part = partOf(tx)
   if (search === undefined) return part``
   const pattern = lookedForIn(search)
-  return part`and (s.name ~ ${pattern} or s.reason ~ ${pattern}
+  return part`and (s.name ~ ${pattern} or s.reason ~ ${pattern} ${answer === undefined ? part`` : part`or ${answer} ~ ${pattern}`}
     or exists (select 1 from people p where p.id in (s.by_id, ${second}) and (p.name ~ ${pattern} or p.email ~ ${pattern})))`
 }
 

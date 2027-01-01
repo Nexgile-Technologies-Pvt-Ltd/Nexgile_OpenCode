@@ -8,6 +8,7 @@ import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { BAD_RUN_STATES } from './run-facts.ts'
 import { isTriedAgain } from './series.ts'
+import { type Titled, titledRows } from './titled.ts'
 
 // --- When there was a cause -------------------------------------------------------------------------------------------------------------------
 
@@ -242,13 +243,15 @@ export interface ToldQuestion {
   before?: { at: Date; id: string } | undefined
   /** A part of the name of the alert, or of what it was about. */
   search?: string | undefined
+  /** With `search`: what has a title in which this stands. */
+  titled?: readonly Titled[]
   /** Only those of which this person was told. */
   forPerson?: string
   limit?: number
 }
 
 /** What was found, the newest first. */
-export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, before, search, forPerson, limit }: ToldQuestion): Promise<ToldAlertRow[]> {
+export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, before, search, titled = [], forPerson, limit }: ToldQuestion): Promise<ToldAlertRow[]> {
   const part = partOf(tx)
   const nothing = part``
   const looked = lookedForIn(search ?? '')
@@ -264,7 +267,9 @@ export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, befo
       ${since === undefined ? nothing : part`and (t.opened_at >= ${since} or t.over_at is null)`}
       ${state === undefined ? nothing : state === 'now' ? part`and t.over_at is null` : part`and t.over_at is not null`}
       ${before === undefined ? nothing : part`and (t.opened_at, t.id) < (${before.at}::timestamptz, ${before.id})`}
-      ${search === undefined ? nothing : part`and (t.alert ~ ${looked} or exists (select 1 from jsonb_each_text(t.about) one where one.value ~ ${looked}))`}
+      ${search === undefined ? nothing : part`and (t.alert ~ ${looked} or exists (select 1 from jsonb_each_text(t.about) one where one.value ~ ${looked})
+        or exists (select 1 from ${titledRows(tx, titled)}
+          where t.about ->> 'package' = n.package and regexp_replace(t.about ->> n."of", case when n."of" = 'tool' then '^[^:]*:' else '^$' end, '') = n.id))`}
       ${forPerson === undefined ? nothing : part`and exists (select 1 from alert_messages m where m.area_id = t.area_id and m.time_id = t.id and m.person_id = ${forPerson})`}
     order by t.opened_at desc, t.id desc limit ${pageSize(limit)}`
   type Message = Omit<ToldAlertRow['messages'][number], 'at' | 'endedAt'> & { at: string; endedAt: string | null }

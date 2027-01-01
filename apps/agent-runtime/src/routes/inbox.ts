@@ -142,7 +142,7 @@ export const inboxRoutes = [
       const person = await personHere(ctx)
       const names = namesOf(person).filter((name) => {
         const isPerson = name.startsWith('person:')
-        return query.role !== undefined ? name === query.role : query.for === 'me' ? isPerson : query.for === 'role' ? !isPerson : true
+        return (query.role === undefined || name === query.role) && (query.for === undefined || isPerson === (query.for === 'me'))
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
