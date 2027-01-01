@@ -364,6 +364,9 @@ export class CraftOAuth {
     // Try binding on each candidate port in the range
     for (let port = CALLBACK_PORT_START; port <= CALLBACK_PORT_END; port++) {
       const candidate = createServer((req, res) => {
+        // A browser goes on with a connection that stays open. The next sign-in listens at the same port, and its answer
+        // came here, to a server that had ended (callback-server.ts says the same)
+        res.setHeader('Connection', 'close');
         const url = new URL(req.url || '/', `http://localhost:${port}`);
 
         if (url.pathname === CALLBACK_PATH) {
@@ -466,6 +469,7 @@ export class CraftOAuth {
   private stopServer(): void {
     if (this.server) {
       this.server.close();
+      this.server.closeIdleConnections?.();
       this.server = null;
     }
   }
