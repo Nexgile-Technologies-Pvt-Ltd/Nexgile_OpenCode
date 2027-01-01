@@ -41,8 +41,8 @@ export function tunnelHandlers({ tunnels: { service } }: Pick<AppDeps, 'tunnels'
         return service.open(params.orgId, params.workspaceId, program(ctx), body.to)
       },
     },
-    // everybody: the menus of a workspace say nothing of SSH where it is off
-    'tunnels.rules': { authz: { action: 'workspace.list', orgFrom: 'params.orgId' }, rateLimit: READS, audit: null, handle: (ctx) => service.rules(orgScope(ctx).tx) },
+    // everybody: the menus of a workspace say nothing of SSH where it is off. `org.read`, which every scope for settings has (settings-api, `ssh-access`)
+    'tunnels.rules': { authz: { action: 'org.read', orgFrom: 'params.orgId' }, rateLimit: READS, audit: null, handle: (ctx) => service.rules(orgScope(ctx).tx) },
     'tunnels.saveRules': { authz: admin, rateLimit: WRITES, audit: { none: OWN_AUDIT }, handle: (ctx, { body }) => service.saveRules(orgScope(ctx).tx, whoAsks(ctx), body) },
   }
 }
