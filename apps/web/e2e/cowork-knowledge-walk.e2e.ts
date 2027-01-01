@@ -19,6 +19,7 @@ import { bodyOf, change, closeShop, connect, openShop, type Shop } from './suppo
 import { newChat, say } from './support/databases-page.ts'
 import { expect, signInAs, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { goalAddress, inRunner } from './support/goals.ts'
+import { tabRound } from './support/keys.ts'
 import { loadUntilShown } from './support/load.ts'
 import { instructionsOf, isLookingBack, openLookBack, PRICES } from './support/look-back.ts'
 import { STAGING_DIR } from './support/people.ts'
@@ -53,7 +54,11 @@ async function tabTo(page: Page, target: Locator, most = 80, key: 'Tab' | 'Shift
   await expect(target).toBeVisible()
   for (let i = 0; i < most; i++) {
     if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return
+<<<<<<< ours
     await page.keyboard.press(key)
+=======
+    await tabRound(page)
+>>>>>>> theirs
   }
   throw new Error(`Tab did not reach it in ${most} steps; the focus is at ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
 }
