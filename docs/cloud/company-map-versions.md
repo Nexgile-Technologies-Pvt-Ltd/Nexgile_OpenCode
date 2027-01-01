@@ -72,10 +72,8 @@ On the page both values of the first changed number are asked for by themselves,
 | Cowork | a kept answer, and an answer that somebody gets by the clock | whoever may ask the database; a schedule only its own person |
 | The map itself | a [number that somebody watches](company-map-watched-numbers.md) | only its own person |
 | Cowork | the [goal of a workstream](workstream-goals.md#a-goal-that-a-number-of-the-company-map-measures) that it measures | whoever may open the workspace |
-| Specs | an automation, a term, a document that names it | whoever may open the project |
+| Specs | an automation, a term, a document that names it, with [the requirements in which it stands](../specs/terms.md#words-of-the-company-map) | whoever may open the project |
 | Other programs | a token that asked for it | its own person; of a service whoever looks after the tokens |
-
-Requirements follow with the task that connects them to the map (#2469).
 
 A place works with what counts now, or with one version, such as an answer that was kept in October. When the entry says something else since then, or another entry that it rests on, the place is **behind**.
 

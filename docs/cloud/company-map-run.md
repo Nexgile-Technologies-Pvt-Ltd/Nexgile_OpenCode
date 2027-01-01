@@ -59,6 +59,8 @@ Try these four as the people, not as an Owner:
 
 ## What to watch
 
+![The page Quality: how many questions with a known answer are right, each one with the answer that is known and the one of now, and what the last 30 days were like under load](assets/company-map-quality.webp)
+
 **Every day in the first two weeks**
 
 | What | Where | When to do something |

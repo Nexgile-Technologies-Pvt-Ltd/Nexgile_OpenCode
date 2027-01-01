@@ -55,7 +55,7 @@ This page is for whoever decides if the company map may be asked about the compa
 
 ## What is changed in your systems
 
-Nothing by a question. Each statement is checked before it goes, and the account should only be able to read (C5, C6, P5). [Actions](../agents/actions.md) are another thing: each one says what it writes, and a person approves it (C1).
+Nothing by a question. Each statement is checked before it goes, and the account should only be able to read (C5, C6, P5). [Actions](../agents/approvals.md) are another thing: each one says what it writes, and a person approves it (C1).
 
 ## When you end it
 

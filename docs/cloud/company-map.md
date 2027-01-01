@@ -4,7 +4,9 @@ What the data of an organisation means, once for all of it: which table holds th
 
 The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map, and the map as files [is there](company-map-as-code.md#the-map-as-files).
+How right the answers are is measured on the page [Quality](company-map-quality.md), and an answer that somebody calls [wrong](company-map-wrong-answers.md) becomes a change of the map. What counted when stands under [Versions](company-map-versions.md), and the map [can be files](company-map-as-code.md#the-map-as-files) too.
+
+![The map as a graph around the customer: boxes for things, numbers and words, lines that say how they belong together, and beside them what a customer is in the CRM and in the ERP](assets/company-map-graph.webp)
 
 ## What is in it
 
