@@ -166,6 +166,8 @@ describe('a workstream that lives in a channel', () => {
     await settle()
     expect(of('said').map(({ conversation, text }) => [conversation, text])).toEqual([['conv-1', 'For the channel.'], ['conv-2', 'For the other conversation.']])
     expect(read).toHaveLength(3)
+    // what waits for its own turn is not read before: it would be answered in the wrong place
+    expect(read.map(wake => [wake.includes('What did it cost so far?'), wake.includes('The key of the cache is in the notes.')])).toEqual([[false, false], [false, true], [true, true]])
     expect(JSON.stringify(told)).not.toContain('key of the cache')
     expect(JSON.stringify(told)).not.toContain('For the app.')
   })

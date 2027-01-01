@@ -1257,7 +1257,9 @@ export class ProjectCoordinator {
       this.host.sessions.setWork?.(sessionId, { kind: 'thread', goesOnBy: 'sender', ...(payer ? { askedBy: payer } : {}), from })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
-      const chat = readProjectChat(root, config.slug)
+      // What waits for a turn of its own (`ofOnePlace`) is not read before: it would be answered here, in the wrong place and language
+      const waiting = new Set(this.pending.get(key)?.flatMap(event => (event.kind === 'person' ? [event.entry.id] : [])))
+      const chat = readProjectChat(root, config.slug).filter(entry => !waiting.has(entry.id))
       const machines = this.host.machinesOffer?.() ?? null
       const wake = buildCoordinatorWake({
         project: {
