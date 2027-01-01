@@ -67,6 +67,25 @@ describe('an answer', () => {
     expect(forIt(asked).map(({ state, rows }) => [state, rows])).toEqual([['ok', 0], ['ok', 0], ['ok', 0]])
     expect((await a.sentForIt(asked.question.id)).map(({ name }) => name)).toEqual(['CRM'])
   })
+  test('over a table with nothing in it is 0 or no line, and over one with a single row it is that row', async () => {
+    const { admin } = a.erpShop
+    const COUNT = TURNOVER_OF_OPEN.replace('sum(i.amount) as turnover', 'count(*) as n')
+    await admin.query('create table sales.kept as select * from sales.invoices; delete from sales.invoices')
+    try {
+      expect(ended(await a.ask(COUNT))).toEqual({ state: 'ok', reason: null, answer: [['0']] })
+      // no line stands there for a region without an invoice
+      expect(ended(await a.ask(TURNOVER_OF_OPEN))).toEqual({ state: 'ok', reason: null, answer: [['0']] })
+      expect(ended(await a.ask(BY_REGION))).toEqual({ state: 'ok', reason: null, answer: [] })
+      const { customer } = OPEN[0]!
+      await admin.query('insert into sales.invoices select * from sales.kept where customer_no = $1 order by no limit 1', [debtorNo(customer)])
+      const first = INVOICES.find((one) => one.customer === customer)!
+      expect(ended(await a.ask(COUNT))).toEqual({ state: 'ok', reason: null, answer: [['1']] })
+      expect(ended(await a.ask(BY_REGION))).toEqual({ state: 'ok', reason: null, answer: [[regionOf(customer), euros(first.cents)]] })
+    } finally {
+      await admin.query('delete from sales.invoices; insert into sales.invoices select * from sales.kept; drop table sales.kept')
+    }
+    expect((await a.ask(BY_REGION)).answer?.rows).toEqual(both())
+  })
   test('comes in portions when a source gives few rows at once, and is the same', async () => {
     await a.limits(a.crm, { rows: 90 })
     await a.limits(a.erp, { rows: 70 })
