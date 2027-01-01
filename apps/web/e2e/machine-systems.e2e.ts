@@ -182,7 +182,7 @@ async function onOwnSystem(page: Page, answers: { screen: ScreenState; phones: P
     'phone:do': () => answers.phones,
     'phone:watch': ([id]) => {
       setTimeout(() => event('phone:frame', id, { seq: 1, data: frame, width: 590, height: 1278, at: Date.now() }), 50)
-      return { watching: true }
+      return { ok: true, width: 590, height: 1278 }
     },
   }
   await page.routeWebSocket(RPC, (ws) => {
