@@ -19,10 +19,12 @@ import {
   DETAILS_QUERY,
   DISABLE_AUTO_MERGE_MUTATION,
   ENABLE_AUTO_MERGE_MUTATION,
+  type GqlReviewSignaturePr,
   PR_BY_NUMBER_QUERY,
   REVIEW_SIGNATURE_QUERY,
   SUMMARY_QUERY,
 } from '../../../../packages/server-core/src/services/pr-watch/github-queries.ts'
+import { mapReviewSignature } from '../../../../packages/server-core/src/services/pr-watch/map-github.ts'
 import { ThreadGitHub, type CommandResult, type CommandRunner } from '../../../../packages/server-core/src/threads/github.ts'
 import { fakeGitHubSchema } from '../graphql.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
@@ -383,6 +385,13 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   })
 })
 
+/** A branch with one commit more than `main`. */
+function commitBeside(bare: string, branch: string): string {
+  const commit = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@acme.test', 'commit-tree', '-m', branch, '-p', 'main', 'main^{tree}'], { cwd: bare, encoding: 'utf8' }).stdout.trim()
+  spawnSync('git', ['update-ref', `refs/heads/${branch}`, commit], { cwd: bare })
+  return branch
+}
+
 describe('the PR watcher\'s GraphQL against the fake\'s schema', () => {
   const operations = { SUMMARY_QUERY, PR_BY_NUMBER_QUERY, REVIEW_SIGNATURE_QUERY, DETAILS_QUERY, ENABLE_AUTO_MERGE_MUTATION, DISABLE_AUTO_MERGE_MUTATION }
   for (const [name, source] of Object.entries(operations)) {
@@ -419,6 +428,51 @@ describe('the PR watcher\'s GraphQL against the fake\'s schema', () => {
       expect(disabled.errors).toBeUndefined()
       expect(fake.state.pull(REPO, created.number)!.autoMerge).toBeNull()
       expect(fake.requests.filter(r => r.graphqlErrors?.length)).toEqual([])
+    } finally {
+      await fake.stop()
+    }
+  }, 30_000)
+
+  test('a review and a comment say whether whoever wrote them may push, so somebody who may only read starts nothing', async () => {
+    const fake = await startFakeGitHub({ port: 0 })
+    try {
+      const { state } = fake
+      const pull = state.createPull(REPO, { title: 'Look at me', head: 'main', base: commitBeside(state.gitDir(REPO), 'looked-at'), author: 'acme-owner' })
+      state.collaboratorRoles.set(REPO, new Map([['acme-viewer', 'read']]))
+      const at = state.iso()
+      for (const [id, author] of [[1, 'acme-editor'], [2, 'acme-viewer']] as const) {
+        pull.reviews.push({ id, author, state: 'CHANGES_REQUESTED', body: 'No', submittedAt: at })
+        pull.reviewComments.push({ id: id + 10, author, body: 'Here', path: 'README.md', line: 1, createdAt: at, resolved: false, ...(id === 1 && { reviewId: 1 }) })
+      }
+      const answer = await fetch(`${fake.apiUrl}/graphql`, { method: 'POST', headers: { authorization: `bearer ${state.createInstallationToken(1001).token}`, 'content-type': 'application/json' }, body: JSON.stringify({ query: REVIEW_SIGNATURE_QUERY, variables: { owner: 'acme-dev', name: 'hello-world', number: pull.number } }) })
+      const { data, errors } = (await answer.json()) as { data: { repository: { pullRequest: GqlReviewSignaturePr } }; errors?: unknown }
+      expect(errors).toBeUndefined()
+      expect(mapReviewSignature(data.repository.pullRequest, null)).toEqual(['r:PRR_fake1', 't:PRRT_fake11:PRRC_fake11'])
+    } finally {
+      await fake.stop()
+    }
+  }, 30_000)
+
+  // 35 seconds for 50 of a few hundred beside other tests, and an app waits 10
+  test('a list works out the pull requests of its page, and not all of them', async () => {
+    const fake = await startFakeGitHub({ port: 0 })
+    try {
+      const { state } = fake
+      const numbers = Array.from({ length: 5 }, (_, nth) => state.createPull(REPO, { title: `The ${nth}.`, head: commitBeside(state.gitDir(REPO), `one-${nth}`), author: 'acme-owner' }).number)
+      const real = state.mergeable.bind(state)
+      const worked: number[] = []
+      state.mergeable = (pull) => { worked.push(pull.number); return real(pull) }
+      const query = 'query($after: String) { repository(owner: "acme-dev", name: "hello-world") { pullRequests(states: [OPEN], first: 2, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { number mergeable commits(last: 1) { totalCount } } } } }'
+      const page = async (after: string | null) => {
+        const answer = await fetch(`${fake.apiUrl}/graphql`, { method: 'POST', headers: { authorization: `bearer ${state.createInstallationToken(1001).token}`, 'content-type': 'application/json' }, body: JSON.stringify({ query, variables: { after } }) })
+        return ((await answer.json()) as { data: { repository: { pullRequests: { totalCount: number; pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: unknown[] } } } }).data.repository.pullRequests
+      }
+      const first = await page(null)
+      const nodes = numbers.toReversed().map((number) => ({ number, mergeable: 'MERGEABLE', commits: { totalCount: 1 } }))
+      expect(first).toMatchObject({ totalCount: 5, pageInfo: { hasNextPage: true }, nodes: nodes.slice(0, 2) })
+      expect(worked).toHaveLength(2)
+      expect((await page(first.pageInfo.endCursor)).nodes).toEqual(nodes.slice(2, 4))
+      expect(worked).toHaveLength(4)
     } finally {
       await fake.stop()
     }
