@@ -12,6 +12,7 @@ import { chatPath } from '../../home/waiting-words'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { WorkedOutWith } from '../../company-map/versions/WorkedOutWith'
 import { PAGE_TITLE } from '../../pages/page-headings'
 import { nameProps, shortName } from '../../shell/display'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -151,6 +152,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
           <p className="text-label text-secondary wrap-anywhere" data-page-about="">
             {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: shortName(connection.name), name: createdBy.name ?? '', time: formatDateTime(createdAt) })} {t(`web.data.page.opens.${opensWith}`)}
           </p>
+          <WorkedOutWith slug={slug} version={page.mapVersion} />
           {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="">{t('web.data.page.chat')}</ShellLink>}
         </div>
         {may.change && (
@@ -192,7 +194,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
   )
 }
 
-function Schedule({ place: { client, orgId }, page, schedule, put, onOld, onChange, onDelete }: { place: KeptPlace; page: DataPage; schedule: DataSchedule; put(page: DataPage): void; onOld(): void; onChange(): void; onDelete(): void }) {
+function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, onChange, onDelete }: { place: KeptPlace; page: DataPage; schedule: DataSchedule; put(page: DataPage): void; onOld(): void; onChange(): void; onDelete(): void }) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep()
   const params = { orgId, pageId: page.id, scheduleId: schedule.id }
@@ -234,6 +236,7 @@ function Schedule({ place: { client, orgId }, page, schedule, put, onOld, onChan
               return (
                 <li key={one.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 text-label-sm" data-run={one.state} data-tone={tone}>
                   <time dateTime={one.dueAt} className="text-secondary tabular-nums">{formatDateTime(one.dueAt)}</time><span className="min-w-0 wrap-anywhere">{t(key, values)}{one.message !== null && one.state === 'failed' && <span className="block text-secondary">{one.message}</span>}</span>
+                  <WorkedOutWith slug={slug} version={one.mapVersion} isShort />
                 </li>
               )
             })}

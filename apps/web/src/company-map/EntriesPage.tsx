@@ -6,12 +6,13 @@ import type { EventsClient } from './live'
 import type { MapClient } from './map'
 import type { MatchClient } from './matches/use-match'
 import { mapPath } from './paths'
+import type { VersionsClient } from './versions/use-versions'
 
 /** The query as an address has it: what is null has no place there. */
 const searchOf = (query: Record<string, string | null>): string => new URLSearchParams(Object.entries(query).filter((one): one is [string, string] => one[1] !== null)).toString()
 
 export default function EntriesPage() {
   const org = useCurrentOrg()
-  const client = platform as typeof platform & MapClient & EventsClient & MatchClient
-  return <EntriesTab org={org} client={client} matches={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
+  const client = platform as typeof platform & MapClient & EventsClient & MatchClient & VersionsClient
+  return <EntriesTab org={org} client={client} matches={client} versions={client} pathOf={(query) => mapPath(org.slug, 'entries', searchOf(query))} />
 }

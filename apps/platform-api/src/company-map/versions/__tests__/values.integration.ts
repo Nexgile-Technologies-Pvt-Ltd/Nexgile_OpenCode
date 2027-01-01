@@ -101,11 +101,43 @@ describe('where there is no value, it says why, and the other side still has its
 
   test('a text that is not complete, and one over several sources', async () => {
     expect(await both(await m.change('number/gaps', { formula: 'sum(nothing_like_it)' }))).toEqual(['523.523', 'not_complete', 'The formula does not fit the object "Invoice". This table has no column "nothing_like_it". It has no, amount, state, paid_at, country, paid_on.'])
-    await m.add('thing/bill')
+    await m.add('object/posting', { title: 'Posting' })
+    await m.add('thing/bill', { in: { crm: { object: 'invoice', key: 'no' }, second: { source: 'crm', object: 'posting', key: 'no', zeros: 'none' } } })
+    expect(await both(await over('bill'))).toEqual(['523.523', 'several_sources', 'This number is counted over several sources. Ask for it in a chat, which asks each of them.'])
+  })
+
+  /** The number of this block, counted over a thing. */
+  const over = async (thing: string, formula = 'sum(amount)') => {
     const { content, revision } = await m.entry('number/gaps')
-    const { object: _object, ...rest } = content
-    await m.ok(m.editor, 'PUT', '/entries/number/gaps', { revision, content: { ...rest, thing: 'bill', formula: 'sum(amount)' } })
-    expect(await both(revision + 1)).toEqual(['523.523', 'several_sources', 'This number is counted over several sources. Ask for it in a chat, which asks each of them.'])
+    const { object: _object, thing: _thing, where: _where, ...rest } = content
+    await m.ok(m.editor, 'PUT', '/entries/number/gaps', { revision, content: { ...rest, thing, formula } })
+    return (await m.entry('number/gaps')).revision
+  }
+  test('a thing that lies in one source alone is counted there, by the names that the thing has for its fields', async () => {
+    await m.add('thing/one-bill', { in: { crm: { object: 'invoice', key: 'no', fields: { total: 'amount', number: 'no' } } } })
+    expect(await both(await over('one-bill', 'sum(total)'))).toEqual(['523.523', null, null])
+    expect(await m.short({ id: 'gaps', before: { at: LATER }, after: { revision: (await m.entry('number/gaps')).revision } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 523.523', 'year 2026-01-01..2026-12-31: 760000.76 -> 760000.76'])
+    // the name that the table has for it is none of the thing
+    expect((await both(await over('one-bill', 'sum(amount)'))).slice(0, 2)).toEqual(['523.523', 'not_complete'])
+    // a country has many invoices: each row would be counted as a country
+    await m.add('thing/place', { in: { crm: { object: 'invoice', key: 'country' } } })
+    expect(await both(await over('place', 'count()'))).toEqual(['523.523', 'other', 'In its source, one "Bill" can stand in several rows, and this page counts rows. Ask for the number in a chat.'])
+    await m.add('thing/away', { in: { crm: { object: 'posting', key: 'no' } } })
+    expect(await both(await over('away'))).toEqual(['523.523', null, null])
+    await m.approve('object/posting')
+    await m.ok(m.admin, 'POST', '/entries/object/posting', { decision: 'stop', revision: (await m.entry('object/posting')).revision, note: 'Nobody needs it' })
+    expect((await both(await over('away'))).slice(0, 2)).toEqual(['523.523', 'not_complete'])
+  })
+
+  test('a thing counts as it was written at that time', async () => {
+    await m.add('thing/then', { in: { crm: { object: 'invoice', key: 'no', fields: { total: 'amount' } } } })
+    await m.approve('thing/then')
+    await m.add('number/then', { title: 'Then', object: undefined, thing: 'then', formula: 'sum(total)' })
+    const at = await m.approve('number/then')
+    await m.change('thing/then', { in: { crm: { object: 'invoice', key: 'no', fields: { whole: 'amount' } } } })
+    const second = await m.approve('thing/then')
+    const both = await m.short({ id: 'then', before: { at }, after: { at: second } })
+    expect(both[0]).toBe('month 2027-02-01..2027-02-28: 523.523 -> not_complete')
   })
 
   test('an object that somebody stopped', async () => {

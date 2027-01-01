@@ -22760,7 +22760,7 @@
   "web.settings.apiTokens.doors.closed": "{{name}}: 閉じました。新しいものは通りません。",
   "web.settings.apiTokens.doors.closedBy": "{{date}} に {{name}} が閉じました。",
   "web.settings.apiTokens.doors.closedOn": "{{date}} に閉じました。",
-  "web.settings.apiTokens.doors.comments": "プルリクエストのコメント",
+  "web.settings.apiTokens.doors.comments": "pull request のコメント",
   "web.settings.apiTokens.doors.elsewhere": "次の入口は、それぞれのページで切り替えます:",
   "web.settings.apiTokens.doors.guide": "仕組み",
   "web.settings.apiTokens.doors.guideOf": "仕組み: {{name}}",

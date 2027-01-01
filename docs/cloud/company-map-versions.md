@@ -4,6 +4,14 @@ Each approval makes a new version of [the company map](company-map.md). Any vers
 
 The switch is the one of the map, `cloud.company_map`.
 
+## Where to find it
+
+- **The tab Versions of the map** has the list on one side, the last version first, with what changed, who did it and when. On the other side stands what is different between the version that is open and the one before it, or any other one under "Compared with". Below it is who uses what changed.
+- **The page of an entry** says in how many places it is used and which, leads to its versions alone ("All its versions"), and shows what a change of a number does before somebody approves it.
+- A link to a version or to a pair of them opens the same two for everybody who may see them. On a phone the list and the two versions are one page each.
+
+The page reads itself again when another version counts.
+
 ## What a version is
 
 A version is made when something begins to count, counts no more, or counts with other words: by an approval, by stopping or taking out an entry, by the daily look at the sources, and by going back. It has the person, the time, and the sentence that they wrote. Nothing in it is ever changed.
@@ -33,11 +41,17 @@ A side without a value says why:
 | `closed` | The person may not ask for something in it, such as a hidden column |
 | `away` | The source did not answer. It is not asked for the other values then |
 | `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
-| `several_sources` | It is counted over several sources: ask for it in a chat |
+| `several_sources` | It is counted over a thing that lies in several sources: ask for it in a chat |
 | `no_day` | The text does not say on which day a row counts, and the other side has one |
 | `other` | The message says it, such as: questions to databases are switched off |
 
-A number for which no row counts, or in which something is divided by zero, has no value and no reason. Approving stays possible without values.
+A number for which no row counts, or in which something is divided by zero, has no value and no reason.
+
+A number over a thing that lies in one source alone is counted in the table there, by the names that the thing has for its fields. Where one thing can stand in several rows of that table, no value is shown, because the rows are not the things.
+
+**Approving stays possible without values.** When the source did not say them, or has not said them yet, the button asks for a second, clear yes, and says why. What is missing in a text is no reason to ask twice: that stands at the text itself.
+
+On the page both values of the first changed number are asked for by themselves, and those of every other one with a press, because each look asks the source.
 
 ## Who uses it
 
@@ -77,6 +91,8 @@ Somebody who may approve goes back to an earlier version, with all of it or with
 - A change that waits for its approval goes on waiting.
 - What is outdated because its source changed stays outdated: whatever version counts, the source is another one.
 
+On the page, "Go back to 31" first lists what becomes of each entry. The list is the one that the person has read: when another version counts meanwhile, nothing goes back, and they look again. What they wrote stays. A single entry goes back with "Go back with this one only".
+
 It is an approval, with the same rules:
 
 - Whoever wrote the words that would count again cannot bring them back alone.
@@ -101,6 +117,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. A moment is written lik
 | `GET /versions/changes?from&to&entry&after&limit` | what is different between two; without `to` it is what counts now, without `from` the version before `to` | none | `company_map:read` |
 | `GET /versions/entry?entry&at` | an entry as it counted at a moment | none | `company_map:read` |
 | `GET /uses?entries` | who uses these entries, up to 50 of them, with commas in between | none | `company_map:read` |
+| `POST /values` | what a number is before and after, by a moment (`at`) or a change that waits (`revision`) on each side | Ask the company's data | never |
 | `POST /versions/back` | what counted at `to` counts again; `seen` is the version that the person looked at | Approve in the company map | never |
 
 The answer 409 says why nothing went back: `changed` (look again), `more` (there is more in it than you may see), or `some` with the entries and the reason of each: `you_wrote`, `more_people`, `not_complete`.

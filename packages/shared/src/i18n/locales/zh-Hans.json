@@ -22762,7 +22762,7 @@
   "web.settings.apiTokens.doors.closed": "{{name}}：已关闭。不会再有新内容通过。",
   "web.settings.apiTokens.doors.closedBy": "由 {{name}} 于 {{date}} 关闭。",
   "web.settings.apiTokens.doors.closedOn": "于 {{date}} 关闭。",
-  "web.settings.apiTokens.doors.comments": "拉取请求的评论",
+  "web.settings.apiTokens.doors.comments": "pull request 的评论",
   "web.settings.apiTokens.doors.elsewhere": "以下入口的开关在各自的页面上：",
   "web.settings.apiTokens.doors.guide": "工作方式",
   "web.settings.apiTokens.doors.guideOf": "工作方式：{{name}}",

@@ -7,8 +7,7 @@
  * - Several at once, while somebody else decides one of them.
  */
 import type { Page } from '@playwright/test'
-import type { CompanyMapKind } from '@nexgile/platform-client'
-import { addData, asPerson, begin, card, decide, done, field, hasDecided, openEntries, openEntry, openForm, pick, readEntry, row, rows, saveDraft } from './support/company-map.ts'
+import { addData, approveAll, asPerson, begin, card, decide, done, field, hasDecided, openEntries, openEntry, openForm, ORDER, pick, readEntry, row, rows, saveDraft, sendDrafts, TURNOVER } from './support/company-map.ts'
 import { askable, setCompanyMap } from './support/company-map-ask.ts'
 import { change, closeShop, setDatabases, type Shop } from './support/databases.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
@@ -37,26 +36,6 @@ const THIRD = 'member@acme.test'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const OTHER = 'owner@globex.test'
-
-const ORDER = {
-  id: 'shop-order', title: 'Shop order', description: 'What somebody bought in our shop.', table: 'shop.orders', key: ['id'], questions: { connection: 'company', rows: [], time_zone: 'Europe/Berlin' },
-  fields: {
-    id: { type: 'string', title: 'Number' }, state: { type: 'string', title: 'State', enum: ['paid', 'refunded', 'open', 'cancelled'], agents_may: ['show', 'group'] },
-    total: { type: 'string', format: 'decimal', title: 'Total', agents_may: ['show', 'add_up'] }, ordered_at: { type: 'string', format: 'date-time', title: 'Ordered', agents_may: ['show', 'group'] },
-  },
-}
-const TURNOVER = { id: 'turnover', title: 'Turnover', description: 'The totals of all orders.', object: 'shop-order', formula: 'sum(total)', unit: 'EUR', day: 'ordered_at' }
-const fromCompany = (place: string) => ({ kind: 'database', ref: 'company', place })
-const client = (page: Page) => platformClient(page.request)
-/** What a program found, put into the map by a person. */
-const sendDrafts = (page: Page, org: TestOrg, entries: ReadonlyArray<{ kind: CompanyMapKind; content: Record<string, unknown>; area?: string }>) =>
-  client(page).call('companyMap.drafts', { params: { orgId: org.id }, body: { from: 'e2e', owner: 'role:sales-head', valid: { from: '2027-01-01', until: null }, entries: entries.map(({ content, ...one }) => ({ ...one, content: { source: fromCompany(String(content.table ?? 'shop.orders')), ...content } })) as never } })
-const approveAll = async (page: Page, org: TestOrg, keys: readonly string[]) => {
-  for (const key of keys) {
-    const { digest: seen, revision, kind, id: entryId } = await readEntry(page, org, key)
-    await client(page).call('companyMap.decide', { params: { orgId: org.id, kind, entryId }, body: { decision: 'approve', seen, revision } })
-  }
-}
 
 const choose = (page: Page, label: string, option: string) => page.getByLabel(label, { exact: true }).selectOption({ label: option })
 
@@ -243,6 +222,8 @@ test('somebody finds the turnover, says what it means and changes it, and anothe
   await asPerson(browser, org, SECOND, async (theirs) => {
     await openEntry(theirs, org, 'number/turnover')
     await expect(theirs.getByRole('main')).toContainText('It now counts only the rows where')
+    // what it is before and after; whoever does not wait for it is asked once more
+    await expect(theirs.locator('[data-values="said"]')).toBeVisible({ timeout: 30_000 })
     await decide(theirs, 'approve').click()
     await hasDecided(theirs)
     await expect.poll(async () => (await readEntry(theirs, org, 'number/turnover')).state).toBe('approved')
@@ -321,6 +302,6 @@ test('the sure ones are approved together, and one that somebody decided meanwhi
     await theirs.locator('[data-together-entry="word/word-3"] [data-together-out]').click()
     await theirs.locator('[data-approve-together]').click()
     await expect(theirs.getByText(en('studio.map.done.together_other', { count: 11 }))).toBeVisible()
-    await expect.poll(async () => (await client(theirs).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'approved' } } as never) as { entries: unknown[] }).entries.length).toBe(12)
+    await expect.poll(async () => (await platformClient(theirs.request).call('companyMap.list', { params: { orgId: org.id }, query: { state: 'approved' } } as never) as { entries: unknown[] }).entries.length).toBe(12)
   })
 })

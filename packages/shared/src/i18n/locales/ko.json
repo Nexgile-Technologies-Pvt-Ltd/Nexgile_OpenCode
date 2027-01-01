@@ -22761,7 +22761,7 @@
   "web.settings.apiTokens.doors.closed": "{{name}}: 닫힘. 새로운 것은 들어오지 않습니다.",
   "web.settings.apiTokens.doors.closedBy": "{{date}}에 {{name}} 님이 닫았습니다.",
   "web.settings.apiTokens.doors.closedOn": "{{date}}에 닫혔습니다.",
-  "web.settings.apiTokens.doors.comments": "풀 리퀘스트 댓글",
+  "web.settings.apiTokens.doors.comments": "pull request 댓글",
   "web.settings.apiTokens.doors.elsewhere": "다음은 각자의 페이지에 스위치가 있습니다:",
   "web.settings.apiTokens.doors.guide": "작동 방식",
   "web.settings.apiTokens.doors.guideOf": "작동 방식: {{name}}",

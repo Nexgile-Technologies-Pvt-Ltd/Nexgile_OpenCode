@@ -12,7 +12,7 @@ import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { NotWritten, QUESTION_SQL, written, writeNumber, type NumberQuery } from '@nexgile/agent-ontology/questions'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { checkNumber, type CheckedNumber } from '@nexgile/agent-spec/meanings'
-import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
+import { commonNames, keyFields, MapThingSchema, NumberSchema, ObjectSchema, type PackageNumber, type ThingPart } from '@nexgile/agent-spec/schema'
 import { DATA_LIMITS, type CompanyMapNoValue, type DataReason } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
@@ -34,7 +34,10 @@ export interface NumberEnv extends DataEnv {
 /** The texts that are counted by. Null: this one is not there. */
 export interface NumberTexts {
   number: EntryContent | null
+  /** The object that the number names, or the one of the only source in which its thing lies. */
   object: EntryContent | null
+  /** What it is counted over, when that is a thing. */
+  thing?: EntryContent | null
 }
 /** The first and the last day, by the clock of the object. */
 export interface NumberDays {
@@ -68,13 +71,40 @@ export interface ReadNumber {
 
 const first = (problems: readonly { path: readonly PropertyKey[]; message: string }[]): string => problems.slice(0, 2).map(({ message }) => message).join(' ')
 
+/** The only part of a thing that lies in one source. Null: it lies in several. */
+export function onlyPart(thing: EntryContent): { object: string } & ThingPart | null {
+  const read = MapThingSchema.safeParse(withoutPapers(thing))
+  if (!read.success) throw new NoNumber('not_complete', `Something is missing in "${titleOf(thing)}", over which it is counted. ${first(read.error.issues)}`)
+  const parts = Object.values(read.data.in)
+  return parts.length === 1 ? parts[0]! : null
+}
+
+const SEVERAL = 'This number is counted over several sources. Ask for it in a chat, which asks each of them.'
+
+/** A thing that lies in one source alone is counted in the table of its object there. Its fields have the names that the thing gives them. */
+function asObject(thing: EntryContent | null | undefined, table: EntryContent | null, name: string): EntryContent | null {
+  if (!thing) throw new NoNumber('not_complete', `"${name}", over which it is counted, does not count.`)
+  const part = onlyPart(thing)
+  if (!part) throw new NoNumber('several_sources', SEVERAL)
+  if (table === null) return null
+  const object = ObjectSchema.safeParse(withoutPapers(table))
+  // what is missing in it is said where every object is read
+  if (!object.success) return table
+  const { key, fields } = object.data
+  // several rows of one order would be counted as several orders, and its amount several times
+  if (key.length === 0 || [...key].sort().join() !== keyFields(part).sort().join()) throw new NoNumber('other', `In its source, one "${titleOf(thing)}" can stand in several rows, and this page counts rows. Ask for the number in a chat.`)
+  const called = commonNames(part)
+  const common = Object.entries(fields).flatMap(([own, field]) => { const shared = called(own); return shared === undefined ? [] : [[shared, { ...field, column: field.column ?? own }]] })
+  return { ...table, key: key.map((own) => called(own) ?? own), fields: Object.fromEntries(common) }
+}
+
 /** Throws `NoNumber` where something is missing in the texts. Nothing is asked. */
-export function readNumber({ number: content, object: table }: NumberTexts): ReadNumber {
+export function readNumber({ number: content, object: written, thing }: NumberTexts): ReadNumber {
   if (content === null) throw new NoNumber('not_there', 'This number did not count then.')
   const number = NumberSchema.safeParse(withoutPapers(content))
   if (!number.success) throw new NoNumber('not_complete', `Something is missing in this number. ${first(number.error.issues)}`)
-  if (number.data.thing !== undefined) throw new NoNumber('several_sources', 'This number is counted over several sources. Ask for it in a chat, which asks each of them.')
-  if (table === null) throw new NoNumber('not_complete', `The object "${number.data.object}", over whose rows it is counted, does not count.`)
+  const table = number.data.thing === undefined ? written : asObject(thing, written, number.data.thing)
+  if (table === null) throw new NoNumber('not_complete', `The object "${number.data.object ?? titleOf(thing!)}", over whose rows it is counted, does not count.`)
   const object = ObjectSchema.safeParse(withoutPapers(table))
   if (!object.success) throw new NoNumber('not_complete', `Something is missing in the object "${titleOf(table)}", over whose rows it is counted. ${first(object.error.issues)}`)
   const { table: name, questions } = object.data

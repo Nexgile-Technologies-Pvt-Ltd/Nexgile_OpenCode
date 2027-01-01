@@ -45,6 +45,29 @@ export async function asPerson(browser: Browser, org: TestOrg, email: string, us
   }
 }
 
+// ── what a program found ──
+
+/** The orders of the made-up company, and what their totals are, as a program would send them. */
+export const ORDER = {
+  id: 'shop-order', title: 'Shop order', description: 'What somebody bought in our shop.', table: 'shop.orders', key: ['id'], questions: { connection: 'company', rows: [], time_zone: 'Europe/Berlin' },
+  fields: {
+    id: { type: 'string', title: 'Number' }, state: { type: 'string', title: 'State', enum: ['paid', 'refunded', 'open', 'cancelled'], agents_may: ['show', 'group'] },
+    total: { type: 'string', format: 'decimal', title: 'Total', agents_may: ['show', 'add_up'] }, ordered_at: { type: 'string', format: 'date-time', title: 'Ordered', agents_may: ['show', 'group'] },
+  },
+}
+export const TURNOVER = { id: 'turnover', title: 'Turnover', description: 'The totals of all orders.', object: 'shop-order', formula: 'sum(total)', unit: 'EUR', day: 'ordered_at' }
+const fromCompany = (place: string) => ({ kind: 'database', ref: 'company', place })
+/** What a program found, put into the map by a person. */
+export const sendDrafts = (page: Page, org: TestOrg, entries: ReadonlyArray<{ kind: CompanyMapKind; content: Record<string, unknown>; area?: string }>) =>
+  platformClient(page.request).call('companyMap.drafts', { params: { orgId: org.id }, body: { from: 'e2e', owner: 'role:sales-head', valid: { from: '2027-01-01', until: null }, entries: entries.map(({ content, ...one }) => ({ ...one, content: { source: fromCompany(String(content.table ?? 'shop.orders')), ...content } })) as never } })
+/** One after the other, by the person whose page it is: each of them is a version. */
+export const approveAll = async (page: Page, org: TestOrg, keys: readonly string[]) => {
+  for (const key of keys) {
+    const { digest: seen, revision, kind, id: entryId } = await readEntry(page, org, key)
+    await platformClient(page.request).call('companyMap.decide', { params: { orgId: org.id, kind, entryId }, body: { decision: 'approve', seen, revision } })
+  }
+}
+
 // ── writing ──
 
 /** Somebody types a few letters and takes what is proposed. */

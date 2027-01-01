@@ -14,7 +14,7 @@ import { openSources, type Viewer } from '../access.ts'
 import type { Reader } from '../across/source.ts'
 import { seenEntry } from '../counting.ts'
 import { nameOf } from '../needs.ts'
-import { askNumber, NoNumber, type NumberEnv, type NumberPlace, numberStatement, type NumberTexts, placeOfNumber, type ReadNumber, readNumber, type WrittenNumber } from '../numbers/value.ts'
+import { askNumber, NoNumber, type NumberEnv, type NumberPlace, numberStatement, type NumberTexts, onlyPart, placeOfNumber, type ReadNumber, readNumber, type WrittenNumber } from '../numbers/value.ts'
 import { MapRefused } from '../service.ts'
 import { readHead } from '../store.ts'
 import { versionAt } from './store.ts'
@@ -40,13 +40,19 @@ async function textsFor(tx: OrgTx, viewer: Viewer, id: string, of: CompanyMapVal
     if (seen && seen.revision !== of.revision) throw new MapRefused('changed', { reason: 'changed' })
     number = seen?.content ?? null
   }
-  if (typeof number?.object !== 'string') return { number, object: null }
-  const object: CompanyMapKey = { kind: 'object', id: number.object }
-  const counts = await counted(object)
-  if (counts || 'at' in of) return { number, object: counts }
-  // a number that nobody has approved can be about an object that nobody has approved either, but not about one that somebody stopped
-  const written = await seenEntry(tx, viewer, object)
-  return { number, object: written && written.state !== 'outdated' ? written.content : null }
+  /** A number that nobody has approved can be about something that nobody has approved either, but not about what somebody stopped. */
+  const named = async (kind: 'object' | 'thing', named: unknown): Promise<EntryContent | null> => {
+    if (typeof named !== 'string') return null
+    const counts = await counted({ kind, id: named })
+    if (counts || 'at' in of) return counts
+    const written = await seenEntry(tx, viewer, { kind, id: named })
+    return written && written.state !== 'outdated' ? written.content : null
+  }
+  if (number?.thing === undefined) return { number, object: await named('object', number?.object) }
+  const thing = await named('thing', number.thing)
+  // a thing that is not complete is said where it is read
+  const part = thing && (await orNo(() => onlyPart(thing)))
+  return { number, thing, object: part && !isNo(part) ? await named('object', part.object) : null }
 }
 
 type Side = { read: ReadNumber; place: NumberPlace } | { no: NoNumber }

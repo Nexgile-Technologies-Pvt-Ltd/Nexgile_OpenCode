@@ -5,6 +5,7 @@
  */
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { STUDIO_MAP_LIMITS, type StudioAsked } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { useKeptBar } from '../kept-bar'
@@ -59,6 +60,8 @@ export interface DecisionsProps {
   onOpen?(isForm: boolean): void
   /** The button that approves stands above, beside the name of the entry. */
   hasApprove?: boolean
+  /** What the person has to know before they approve, such as that nobody could work out what it changes. Then they press twice. */
+  sure?: { says: string; yes: string; no: string } | null
   onDecide(body: MapDecide): void
   /** Saves a change, and approves it when the person wants that. */
   onChange(content: Record<string, unknown>, approve: boolean): void
@@ -122,7 +125,7 @@ export interface DecisionsHandle {
   change(field: string | null): void
 }
 
-export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, about: below, onOpen, hasApprove = false, onDecide, onChange, onLater }, handle) {
+export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function Decisions({ entry, sending, calls, client, orgId, roles, asked, may, formOf = (props) => <ChangeForm {...props} />, about: below, onOpen, hasApprove = false, sure = null, onDecide, onChange, onLater }, handle) {
   const t = useMapText()
   const id = useId()
   const { revision, state, rejectMeans } = entry
@@ -185,7 +188,17 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     if (reason === '') return setIsMissing(true)
     send(reason)
   }
-  const approve = () => onDecide({ decision: 'approve', seen: entry.digest!, revision, note: note.trim() })
+  const approveNow = () => { setAskedOf(null); onDecide({ decision: 'approve', seen: entry.digest!, revision, note: note.trim() }) }
+  /** The person pressed the button that approves, and is told first what they have to know. It is about the text that they see: another one begins again. */
+  const [askedOf, setAskedOf] = useState<number | null>(null)
+  const asksFirst = askedOf === revision && sure !== null
+  const yes = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (asksFirst) yes.current?.querySelector<HTMLElement>('p')?.focus() }, [asksFirst])
+  const approve = () => (sure === null ? approveNow() : setAskedOf(revision))
+  const notYet = () => { setAskedOf(null); focusSoon(() => bar.current?.querySelector<HTMLElement>('[data-decide="approve"]') ?? null) }
+
+  // what was not known is known now, or the text is another one: the person reads that first
+  useEffect(() => { if (askedOf !== null && !asksFirst) notYet() }, [askedOf, asksFirst])
 
   if (state === 'removed') {
     // it is a draft again, which whoever writes may make
@@ -208,14 +221,23 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
   )
   return (
     <div ref={barRef} data-kept-bar="" role="group" aria-label={t('studio.map.decide.title')} className={`kept-bar flex min-w-0 flex-col gap-3 border-t border-border bg-raised px-3 py-3 sm:px-5 ${open === null ? '[@media(min-height:32rem)]:sticky [@media(min-height:32rem)]:bottom-0' : ''}`} data-map-decisions={open ?? 'buttons'}>
-      {open === null && buttons}
-      {open === null && below}
+      {asksFirst && (
+        <div ref={yes} className="flex min-w-0 flex-col gap-3" data-sure="" onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); notYet() } }}>
+          <p tabIndex={-1} className="text-label outline-none wrap-anywhere">{sure.says}</p>
+          <div className="flex flex-wrap gap-2">
+            <PrimaryButton onClick={approveNow} disabled={busy} data-decide="approve-anyway">{sure.yes}</PrimaryButton>
+            <SecondaryButton onClick={notYet} disabled={busy}>{sure.no}</SecondaryButton>
+          </div>
+        </div>
+      )}
+      {open === null && !asksFirst && buttons}
+      {open === null && !asksFirst && below}
       {isOlder && open !== null && open !== 'change' && <Notice tone="info"><span data-written-before="">{t('studio.map.decide.older')}</span></Notice>}
       {open === 'change' && (
         formOf({ entry, busy, first: unsent?.open === 'change' ? unsent.change : null, about, asked, calls, isOlder, onWrite: (change) => keep(change && { open, change }), onSave: onChange, onCancel: cancel })
       )}
       {open === 'give' && <Give entry={entry} client={client} orgId={orgId} roles={roles} busy={busy} isAgain={unsent !== null} everyone={may !== undefined} first={unsent?.open === 'give' ? unsent : may !== undefined ? TO_NOBODY : NOT_GIVEN} onWrite={(given) => keep(given && { open, ...given })} onGive={(owner, words) => onDecide({ decision: 'give', revision, owner, note: words })} onCancel={cancel} />}
-      {open === 'note' && (
+      {open === 'note' && !asksFirst && (
         <form onSubmit={(event) => { event.preventDefault(); approve() }} className="flex min-w-0 flex-col gap-3">
           <Reason id={`${id}-note`} isAgain={unsent !== null} label={t('studio.map.decide.note')} value={note} onChange={(words) => writeNote('note', words)} disabled={busy} />
           <div className="flex flex-wrap gap-2">
