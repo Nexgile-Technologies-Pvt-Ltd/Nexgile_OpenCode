@@ -27,9 +27,11 @@ export interface ShellToursProps<Name extends string, Words extends string, Need
   kept: ToursKept<Name>
   /** The needs that this person has, with a comma between them: a text, so that the same rights are the same guide. */
   has: string
+  /** Another part of the page asks for a tour: it is given what begins one, as long as the tours are there. */
+  onAsked?: (take: (tour: Name) => void) => () => void
 }
 
-export function ShellTours<Name extends string, Words extends string, Need extends string>({ tours, inHelp, kept, has }: ShellToursProps<Name, Words, Need>) {
+export function ShellTours<Name extends string, Words extends string, Need extends string>({ tours, inHelp, kept, has, onAsked }: ShellToursProps<Name, Words, Need>) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const person = useKnownSession().session?.user.id ?? null
@@ -58,7 +60,7 @@ export function ShellTours<Name extends string, Words extends string, Need exten
   return (
     <>
       <p role="status" className="sr-only" data-tour-heard="">{heard}</p>
-      {guide && <TheirTours guide={guide} words={words} inHelp={inHelp} say={setHeard} />}
+      {guide && <TheirTours guide={guide} words={words} inHelp={inHelp} say={setHeard} onAsked={onAsked} />}
     </>
   )
 }
@@ -68,11 +70,12 @@ function InHelpMenu({ name, words, onTake }: { name: string; words: string; onTa
   return null
 }
 
-function TheirTours<Name extends string, Words extends string, Need extends string>({ guide, words, inHelp, say }: { guide: Guide<Words, Need>; words: TourWords<Words>; inHelp: InHelp<Name>; say(sentence: string): void }) {
+function TheirTours<Name extends string, Words extends string, Need extends string>({ guide, words, inHelp, say, onAsked }: { guide: Guide<Words, Need>; words: TourWords<Words>; inHelp: InHelp<Name>; say(sentence: string): void; onAsked?: ShellToursProps<Name, Words, Need>['onAsked'] }) {
   useSyncExternalStore(guide.subscribe, guide.changed, guide.changed)
   // which ones can begin depends on the page that is open
   useShellPath()
   useShellSearch()
+  useEffect(() => onAsked?.((tour) => guide.take(tour)), [guide, onAsked])
   return (
     <>
       {guide.offers().map(({ tour, at }) => <InHelpMenu key={tour.id} name={tour.id} words={inHelp[tour.id as Name][at === null ? 'take' : 'goOn']} onTake={() => guide.take(tour.id)} />)}

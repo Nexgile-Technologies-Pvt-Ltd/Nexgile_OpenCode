@@ -198,6 +198,7 @@ export function MobileAppMenu(props: AppMenuProps) {
         onClick={() => state.isOpen ? close() : dispatch({ type: 'open' })}
         aria-label={t('menu.craftMenu')}
         data-state={state.isOpen ? 'open' : 'closed'}
+        data-mobile-menu-open=""
         className="rounded-[8px]"
       >
         <CraftAgentsSymbol className="!h-5 !w-auto text-accent" />

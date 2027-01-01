@@ -8,7 +8,7 @@
  *
  * The guides of the company map (PRV-5) are for everybody who uses it: the first page of an empty map opens `company-map`.
  *
- * `whats-new` (WLK-5, `docs/specs/whats-new.md`) is for everybody who works with Specs: Help opens it.
+ * `whats-new` (WLK-5, `docs/specs/whats-new.md`) is for everybody who works with Specs, `whats-new-cowork` (LST-6, `docs/cloud/what-is-new-in-cowork.md`) for everybody who works in Cowork: Help opens them.
  */
 import type { KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { markdownProblems, parseMarkdown, type Block } from '../legal/markdown'
@@ -70,6 +70,7 @@ export const GUIDE_FILES = {
   'good-examples': 'docs/specs/good-examples.md',
   'feedback-button': 'docs/specs/feedback-button.md',
   'whats-new': 'docs/specs/whats-new.md',
+  'whats-new-cowork': 'docs/cloud/what-is-new-in-cowork.md',
   'company-map': 'docs/cloud/company-map-begin.md',
   'company-map-entries': 'docs/cloud/company-map-entries.md',
   'company-map-sources': 'docs/cloud/company-map-sources.md',

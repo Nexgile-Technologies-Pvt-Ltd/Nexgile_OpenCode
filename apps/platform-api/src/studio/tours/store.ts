@@ -1,4 +1,4 @@
-/** What a person has seen of the short tours, in Studio (LIB-5) and in the company map (PRV-5): one table, `user_tours` (migration 0520), of which everybody reads and writes only what is theirs. */
+/** What a person has seen of the short tours, in Studio (LIB-5), in the company map (PRV-5) and in Cowork (LST-6): one table, `user_tours` (migration 0520), of which everybody reads and writes only what is theirs. */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioTourLeft, StudioToursSeen } from '@nexgile/platform-client'
 import type { z } from 'zod'

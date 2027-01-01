@@ -411,6 +411,15 @@ export interface HostAllWork {
   open(goesToNext: boolean): void
 }
 
+/**
+ * LST-6: the host's pages that go over all workspaces of the organisation, such as its pull requests and the wikis of its repositories. The side bar and the menu of a
+ * phone lead to them under one name. Not set on desktop, which has none.
+ */
+export interface HostOverviews {
+  /** A React hook: what is on in the organisation now, for this person. None: the side bar says nothing of them. */
+  useItems(): ReadonlyArray<{ id: string; title: string; Icon: ComponentType; open(): void }>
+}
+
 /** EVR-4: a talk with the agent by voice (docs/cloud/talk-with-the-agent.md), where the host has a page for it. */
 export interface HostTalk {
   /** Whether this person may talk here now. */
@@ -589,6 +598,8 @@ export interface AppHost {
   ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
+  /** LST-6: the pages that go over all workspaces. Not set on desktop. */
+  overviews?: HostOverviews
   /** EVR-4: a talk with the agent, by voice. Not set on desktop. */
   talk?: HostTalk
   /**

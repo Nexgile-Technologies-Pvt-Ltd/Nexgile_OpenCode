@@ -1,6 +1,6 @@
 # Cloud guides
 
-Every guide for the cloud product — platform-api and the web app — in one place. These pages are for the person who uses Nexgile Code and for the one who runs it. Each is grouped by what it is about; within a group they read in a sensible order. The machine-readable list of what each feature needs is [`../cloud-features.md`](../cloud-features.md); the switches and how to turn them on are in [feature-flags.md](feature-flags.md) and [`../runbooks/kill-switches.md`](../runbooks/kill-switches.md).
+Every guide for the cloud product — platform-api and the web app — in one place. These pages are for the person who uses Nexgile Code and for the one who runs it. Each is grouped by what it is about; within a group they read in a sensible order. The machine-readable list of what each feature needs is [`../cloud-features.md`](../cloud-features.md); the order in which to turn on the switches is in [switches.md](switches.md), and how they work in [feature-flags.md](feature-flags.md) and [`../runbooks/kill-switches.md`](../runbooks/kill-switches.md).
 
 ## Getting started
 
@@ -33,6 +33,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 
 ## Working in Cowork
 
+- [What is new in Cowork](what-is-new-in-cowork.md): the guide that the app shows under Help
 - [All work: one list of every chat and thread](all-work.md)
 - [Talk with the agent](talk-with-the-agent.md)
 - [Share one chat, to read or to work in](share-a-chat.md)
@@ -186,6 +187,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 ## Settings and feature flags
 
 - [Settings as code](settings-as-code.md)
+- [The switches of Cowork: which one first, for whom, and what to watch](switches.md)
 - [Feature flags and kill switches](feature-flags.md)
 
 ## Platform, infrastructure and operations

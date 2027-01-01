@@ -56,7 +56,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'the questions with which the people of the company map measure it: nothing is set, and a known answer is a value of a source, which no token gets': ['companyMap.quality.add', 'companyMap.quality.change', 'companyMap.quality.remove', 'companyMap.quality.now', 'companyMap.quality.measure', 'companyMap.quality.stop', 'companyMap.quality.letCount'],
   'where a box stands in the picture of the company map': ['companyMapGraph.place'],
   'that somebody looks at the picture of the company map right now': ['companyMapGraph.here'],
-  'how far one person is in a tour of the company map': ['companyMapTours.keep'],
+  'how far one person is in a tour of the company map or of Cowork': ['companyMapTours.keep', 'coworkTours.keep'],
   'an earlier state of the company map counts again, and whoever brings it back has read what changes': ['companyMapVersions.back'],
   'what somebody says about a change of a source of the company map, and a look at it before its turn': ['companyMap.answerChanges', 'companyMap.lookAgain'],
   'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],

@@ -269,6 +269,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `computers.saveRules` (PUT /api/v1/orgs/:orgId/computer-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `computers.share` (POST /api/v1/orgs/:orgId/computers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
 | `computers.stop` (DELETE /api/v1/orgs/:orgId/computers/:computerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CLI-7 |
+| `coworkTours.keep` (PUT /api/v1/orgs/:orgId/cowork/tours/:tour) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | LST-6 |
+| `coworkTours.list` (GET /api/v1/orgs/:orgId/cowork/tours) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | LST-6 |
 | `customerKey.check` (POST /api/v1/orgs/:orgId/customer-key/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
 | `customerKey.get` (GET /api/v1/orgs/:orgId/customer-key) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
 | `customerKey.remove` (DELETE /api/v1/orgs/:orgId/customer-key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |

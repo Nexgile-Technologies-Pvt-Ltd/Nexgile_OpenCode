@@ -26,6 +26,7 @@ import { PREVIEW_ROUTES } from './schemas/previews.ts'
 import { PUBLICATION_ROUTES } from './schemas/publications.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
 import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
+import { COWORK_TOUR_ROUTES } from './schemas/cowork-tours.ts'
 import { SHARED_CHAT_ROUTES } from './schemas/shared-chats.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { COMPUTER_ROUTES } from './schemas/computers.ts'
@@ -352,6 +353,7 @@ export const ROUTES = {
   ...PUBLICATION_ROUTES,
   ...WEB_EDITOR_ROUTES,
   ...ALL_WORK_ROUTES,
+  ...COWORK_TOUR_ROUTES,
   ...SHARED_CHAT_ROUTES,
   ...REPOSITORY_RIGHTS_ROUTES,
   ...CHAT_MOVE_ROUTES,

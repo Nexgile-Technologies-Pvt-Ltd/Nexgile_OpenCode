@@ -68,6 +68,8 @@ import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostAllWork } from '../all-work/waiting'
+import { CoworkTours } from '../tours'
+import { hostOverviews } from './cowork-places'
 import { hostTalk, useMayTalk } from '../../talk/host'
 import { hostDatabases } from '../data/host-databases'
 import { hostComputers } from '../computers/host-computers'
@@ -426,6 +428,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // CLI-8: the list of all chats and threads
   const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
+  // LST-6: the pages that go over all workspaces
+  const overviews = useMemo(() => hostOverviews(org), [org])
   // EVR-4: a talk about one of its chats
   const mayTalk = useMayTalk()
   const talk = useMemo(() => hostTalk(org.slug, workspaceId, mayTalk), [org.slug, workspaceId, mayTalk])
@@ -562,6 +566,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         chatShares={chatShares}
         rules={rules}
         allWork={allWork}
+        overviews={overviews}
         talk={talk}
         ownComputers={ownComputers}
       />
@@ -580,6 +585,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         </div>
         {knownWorkspace && !creation && <OnYourComputerQuestion editor={computerEditor} workspace={knownWorkspace} />}
         {overlay}
+        {memberId && !creation && !overlay && !pending && <CoworkTours orgId={org.orgId} userId={memberId} />}
       </div>
     )
   }

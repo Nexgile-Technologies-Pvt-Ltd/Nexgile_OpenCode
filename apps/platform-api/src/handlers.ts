@@ -218,6 +218,7 @@ import { companyMapHandlers } from './company-map/routes.ts'
 import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
 import { companyMapTourHandlers } from './company-map/tours.ts'
 import { companyMapFileHandlers } from './company-map/files/routes.ts'
+import { coworkTourHandlers } from './cowork/tours.ts'
 import { companyMapNumberHandlers } from './company-map/numbers/routes.ts'
 import { companyMapValueHandlers, companyMapVersionHandlers } from './company-map/versions/routes.ts'
 import { mapChangeHandlers } from './company-map/watch/handlers.ts'
@@ -391,6 +392,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...companyMapGraphHandlers(deps),
     ...companyMapVersionHandlers(deps),
     ...companyMapTourHandlers(),
+    ...coworkTourHandlers(),
     ...companyMapValueHandlers(deps),
     ...companyMapFileHandlers(deps),
     ...companyMapNumberHandlers(deps),
