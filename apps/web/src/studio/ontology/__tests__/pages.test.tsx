@@ -199,6 +199,16 @@ describe('an entry', () => {
     expect(reader).not.toMatch(/data-(decide|open)=/)
   })
 
+  test('a person who is responsible has their name in what an entry says, and nobody reads an id', () => {
+    const owner = `person:${IDS.user}`
+    const base = entry()
+    const said = textOf(view(entry({ owner, ownerPerson: { id: IDS.user, name: 'Mia' }, content: { ...base.content, owner } })))
+    expect(said).toContain('Who is responsible Mia')
+    expect(said).not.toContain(IDS.user)
+    // somebody whose name this page does not know
+    expect(textOf(view(entry({ owner, ownerPerson: null, content: { ...base.content, owner } })))).toContain('Who is responsible a person who works here')
+  })
+
   test('the approved version and what is different since, and what a program found, with what to do about it', () => {
     const base = entry()
     const one = entry({

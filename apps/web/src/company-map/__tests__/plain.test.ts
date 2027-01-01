@@ -108,6 +108,10 @@ describe('a link', () => {
       'They belong together where Customer and Order number of “Order” is the same as Customer number and Country of “Customer”.', 'This holds only where State of “Order” is “sent”.',
     ]))
 
+  test('of a table with itself: one record leads to another one of them', () => {
+    const merged = { from: { object: 'customer', fields: ['country'] }, to: { object: 'customer', fields: ['no'] }, many: 'from' }
+    expect(says('link', 'Merged into', merged)).toEqual(['One record of “Customer” can lead to another one of them: Country of the first is the same as Customer number of the second.'])
+  })
   test('of an object and a thing that lies in several sources', () => {
     const order = { object: 'order', fields: ['customer'], key_rule: { zeros: 'none' } }
     const sentence = 'They belong together where Customer of “Order” gives the common key of “Buyer”.'

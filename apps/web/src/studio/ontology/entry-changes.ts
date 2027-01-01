@@ -12,7 +12,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
-import { fieldLabel, rowsOf, valueWords } from './entry-words'
+import { fieldLabel, ownerWords, rowsOf, valueWords } from './entry-words'
 import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>
@@ -97,10 +97,11 @@ export function changeLines(t: TFunction, kind: MapKind, before: Content, after:
     const said = (content: Content, field: string) => rowsOf(t, kind, content).find((row) => row.field === field)?.lines.join('; ') ?? null
     return [...new Set(found.map(({ path }) => path[0]!))].map((field) => ({ form: 'values', label: written(fieldLabel(t, kind, field)), before: said(before, field), after: said(after, field) }))
   }
+  const words = (path: readonly string[], value: unknown) => (value === undefined ? null : path.length === 1 && path[0] === 'owner' && typeof value === 'string' ? ownerWords(t, value) : valueWords(t, value))
   return found.map(({ path, before: was, after: is }) => ({
     form: 'values',
     label: written([fieldLabel(t, kind, path[0]!), ...path.slice(1)].join(', ')),
-    before: was === undefined ? null : valueWords(t, was),
-    after: is === undefined ? null : valueWords(t, is),
+    before: words(path, was),
+    after: words(path, is),
   }))
 }
