@@ -33,7 +33,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { availableParallelism, freemem, totalmem } from 'node:os'
+import { availableParallelism, freemem, tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
@@ -91,6 +91,7 @@ import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RUNNER_WEB_EDITOR
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
+import { noPhones, noPhonesOn } from './phone/none.ts'
 import { ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -505,6 +506,7 @@ let pushStatus: ((state: DiskState) => void) | null = null
 let beatNow: (() => void) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
+  ...(cfg.system ? { tmpDir: tmpdir() } : {}),
   // Every 30 s (tests scale it with NEXGILE_RUNNER_TEST_TIME_SCALE, as the volume's and the keys' timings)
   intervalMs: Math.max(1000, DISK_CHECK_MS * cfg.timeScale),
   onChange: (state) => {
@@ -764,7 +766,8 @@ if (platformApi && session) onRefusedWork(tellRefusedWork({
   emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
 }))
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
-const personGit = platformApi && session && github && !building
+// MCH-11: a company's Windows or Mac has no sandbox in which each session would see only its own: commits there stand in the app's name
+const personGit = platformApi && session && github && !building && !cfg.system
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
       const isPerson = who !== 'idle' && who.kind === 'person'
       const asked = isPerson ? [who.id] : askersOf(id)
@@ -788,7 +791,7 @@ const peopleAtShells = (sessionId: string): string[] => {
   return editorOf ? [editorOf] : terminals.peopleAt(sessionId)
 }
 // MCH-13: the commands of each chat and thread sign in to the organisation's own cloud accounts with tokens that last minutes
-const cloudSignIns = platformApi && session && github && !building && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET
+const cloudSignIns = platformApi && session && github && !building && !cfg.system && process.env.NEXGILE_GIT_CREDENTIAL_SOCKET
   ? new CloudSignIns({
     root: sessionIdentityDirOf(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET),
     api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 0, timeoutMs: 8_000 }),
@@ -1203,7 +1206,7 @@ if (sandboxForced) {
     dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
     systemFolder: systemFolder(cfg.dataDir),
     servicesFolder: servicesFiles(RUNNER_SERVICES_FOLDER).shared,
-    ...(building ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
+    ...(building || cfg.system ? {} : { phonesFolder: phoneFiles(RUNNER_PHONES_FOLDER).shared }),
   }
   // They live in the network of a command's sandbox, which Windows and macOS do not have (MCH-11)
   if (platformApi && session && !building && !cfg.system) {
@@ -1266,8 +1269,9 @@ if (sandboxForced) {
     registerReadinessCheck('sandbox', () => backend.kind === (cfg.system ? 'sandbox-exec' : 'bwrap'))
   }
   if (platformApi) keepEnabledFeaturesIn(join(cfg.configDir, 'enabled-features.json'))
-  if (paths.screenSocketDir && backend.kind === 'bwrap') {
+  if ((paths.screenSocketDir && backend.kind === 'bwrap') || (cfg.system && !building)) {
     const workspaceScreen = new WorkspaceScreen({
+      ...(cfg.system ? { own: { system: cfg.system, folder: join(cfg.dataDir, 'screen') } } : {}),
       launch: launcher.launch, memoryMb: cgroupLimitMb() ?? totalmem() / 1024 / 1024, timeScale: cfg.timeScale,
       // Its films are put together by a page of the agent's browser, which is made below
       film: { dir: join(cfg.configDir, 'screen', 'film'), openPage: () => browserHost.manager.openFilmPage() },
@@ -1275,14 +1279,14 @@ if (sandboxForced) {
     screen = workspaceScreen
     ;({ offerComputerUse } = await import('./screen/computer-use-host.ts'))
     // In every command's sandbox from the first on, with a socket in it once the screen is offered
-    mkdirSync(paths.screenSocketDir, { recursive: true, mode: 0o755 })
+    if (!cfg.system) mkdirSync(paths.screenSocketDir!, { recursive: true, mode: 0o755 })
     const offer = () => { void workspaceScreen.setOn(!platformApi || isFeatureEnabled(SCREEN_FEATURE)) }
     onEnabledFeaturesChanged(offer)
     offer()
   }
   machine = new WorkspaceMachine({
     launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
-    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc,
+    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, system: cfg.system,
     // Those of the company's machine, and those of the relays into its network (MCH-12)
     extraCertificates: [process.env.NODE_EXTRA_CA_CERTS, innerSystems?.certificates].filter(file => file !== undefined),
     offer: session ? session.registration.containers : WITHOUT_PLATFORM, timeScale: cfg.timeScale,
@@ -1297,6 +1301,7 @@ if (sandboxForced) {
   sideServices = new SideServices({
     launch: launcher.launch, dataDir: cfg.dataDir, workspaceId: session?.registration.workspace.id ?? 'dev', workspaceRoot: cfg.workspaceRoot, worktrees: join(cfg.configDir, 'worktrees'),
     isOffered: () => !platformApi || isFeatureEnabled(SIDE_SERVICES_FEATURE),
+    ...(cfg.system ? { root: join(cfg.dataDir, 'service-commands') } : {}),
     unsupported: backend.kind !== 'bwrap' ? 'This machine cannot keep the programs of a workspace apart, so it has no databases.' : databasesInstalled() ? null : 'The runner of this workspace has no databases.',
     runScript: scriptRunner(),
     containerPorts: () => machine?.state().docker.ports ?? [],
@@ -1336,7 +1341,8 @@ if (sandboxForced) {
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
     }
   })
-  if (platformApi && session && !building) {
+  // The editor in the browser is a program for Linux
+  if (platformApi && session && !building && !cfg.system) {
     const [{ WebEditors }, { Layers }, { WEB_EDITOR_LAYER }, { WEB_EDITOR_FEATURE }, { loadEditorSettingsState }, { isFolderTrusted }, { TERMINAL_FEATURE }] = await Promise.all([
       import('./web-editor/editors.ts'), import('./layers/layer.ts'), import('./web-editor/version.ts'), import('./web-editor/way.ts'), import('@nexgile/shared/editor-settings/storage'), import('@nexgile/shared/config/trusted-folders'),
       import('./terminal.ts'),
@@ -2040,7 +2046,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     browser: browserHost.manager,
     screen,
-    phones,
+    phones: phones ?? (cfg.system && session?.registration.phones ? noPhones(noPhonesOn(cfg.system)) : null),
     machine,
     sideServices,
     terminals,

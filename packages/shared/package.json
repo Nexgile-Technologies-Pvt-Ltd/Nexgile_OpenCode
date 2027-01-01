@@ -118,6 +118,8 @@
     "./browser-workflow/journey-test": "./src/browser-workflow/journey-test.ts",
     "./computer-use/keys": "./src/computer-use/keys.ts",
     "./computer-use/types": "./src/computer-use/types.ts",
+    "./computer-use/win32-helper": "./src/computer-use/win32-helper.ts",
+    "./computer-use/darwin-windows": "./src/computer-use/darwin-windows.ts",
     "./computer-use/screen-geometry": "./src/computer-use/screen-geometry.ts",
     "./credentials": "./src/credentials/index.ts",
     "./credentials/chromium-cipher": "./src/credentials/chromium-cipher.ts",

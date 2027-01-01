@@ -21,7 +21,7 @@ export function screenDriver(state: Pick<ScreenState, 'holder' | 'agentSessionId
 
 const [CTRL, META] = [2, 4]
 
-/** The programs on the screen are Linux programs: what a Mac does with ⌘ they do with Ctrl. */
+/** For programs of Linux and of Windows: what a Mac does with ⌘ they do with Ctrl. */
 export function forLinuxKeys(event: BrowserPanelInput): BrowserPanelInput {
   if (event.kind === 'text' || event.kind === 'wheel') return event
   const modifiers = event.modifiers && event.modifiers & META ? (event.modifiers & ~META) | CTRL : event.modifiers
@@ -29,16 +29,31 @@ export function forLinuxKeys(event: BrowserPanelInput): BrowserPanelInput {
   return { ...event, modifiers }
 }
 
+/** On the screen of a company's Mac (MCH-11), Ctrl is ⌘ for who has no such key. */
+export function forMacKeys(event: BrowserPanelInput): BrowserPanelInput {
+  if (event.kind === 'text' || event.kind === 'wheel') return event
+  const modifiers = event.modifiers && event.modifiers & CTRL ? (event.modifiers & ~CTRL) | META : event.modifiers
+  if (event.kind === 'key' && event.key === 'Control') return { ...event, key: 'Meta', code: event.code.replace('Control', 'Meta'), modifiers }
+  return { ...event, modifiers }
+}
+
+/** How the keys of a person go to a screen: between a Mac and another system, the key of the shortcuts is the other's. */
+export function keysTo(screen: ScreenState['of'], isMac: boolean): ((event: BrowserPanelInput) => BrowserPanelInput) | null {
+  if (isMac === (screen === 'macos')) return null
+  return isMac ? forLinuxKeys : forMacKeys
+}
+
 /** The live picture of the screen and the person's input to it, for `LiveBrowserView`. */
-export function screenSource(isMac: boolean): LiveViewSource {
+export function screenSource(isMac: boolean, of?: ScreenState['of']): LiveViewSource {
   const { screen } = window.electronAPI
+  const as = keysTo(of, isMac)
   return {
     api: {
       watch: (_id, options) => screen.watch(options),
       unwatch: () => screen.unwatch(),
       frameAck: (_id, seq) => screen.frameAck(seq),
       onFrame: callback => screen.onFrame(frame => callback(SCREEN_VIEW_ID, frame)),
-      input: (_id, events) => screen.input(isMac ? events.map(forLinuxKeys) : events),
+      input: (_id, events) => screen.input(as ? events.map(as) : events),
     },
     takesKeys: true,
     words: {

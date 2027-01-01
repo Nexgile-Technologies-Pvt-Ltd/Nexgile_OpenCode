@@ -21,6 +21,7 @@
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
  * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
+import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync, rmSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
@@ -152,6 +153,8 @@ export interface GitHubAccessOptions {
 
 export function defaultSocketPath(cfg: RunnerConfig): string {
   if (cfg.gitCredentialSocket) return cfg.gitCredentialSocket
+  // no other runner of this computer has this name, nor guesses it
+  if (cfg.system === 'windows') return `\\\\.\\pipe\\nexgile-git-${randomUUID()}`
   try {
     accessSync('/run/nexgile', constants.W_OK)
     return DEFAULT_SOCKET_PATH
@@ -513,7 +516,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       stopListening()
       if (largeFileHost() === largeFiles) setLargeFileHost(null)
       await Promise.all([socket.close(), ownSocket.close()])
-      rmSync(socketPath, { force: true })
+      if (cfg.system !== 'windows') rmSync(socketPath, { force: true })
     },
   }
 }

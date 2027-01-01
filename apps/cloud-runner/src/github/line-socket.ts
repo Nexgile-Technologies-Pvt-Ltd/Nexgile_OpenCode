@@ -1,5 +1,5 @@
 /**
- * A Unix socket, mode 0600, for the small programs that Git runs in a session (`infra/runner/bin/`): one JSON line per connection and
+ * A Unix socket, mode 0600 (on Windows a named pipe, MCH-11), for the small programs that Git runs in a session (`infra/runner/bin/`): one JSON line per connection and
  * one JSON line back. The credential socket (`credential-socket.ts`) and the one for signatures (`person-git/signing-socket.ts`) are two
  * of them.
  *
@@ -36,10 +36,51 @@ export interface LineSocket {
 /** How many this process has opened: no two of them have the same name of their own. */
 let sockets = 0
 
+const isPipe = (path: string): boolean => path.startsWith('\\\\.\\pipe\\')
+/** Who answers at a pipe now. A pipe cannot be renamed, so it stays, and the newest one answers at it. By its path. */
+const pipes = new Map<string, { server: Server; answering: Array<(socket: Socket) => void> }>()
+
+/** What Windows gives a pipe by itself lets nobody but this account and the administrators write to it. */
+async function listenAtPipe(path: string, onConnection: (socket: Socket) => void): Promise<() => Promise<void>> {
+  let pipe = pipes.get(path)
+  if (pipe) pipe.answering.push(onConnection)
+  else {
+    const answering = [onConnection]
+    const server = createServer({ allowHalfOpen: true }, (socket) => answering.at(-1)!(socket))
+    pipe = { server, answering }
+    await listens(server, path)
+    pipes.set(path, pipe)
+  }
+  const { server, answering } = pipe
+  return async () => {
+    const at = answering.indexOf(onConnection)
+    if (at >= 0) answering.splice(at, 1)
+    if (answering.length > 0 || pipes.get(path)?.server !== server) return
+    pipes.delete(path)
+    await closed(server)
+  }
+}
+
+const listens = (server: Server, path: string) => new Promise<void>((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(path, () => {
+    server.off('error', reject)
+    resolve()
+  })
+})
+
+const closed = (server: Server) => new Promise<void>((resolve) => {
+  // Bun does not always call close's callback once the last connection is gone; do not wait for it long.
+  const timer = setTimeout(resolve, 200)
+  server.close(() => { clearTimeout(timer); resolve() })
+})
+
 export async function startLineSocket({ path, name, maxBytes, readMs, maxConnections, answer, refused }: LineSocketOptions): Promise<LineSocket> {
   let open = 0
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  isSocketThere(path, name)
+  if (!isPipe(path)) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    isSocketThere(path, name)
+  }
 
   const onConnection = (socket: Socket) => {
     open++
@@ -97,35 +138,38 @@ export async function startLineSocket({ path, name, maxBytes, readMs, maxConnect
   }
 
   let isClosed = false
+  if (isPipe(path)) {
+    const leave = await listenAtPipe(path, onConnection)
+    return {
+      path,
+      close() {
+        isClosed = true
+        return leave()
+      },
+    }
+  }
   const server: Server = createServer({ allowHalfOpen: true }, onConnection)
   // It listens under a name of its own and then takes the address in one step, also from the socket before it: whoever asks finds
   // either the old one or the new one, never nothing. And Bun removes the name that a server listened on when it closes: the end
   // of the old one must not take the address away.
   const ownName = `${path}.${(++sockets).toString(36)}`
   if (isSocketThere(ownName, name)) unlinkSync(ownName)
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(ownName, () => {
-      server.off('error', reject)
-      resolve()
-    })
-  })
+  await listens(server, ownName)
   chmodSync(ownName, 0o600)
   const { ino } = lstatSync(ownName)
   renameSync(ownName, path)
 
   return {
     path,
-    close: () => new Promise<void>(resolve => {
+    close() {
       isClosed = true
-      // Bun does not always call close's callback once the last connection is gone; do not wait for it long.
-      const timer = setTimeout(resolve, 200)
-      server.close(() => { clearTimeout(timer); resolve() })
+      const gone = closed(server)
       try {
         // the address may be another socket's by now
         if (lstatSync(path).ino === ino) unlinkSync(path)
       } catch { /* already gone */ }
-    }),
+      return gone
+    },
   }
 }
 
