@@ -48,7 +48,12 @@ function waysInWords({ state, value, sources = [] }: Pick<DataAnswerCard['check'
 }
 /** A number that the company map has approved is not counted a second time: its formula was checked there, and the card says so as well. */
 export const isOfTheMap = ({ check, checkedNumber }: Pick<DataAnswerCard, 'check' | 'checkedNumber'>): boolean => checkedNumber !== undefined && check.state === 'none'
-export const checkInWords = ({ check, checkedNumber, unit }: Pick<DataAnswerCard, 'check' | 'checkedNumber' | 'unit'>): string => (isOfTheMap({ check, checkedNumber }) ? 'A checked number of the company map.' : waysInWords(check, unit))
+/** What the web app says below an answer that was counted beside the company map. Without it somebody in a chat takes the number for the one of the company. */
+const OUTSIDE_MAP = 'Not out of the company map: this was counted with a statement of its own.'
+export const checkInWords = ({ check, checkedNumber, unit, outsideMap }: Pick<DataAnswerCard, 'check' | 'checkedNumber' | 'unit' | 'outsideMap'>): string => {
+  const ways = isOfTheMap({ check, checkedNumber }) ? 'A checked number of the company map.' : waysInWords(check, unit)
+  return outsideMap ? `${ways} ${OUTSIDE_MAP}` : ways
+}
 
 /** ACR-6: the sources with their times and rows, and which rows found no partner. Many of them stand with the number, a few below. Of a message that holds only so much, the app has the rest. */
 const SOURCES_SAID = 6

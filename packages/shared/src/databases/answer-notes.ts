@@ -42,7 +42,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
-  { key: 'dataAnswer.says.onlyOne', is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
+  { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: quotedList(others!, language) }) },
   { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values]) => ({ of: of!, values: values! }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
   { key: 'dataAnswer.says.partOf', is: /^What "(.+)" says about (.+) stands here only for the rows that the person who asks may see there\. For the others it is empty\.$/, read: ([, part, of]) => ({ part: part!, of: of! }) },

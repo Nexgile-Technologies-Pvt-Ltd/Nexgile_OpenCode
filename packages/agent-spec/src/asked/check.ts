@@ -9,7 +9,7 @@ import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
-import { checkBeside, checkNumbers } from './numbers.ts'
+import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
@@ -622,11 +622,18 @@ class Check {
     return ` When ${many} only says which rows count, take it out of JOIN and write WHERE EXISTS (SELECT 1 FROM ${this.scope.used.find((one) => one.called === many)!.table.name} ${many} WHERE ${pairs} AND …).`
   }
 
+  /** Whether a number's table can be joined to those of the query without counting one of its rows twice. Where the query has no count of its own there is nothing else to say. */
+  private joinCountsOnce(table: string): boolean {
+    const { overThings, links } = this.scope.askable
+    const isOwn = this.query.items.some(({ expr }) => insideAll(expr).some((one) => one.kind === 'call' && Object.hasOwn(FUNCTIONS, one.name)))
+    return !overThings || !isOwn || this.scope.used.every(({ table: { id } }) =>
+      links.some(({ from, to, many }) => (from.table === table && to.table === id && (many === 'from' || many === 'none')) || (to.table === table && from.table === id && (many === 'to' || many === 'none'))))
+  }
   /** A number with one meaning: its own formula and its own condition, whatever else the query asks. */
   private named(number: AskableNumber, expr: AskedExpr): Outside {
     const of = this.scope.used.filter(({ table }) => table.id === number.table)
     const table = expr.kind === 'name' && expr.table !== null ? this.scope.usedNamed(expr.table, expr) : of[0]
-    if (!table || table.table.id !== number.table) return this.fail('unknown_table', `"${number.name}" is worked out from ${this.scope.askable.tables.find(({ id }) => id === number.table)!.name}, which is not in this query. Take it into FROM or JOIN.`, expr)
+    if (!table || table.table.id !== number.table) return this.fail('unknown_table', `"${number.name}" is worked out from ${this.scope.askable.tables.find(({ id }) => id === number.table)!.name}, which is not in this query. ${this.joinCountsOnce(number.table) ? 'Take it into FROM or JOIN.' : 'It does not stand beside a count or a sum of your own over other tables. Ask for numbers of the company alone, each with its own FILTER: then each brings its own rows.'}`, expr)
     if (of.length > 1 && !(expr.kind === 'name' && expr.table !== null)) this.fail('two_meanings', `"${number.name}" can be ${of.map((one) => `${one.called}.${number.name}`).join(' or ')}.`, expr)
     this.once(table, 'sum', expr)
     this.numbers.add(number)

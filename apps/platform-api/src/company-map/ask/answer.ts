@@ -39,6 +39,7 @@ import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
+import { isOfSomeTime } from './its-time.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
@@ -497,7 +498,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     }
     /** The question as the card says it, also when it goes on from an earlier one. */
     function wholeOf(args: Record<string, unknown>, time: Known): string {
-      if (earlier.length === 0) return question.replace(/\s+/g, ' ').slice(0, 300)
+      // a model that leaves it out says with that, that this one is whole by itself
+      if (earlier.length === 0 || (!saidIn(args)('whole_question') && !goesOn(question))) return question.replace(/\s+/g, ' ').slice(0, 300)
       return shown(args.whole_question, 300, 'said', time, chain) ?? `${earlier.at(-1)!.plan?.look.question ?? earlier.at(-1)!.question} ${question}`.slice(0, 300)
     }
 
@@ -573,9 +575,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         question: wholeOf(args, time), unit: shown(args.unit, 40, 'none', known, chain), period: null, dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: column('series_column'),
         row: rowOf(args), checkColumn: column('check_column'), checkedHow: check === null ? null : shown(args.checked_how, 300, 'said', known, chain), because: check === null ? (shown(args.no_check, 300, 'said', known, chain) ?? '') : null,
       }
-      const isOfSomeTime = /\bduring\s*\(/i.test(query) || daysIn(query) !== ''
       const meant = timeIn(look.question)
-      if (meant !== null && !isOfSomeTime && !isToldOfTime) {
+      if (meant !== null && !isOfSomeTime(query) && !isToldOfTime) {
         isToldOfTime = true
         return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). When what is counted has no day, or the number says how things are today, count again as it is.` }
       }
@@ -604,7 +605,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }
       }
-      const { card, numbers, days, isMore, isAlways, isEach, isTwice } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice } = counted
+      if (!isLast && !isTimed && !isToldOfTime && meant !== null) {
+        isToldOfTime = true
+        return { tell: `The question names a time ("${meant}"), and the number that the card would show counts everything that there ever was: only another one in query is of these days. Choose its days too, with FILTER over a day of its table, such as FILTER (WHERE during(opened_on, 'last month')). When it has no day, or its time was not asked for, count again as it is.` }
+      }
       if (!isLast && numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, or only the same in other words, send the same query again and say in no_check why, such as "no other table has it".' }
       if (!isLast && !isToldOfTime && isOfOtherYear(look.question, `${daysIn(query)} ${days}`)) return otherYear(days)
       if (!isLast && !isToldOfTime && isAlways !== null) {
@@ -642,14 +647,14 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfZero = true
         return { tell: `It counts to 0. That can be right. It also comes out when ${unseen.map((word) => `"${word}"`).join(', ')} is written in another way. Look at the different values of that column with look_with_map, then call count_with_map again, with the same query when 0 is right.` }
       }
-      const ofToday = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 && isOfSomeTime ? numbers.find((number) => isOfToday(map!.text, number)) : undefined
+      const ofToday = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 && isTimed ? numbers.find((number) => isOfToday(map!.text, number)) : undefined
       if (ofToday !== undefined) {
         isToldOfZero = true
         return { tell: `It counts to 0. ${ofToday} says how things are today already, and with a time in WHERE only what has its day in this time is left of it. When the question is about now or about today, leave the time out. When 0 is right, count again as it is.` }
       }
       // the program knows which days "last month" are, and the time on the card may name them
       const saidTime = shown(args.period, 120, 'time', time.add(days), chain)
-      const period = saidTime !== null && /\d/.test(saidTime) && !isOfSomeTime ? null : saidTime
+      const period = saidTime !== null && /\d/.test(saidTime) && !isTimed ? null : saidTime
       const lookNow = { ...(card.look ?? look), period }
       await inOrg('plan_look', (tx) => asked.putPlan(tx, id, by, { connectionId: null, plan: { ...plan, look: lookNow, days }, notes: mark }))
       return { ending: { result: 'card', card: oneNumber({ ...card, period, look: lookNow }) } }
@@ -682,6 +687,10 @@ const saidIn = (args: Record<string, unknown>) => (key: string): string | null =
 const rowOf = ({ row }: Record<string, unknown>): DataAnswerLook['row'] => (row === 'first' || row === 'all' ? row : 'last')
 /** A number of the company is a count, and what is done with it beside it is looked at as with every other one (`isWrittenDown`): `turnover * 0 + 42`. */
 const countsOf = (query: string, numbers: readonly string[]): string => query.replace(/'(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_]*/gu, (word) => (numbers.includes(word.toLowerCase()) ? 'sum(x)' : word))
+
+const GOES_ON = /^(?:and|but|only|or|also|the same|what about|how about|und|aber|nur|oder|auch|das gleiche|et|mais|ou|y|pero|o|e|ma|mas|en|maar|och|men|og)(?!\p{L})/iu
+/** "And in November?" asks for nothing without the question before it. */
+const goesOn = (question: string): boolean => GOES_ON.test(question.trim()) || question.trim().split(/\s+/).length < 5
 
 /** The look of a page that somebody else keeps, with those of its words that could stand on a card of a model too. */
 function ownWords({ look, statement, checkStatement }: asked.Plan, question: string): DataAnswerLook {

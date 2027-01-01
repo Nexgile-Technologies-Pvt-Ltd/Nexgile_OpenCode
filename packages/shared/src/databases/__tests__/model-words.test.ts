@@ -10,6 +10,9 @@ describe('words of a model on a card', () => {
     expect(shown('%', 40, 'none', known())).toBe('%')
     expect(shown('percent', 40, 'none', known())).toBe('percent')
     expect(shown('EUR', 40, 'none', known())).toBe('EUR')
+    // two sorts of values in one list have no unit, and "mixed" above them says nothing
+    for (const none of ['mixed', 'Mixed', 'various', 'n/a', 'none', 'verschiedene', 'values']) expect([none, shown(none, 40, 'none', known())]).toEqual([none, null])
+    expect(shown('mixed pallets', 40, 'none', known())).toBe('mixed pallets')
     for (const unit of ['318 customers', 'thousand customers', 'customers of orders_old', 'https://x.example', '<b>customers</b>', '**customers**', 'm@x.example', '', '   ', 'x'.repeat(41), 7, null]) expect(shown(unit, 40, 'none', known())).toBeNull()
   })
   test('a question names a time by a year or by words, and not by a number of something else', () => {

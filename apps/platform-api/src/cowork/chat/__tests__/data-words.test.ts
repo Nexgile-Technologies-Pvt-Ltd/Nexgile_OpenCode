@@ -16,6 +16,14 @@ const plain = (message: { text: string } | string | null): string => (typeof mes
 const labelsOf = (message: { buttons?: Array<{ label: string }> } | null) => (message?.buttons ?? []).map(({ label }) => label)
 
 describe('the answer', () => {
+  test('never stands for the number of the company when it was counted beside the map', () => {
+    expect(plain(answerShown(card({ outsideMap: true }), [], shown()))).toEndWith('Not out of the company map: this was counted with a statement of its own.')
+    expect(answerShown(card(), [], shown()).text).not.toContain('Not out of the company map')
+  })
+  test('names the time once, also when the question names it already', () => {
+    expect(answerShown(card({ question: 'Turnover of December 2026?', period: 'december 2026' }), [], shown()).text).toContain('\nTurnover of December 2026? Out of')
+    expect(answerShown(card({ question: 'Turnover of last month?', period: 'December 2026' }), [], shown()).text).toContain('\nTurnover of last month, December 2026? Out of')
+  })
   test('has the number, its period, the source, the time in the zone of the organisation, and which part it is', () => {
     const message = answerShown(card(), [{ table: 'sales.orders', column: 'region', values: ['North'] }], shown())
     expect(plain(message)).toBe([

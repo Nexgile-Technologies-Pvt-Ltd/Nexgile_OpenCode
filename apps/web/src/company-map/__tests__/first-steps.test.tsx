@@ -70,6 +70,8 @@ describe('the page', () => {
   test('names the sources that are there, and not all of many', () => {
     const named = (many: number) => draw({ sources: Array.from({ length: many }, (_, at) => ({ name: `Source ${at + 1}` })) }).step('sources').replace(/<[^>]+>/g, '|')
     expect(named(0)).toContain('None is connected yet.')
+    // an editor sees only those that are open for them, and is not told that the company has none
+    expect(draw({ org: { slug: 'acme', role: 'editor' }, sources: [] }).step('sources')).toContain('None is open for you yet.')
     expect(named(1)).toContain('1 is connected: Source 1.')
     expect(named(3)).toContain('3 are connected: Source 1, Source 2, and Source 3.')
     expect(named(9)).toContain('9 are connected: Source 1, Source 2, Source 3, and others.')

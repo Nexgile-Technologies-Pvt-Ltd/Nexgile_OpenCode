@@ -59,7 +59,8 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
     ask: (() => { const href = to('ask'); return href === null ? null : { href, label: t('companyMap.first.ask.do') } })(),
   }
   const there: Readonly<Record<FirstStepId, string | null>> = {
-    sources: sources === null ? null : sources.length === 0 ? t('companyMap.first.sources.none') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
+    // whoever does not look after them hears of none that is closed to them, so "none is connected" could be wrong
+    sources: sources === null ? null : sources.length === 0 ? t(isTheirs.sources ? 'companyMap.first.sources.none' : 'companyMap.first.sources.noneForYou') : t('companyMap.first.sources.there', { count: sources.length, number: formatNumber(sources.length), names: namesOf(sources, t('companyMap.first.sources.more')) }),
     draft: entries ? t('companyMap.first.draft.there', { count: entries, number: formatNumber(entries) }) : null,
     decide: waiting ? t('companyMap.first.decide.there', { count: waiting, number: formatNumber(waiting) }) : null,
     ask: null,

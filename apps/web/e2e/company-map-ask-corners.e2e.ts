@@ -534,6 +534,11 @@ test('@speed with 1,000 questions the page stands within a second and finds one;
   await expect(before(page)).toHaveCount(100)
   await expectNoSidewaysScroll(page, 'the long list')
   const find = page.getByRole('searchbox', { name: words('before.find') })
+  // in a list that stands below itself the field took a share of the height, with nothing above and below it
+  for (const viewport of [{ width: 390, height: 844 }, WIDE]) {
+    await page.setViewportSize(viewport)
+    expect(await find.evaluate((field) => Math.round(field.parentElement!.getBoundingClientRect().height - field.getBoundingClientRect().height))).toBeLessThanOrEqual(2)
+  }
   for (let n = 0; n < 20; n += 1) {
     await page.goto('about:blank')
     await page.goto(pathOf(org), { waitUntil: 'commit' })

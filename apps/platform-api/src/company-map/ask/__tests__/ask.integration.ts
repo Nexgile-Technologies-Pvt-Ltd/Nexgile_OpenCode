@@ -184,6 +184,18 @@ describe('a question after another one', () => {
     expect(w.model.asked[0]!.instructions).toContain('2. "How many customers do we have in Berlin?"')
     expect((await w.list()).items.map(({ question, follows }) => [question, follows?.question ?? null])).toEqual([['And in Köln?', 'And in Berlin?'], ['And in Berlin?', 'How many customers do we have?'], ['How many customers do we have?', null]])
   })
+  test('that is whole by itself keeps its own words, and the one before it is not written in front of it', async () => {
+    const after = async (question: string, whole: string | null) => {
+      w.model.reset(first([count()]))
+      const one = await w.ask('How many customers do we have?')
+      w.model.reset(first([count({ whole_question: whole })]))
+      return (await w.ask(question, { follows: one.id })).answer!.card!.question
+    }
+    expect(await after('How many people buy from us today?', null)).toBe('How many people buy from us today?')
+    // these say nothing alone, whatever the model leaves out
+    expect(await after('And how many of them do we still have today?', null)).toBe('How many customers do we have? And how many of them do we still have today?')
+    expect(await after('By city?', null)).toBe('How many customers do we have? By city?')
+  })
   test('the same short words after another question are another question', async () => {
     w.model.reset(first([count()], [count()], [count()], [count()]))
     const [a, b] = [await w.ask('How many customers do we have?'), await w.ask('How many people bought something?')]

@@ -47,7 +47,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
   const facts = [
     [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),
-    plain(t(checked.key, checked.values)),
+    card.checkedNumber !== undefined && card.check.state === 'none' ? t('dataAnswer.checkedNumber') : plain(t(checked.key, checked.values)),
   ].filter(Boolean)
   return [
     `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(card.period)})`}`,
@@ -55,7 +55,7 @@ export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'conne
     ...(rows.length > 0 ? [rows.join('\n')] : []),
     ...(card.why === null ? [] : [plain(card.why)]),
     facts.join(' · '),
-    ...said([...below, ...(card.ownRows ? [t('dataAnswer.ownRows')] : [])]),
+    ...said([...below, ...(card.differs ?? []), ...(card.outsideMap ? [t('dataAnswer.outsideMap')] : []), ...(card.ownRows ? [t('dataAnswer.ownRows')] : [])]),
     ...(card.statement === null ? [] : [fenced(card.statement)]),
   ].join('\n\n')
 }

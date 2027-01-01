@@ -191,7 +191,7 @@ export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { i
   const list = rows.map(({ label, value }) => `- ${said(label, 100)}: ${value === null ? 'nothing' : withUnit(value, card.unit)}`).join('\n')
   const asked = said(card.question, 200)
   const { beside, below, from } = restsSaid(card, timeZone)
-  const about = `${asked.replace(/[\s?？!.]+$/, '')}${card.period ? `, ${said(card.period, 120)}` : ''}${/[?？]\s*$/.test(asked) ? '?' : '.'}${from === null ? ` Out of **${said(card.connection, 100)}**, ${plain(timeIn(card.askedAt!, timeZone))}.` : ''}`
+  const about = `${asked.replace(/[\s?？!.]+$/, '')}${card.period && !card.question.toLowerCase().includes(card.period.toLowerCase()) ? `, ${said(card.period, 120)}` : ''}${/[?？]\s*$/.test(asked) ? '?' : '.'}${from === null ? ` Out of **${said(card.connection, 100)}**, ${plain(timeIn(card.askedAt!, timeZone))}.` : ''}`
   const words = partInWords(part)
   const only = to === 'all' ? (words !== null ? `Only what everybody in this channel may see: ${words}.` : card.ownRows || isLess ? 'Only what everybody in this channel may see.' : null)
     : card.ownRows ? `${plain(OWN_ROWS)}${words === null ? '' : `: ${words}`}.` : null

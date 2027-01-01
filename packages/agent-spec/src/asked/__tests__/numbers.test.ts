@@ -147,7 +147,9 @@ describe('a query about a number over several sources', () => {
       expect(refused('SELECT regin, kilos, letters FROM customer GROUP BY regin', over)).toContain('Did you mean region?')
       expect(refused('SELECT kilos, letters, sum(pieces) FROM order_line', over)).toContain('"sum" goes through the rows of a table')
       // one number: the query lacks its table, and that is what it hears
-      expect(refused('SELECT kilos, sum(pieces) FROM order_line', over)).toContain('"kilos" is worked out from order, which is not in this query.')
+      expect(refused('SELECT kilos, sum(pieces) FROM order_line', over)).toContain('"kilos" is worked out from order, which is not in this query. It does not stand beside a count or a sum of your own over other tables. Ask for numbers of the company alone')
+      // each order has one customer, so there the join counts nothing twice
+      expect(refused('SELECT kilos, count(*) FROM customer', over)).toEndWith('"kilos" is worked out from order, which is not in this query. Take it into FROM or JOIN.')
       const { objects } = map
       const closed = askable({ ...map, objects: { ...objects, letter: { ...objects['letter']!, questions: { ...objects['letter']!.questions!, rows: [{ who: 'role:finance', all: true }] } } }, numbers: { ...over.overThings!.map.numbers } })
       expect(refused('SELECT kilos, letters FROM order', closed)).toBe('no_rows: The person who asks may see no row of "Letters". Say so, and do not look for another way.')
@@ -258,6 +260,22 @@ describe('refused, with the reason', () => {
     const map = company()
     map.numbers['customers'] = number('customers', { title: 'Customers', thing: 'customer' })
     for (const query of ["SELECT date_trunc('month'), customers GROUP BY 1", "SELECT customers, orders FROM customer WHERE during('2026')"]) expect(refused(query, askable(map))).toContain('Nobody has said on which day a row of "Customers" counts')
+  })
+
+  test('a time of one number leaves the others alone that have no day, and those can have one that the query names', () => {
+    const map = company()
+    map.numbers['complaints'] = number('complaints', { title: 'Complaints', object: 'letter', formula: 'count()' })
+    const over = askable(map)
+    const december = '2026-12-01/2026-12-31'
+    expect(wanted("SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints FROM customer GROUP BY region", over)).toEqual([{ id: 'turnover', by: ['account.region'], days: [december] }, { id: 'complaints', by: ['account.region'] }])
+    // also by the name of its day, which is no day of the other one
+    expect(wanted("SELECT c.region, turnover FILTER (WHERE during(o.ordered_on, '2026-12')) AS december, complaints FROM customer c JOIN order o GROUP BY c.region", over)).toEqual([{ id: 'turnover', by: ['account.region'], days: [december] }, { id: 'complaints', by: ['account.region'] }])
+    expect(wanted("SELECT c.region, turnover FILTER (WHERE during('2026-12')) AS december, complaints FILTER (WHERE during(l.written_at, '2026-12')) AS letters FROM customer c JOIN letter l GROUP BY c.region", over)).toEqual([
+      { id: 'turnover', by: ['account.region'], days: [december] }, { id: 'complaints', by: ['account.region'], where: ['p0:letter'] },
+    ])
+    // for all of them it is needed by each
+    const says = `not_allowed: Nobody has said on which day a row of "Complaints" counts, so there are no months of it. Write "day" into its file. Here, name the day that is meant: complaints FILTER (WHERE during(letter.written_at, 'last month')), with letter in FROM or JOIN. Without a time it counts all rows: complaints.`
+    for (const query of ["SELECT region, turnover, complaints FROM customer WHERE during('2026-12') GROUP BY region", "SELECT region, turnover, complaints FILTER (WHERE during('2026-12')) AS december FROM customer GROUP BY region", "SELECT date_trunc('month'), complaints, turnover GROUP BY 1"]) expect([query, refused(query, over)]).toEqual([query, says])
   })
 
   test('a name that is a column and a number', () => {

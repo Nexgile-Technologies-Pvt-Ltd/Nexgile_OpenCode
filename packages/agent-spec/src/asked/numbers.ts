@@ -6,7 +6,7 @@
  * Whatever would count a row twice, or leave a source out without a word, is refused with the reason.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, type DaySpan, type DaySplit, type FieldAt, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
@@ -196,7 +196,8 @@ class Numbers {
     const having = asksHaving === null ? null : this.attempt(() => this.having(asksHaving))
     const order = orderBy.map((one) => this.attempt(() => ({ by: this.orderBy(one.expr, columns), isDescending: one.isDescending })))
     const across = where === null || this.problems.length > 0 ? null : this.attempt(() => this.across(where))
-    this.attempt(() => this.tablesThatSayNothing(where?.only ?? null))
+    // with a number that was refused nobody knows which tables are there for it
+    if (this.problems.length === 0) this.attempt(() => this.tablesThatSayNothing(where?.only ?? null))
     if (this.problems.length > 0 || !across || !where) return { ok: false, problems: this.problems }
 
     const keys = this.keys.map(({ key }) => key)
@@ -285,20 +286,30 @@ class Numbers {
   }
 
   /** Whether the numbers count by this day. When only some of them do, its months would be those of an order for the one and nothing for the other. */
-  private isOwnDay({ object, field, title }: FieldAt & { title: string }, example: string, spot: Spot): boolean {
-    const parts = [...this.numbers.values()].flatMap((number) => number.parts)
+  private isOwnDay({ object, field, title }: FieldAt & { title: string }, example: string, spot: Spot, numbers: readonly AcrossNumber[]): boolean {
+    const parts = numbers.flatMap((number) => number.parts)
     const other = parts.find((part) => part.day === null || part.day.object !== object || part.day.field !== field)
     if (!other) return true
     const mine = parts.find((part) => part.day?.object === object && part.day.field === field)
     if (mine) this.fail('two_meanings', `"${title}" is the day of "${this.titleOf(mine.number)}", and ${other.day === null ? `nobody has said on which day a row of "${this.titleOf(other.number)}" counts` : `"${this.titleOf(other.number)}" has another one`}. Write ${example} without a column: then each number counts by its own day.`, spot)
     return false
   }
-  private needsDays(spot: Spot): void {
-    for (const { noDays } of this.numbers.values()) if (noDays !== null) this.fail('not_allowed', `${noDays} Here, leave this number out and count over the tables: count(*), with EXISTS and NOT EXISTS over the days of another table.`, spot)
+  private needsDays(spot: Spot, numbers: readonly AcrossNumber[]): void {
+    for (const number of numbers) if (number.noDays !== null) this.fail('not_allowed', `${number.noDays} ${this.withoutDays(number)}`, spot)
+  }
+  /** What can be asked in place of the months of a number without a day: its rows by a day of their table that the query names, also beside other numbers. */
+  private withoutDays({ id, parts }: AcrossNumber): string {
+    const [first] = parts
+    const tables = parts.length === 1 && first!.day === null ? this.scope.askable.tables.filter((one) => objectsIn(one).includes(first!.object)) : []
+    const table = tables.find(({ thing }) => thing === undefined) ?? tables[0]
+    const days = Object.entries(table?.fields ?? {}).flatMap(([name, field]) => (!isNever(field) && field.type === 'string' && (field.format === 'date' || field.format === 'date-time') ? [`${table!.name}.${name}`] : []))
+    if (!table || days.length === 0) return 'Here, leave this number out and count over the tables: count(*), with EXISTS and NOT EXISTS over the days of another table.'
+    const name = id.replaceAll('-', '_')
+    return `Here, name the day that is meant: ${name} FILTER (WHERE during(${days[0]}, 'last month')), with ${table.name} in FROM or JOIN.${days.length > 1 ? ` Its days are ${listOf(days)}.` : ''} Without a time it counts all rows: ${name}.`
   }
 
-  /** `during('last month')` is about the own day of each number, and everything else about columns. */
-  private conditions(asked: readonly AskedExpr[]): Conditions {
+  /** `during('last month')` is about the own day of each number, and everything else about columns. Behind FILTER it is about one number, and the others of the query need no day for it. */
+  private conditions(asked: readonly AskedExpr[], numbers: readonly AcrossNumber[] = [...this.numbers.values()]): Conditions {
     let spans: DaySpan[] | null = null
     const others: Expr[] = []
     const chosen: Chosen[] = []
@@ -307,8 +318,8 @@ class Numbers {
       if (choice) { chosen.push(this.chosenBy(choice)); continue }
       if (part.kind === 'call' && part.name === 'during') {
         const isNamed = part.args[0] !== undefined && part.args[0].kind !== 'text'
-        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayColumn(part.args[0]!)), 'during(\'last month\')', part)) {
-          this.needsDays(part)
+        if (!isNamed || this.isOwnDay(this.fieldAt(this.rows.dayColumn(part.args[0]!)), 'during(\'last month\')', part, numbers)) {
+          this.needsDays(part, numbers)
           const days = part.args.slice(isNamed ? 1 : 0)
           if (days.length === 0) this.fail('wrong_arguments', 'Say which days: during(\'last month\').', part)
           spans = this.inBoth(spans, days.map((one) => { const { from, to } = this.rows.daysOf(one, OWN_DAY); return { from, to } }), part)
@@ -316,7 +327,7 @@ class Numbers {
         }
       }
       const expr = this.rows.condition(part)
-      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used, this.scope)?.is === 'day') this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part) }
+      for (const path of columnsIn(expr)) { const column = this.columnAt(path); if (typeOf(column.field, column.used, this.scope)?.is === 'day') this.isOwnDay(this.fieldAt(column), 'during(\'last month\')', part, numbers) }
       others.push(expr)
     }
     return { spans, only: both(others), chosen }
@@ -386,7 +397,7 @@ class Numbers {
   }
   private keyOf(expr: AskedExpr): Omit<Key, 'spot'> & { column: Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal' | 'words'> } {
     const ofOwnDay = (part: DaySplit): ReturnType<Numbers['keyOf']> => {
-      this.needsDays(expr)
+      this.needsDays(expr, [...this.numbers.values()])
       return { key: { kind: 'part', part, field: OWN_DAY }, of: 'own day', column: { title: `${part[0]!.toUpperCase()}${part.slice(1)}`, kind: part, unit: null, isPersonal: false } }
     }
     const unit = expr.kind === 'call' && ['date_trunc', 'datetrunc', 'trunc'].includes(expr.name) && expr.args.length === 1 ? unitIn(expr.args[0]) : null
@@ -394,7 +405,7 @@ class Numbers {
     const ofDay = (part: CheckedColumn['kind'], column: UsedColumn): ReturnType<Numbers['keyOf']> => {
       const by = DAY_SPLITS.find((one) => one === part) ?? this.fail('not_allowed', 'The same month of several years cannot be brought together here. Write date_trunc(\'month\', …), with day, week, month, quarter or year.', expr)
       const at = this.fieldAt(this.scope.may(column, 'group', expr))
-      if (this.isOwnDay(at, `date_trunc('${by}')`, expr)) return ofOwnDay(by)
+      if (this.isOwnDay(at, `date_trunc('${by}')`, expr, [...this.numbers.values()])) return ofOwnDay(by)
       return { key: { kind: 'part', part: by, field: column.path }, of: { ...at, by }, column: { title: at.title, kind: by, unit: null, isPersonal: column.field.personal === true } }
     }
     const part = dayPartOf(this.rows, expr)
@@ -466,7 +477,7 @@ class Numbers {
   }
   private ofNumber(one: Mentioned, expr: AskedExpr): Outside {
     const number = this.made(one, expr)
-    const only: Conditions = expr.kind === 'call' && expr.only !== null ? this.conditions(partsOfAnd(expr.only)) : { spans: null, only: null, chosen: [] }
+    const only: Conditions = expr.kind === 'call' && expr.only !== null ? this.conditions(partsOfAnd(expr.only), [number]) : { spans: null, only: null, chosen: [] }
     const key = bare([one.id, only.spans, only.only, only.chosen.map(({ choice }) => choice)])
     let at = this.entries.findIndex((entry) => entry.key === key)
     if (at < 0) at = this.entries.push({ key, number, ...only }) - 1
@@ -643,7 +654,8 @@ function insideOf(expr: AskedExpr): AskedExpr[] {
   }
 }
 const pathOf = (expr: Expr | undefined): string[] | null => (expr?.kind === 'reference' && expr.reference.root === 'row' ? expr.reference.path : null)
-const insideAll = (expr: AskedExpr): AskedExpr[] => [expr, ...insideOf(expr).flatMap(insideAll)]
+/** An expression and all that stands in it. */
+export const insideAll = (expr: AskedExpr): AskedExpr[] => [expr, ...insideOf(expr).flatMap(insideAll)]
 const objectsIn = ({ id, thing }: AskableTable): string[] => (thing ? thing.parts.map((part) => part.table.id) : [id])
 
 const inSpans = (spans: readonly DaySpan[]): Expr => {

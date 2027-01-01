@@ -819,6 +819,46 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
     expect([days, (await ask(`How many invoices were there in ${days}, ${at}?`)).answer!.card?.value]).toEqual([days, value])
   }
 })
+describe('two numbers of which one has no day', () => {
+  const ASKED = 'How much did each region buy in December 2026, and how many complaints did they have?'
+  const REGIONS = ` FROM customer GROUP BY region`
+  const DECEMBER = `turnover FILTER (WHERE during('2026-12')) AS december_turnover`
+  beforeAll(async () => { 
+    await w.write('number/complaints', { title: 'Complaints', object: 'complaint', formula: 'count()' })
+    await w.write('number/letters-sent', { title: 'Letters sent', object: 'invoice', formula: 'count()', day: 'sent_on' })
+    for (const id of ['complaints', 'letters-sent']) await w.approve(`number/${id}`)
+  })
+
+  test('the time of one leaves the other one alone, and the card names the other one as people do', async () => {
+    model.reset(first([withMap({ query: `SELECT region, ${DECEMBER}, complaints${REGIONS}`, row: 'all', value_column: 'december_turnover', period: 'December 2026' })]))
+    const { card } = (await ask(ASKED)).answer!
+    expect(card).toMatchObject({ checkedNumber: 'turnover', period: 'December 2026', says: ['Only "Turnover" stands here. Ask for this by itself: "Complaints".'] })
+    expect(model.asked).toHaveLength(1)
+  })
+  test('a number of all times never stands under the month of the other one', async () => {
+    const call = withMap({ query: `SELECT region, ${DECEMBER}, complaints${REGIONS}`, row: 'all', value_column: 'complaints', period: 'December 2026' })
+    model.reset(first([call], [call]))
+    const { card } = (await ask(ASKED)).answer!
+    expect(told()).toContain('the number that the card would show counts everything that there ever was')
+    expect(card).toMatchObject({ checkedNumber: 'complaints', period: null, says: ['Only "Complaints" stands here. Ask for this by itself: "Turnover".'] })
+    expect(card!.points!.series[0]!.values.reduce((sum, value) => sum + Number(value), 0)).toBe(COMPLAINTS.length)
+  })
+  test('of two numbers that stand on the card both, the time is the one of both of them or none', async () => {
+    const both = async (query: string) => {
+      const call = withMap({ query, row: 'last', period: 'December 2026' })
+      model.reset(first([call], [call]))
+      const { card } = (await ask(`How many letters were sent in December 2026, and how many complaints came, ${query.length}?`)).answer!
+      return [card!.period, card!.points!.labels, model.asked.length]
+    }
+    expect(await both("SELECT letters_sent FILTER (WHERE during('2026-12')) AS sent, complaints FROM customer")).toEqual([null, ['Letters sent', 'Complaints'], 2])
+    expect(await both("SELECT letters_sent FILTER (WHERE during('2026-12')) AS sent, letters_sent FILTER (WHERE during('2026-11')) AS sent_before FROM customer")).toEqual(['December 2026', ['sent', 'sent before'], 1])
+  })
+  test('two times of one number keep the names that tell them apart', async () => {
+    model.reset(first([withMap({ query: `SELECT region, ${DECEMBER}, turnover FILTER (WHERE during('2026-11')) AS november_turnover${REGIONS}`, row: 'all', value_column: 'december_turnover', period: 'December 2026' })]))
+    expect((await ask('How much did each region buy in December 2026 and in November 2026?')).answer!.card!.says).toEqual(['Only "december turnover" stands here. Ask for this by itself: "november turnover".'])
+  })
+})
+
 test('customers counted by a number of which one of them can have two: said once to the model, and on the card of whoever means the numbers', async () => {
   // customer 2 had the number 1 before, and the map says that the old row names the new one
   await w.erpShop.admin.query(`update sales.debtors set new_no = '${debtorNo(2)}' where customer_no = '${debtorNo(1)}'`)

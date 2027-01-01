@@ -40,6 +40,11 @@ const card = (more: Partial<DataAnswerCard> = {}): DataAnswerCard => ({
 const plain = (text: string) => text.replaceAll('\\', '')
 
 describe('what a chat reads', () => {
+  test('says it when the number was counted beside the company map, as the page does', () => {
+    const outside = 'Counted in two ways, and both say the same. Not out of the company map: this was counted with a statement of its own.'
+    expect(plain(answerInChat('Customers', card({ outsideMap: true }), 'Europe/Berlin'))).toEndWith(outside)
+    expect(plain(answerInChat('Customers', card(), 'Europe/Berlin'))).not.toContain('company map')
+  })
   test('is the number with its change, its time and whether two ways agree, and never the statement', () => {
     const said = plain(answerInChat('Active customers last week', card(), 'Europe/Berlin'))
     expect(said).toBe('**Active customers last week**\n\n**2,847** customers, 11% less than 2026-W52\n\n2026-W53 · asked 4 Jan 2027, 08:00 (Europe/Berlin)\n\nCounted in two ways, and both say the same.')

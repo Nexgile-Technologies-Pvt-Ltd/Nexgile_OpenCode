@@ -42,6 +42,8 @@ export class Known {
 
 const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim()
 
+/** What a model writes where two sorts of values stand in one list, or where nothing was counted in a unit. */
+const NO_UNIT = /^(?:mixed|various|different|several|multiple|diverse|verschiedene?|gemischt|unit|units|einheit|value|values|wert|number|numbers|zahl|amount and count|none|null|unknown|n\/?a|-+)$/i
 /**
  * The text as it may be shown, or null. `numbers`: `none` for a unit, which has none; `time` for a period, whose days and years have to stand in what is known; `said` for
  * words about a number, where only a year, or a number of the question itself, may stand. `ofThePerson`: what the person wrote themselves, when `question` has notes of others too.
@@ -51,7 +53,7 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   const line = oneLine(text)
   if (line === '' || line.length > most || ADDRESS.test(line) || MARKUP.test(line)) return null
   const runs = digitsIn(line)
-  if (numbers === 'none' && runs.length > 0) return null
+  if (numbers === 'none' && (runs.length > 0 || NO_UNIT.test(line))) return null
   if (numbers === 'time' && runs.some((run) => !known.hasDigits(run))) return null
   // a share is no time
   if (numbers === 'time' && runs.length > 0 && /[%€$£¥]/.test(line)) return null

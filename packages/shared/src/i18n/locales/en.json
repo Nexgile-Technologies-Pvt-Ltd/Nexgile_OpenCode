@@ -6818,6 +6818,7 @@
   "companyMap.first.sources.do": "Connect a source",
   "companyMap.first.sources.more": "others",
   "companyMap.first.sources.none": "None is connected yet.",
+  "companyMap.first.sources.noneForYou": "None is open for you yet.",
   "companyMap.first.sources.notYou": "Whoever looks after the databases does this.",
   "companyMap.first.sources.text": "Your CRM and your ERP are good ones to begin with.",
   "companyMap.first.sources.there_one": "{{number}} is connected: {{names}}.",

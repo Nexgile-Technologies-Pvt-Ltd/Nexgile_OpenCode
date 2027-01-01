@@ -67,6 +67,15 @@ describe('an answer as the text of a chat', () => {
   test('out of several sources, each is named, as the card names them', () => {
     expect(answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [] }), connection: null }, t)).toContain('CRM, ERP · ')
   })
+  test('what is missing in the number goes along with it, and a number of the company map is called what the card calls it', () => {
+    const says = ['Only "Turnover" stands here. Ask for this by itself: "Complaints".']
+    const text = answerText({ card: card({ connection: 'CRM, ERP', across: { id: ID }, tables: [], checkedNumber: 'turnover', ownRows: true, differs: ['The ERP says 3 and the CRM says *4*.'], says, check: { state: 'none', value: null, statement: null, how: null, because: null } } as Partial<Card>), connection: null }, t)
+    expect(text.split('\n\n')).toEqual([
+      '**1,110 customers**', 'Only “Turnover” stands here. Ask for this by itself: Complaints.', expect.stringMatching(/^CRM, ERP · asked .* · Checked number$/),
+      'The ERP says 3 and the CRM says \\*4\\*.', 'Only what you may see: there can be rows that are not counted here.', '```sql\nselect 1\n```',
+    ])
+    expect(answerText({ card: card({ outsideMap: true }), connection }, t)).toContain('Not out of the company map')
+  })
   test('the rows of a chart, and no more than twenty', () => {
     const labels = Array.from({ length: 30 }, (_, at) => `C${at}`)
     const text = answerText({ card: card({ kind: 'rows' as Card['kind'], value: null, points: { labels, series: [{ name: '', values: labels.map((_, at) => String(at)) }] } as Card['points'] }), connection }, t)
