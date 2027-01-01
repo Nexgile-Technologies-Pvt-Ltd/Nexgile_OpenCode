@@ -168,6 +168,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:filesChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:searchContent': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:export': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Returns the export to the tab; nothing is written on the person\'s computer.' },
+  'sessions:getCopy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A chat as Markdown or HTML, or the path of its folder: what a person who sees the chat can copy by hand. The tab saves it.' },
   'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
   'sessions:exportRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },
   'sessions:importRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sends a chat of the desktop app to another server of its person. A chat goes into a cloud workspace with `chatToCloud` (CLI-5).' },

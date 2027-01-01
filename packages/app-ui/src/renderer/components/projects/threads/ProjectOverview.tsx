@@ -117,6 +117,7 @@ import {
   type ThreadFilter,
 } from '@nexgile/shared/threads/overview'
 import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
+import { chatCopy } from '@/hooks/export-chat'
 
 /** The stripe of each color. */
 export const THREAD_COLOR_CLASSES: Record<ThreadColor, string> = {
@@ -953,8 +954,7 @@ async function exportThread({ thread, projectName, t }: { thread: ThreadRecord; 
   try {
     let chatMarkdown: string | undefined
     if (thread.sessionId) {
-      const result = await window.electronAPI.sessionCommand(thread.sessionId, { type: 'exportMarkdown' }) as
-        { success: true; markdown: string } | { success: false; error?: string } | undefined
+      const result = await chatCopy(thread.sessionId, 'markdown')
       if (result?.success) chatMarkdown = result.markdown
     }
     const content = threadExportMarkdown({ thread, projectName, chatMarkdown, t })

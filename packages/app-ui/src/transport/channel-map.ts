@@ -53,6 +53,7 @@ export const CHANNEL_MAP = {
   respondToUserQuestion: invoke(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION),
   sessionCommand: invoke(RPC_CHANNELS.sessions.COMMAND),
   exportSession: invoke(RPC_CHANNELS.sessions.EXPORT),
+  getSessionCopy: invoke(RPC_CHANNELS.sessions.GET_COPY),
   importSession: invoke(RPC_CHANNELS.sessions.IMPORT),
   exportRemoteSessionTransfer: invoke(RPC_CHANNELS.sessions.EXPORT_REMOTE_TRANSFER),
   importRemoteSessionTransfer: invoke(RPC_CHANNELS.sessions.IMPORT_REMOTE_TRANSFER),

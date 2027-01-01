@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1118 channels.
+1119 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 873 | 0 |
+| Served by runner | 874 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 180 | |
@@ -59,7 +59,7 @@ Not offered:
 
 ### sessions
 
-35 channels: 32 work, 3 not offered.
+36 channels: 33 work, 3 not offered.
 
 Works in the cloud:
 
@@ -96,6 +96,7 @@ Works in the cloud:
 | `sessions:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:searchContent` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:export` | Served by runner | viewer and up | Returns the export to the tab; nothing is written on the person's computer. |
+| `sessions:getCopy` | Served by runner | viewer and up | A chat as Markdown or HTML, or the path of its folder: what a person who sees the chat can copy by hand. The tab saves it. |
 | `sessions:import` | Served by runner | editor and up, with `cowork.threads.start` | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
 
 Not offered:

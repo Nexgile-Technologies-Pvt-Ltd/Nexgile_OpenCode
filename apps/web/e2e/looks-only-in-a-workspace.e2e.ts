@@ -6,6 +6,7 @@
  * Needs runner containers (`NEEDS_RUNNER_CONTAINERS`). What the server answers to each call of a role is `roles-in-a-workspace.e2e.ts`; the
  * menus alone, for each right, are in `packages/app-ui/src/renderer/host/__tests__/role-menus.test.tsx`.
  */
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { hasLoaded } from './support/layout.ts'
@@ -68,6 +69,14 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
     await expect(panel.getByText('main', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
     return [panel.getByRole('textbox', { name: en('sourceControl.commitMessage') }), panel.getByRole('button', { name: en('sourceControl.branch.pick', { branch: 'main' }) })]
   }
+  /** Beside the chat, the editor: who may put a file into the workspace may pick one of the own computer there. */
+  const editorOf = async (at: Page) => {
+    await open(at, `allSessions/session/${chat.id}`)
+    const toggle = at.getByRole('button', { name: en('workbench.toggle'), exact: true })
+    if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
+    await expect(at.getByRole('button', { name: en('workbench.closeEditor'), exact: true })).toBeVisible()
+    return at.getByRole('button', { name: en('workbench.openFile'), exact: true })
+  }
   // the name of a chat is also a button in the side bar, which opens it; the one above the chat renames it
   const buttons = (at: Page, name: string | RegExp) => name === CHAT ? at.getByRole('heading', { level: 1 }).getByRole('button', { name }) : at.getByRole('button', { name, exact: true }).locator('visible=true')
 
@@ -82,6 +91,8 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
     await expect(controls(page).first(), one).toBeVisible()
   }
   for (const control of await sourceControl(page)) await expect(control).toBeVisible()
+
+  await expect(await editorOf(page)).toBeVisible()
 
   const viewer = await addMember(org, 'viewer@acme.test', 'viewer')
   await asOwner(org, (client) => client.call('workspaces.access.set', { params: { ...target, userId: viewer }, body: { role: 'viewer' } }))
@@ -112,7 +123,17 @@ test('whoever only looks on is offered nothing in the whole workspace that is re
       await expect(victor.getByTestId('settings-owner-only').locator('visible=true'), one).toBeVisible()
       await expect(controls(victor), `${one} at ${viewport.width}`).toHaveCount(0)
     }
-    if (viewport.width > 1000) for (const control of await sourceControl(victor)) await expect(control).toHaveCount(0)
+    if (viewport.width > 1000) {
+      for (const control of await sourceControl(victor)) await expect(control).toHaveCount(0)
+      await expect(await editorOf(victor)).toHaveCount(0)
+      // what one reads one may also take along, and nothing of it changes the chat
+      for (const [item, name] of [['sessionMenu.exportMarkdown', /\.md$/], ['sessionMenu.exportHtml', /\.html$/]] as const) {
+        await victor.getByRole('button', { name: en('chat.export'), exact: true }).click()
+        const [file] = await Promise.all([victor.waitForEvent('download'), victor.getByRole('menuitem', { name: en(item) }).click()])
+        expect(file.suggestedFilename()).toMatch(name)
+        expect(await readFile(await file.path(), 'utf8')).toContain('There are two tables.')
+      }
+    }
     expect(refused).toEqual([])
     await victor.context().close()
   }

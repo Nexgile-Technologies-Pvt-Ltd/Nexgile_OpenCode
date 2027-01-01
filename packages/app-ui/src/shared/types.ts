@@ -480,6 +480,11 @@ export interface ElectronAPI {
   transferSessionToWorkspace(sessionId: string, targetWorkspaceId: string, sessionIndex?: number, sessionCount?: number): Promise<{ sessionId: string }>
   onTransferProgress(callback: (progress: { sessionIndex: number; sessionCount: number; chunkSent: number; chunkTotal: number }) => void): () => void
 
+  /** A chat to take along: as Markdown, as an HTML document, or the path of its folder (see `chatCopy`, which also asks an older server). */
+  getSessionCopy(sessionId: string, as: 'markdown'): Promise<{ success: true; markdown: string; fileName: string } | { success: false; error?: string }>
+  getSessionCopy(sessionId: string, as: 'html'): Promise<{ success: true; html: string; baseName: string } | { success: false; error?: string }>
+  getSessionCopy(sessionId: string, as: 'path'): Promise<{ success: true; path: string } | { success: false; error?: string }>
+
   // Session export/import (cross-workspace transfer)
   exportSession(sessionId: string): Promise<unknown>
   importSession(targetWorkspaceId: string, bundle: unknown, mode: 'move' | 'fork'): Promise<{ sessionId: string; warnings?: string[] }>

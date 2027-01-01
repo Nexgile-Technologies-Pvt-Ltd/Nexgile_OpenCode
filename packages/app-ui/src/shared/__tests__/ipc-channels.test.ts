@@ -733,6 +733,7 @@ const EXPECTED_CHANNELS: string[] = [
   'sessions:filesChanged',
   'sessions:get',
   'sessions:getBackgroundTaskOutput',
+  'sessions:getCopy',
   'sessions:getFiles',
   'sessions:getMessages',
   'sessions:getMetadata',
