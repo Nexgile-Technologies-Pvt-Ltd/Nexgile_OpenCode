@@ -8,7 +8,7 @@
 import { idOfName, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { keyFields, type BusinessObject, type MapThing, type ObjectField, type Source, type ThingPart } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
-import { idFrom } from '../../entry/map.ts'
+import { freeId, idFrom } from '../../entry/map.ts'
 import type { Find } from '../../entry/merge.ts'
 import { commentForModel, listOf, type DraftModelRequest } from '../../from-sql/model.ts'
 import { stemsOf, standsIn } from '../../papers/stems.ts'
@@ -151,7 +151,7 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called:
       if (Object.values(result.map.things).some((thing) => Object.values(thing.in).some((part) => part.object === object.id))) continue
       const title = called(object) ?? (one.kind === 'first' ? one.title : object.title)
       const { state, source, owner, valid } = object
-      changed.push({ thing: { id: freeId(idFrom(title, 'thing'), result.map.things), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
+      changed.push({ thing: { id: freeThing(title, result.map), title, in: { [object.questions!.connection]: { object: object.id, key: one.kind === 'first' ? one.key : object.key[0]!, ...reading } }, state, source, owner, valid } as MapThing, isNew: true })
     }
     for (const { thing, isNew } of changed) result.things.set(thing.id, { thing, rows: one, isNew: isNew || result.things.get(thing.id)?.isNew === true })
     result.objects.add(object.id)
@@ -160,7 +160,8 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called:
   }
   return result
 }
-function freeId(id: string, things: MapForNumbers['things']): string { for (let at = 1; ; at++) { const own = at === 1 ? id : `${id}-${at}`; if (!Object.hasOwn(things, own)) return own } }
+/** A question names tables and things by their ids, so a thing never has that of a table. */
+const freeThing = (title: string, { things, objects }: MapForNumbers): string => { const id = idFrom(title, 'thing'); return [id, idFrom(`${title} as one`, 'thing')].find((one) => !Object.hasOwn(things, one) && !Object.hasOwn(objects, one)) ?? freeId(id, new Set([...Object.keys(things), ...Object.keys(objects)])) }
 
 /** What a person has to look at before it counts, for the thing that knows it now. */
 export function rowsToFind({ thing, rows, isNew }: { thing: MapThing; rows: RowsOfOne; isNew: boolean }, content: Record<string, unknown> | null, object: BusinessObject, { model, at }: { model: string; at: string }): Find {

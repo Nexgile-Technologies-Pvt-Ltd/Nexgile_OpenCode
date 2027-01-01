@@ -27,3 +27,11 @@ test('takes the words of people before those of the table, never the key, and no
   expect(guessFields(said)).toEqual({ name: ['f1'], mail: ['f2'], street: ['f3'] })
   expect(guessFields({})).toEqual({})
 })
+
+test('a street is read together with the number of its house, and with no other number', () => {
+  const fields = (names: Record<string, string>) => guessFields({ key: 'id', fields: Object.fromEntries(Object.entries(names).map(([name, title]) => [name, { title }])) }).street
+  expect(fields({ street: '', number: '' })).toEqual(['street', 'number'])
+  expect(fields({ street: '', house_number: '' })).toEqual(['street', 'house_number'])
+  expect(fields({ ref: 'Customer number', street: '' })).toEqual(['street'])
+  expect(fields({ street: 'Street', phone_number: '', account_number: 'Account number' })).toEqual(['street'])
+})

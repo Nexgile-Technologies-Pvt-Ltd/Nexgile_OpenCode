@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { addEntry, approve, changeContent, compareDrafts, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type Find, type MapEntry } from '../index.ts'
+import { addEntry, approve, changeContent, compareDrafts, dropProposal, EMPTY_MAP, entryDigest, freeId, idFrom, mergeDrafts, removeEntry, sameNames, takeProposal, withoutOwner, withStanding, type BusinessMap, type EntryContent, type Find, type MapEntry } from '../index.ts'
 import { approved, AT, content, done, FINDER, LATER, LENA, table, tested, TODAY, TOM } from './helpers.ts'
 
 const find = (name: string, more: Record<string, unknown> = {}, ref = 'stockly'): Find => ({ kind: 'object', content: { title: name, source: table(`public.${name}`, ref), fields: { id: { type: 'integer' } }, ...more } })
@@ -250,6 +250,19 @@ describe('names, places and ids', () => {
     expect((await merge(gone.map, [tool('action', 'PUT /limit')])).map.entries.map(({ content: { id } }) => id)).toEqual(['limit-2'])
     // an object is no tool
     expect((await merge(first, [find('limit')])).map.entries.map(({ content: { id } }) => id)).toEqual(['limit', 'limit'])
+  })
+
+  test('an object and a thing never get one name, because a question names both as tables and would mean the object (#2427)', async () => {
+    const thing = (id: string): Find => ({ kind: 'thing', content: { id, title: 'Customer', in: { crm: { object: 'customer', key: 'customer_no' } }, source: { kind: 'database', ref: 'crm', place: 'dbo.customers' } } as unknown as EntryContent })
+    const { map } = await merge(EMPTY_MAP, [find('Customer', {}, 'crm'), thing('customer')])
+    expect(map.entries.map(({ kind, content: { id } }) => `${kind}/${id}`)).toEqual(['object/customer', 'thing/customer-2'])
+    expect((await merge(map, [thing('customer'), find('Customer', {}, 'crm')])).map).toEqual(map)
+    // also the other way round, and when somebody took the thing out
+    const first = await start(thing('customer'))
+    expect((await merge(first, [find('Customer', {}, 'crm')])).map.entries.map(({ content: { id } }) => id)).toEqual(['customer', 'customer-2'])
+    const gone = removeEntry(first, 'thing', 'customer', TOM, LATER)
+    if (!gone.ok) throw new Error(gone.message)
+    expect((await merge(gone.map, [find('Customer', {}, 'crm')])).map.entries.map(({ content: { id } }) => id)).toEqual(['customer-2'])
   })
 
   test('two rules on one page are two entries, and the same page again finds both', async () => {

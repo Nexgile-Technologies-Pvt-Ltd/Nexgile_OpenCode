@@ -62,7 +62,7 @@ export type LeadReason = { sign: 'named_by'; tables: number } | { sign: 'most_ke
 /** A meaning that several parts have a column for. */
 export interface SameField {
   name: string
-  columns: { source: string; column: string; /** Beside the leading part: rows with a value on both sides, how many of them say the same, and whether each word stands for another one. */ rows?: number; same?: number; how?: FieldPair['how'] }[]
+  columns: { source: string; column: string; /** Beside the leading part: rows with a value on both sides, how many of them say the same (and of these, how many only nearly), and whether each word stands for another one. */ rows?: number; same?: number; nearly?: number; how?: FieldPair['how'] }[]
 }
 export interface Beside { source: string; table: TableDescription; judged: Judged; instead: string }
 /** Two tables that were tried and are not proposed. */
@@ -426,7 +426,7 @@ function fieldsOf(lead: Profile, parts: readonly Seen[]): SameField[] {
   const columns = [...new Set(parts.flatMap(({ fields }) => fields.map((field) => field.lead)))].filter((name) => columnOf(lead.table, name) !== undefined)
   const names = new Set<string>()
   return columns.map((column) => {
-    const others = parts.flatMap(({ profile, fields }) => fields.filter((field) => field.lead === column).map(({ other, rows, same, how }) => ({ source: profile.source.name, column: other, rows, same, how })))
+    const others = parts.flatMap(({ profile, fields }) => fields.filter((field) => field.lead === column).map(({ other, rows, same, nearly, how }) => ({ source: profile.source.name, column: other, rows, same, nearly, how })))
     const known = fieldOf(column) ?? others.map((one) => fieldOf(one.column)).find((field) => field !== null) ?? column
     const name = names.has(known) ? column : known
     names.add(name)

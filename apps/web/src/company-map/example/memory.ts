@@ -3,7 +3,7 @@
  * answers the pages of the map as the service does, in this tab alone, and is gone with it. Every question and every answer goes through the schemas of the
  * routes, so nobody sees here what the service would never send.
  */
-import { aloneBecause, ANSWERED_BY_A_LOOK, diffContents, fieldOf, freeId, idFrom, keepsAlone, namedInNumber, referencesIn, reviewRank, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, ANSWERED_BY_A_LOOK, diffContents, fieldOf, freeId, idFrom, keepsAlone, namedInNumber, referencesIn, reviewRank, riskOf, sharedIds, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart } from '@nexgile/agent-spec/schema'
 import {
   COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, COMPANY_SOURCE_ROUTES, CompanyMapDecide, MEMBER_ROUTES, type CompanyMapDecideMany, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
@@ -275,7 +275,7 @@ export class MapInMemory {
   /** As the service does it: an entry that does not say where it comes from is made, and nobody can approve it. */
   private create(who: Person, { kind, content, area }: Created): unknown {
     if (!who.write) throw new Refused(403, 'forbidden')
-    const taken = new Set([...this.rows.values()].filter((row) => row.kind === kind).map((row) => row.content.id))
+    const taken = new Set([...this.rows.values()].filter((row) => sharedIds(kind).includes(row.kind)).map((row) => row.content.id))
     const asked = typeof content.id === 'string' ? content.id : null
     if (asked && taken.has(asked)) throw new Refused(409, 'conflict', { reason: 'taken', entry: this.entryOf(who, this.row(kind, asked)) } satisfies CompanyMapConflict)
     const row = this.add(kind, { ...content, id: asked ?? freeId(idFrom(String(content.title), kind as Exclude<CompanyMapKind, 'thing' | 'word' | 'match'>), taken) }, { writers: [who.id], area: area ?? null, ...(!content.source && { sources: [] }) })

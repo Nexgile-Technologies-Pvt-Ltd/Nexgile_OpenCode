@@ -11,7 +11,7 @@ import { clockOf, unanswered, withClock, withPeoplesWords } from './asked.ts'
 import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
-import { freeId, idFrom, sameNames, takenIds } from './map.ts'
+import { freeId, idFrom, sameNames, sharedIds, takenIds } from './map.ts'
 import { isOneOfMany, meaningOf, meaningsOf } from './one-of-many.ts'
 import { fieldOf, type OpenPoint } from './open.ts'
 import { followIds, followIdsInPoints, referencesIn, type IdOf } from './references.ts'
@@ -142,10 +142,7 @@ function placesOf(existing: BusinessMap, found: readonly Find[], onto: Onto = ne
     let ids = taken.get(kind)
     if (ids) return ids
     ids = takenIds(existing, kind)
-    // a read and an action are both tools of an agent, and a policy tells tools apart by their names: the two share theirs
-    const other = kind === 'read' ? 'action' : kind === 'action' ? 'read' : null
-    if (other) { for (const id of takenIds(existing, other)) ids.add(id); taken.set(other, ids) }
-    taken.set(kind, ids)
+    for (const one of sharedIds(kind)) taken.set(one, ids)
     return ids
   }
   const seen = new Map<string, { wish: string; text: string }>()

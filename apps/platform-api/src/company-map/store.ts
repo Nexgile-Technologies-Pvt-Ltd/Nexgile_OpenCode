@@ -305,9 +305,9 @@ export async function entriesCalled(tx: OrgTx, words: readonly string[], kinds: 
   return rows.map(fromRow)
 }
 
-/** Every id of a kind that is there or was once. An id that somebody took out is never given to another entry. A read and an action are both tools of an agent, so the two share theirs. */
-export async function idsOf(tx: OrgTx, kind: CompanyMapKind, like: string): Promise<Set<string>> {
-  const rows = await tx.named('company_map.ids')<{ id: string }>`select entry_id as id from company_map_entries where org_id = ${tx.orgId} and kind = any(${textList(tx, kind === 'read' || kind === 'action' ? ['read', 'action'] : [kind])}) and starts_with(entry_id, ${like})`
+/** Every id of these kinds that is there or was once. An id that somebody took out is never given to another entry. */
+export async function idsOf(tx: OrgTx, kinds: readonly CompanyMapKind[], like: string): Promise<Set<string>> {
+  const rows = await tx.named('company_map.ids')<{ id: string }>`select entry_id as id from company_map_entries where org_id = ${tx.orgId} and kind = any(${textList(tx, kinds)}) and starts_with(entry_id, ${like})`
   return new Set(rows.map(({ id }) => id))
 }
 

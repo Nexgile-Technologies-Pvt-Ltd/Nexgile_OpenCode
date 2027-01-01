@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isSame, markOf } from '../marks.ts'
 import { compareRows } from '../same-rows.ts'
+import { sayField } from '../say-proposal.ts'
 import { chance } from '../shape.ts'
 
 const same = (left: string, right: string) => isSame(markOf(left)!, markOf(right)!)
@@ -32,6 +33,15 @@ describe('rows with the same key', () => {
   test('some mistakes and empty values change nothing', () => {
     const { fields } = compareRows(side(['name', 'town'], ({ name, city }, at) => [at % 6 === 0 ? 'somebody else' : name, at % 4 === 0 ? null : city]), other)
     expect(fields.map(({ lead, rows, same: alike }) => [lead, rows, alike]).sort()).toEqual([['name', 120, 100], ['town', 90, 90]])
+  })
+  test('values that have only most of their words in common are counted apart, and said like that (#2427)', () => {
+    const mails = (person: (at: number) => string) => side(['email'], (_, at) => [`${person(at)}@lamp${at}-berger${at * 3}.test`])
+    const between = (left: (at: number) => string, right: (at: number) => string) => compareRows(mails(left), mails(right)).fields.map(({ rows, same: alike, nearly }) => [rows, alike, nearly])
+    expect(between(() => 'info', () => 'office')).toEqual([[120, 120, 120]])
+    expect(between(() => 'info', (at) => (at % 4 === 0 ? 'office' : 'info'))).toEqual([[120, 120, 30]])
+    expect(between(() => 'info', () => 'info')).toEqual([[120, 120, 0]])
+    const say = (nearly: number, how: 'same' | 'words' = 'same') => sayField({ name: 'email', columns: [{ source: 'CRM', column: 'email' }, { source: 'Support', column: 'mail', rows: 120, same: 110, nearly, how }] })
+    expect([say(110), say(30), say(0), say(0, 'words')]).toEqual(['say nearly the same', 'say the same or nearly the same', 'say the same', 'have the word that stands for it'].map((words) => `email: email in CRM, mail in Support (110 of 120 rows ${words})`))
   })
   test('the same numbers and other things: nothing says the same, and the columns with one meaning are named', () => {
     const turned = things.toReversed().map((thing, at) => ({ ...thing, key: things[at]!.key }))

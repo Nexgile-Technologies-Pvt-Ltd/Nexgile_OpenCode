@@ -52,10 +52,13 @@ export function markOf(raw: string | null): Mark | null {
   }
 }
 
+/** The same words in the same order, the same number, or the same phone number. */
+export const isSameText = (left: Mark, right: Mark): boolean => left.text === right.text || (left.number !== undefined && left.number === right.number) || (left.tail !== undefined && left.tail === right.tail)
+
 /** Of two texts with several words most of them have to be there on both sides, in any order. */
 const MOST_OF_THE_WORDS = 0.6
 export function isSame(left: Mark, right: Mark): boolean {
-  if (left.text === right.text || (left.number !== undefined && left.number === right.number) || (left.tail !== undefined && left.tail === right.tail)) return true
+  if (isSameText(left, right)) return true
   if (left.words.length < 2 && right.words.length < 2) return false
   const both = left.words.filter((word) => right.words.includes(word)).length
   return both / (left.words.length + right.words.length - both) >= MOST_OF_THE_WORDS
