@@ -19,6 +19,7 @@ export const checked = (over: Partial<CheckedConfigTable> = {}): CheckedConfigTa
     ],
     key: ['CUSTOMER_TYPE', 'COUNTRY'],
     hidden: 0,
+    rounded: [],
     flags: null,
     jobs: null,
     ...over,

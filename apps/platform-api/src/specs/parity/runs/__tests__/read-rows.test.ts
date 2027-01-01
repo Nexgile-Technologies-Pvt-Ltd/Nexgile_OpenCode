@@ -87,6 +87,19 @@ describe('CSV', () => {
     expect(await fault(csv(`${HEAD}1,Tax,"a\nb",2,\n`))).toEqual(['characters', { column: 'old', row: 2 }])
     expect(await fault(csv(`${HEAD}1,Tax,a\u202eb,2,\n`))).toEqual(['characters', { column: 'old', row: 2 }])
   })
+  test('a long number that a spreadsheet has rounded is another case, and no difference where there was one', async () => {
+    const LONG = 400000012345678901n
+    expect((await csv(`${HEAD}${LONG},Tax,1,2,\n`)).rows[0]!.case).toBe(String(LONG))
+    expect(await fault(csv(`${HEAD}7,Tax,1,2,\n4.00000012345679E+17,Tax,1,2,\n`))).toEqual(['rounded', { column: 'case', row: 3 }])
+    expect(await fault(csv('case;field;old;new\n4,00000012345679E+017;Tax;1;2\n', 'comma'))).toEqual(['rounded', { column: 'case', row: 2 }])
+    const book = (rows: Array<Array<string | number>>) => readRunRows(excelFile({ sheets: [{ name: 'S', rows: [['case', 'field', 'old', 'new'], ...rows] }] }), { json: false, decimal: 'point' })
+    expect(await fault(book([[7, 'Tax', 1, 2], [Number(LONG), 'Tax', 1, 2]]))).toEqual(['rounded', { column: 'case', row: 3 }])
+    expect((await book([[String(LONG), 'Tax', 1, 2]])).rows[0]!.case).toBe(String(LONG))
+    // two accounts that differ in the last digit are the same for a spreadsheet: that difference would be lost
+    expect(await fault(book([[7, 'Account', Number(LONG), Number(LONG + 1n)]]))).toEqual(['rounded', { column: 'old', row: 2 }])
+    // where they still differ, the difference is there
+    expect((await book([[7, 'Amount', Number(LONG), 12]])).rows).toEqual([{ case: '7', field: 'Amount', old: '4.00000012345679E+17', new: '12', group: null }])
+  })
   test('100,000 rows and 200 fields are the most', async () => {
     const lines = (n: number, field: (i: number) => string) => HEAD + Array.from({ length: n }, (_, i) => `${i},${field(i)},1,2,`).join('\n')
     expect((await csv(lines(LIMITS.rows, () => 'Tax'))).rows).toHaveLength(LIMITS.rows)

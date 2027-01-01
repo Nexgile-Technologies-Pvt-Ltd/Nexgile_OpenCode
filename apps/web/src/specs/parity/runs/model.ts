@@ -268,6 +268,7 @@ const FAULT_KEYS = {
   personal_data: 'specs.parityRuns.fault.personalData',
   too_long: 'specs.parityRuns.fault.tooLong',
   case_key: 'specs.parityRuns.fault.caseKey',
+  rounded: 'specs.parityRuns.fault.rounded',
   field_missing: 'specs.parityRuns.fault.fieldMissing',
   cells: 'specs.parityRuns.fault.cells',
   characters: 'specs.parityRuns.fault.characters',

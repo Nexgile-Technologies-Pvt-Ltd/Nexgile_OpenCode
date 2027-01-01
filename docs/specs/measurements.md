@@ -51,6 +51,8 @@ Search: answer time,640,ms,2026-11-30,Web server
   your Excel expects. A workbook keeps its numbers and days without such a question.
 - A day with slashes, such as `11/05/2026`, is read only when another day of the file shows which number is the month
   (`11/30/2026`). Else write `2026-11-05`.
+- A time of day, and a length of time, may also stand there as `10:00:00 PM`, as a spreadsheet in America saves it: `7:30:00 AM` in `hh:mm`
+  is seven and a half hours.
 - **Nothing about people.** A column that is not in the table, and a cell that looks like an email address, are refused with
   the line and the column. A name of a person can still slip through: leave it out.
 
