@@ -9356,6 +9356,7 @@
   "dataAnswer.says.countedMore": "Hier zählen alle Zeilen von {{of}}. Die meisten Zahlen des Unternehmens berücksichtigen nur die mit {{where}}.",
   "dataAnswer.says.countedNumbers": "Jedes unterschiedliche „{{field}}“ von {{of}} zählt hier. Ein Eintrag von „{{thing}}“ kann zwei davon haben und zählt dann zweimal.",
   "dataAnswer.says.elsewhere": "„{{field}}“ von {{of}} ist das von {{source}}.",
+  "dataAnswer.says.goneSince": "„{{of}}“ zählt nur Zeilen, in denen „{{ends}}“ heute noch leer ist. Zeilen, in denen es inzwischen ausgefüllt wurde, fehlen, auch für den Zeitraum, nach dem hier gefragt wird.",
   "dataAnswer.says.hasNumber": "Das Unternehmen hat dafür eine freigegebene Zahl, „{{title}}“, und diese hier wurde ohne sie gezählt.",
   "dataAnswer.says.hasNumberWhere": "Das Unternehmen hat dafür eine freigegebene Zahl, „{{title}}“. Sie zählt nur Zeilen mit {{where}}, und diese hier zählt alle.",
   "dataAnswer.says.hidden": "Für dich verborgen in {{table}}: {{columns}}.",

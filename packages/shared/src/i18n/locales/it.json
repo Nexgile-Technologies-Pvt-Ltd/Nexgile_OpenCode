@@ -9825,6 +9825,7 @@
   "dataAnswer.says.countedMore": "Qui contano tutte le righe di {{of}}. La maggior parte dei numeri dell’azienda considera solo quelle con {{where}}.",
   "dataAnswer.says.countedNumbers": "Qui conta ogni «{{field}}» diverso di {{of}}. Una voce di «{{thing}}» può averne due, e in quel caso conta due volte.",
   "dataAnswer.says.elsewhere": "«{{field}}» di {{of}} è quello di {{source}}.",
+  "dataAnswer.says.goneSince": "«{{of}}» conta solo le righe in cui «{{ends}}» è ancora vuoto oggi. Le righe in cui è stato compilato nel frattempo mancano, anche per il periodo di questa domanda.",
   "dataAnswer.says.hasNumber": "L'azienda ha un numero approvato per questo, «{{title}}», e questo è stato conteggiato senza.",
   "dataAnswer.says.hasNumberWhere": "L'azienda ha un numero approvato per questo, «{{title}}». Conta solo le righe con {{where}}, e questo le conta tutte.",
   "dataAnswer.says.hidden": "Nascosto per te in {{table}}: {{columns}}.",

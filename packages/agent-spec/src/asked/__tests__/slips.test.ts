@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { company } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, LOOKED_IN_MORE, ONE_CURRENCY } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, LOOKED_IN_MORE, ONE_CURRENCY } from '../index.ts'
 import { asked, ASKABLE, said } from './world.ts'
 
 const COMPANY = company()
@@ -96,6 +96,25 @@ describe('numbers of a source in place of customers', () => {
     for (const query of ['SELECT count(DISTINCT c.account_no) FROM order o JOIN customer c ON c.buyer_no = o.buyer_no', 'SELECT count(DISTINCT c.buyer_no) FROM customer c', 'SELECT o.buyer_no, o.state FROM order o', 'SELECT count(DISTINCT o.channel) FROM order o', 'SELECT count(DISTINCT l.client_ref) FROM letter l', "SELECT count(DISTINCT o.channel) FILTER (WHERE o.buyer_no = '7') FROM order o"]) expect([query, twice(query, moved)]).toEqual([query, []])
     // without a rule for two numbers nobody has two
     expect(twice('SELECT count(DISTINCT o.buyer_no) FROM order o')).toEqual([])
+  })
+})
+
+describe('a number of those who are still there', () => {
+  const withNumber = (where: string, formula = 'count_different(customer.account_no)') => over({
+    ...COMPANY,
+    objects: { ...COMPANY.objects, account: { ...COMPANY.objects.account!, fields: { ...COMPANY.objects.account!.fields, left_at: { type: 'string', format: 'date', title: 'Left us on', nullable: true, agents_may: ['show'] } } } },
+    numbers: { ...COMPANY.numbers, patrons: { ...COMPANY.numbers.orders!, id: 'patrons', title: 'Patrons', formula, where, day: undefined } },
+  } as MapForNumbers)
+  const gone = (query: string, askable: Askable) => notes(query, askable).filter((note) => note.endsWith(GONE_SINCE))
+  const PATRONS = withNumber('state != "cancelled" and is_missing(customer.left_at) and not customer.is_test')
+  const SAYS = ['"Patrons" counts only what has no "Left us on" until today. What has one by now is left out, also of the time that this question names.']
+  test('leaves out who has gone since the time that is asked about, and the answer says so', () => {
+    for (const query of ["SELECT patrons FILTER (WHERE during(ordered_on, '2025')) AS n FROM order", "SELECT patrons FROM order WHERE during(ordered_on, '2025')", "SELECT channel, patrons FROM order WHERE during(ordered_on, 'last month') GROUP BY channel"]) expect([query, gone(query, PATRONS)]).toEqual([query, SAYS])
+  })
+  test('and nothing is said without a time, of another number, or when what is missing is asked for', () => {
+    for (const query of ['SELECT patrons FROM order', "SELECT orders FROM order WHERE during(ordered_on, '2025')", "SELECT patrons FROM order o WHERE EXISTS (SELECT 1 FROM letter l WHERE l.order_ref = o.order_no AND during(l.written_at, '2025'))"]) expect([query, gone(query, PATRONS)]).toEqual([query, []])
+    // what was not sent yet, of the orders themselves, and who has left
+    for (const where of ['is_missing(sent_on)', 'not is_missing(customer.left_at)', 'is_missing(customer.left_at) or customer.is_test', 'is_missing(customer.region)']) expect([where, gone("SELECT patrons FROM order WHERE during(ordered_on, '2025')", withNumber(where))]).toEqual([where, []])
   })
 })
 

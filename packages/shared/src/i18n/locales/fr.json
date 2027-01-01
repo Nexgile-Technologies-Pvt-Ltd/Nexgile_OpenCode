@@ -9825,6 +9825,7 @@
   "dataAnswer.says.countedMore": "Toutes les lignes de {{of}} comptent ici. La plupart des nombres de l’entreprise ne prennent que celles avec {{where}}.",
   "dataAnswer.says.countedNumbers": "Chaque « {{field}} » différent parmi {{of}} compte ici. Une entrée de « {{thing}} » peut en avoir deux, et compte alors deux fois.",
   "dataAnswer.says.elsewhere": "« {{field}} » de {{of}} est celui de {{source}}.",
+  "dataAnswer.says.goneSince": "« {{of}} » ne compte que les lignes où « {{ends}} » est encore vide aujourd’hui. Les lignes où ce champ a été renseigné depuis ne sont pas comptées, y compris pour la période de cette question.",
   "dataAnswer.says.hasNumber": "L’entreprise a un nombre approuvé pour cela, « {{title}} », et celui-ci a été compté sans lui.",
   "dataAnswer.says.hasNumberWhere": "L’entreprise a un nombre approuvé pour cela, « {{title}} ». Il ne compte que les lignes avec {{where}}, et celui-ci compte tout.",
   "dataAnswer.says.hidden": "Masqué pour vous dans {{table}} : {{columns}}.",

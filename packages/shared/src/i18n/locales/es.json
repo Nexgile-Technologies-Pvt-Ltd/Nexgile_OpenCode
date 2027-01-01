@@ -9825,6 +9825,7 @@
   "dataAnswer.says.countedMore": "Aquí cuentan todas las filas de {{of}}. La mayoría de las cifras de la empresa toman solo las que tienen {{where}}.",
   "dataAnswer.says.countedNumbers": "Aquí se cuenta cada «{{field}}» distinto de {{of}}. Una entrada de «{{thing}}» puede tener dos y, en ese caso, cuenta dos veces.",
   "dataAnswer.says.elsewhere": "«{{field}}» de {{of}} es el de {{source}}.",
+  "dataAnswer.says.goneSince": "«{{of}}» solo cuenta las filas en las que «{{ends}}» sigue vacío hoy. Faltan las filas que se han rellenado desde entonces, también para el periodo de esta pregunta.",
   "dataAnswer.says.hasNumber": "La empresa tiene un número aprobado para esto, «{{title}}», y este se contó sin él.",
   "dataAnswer.says.hasNumberWhere": "La empresa tiene un número aprobado para esto, «{{title}}». Cuenta solo las filas con {{where}}, y este cuenta todas.",
   "dataAnswer.says.hidden": "Oculto para ti en {{table}}: {{columns}}.",

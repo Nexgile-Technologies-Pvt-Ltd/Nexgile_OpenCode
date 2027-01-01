@@ -8887,6 +8887,7 @@
   "dataAnswer.says.countedMore": "{{of}} 的所有行都计入这里。公司的大多数数字只计入满足 {{where}} 的行。",
   "dataAnswer.says.countedNumbers": "这里统计“{{of}}”中每个不同的“{{field}}”。一条“{{thing}}”可以有两个，此时会计算两次。",
   "dataAnswer.says.elsewhere": "{{of}} 的“{{field}}”取自 {{source}}。",
+  "dataAnswer.says.goneSince": "“{{of}}”只统计“{{ends}}”至今仍为空的行。此后已填写的行不在其中，本题所问的时间段也一样。",
   "dataAnswer.says.hasNumber": "公司对此有一个已批准的数字“{{title}}”，而这个数字是在没有它的情况下统计的。",
   "dataAnswer.says.hasNumberWhere": "公司对此有一个已批准的数字“{{title}}”。它只统计满足 {{where}} 的行，而这个数字统计全部。",
   "dataAnswer.says.hidden": "在 {{table}} 中对你隐藏：{{columns}}。",

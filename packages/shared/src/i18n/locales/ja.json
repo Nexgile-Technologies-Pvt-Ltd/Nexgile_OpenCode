@@ -8887,6 +8887,7 @@
   "dataAnswer.says.countedMore": "ここでは {{of}} のすべての行を集計しています。社内のほとんどの数値は {{where}} の行だけを対象にします。",
   "dataAnswer.says.countedNumbers": "ここでは {{of}} の異なる「{{field}}」をそれぞれ数えます。「{{thing}}」の1件に2つ含まれる場合は、2回と数えます。",
   "dataAnswer.says.elsewhere": "{{of}} の「{{field}}」は {{source}} のものです。",
+  "dataAnswer.says.goneSince": "「{{of}}」は、今日時点で「{{ends}}」がまだ空の行だけを数えています。それ以降に入力された行は、この質問の期間分も含めて数えられません。",
   "dataAnswer.says.hasNumber": "会社にはこれについて承認済みの数値「{{title}}」がありますが、この数値はそれなしで計測されました。",
   "dataAnswer.says.hasNumberWhere": "会社にはこれについて承認済みの数値「{{title}}」があります。それは {{where}} の行のみを数え、この数値はすべてを数えています。",
   "dataAnswer.says.hidden": "{{table}} で非表示: {{columns}}。",

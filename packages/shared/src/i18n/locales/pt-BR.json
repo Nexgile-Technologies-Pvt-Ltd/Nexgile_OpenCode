@@ -9825,6 +9825,7 @@
   "dataAnswer.says.countedMore": "Todas as linhas de {{of}} contam aqui. A maioria dos números da empresa considera só as que têm {{where}}.",
   "dataAnswer.says.countedNumbers": "Cada “{{field}}” diferente de {{of}} conta aqui. Uma entrada de “{{thing}}” pode ter dois deles e, nesse caso, conta duas vezes.",
   "dataAnswer.says.elsewhere": "“{{field}}” de {{of}} é o de {{source}}.",
+  "dataAnswer.says.goneSince": "“{{of}}” conta apenas as linhas em que “{{ends}}” ainda está vazio hoje. As linhas em que ele foi preenchido desde então ficam de fora, inclusive para o período desta pergunta.",
   "dataAnswer.says.hasNumber": "A empresa tem um número aprovado para isso, “{{title}}”, e este foi contado sem ele.",
   "dataAnswer.says.hasNumberWhere": "A empresa tem um número aprovado para isso, “{{title}}”. Ele conta só linhas com {{where}}, e este conta todas.",
   "dataAnswer.says.hidden": "Oculto para você em {{table}}: {{columns}}.",
