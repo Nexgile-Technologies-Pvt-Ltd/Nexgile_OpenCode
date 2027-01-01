@@ -30,6 +30,7 @@ import { useUsed } from '@/components/memory/note-words'
 import { useTidyMemory } from '@/components/memory/use-tidy'
 import { confirmDeleteMemory } from '@/lib/confirm-delete'
 import { useUnchangedSince } from '@/hooks/useTypedOn'
+import { useInOrder } from '@/hooks/useInOrder'
 
 interface ProjectMemorySectionProps {
   workspaceId: string
@@ -61,16 +62,19 @@ export function ProjectMemorySection({ workspaceId, projectId, projectSlug, proj
   const [draft, setDraft] = React.useState('')
   const [savingEdit, setSavingEdit] = React.useState(false)
 
+  const begin = useInOrder(`${workspaceId}/${projectId}`)
   const load = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setView(await window.electronAPI.getProjectMemory(workspaceId, projectId))
+      const next = await window.electronAPI.getProjectMemory(workspaceId, projectId)
+      if (isToShow()) setView(next)
     } catch (error) {
       console.error('[ProjectMemory] Failed to load memory:', error)
-      toast.error(t('settings.memory.loadFailed'), { description: error instanceof Error ? error.message : undefined })
+      if (isToShow()) toast.error(t('settings.memory.loadFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, projectId, t])
+  }, [workspaceId, projectId, begin, t])
 
   React.useEffect(() => {
     void load()

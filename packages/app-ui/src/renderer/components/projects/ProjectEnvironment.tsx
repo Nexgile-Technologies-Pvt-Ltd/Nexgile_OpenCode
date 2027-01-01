@@ -34,6 +34,7 @@ import {
   type EnvironmentForm,
 } from './project-environment'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { useInOrder } from '@/hooks/useInOrder'
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -287,13 +288,16 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
   const [starting, setStarting] = React.useState<ProjectRunKind | null>(null)
   const [showOutput, setShowOutput] = React.useState(false)
 
+  const begin = useInOrder(`${workspaceId}/${slug}`)
   const refresh = React.useCallback(async () => {
+    const isToShow = begin()
     try {
-      setRuns(await window.electronAPI.getProjectRunStatus(workspaceId, slug))
+      const next = await window.electronAPI.getProjectRunStatus(workspaceId, slug)
+      if (isToShow()) setRuns(next)
     } catch {
       // Keep the last state; the next poll tries again
     }
-  }, [workspaceId, slug])
+  }, [workspaceId, slug, begin])
 
   const anyRunning = runs.some(r => r.running)
   React.useEffect(() => {

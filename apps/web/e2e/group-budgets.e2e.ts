@@ -22,6 +22,7 @@ import { platformClient } from './support/platform.ts'
 import { makeGroup } from './support/roles.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
+import { steady } from './support/waits.ts'
 
 test.skip(!localStack(), 'needs the local stack: its scripts set the switch and make up what people spent')
 
@@ -607,6 +608,33 @@ test('with the keyboard only, at a browser zoom of 200 %: give a group a budget,
   await expect(request(page)).toHaveCount(0)
   await expect(row(page, 'Mobile')).toContainText(b('groups.raised', { amount: 4 }))
   await expect(page.locator('body')).not.toBeFocused()
+})
+
+test('the report shows the sum of the month that is chosen, also when the month chosen before answers last', async ({ page, org, addMember }) => {
+  await budgetsOn(org)
+  const mia = await addMember(org, 'member@acme.test', 'editor')
+  await seedSpend(org, [{ userId: mia, usd: 41.5 }])
+  await open(page, usagePage(org), report(page).locator('[data-report-total]'))
+  const total = () => report(page).locator('[data-report-total]').getAttribute('data-report-total').then(Number)
+  expect(await total()).toBeCloseTo(41.5, 6)
+
+  let letGo = () => {}
+  const held = new Promise<void>((done) => { letGo = done })
+  await page.route(/\/budgets\/report\?.*month=/, async (route) => {
+    await held
+    await route.continue()
+  })
+  const month = report(page).locator('[data-report-month]')
+  const asked = page.waitForRequest(/\/budgets\/report\?.*month=/)
+  await month.selectOption({ index: 1 })
+  await asked
+  await month.selectOption({ index: 0 })
+  await expect(report(page).locator('[data-report-line]')).toHaveCount(1)
+  const came = page.waitForResponse(/\/budgets\/report\?.*month=/)
+  letGo()
+  await came
+  await steady(total, 300)
+  expect(await total()).toBeCloseTo(41.5, 6)
 })
 
 test('a personal space has no groups and nobody to ask, and a report in its own words', async ({ signInAs, browser, org }) => {

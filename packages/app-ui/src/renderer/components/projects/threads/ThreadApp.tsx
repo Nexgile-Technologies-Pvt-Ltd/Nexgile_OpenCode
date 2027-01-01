@@ -18,6 +18,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { previewsOfHost, useLooksOnly } from '@/host'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
+import { useInOrder } from '@/hooks/useInOrder'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -57,12 +58,14 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, openUr
   children: React.ReactNode
 }) {
   const [apps, setApps] = useState<ReadonlyMap<string, ThreadAppStatus>>(new Map())
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const reload = useCallback(() => {
     if (!available) return
+    const isToShow = begin()
     void window.electronAPI.threads.getApps(workspaceId, projectSlug)
-      .then(list => setApps(new Map(list.map(app => [app.threadId, app]))))
+      .then(list => { if (isToShow()) setApps(new Map(list.map(app => [app.threadId, app]))) })
       .catch(() => { /* read again at the next change */ })
-  }, [available, workspaceId, projectSlug])
+  }, [available, workspaceId, projectSlug, begin])
 
   useEffect(() => {
     reload()

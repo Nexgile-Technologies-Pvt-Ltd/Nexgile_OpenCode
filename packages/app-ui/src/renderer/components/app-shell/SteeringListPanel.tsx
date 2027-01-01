@@ -40,6 +40,7 @@ import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope } from '../../../shared/types'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
+import { useInOrder } from '@/hooks/useInOrder'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
 
@@ -69,16 +70,19 @@ export function useSteeringList(workspaceId: string | null | undefined, workingD
   const [result, setResult] = React.useState<SteeringListResult | null>(null)
   const [error, setError] = React.useState<string | null>(null)
 
+  const begin = useInOrder(`${workspaceId}/${workingDirectory}`)
   const reload = React.useCallback(async () => {
     if (!workspaceId) return
+    const isToShow = begin()
     try {
       const loaded = await window.electronAPI.listSteering(workspaceId, workingDirectory ?? null)
+      if (!isToShow()) return
       setResult(loaded)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     }
-  }, [workspaceId, workingDirectory])
+  }, [workspaceId, workingDirectory, begin])
 
   React.useEffect(() => {
     void reload()

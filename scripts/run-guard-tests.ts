@@ -38,6 +38,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'apps/web/src/studio/runtimes/__tests__/runtimes.test.tsx', keeps: 'what has to be repaired in a Runtime (problems.about.* of its Console) is said in Studio in the same words' },
   { path: 'apps/web/src/specs/agent/__tests__/action-ids.test.ts', keeps: 'the ids of the agent\'s actions' },
   { path: 'apps/web/src/__tests__/format.test.ts', keeps: 'dates and numbers go through the one formatter' },
+  { path: 'apps/web/src/settings/__tests__/list-readers.test.ts', keeps: 'a reader of a list stores nothing by itself: the answer for the filter of before can come last (useSaidBeside)' },
   { path: 'apps/web/src/privacy/__tests__/privacy-pages.test.ts', keeps: 'the privacy pages' },
   { path: 'scripts/__tests__/knowledge-file-readers.test.ts', keeps: 'the code that sees knowledge files of every reader is listed with its reason' },
   { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },

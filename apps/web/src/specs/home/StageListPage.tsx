@@ -11,7 +11,7 @@ import { Bug, FileText, FlaskConical, Layers3, ListChecks, Network, Palette, typ
 import type { ProjectStageList, ProjectStageRow, ProjectStageRows, ProjectStageShow, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { usePagedList } from '../../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../../settings/components/use-paged-list'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -133,12 +133,10 @@ function Stage({ org, project, client, stage }: { org: CurrentOrg; project: Spec
   const actions = useSearchAndAgent(org, project)
   const show = showOf(stage, useShellSearch())
   const place: HomePlace = { orgSlug: org.slug, projectKey: project.key }
-  const [counts, setCounts] = useState<ProjectStageRows['counts'] | null>(null)
-  const [snapshot, list] = usePagedList<ProjectStageRow>(`${org.orgId}:${project.id}:${stage}:${show}`, async (cursor) => {
-    const page = await client.call('specs.projects.stage', { params: { orgId: org.orgId, projectId: project.id, stage }, query: { show, limit: PAGE, ...(cursor ? { cursor } : {}) } })
-    setCounts(page.counts)
-    return page
-  })
+  const [snapshot, list] = usePagedList<ProjectStageRow, ProjectStageRows>(`${org.orgId}:${project.id}:${stage}:${show}`, (cursor) =>
+    client.call('specs.projects.stage', { params: { orgId: org.orgId, projectId: project.id, stage }, query: { show, limit: PAGE, ...(cursor ? { cursor } : {}) } }),
+  )
+  const counts = useSaidBeside(snapshot)?.counts ?? null
   useProjectEvents(org.orgId, project.id, () => void list.refresh())
   // the page of the part itself, where something new is begun
   const pages = useContext(OpenPagesContext)

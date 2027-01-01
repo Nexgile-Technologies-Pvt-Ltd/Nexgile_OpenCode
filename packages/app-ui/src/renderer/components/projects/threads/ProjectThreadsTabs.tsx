@@ -71,6 +71,7 @@ import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
 import { ChannelReportLine } from '@/components/projects/goal/GoalChannels'
 import { GoalNewsLine } from '@/components/projects/goal/GoalLines'
+import { useInOrder } from '@/hooks/useInOrder'
 import { builtInLine } from '@nexgile/shared/i18n/built-in'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
@@ -95,14 +96,18 @@ export function useProjectThreads(workspaceId: string, projectSlug: string, proj
   const [state, setState] = useState<ProjectThreadsState | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const load = useCallback(async () => {
+    const isToShow = begin()
     try {
-      setState(await window.electronAPI.threads.getProject(workspaceId, projectSlug))
+      const next = await window.electronAPI.threads.getProject(workspaceId, projectSlug)
+      if (!isToShow()) return
+      setState(next)
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     }
-  }, [workspaceId, projectSlug])
+  }, [workspaceId, projectSlug, begin])
 
   useEffect(() => {
     void load()

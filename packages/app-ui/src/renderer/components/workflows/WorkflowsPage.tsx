@@ -15,6 +15,7 @@ import { formatMessageTime } from '@nexgile/ui'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
+import { useInOrder } from '@/hooks/useInOrder'
 import type {
   WorkflowListDto,
   WorkflowRunDetailDto,
@@ -45,20 +46,24 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
 
   const selectedSlug = selected?.workflowSlug
   const selectedRunId = selected?.runId
+  const begin = useInOrder(JSON.stringify([activeWorkspaceId, query, selectedSlug, selectedRunId]))
   const refresh = React.useCallback(async () => {
     if (!activeWorkspaceId) return
+    const isToShow = begin()
     try {
       const next = await window.electronAPI.listWorkflows(activeWorkspaceId, query)
+      if (!isToShow()) return
       setList(next)
       if (selectedSlug && selectedRunId) {
-        setDetail(await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId))
+        const run = await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId)
+        if (isToShow()) setDetail(run)
       } else {
         setDetail(null)
       }
     } catch (err) {
       console.error('[Workflows] refresh failed:', err)
     }
-  }, [activeWorkspaceId, query, selectedSlug, selectedRunId])
+  }, [activeWorkspaceId, query, selectedSlug, selectedRunId, begin])
 
   React.useEffect(() => {
     void refresh()

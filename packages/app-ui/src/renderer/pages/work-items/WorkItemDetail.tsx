@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import type { DesktopSetStatus, WorkItemGetResult, WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
 import { DESKTOP_SET_STATUSES } from '@nexgile/shared/cloud/work-items'
 import { cn } from '@/lib/utils'
+import { useInOrder } from '@/hooks/useInOrder'
 import { StatusPill } from './WorkItemList'
 import { briefForReading, isOpenableUrl, PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS, TYPE_LABEL_KEYS } from './work-items-view'
 import { ProblemNote } from './ProblemNote'
@@ -47,6 +48,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+/** One item. Another one is another component (`key`): what is answered late for this one is never shown under the address of the next. */
 export function WorkItemDetail({
   workspaceId,
   organisation,
@@ -72,10 +74,13 @@ export function WorkItemDetail({
   const [statusProblem, setStatusProblem] = useState<{ problem: WorkItemsProblem; status: DesktopSetStatus } | null>(null)
   const [announcement, setAnnouncement] = useState('')
 
+  const begin = useInOrder(`${workspaceId}/${organisation}/${itemKey}`)
   const load = useCallback(async () => {
+    const isToShow = begin()
     setLoading(true)
     try {
       const result = await window.electronAPI.getWorkItem(workspaceId, itemKey, organisation)
+      if (!isToShow()) return
       if (result.ok) {
         setLoaded(result)
         setProblem(null)
@@ -84,19 +89,11 @@ export function WorkItemDetail({
         if (result.problem.code === 'tool') setLoaded(null)
       }
     } catch (error) {
-      setProblem({ code: 'unreachable', message: error instanceof Error ? error.message : String(error) })
+      if (isToShow()) setProblem({ code: 'unreachable', message: error instanceof Error ? error.message : String(error) })
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, itemKey, organisation])
-
-  // Another item: start empty
-  useEffect(() => {
-    setLoaded(null)
-    setProblem(null)
-    setStatusProblem(null)
-    setAnnouncement('')
-  }, [workspaceId, itemKey, organisation])
+  }, [workspaceId, itemKey, organisation, begin])
 
   useEffect(() => {
     void load()
