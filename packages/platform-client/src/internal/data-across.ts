@@ -27,6 +27,8 @@ export const RUNNER_MAP_LIMITS = {
   /** Tables that are read at once. */
   names: 10,
   nameChars: 300,
+  /** Numbers that the words name, and things that one of them can mean. */
+  meanings: 20,
   /** Of the texts of one answer. */
   textChars: 120_000,
 } as const
@@ -55,6 +57,8 @@ export const RunnerDataMap = z.object({
   notes: z.object({ items: z.array(RunnerDataNote).max(RUNNER_DATA_LIMITS.notes), isMore: z.boolean() }),
   /** Tables that stand in the map and cannot be asked from here, each group with the reason in a sentence. */
   away: z.array(z.object({ tables: z.array(z.string().max(RUNNER_MAP_LIMITS.nameChars)).max(200), why: z.string().max(1_000) })).max(50),
+  /** The approved numbers that the words name (#2465). Not there from a platform of before. */
+  numbers: z.array(z.object({ id: z.string().max(200), name: z.string().max(RUNNER_MAP_LIMITS.nameChars), title: z.string().max(300) })).max(RUNNER_MAP_LIMITS.meanings).optional(),
 })
 export type RunnerDataMap = z.infer<typeof RunnerDataMap>
 
@@ -87,13 +91,17 @@ export const RunnerDataAcrossAnswer = z.object({
   /** The plan, one sentence for each step. */
   plan: z.array(z.string().max(2_000)).max(200),
   /** What of the map it rests on. */
-  uses: z.array(z.object({ kind: z.string().max(40), id: z.string().max(200), title: z.string().max(300) })).max(DATA_ACROSS_LIMITS.uses),
+  uses: z.array(z.object({
+    kind: z.string().max(40), id: z.string().max(200), title: z.string().max(300),
+    /** #2465: when these words were approved, in how many sources it lies, and that it is a table of a thing in this list. */
+    approvedAt: z.string().max(40).optional(), sources: Count.optional(), isPart: z.literal(true).optional(),
+  })).max(DATA_ACROSS_LIMITS.uses),
   /** When that version of the map was approved. */
   mapAt: z.string().max(40).nullable(),
   /** Null: there are none, because of `reason`, or they were given before. */
   rows: z
     .object({
-      columns: z.array(z.object({ name: z.string().max(1_000), kind: z.string().max(40), unit: z.string().max(40).nullable() })).max(DATA_LIMITS.columns),
+      columns: z.array(z.object({ name: z.string().max(1_000), kind: z.string().max(40), unit: z.string().max(40).nullable(), /** The approved number that stands here as it is, by its id (#2465). */ number: z.string().max(200).nullable().optional() })).max(DATA_LIMITS.columns),
       rows: z.array(z.array(z.string().nullable())),
       isCut: z.boolean(),
       /** Sums, differences and the largest lines, which a program worked out. */

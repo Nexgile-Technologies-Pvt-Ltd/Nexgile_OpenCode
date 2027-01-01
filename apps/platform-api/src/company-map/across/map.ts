@@ -19,6 +19,8 @@ import { nameOf } from '../needs.ts'
 export interface Rests extends CompanyMapKey {
   title: string
   digest: string
+  /** Not there: nobody has approved this text yet, and a change is tried with it. */
+  approvedAt: string | undefined
 }
 export interface OpenMap {
   askable: Askable
@@ -36,7 +38,7 @@ export const ASKED_KINDS = Object.keys(PARTS) as AskedKind[]
 const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema } as const
 
 /** An entry as a question needs it. */
-export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'missing'>
+export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'missing'> & Partial<Pick<CountingEntry, 'approvedAt'>>
 
 /** What was read of a text, by its digest: the same text says the same, and an organisation asks it again and again. Null: it has a mistake. */
 const kept = new Map<string, object | null>()
@@ -106,7 +108,7 @@ function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 
   const all = map as unknown as Required<MapEntries>
   const connections = [...new Set(Object.values(all.objects).flatMap(({ questions }) => questions?.connection ?? []))]
   const askable = askableOf(all, Object.keys(all.objects), () => true, undefined, { things: Object.keys(all.things), connections })
-  return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, entries: new Map(good.map(({ kind, id, title, digest }) => [nameOf({ kind, id }), { kind, id, title, digest }])) }
+  return { askable: { ...askable, tables: askable.tables.map(seenBySource) }, entries: new Map(good.map(({ kind, id, title, digest, approvedAt }) => [nameOf({ kind, id }), { kind, id, title, digest, approvedAt }])) }
 }
 /** A plan wants to know whose rows are meant. Here the connection says it for every question, and the map has no second rule. */
 const seenBySource = (table: AskableTable): AskableTable => ({

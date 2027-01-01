@@ -104,6 +104,7 @@ function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap): 
   const answer = answerFor(asked, { userId, manages: manages && !readers })
   return {
     id: answer.id, connection: sourcesOf(answer).join(', '), statement: asked.question.question, at: asked.question.at.toISOString(), tables: [], bytes: bytesOf(answer), usd: usdOf(answer), rows: answer.rows!, across: { id: answer.id },
+    uses: answer.uses, mapAt: answer.mapAt,
   }
 }
 /** What was read of a source that does not give everybody the same rows. Which ones these are, the source knows. */

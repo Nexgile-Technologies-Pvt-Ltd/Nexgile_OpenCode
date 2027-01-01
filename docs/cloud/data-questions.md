@@ -26,8 +26,20 @@ there is no number, the card says so, and why: no rows, a table that may not be 
 [company map](company-map-changes.md) that it rests on and that is stopped. Where
 each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
 
-With a [company map](company-map.md) the agent asks with its names, also [over several sources at once](questions-over-several-sources.md). Where it writes a statement of its own instead,
-the card says that the number is not out of the company map.
+### With the company map
+
+With a [company map](company-map.md) the agent looks there first and asks with its names, also [over several sources at once](questions-over-several-sources.md). The card then says more:
+
+- **Checked number**: the number is an approved one of the map, as it stands there. Such a number does not have to be counted in a second way. What the agent adds up, divides or leaves out
+  by itself is no checked number, whatever it calls it.
+- **What counted**: the approved numbers, things, words and tables on which the number rests, with in how many of your sources a thing lies. Press on one: it says what it meant when the number
+  was worked out, who approved it and when, and leads to it in the map. Everybody reads this with their own rights.
+- **Not out of the company map**: the agent wrote a statement of its own.
+- **When there is an approved number and the agent did not take it**, it gets no card at first and hears which number it is. If it stays with its own, the card names the approved number, says that
+  this answer does not use it, and gives the reason of the agent.
+- **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
+
+All of this comes from what was asked, and never from what the agent says about it. A draft counts for nobody, and the agent does not get to see one.
 
 ## Kept pages
 

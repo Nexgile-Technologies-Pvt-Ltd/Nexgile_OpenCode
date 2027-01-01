@@ -135,6 +135,29 @@ describe('a question of a session', () => {
     expect(await answerTo(TURNOVER_OF_OPEN, { id })).toMatchObject({ id, state: 'ok', rows: null })
     expect(await a.sent(id)).toHaveLength(3)
   })
+  test('says what of the map it rests on and since when, and which number of the company stands in it as it is (USE-1)', async () => {
+    const before = Date.now()
+    const answer = await answerTo('select turnover from invoice')
+    expect(answer.rows!.columns).toEqual([{ name: 'Turnover', kind: 'decimal', unit: 'EUR', number: 'turnover' }])
+    const number = answer.uses.find(({ kind }) => kind === 'number')!
+    expect(number).toEqual({ kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: expect.any(String), sources: 1 })
+    expect(Date.parse(number.approvedAt!)).toBeLessThanOrEqual(Math.max(before, a.x.w.clock.now))
+    // what an agent adds up by itself is no number of the company, whatever it calls it
+    expect((await answerTo('select sum(amount) as turnover from invoice')).rows!.columns[0]).toMatchObject({ number: null })
+    expect((await answerTo('select turnover / 2 as turnover from invoice')).rows!.columns[0]).toMatchObject({ number: null })
+    // a thing lies in several sources, and its tables beside it are parts of it
+    const { uses } = await answerTo(TURNOVER_OF_OPEN)
+    expect(Object.fromEntries(uses.map(({ kind, id, sources, isPart }) => [`${kind}/${id}`, [sources, isPart]]))).toMatchObject({ 'thing/customer': [2, undefined], 'object/account': [1, true], 'object/invoice': [1, undefined] })
+  })
+  test('the approved numbers that words name, and never a draft or one of a source that is closed (USE-1)', async () => {
+    const named = async (words: string) => (await search(words)).numbers
+    expect(await named('Turnover of December')).toEqual([{ id: 'turnover', name: 'turnover', title: 'Turnover' }])
+    expect([await named('How many complaints are open?'), (await read({ what: 'read', names: ['invoice'] })).numbers]).toEqual([[], []])
+    await a.write('number/turnover-gross', { ...(ENTRIES['number/turnover'] as object), title: 'Gross turnover' })
+    expect(JSON.stringify(await named('the gross turnover of December'))).not.toMatch(/gross/i)
+    await a.set(a.erp, { audience: { of: 'people', people: [a.owner.userId] } })
+    expect(await named('Turnover of December')).toEqual([])
+  })
   test('has its sums worked out by a program', async () => {
     const { rows } = await answerTo(BY_REGION)
     expect(rows!.facts.join(' ')).toMatch(/\d+(\.\d+)? EUR/)

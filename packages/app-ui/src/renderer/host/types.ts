@@ -10,7 +10,7 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
-import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -387,6 +387,8 @@ export interface HostDatabases {
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
   AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null; /** ACR-3: shows how an answer over several sources was worked out. Null: there is no panel where this answer stands. */ onWorkedOut: ((id: string) => void) | null }>
+  /** USE-1: draws what an entry of the company map said when a number was worked out with it (`at`), and who approved it. Null: there is no map to read here. */
+  useMapEntry(): ComponentType<{ entry: CountedOnCard; at: string | null }> | null
   /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
   KeptPage: ComponentType<{ pageId: string; title: string }>
 }

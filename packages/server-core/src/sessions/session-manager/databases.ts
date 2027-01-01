@@ -14,6 +14,9 @@
  *
  * ACR-3 (docs/cloud/questions-over-several-sources.md): `company_map_search`, `company_map_read` and `data_ask` ask with the names of the company map. Their rows are kept in the same way, so
  * `database_answer` makes the same card of them. The chat never gets what was sent to a source.
+ *
+ * USE-1 (docs/cloud/data-questions.md): the card says what of the map counted, and whether the number is an approved one. That comes from what the platform answered, and never from what an agent
+ * says. Where the map has an approved number for the question and the agent did not take it, there is no card at first, and then one that says so.
  */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -21,7 +24,7 @@ import { join } from 'node:path'
 import { isSpecsAgentSession } from '@nexgile/shared/agent'
 import {
   acrossText, type AgentAcrossAnswer, type AgentDatabase, type AgentDatabaseAnswer, type AgentDatabaseColumns, type AgentDatabaseEstimate, type AgentDatabaseNote, type AgentDatabaseNotes, type AgentDatabaseTable, type AgentMap, ANSWER_BLOCK, ANSWER_LIMITS, type AnswerCard, type AnswerLook,
-  type AnswerSource, answerText, bytesOf, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, oneLine, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
+  type AnswerSource, answerText, bytesOf, type CountedEntry, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, oneLine, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
 } from '@nexgile/shared/databases'
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
@@ -196,8 +199,9 @@ async function withTheMap(host: DatabasesHost, managed: ManagedSession, personId
     if (typeof asked === 'string') return NOT_ASKED[asked]
     const { answer } = asked
     const { id, at, rows } = answer
-    if (rows) await keepAsked(managed, { id, connection: sourcesOf(answer).join(', '), statement: question, at, tables: [], notes: [], bytes: bytesOf(answer), usd: usdOf(answer), rows, across: { id } })
-    return acrossText(answer, await keepRows(managed, answer, title ?? 'An answer'))
+    if (rows) await keepAsked(managed, { id, connection: sourcesOf(answer).join(', '), statement: question, at, tables: [], notes: [], bytes: bytesOf(answer), usd: usdOf(answer), rows, across: { id }, uses: answer.uses, mapAt: answer.mapAt })
+    const isNew = rows ? newSince(await usedIn(managed), answer.uses) : []
+    return [acrossText(answer, await keepRows(managed, answer, title ?? 'An answer')), ...(isNew.length > 0 ? [hasChanged(isNew)] : [])].join('\n\n')
   }
   const words = said(args.question, 2_000)
   const names = (Array.isArray(args.names) ? args.names : [args.names]).flatMap((name) => text(name, 300) ?? [])
@@ -280,6 +284,46 @@ function stoppedAmong(notes: readonly AgentDatabaseNote[], wanted: readonly stri
   return notes.find(({ id, kind, about, fits, stopped }) => stopped !== undefined && (wanted.includes(shortId(id)) || (kind === 'term' && fits && !counts.has(about.toLowerCase()))))
 }
 
+// ── what of the company map counted (USE-1) ─────────────────────────────────
+
+const nameOf = ({ kind, id }: Pick<CountedEntry, 'kind' | 'id'>): string => `${kind}/${id}`
+const takesApproved = ({ uses, rows }: AnswerSource): boolean => (uses ?? []).some(({ kind }) => kind === 'number') || rows.columns.some(({ number }) => typeof number === 'string')
+
+/** Since when the words of each entry counted on which a card of this chat rested. */
+const usedFile = (managed: ManagedSession): string => join(getSessionDataPath(managed.workspace.rootPath, managed.id), 'map-used.json')
+async function usedIn(managed: ManagedSession): Promise<Record<string, unknown>> {
+  const used = await readFile(usedFile(managed), 'utf8').then((text) => JSON.parse(text) as unknown).catch(() => null)
+  return typeof used === 'object' && used !== null && !Array.isArray(used) ? (used as Record<string, unknown>) : {}
+}
+const newSince = <Entry extends CountedEntry>(used: Readonly<Record<string, unknown>>, entries: readonly Entry[]): Entry[] =>
+  entries.filter((one) => one.approvedAt !== undefined && Object.hasOwn(used, nameOf(one)) && used[nameOf(one)] !== one.approvedAt)
+const hasChanged = (entries: readonly CountedEntry[]): string =>
+  `Since the last answer of this chat the company map has new approved words for ${[...new Set(entries.map(({ title }) => `"${oneLine(title)}"`))].join(', ')}, and this answer goes by them. Say so in one sentence: a number of before can differ.`
+
+/** Of the numbers that a question names, those in the words of the question itself stand on the card. The others the person said, and the agent wrote the question anew. */
+type Beside = { id: string; name: string; title: string; isInQuestion: boolean }
+async function approvedFor(host: DatabasesHost, managed: ManagedSession, personId: string, question: string): Promise<Beside[]> {
+  const numbersIn = async (words: string): Promise<Array<Omit<Beside, 'isInQuestion'>>> => {
+    const told = await host.map({ personId, what: 'search', words })
+    return typeof told === 'object' ? [...(told.numbers ?? [])] : []
+  }
+  const named = await numbersIn(question)
+  if (named.length > 0) return named.map((one) => ({ ...one, isInQuestion: true }))
+  const last = said(managed.messages.findLast(({ role, hidden }) => role === 'user' && !hidden)?.content, 2_000)
+  return last === undefined || last === question ? [] : (await numbersIn(last)).map((one) => ({ ...one, isInQuestion: false }))
+}
+/** Once for each question: an agent that stays with its own number gets a card that says so. */
+const wasTold = new WeakMap<ManagedSession, Set<string>>()
+function isFirst(managed: ManagedSession, asked: string): boolean {
+  const before = wasTold.get(managed) ?? new Set()
+  wasTold.set(managed, before)
+  return before.size !== before.add(asked).size
+}
+const takeThem = (numbers: readonly Beside[]): string => {
+  const names = numbers.map(({ name, title }) => `"${oneLine(title)}" (${oneLine(name)})`).join(', ')
+  return `There is no card yet. The company map has ${numbers.length === 1 ? 'an approved number' : 'approved numbers'} for this: ${names}. Ask with data_ask, take ${numbers.length === 1 ? 'it' : 'the one that fits'} as it stands there, without its conditions, and make the card of that question. Only when it cannot answer this question, call this again with the reason in not_from_map: the card shows it.`
+}
+
 async function answerWithCard(host: DatabasesHost, managed: ManagedSession, personId: string, connection: string | null, args: Record<string, unknown>): Promise<string> {
   const question = said(args.question, ANSWER_LIMITS.questionChars)
   if (!question) return 'Give the question of the person in question.'
@@ -299,6 +343,10 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
   }
   const notes = [...new Set(wanted)].flatMap((id) => { const note = known.get(id); return note ? [{ id: note.id, about: note.about, note: note.note, by: note.by, ...(note.entry !== undefined && { entry: note.entry }) }] : [] })
 
+  const besides = doesNotSay || !asked || takesApproved(asked) || !isCompanyMapOffered() ? [] : await approvedFor(host, managed, personId, question)
+  const notFromMap = said(args.not_from_map, ANSWER_LIMITS.howChars) ?? null
+  if (besides.length > 0 && notFromMap === null && isFirst(managed, asked!.id)) return takeThem(besides)
+
   const stopped = doesNotSay ? undefined : stoppedAmong([...known.values()], wanted)
   if (stopped) return `There is no card and no number: ${oneLine(stopped.about)} gives no answer now. ${oneLine(stopped.stopped!)} Say this to the person, and do not work the number out in another way. For a card that says it, call this again with does_not_say.`
 
@@ -314,14 +362,22 @@ async function answerWithCard(host: DatabasesHost, managed: ManagedSession, pers
       valueColumn: text(args.value_column, 1_000) ?? null, labelColumn: text(args.label_column, 1_000) ?? null, seriesColumn: text(args.series_column, 1_000) ?? null, row, checkColumn: text(args.check_column, 1_000) ?? null,
       checkedHow: said(args.checked_how, ANSWER_LIMITS.howChars) ?? null, because: said(args.because, ANSWER_LIMITS.howChars) ?? null,
     }
-    const made = makeAnswer({ look, asked: asked!, checked, notes })
+    const inQuestion = besides.filter(({ isInQuestion }) => isInQuestion).map(({ id, title }) => ({ id, title }))
+    const made = makeAnswer({ look, asked: asked!, checked, notes, ...(inQuestion.length > 0 && { notTaken: { numbers: inQuestion, why: notFromMap } }) })
     if ('problem' in made) return `There is no card yet. ${made.problem}`
     ;({ card, words } = made)
+  }
+  if (card.counted) {
+    const used = await usedIn(managed)
+    const isNew = new Set(newSince(used, card.counted).map(nameOf))
+    card = { ...card, counted: card.counted.map((one) => (isNew.has(nameOf(one)) ? { ...one, isNew: true as const } : one)) }
+    await keep(managed, usedFile(managed), { ...used, ...Object.fromEntries(card.counted!.flatMap((one) => (one.approvedAt === undefined ? [] : [[nameOf(one), one.approvedAt]]))) })
   }
   const file = join(getSessionDataPath(managed.workspace.rootPath, managed.id), `answer-${shortId(asked?.id ?? randomUUID())}.json`)
   if (!(await keep(managed, file, card))) return `The card could not be kept, because the disk of the workspace is full. Answer in words: ${card.value ?? card.why ?? 'see the rows'}${card.unit ? ` ${card.unit}` : ''}; ${words}. Show the statement too.`
   return [
     `The card is ready${card.value === null ? '' : `: ${card.value}${card.unit ? ` ${card.unit}` : ''}`}; ${words}. It shows the number, how it was counted, the statement and the notes, so do not repeat them.`,
+    ...(card.outsideMap || card.notTaken ? ['It says that the number is not an approved one of the company map. Never say that it is.'] : []),
     `Put this block into your answer, on lines of its own and exactly as it is:`,
     `\`\`\`${ANSWER_BLOCK}\n${JSON.stringify({ src: file })}\n\`\`\``,
     'Write at most two sentences beside it.',

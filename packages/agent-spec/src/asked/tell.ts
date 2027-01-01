@@ -6,6 +6,7 @@
 import { rightsOf, splitsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import type { Meaning, Meant } from './meant.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
 import { PERIOD_HELP } from './periods.ts'
 import { placeOf } from './things.ts'
@@ -62,8 +63,8 @@ export interface TablesTold {
   examples: string[]
 }
 
-/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. */
-export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity): TablesTold {
+/** `words`: what the person has said, the newest first. `mostNamed`: so many of the other tables stand there by their names, those that fit best. A company can have thousands. `several`: the words that mean several things, where somebody has looked at them already (`meantBy`). */
+export function tellTables(askable: Askable, words: readonly string[], most = MOST_TOLD, mostNamed = Infinity, several?: Meant['several']): TablesTold {
   const question = new Question(words)
   const examples = fittingExamples(askable, question)
   const named = new Set(examples.flatMap(({ query }) => [...namedIn(query)]))
@@ -83,7 +84,7 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others that fit less. Search with other words to see them.`}`] : []),
       ...ofNoTable(askable, question),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
-      ...doubts(askable, question),
+      ...(several ? askBack(several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) }))) : doubts(askable, question)),
     ].join('\n\n'),
     inFull: told.map(({ table }) => table.name),
     onlyNamed: onlyNamed.map(({ name }) => name),
@@ -255,9 +256,11 @@ function doubts(askable: Askable, question: Question): string[] {
       for (const word of new Set([field.title ?? column.replaceAll('_', ' '), ...(field.also ?? [])].map(fold))) if (rightsOf(field).includes('add_up') || meanings.has(word)) add(word, `the column ${table.name}.${column} (${field.title ?? column})`)
     }
   }
-  const found = [...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word))
-  return found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${[...means].join(' or ')}`).join('\n')}`]
+  return askBack([...meanings.values()].filter(({ word, means }) => means.size > 1 && question.has(word)).map(({ word, means }) => ({ word, means: [...means] })))
 }
+const askBack = (found: ReadonlyArray<{ word: string; means: readonly string[] }>): string[] =>
+  found.length === 0 ? [] : [`Words of the question that mean more than one thing here. Unless the person has said which, ask back:\n${found.map(({ word, means }) => `- "${word}": ${means.join(' or ')}`).join('\n')}`]
+export const meaningInWords = ({ kind, field, name, title }: Pick<Meaning, 'kind' | 'field' | 'name' | 'title'>): string => `the ${field !== null ? 'column' : kind === 'number' ? 'number' : 'table'} ${name} (${title})`
 
 const termsOfNumber = ({ title, also: words, description }: Pick<AskableNumber, 'title' | 'also' | 'description'>): Term[] => [
   ...[title, ...words].map((text) => ({ words: wordsOf(text), weight: 6 })), ...(description ? [{ words: wordsOf(description), weight: 1 }] : []),

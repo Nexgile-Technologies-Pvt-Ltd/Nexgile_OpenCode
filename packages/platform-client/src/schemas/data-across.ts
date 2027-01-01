@@ -76,7 +76,15 @@ export const DataAcrossPart = z.strictObject({
 export type DataAcrossPart = z.infer<typeof DataAcrossPart>
 
 /** An entry of the company map that the question rests on, as it was called then. */
-export const DataAcrossUse = z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: z.string().max(300) })
+export const DataAcrossUse = z.strictObject({
+  kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: z.string().max(300),
+  /** When the words that counted were approved. Not there for a question of before (USE-1). */
+  approvedAt: Timestamp.optional(),
+  /** In how many of the sources that whoever looks may ask it lies. */
+  sources: Count,
+  /** A table of a thing that is in this list. */
+  isPart: z.literal(true).optional(),
+})
 export type DataAcrossUse = z.infer<typeof DataAcrossUse>
 
 export const DataAcross = z.strictObject({

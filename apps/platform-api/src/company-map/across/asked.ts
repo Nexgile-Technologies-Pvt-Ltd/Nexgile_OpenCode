@@ -25,6 +25,10 @@ export interface PartRecord extends Omit<DataAcrossPart, 'connection' | 'title' 
 export interface UseRecord extends CompanyMapKey {
   title: string
   on: string[]
+  /** When these words were approved (USE-1). Not there in those of before. */
+  approvedAt?: string
+  /** A table of a thing that stands here too. */
+  isPart?: true
 }
 export interface AcrossRow {
   id: string
@@ -152,7 +156,7 @@ export function acrossView(row: AcrossRow, { userId, manages, open }: LooksAt): 
     message: row.reason === 'rights' || (isOpen && (isTheirs || !hasOwnRows)) ? row.message : null, rows: isTheirs || !hasOwnRows ? row.rows : null,
     map: {
       version: mapVersionAt && { at: mapVersionAt.toISOString(), number: null },
-      uses: uses.filter(({ kind, on }) => on.length === 0 || (kind === 'thing' ? on.some(mayLook) : on.every(mayLook))).map(({ kind, id, title }) => ({ kind, id, title })),
+      uses: uses.filter(({ kind, on }) => on.length === 0 || (kind === 'thing' ? on.some(mayLook) : on.every(mayLook))).map(({ on, ...use }) => ({ ...use, sources: on.filter(mayLook).length })),
     },
     parts: parts.map((part) => {
       const from = parts.find(({ id }) => id === part.waitsFor)

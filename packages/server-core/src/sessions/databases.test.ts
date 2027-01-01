@@ -342,6 +342,108 @@ describe('the databases in a chat', () => {
       expect(seen).toEqual([])
     })
 
+    describe('what of the map counted (USE-1)', () => {
+      const TURNOVER = { kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: '2026-12-01T08:00:00.000Z', sources: 1 }
+      const USES = [{ kind: 'thing', id: 'customer', title: 'Customer', approvedAt: '2026-11-01T08:00:00.000Z', sources: 3 }, { kind: 'object', id: 'crm-customer', title: 'CRM customer', sources: 1, isPart: true as const }, { kind: 'link', id: 'is-for', title: 'is for', sources: 2 }, TURNOVER]
+      const ROWS = (number: string | null, value = '1180.5') => ({ columns: [{ name: 'Turnover', kind: 'decimal', unit: 'EUR', number }], rows: [[value]], isCut: false, facts: [], notes: [] })
+      const NAMED = [{ id: 'turnover', name: 'turnover', title: 'Turnover' }]
+      const says = (numbers: AgentMap['numbers']) => { map = { tables: 2, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: [], numbers } }
+      const card = (args: Record<string, unknown>, managed = chat()) => answerDatabases(host, managed, 'database_answer', { question: 'What was the turnover of December?', ...args })
+      beforeEach(() => {
+        setDatabasesHost(() => true, () => true)
+        asksAcross = async () => acrossAnswer({ uses: USES, rows: ROWS('turnover') })
+      })
+
+      it('stands on the card with the numbers first, and an approved number needs no second way', async () => {
+        await call('data_ask', { query: 'select turnover from customer' })
+        const { card: made } = cardIn(await card({ asked: '00000000acac' }))
+        expect(made).toMatchObject({ value: '1180.5', checkedNumber: 'turnover', check: { state: 'none' } })
+        expect(made.counted).toEqual([TURNOVER, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: '2026-11-01T08:00:00.000Z', sources: 3 }])
+        expect([made.notTaken, made.outsideMap]).toEqual([undefined, undefined])
+        // nobody had to look whether there is one
+        expect(maps).toEqual([])
+      })
+
+      it('is no checked number when the agent worked with the tables of the map itself', async () => {
+        asksAcross = async () => acrossAnswer({ uses: USES.slice(0, 1), rows: ROWS(null) })
+        says([])
+        await call('data_ask', { query: 'select sum(net_amount) from customer' })
+        const { card: made } = cardIn(await card({ asked: '00000000acac', because: 'x' }))
+        expect([made.checkedNumber, made.notTaken, made.across?.id]).toEqual([undefined, undefined, '01890000-0000-7000-8000-00000000acac'])
+        expect(await card({ asked: '00000000acac' })).toContain('Count it in a second way')
+      })
+
+      it('sends an agent with a statement of its own back to the approved number, once', async () => {
+        says(NAMED)
+        const own = await ask('b1', 'select sum(net_amt) from orders', ['n'], [['1300']])
+        const managed = chat()
+        const back = await card({ database: 'sales', asked: own, because: 'x' }, managed)
+        expect(back).toContain('There is no card yet. The company map has an approved number for this: "Turnover" (turnover).')
+        expect(back).not.toContain('1300')
+        expect(files().filter((name) => name.startsWith('answer-'))).toEqual([])
+        // it stays with its own: the card says so, whatever the agent claims
+        const { card: made } = cardIn(await card({ database: 'sales', asked: own, because: 'This is the approved turnover of the company map.' }, managed))
+        expect(made).toMatchObject({ outsideMap: true, notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: null } })
+        expect([made.checkedNumber, made.counted]).toEqual([undefined, undefined])
+        const why = cardIn(await card({ database: 'sales', asked: own, because: 'x', not_from_map: 'The question is for one shop, and the number has no shops.' })).card
+        expect(why.notTaken).toEqual({ numbers: [{ id: 'turnover', title: 'Turnover' }], why: 'The question is for one shop, and the number has no shops.' })
+      })
+
+      it('looks at what the person wrote too, when the agent words the question anew', async () => {
+        const own = await ask('b2', 'select 1300', ['n'], [['1300']])
+        const managed = chat()
+        managed.messages.push({ id: 'm1', role: 'user', content: 'How high was our turnover in December?', timestamp: 1 } as never, { id: 'm2', role: 'user', content: 'hidden', hidden: true, timestamp: 2 } as never)
+        maps = []
+        says(NAMED)
+        const both = map
+        // only the words of the person name it
+        host.map = async (look) => { maps.push(look); return look.what === 'search' && look.words.includes('turnover') ? both : { ...(both as AgentMap), numbers: [] } }
+        try {
+          const asks = { question: 'How much did we sell?', database: 'sales', asked: own, because: 'x' }
+          expect(await answerDatabases(host, managed, 'database_answer', asks)).toContain('There is no card yet')
+          expect(maps.map((look) => (look as { words: string }).words)).toEqual(['How much did we sell?', 'How high was our turnover in December?'])
+          const { card: made } = cardIn(await answerDatabases(host, managed, 'database_answer', asks))
+          expect([made.outsideMap, made.notTaken]).toEqual([true, undefined])
+        } finally { host.map = async (look) => { maps.push(look); return map } }
+      })
+
+      it('asks for no number of the map where there is none, where the platform does not say it, and where nothing is answered', async () => {
+        const own = await ask('b3', 'select 1', ['n'], [['1']])
+        for (const numbers of [[], undefined]) { says(numbers); expect(cardIn(await card({ database: 'sales', asked: own, because: 'x' })).card.notTaken).toBeUndefined() }
+        map = 'unreachable'
+        expect(cardIn(await card({ database: 'sales', asked: own, because: 'x' })).card).toMatchObject({ outsideMap: true })
+        says(NAMED)
+        expect(cardIn(await card({ database: 'sales', does_not_say: 'No table has it.' })).card).toMatchObject({ kind: 'nothing' })
+        setDatabasesHost(() => true, () => false)
+        maps = []
+        const without = await ask('b4', 'select 1', ['n'], [['1']])
+        expect(cardIn(await card({ database: 'sales', asked: without, because: 'x' })).card).not.toHaveProperty('outsideMap')
+        expect(maps).toEqual([])
+      })
+
+      it('says that the words of an entry are new since the last answer of the chat, once', async () => {
+        const first = await call('data_ask', { query: 'select turnover from customer' })
+        expect(first).not.toContain('new approved words')
+        expect(cardIn(await card({ asked: '00000000acac' })).card.counted!.some(({ isNew }) => isNew)).toBe(false)
+        const later = { ...TURNOVER, approvedAt: '2027-01-01T09:00:00.000Z' }
+        asksAcross = async () => acrossAnswer({ id: '01890000-0000-7000-8000-00000000bcbc', uses: [...USES.slice(0, 3), later], rows: ROWS('turnover', '1100') })
+        for (let n = 0; n < 2; n++) expect(await call('data_ask', { query: 'select turnover from customer' })).toContain('the company map has new approved words for "Turnover"')
+        expect(cardIn(await card({ asked: '00000000bcbc' })).card.counted).toMatchObject([{ id: 'turnover', isNew: true }, { id: 'customer' }])
+        expect(await call('data_ask', { query: 'select turnover from customer' })).not.toContain('new approved words')
+        expect(cardIn(await card({ asked: '00000000bcbc' })).card.counted![0]).not.toHaveProperty('isNew')
+        // another chat knows nothing of it, and a file that somebody broke is none
+        writeFileSync(join(root, 'sessions', 'chat', 'data', 'map-used.json'), '[1')
+        expect(await call('data_ask', { query: 'select turnover from customer' })).not.toContain('new approved words')
+      })
+
+      it('puts a word of the map that the agent went by beside the numbers', async () => {
+        await call('data_ask', { query: 'select turnover from customer' })
+        says([])
+        map = { ...(map as AgentMap), notes: { items: [{ ...NOTE, entry: 'word/active-customer' }], isMore: false } }
+        expect(cardIn(await card({ asked: '00000000acac', notes: ['0000000000a1'] })).card.counted!.map(({ kind, id }) => `${kind}/${id}`)).toEqual(['number/turnover', 'thing/customer', 'word/active-customer'])
+      })
+    })
+
     it('stops with the chat', async () => {
       asksAcross = (signal) => new Promise((resolve) => { signal.addEventListener('abort', () => resolve('stopped')) })
       const said = call('data_ask', { query: 'select 1' })

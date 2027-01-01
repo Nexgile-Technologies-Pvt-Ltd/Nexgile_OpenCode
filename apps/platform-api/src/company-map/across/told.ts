@@ -5,7 +5,7 @@
  * It is what this person may ask about today, as `askAcross` has it (map.ts): a draft and a source that they may not ask are not there, and nothing says so. What was approved and gives no
  * answer now, because its source changed, is told with the reason (`away`), so that nobody works it out in another way. The notes are those of CMP-6 (notes/meanings.ts), of the sources whose tables are told. No value of a source is in it, apart from the ones that people wrote into the map.
  */
-import { type AskableTable, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
+import { type AskableTable, meantBy, type Meant, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
 import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -35,7 +35,10 @@ export interface ToldMap {
   notes: { items: KeptNote[]; isMore: boolean }
   /** What of it cannot be asked from here, with the reason. */
   away: Array<{ tables: string[]; why: string }>
+  /** Which approved numbers the words name, and which of the words mean several things (#2465). Nothing for a look at single tables. */
+  meant: Meant
 }
+const NOTHING_MEANT: Meant = { numbers: [], several: [], settled: [] }
 
 const connectionsOf = ({ connection, thing }: AskableTable): string[] => [...new Set(thing ? thing.parts.map(({ table }) => table.connection) : [connection])]
 const partsOf = (table: AskableTable): readonly AskableTable[] => table.thing?.parts.map((part) => part.table) ?? [table]
@@ -45,8 +48,9 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
   const map = await openMap(tx, who, env.now(), mapAt)
   const { askable } = map
   const stopped = await stoppedFor(tx, who, map, looksFor)
-  if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped) }
-  const told = 'words' in looksFor ? { ...tellTables(askable, [looksFor.words], MOST_TOLD, MOST_NAMED), unknown: [], rules: rulesFor(askable) } : { ...tellNamed(askable, looksFor.names), rules: '' }
+  if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped), meant: NOTHING_MEANT }
+  const meant = 'words' in looksFor ? meantBy(askable, [looksFor.words]) : NOTHING_MEANT
+  const told = 'words' in looksFor ? { ...tellTables(askable, [looksFor.words], MOST_TOLD, MOST_NAMED, meant.several), unknown: [], rules: rulesFor(askable) } : { ...tellNamed(askable, looksFor.names), rules: '' }
   const inFull = 'inFull' in told ? new Set(told.inFull) : new Set((looksFor as { names: readonly string[] }).names.map((name) => name.trim()))
   const tables = askable.tables.filter(({ id, name }) => inFull.has(name) || (!('inFull' in told) && inFull.has(id)))
 
@@ -58,6 +62,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
     tables: askable.tables.length, rules: told.rules, text: told.text, unknown: told.unknown.filter((name) => !isStopped.has(name.trim())),
     notes: await notesFor(env, tx, who, tables, places, 'words' in looksFor ? looksFor.words : '', mapAt),
     away: [...whyEach(stopped), ...[...away].map(([why, all]) => ({ tables: all.map(({ table }) => table), why }))],
+    meant,
   }
 }
 

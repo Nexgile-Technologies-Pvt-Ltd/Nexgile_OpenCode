@@ -57,7 +57,8 @@ An agent of Cowork has three more tools while the person it works for may ask so
 - **It can still write a statement for a single database** when the map does not know something. The card of such an answer says that it is not out of the company map, as long as
   there is one that the person may ask.
 - What stands in the map and in the rows was written by people. The agent gets both in marks, as data and not as orders.
-- The unit of a number in the card is the one of the map, whatever the agent calls it.
+- The unit of a number in the card is the one of the map, whatever the agent calls it. The card also says [what of the map counted](data-questions.md#with-the-company-map), and whether the
+  number is an approved one.
 - In the mode **Data** the agent looks into the map first, and counts the second way with the map too where it knows one.
 
 A card over several sources cannot be kept as a page and asked again yet (USE-3).

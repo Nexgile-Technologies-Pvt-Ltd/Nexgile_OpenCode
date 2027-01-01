@@ -171,6 +171,41 @@ describe('with the company map (ACR-3)', () => {
   })
 })
 
+describe('what of the company map counted (USE-1)', () => {
+  const AT = '2026-12-01T08:00:00.000Z'
+  const uses = [{ kind: 'object', id: 'order', title: 'Order', approvedAt: AT, sources: 1, isPart: true as const }, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: AT, sources: 3 }, { kind: 'link', id: 'order-customer', title: 'Buys', approvedAt: AT, sources: 2 }, { kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: AT, sources: 1 }]
+  const ofMap = (number: string | null, more: Partial<AnswerSource> = {}): AnswerSource => ({ ...source([], []), rows: { columns: [{ name: 'Turnover', kind: 'decimal', unit: 'EUR', number }], rows: [['412300.50']], isCut: false }, across: { id: 'q' }, mapAt: AT, uses, ...more })
+  const complaint = { about: 'Open complaint', note: 'Not closed', by: null, entry: 'word/open-complaint' }
+  test('the numbers first, then things and words; no table of a thing, no link, and nothing twice', () => {
+    const made = card(make({}, ofMap('turnover'), null, { notes: [complaint, { about: 'Turnover', note: 'Without tax', by: null, entry: 'number/turnover' }, { about: 'bundle', note: 'in one box', by: 'Ana' }] }))
+    expect(made.counted).toEqual([{ kind: 'number', id: 'turnover', title: 'Turnover', approvedAt: AT, sources: 1 }, { kind: 'thing', id: 'customer', title: 'Customer', approvedAt: AT, sources: 3 }, { kind: 'word', id: 'open-complaint', title: 'Open complaint' }])
+    expect([made.mapAt, made.notes.length]).toEqual([AT, 3])
+    expect(nothingSaid({ question: 'q', connection: 'c', why: 'w', asked: ofMap('turnover'), notes: [] }).counted).toHaveLength(2)
+  })
+  test('an approved number as it stands there is a checked one and needs no second way, and one that was worked out beside it is none', () => {
+    const made = make({}, ofMap('turnover'))
+    expect(card(made)).toMatchObject({ checkedNumber: 'turnover', check: { state: 'none', because: null } })
+    expect((made as { words: string }).words).toContain('approved number')
+    for (const number of [null, undefined]) expect(problem(make({}, ofMap(number as null)))).toContain('second way')
+    expect(card(make({ because: 'one way' }, ofMap(null)))).not.toHaveProperty('checkedNumber')
+  })
+  test('a statement of the agent has nothing of it, also when its second way or a note is out of the map', () => {
+    const made = card(make({}, source(['n'], [['412300.50']], { outsideMap: true }), ofMap('turnover', { statement: 'from order | take turnover' }), { notes: [complaint], notTaken: { numbers: [{ id: 'turnover', title: 'Turnover' }], why: 'It is without tax.' } }))
+    expect(made).toMatchObject({ outsideMap: true, notTaken: { numbers: [{ id: 'turnover' }], why: 'It is without tax.' }, notes: [complaint] })
+    for (const none of ['counted', 'checkedNumber', 'mapAt']) expect(made).not.toHaveProperty(none)
+  })
+  test('is read from the file of a card as it was written, and not with something else in it', () => {
+    const made = { ...card(make({}, ofMap('turnover'))), notTaken: { numbers: [{ id: 'x', title: 'X' }], why: null } }
+    const read = (more: object) => cardOf({ ...(JSON.parse(JSON.stringify(made)) as object), ...more })
+    expect(read({})).toEqual(made)
+    expect(read({ counted: [{ kind: 'number', id: 'a', title: 'A', isNew: true }] })).not.toBeNull()
+    for (const wrong of [
+      { checkedNumber: 5 }, { checkedNumber: true }, { mapAt: 5 }, { counted: 'x' }, { counted: [5] }, { counted: [{ kind: 'number', id: 'a' }] }, { counted: [{ kind: 'number', id: 'a', title: 'A', sources: 'many' }] }, { counted: [{ kind: 'number', id: 'a', title: 'A', isNew: 'yes' }] },
+      { counted: [{ kind: 'number', id: 'a', title: 'A', approvedAt: 5 }] }, { notTaken: [] }, { notTaken: { numbers: [] } }, { notTaken: { numbers: [{ id: 'x' }], why: null } }, { notTaken: { numbers: [{ id: 'x', title: 'X' }], why: 5 } },
+    ]) expect(read(wrong)).toBeNull()
+  })
+})
+
 describe('a card from a file', () => {
   const good = () => JSON.parse(JSON.stringify(card(make({ labelColumn: 'week' }, source(['week', 'customers'], WEEKS), second(['n'], [['2847']]))))) as Record<string, unknown>
   test('comes back as it was made', () => {

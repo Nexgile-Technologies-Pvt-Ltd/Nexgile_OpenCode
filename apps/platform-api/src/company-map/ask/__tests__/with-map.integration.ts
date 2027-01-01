@@ -64,6 +64,9 @@ describe('a question over two systems', () => {
       card: { kind: 'number', value: openTurnover(), unit: 'EUR', connection: expect.stringMatching(/^(CRM, ERP|ERP, CRM)$/), statement: OPEN, across: { id: expect.any(String) }, check: { state: 'none', because: '' }, tables: [], question: QUESTION },
     })
     expect(answer!.card!.outsideMap).toBeUndefined()
+    // USE-1: what counted is said by the program, and a number that people approved is one
+    expect(answer!.card).toMatchObject({ checkedNumber: 'turnover', mapAt: expect.any(String), counted: [{ kind: 'number', id: 'turnover', approvedAt: expect.any(String) }, { kind: 'thing', id: 'customer', sources: 2 }, ...Array.from({ length: answer!.card!.counted!.length - 2 }, () => ({ kind: 'object' }))] })
+    expect(answer!.card!.counted!.map(({ id: one }) => one)).not.toContain('account')
     expect(steps).toEqual(['count -'])
     const [record] = await w.sql`select user_id as "userId", state, question from data_questions_across where id = ${across}`
     expect(record).toMatchObject({ userId: w.editor.userId, state: 'ok', question: OPEN })
@@ -174,6 +177,7 @@ describe('what the map does not have', () => {
     const { answer } = await ask('How many orders are there?')
     expect(answer).toMatchObject({ result: 'card', connection: { name: 'ERP' }, card: { outsideMap: true } })
     expect(answer!.card!.across).toBeUndefined()
+    for (const none of ['counted', 'checkedNumber', 'mapAt']) expect(answer!.card).not.toHaveProperty(none)
   })
 
   test('adding up by oneself needs a second way or a reason, and two ways that differ give no number', async () => {
@@ -183,6 +187,7 @@ describe('what the map does not have', () => {
     const { answer } = await ask('The sum of all invoices')
     expect(told(model.asked[1]!)).toContain('No number of the company stands in query')
     expect(answer!.card).toMatchObject({ value: ALL, check: { state: 'same', value: ALL, how: 'As the sum of the regions' } })
+    expect(answer!.card).not.toHaveProperty('checkedNumber')
     model.reset(first([withMap({ ...mine, check_query: "SELECT sum(amount) AS total FROM invoice WHERE customer_no <> '0000000001'" })], ['cannot_answer', { reasons: [{ why: 'missing' }], closest: [] }] as never))
     const differs = await ask('The sum of all invoices, please')
     expect(differs.answer!.result).not.toBe('card')
