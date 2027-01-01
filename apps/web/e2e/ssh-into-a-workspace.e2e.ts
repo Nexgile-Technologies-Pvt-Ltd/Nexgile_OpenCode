@@ -6,6 +6,7 @@
  * server of the workspace in `apps/cloud-runner/src/tunnels/__tests__/ssh.test.ts`. The switch `cloud.tunnels` is turned on for the test's organisation only.
  */
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -123,14 +124,25 @@ test.describe('with a workspace', () => {
       expect([config.code, config.out]).toEqual([0, expect.stringContaining('.nexgile')])
       const ssh = (...words: string[]) => computer.other('ssh', ['-F', join(computer.home, '.ssh', 'nexgile', 'config'), ...words])
 
-      // A workspace that was there before Nexgile Cloud switched the feature on hears of it with its next heartbeat
-      let waits = 0
-      await expect.poll(async () => { waits++; return await ssh(host, 'true').code }, { timeout: 90_000 }).toBe(0)
-
-      // By the name that the page gave, and the file that the link opens is there
+      // By the name that the page gave, and the file that the link opens is there. The workspace ran before Nexgile Cloud switched the feature on, and does not say
+      // that it is off: it asks the platform before it says no
       const file = decodeURIComponent(link.slice(link.indexOf(host) + host.length).replace(/:\d+:\d+$/, ''))
       const first = ssh(host, `grep -c voucher '${file}' && whoami && git -C "$(dirname '${file}')" rev-parse --is-inside-work-tree`)
       expect([await first.code, first.out.trim().split('\n').slice(1)], first.said).toEqual([0, ['nexgile', 'true']])
+
+      // The other programs of the guide: a file there and back, and a shell that goes on without this computer
+      const configFile = join(computer.home, '.ssh', 'nexgile', 'config')
+      const [mine, back] = ['mine.txt', 'back.txt'].map((name) => join(computer.home, name)) as [string, string]
+      computer.put('mine.txt', 'from my computer\n')
+      const there = computer.other('scp', ['-F', configFile, mine, `${host}:/data/workspace/mine.txt`])
+      expect(await there.code, there.said).toBe(0)
+      const here = computer.other('rsync', ['-a', '-e', `ssh -F ${configFile}`, `${host}:/data/workspace/mine.txt`, back])
+      expect(await here.code, here.said).toBe(0)
+      expect(readFileSync(back, 'utf8')).toBe('from my computer\n')
+      const stays = ssh(host, 'tmux new-session -d -s main "sleep 300"')
+      expect(await stays.code, stays.said).toBe(0)
+      const again = ssh(host, 'tmux list-sessions')
+      expect([await again.code, again.out]).toEqual([0, expect.stringMatching(/^main: 1 windows/m)])
 
       // What is left running goes on without a connection, and ends within half a minute once its person may not be there any more
       const rule = (isOn: boolean) => asOwner(org, (client) => client.call('tunnels.saveRules', { params: { orgId: org.id }, body: { isOn, ownKeys: false } }))
@@ -165,11 +177,7 @@ test.describe('with a workspace', () => {
 
       // Who it was, and what, is in the audit log
       const opened = await asOwner(org, (client) => client.call('audit.list', { params: { orgId: org.id }, query: { action: 'workspace.tunnel_opened' } }))
-      const entries = opened.items.map(({ details }) => `${String(details.kind)} ${String(details.port)}`).sort()
-      expect([entries[0], new Set(entries.slice(1))]).toEqual(['port 8123', new Set(['ssh null'])])
-      // the three that worked and the first that did, and of the tries before it those that came as far as the workspace
-      expect(entries.length - 1).toBeGreaterThanOrEqual(4)
-      expect(entries.length - 1).toBeLessThanOrEqual(3 + waits)
+      expect(opened.items.map(({ details }) => `${String(details.kind)} ${String(details.port)}`).sort()).toEqual(['port 8123', ...Array<string>(7).fill('ssh null')])
     } finally {
       await session.close()
       await computer.close()
