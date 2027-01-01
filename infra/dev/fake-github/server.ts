@@ -102,6 +102,8 @@ export interface FakeGitHubFault {
   body?: unknown
   /** How many requests it answers (default: every one until removed). */
   times?: number
+  /** The request is done first, and this stands in place of its answer: an answer that got lost (END-5). */
+  isDone?: boolean
   /**
    * Wait this long before answering (SPC-12: a GraphQL read that times out). With `status` 0 the request is then
    * answered as usual, so a fault can delay without changing the answer.
@@ -1002,8 +1004,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (fault?.delayMs) await Bun.sleep(fault.delayMs)
       const onRepository = gitPath && !fault ? repositoryFaults.get(gitPath.fullName.toLowerCase()) : undefined
       if (onRepository?.delayMs) await Bun.sleep(onRepository.delayMs)
-      if (fault && fault.status !== 0) {
-        res = json(fault.body ?? { message: `fault ${fault.status}`, documentation_url: 'https://docs.github.com/rest' }, fault.status, fault.headers ?? {})
+      const failed = () => json(fault!.body ?? { message: `fault ${fault!.status}`, documentation_url: 'https://docs.github.com/rest' }, fault!.status, fault!.headers ?? {})
+      if (fault && fault.status !== 0 && !fault.isDone) {
+        res = failed()
       } else if (gitPath && onRepository?.status) {
         const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
@@ -1037,6 +1040,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (req.method !== 'GET' && onRepo) mayMove(onRepo)
         res = await route(req, url, path, b, auth)
       }
+      if (fault?.isDone) res = failed()
     } catch (error) {
       if (error instanceof FakeGitHubError) res = json({ message: error.message, ...(error.errors ? { errors: error.errors } : {}), documentation_url: 'https://docs.github.com/rest' }, error.status)
       else {

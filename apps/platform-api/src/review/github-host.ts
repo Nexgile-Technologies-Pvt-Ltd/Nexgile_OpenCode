@@ -17,6 +17,7 @@
  * - PRQ-9: who pushed to the branch is in the activity of the repository (https://docs.github.com/en/rest/repos/repos#list-repository-activities), the newest first.
  */
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, nextLink, type GitHubClient, type GitHubResponse } from '../modules/git/github/client.ts'
+import { checkRunThere } from '../modules/git/github/check-runs.ts'
 import type { PermissionSetName } from '../modules/git/github/permission-sets.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { graphqlUrl, splitRepo } from '../specs/github/queries.ts'
@@ -400,9 +401,10 @@ export function gitHubReviewHost(o: GitHubReviewHostOptions): ReviewHost {
           ...(state.title ? { output: { title: state.title, summary: state.summary ?? '' } } : {}),
           details_url: link.url,
         }
-        if (checkId !== null) {
-          await call('check_update', 'PATCH', `${repo}/check-runs/${checkId}`, { json })
-          return checkId
+        const known = checkId ?? (await checkRunThere((path, query) => call('check_find', 'GET', `${repo}${path}`, { query }), { headSha, name: REVIEW_CHECK_NAME, externalId: link.externalId }))
+        if (known !== null) {
+          await call('check_update', 'PATCH', `${repo}/check-runs/${known}`, { json })
+          return known
         }
         return (await call<{ id: number }>('check_create', 'POST', `${repo}/check-runs`, { json: { name: REVIEW_CHECK_NAME, head_sha: headSha, external_id: link.externalId, ...json } })).id
       }),
