@@ -64,6 +64,7 @@ describe('a question over two systems', () => {
     model.reset(first([withMap({ unit: 'EUR' })]))
     const { answer, id } = await ask(QUESTION, { by: away })
     expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'away', source: 'ERP' } })
+    await w.x.halfAMinute()
     expect((await ask(QUESTION, { id })).answer).toMatchObject({ result: 'card', card: { value: openTurnover() } })
   })
   test('before anybody has asked, the page offers the numbers of the company, and of the tables first those that the map has', async () => {

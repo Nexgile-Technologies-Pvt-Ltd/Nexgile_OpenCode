@@ -148,6 +148,7 @@ describe('something is away', () => {
     expect(await w.work({ sessions: gone })).toEqual(['looking'])
     expect(await state()).toMatchObject({ state: 'looking', reason: null })
     minutes(1)
+    await w.x.halfAMinute()
     expect(await w.work()).toEqual(['found'])
   })
 
