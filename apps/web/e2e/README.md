@@ -235,9 +235,9 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 
 ## Continuous integration
 
-`.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
-packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
-push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
+Cloud CI (`.github/workflows/cloud-ci.yml`) calls `.github/workflows/web-e2e.yml` on every push to `main` and on every
+pull request that touches the web app, the shared packages it is built from, platform-api, the runner, `infra/` or the
+stack scripts. It is OPS-03's deploy gate. On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the
 development-runner suite in the three browsers; `stack` runs once per browser and sixteenth of the suite
 (`--project=<browser> --shard=<n>/16`, 48 jobs): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
 without `@nightly`, `@quarantine` and `@security`. The suite has about 4,080 tests in each browser (1 January 2027), and a
