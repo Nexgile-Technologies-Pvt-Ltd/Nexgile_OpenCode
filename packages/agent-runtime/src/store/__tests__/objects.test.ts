@@ -240,7 +240,14 @@ test('a service that refuses or is down is an error with its code and without th
   } finally {
     isDown = false
   }
-  expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached \(\w+\)\.$/)
+  expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached at 127\.0\.0\.1:1 \(\w+\)\.$/)
+})
+
+test('a region that there is not is seen in the address at which the bucket was looked for', async () => {
+  const gone = async (): Promise<Response> => {
+    throw Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' })
+  }
+  expect(await problemOf(s3({ bucket: 'acme', region: 'eu-centrl-1', endpoint: undefined, fetch: gone }).check())).toBe('unreachable: The object store (S3) cannot be reached at acme.s3.eu-centrl-1.amazonaws.com (ENOTFOUND).')
 })
 
 test('the reason stands apart from the message, for the log: a word of the service or of the network, with no address and no key', async () => {
@@ -323,7 +330,7 @@ describe('a service that says nothing', () => {
             const before = asked()
             const began = performance.now()
             const problem = (await work().catch((err: unknown) => err)) as StoreError
-            expect([problem.code, problem.message]).toEqual(['unreachable', `The object store (${['S3', 'Azure Blob Storage'][at]}) cannot be reached (no answer for 0 seconds).`])
+            expect([problem.code, problem.message]).toEqual(['unreachable', expect.stringMatching(new RegExp(`^The object store \\(${['S3', 'Azure Blob Storage'][at]}\\) cannot be reached at 127\\.0\\.0\\.1:\\d+ \\(no answer for 0 seconds\\)\\.$`))])
             expect(asked() - before).toBe(2)
             expect(performance.now() - began).toBeLessThan(3_000)
           }

@@ -348,7 +348,7 @@ objects:
 | S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the objects, and `s3:ListBucket` on the bucket. Without the last one S3 says `AccessDenied` for an object that is not there. With a key of KMS on the bucket also `kms:Decrypt` and `kms:GenerateDataKey` |
 | Azure | The role "Storage Blob Data Contributor" on the container. The account has no hierarchical namespace |
 
-The program does not start with an object store that is away or refuses, and says why in the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
+The program does not start with an object store that is away or refuses, and says where it looked and why, in the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
 
 **It belongs to this database.** The program keeps a mark in it, `installation/mark.json`, and does not start with another one or an emptied one. The same holds while it works: when the disk is taken away or another bucket answers, the log says `object_store_is_another`, nothing is read from it, written into it or deleted, and every run waits as if it were away, until the right one is back ([restore.md](restore.md#the-object-store-is-another-one)).
 
