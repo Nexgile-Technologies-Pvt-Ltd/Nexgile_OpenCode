@@ -897,6 +897,30 @@ describe('at the same moment', () => {
     expect((await certainties(documentId)).find((r) => r.ref === 'REQ-BIL-001')).toMatchObject({ state: 'confirmed' })
   })
 
+  test('#2487: an answer that contradicts another one in the moment in which somebody asks about the same feature: each gets a point', async () => {
+    const project = await aProject()
+    const documentId = await aFeature(project)
+    await sent(project, { areas: [to(documentId, P.anna, P.ben)] })
+    const [annas, bens] = [(await mine(project, P.anna)).items[0]!, (await mine(project, P.ben)).items[0]!]
+    expect((await put(project, P.ben, bens.id, { answer: 'wrong', text: bens.rule.text })).status).toBe(200)
+    const points = `${org()}/spec-projects/${project.id}/open-points`
+    const asks = { title: 'Who ships on a holiday?', sides: ['The shop', 'The post'].map((statement) => ({ target: { kind: 'statement', statement } })), links: [{ documentId, anchor: 'REQ-BIL-002' }] }
+    const waits = async (n: number) => (await w.t.admin<Array<{ n: number }>>`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)[0]!.n >= n
+    // the question is first in the queue for the numbers of the points, and the answer comes while it waits
+    const begun: Array<Promise<{ status: number }>> = []
+    await w.t.admin.begin(async (held) => {
+      await held`select pg_advisory_xact_lock(hashtextextended(${`open_points:${project.id}`}, 0))`
+      for (const go of [() => w.call(P.editor, 'POST', points, asks), () => put(project, P.anna, annas.id, { answer: 'right', text: annas.rule.text })]) {
+        begun.push(go())
+        await until(() => waits(begun.length), (there) => there)
+      }
+    })
+    expect((await Promise.all(begun)).map((r) => r.status)).toEqual([201, 200])
+    const items = OpenPointList.parse((await w.call(P.editor, 'GET', points)).body).items
+    expect(items.map((p) => p.title).sort()).toEqual(['People answered a rule differently: REQ-BIL-001', 'Who ships on a holiday?'])
+    expect(w.lines.filter((l) => l.includes('deadlock'))).toEqual([])
+  })
+
   test('without open points the answers stay and the rule is not confirmed; the sender sees that they contradict each other', async () => {
     const project = await aProject()
     const doc = await aFeature(project)
