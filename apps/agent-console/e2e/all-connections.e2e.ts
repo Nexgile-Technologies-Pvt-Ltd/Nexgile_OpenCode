@@ -317,7 +317,7 @@ for (const [title, kind] of Object.entries(KINDS)) {
       // the system does not know the new one yet, so agents go on with the one of before, until somebody ends it
       await agentGets(read?.found)
       if (refused) await expect(card(page, 'Test')).toContainText('The system refused the new secret. The one of before still works, until')
-      await button(page, 'End it now').click()
+      await confirm(page, 'End it now', null, 'End it now')
       await expect(main(page)).toContainText('The secret of before has ended.')
       await expect(main(page)).not.toContainText('The one of before still works, until')
       await expect(card(page, 'Who changed what')).toContainText('Adam Admin ended the secret of before.')
@@ -871,6 +871,9 @@ test('the secret of its events: given, replaced with some days for the one of be
   await expect(ofEvents).toContainText('The one of before goes on until')
   await expect(ofEvents).toContainText('Nobody has said when it ends.')
   await ofEvents.getByRole('button', { name: 'End it now' }).click()
+  await expect(page.getByRole('dialog')).toContainText('what the system signs with the one of before is refused')
+  await expectAccessible(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'End it now' }).click()
   await expect(ofEvents).not.toContainText('The one of before goes on until')
   expect(JSON.stringify(await get('connections/told')) + (await page.content())).not.toMatch(/(first|second)-of-the-events/)
   await expectAccessible(page)

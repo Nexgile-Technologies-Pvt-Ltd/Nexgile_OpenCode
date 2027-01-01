@@ -191,7 +191,15 @@ test('the own secret of a connection becomes one that a second connection shares
   for (const connection of [first, second]) expect((await must('POST', `connections/${connection}/test`, {})).ok).toBe(true)
   await expect(region(page, `History of “${title}”`)).toContainText('renewed')
   await settled(page)
-  await renews.getByRole('button', { name: 'End the old one now' }).click()
+  // one press ends nothing: whoever goes back still has the old one
+  const ends = renews.getByRole('button', { name: 'End the old one now' })
+  await ends.click()
+  await expect(page.getByRole('dialog')).toContainText('A system that does not know the new one yet refuses the calls.')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Go back' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(ends).toBeFocused()
+  await expect(renews).toContainText('The old value goes on until')
+  await confirm(page, ends, 'End the old one now', null, () => expectAccessible(page))
   await hears(page, 'The old value has ended.')
 
   // one of them gets its own again, and then nobody else is touched

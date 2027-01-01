@@ -14,6 +14,7 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
@@ -125,16 +126,26 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
       fail('put', error)
     }
   }
-  const say = (what: 'drop' | 'end', ask: () => Promise<unknown>) => async (): Promise<void> => {
+  const drop = async (next: string): Promise<void> => {
     setState('busy')
     try {
-      await ask()
+      await client('secrets.drop', { params, query: { id: next } })
       await refresh()
       // the button that the person has pressed is gone
-      void goesOn[what]()
+      void goesOn.drop()
     } catch (error) {
-      fail(what, error)
+      fail('drop', error)
     }
+  }
+  /** Its dialog is gone as soon as the page hears that it was done, also when no answer came. */
+  const endOld = async (): Promise<void> => {
+    try {
+      await client('secrets.end_old', { params })
+    } catch (error) {
+      isLost('end', error)
+      throw error
+    }
+    await refresh()
   }
   const change = (field: string, value: string): void => {
     setGiven((before) => ({ ...before, [field]: value }))
@@ -204,7 +215,7 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
               >
                 {t('secrets.next.other')}
               </Button>
-              <Button disabled={isBusy} onClick={() => void say('drop', () => client('secrets.drop', { params, query: { id: next.id } }))()}>
+              <Button disabled={isBusy} onClick={() => void drop(next.id)}>
                 {t('secrets.next.drop')}
               </Button>
             </div>
@@ -227,9 +238,22 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
           <p className="min-w-0">{t('secrets.old', { at: momentIn(language, Date.parse(one.oldUntil), one.timeZone) })}</p>
           {mayChange && (
-            <Button disabled={isBusy} onClick={() => void say('end', () => client('secrets.end_old', { params }))()}>
-              {t('secrets.old.end')}
-            </Button>
+            <ReasonDialog
+              label={t('secrets.old.end')} confirmLook="danger"
+              title={t('secrets.old.end.title', { name: title })}
+              confirm={t('secrets.old.end')}
+              reasonLabel={null}
+              send={endOld}
+              failed={(failure) => <Refused failure={failure} />}
+              refresh={() => void refresh()}
+              at={at}
+              said={() => ''}
+              onDone={() => void goesOn.end()}
+              goesAway={toHeading}
+            >
+              <p className="text-label">{t('secrets.old.end.more')}</p>
+              <p className="text-label">{t('connect.secret.old.end.gone')}</p>
+            </ReasonDialog>
           )}
         </div>
       )}

@@ -2729,7 +2729,9 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, one } = await httpService(bench, context, { isThere: true, hasOld: true })
       const goesOn = main(page).getByText('The one of before goes on until')
       await expect(goesOn).toBeVisible()
-      return { page, button: () => main(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
+      await settled(page)
+      await main(page).getByRole('button', { name: 'End it now' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
     },
   },
   'a connection of the settings file that is taken over': {
@@ -5791,7 +5793,8 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, card, did } = await secretOf(bench, context, { isRenewed: true })
       await settled(page)
-      return { page, button: () => card('Renew').getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
+      await card('Renew').getByRole('button', { name: 'End the old one now' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
     },
   },
   'the first key for steps that encrypt': {

@@ -23,10 +23,9 @@ import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { madeSecret } from '../made-secret.ts'
 import { useTyped } from '../typed.ts'
-import { SecretTimes } from './SecretTimes.tsx'
+import { EVENTS, SecretTimes } from './SecretTimes.tsx'
 
-/** The part of the secret that it is, as the Runtime calls it. */
-const EVENTS = 'events'
+/** Where it is, as the Runtime calls it. */
 const PLACE = `secret.${EVENTS}`
 /** Where the page says what the Runtime found wrong with a field of the request, such as a secret that is too short. */
 const FIELD_AT = { value: PLACE, [`parts.${EVENTS}`]: PLACE, endsAt: 'endsAt' } as const
