@@ -5,6 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 import { byHand } from './support/by-hand.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -476,7 +477,7 @@ test('a thousand providers: the page is there within a second, and one is found 
     await expect(main(page)).toContainText('What is looked for in texts')
     const began = performance.now()
     await link.click()
-    await main(page).getByRole('region', { name: 'Providers' }).getByRole('heading', { level: 2 }).first().waitFor()
+    await seen(main(page).getByRole('region', { name: 'Providers' }).getByRole('heading', { level: 2 }).first())
     times.push(performance.now() - began)
   }
   const p95 = times.toSorted((a, b) => a - b)[18]!

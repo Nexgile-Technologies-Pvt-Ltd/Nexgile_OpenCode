@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { saidIn } from './support/said.ts'
 import { walkTo } from './support/walk.ts'
 
@@ -390,15 +391,15 @@ test('among a thousand people outside: the page of one of them, the inbox and th
   await timed('the page of somebody outside', async () => {
     await page.goto('about:blank')
     await page.goto(asked.page)
-    await expect(heading(page, /Jonas Weber/)).toBeVisible()
+    await seen(heading(page, /Jonas Weber/))
   })
   await timed('what is asked, in the inbox', async () => {
     await inside.goto(`${bench.address}/areas/legation/inbox/${asked.id}`)
-    await expect(inside.getByRole('main')).toContainText(email)
+    await seen(inside.getByRole('main').getByText(email).first())
   })
   await timed('1,001 domains', async () => {
     await inside.goto(`${bench.address}/areas/legation/outside`)
-    await expect(rows(inside)).toHaveCount(1001)
+    await seen(rows(inside).nth(1000))
   })
   const search = inside.getByRole('searchbox', { name: 'Domain, package or reason' })
   await search.fill(' CUSTOMER-0007 ')

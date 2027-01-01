@@ -4,7 +4,7 @@ import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
 import { expectNeverBehindTheBar } from './support/bars.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { cutStreams, withStreamsToCut } from './support/streams.ts'
 import { answerOf, invoice, read, talking, type TalkPage } from './support/talk.ts'
@@ -320,7 +320,7 @@ test('on a phone in German, with a finger: the card fits, and a yes is large eno
   const own = card('Book a refund: 19,90 EUR')
   const button = own.getByRole('button', { name: 'Ja, ausführen' })
   await read(button)
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
   await own.getByText('Mehr dazu').tap()
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 })

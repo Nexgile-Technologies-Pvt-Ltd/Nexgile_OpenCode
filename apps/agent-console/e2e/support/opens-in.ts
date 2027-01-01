@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * How many milliseconds a page needs until something stands on it, by its own clock, which begins when somebody asks for it. An assertion looks again only half
@@ -17,4 +17,9 @@ export async function opensTwentyTimes(page: Page, address: string, what: string
   for (let time = 0; time < 20; time++) took.push(await opensIn(page, address, what))
   took.sort((a, b) => a - b)
   return { p50: Math.round(took[9]!), p95: Math.round(took[18]!) }
+}
+
+/** Until something can be seen, looked for every few milliseconds: `waitFor` and an assertion look again only half a second later, and a measure would count that in. */
+export async function seen(wanted: Locator): Promise<void> {
+  while (!(await wanted.isVisible())) await wanted.page().waitForTimeout(10)
 }

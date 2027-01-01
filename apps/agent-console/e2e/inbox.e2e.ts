@@ -3,7 +3,7 @@ import { text } from 'node:stream/consumers'
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
 import { walkTo } from './support/walk.ts'
@@ -46,7 +46,7 @@ test('on a phone, from the link in the mail to the decision: what happens, that 
   expect(order.map(at).every((one) => one >= 0)).toBe(true)
   await expect(button).toHaveAccessibleDescription(/800,00\sEUR.*Das lässt sich nicht rückgängig machen\..*Eine Entscheidung lässt sich nicht zurücknehmen\./)
   // large enough for a finger
-  expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
 
   await settled(page)
   await button.tap()

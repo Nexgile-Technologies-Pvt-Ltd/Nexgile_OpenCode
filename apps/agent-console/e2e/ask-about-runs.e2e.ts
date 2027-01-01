@@ -5,7 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const panel = (page: Page): Locator => main(page).getByRole('region', { name: 'Ask about runs' })
@@ -252,7 +252,7 @@ for (const [width, language] of [[390, 'en'], [320, 'de']] as const) {
     const box = main(page).getByRole('region', { name: title })
     await box.getByRole('textbox', { name }).fill(language === 'en' ? 'Why have runs become slower?' : 'Warum sind die Läufe langsamer geworden?')
     const send = box.getByRole('button', { name: sends, exact: true })
-    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await send.boundingBox())!.height).toBeGreaterThan(THUMB)
     await send.tap()
     await expect(box).toContainText(language === 'en' ? 'not proven' : 'nicht belegt')
     await expect(box).toContainText(language === 'en' ? 'Before, it took' : 'Vorher waren es')

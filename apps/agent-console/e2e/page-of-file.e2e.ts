@@ -2,8 +2,9 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 
@@ -275,8 +276,8 @@ test('1,000 things on one page: the page stays fast, and the last of them is put
   for (let i = 0; i < 20; i++) {
     const begun = Date.now()
     await page.goto(address)
-    await expect(row(page, 'handwriting').first()).toContainText('“Line 1: 0 boxes wet”')
-    await drawn(page)
+    await seen(row(page, 'handwriting').first().filter({ hasText: '“Line 1: 0 boxes wet”' }))
+    await seen(page.getByRole('img', { name: /^Page 2 of/ }))
     took.push(Date.now() - begun)
   }
   took.sort((a, b) => a - b)
@@ -343,7 +344,7 @@ test('on a phone in German, in the dark and at twice the size: nothing moves sid
     await expect(found.getByLabel('Zeile 1, Spalte 2')).toBeVisible()
     await fits(page)
     await expectAccessible(page)
-    for (const button of await page.getByRole('main').getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44)
+    for (const button of await page.getByRole('main').getByRole('button').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThan(THUMB)
     await context.close()
   }
 })

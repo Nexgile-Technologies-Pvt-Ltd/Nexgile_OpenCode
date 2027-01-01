@@ -4,6 +4,7 @@ import { newName, valueOf } from '../src/quality/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -448,8 +449,8 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
     await expect(main(page)).toContainText('What is looked for in texts')
     const began = performance.now()
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Quality' }).click()
-    await main(page).getByRole('button', { name: 'Show 989 more agents' }).waitFor()
-    await main(page).locator('[data-chart]').waitFor()
+    await seen(main(page).getByRole('button', { name: 'Show 989 more agents' }))
+    await seen(main(page).locator('[data-chart]'))
     times.push(performance.now() - began)
   }
   const p95 = times.toSorted((a, b) => a - b)[18]!
@@ -482,7 +483,7 @@ test('a thousand agents and a thousand runs: the page is there within a second, 
     await cards(page).getByRole('link').waitFor()
     const began = performance.now()
     await cards(page).getByRole('link').click()
-    await runs(page).locator('[data-severity=critical]').first().waitFor()
+    await seen(runs(page).locator('[data-severity=critical]').first())
     openings.push(performance.now() - began)
   }
   const opened = openings.toSorted((one, other) => one - other)[18]!

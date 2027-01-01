@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
 const PRODUCT = `<!doctype html>
@@ -188,7 +188,7 @@ for (const width of [390, 320])
     await expect(view).toContainText('So geschrieben, dass auch Menschen sie lesen können.')
     const entry = view.getByRole('button', { name: /"Lamps"/ })
     const box = await entry.boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThan(THUMB)
     await entry.tap()
     await expect(entry).toHaveCount(0)
     await fits(on)
