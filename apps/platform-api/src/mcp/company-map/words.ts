@@ -91,6 +91,7 @@ export function answeredText(answer: Omit<Answered, 'organisation' | 'note'>, { 
 }
 export const NO_ROW = 'No row fits. Look whether a condition is wrong before you say that there are none.'
 export const CUT = 'There are more rows than one question gives. Do not count or add up these: ask for the sum or the count.'
+export const DIFFERS = 'Two systems do not say the same about something here. Tell the person both values and which one counts, as it stands below, and who can decide it where nobody has.'
 export const answeredNext = (question: string, rows: number): string =>
   `${rows === 0 ? `${NO_ROW} ` : ''}Take sums and differences from facts, or ask for them, and do not work one out yourself. data_explain with question ${question} says how it was worked out.`
 

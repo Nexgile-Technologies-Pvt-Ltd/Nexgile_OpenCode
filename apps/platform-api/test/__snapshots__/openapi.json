@@ -21272,12 +21272,16 @@
                         },
                         "alone": {
                           "type": "boolean"
+                        },
+                        "otherTools": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "peopleForFinal",
                         "approvers",
-                        "alone"
+                        "alone",
+                        "otherTools"
                       ],
                       "additionalProperties": false
                     },

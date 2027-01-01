@@ -138,6 +138,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [The same things in several systems](company-map-same-things.md)
 - [Versions of the company map](company-map-versions.md)
 - [The company map for programs](company-map-as-code.md)
+- [Ask the company map from another AI tool](company-map-from-other-tools.md)
 - [When a source changes](company-map-changes.md)
 - [How right the company map is](company-map-quality.md)
 - [The words of the company map](company-map-words.md)

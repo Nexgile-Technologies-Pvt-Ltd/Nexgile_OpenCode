@@ -23,7 +23,7 @@ import { McpToolFailure } from '../errors.ts'
 import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
 import { enter, named, stillLetIn } from './access.ts'
 import { meansOf, saysOf } from './find.ts'
-import { answeredNext, answeredText, CUT, explainedText, noAnswer, partsWords, seconds, SIGNED_OUT, stepsOf, TOO_MANY_AT_ONCE, TOOK_TOO_LONG, WAITS_FOR_PLACE } from './words.ts'
+import { answeredNext, answeredText, CUT, DIFFERS, explainedText, noAnswer, partsWords, seconds, SIGNED_OUT, stepsOf, TOO_MANY_AT_ONCE, TOOK_TOO_LONG, WAITS_FOR_PLACE } from './words.ts'
 
 type Answer<N extends 'data_ask' | 'data_explain'> = { result: MapMcpToolOutput<N>; text: string }
 type Rows = AcrossAnswer['rows']
@@ -75,7 +75,7 @@ export async function askData(deps: McpToolDeps, { question, title, rows: wanted
     const said = {
       question: id, title: asked.question.title, askedAt: seen.at, version, sources: [...new Set(seen.parts.flatMap(({ source }) => (source === null ? [] : [oneLine(source)])))], columns: seen.rows.columns, rows,
       of: { rows: all.length, isCut }, page: then < all.length ? `${then}-${mark}` : null, facts: seen.rows.facts,
-      say: [...(isCut ? [CUT] : []), ...seen.rows.notes, ...(isShort ? [`A value of more than ${MAP_MCP_LIMITS.cellChars.toLocaleString('en-US')} letters is cut here.`] : [])],
+      say: [...(isCut ? [CUT] : []), ...(seen.rows.differs?.length ? [DIFFERS] : []), ...seen.rows.notes, ...(isShort ? [`A value of more than ${MAP_MCP_LIMITS.cellChars.toLocaleString('en-US')} letters is cut here.`] : [])],
       uses, seconds: seconds(seen.ms ?? 0), next: answeredNext(id, all.length),
     }
     return { result: { organisation: org.slug, note: MAP_ROWS_NOTE, ...said }, text: answeredText(said, { from: begin, parts: seen.parts.length }) }

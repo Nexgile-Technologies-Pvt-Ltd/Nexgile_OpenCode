@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { MAP_MCP_TOOL_NAMES, MAP_ROWS_NOTE, MAP_SAID_NOTE } from '@nexgile/platform-client/company-map-mcp-tools'
 import { BY_REGION, CUSTOMERS, euros, INVOICES, ONE_SOURCE, openTurnover, regionOf, TURNOVER_OF_OPEN } from '../../../company-map/across/__tests__/across-world.ts'
-import { mapWorld, type MapWorld, type SignIn } from './map-world.ts'
+import { mapWorld, type MapWorld, type SignIn, type Used } from './map-world.ts'
 
 let a: MapWorld
 let eddie: SignIn
@@ -74,7 +74,7 @@ describe('asking', () => {
     let page: string | null = null
     let pages = 0
     do {
-      const { answer } = await a.use(eddie, 'data_ask', { question, rows: 50, ...(page ? { page } : {}) })
+      const { answer }: Used<'data_ask'> = await a.use(eddie, 'data_ask', { question, rows: 50, ...(page ? { page } : {}) })
       rows.push(...answer.rows)
       expect(answer.of).toEqual({ rows: 130, isCut: false })
       page = answer.page
@@ -85,11 +85,11 @@ describe('asking', () => {
     expect(rows).toEqual(want)
   })
   test('pages without an order in the question do not repeat and do not lose a row', async () => {
-    const question = 'select account_no, region from customer'
+    const question = 'select account_no, region from account'
     const seen: string[] = []
     let page: string | null = null
     do {
-      const { answer } = await a.use(eddie, 'data_ask', { question: question.replace('customer', 'account'), rows: 150, ...(page ? { page } : {}) })
+      const { answer }: Used<'data_ask'> = await a.use(eddie, 'data_ask', { question, rows: 150, ...(page ? { page } : {}) })
       seen.push(...answer.rows.map(([no]) => no!))
       page = answer.page
     } while (page !== null && seen.length < 2_000)

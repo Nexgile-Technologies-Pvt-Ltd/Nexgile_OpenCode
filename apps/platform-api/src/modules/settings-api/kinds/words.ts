@@ -188,9 +188,9 @@ export const NOT: readonly NotByCode[] = [
     starts: ['companySources.'],
   },
   {
-    name: 'How many people have to approve an action of the company map that cannot be taken back',
+    name: 'How many people have to approve an action of the company map that cannot be taken back, and whether other AI tools may read the map',
     page: null,
-    why: 'whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them',
+    why: 'whoever approves in the map answers for what these people approve and for what leaves it, and both are changed where they read what it is about',
     routes: ['companyMap.settings'],
   },
   {

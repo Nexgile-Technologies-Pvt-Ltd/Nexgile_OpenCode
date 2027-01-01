@@ -171,13 +171,23 @@ describe('who decides', () => {
 
   test('how many people that takes is a setting, which only whoever may approve changes', async () => {
     expect((await m.w.call(m.editor, 'PATCH', m.url(), { peopleForFinal: 1 })).status).toBe(403)
-    expect((await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 3 })).body).toEqual({ peopleForFinal: 3 })
+    expect((await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 3 })).body).toEqual({ peopleForFinal: 3, otherTools: true })
     expect(await auditOf('company_map.settings_changed')).toMatchObject({ details: { peopleForFinal: { from: 2, to: 3 } } })
     await m.add('action/close-account', { source: from('crm') })
     expect((await m.entry('action/close-account')).approvals.needed).toBe(3)
     await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 1 })
     expect((await m.approve('action/close-account')).entry.state).toBe('approved')
     await m.w.call(m.admin, 'PATCH', m.url(), { peopleForFinal: 2 })
+  })
+
+  test('whether other AI tools may read the map is a setting of the same people, and the other one stays (USE-8)', async () => {
+    for (const who of [m.editor, m.viewer]) expect((await m.w.call(who, 'PATCH', m.url(), { otherTools: false })).status).toBe(403)
+    expect((await m.list()).settings.otherTools).toBe(true)
+    expect((await m.w.call(m.admin, 'PATCH', m.url(), { otherTools: false })).body).toEqual({ peopleForFinal: 2, otherTools: false })
+    expect((await auditOf('company_map.settings_changed'))!.details).toEqual({ otherTools: { from: true, to: false } })
+    expect((await m.list()).settings).toMatchObject({ peopleForFinal: 2, otherTools: false })
+    for (const body of [{}, { otherTools: 'no' }, { otherTools: false, more: true }]) expect([body, (await m.w.call(m.admin, 'PATCH', m.url(), body)).status]).toEqual([body, 400])
+    await m.w.call(m.admin, 'PATCH', m.url(), { otherTools: true })
   })
 
   test('two people approve at the same moment: one does, the other hears who was first', async () => {
