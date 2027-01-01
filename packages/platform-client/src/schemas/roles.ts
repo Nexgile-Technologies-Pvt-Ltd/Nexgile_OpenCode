@@ -54,6 +54,8 @@ const ADMINS = [
   'api_token.service.manage',
   // CTL-4: from which addresses the organisation is reached
   'org.addresses.manage',
+  // CTL-10: what an installation for one organisation lets out
+  'org.installation.manage',
   // the company's directory over SCIM: its token has this role; a person never calls it
   'directory.sync',
   'workspace.manage',

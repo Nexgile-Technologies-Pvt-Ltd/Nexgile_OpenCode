@@ -105,7 +105,7 @@ export const COWORK_RIGHTS = RIGHT_IDS.filter((id): id is CoworkRight => RIGHTS[
  * What stays with the built-in roles, and no own role can hold: closing, handing over and paying for the organisation, how its people sign
  * in and from where, and what an Owner alone decides; and the sync of the company's directory, whose token puts people into groups and so gives them roles.
  */
-export const BUILT_IN_ONLY_ACTIONS: readonly string[] = ['billing.manage', 'directory.sync', 'org.addresses.manage', 'org.delete', 'org.restore', 'org.sso.manage', 'org.transfer', 'review.approvals.unlock', 'security.attack.agree', 'studio.hosted.order', 'studio.store.give', 'test_data.real', 'workspace.repository.allow']
+export const BUILT_IN_ONLY_ACTIONS: readonly string[] = ['billing.manage', 'directory.sync', 'org.addresses.manage', 'org.delete', 'org.installation.manage', 'org.restore', 'org.sso.manage', 'org.transfer', 'review.approvals.unlock', 'security.attack.agree', 'studio.hosted.order', 'studio.store.give', 'test_data.real', 'workspace.repository.allow']
 
 const entryOf = (id: RightId): RightEntry => RIGHTS[id]
 const RIGHT_OF_ACTION: ReadonlyMap<string, RightId> = new Map(RIGHT_IDS.flatMap((id) => entryOf(id).actions.map((action) => [action, id] as const)))
