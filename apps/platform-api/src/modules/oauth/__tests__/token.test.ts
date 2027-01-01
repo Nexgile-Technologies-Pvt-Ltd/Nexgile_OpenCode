@@ -169,6 +169,9 @@ describe('the consent view', () => {
     expect(consentView(all)).not.toHaveProperty('mapIn')
     const only = consentView({ ...base, scopes: ['company_map:read'] })
     expect([scopesIn(only), only.mapIn]).toEqual([['company_map:read'], []])
+    // the map is there, and its sources cannot be asked: a tool that wants nothing else finds nothing to allow
+    const noData = consentView({ ...base, scopes: ['data:read'] }, { ...NOWHERE, map: ['Acme Dev'], mapScopes: ['company_map:read', 'company_map:write'] })
+    expect([scopesIn(noData), noData.mapIn]).toEqual([['data:read'], []])
     expect(leftOutScopes(all.scopes, { cowork: true, map: ['company_map:read'] })).toEqual(['data:read', 'company_map:write'])
   })
 

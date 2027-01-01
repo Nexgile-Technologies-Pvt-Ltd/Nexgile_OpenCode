@@ -78,7 +78,8 @@ export function consentView(request: ConsentRequest, places: ToolPlaces = NOWHER
     scopes: r.scopes.map((scope) => ({ scope, granted: grantScopes.includes(scope) })),
     // our own program is no tool of somebody else: it is asked about as ever, with these rights in its list
     ...(!firstParty && r.scopes.some(isCoworkOAuthScope) ? { coworkIn: places.cowork.slice(0, COWORK_IN_MAX) } : {}),
-    ...(!firstParty && r.scopes.some(isMapOAuthScope) ? { mapIn: places.map.slice(0, COWORK_IN_MAX) } : {}),
+    // none where the map is there and what is asked of it is not: questions to the sources have a switch of their own
+    ...(!firstParty && r.scopes.some(isMapOAuthScope) ? { mapIn: r.scopes.some((scope) => isMapOAuthScope(scope) && places.mapScopes.includes(scope)) ? places.map.slice(0, COWORK_IN_MAX) : [] } : {}),
     resources: [...r.resources],
     ...(device ? { device } : {}),
     covered,
