@@ -8,7 +8,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { filesOfAgent, LAMPS } from '../../../../infra/dev/company/agent.ts'
 import { installInPostgres, removeFromPostgres, SCHEMAS, SYSTEMS, type SystemName } from '../../../../infra/dev/company/install.ts'
 import { LAST_DAY } from '../../../../infra/dev/company/numbers.ts'
-import { type Company, makeCompany } from '../../../../infra/dev/company/truth.ts'
+import { type Company, makeCompany, type Size } from '../../../../infra/dev/company/truth.ts'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
 import { figuresClock } from './figures-world.ts'
@@ -41,29 +41,42 @@ export function lampsSay({ asked, answers, isSummary }: Heard): Says {
 export class LampsWorld {
   /** Its model, and what it has heard. */
   readonly desk = new HelpdeskWorld()
-  private constructor(
-    readonly company: Company, readonly url: string, readonly admin: SQL, private readonly database: string, private readonly end: string,
-    /** What nobody may read anywhere. */ readonly passwords: Readonly<Record<SystemName, string>>,
-  ) {
-    this.desk.script = lampsSay
-  }
+  readonly company: Company
+  /** What nobody may read anywhere. */
+  readonly passwords = Object.fromEntries(SYSTEMS.map((system) => [system, `pw-${randomBytes(9).toString('hex')}`])) as Record<SystemName, string>
+  /** Of whoever owns the systems. */
+  readonly admin: SQL
+  private readonly end = randomBytes(4).toString('hex')
+  private readonly database = `lumina_lamps_${this.end}`
+  private readonly url: URL
+  private made: Promise<void> | undefined
 
-  static async open(): Promise<LampsWorld> {
+  /** Its systems are made by `install`, and everything that stands in settings is known before. */
+  constructor(size: Size = 'small') {
     const adminUrl = process.env.TEST_DATABASE_URL
     if (!adminUrl) throw new Error('TEST_DATABASE_URL is missing: a PostgreSQL of this machine (docs/cloud/database.md)')
-    const end = randomBytes(4).toString('hex')
-    const database = `lumina_lamps_${end}`
-    const company = makeCompany()
-    const { url } = await installInPostgres({ adminUrl, database, company })
-    const admin = new SQL(url, { max: 4 })
-    const passwords = Object.fromEntries(SYSTEMS.map((system) => [system, `pw-${randomBytes(9).toString('hex')}`])) as Record<SystemName, string>
+    this.company = makeCompany({ size })
+    this.url = Object.assign(new URL(adminUrl), { pathname: `/${this.database}` })
+    this.admin = new SQL(this.url.href, { max: 4 })
+    this.desk.script = lampsSay
+  }
+  static async open(): Promise<LampsWorld> {
+    const world = new LampsWorld()
+    await world.install()
+    return world
+  }
+
+  install(): Promise<void> {
+    return (this.made ??= this.make())
+  }
+  private async make(): Promise<void> {
+    await installInPostgres({ adminUrl: process.env.TEST_DATABASE_URL!, database: this.database, company: this.company })
     for (const system of SYSTEMS) {
-      const [login, schema] = [loginOf(system, end), `"${SCHEMAS[system]}"`]
+      const [login, schema] = [this.login(system), `"${SCHEMAS[system]}"`]
       // the rules of two systems about rows are for the logins of the company, and this one sees all of its system
-      await admin.unsafe(`create role ${login} login bypassrls password '${passwords[system]}'; grant usage on schema ${schema} to ${login}; grant select on all tables in schema ${schema} to ${login}`)
+      await this.admin.unsafe(`create role ${login} login bypassrls password '${this.passwords[system]}'; grant usage on schema ${schema} to ${login}; grant select on all tables in schema ${schema} to ${login}`)
     }
-    await admin.unsafe('analyze')
-    return new LampsWorld(company, url, admin, database, end, passwords)
+    await this.admin.unsafe('analyze')
   }
 
   login(system: SystemName): string {
@@ -74,7 +87,7 @@ export class LampsWorld {
   }
   /** The connections of an area, for its settings. `more`: what each of them says besides. */
   connections(more = ''): string {
-    const { hostname, port } = new URL(this.url)
+    const { hostname, port } = this.url
     return SYSTEMS.map((system) =>
       `      ${system}: { kind: sql, settings: { system: postgresql, host: "${hostname.replace(/^\[|\]$/g, '')}", port: ${port || '5432'}, database: ${this.database}, user: ${this.login(system)}, tls: "off" }${more}, secret: { env: ${secretOf(system)} } }\n`).join('')
   }
@@ -89,9 +102,10 @@ export class LampsWorld {
 
   async stop(): Promise<void> {
     await this.desk.stop()
-    for (const system of SYSTEMS) await this.admin.unsafe(`drop owned by ${this.login(system)}; drop role ${this.login(system)}`)
+    const isMade = await this.made?.then(() => true, () => true)
+    if (isMade) for (const system of SYSTEMS) await this.admin.unsafe(`drop owned by ${this.login(system)}; drop role ${this.login(system)}`).catch((err: unknown) => console.error(err))
     await this.admin.close()
-    await removeFromPostgres(process.env.TEST_DATABASE_URL!, this.database)
+    if (isMade) await removeFromPostgres(process.env.TEST_DATABASE_URL!, this.database)
   }
 }
 const loginOf = (system: SystemName, end: string): string => `lamps_${system}_${end}`

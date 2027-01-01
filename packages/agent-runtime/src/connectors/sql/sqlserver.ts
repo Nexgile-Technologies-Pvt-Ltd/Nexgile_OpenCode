@@ -6,7 +6,7 @@
  */
 import type { Socket } from 'node:net'
 import { SQLSERVER_TIMEOUT, SqlFailed, sqlServerFailure } from '@nexgile/agent-ontology/from-sql'
-import type { Connection } from 'tedious'
+import type { Connection, Request } from 'tedious'
 import { MAX_ANSWER_BYTES, MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Around, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session, type TablePath } from './driver.ts'
 import { SqlFailure } from './failure.ts'
 import { fitting, fittingId } from './fit.ts'
@@ -277,6 +277,8 @@ type Row = Record<string, unknown>
 
 class SqlServerSession implements Session {
   private isOpen = true
+  /** What was asked last. */
+  private request: Request | null = null
   get usable(): boolean {
     return this.isOpen && this.holds()
   }
@@ -294,6 +296,8 @@ class SqlServerSession implements Session {
 
   destroy(): void {
     this.isOpen = false
+    // the driver goes on with what has come already, and an answer that ends after its connection was closed is an error that nobody can catch
+    this.request?.pause()
     this.connection.close()
   }
 
@@ -498,8 +502,8 @@ class SqlServerSession implements Session {
         take(json)
       } catch (error) {
         bytes = Infinity
-        this.isOpen = false
         large.reject(error)
+        this.destroy()
       }
     }
     const asked = this.ask(text, values, false, ([cell]) => {
@@ -509,8 +513,8 @@ class SqlServerSession implements Session {
       waiting += piece.length
       pieces.push(piece)
       if (bytes > mostBytes) {
-        this.isOpen = false
-        return large.reject(tooLarge(mostBytes))
+        large.reject(tooLarge(mostBytes))
+        return this.destroy()
       }
       if (between === undefined || waiting < PIECE_BYTES) return
       const all = pieces.join('')
@@ -531,9 +535,11 @@ class SqlServerSession implements Session {
       const { Request, TYPES } = this.driver
       const request = new Request(text, (error) => (error ? reject(error) : resolve()))
       values.forEach((value, index) => request.addParameter(`p${index + 1}`, TYPES.NVarChar, value, { length: (value?.length ?? 0) > 4000 ? Infinity : 4000 }))
+      this.request = request
+      const line = { pause: () => request.pause(), resume: () => this.isOpen && request.resume() }
       request.on('row', (cells) => {
         onRow(cells)
-        if (rows) untilRoom(rows, request)
+        if (rows) untilRoom(rows, line)
       })
       if (onSet) request.on('columnMetadata', onSet)
       if (isBatch) this.connection.execSqlBatch(request)

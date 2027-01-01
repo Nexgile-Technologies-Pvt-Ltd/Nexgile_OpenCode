@@ -279,14 +279,15 @@ export class Snowflake implements Warehouse {
     }
   }
 
-  private async explained(made: Made, sending: Sending, signal: AbortSignal): Promise<number | null> {
+  /** Whoever takes the rows of a question takes none of a statement beside it. */
+  private async explained(made: Made, { into: _, ...sending }: Sending, signal: AbortSignal): Promise<number | null> {
     const { rows } = await this.run({ ...made, text: `explain using json ${made.text}` }, { ...sending, rows: 10, timeoutMs: OWN_MS }, signal)
     const plan = JSON.parse(rows[0]?.[0] ?? '{}') as { GlobalStats?: { bytesAssigned?: number } }
     return plan.GlobalStats?.bytesAssigned ?? null
   }
 
-  /** What it has read, for the record. The answer does not wait long for it. */
-  private async readBytes(handle: string, sending: Sending, signal: AbortSignal): Promise<number | null> {
+  /** What it has read, for the record. The answer does not wait long for it, and whoever takes the rows of the question does not take this one. */
+  private async readBytes(handle: string, { into: _, ...sending }: Sending, signal: AbortSignal): Promise<number | null> {
     try {
       const text = `select query_id, bytes_scanned from table(information_schema.query_history_by_user(result_limit => 1000)) where query_id = '${handle.replace(/[^\w-]/g, '')}'`
       const { rows } = await this.run({ text, values: [] }, { ...sending, rows: 1, timeoutMs: USE_WITHIN_MS }, AbortSignal.any([signal, AbortSignal.timeout(USE_WITHIN_MS)]))

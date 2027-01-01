@@ -60,7 +60,8 @@ export interface SourcesAskedProps {
 
 // under each other in a narrow card: the name, what it was asked for, and the amounts behind it in one line
 const ROW = 'flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-border py-2 last:border-b-0 @[36rem]/sources:table-row'
-const CELL = 'text-start @[36rem]/sources:py-2 @[36rem]/sources:pe-4 @[36rem]/sources:align-baseline last:pe-0'
+// the line stands under the row: a page may have one under every cell of its tables, and a space around it
+const CELL = 'border-0 p-0 text-start @[36rem]/sources:py-2 @[36rem]/sources:pe-4 @[36rem]/sources:align-baseline last:pe-0'
 const AMOUNT = `${CELL} whitespace-nowrap tabular-nums text-secondary @[36rem]/sources:text-end @[36rem]/sources:text-inherit`
 const HEAD = `${CELL} text-label-sm font-normal text-secondary`
 const BUTTON = 'min-h-6 cursor-pointer rounded-md border border-border px-2 py-0.5 text-label-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] pointer-coarse:min-h-11'
@@ -110,7 +111,7 @@ export function SourcesAsked({ label, sources, together, count, words }: Sources
                 </tr>
                 {sql !== null && isOpen && (
                   <tr role="row" id={place} className={ROW} data-source-sql={part}>
-                    <td role="cell" colSpan={6} className="w-full min-w-0 @[36rem]/sources:max-w-0 @[36rem]/sources:py-2">
+                    <td role="cell" colSpan={6} className="w-full min-w-0 border-0 p-0 @[36rem]/sources:max-w-0 @[36rem]/sources:py-2">
                       <QueryThatRan sql={words.text(sql)} values={(values ?? []).map(words.text)} valuesLabel={words.values} />
                     </td>
                   </tr>

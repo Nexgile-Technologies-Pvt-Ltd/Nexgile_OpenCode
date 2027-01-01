@@ -115,6 +115,8 @@ const TYPES: Record<SqlEngine, Types> = {
   redshift: { ...POSTGRES, amount: 'decimal(14, 2)', weight: 'decimal(9, 3)' },
   snowflake: { ...POSTGRES, amount: 'number(14, 2)', weight: 'number(9, 3)', count: 'number(9)', instant: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
+/** A backslash in a text begins another sign there. */
+const BACKSLASH_BEGINS: readonly SqlEngine[] = ['mysql', 'mariadb', 'snowflake', 'redshift']
 const HAS_YES: readonly SqlEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
 /** The columns whose times have no zone in the database. */
 const LOCAL: ReadonlySet<string> = new Set(['opened', 'closed'])
@@ -144,7 +146,7 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     if (format === 'date-time') return timeIn(engine, String(value).replace('T', ' ').replace('Z', ''), LOCAL.has(name))
     const text = String(value)
     if (engine === 'databricks' || engine === 'bigquery') return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
-    const own = `'${text.replaceAll("'", "''")}'`
+    const own = `'${(BACKSLASH_BEGINS.includes(engine) ? text.replaceAll('\\', '\\\\') : text).replaceAll("'", "''")}'`
     return engine === 'sqlserver' ? `N${own}` : own
   }
   const columns = names.map((name) => quoted(columnIn(engine, fields[name]!.column ?? name)))
