@@ -9,7 +9,7 @@ import { lacksSource, recordChecks } from '../entry/change.ts'
 import { entryDigest } from '../entry/canonical.ts'
 import { heard } from '../across/heard.ts'
 import { WHY_NOT_HEARD } from '../across/say.ts'
-import { commonField, ownField, type KeyReading, type MapThing } from '@nexgile/agent-spec/schema'
+import { commonNames, ownField, type KeyReading, type MapThing } from '@nexgile/agent-spec/schema'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost } from '../from-sql/describe.ts'
 import { askableMap, checkExampleEntry } from './examples.ts'
@@ -164,7 +164,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     const leading = leadOf(thing)
     if (names.length === 0) return leading !== undefined && parts.has(leading) ? inPart(leading, keyOfPart(parts.get(leading)!), parts.get(leading)!) : { ok: false, why: failed('partner', [], `"${thing.title}" has no part that leads.`) }
     // the fields of a thing are those of its objects: of the part that counts for them, or of the one that has all of them
-    const has = (part: string) => { const own = fieldsAt(written.get(parts.get(part)!.object) ?? NO_THING); return names.every((name) => own.some(({ field }) => commonField(parts.get(part)!, field) === name)) }
+    const has = (part: string) => { const common = commonNames(parts.get(part)!); const own = new Set(fieldsAt(written.get(parts.get(part)!.object) ?? NO_THING).map(({ field }) => common(field))); return names.every((name) => own.has(name)) }
     const counts = (thing.leads as Record<string, string> | undefined)?.[names[0]!]
     const part = [counts, ...parts.keys()].find((name) => name !== undefined && parts.has(name) && has(name))
     if (part === undefined) return { ok: false, why: failed('partner', [], `No part of "${thing.title}" has ${listed(names)}.`) }
