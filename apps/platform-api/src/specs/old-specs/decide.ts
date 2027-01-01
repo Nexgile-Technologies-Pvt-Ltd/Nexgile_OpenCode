@@ -22,7 +22,7 @@ import { createPoint, dayOf, decidePoint, updatePoint, type OpenPointsEnv } from
 import { holdPages, readPoint, sideRowsOf, sourceName } from '../open-points/store.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { projectOf, requireRuleChecks, sendRules, type RuleChecksEnv } from '../rule-checks/service.ts'
-import { mayAnswer, release } from '../rule-checks/store.ts'
+import { lockSending, mayAnswer, release } from '../rule-checks/store.ts'
 import { projectPeople } from '../authz.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -70,7 +70,7 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const who = { tx, env, ctx, actor, plan }
   if (body.outcome === 'open') {
     const back = seen.filter((d) => d.state !== 'open' || d.decision !== null)
-    await holdPagesOf(tx, plan, back, false)
+    await holdAll(tx, plan, back, false)
     for (const d of back) await takeBack(who, d)
     if (back.length > 0) await said(tx, ctx, actor, plan, 'taken_back', { differences: back.length })
     await queueWork(tx, plan.id)
@@ -84,7 +84,7 @@ export async function decideDifferences(tx: OrgTx, env: DecideEnv, ctx: SpecsCon
   const changed = left.filter((d) => d.shown.today.changed)
   if (changed.length > 0) throw refusal('rule_changed', 'Some of these rules have other words by now. Continue the comparison, then decide.', changed.map((d) => d.id))
   if (outcome === 'handbook') refuseTwoWords(left)
-  await holdPagesOf(tx, plan, left, outcome === 'expert')
+  await holdAll(tx, plan, left, outcome === 'expert')
   if (outcome === 'expert') await askExpert(who, left, body.personId)
   else {
     const reason = await enforceText(tx, body.reason.trim(), OPEN_POINT_LIMITS.reasonChars)
@@ -166,17 +166,23 @@ async function oldWords(tx: OrgTx, plan: PlanRow, d: Seen): Promise<string> {
 }
 
 /**
- * The pages of everything that this can decide, before the first of it: of the points, of the questions to experts, and of the rules that an
- * expert is asked about. Whoever writes a page, or answers for one of its rules, has the page first too (`holdPages`).
+ * Everything that this can decide, held before the first of it: the pages, of the points, of the questions to experts and of the rules that an
+ * expert is asked about, then the points in the order of their numbers. Whoever writes a page or answers for one of its rules has the page first
+ * too (`holdPages`), and whoever decides several points at once takes them in the same order (`holdPoints`). Before all of it comes the lock of
+ * those who send rules to people, as in `sendRules`.
  */
-async function holdPagesOf(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean): Promise<void> {
+async function holdAll(tx: OrgTx, plan: PlanRow, differences: readonly Seen[], isForExpert: boolean): Promise<void> {
   const rows = await decisionsOf(tx, plan)
   const points = differences.flatMap((d) => [...(d.point ? [d.point.number] : []), ...questionsOf(d, rows.filter((r) => isSameDifference(r, d))).values()])
   const pages = isForExpert ? differences.flatMap((d) => (d.shown.today.ruleId !== null && d.documentId ? [d.documentId] : [])) : []
-  if (points.length + pages.length > 0) await holdPages(tx, plan.projectId, { points: [...new Set(points)], pages: [...new Set(pages)] })
+  if (pages.length > 0) {
+    await lockSending(tx)
+    await holdPages(tx, plan.projectId, { points, pages })
+  }
+  if (points.length > 0) await holdPoints(tx, plan.projectId, points)
 }
 
-/** The open point as it is at this moment, held until this is done. Its page is held already (`holdPagesOf`). */
+/** The open point as it is at this moment, held until this is done. Its page is held already (`holdAll`). */
 async function pointNow(tx: OrgTx, id: string): Promise<{ state: OpenPointState; ownerId: string | null; updatedAt: string } | null> {
   const [row] = await tx.named('specs.old_specs.point_now')<{ state: OpenPointState; ownerId: string | null; updatedAt: Date }>`
     select state, owner_user_id as "ownerId", updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${id} for no key update`

@@ -12,10 +12,11 @@
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import type { TransactionSQL } from 'bun'
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, OpenPointDetail, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
-import { whileHeld } from '../../../../test/helpers/at-once.ts'
+import { oneAfterTheOther, whileHeld } from '../../../../test/helpers/at-once.ts'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -425,6 +426,27 @@ describe('what a person says', () => {
       const res = await atOnce(body)
       expect([res.status, res.body?.error ?? null, (await about(s, s.id, 'age')).state]).toEqual([200, null, state])
     }
+  })
+
+  test('several decided at once while somebody decides two of their points in the other order: both are done', async () => {
+    const s = await compared()
+    const [letters, bonus] = [await about(s, s.id, 'letters'), await about(s, s.id, 'bonus')]
+    await decided(s, s.id, { outcome: 'expert', differences: [bonus.id], personId: P.expert.userId })
+    const number = letters.point!.number
+    const question = (await pointRows(s)).find((r) => r.owner === P.expert.userId)!
+    expect(question.number).toBeGreaterThan(number)
+    const held = (of: number) => (theirs: TransactionSQL) => theirs`update open_points set note = note where project_id = ${s.projectId} and number = ${of}`
+    const res = await oneAfterTheOther(w, held(number), () => decide(s, s.id, { outcome: 'code', differences: [bonus.id, letters.id], reason: 'It is old.' }), held(question.number))
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+    expect([(await about(s, s.id, 'letters')).state, (await about(s, s.id, 'bonus')).state]).toEqual(['decided', 'decided'])
+  })
+
+  test('an expert is asked about a rule while somebody else sends rules and then reads its page: both are done', async () => {
+    const s = await compared()
+    const age = await about(s, s.id, 'age')
+    const sending = (theirs: TransactionSQL) => theirs`select pg_advisory_xact_lock(hashtextextended(${`specs.rule_checks:${A}`}, 0))`
+    const res = await oneAfterTheOther(w, sending, () => decide(s, s.id, { outcome: 'expert', differences: [age.id], personId: P.expert.userId }), (theirs) => theirs`select 1 from spec_documents where id = ${s.feature} for no key update`)
+    expect([res.status, res.body?.error ?? null, (await about(s, s.id, 'age')).state]).toEqual([200, null, 'asked'])
   })
 
   test('decided or opened at its open point: the list says the same', async () => {

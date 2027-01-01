@@ -28,6 +28,8 @@ export async function oneAfterTheOther<T>(w: OrgsWorld, first: (tx: TransactionS
     await first(tx)
     answer = start()
     if ((await answeredOrWaiting(w, answer)) === 'answered') throw new Error('the other change did not wait for this one')
+    // before PostgreSQL looks for a circle (after a second) and ends one of the two: a change that begins again by itself would hide it
+    await tx`set local lock_timeout = '700ms'`
     await next(tx)
   })
   return answer!

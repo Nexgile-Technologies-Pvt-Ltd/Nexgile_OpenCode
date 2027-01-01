@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { HANDOVER_KINDS, HandoverPeople, HandoverRequests, HandoverThings, PassOnResult, type HandoverKind, type SpecsRole } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { startAutomationAccessPauses } from '../../automations/access.ts'
@@ -435,6 +436,20 @@ describe('passing on', () => {
     expect((await pass(P.pat, `${projectHand(project.id, con.userId)}`, { left: true, groups: everyKindTo(P.dana, ['rule_check']) })).passed).toBe(1)
     expect((await waiting()).map((c) => c.who)).toEqual([P.dana.userId])
     expect(await people_(P.vic, projectHand(project.id))).toEqual([])
+  })
+
+  test('features, points and rules to check are passed on while somebody sends rules and reads their pages: both are done', async () => {
+    const { kim, project } = await kimWithEverything()
+    const done = await oneAfterTheOther(
+      w,
+      (theirs) => theirs`select pg_advisory_xact_lock(hashtextextended(${`specs.rule_checks:${A}`}, 0))`,
+      () => pass(P.pat, projectHand(project.id, kim.userId), { groups: everyKindTo(P.dana, ['feature', 'open_point', 'rule_check']) }),
+      async (theirs) => {
+        await theirs`select 1 from spec_documents where project_id = ${project.id} order by id for no key update`
+        await theirs`select 1 from open_points where project_id = ${project.id} order by id for no key update`
+      },
+    )
+    expect([done.passed, done.stayed]).toEqual([3, []])
   })
 
   test('what the new person may not look after stays, with the reason', async () => {
