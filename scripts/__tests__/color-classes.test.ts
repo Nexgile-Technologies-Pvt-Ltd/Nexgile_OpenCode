@@ -77,6 +77,21 @@ describe('the line of the focus', () => {
     expect(pale).toEqual([])
   })
 
+  it('is not taken away by the word beside it: `outline-none` also empties each `outline-2` of the same thing, and nothing is drawn', async () => {
+    const isGone = (classes: string) => /(?<![\w:-])outline-none(?![\w-])/.test(classes) && /(?<![\w-])(?:[^\s'"`:]*:)*outline-(?:\d|\[\d)/.test(classes) && !/outline-solid/.test(classes)
+    expect(['outline-none focus-visible:outline-2', 'focus-visible:outline-2', 'outline-none focus-visible:ring-2', 'outline-none aria-pressed:outline-2 aria-pressed:outline-solid', 'outline-2 focus-visible:outline-none'].map(isGone)).toEqual([true, false, false, false, false])
+    const gone: string[] = []
+    for (const folder of [...SOURCES, 'apps/agent-console/src']) {
+      for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(root, folder) })) {
+        if (file.includes('__tests__')) continue
+        const text = await Bun.file(join(root, folder, file)).text()
+        if (!text.includes('outline-none')) continue
+        for (const [classes] of text.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g)) if (isGone(classes)) gone.push(`${folder}/${file}: ${classes.slice(0, 120)}`)
+      }
+    }
+    expect(gone).toEqual([])
+  })
+
   it('does not take the colour of a filled button either: it is made for the words on it, and has less than 3 to 1 on a dark page in six of the themes', async () => {
     expect(focusLines('.a { &:focus-visible { outline: 2px solid var(--x); } &:not(:focus-visible) { box-shadow: none; } } .b:focus { color: red; border-color: blue }')).toEqual(['outline: 2px solid var(--x)', 'border-color: blue'])
     const pale: string[] = []
