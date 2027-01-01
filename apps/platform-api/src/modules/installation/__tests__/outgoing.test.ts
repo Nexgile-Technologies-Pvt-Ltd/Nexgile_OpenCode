@@ -20,6 +20,7 @@ const MADE_UP = 'a made-up service on the machine of a developer; the configurat
 const GIVEN = 'the fetch of `packagesEnv` (env.ts), which names the kind'
 const INSIDE: Readonly<Record<string, string>> = {
   'code-index/hosted/search/copies.ts': OWN_PROGRAM,
+  'data-connections/own-sign-in.ts': 'the way of the connection (data-connections/line.ts), which names the kind',
   'incidents/development.ts': MADE_UP,
   'knowledge/connections/development.ts': MADE_UP,
   'knowledge/embed/service.ts': OWN_PROGRAM,
