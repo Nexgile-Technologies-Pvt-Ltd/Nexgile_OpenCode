@@ -36,9 +36,9 @@ export interface AskableThing {
   parts: readonly AskablePart[]
   /** Which part has a field of the thing, and how it calls it. */
   from: Readonly<Record<string, { part: string; field: string }>>
-  /** Fields that several parts have, and nobody has decided which of them counts: with the names of these parts. `from` names the first one. */
+  /** Fields that several parts have, and nobody has decided which of them counts: with the names of these parts. `from` names the first one. The common key is none of them. */
   open: Readonly<Record<string, readonly string[]>>
-  /** Each field that several parts have, with its name in each of them. The one of which an answer has the value (`from`) is the first. */
+  /** Each field that several parts have, with its name in each of them, without the common key. The one of which an answer has the value (`from`) is the first. */
   shared: Readonly<Record<string, ReadonlyArray<{ part: string; field: string }>>>
   /** Fields for which somebody has decided, and the part that counts is not there for whoever asks. They hear whose value they get, and neither that there is another one nor that nobody has decided. */
   elsewhere: readonly string[]
@@ -68,6 +68,12 @@ export function placeOf({ id, thing }: Pick<AskableTable, 'id' | 'thing'>, colum
 const nameOf = (from: AskableThing['from'], part: string, field: string): string | undefined => Object.keys(from).find((name) => from[name]!.part === part && from[name]!.field === field)
 const mayJoin = ({ fields }: AskableTable, names: readonly string[]): boolean => names.every((name) => rightsOf(own(fields, name)).includes('join'))
 
+/** Whether a field is the number by which these parts know each other's records. They write it in their own ways, and nobody has to decide which of them counts. */
+const isTheirKey = (all: ReadonlyArray<{ part: AskablePart; field: string }>): boolean => {
+  const [{ part, field }] = all as [{ part: AskablePart; field: string }]
+  const [at, of] = [part.key.fields.indexOf(field), part.key.fields.length]
+  return at >= 0 && all.every((one) => one.part.key.fields.length === of && one.part.key.fields.indexOf(one.field) === at)
+}
 /**
  * `tableOf`: the object as a table, or null when nobody may ask it today. `has`: whether the question can go to a connection. `linked`: the fields of an object by which links of the map find it.
  * `elsewhere`: fields of which the part that counts was left out of `thing`, because this person may not ask its source.
@@ -108,8 +114,9 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     const first = decided === undefined ? all[0] : all.find(({ part }) => part.name === decided)
     if (!first) continue
     take(name, first.part, first.field)
-    if (all.length > 1) shared[name] = [first, ...all.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
-    if (decided === undefined && all.length > 1 && !elsewhere.includes(name)) open[name] = all.map(({ part }) => part.name)
+    if (all.length < 2 || isTheirKey(all)) continue
+    shared[name] = [first, ...all.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
+    if (decided === undefined && !elsewhere.includes(name)) open[name] = all.map(({ part }) => part.name)
   }
   /** A field of this part and of no other one. Where the thing has another one of this name, the part stands in front of it: `crm_id`. */
   const nameIn = (part: AskablePart, field: string): string => {

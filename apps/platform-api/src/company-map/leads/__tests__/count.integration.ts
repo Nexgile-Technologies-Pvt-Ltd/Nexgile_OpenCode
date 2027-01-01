@@ -1,5 +1,8 @@
 /** ONE-5 (#2445): how many records differ, counted over two real databases: the same numbers that were planted by hand, in whose name, when again, and what is kept. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { ownProcess } from '@nexgile/agent-runtime/own-process'
+import { DIFFER_PROCESS } from '@nexgile/data-across/differ'
+import type { ClosedProcess } from '@nexgile/data-across/match'
 import { CLIENTS, type ClientsWorld, clientsWorld, PLANTED } from './clients-world.ts'
 
 let w: ClientsWorld
@@ -18,7 +21,7 @@ describe('the numbers', () => {
     expect([fields.things, fields.part, fields.rows]).toEqual([CLIENTS, null, { crm: { all: CLIENTS + PLANTED.withoutKey, without: PLANTED.withoutKey, twice: 0 }, erp: { all: inBoth, without: 0, twice: 0 } }])
     const { name, country, in_charge: inCharge } = await fieldsOf()
     expect(name).toMatchObject({ beside: 'crm', compared: inBoth, differ: PLANTED.name, spelling: PLANTED.spelling, apart: 0 })
-    expect(country).toMatchObject({ beside: 'erp', compared: inBoth - PLANTED.countryEmpty, differ: PLANTED.country, spelling: 0, parts: { erp: { there: inBoth, filled: inBoth - PLANTED.countryEmpty }, crm: { filled: inBoth, alone: PLANTED.countryEmpty } } })
+    expect(country).toMatchObject({ beside: 'erp', compared: inBoth - PLANTED.countryEmpty, differ: PLANTED.country, spelling: 0, parts: { erp: { there: inBoth, filled: inBoth - PLANTED.countryEmpty }, crm: { filled: inBoth, alone: PLANTED.countryEmpty + PLANTED.onlyInCrm } } })
     // nobody has decided: the one that leads the thing is held beside the other
     expect(inCharge).toMatchObject({ beside: 'crm', differ: PLANTED.inCharge, parts: { crm: { newest: PLANTED.newerInCrm }, erp: { newest: PLANTED.inCharge - PLANTED.newerInCrm } } })
   }, 60_000)
@@ -42,8 +45,8 @@ describe('when it is counted again', () => {
   test('another system that leads changes no number of two systems', async () => {
     const before = await asked()
     await w.a.change('thing/client', { leads: { name: 'erp', country: 'erp' } })
-    // the text is another one, and the clock has not looked yet
-    expect(await w.count()).toBe('gone')
+    // also before the clock has looked at the new text
+    expect(await w.count()).toBe('still_right')
     await w.look()
     expect(await w.count()).toBe('still_right')
     expect([await asked(), (await w.row())!.fields.fields.length]).toEqual([before, 4])
@@ -61,6 +64,30 @@ describe('when it is counted again', () => {
     expect(await w.count()).toBe('counted')
     expect((await fieldsOf()).name).toMatchObject({ differ: PLANTED.name })
   }, 60_000)
+})
+
+describe('something happens while it is counted', () => {
+  /** What is done when the lists are read and before the numbers are written, a second later. */
+  const meanwhile = (does: () => Promise<unknown>): ClosedProcess => ({ async run(...given) { w.a.x.w.clock.now += 1_000; await does(); w.a.x.w.clock.now += 1_000; return ownProcess(DIFFER_PROCESS).run(...given) } })
+  const isDue = async () => { const row = (await w.row())!; return [row.fields_asked_at !== null, row.fields_next_at.getTime() <= w.a.x.w.clock.now] }
+  test('somebody wants new numbers: these are not theirs, and it is counted once more for them', async () => {
+    await w.pass(7 * 24 * HOUR)
+    expect(await w.count({ own: meanwhile(() => w.ask()) })).toBe('counted')
+    expect(await isDue()).toEqual([true, true])
+    expect(await w.count()).toBe('counted')
+    expect(await isDue()).toEqual([false, false])
+  })
+  test('somebody waits, and another text is approved: they get numbers, and what the new text says is counted next', async () => {
+    await w.ask()
+    await w.a.change('thing/client', { leads: { name: 'crm', country: 'erp' } })
+    expect(await w.count()).toBe('counted')
+    expect(await isDue()).toEqual([false, false])
+    await w.ask()
+    expect(await w.count({ own: meanwhile(async () => { await w.a.change('thing/client', { leads: { name: 'crm', country: 'crm' } }); await w.look() }) })).toBe('counted')
+    expect(await isDue()).toEqual([false, true])
+    expect(await w.count()).toBe('still_right')
+    await w.a.change('thing/client', { leads: { name: 'erp', country: 'erp' } })
+  })
 })
 
 describe('a part of very many', () => {

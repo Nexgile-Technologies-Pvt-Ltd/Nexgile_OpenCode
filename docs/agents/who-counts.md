@@ -52,6 +52,10 @@ nothing from the answer: it is said that it could not be asked.
 **About many records**, such as a sum or a split by country. Each field has the values of one system, and a sum never mixes two. Below the answer stands of how many records the systems say two
 things, out of the last count. For a total over a field of which nobody has decided, the same question is asked with the value of each other system too, and both totals are named.
 
+**One system for each country.** Two companies of a group can have an ERP each, and a customer is in one of them. A field has one leading system all the same. A question about a customer that only the
+other one has gets the value of that one, and says whose it is. A total has the values of the leading system alone, and says of how many records it has none while another system has one. Who wants both in
+one number defines it in the map for each of the two and adds them up: then it says so itself.
+
 The sentences are made in `packages/data-across/src/differ/tell.ts`, and stand first in what a chat reads (`differs` of an answer).
 
 ## When two values are the same

@@ -47,6 +47,14 @@ describe('a thing as a table', () => {
     expect(customerOf(world(thing({ leads: undefined }))).thing).toMatchObject({ open: { name: ['crm', 'erp', 'support'], country: ['crm', 'erp', 'support'] }, from: { name: { part: 'crm' } } })
     expect(Object.keys(customerOf(world({}, { ...ACROSS, connections: ['crm', 'support'] })).fields)).not.toContain('country')
   })
+  test('the number by which the parts know each other, also under one name, is none of which somebody has to decide', () => {
+    const { crm, erp, support } = COMPANY.things!.customer!.in
+    const both = (field: string) => customerOf(world(thing({ leads: undefined, in: { crm, erp: { ...erp, fields: { ...erp!.fields, account_no: field } }, support } }))).thing!
+    expect([both(erp!.key as string).open, both(erp!.key as string).shared].map((one) => Object.hasOwn(one, 'account_no'))).toEqual([false, false])
+    expect(both(erp!.key as string).from.account_no).toEqual({ part: 'crm', field: 'account_no' })
+    // another number of the ERP that is called the same is another one
+    expect(both('country').open).toHaveProperty('account_no', ['crm', 'erp'])
+  })
   test('money comes with the currency of its own row', () => {
     const { kna1, account } = COMPANY.objects
     const money = (currency_field: string) => ({ ...kna1!.fields, credit_limit: { ...kna1!.fields.credit_limit!, currency: undefined, currency_field }, currency: { type: 'string', title: 'Currency', agents_may: ['show', 'group'] } })

@@ -1,6 +1,6 @@
 /** ONE-5 (#2445): what stands below a sum: that it has the values of one system alone, of how many records the systems say two things, and what it would be with the other one where nobody has decided. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CLIENTS, type ClientsWorld, clientsWorld, PLANTED } from './clients-world.ts'
+import { CLIENTS, type ClientsWorld, clientsWorld, IN, MAP, PLANTED } from './clients-world.ts'
 
 let w: ClientsWorld
 let day = ''
@@ -25,7 +25,7 @@ describe('below an answer over many records', () => {
     expect(answer!.rows).toEqual([['AT', String(PLANTED.country)], ['DE', String(inBoth - PLANTED.country - PLANTED.countryEmpty)], [null, String(CLIENTS + PLANTED.withoutKey - inBoth + PLANTED.countryEmpty)]])
     expect(answer!.differs).toEqual([
       `Country: the systems say two different things about ${PLANTED.country} of ${many(inBoth - PLANTED.countryEmpty)} records of "Client". ERP counts. Counted on ${day}.`,
-      `Country: ${PLANTED.countryEmpty} of ${many(CLIENTS)} records of "Client" have none in ERP and one in another system. They are not in this answer, because ERP counts.`,
+      `Country: ${PLANTED.countryEmpty + PLANTED.onlyInCrm} of ${many(CLIENTS)} records of "Client" have none in ERP and one in another system. That one is not in this answer, because ERP counts.`,
     ])
     // out of numbers that are there already: each source was asked once
     expect([...new Set((await w.a.sent(question.id)).map(({ part, name }) => `${part} ${name}`))]).toHaveLength(2)
@@ -37,6 +37,13 @@ describe('below an answer over many records', () => {
     // of two systems the same records differ, whichever of them counts
     expect(answer!.differs).toEqual([`Country: the systems say two different things about ${PLANTED.country} of ${many(inBoth - PLANTED.countryEmpty)} records of "Client". CRM counts. Counted on ${day}.`])
     await w.a.change('thing/client', { leads: { name: 'crm', country: 'erp' } })
+  })
+  test('the systems find each other by another rule since then: what was counted is about other pairs, and no number is said', async () => {
+    const { in: then } = MAP['thing/client'] as { in: typeof IN }
+    await w.a.change('thing/client', { in: { ...then, crm: { object: 'crm-client', key: 'no', zeros: 'none' } } })
+    expect((await w.a.ask(BY_COUNTRY)).answer!.differs).toEqual([])
+    await w.a.change('thing/client', { in: then })
+    expect((await w.a.ask(BY_COUNTRY)).answer!.differs).toHaveLength(2)
   })
   test('a total of which nobody has decided: with both values, and who can decide', async () => {
     const { question, answer } = await w.a.ask('select sum(discount) as total from client')

@@ -51,6 +51,11 @@ describe('a question about one record', () => {
     expect(said).toEqual(['Person in charge of "Nordwerk GmbH": CRM says "Berg", and ERP says "Lind". This answer has the one of CRM. Nobody has decided which of them counts. Olivia Owner can.'])
     expect(notes).toEqual(['"Person in charge" of Customer stands in "crm" and "erp", and nobody has decided which of them counts. This answer has the value of "crm". Say so.'])
   })
+  test('one system for each country, and a customer is in one of them alone: its value is heard, and whose it is', async () => {
+    const { rows, said } = await ask("select name, credit_limit from customer where no = 'C-0002'", { sources: await made({ debtors: [{ kunnr: '0001', name1: 'Nordwerk GmbH', credit_limit: '1000' }] }) })
+    expect(rows).toEqual([['Lind AG', null]])
+    expect(said).toEqual(['Credit limit of "Lind AG": ERP, which counts, has none, so this is the one of Shop.'])
+  })
   test('the system that counts has none: the other one is named, and that it is not the one that counts', async () => {
     const { rows, said, answers } = await ask("select name, country from customer where no = 'C-0003'")
     expect(rows).toEqual([['Kern KG', null]])
@@ -174,7 +179,7 @@ describe('an answer that is not about single records', () => {
     expect(sayCounted({ used: country!.one, numbers, ...counted }, TELLING)).toEqual(['Country: the systems say two different things about 12 of 11,870 records of "Customer". ERP counts. Counted on 2026-12-31.'])
     expect(sayCounted({ used: limit!.one, numbers: { ...numbers, field: 'credit_limit', parts: { ...numbers.parts, shop: { ...numbers.parts.crm!, alone: 7 } } }, ...counted }, TELLING)).toEqual([
       'Credit limit: the systems say two different things about 12 of 11,870 records of "Customer". ERP counts, and nothing of another system is in this sum. Counted on 2026-12-31.',
-      'Credit limit: 7 of 11,970 records of "Customer" have none in ERP and one in another system. They are not in this answer, because ERP counts.',
+      'Credit limit: 7 of 11,970 records of "Customer" have none in ERP and one in another system. That one is not in this answer, because ERP counts.',
     ])
     expect(sayCounted({ used: country!.one, numbers: { ...numbers, differ: 0 }, ...counted }, TELLING)).toEqual([])
     expect(sayCounted({ used: country!.one, numbers: null, ...counted }, TELLING)).toEqual([])

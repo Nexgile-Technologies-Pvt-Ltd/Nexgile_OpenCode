@@ -33,8 +33,8 @@ describe('how many records differ', () => {
       field: 'name', beside: 'crm', compared: 4, differ: 1, spelling: 1, apart: 0,
       parts: { crm: { there: 4, filled: 4, alone: 0, differ: 0, spelling: 0, apart: 0, newest: 1 }, erp: { there: 4, filled: 4, alone: 0, differ: 1, spelling: 1, apart: 0, newest: 0 } },
     })
-    // the CRM has no country of C-3: nothing that differs, but something that is missing
-    expect(country).toMatchObject({ beside: 'erp', compared: 3, differ: 1, spelling: 0, parts: { crm: { there: 4, filled: 3, alone: 0, differ: 1, newest: 1 }, erp: { filled: 4, differ: 0 } } })
+    // the CRM has no country of C-3: nothing that differs, but something that is missing. The ERP, which counts, has no such record as the fifth one, whose country the CRM has
+    expect(country).toMatchObject({ beside: 'erp', compared: 3, differ: 1, spelling: 0, parts: { crm: { there: 4, filled: 3, alone: 1, differ: 1, newest: 1 }, erp: { filled: 4, differ: 0 } } })
     // one part alone has it, so there is nothing to hold it against
     expect(limit).toMatchObject({ compared: 0, differ: 0, parts: { erp: { there: 0 } } })
   })
@@ -42,6 +42,13 @@ describe('how many records differ', () => {
   test('the value of the part that counts is missing, and another one has it', () => {
     const { fields: [, country] } = look([[['C-1', 'a', 'DE', OLD]], [['1', 'a', ' ', null, OLD]]])
     expect(country).toMatchObject({ compared: 0, differ: 0, parts: { crm: { filled: 1, alone: 1 }, erp: { filled: 0, alone: 0 } } })
+  })
+
+  test('one system for each country: of each record the one that has it is heard, and how many the one that counts does not have', () => {
+    const { fields: [, country, limit] } = look([[['C-1', 'a', null, OLD], ['C-2', 'b', null, OLD], ['C-3', 'c', null, OLD]], [['1', 'a', 'DE', '5', OLD]], [['2', 'FR', '7', 'EUR'], ['3', 'FR', '9', 'EUR']]])
+    for (const one of [country, limit]) expect(one).toMatchObject({ beside: 'erp', compared: 0, differ: 0, parts: { shop: { alone: 2 }, erp: { alone: 0 } } })
+    // the share of filled ones stays a share of the records that a system has
+    expect(country!.parts['erp']).toMatchObject({ there: 1, filled: 1 })
   })
 
   test('three systems, three values: one record that differs', () => {
