@@ -690,6 +690,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'library_skill_installs.user_id',
     'notification_preferences.user_id',
     'data_schedules.person_id',
+    // USE-10: their own questions to the company map
+    'company_map_asked.person_id',
     'studio_finding_choices.user_id',
     'notifications.user_id',
     'push_devices.user_id',

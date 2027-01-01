@@ -22,7 +22,7 @@ import {
   CODE_RULE_LIMITS,
   DATA_DEFAULTS,
   DATA_LIMITS,
-  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS,
+  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -317,6 +317,7 @@ import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/expla
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
 import { TOO_OLD_MS as CHAT_TOO_OLD_MS } from '../../apps/platform-api/src/cowork/chat/desk.ts'
+import { MAP_ASK_SECONDS } from '../../apps/platform-api/src/company-map/ask/answer.ts'
 import { TALK_DAYS_KEPT } from '../../apps/platform-api/src/cowork/talk/minutes.ts'
 import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/routes.ts'
 import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
@@ -532,6 +533,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['pullRequests.*', 'PRQ-4'],
   ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
+  ['companyMap.ask', 'USE-10'],
+  ['companyMap.ask.*', 'USE-10'],
   ['data.notes', 'WIS-5'],
   ['data.addNote', 'WIS-5'],
   ['data.updateNote', 'WIS-5'],
@@ -2686,6 +2689,7 @@ function dataArea(): LimitArea {
   const [d, usual] = [DATA_LIMITS, DATA_DEFAULTS]
   const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'WIS-4' })
   const noted = (...of: Parameters<typeof row>): Limit => ({ ...row(...of), owner: 'WIS-5' })
+  const asks = (...of: Parameters<typeof row>): Limit => ({ ...row(...of), owner: 'USE-10' })
   const invalid = '400 `validation_failed`'
   const size = (from: number, to: number) => `${bytesInWords(from)} to ${bytesInWords(to)}`
   const notAsked = (reason: string) => `the question is not asked, and stands in the record with ${code(reason)}`
@@ -2715,6 +2719,10 @@ function dataArea(): LimitArea {
       noted('How long the record of the times is kept', 'time', `${num(DATA_PAGE_LIMITS.runsKeptDays)} days`, 'it is deleted'),
       noted('Notes that an agent gets at once', 'question', num(RUNNER_DATA_LIMITS.notes), 'those that fit come first, and it is said that there are more'),
       row('How long the record of the questions is kept', 'question', `${num(d.questionsKeptDays)} days`, 'it is deleted'),
+      asks('The length of a question to the company map', 'question', `${num(MAP_ASK_LIMITS.questionChars)} characters`, invalid),
+      asks('Questions that a question goes on from', 'question', num(MAP_ASK_LIMITS.follows), 'the older ones are not told to the model'),
+      asks('How long a question to the company map is worked on', 'question', duration(MAP_ASK_SECONDS), 'it ends with `timeout`, and can be asked once more'),
+      asks('Questions to the company map that are kept', 'person', `${num(MAP_ASK_LIMITS.kept)}, for ${num(MAP_ASK_LIMITS.keptDays)} days`, 'the oldest ones are deleted'),
     ],
   }
 }

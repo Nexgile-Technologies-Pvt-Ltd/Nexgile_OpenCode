@@ -45,6 +45,7 @@ import { storageHandlers } from './modules/storage/handlers.ts'
 import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
+import { mapAskHandlers } from './company-map/ask/handlers.ts'
 import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
@@ -317,6 +318,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...publicationHandlers(deps),
     ...allWorkHandlers(deps),
     ...talkHandlers(deps),
+    ...mapAskHandlers(deps),
     ...sharedChatHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),

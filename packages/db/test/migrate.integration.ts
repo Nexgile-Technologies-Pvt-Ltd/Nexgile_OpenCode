@@ -126,6 +126,7 @@ describe('bun run db:migrate', () => {
       'comment_command_repositories',
       'comment_commands',
       'commit_signing_keys',
+      'company_map_asked',
       'computer_rules',
       'computers',
       'config_table_rows',

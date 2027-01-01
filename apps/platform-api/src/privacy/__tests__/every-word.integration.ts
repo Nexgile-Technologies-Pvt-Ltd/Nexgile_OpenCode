@@ -59,6 +59,7 @@ import { registerSavedViewsExportPart } from '../../specs/work-items/views-expor
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerMapAskExportParts } from '../../company-map/ask/privacy.ts'
 import { registerPublishedPagesExportPart } from '../../modules/publications/privacy.ts'
 import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
@@ -112,6 +113,7 @@ beforeAll(async () => {
   registerBenefitExportParts()
   registerWikiExportParts(null)
   registerDataExportParts()
+  registerMapAskExportParts()
   registerRunChangesExportPart()
   registerCoworkThreadsExportPart()
   registerWorkspaceLineExportPart()

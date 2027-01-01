@@ -3,12 +3,13 @@
  *
  * - `data.check` checks one connection and reads what is in it (check.ts).
  * - `data.due`, once a minute: orders the check of a day and those whose program was stopped, ends questions that nobody waits for any more, takes entries
- *   out of the record whose 180 days are over, and looks what is to be asked by the clock (clock.ts, WIS-5).
+ *   out of the record whose 180 days are over and questions to the company map whose 90 days are over, and looks what is to be asked by the clock (clock.ts, WIS-5).
  * - `data.by_clock` asks one of those and sends its answer.
  *
  * With `cloud.data_agent` off for an organisation none of its databases is called.
  */
-import { DATA_LIMITS, DATA_PAGE_LIMITS } from '@nexgile/platform-client'
+import { DATA_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS } from '@nexgile/platform-client'
+import { dropOldAsked } from '../company-map/ask/store.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { beginCheck, CHECK_JOB, check } from './check.ts'
 import { tellAsked } from './ask.ts'
@@ -32,7 +33,9 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
     return {
       due: orgs.length === 0 ? [] : await dueConnections(tx, orgs, at, IN_A_LOOK),
       forgotten: await forgottenQuestions(tx, before, IN_A_LOOK),
-      dropped: (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)),
+      dropped: (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)) +
+        // USE-10: what people asked the company map
+        (await dropOldAsked(tx, new Date(at.getTime() - MAP_ASK_LIMITS.keptDays * DAY_MS), 5_000)),
     }
   }, { name: 'data.due' })
   let stopped = 0

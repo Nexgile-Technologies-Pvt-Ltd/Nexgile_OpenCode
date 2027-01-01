@@ -3948,15 +3948,17 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 
 ### cloud.company_map
 
-Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations).
+Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well where
+`cloud.ai` is, and its questions need `cloud.data_agent` too.
 
-- **When**: the [company map](../cloud/company-map-words.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, or its lists make the
-  database slow.
+- **When**: the [company map](../cloud/company-map-ask.md) shows somebody what they may not see, a draft counts as an answer, its numbers are wrong, it costs more than it
+  should, or its lists make the database slow.
 - **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
   `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
-- **What people see**: Map is not in the app, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
-- **What keeps working**: everything else. Databases are asked as before, and chats, Studio and Specs take their meaning from where they took it before. What was
-  written and approved in the map stays, and is there again when the switch is on.
+- **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.
+- **What keeps working**: everything else: chats, Studio, Specs, the databases that a chat can ask and the answers that people kept. A question that is answered at that
+  moment ends by itself, within two and a half minutes. What was written and approved in the map stays, and is there again when the switch is on; what people asked is deleted after 90 days as
+  always.
 
 ### cloud.pull_request_page
 

@@ -2696,6 +2696,9 @@
   "data_connection_people": {
     "optional": true
   },
+  "company_map_asked": {
+    "optional": true
+  },
   "data_connections": {
     "optional": true
   },

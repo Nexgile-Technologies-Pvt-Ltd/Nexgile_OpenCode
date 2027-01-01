@@ -11,11 +11,11 @@ import { askedRepositories } from '../../code-index/hosted/store.ts'
 import { ABOUT_SIGNS, lookAtChat } from '../message-rules/quick-chat.ts'
 import { type AskedFor, closedToModel, modelsAllowedFor } from '../rule-sets/hold.ts'
 import { personalWorkspaceId } from '../runners/store.ts'
-import { askModel, chatModelsOf, ChatProblem, costOfChars, costOfQuestion, offeredModels, pricedModel, type ChatModel, type ChatQuestion, type ChatReply } from './cowork-models.ts'
+import { ABOUT_COMPANY_DATA, askModel, chatModelsOf, ChatProblem, costOfChars, costOfQuestion, offeredModels, pricedModel, type ChatModel, type ChatQuestion, type ChatReply } from './cowork-models.ts'
 import { scriptedModel } from './made-up-model.ts'
 import { AI_KEY_LABEL, readAiPolicy } from './service.ts'
 
-type Prompt = ChatQuestion & { modelId?: string; rules?: CoworkRulesKnown; code?: CoworkCodeAsk }
+type Prompt = ChatQuestion & { modelId?: string; rules?: CoworkRulesKnown; code?: CoworkCodeAsk; data?: true }
 export interface Connection {
   id: string; preset_id: string; provider_type: string; base_url: string | null
   models: string[]; default_model: string | null; key_ciphertext: Uint8Array
@@ -187,7 +187,7 @@ async function rulesForCode(deps: AppDeps, { orgId, userId, model, repositoryIds
 }
 
 /** `mayGoOn`: whether the person is still signed in and may still ask, for an answer that takes several questions to the model. */
-export async function coworkResponse(deps: AppDeps, orgId: string, userId: string, input: Prompt, signal: AbortSignal, mayGoOn: () => Promise<boolean>): Promise<StreamOutput> {
+export async function coworkResponse(deps: AppDeps, orgId: string, userId: string, input: Prompt, signal: AbortSignal, mayGoOn: () => Promise<boolean>, mayAskData: () => Promise<boolean> = async () => false): Promise<StreamOutput> {
   const selected = await deps.db.withOrg(orgId, tx => resolveModel(deps, tx, userId, input.modelId), { userId, name: 'cowork.model' })
   if ('error' in selected) return { contentType, body: JSON.stringify({ error: selected.error }) + '\n' }
   const { apiKey, model, asked, priced, preset, reads } = selected
@@ -226,10 +226,13 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
           return 'end' in held ? { line: { error: 'budget', end: held.end } } : held
         }
         const scripted = scriptedModel(deps.config.directModelFakeUrl, asked)
+        // USE-10: a browser that can show the answer, and a person who may ask a database here
+        const offersData = input.data === true && (await mayAskData())
+        const more = [...(offersData ? [ABOUT_COMPANY_DATA] : []), ...(looked.hasSigns ? [ABOUT_SIGNS] : [])]
         if (input.code && deps.hostedCode.isOn(orgId)) {
           let round = 0
           return await answerAboutCode({
-            code: deps.hostedCode, who: { orgId, userId }, mayGoOn, asked: scripted?.asked ?? asked, model, reads, priced, question, ask: input.code, more: looked.hasSigns ? [ABOUT_SIGNS] : [],
+            code: deps.hostedCode, who: { orgId, userId }, mayGoOn, asked: scripted?.asked ?? asked, model, reads, priced, question, ask: input.code, more, offersData,
             ...(await rulesForCode(deps, { orgId, userId, model, repositoryIds: input.code.repositoryIds })),
             options: { apiKey, ...(scripted && { fetch: scripted.fetch }) }, signal: stop, isLate: () => late.aborted && !signal.aborted && !abort.signal.aborted, now: deps.now,
             hold: chars => hold(costOfChars(asked, chars)),
@@ -241,10 +244,10 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
         if ('line' in held) return emit(held.line)
         purseId = held.purseId
         emit({ model })
-        const { usage, scope, cut } = await askModel(scripted?.asked ?? asked, question, {
-          instructions: looked.hasSigns ? `${instructions} ${ABOUT_SIGNS}` : instructions, apiKey, signal: stop, onText: text => emit({ text }), ...(scripted && { fetch: scripted.fetch }),
+        const { usage, scope, data, cut } = await askModel(scripted?.asked ?? asked, question, {
+          instructions: [instructions, ...more].join(' '), offersData, apiKey, signal: stop, onText: text => emit({ text }), ...(scripted && { fetch: scripted.fetch }),
         })
-        emit({ done: true, scope, ...(cut && { cut }) })
+        emit({ done: true, scope, ...(data && { data }), ...(cut && { cut }) })
         await record(usage)
       } catch (cause) {
         failed(cause)

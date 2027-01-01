@@ -390,6 +390,7 @@ import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
 import { dataEnv } from './data-connections/env.ts'
 import { registerDataJobs } from './data-connections/jobs.ts'
 import { registerDataExportParts } from './data-connections/privacy.ts'
+import { registerMapAskExportParts } from './company-map/ask/privacy.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -1673,6 +1674,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWikiExportParts(deps.git)
     // WIS-4: the databases that a chat can ask, and what a person asked them
     registerDataExportParts()
+    registerMapAskExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

@@ -1,0 +1,428 @@
+/**
+ * USE-10 (#2474): one question of one person, from its words to the card (docs/cloud/company-map-ask.md). The page Ask, Home and the chat without a workspace use it, and so can a chat program:
+ * there is no second way.
+ *
+ * - **Rights.** The source is asked the one way that every question to a database goes (data-connections/ask.ts): the same check of the statement, hidden columns, limits, record
+ *   and audit log. Before each step it is asked again whether the person is signed in and may still ask.
+ * - **Money.** Each question to the model is held and counted by itself, as in the chat without a workspace.
+ * - **Once.** Whoever asks makes the id. A second request with it waits for the first one; a copy of the service that is gone is replaced by the next request, which goes on with
+ *   the statements when they were there already.
+ * - **The same question, the same way of counting.** What was counted for these words before, or is kept as a page under them, is counted again without a model, as long as
+ *   nobody wrote another meaning down since.
+ * - **No number of the model.** The card is made from the rows (`makeAnswer`); what the model says beside it has to pass words.ts; why there is no answer is said by the app.
+ *
+ * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
+ */
+import type { Message } from '@earendil-works/pi-ai'
+import { isDbUnavailable, type OrgTx, throughOutage } from '@nexgile/db'
+import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
+import { shortId } from '@nexgile/shared/databases'
+import { askForAnswer } from '../../data-connections/answers.ts'
+import { ask } from '../../data-connections/ask.ts'
+import type { DataEnv } from '../../data-connections/env.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
+import { askOnce, ChatProblem, costOfChars, messagesOf, talkOf } from '../../modules/ai-settings/cowork-models.ts'
+import { scriptedModel } from '../../modules/ai-settings/made-up-model.ts'
+import { ownTexts } from '../../modules/message-rules/own-texts.ts'
+import { ABOUT_SIGNS, lookAtChat } from '../../modules/message-rules/quick-chat.ts'
+import { usageOf } from '../../cowork/code-questions/answer.ts'
+import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
+import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor } from './sources.ts'
+import * as asked from './store.ts'
+import { daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
+
+/** Questions to the model, and how long it may look before it has to end. */
+const ROUNDS = 7
+const LOOK_MS = 50_000
+export const MAP_ASK_SECONDS = 150
+const LONGEST_MS = MAP_ASK_SECONDS * 1000
+const CALLS_AT_ONCE = 6
+const MOST_TOKENS = 4_000
+/** Of the list of what can be answered, for the model. */
+const OFFERED = 60
+/** So long a copy of the service has a question without a sign of life. */
+export const HOLD_MS = 20_000
+const BEAT_MS = 4_000
+const WAIT_MS = 500
+const OUTAGE_MS = 60_000
+/** As on a page (pages-handlers.ts): what was said about a number holds for so long. */
+const SAID_HOLDS_MS = 12 * 3600_000
+const DAY_MS = 86_400_000
+/** What every question to a model of this page is counted under in the use of AI. */
+export const MAP_ASK_SOURCE = 'company_map'
+
+export interface MapAsking {
+  orgId: string
+  userId: string
+  /** The person looks after the connections. */
+  manages: boolean
+  id: string
+  /** Undefined: the one with this id is opened again. */
+  question: string | undefined
+  follows: string | null
+  timeZone: string
+  modelId?: string | undefined
+  rules?: CoworkRulesKnown | undefined
+  /** Whether the person is still signed in and may still ask. */
+  mayGoOn(): Promise<boolean>
+  signal: AbortSignal
+  emit(line: MapAskLine): void
+}
+
+type Ending = Pick<MapAnswer, 'result'> & Partial<Pick<MapAnswer, 'card' | 'connection' | 'reasons' | 'closest' | 'which' | 'no' | 'isAgain'>>
+type Failing = { error: string; end?: Extract<MapAskLine, { error: string }>['end'] }
+interface Took {
+  model: string | null
+  rounds: number
+  usd: number | null
+}
+/** Another copy has the question now, or the person took it away. */
+class Lost extends Error {}
+
+/** Throws nothing: whatever happens is a line. */
+export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Promise<void> {
+  const begun = performance.now()
+  const stop = new AbortController()
+  const late = AbortSignal.timeout(LONGEST_MS)
+  const signal = AbortSignal.any([q.signal, stop.signal, late])
+  const by = crypto.randomUUID()
+  const { orgId, userId, id } = q
+  const asker = { userId, manages: q.manages }
+  const inOrg = <T>(name: string, run: (tx: OrgTx) => Promise<T>): Promise<T> => throughOutage(() => deps.db.withOrg(orgId, run, { userId, name: `map_ask.${name}` }), { forMs: OUTAGE_MS })
+  const now = () => new Date(deps.now())
+  const until = () => new Date(deps.now() + HOLD_MS)
+  const took: Took = { model: null, rounds: 0, usd: 0 }
+  let isHeld = false
+
+  const beat = setInterval(() => {
+    if (!isHeld) return
+    deps.db.withOrg(orgId, (tx) => asked.goOnHolding(tx, id, by, until()), { userId, name: 'map_ask.hold' }).then((still) => { if (!still && isHeld) stop.abort(new Lost()) }).catch(() => undefined)
+  }, BEAT_MS)
+
+  async function finish(row: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): Promise<void> {
+    // a number is given to whoever may have it at this moment
+    if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
+    isHeld = false
+    const ended = await inOrg('end', (tx) => asked.endAsked(tx, id, by, { state: ending.result, reasons: ending.reasons ?? [], ...took, at: now() }))
+    if (!ended) throw new Lost()
+    deps.logger.info('A question to the company map was answered', { event: 'company_map.asked', org_id: orgId, question_id: id, result: ending.result, rounds: took.rounds, is_again: ending.isAgain === true, ms: Math.round(performance.now() - begun) })
+    q.emit({ answer: answerOf(row, ending) })
+  }
+  const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
+    id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
+  })
+  /** The question stays in the list, to be asked once more. */
+  async function fail(why: Failing): Promise<void> {
+    if (isHeld) {
+      isHeld = false
+      await inOrg('failed', (tx) => asked.endAsked(tx, id, by, { state: 'failed', reasons: [], ...took, at: now() })).catch(() => undefined)
+    }
+    q.emit(why)
+  }
+
+  try {
+    for (;;) {
+      try {
+        return await once()
+      } catch (error) {
+        if (!(error instanceof Lost) && !(stop.signal.reason instanceof Lost)) throw error
+        // somebody else has it, or nobody: the person took it away
+        isHeld = false
+        const still = await inOrg('lost', (tx) => asked.askedById(tx, id))
+        if (!still || stop.signal.aborted) return q.emit({ error: still ? 'timeout' : 'gone' })
+      }
+    }
+  } catch (cause) {
+    const problem = cause instanceof ChatProblem ? cause : null
+    await fail({ error: problem?.code ?? (late.aborted ? 'timeout' : isDbUnavailable(cause) ? 'unavailable' : 'provider') })
+    if (!q.signal.aborted) deps.logger.warn('A question to the company map could not be answered', { event: 'company_map.ask_failed', org_id: orgId, question_id: id, code: problem?.code ?? 'failed', status: problem?.status ?? null, ...(problem ? {} : { err: cause }) })
+  } finally {
+    clearInterval(beat)
+  }
+
+  async function once(): Promise<void> {
+    let row = await inOrg('before', (tx) => asked.askedById(tx, id))
+    let putBack = async (text: string): Promise<string> => text
+    let hasSigns = false
+    if (!row && q.question === undefined) return fail({ error: 'gone' })
+    if (!row) {
+      const earlier = q.follows === null ? [] : await inOrg('earlier', (tx) => asked.chainOf(tx, userId, q.follows!))
+      // CTL-13: before anything is kept, asked or paid
+      const looked = await lookAtChat(deps, { orgId, userId }, { turns: earlier.map(({ question, plan }) => ({ question, answer: plan?.look.question ?? '-' })), message: q.question! }, q.rules, signal)
+      if (looked.line) q.emit(looked.line)
+      if (!looked.question) return
+      const { question } = looked
+      ;[putBack, hasSigns] = [looked.putBack ?? putBack, looked.hasSigns]
+      const follows = earlier.at(-1)?.id ?? null
+      const text = question.message.slice(0, 2 * MAP_ASK_LIMITS.questionChars)
+      const isMine = await inOrg('begin', (tx) => asked.beginAsked(tx, { id, personId: userId, question: text, follows, heldBy: by, heldUntil: until(), at: now() }))
+      row = (await inOrg('begun', (tx) => asked.askedById(tx, id)))!
+      if (!row) throw new Lost()
+      isHeld = isMine || row.heldBy === by
+    }
+    if (!isHeld) {
+      const mine = await waitFor(row)
+      if (mine === null) return
+      row = mine
+    }
+
+    if (!env.isOn(orgId)) return fail({ error: 'off' })
+    const earlier = row.follows === null ? [] : await inOrg('chain', (tx) => asked.chainOf(tx, userId, row.follows!))
+    const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, [...earlier.map(({ question }) => question), row.question].join(' '), now()))
+    if (sources.length === 0) return fail({ error: 'source' })
+    const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
+
+    const before = await planBefore(row, sources)
+    if (before) {
+      q.emit({ step: { do: 'count', source: before.source.row.name } })
+      const counted = await countPlan(before.source, before.plan, { isAgain: before.isOld })
+      if ('card' in counted) return finish(row, { result: 'card', card: counted.card, connection: placeOf(before.source), isAgain: true })
+      if ('no' in counted && counted.no.why !== 'other' && counted.no.why !== 'closed') return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
+    }
+    return byModel(row, { sources, offers, earlier, putBack, hasSigns })
+  }
+
+  /** Until whoever answers it has done so, or is gone. Null: it was answered from here. */
+  async function waitFor(row: asked.AskedRow): Promise<asked.AskedRow | null> {
+    let isSaid = false
+    for (let current = row; ; ) {
+      if (current.state !== 'running') {
+        if (!env.isOn(orgId)) { q.emit({ error: 'off' }); return null }
+        // it ended: its number is counted again, and the rest is asked anew
+        if (current.state === 'none') {
+          const { sources } = await inOrg('sources', (tx) => sourcesFor(tx, asker, current.question, now()))
+          const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, current.question))
+          q.emit({ answer: answerOf(current, { result: 'none', reasons: current.reasons ?? [], closest: nearest(offers), isAgain: true }) })
+          return null
+        }
+        const plan = current.plan
+        if (await inOrg('reopen', async (tx) => {
+          if (!(await asked.reopen(tx, id, by, until()))) return false
+          if (plan && current.connectionId && current.planNotes) await asked.putPlan(tx, id, by, { connectionId: current.connectionId, plan, notes: current.planNotes })
+          return true
+        })) { isHeld = true; return { ...current, state: 'running' } }
+      } else if (await inOrg('take', (tx) => asked.takeOver(tx, id, by, now(), until()))) { isHeld = true; return (await inOrg('taken', (tx) => asked.askedById(tx, id))) ?? current }
+      if (!isSaid) q.emit({ step: { do: 'wait', source: null } })
+      isSaid = true
+      signal.throwIfAborted()
+      await Bun.sleep(WAIT_MS)
+      const next = await inOrg('waits', (tx) => asked.askedById(tx, id))
+      if (!next) throw new Lost()
+      current = next
+    }
+  }
+
+  /** How these words were counted before. Only as long as the meaning is the same, and the statement is not one of another day. */
+  async function planBefore(row: asked.AskedRow, sources: readonly Source[]): Promise<{ source: Source; plan: asked.Plan; isOld: boolean } | null> {
+    const usable = (one: { connectionId: string | null; plan: asked.Plan | null; notes: string | null; at: Date | null }) => {
+      const source = sources.find((of) => of.row.id === one.connectionId)
+      if (!source || !one.plan || (one.notes !== null && one.notes !== notesMark(source.notes))) return null
+      const age = one.at === null ? Infinity : deps.now() - one.at.getTime()
+      const isSameDay = one.at !== null && age < DAY_MS && dayIn(now(), q.timeZone) === dayIn(one.at, q.timeZone)
+      if (!isSameDay && [one.plan.statement, one.plan.checkStatement ?? ''].some((statement) => isOfOneDay(row.question, statement))) return null
+      return { source, plan: one.plan, isOld: age > SAID_HOLDS_MS }
+    }
+    const own = usable({ connectionId: row.connectionId, plan: row.plan, notes: row.planNotes, at: row.createdAt })
+    if (own) return own
+    const page = row.follows === null ? await inOrg('page', (tx) => asked.pageFor(tx, asker, row.question)) : null
+    const kept = page && usable({ ...page, notes: null, at: null })
+    if (kept) return kept
+    const [same] = await inOrg('same', (tx) => asked.samePlans(tx, userId, row.questionKey))
+    return same ? usable({ connectionId: same.connectionId, plan: same.plan, notes: same.planNotes, at: same.createdAt }) : null
+  }
+
+  async function countPlan(source: Source, plan: asked.Plan, { isAgain }: { isAgain: boolean }) {
+    await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan, notes: notesMark(source.notes) }))
+    return askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal)
+  }
+
+  async function byModel(row: asked.AskedRow, { sources, offers, earlier, putBack, hasSigns }: { sources: Source[]; offers: Offer[]; earlier: asked.AskedRow[]; putBack: (text: string) => Promise<string>; hasSigns: boolean }): Promise<void> {
+    const ready = await inOrg('model', async (tx) => {
+      const selected = await chatConnection(tx, q.modelId, { userId })
+      return selected && { ...selected, apiKey: await apiKeyOf(deps, tx, selected.row) }
+    })
+    if (!ready) return fail({ error: 'no_model' })
+    const { asked: model, model: name, priced, apiKey } = ready
+    took.model = name
+    if (!priced) took.usd = null
+    const rules = await throughOutage(() => ownTexts(deps, orgId, { userId }), { forMs: OUTAGE_MS })
+    const { question } = row
+    const chain = [...earlier.map((one) => one.question), question].join('\n')
+    const known = new Known()
+    const noteTexts = sources.flatMap(({ notes }) => notes.map(({ note }) => note))
+    /** Numbers that may stand in a statement. */
+    const given = new Known().add(chain, ...earlier.map(({ plan }) => plan?.statement), ...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about, ...columns.map((column) => column.about)])))
+    const nearestOnes = offers.slice(0, OFFERED)
+    const desk = new Desk({
+      db: deps.db, orgId, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
+      earlier: earlier.map((one): EarlierQuestion => ({ question: one.question, whole: one.plan?.look.question ?? null, statement: one.plan?.statement ?? null, source: sources.find(({ row: of }) => of.id === one.connectionId)?.row.name ?? null })).map((one) => (one.source === null ? { ...one, statement: null } : one)),
+      async ask(source, title, statement) {
+        const answer = await ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal)
+        given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))
+        return answer
+      },
+      clean: async (texts) => (rules ? rules.clean(texts, signal) : [...texts]),
+      putBack: async (text) => (rules ? rules.putBack(await putBack(text)) : putBack(text)),
+    })
+    const instructions = await desk.instructions()
+    if (instructions === null) return fail({ error: 'rules' })
+
+    const scripted = scriptedModel(deps.config.directModelFakeUrl, model)
+    const talk: Message[] = messagesOf(model, { turns: [], message: question })
+    const turnId = crypto.randomUUID()
+    const lookUntil = performance.now() + LOOK_MS
+    let chars = instructions.length + question.length + 6_000
+    let isUnsure = false
+    let isToldOfTools = false
+    let isCut = false
+    for (let round = 1; round <= ROUNDS; round++) {
+      if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
+      const purse = await throughOutage(() => holdMoney(deps, { orgId, userId }, { ...costOfChars(model, chars), priced }, signal), { forMs: OUTAGE_MS })
+      if (purse === 'busy') return fail({ error: signal.aborted ? 'timeout' : 'limited' })
+      if ('end' in purse) return fail({ error: 'budget', end: purse.end })
+      const count = async (usage: Parameters<typeof recordTokens>[2]) => {
+        took.rounds += 1
+        if (took.usd !== null) took.usd += usage?.cost.total ?? 0
+        await recordTokens(deps, { orgId, userId, model: name, priced, turnId: `${turnId}:${round}`, purseId: purse.purseId, source: MAP_ASK_SOURCE }, usage)
+      }
+      const isLast = round >= ROUNDS - 1 || performance.now() > lookUntil
+      let answer: Awaited<ReturnType<typeof askOnce>>
+      try {
+        answer = await askOnce(scripted?.asked ?? model, talkOf(instructions, talk, desk.tools(isLast)), chars, { apiKey, signal, maxTokens: MOST_TOKENS, onText: () => undefined, ...(scripted && { fetch: scripted.fetch }) })
+      } catch (cause) {
+        await count(usageOf(cause instanceof ChatProblem ? cause : null))
+        throw cause
+      }
+      await count(answer.usage)
+      const { said } = answer
+      if (answer.cut) {
+        // half a statement is none
+        if (isCut) return fail({ error: 'too_long' })
+        isCut = true
+        const shorter = 'Your answer was too long and was cut, so nothing of it was read. Write a shorter one.'
+        talk.push({ role: 'user', content: shorter, timestamp: Date.now() })
+        chars += shorter.length
+        continue
+      }
+      const wanted = said.content.filter((part) => part.type === 'toolCall')
+      talk.push(said)
+      chars += JSON.stringify(said.content).length
+      if (wanted.length === 0) {
+        // what it says beside its tools is read by nobody
+        if (isToldOfTools) return finish(row, isUnsure ? { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) } : { result: 'none', reasons: [{ why: 'other', of: null }] })
+        isToldOfTools = true
+        const again = 'Nobody sees what you write here. End the question with one of the tools: count, cannot_answer or ask_back.'
+        talk.push({ role: 'user', content: again, timestamp: Date.now() })
+        chars += again.length
+        continue
+      }
+
+      const results: Array<{ text: string; isError?: boolean }> = []
+      const lookups = await Promise.all(wanted.map(async (call, at) => {
+        if ((ENDS as readonly string[]).includes(call.name)) return null
+        if (at >= CALLS_AT_ONCE) return { text: 'These were too many at once. Ask again for what you still need.', isError: true }
+        const step = desk.stepOf(call.name, call.arguments)
+        if (step) q.emit({ step })
+        return throughOutage(() => desk.look(call.name, call.arguments), { forMs: OUTAGE_MS })
+      }))
+      if (lookups.includes('rules')) return fail({ error: 'rules' })
+      let hasEnded = false
+      for (const [at, call] of wanted.entries()) {
+        const looked = lookups[at]
+        if (looked && looked !== 'rules') {
+          results.push(looked)
+          continue
+        }
+        if (hasEnded) {
+          results.push({ text: 'Only the first of these was looked at.', isError: true })
+          continue
+        }
+        hasEnded = true
+        const end = await endOf(call.name, call.arguments)
+        if ('ending' in end) return finish(row, end.ending)
+        results.push({ text: end.tell, isError: true })
+      }
+      signal.throwIfAborted()
+      wanted.forEach((call, at) => {
+        const { text, isError = false } = results[at]!
+        const last = at === wanted.length - 1 && round >= ROUNDS - 2 ? '\n\nThis was your last look. End the question now with count, cannot_answer or ask_back.' : ''
+        chars += text.length + last.length
+        talk.push({ role: 'toolResult', toolCallId: call.id, toolName: call.name, content: [{ type: 'text', text: text + last }], isError, timestamp: Date.now() })
+      })
+    }
+    return isUnsure ? finish(row, { result: 'none', reasons: [{ why: 'unsure', of: null }], closest: nearest(offers) }) : fail({ error: 'steps' })
+
+    async function endOf(tool: string, args: Record<string, unknown>): Promise<{ ending: Ending } | { tell: string }> {
+      if (tool === 'cannot_answer') {
+        const reasons = (Array.isArray(args.reasons) ? args.reasons : []).flatMap((one): MapAnswer['reasons'] => {
+          const { why, of } = (typeof one === 'object' && one !== null ? one : {}) as { why?: unknown; of?: unknown }
+          return MAP_ASK_REASONS.includes(why as MapAskReason) && why !== 'unsure' ? [{ why: why as MapAskReason, of: partOf(question, of, MAP_ASK_LIMITS.exampleChars) }] : []
+        })
+        const once = [...new Map(reasons.map((one) => [`${one.why} ${one.of}`, one])).values()].slice(0, 3)
+        const named = (Array.isArray(args.closest) ? args.closest : []).flatMap((n) => (typeof n === 'number' ? (nearestOnes[n - 1] ?? []) : []))
+        const isOther = once.length > 0 && once.every(({ why }) => why === 'other')
+        return { ending: { result: 'none', reasons: once.length > 0 ? once : [{ why: 'missing', of: null }], closest: isOther ? [] : named.length > 0 ? [...new Set(named)].slice(0, MAP_ASK_LIMITS.closest).map(exampleOf) : nearest(offers) } }
+      }
+      if (tool === 'ask_back') {
+        const may = [chain, ...noteTexts].join('\n')
+        const options = [...new Set((Array.isArray(args.options) ? args.options : []).flatMap((one) => shown(one, 200, 'said', known, may) ?? []))].slice(0, MAP_ASK_LIMITS.options)
+        if (options.length < 2) return { tell: 'Give two to four options in options, each a few words, without numbers, tables or addresses that the person did not name.' }
+        return { ending: { result: 'which', which: { question: shown(args.question, 400, 'said', known, may), options } } }
+      }
+      return countOf(args)
+    }
+
+    async function countOf(args: Record<string, unknown>): Promise<{ ending: Ending } | { tell: string }> {
+      const said = (key: string): string | null => (typeof args[key] === 'string' && args[key].trim() !== '' ? args[key].trim() : null)
+      const source = desk.sourceNamed(said('source') ?? '')
+      if (!source) return { tell: `There is no such source. There are: ${sources.map(({ row: of }) => `"${of.name}"`).join(', ')}.` }
+      const [sql, check] = [said('sql'), said('check_sql')]
+      if (sql === null || sql.length > DATA_LIMITS.statementChars || (check?.length ?? 0) > DATA_LIMITS.statementChars) return { tell: 'Give one statement in sql.' }
+      if (check === null && said('no_check') === null) return { tell: 'Count it in a second way too, in check_sql. When there is none, say in no_check why.' }
+      for (const statement of [sql, check ?? '']) {
+        const invented = inventedIn(statement, given)
+        if (invented !== null) return { tell: `The number ${invented} in your statement comes from nowhere: it stands in no question, no note and no row that you have seen. Let the source count it.` }
+      }
+      const [statement, checkStatement] = [await desk.putBackOf(sql), check === null ? null : await desk.putBackOf(check)]
+      const time = new Known().add(chain, daysIn(statement))
+      for (const one of sources) time.add(...one.tables.map((table) => `${table.schema}.${table.name}`))
+      const row_ = args.row === 'first' || args.row === 'all' ? args.row : 'last'
+      const whole = earlier.length > 0 ? (shown(args.whole_question, 300, 'said', time, chain) ?? `${earlier.at(-1)!.plan?.look.question ?? earlier.at(-1)!.question} ${question}`.slice(0, 300)) : question.replace(/\s+/g, ' ').slice(0, 300)
+      const column = (key: string): string | null => said(key)?.slice(0, 1_000) ?? null
+      const look: DataAnswerLook = {
+        question: whole, unit: shown(args.unit, 40, 'none', known, chain), period: shown(args.period, 120, 'time', time, chain), dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: null,
+        row: row_, checkColumn: column('check_column'), checkedHow: check === null ? null : shown(args.checked_how, 300, 'said', known, chain), because: check === null ? (shown(args.no_check, 300, 'said', known, chain) ?? '') : null,
+      }
+      const named = new Set((Array.isArray(args.notes) ? args.notes : []).flatMap((one) => (typeof one === 'string' ? [shortId(one)] : [])))
+      const plan: asked.Plan = { statement, checkStatement, look, noteIds: source.notes.filter((note) => named.has(shortId(note.id))).map((note) => note.id).slice(0, 20) }
+      q.emit({ step: { do: 'count', source: source.row.name } })
+      const counted = await countPlan(source, plan, { isAgain: false })
+      if ('no' in counted) {
+        const { no, reason } = counted
+        if (no.why === 'away' || reason === 'day') return { ending: { result: 'no', no, connection: placeOf(source) } }
+        isUnsure ||= reason === null
+        const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
+        return { tell: told ?? 'It could not be counted.' }
+      }
+      const { card } = counted
+      const made = problemOf(card, statement)
+      if (made !== null) { isUnsure = true; return { tell: made } }
+      // from now on it is asked for by the names of its columns
+      await inOrg('plan_look', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan: { ...plan, look: card.look ?? look }, notes: notesMark(source.notes) }))
+      return { ending: { result: 'card', card, connection: placeOf(source) } }
+    }
+  }
+}
+
+/** A card whose number was written into the statement, or that no table stands behind. */
+function problemOf(card: DataAnswerCard, statement: string): string | null {
+  if (card.tables.length === 0) return 'Your statement reads no table, so it counts nothing.'
+  if (isWrittenDown(statement, card.value)) return 'The number stands in your statement itself, so nothing was counted. Let the source count it.'
+  return null
+}
+
+const placeOf = ({ row }: Source) => ({ id: row.id, name: row.name })
+const nearest = (offers: readonly Offer[]) => offers.filter(({ score }) => score > 0).slice(0, MAP_ASK_LIMITS.closest).map(exampleOf)
+const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+const todayIn = (at: Date, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long' }).format(at)}, ${dayIn(at, timeZone)}`

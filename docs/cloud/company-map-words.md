@@ -112,7 +112,7 @@ One word for one thing, on every page, in every answer and in every guide of the
 
 A text may hold a word of the columns "Not" and "Nicht" in these phrases, because it means something else there:
 
-- `delete this question`, `delete what you asked`, `delete the pair`, `delete all pairs`: what is really deleted
+- `delete this question`, `delete what you asked`, `delete what they asked`, `deletes what the person asked`, `delete the pair`, `delete all pairs`: what is really deleted
 - `diese Frage löschen`, `Paar löschen`, `Paare löschen`
 - `semantic model`, `semantic view`, `metric view`, `measure of Power BI`, `semantisches Modell`: what other programs call their own files
 - `primary key of the table`: when a database is asked for it

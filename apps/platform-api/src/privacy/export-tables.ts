@@ -28,6 +28,7 @@ import { REVIEW_TABLE_FILES } from './export-review-tables.ts'
 import { SPEC_TABLE_FILES } from './export-spec-tables.ts'
 import { STUDIO_TABLE_FILES } from './export-studio-tables.ts'
 import { TEST_TABLE_FILES } from './export-test-tables.ts'
+import { MAP_ASK_ORG_COLUMNS, MAP_ASK_PERSONAL_COLUMNS } from '../company-map/ask/export-columns.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
@@ -857,6 +858,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...WIKI_ORG_COLUMNS,
     // WIS-4's part (data-connections/privacy.ts): without a secret, and without what is in the databases
     ...DATA_ORG_COLUMNS,
+    ...MAP_ASK_ORG_COLUMNS,
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -969,6 +971,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...WIKI_PERSONAL_COLUMNS,
     // data-questions.json (WIS-4, data-connections/privacy.ts): what the person asked the databases of the organisation
     ...DATA_PERSONAL_COLUMNS,
+    // map-questions.json (USE-10): what the person asked the company map
+    ...MAP_ASK_PERSONAL_COLUMNS,
     // pull-request-*.json (PRQ-4, PRQ-5, pull-requests/privacy.ts): the files of pull requests that the person marked as read, which ones they had explained, and what they wrote, asked and had repaired
     ...PULL_REQUEST_PERSONAL_COLUMNS,
     ...BENEFIT_PERSONAL_COLUMNS,

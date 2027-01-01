@@ -182,6 +182,12 @@ describe('the registry', () => {
       'ai.dictation.transcribe': 'cloud.dictation_languages',
       'ai.dictation.model': 'cloud.dictation_languages',
       'ai.dictation.modelFile': 'cloud.dictation_languages',
+      // USE-10: questions to the company map
+      'companyMap.ask': 'cloud.company_map',
+      'companyMap.ask.forget': 'cloud.company_map',
+      'companyMap.ask.forgetAll': 'cloud.company_map',
+      'companyMap.ask.questions': 'cloud.company_map',
+      'companyMap.ask.start': 'cloud.company_map',
       // EVR-4: a talk with the agent
       'talk.get': 'cloud.voice_talk',
       'talk.put': 'cloud.voice_talk',
@@ -1141,6 +1147,11 @@ describe('the registry', () => {
       // DOR-9: what comments on pull requests may start
       'commentCommands.repositories.list',
       'commentCommands.repositories.update',
+      'companyMap.ask',
+      'companyMap.ask.forget',
+      'companyMap.ask.forgetAll',
+      'companyMap.ask.questions',
+      'companyMap.ask.start',
       // WIS-4: databases that a chat can ask
       'computers.list',
       'computers.rules',

@@ -1,0 +1,107 @@
+/**
+ * USE-10 (#2474): the sources that one person may ask, as a model and the page get them: their tables, the notes of people, and what can be asked. Only what is open for this
+ * person is read here, so that nothing of another source can come into a question, an answer or an example.
+ */
+import { createHash } from 'node:crypto'
+import type { OrgTx } from '@nexgile/db'
+import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
+import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
+import { fits, type KeptNote, keptNotes, wordsOf } from '../../data-connections/notes.ts'
+import { pageOfPages } from '../../data-connections/pages.ts'
+import * as store from '../../data-connections/store.ts'
+import { stateOf } from '../../data-connections/views.ts'
+
+export interface Asker {
+  userId: string
+  manages: boolean
+}
+export interface Source {
+  row: store.ConnectionRow
+  notes: KeptNote[]
+  /** Those that may be asked; of a source with very many, those that fit the question. */
+  tables: store.TableRow[]
+  isMore: boolean
+  database: AgentDatabase
+}
+
+/** With more tables than these, only those that fit are read. */
+const ALL_TABLES = 300
+const FITTING = 40
+
+export const isReady = (row: store.ConnectionRow): boolean => stateOf(row) === 'ready' && row.cataloguePlace !== null && row.tablesSeen > 0
+
+export const noteFor = ({ id, schema, table, term, note, person, at }: KeptNote, isFit: boolean): AgentDatabaseNote => ({
+  id, kind: term === null ? 'table' : 'term', about: term ?? `${schema}.${table}`, note, by: person, at: at.toISOString(), fits: isFit,
+})
+export const columnsOf = ({ schema, name, kind, about, rows, columns, hidden }: store.TableRow): AgentDatabaseColumns => ({
+  schema, name, kind, about, rows, hidden: Object.keys(hidden).length, columns: columns.map((column) => ({ name: column.name, type: column.type, about: column.about, shown: hidden[column.name] ?? 'all' })),
+})
+
+async function tablesFor(tx: OrgTx, row: store.ConnectionRow, notes: readonly KeptNote[], words: readonly string[]): Promise<Pick<Source, 'tables' | 'isMore'>> {
+  if (row.tablesSeen <= ALL_TABLES) return { tables: (await store.allTables(tx, row.id)).filter(({ state }) => state === 'seen').sort((a, b) => (a.schema + a.name < b.schema + b.name ? -1 : 1)), isMore: false }
+  const names = new Set(notes.flatMap(({ schema, table }) => (table === null ? [] : [`${schema}.${table}`])))
+  for (const word of words.filter((one) => one.length >= 4).slice(0, 12)) for (const { schema, name } of await store.pageOfTables(tx, row.id, { query: word.replace(/(?:ies|es|s|en|n)$/, ''), isAsked: true, limit: 12 })) names.add(`${schema}.${name}`)
+  if (names.size === 0) for (const { schema, name } of await store.pageOfTables(tx, row.id, { isAsked: true, limit: FITTING })) names.add(`${schema}.${name}`)
+  const found: store.TableRow[] = []
+  for (const name of [...names].slice(0, FITTING)) found.push(...(await store.tablesCalled(tx, row.id, name, 1)))
+  return { tables: found, isMore: true }
+}
+
+/** Every source that this person may ask now. `waiting`: open for them, and nobody can ask it yet. */
+export async function sourcesFor(tx: OrgTx, asker: Asker, question: string, at: Date): Promise<{ sources: Source[]; waiting: number }> {
+  const rows = await store.connectionsFor(tx, asker)
+  const ready = rows.filter(isReady)
+  const today = await store.readToday(tx, ready.map(({ id }) => id), asker.userId, at)
+  const words = wordsOf(question)
+  const sources: Source[] = []
+  for (const row of ready) {
+    const notes = await keptNotes(tx, row.id)
+    const { seconds, rows: most, bytes, personDayBytes: dayBytes } = row.limits
+    sources.push({
+      row, notes, ...(await tablesFor(tx, row, notes, words)),
+      database: { name: row.name, about: row.about, system: row.system, state: 'ready', tables: row.tablesSeen, readAt: row.catalogueAt?.toISOString() ?? null, limits: { seconds, rows: most, bytes, dayBytes, usedToday: today.get(row.id)?.bytes ?? 0 } },
+    })
+  }
+  return { sources, waiting: rows.length - ready.length }
+}
+
+/** What people say that a source means, as one word: when a note is written, changed or taken away, a question is counted anew. */
+export const notesMark = (notes: readonly KeptNote[]): string =>
+  createHash('sha256').update(JSON.stringify(notes.map(({ id, schema, table, term, note }) => [id, schema, table, term, note]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)))).digest('hex')
+
+export interface Offer extends MapAskExample {
+  score: number
+}
+/**
+ * What this person can ask, without a model: the pages that people kept, the words that they explained, and the tables. Each of them has an answer today. Those that share words
+ * with `question` come first, for a question that cannot be answered.
+ */
+export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'notes' | 'tables'>>, question = ''): Promise<Offer[]> {
+  if (sources.length === 0) return []
+  const words = wordsOf(question)
+  const score = (text: string): number => { const own = wordsOf(text); return words.length === 0 ? 0 : words.filter((word) => word.length >= 4 && own.some((one) => one === word || (one.length >= 4 && (one.startsWith(word) || word.startsWith(one))))).length }
+  const open = new Set(sources.map(({ row }) => row.id))
+  const pages = (await pageOfPages(tx, { asker, limit: 100 })).filter(({ connection }) => open.has(connection.id))
+  const offers: Offer[] = pages.map(({ title, connection }) => ({ kind: 'page', text: title, connection: connection.name, score: score(title) }))
+  for (const { row, notes } of sources) for (const { term } of notes) if (term !== null) offers.push({ kind: 'term', text: term, connection: row.name, score: score(term) })
+  for (const { row, tables, notes } of sources) {
+    // a table that people warn of is no example
+    for (const table of tables) {
+      const warned = notes.some((note) => note.table === table.name && note.schema === table.schema && /\b(?:never|not use|don't use|nie|nicht|old copy|alte kopie|test)\b/i.test(note.note.slice(0, 80)))
+      if (!warned) offers.push({ kind: 'table', text: `${table.schema}.${table.name}`, connection: row.name, score: score(table.name) })
+    }
+  }
+  const seen = new Set<string>()
+  const once = offers.filter(({ kind, text }) => { const key = `${kind} ${text.toLowerCase()}`; return !seen.has(key) && seen.add(key) })
+  return once.map((offer, at) => ({ offer, at })).sort((a, b) => b.offer.score - a.offer.score || a.at - b.at).map(({ offer }) => offer)
+}
+export const exampleOf = ({ kind, text, connection }: Offer): MapAskExample => ({ kind, text: text.slice(0, 600), connection })
+
+/** A few of each kind, so that somebody sees what there is. Of tables only when people wrote down nothing better. */
+export function examplesOf(offers: readonly Offer[]): MapAskExample[] {
+  const of = (kind: Offer['kind'], most: number) => offers.filter((offer) => offer.kind === kind).slice(0, most)
+  const better = [...of('page', 3), ...of('term', 4)]
+  return [...better, ...of('table', Math.max(0, 4 - better.length))].slice(0, MAP_ASK_LIMITS.examples).map(exampleOf)
+}
+
+export { fits, wordsOf }

@@ -459,6 +459,8 @@ export const AI_SETTINGS_ROUTES = {
       message: z.string().trim().min(1).max(64000),
       rules: CoworkRulesKnown.optional(),
       code: CoworkCodeAsk.optional(),
+      /** The browser can show an answer of the company map (USE-10). `{done: true, data: true}` then says: this is a question for `companyMap.ask`. */
+      data: z.literal(true).optional(),
     }),
     response: { kind: 'stream', contentTypes: ['application/x-ndjson'] },
     auth: 'session',
