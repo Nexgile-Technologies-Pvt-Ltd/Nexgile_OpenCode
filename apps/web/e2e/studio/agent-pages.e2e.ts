@@ -276,7 +276,6 @@ test('Back and Forward, a second tab, and a sign-in that ends while a form is fi
   // A sign-in of its own, so that its end is not the end of the one that the other tests use
   const theirs = await (await browser.newContext()).newPage()
   await signInAs(theirs, org.owner.email, form, { fresh: true })
-  await theirs.goto(form)
   await field(theirs, 'name').fill('Freight agent')
   await field(theirs, 'platform').fill('Partner Freight')
   await field(theirs, 'address').fill('https://partner.test/freight')
@@ -285,7 +284,6 @@ test('Back and Forward, a second tab, and a sign-in that ends while a form is fi
   await theirs.locator('[data-outside-does="looks"]').check()
   await signInEnds(theirs, theirs.locator('[data-outside-form] button[type="submit"]'))
   await signInAs(theirs, org.owner.email, form, { fresh: true })
-  await theirs.goto(form)
   await expect(field(theirs, 'name')).toHaveValue('Freight agent')
   await expect(words(theirs, 'purpose')).toHaveValue('Says where a parcel is.')
   await expect(theirs.locator('[data-outside-does="looks"]')).toBeChecked()
