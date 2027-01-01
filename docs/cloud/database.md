@@ -2702,6 +2702,8 @@ The base tables:
   sign-in of an environment, by its name and its whole address, with the cookies and the test account encrypted, until when it holds, and which workspace signs in again now;
   `browser_sign_in_offers`, what waits 15 minutes for an administrator; `browser_sign_in_uses`, which workspace opened it and when, for 90 days; and `browser_production_places`, the
   addresses that a project file marks as production. A sign-in that ended has no cookies and no password any more. Expand only: new tables.
+- `0773_cowork_thread_messages_waiting.sql` (LST-4, [limits under load](limits-under-load.md#alarms)) indexes the messages that no thread from outside has
+  yet: the worker looks for the oldest one each minute (`cowork_waiting_seconds`). It changes no table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

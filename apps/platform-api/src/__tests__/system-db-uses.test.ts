@@ -44,6 +44,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'computers.line',
       'computers.sweep',
       'connection_tries',
+      'cowork.waiting',
       'cowork_chat.due',
       'data.due',
       'db.server_stats',

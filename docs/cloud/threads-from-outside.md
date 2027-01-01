@@ -164,7 +164,8 @@ it ended, and with its workspace. Logs, metrics and the audit log carry ids, doo
 - **A script hears nothing at its address.** `GET …/threads/:threadId/calls`, or **Settings**, **API tokens**, says what the address answered.
   `given_up` without a try: the host was taken off the list, or nobody may hear of the thread any more. `waiting` without a try: look at the
   jobs `cowork_threads.tell` and `.tell_lost`.
-- Metrics: `cowork_threads_total{door,outcome,error_code}`, `cowork_thread_start_seconds`, `cowork_thread_events_total{result}`,
+- Metrics: `cowork_threads_total{door,outcome,error_code}`, `cowork_thread_start_seconds`, `cowork_thread_events_total{result}`, `cowork_waiting_seconds{what}` (the
+  oldest that waits for no known reason, with an alarm after 15 minutes),
   `cowork_thread_calls_total{result}`.
   Log lines: `cowork_threads.*`, with the thread's id.
 - Jobs: `cowork_threads.work` (start and messages), `.stop`, `.watchdog` (a start that takes too long), `.trusted` (the owner

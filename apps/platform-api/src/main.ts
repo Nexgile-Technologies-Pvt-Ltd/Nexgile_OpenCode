@@ -202,6 +202,7 @@ import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { registerTaskStartSink } from './cowork/task-starts/heard.ts'
 import { registerSeenEventSink } from './cowork/task-checks/own-events.ts'
 import { registerTaskStartJobs } from './cowork/task-starts/jobs.ts'
+import { startWaitingGauge } from './cowork/waiting.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from './cowork/task-triggers/index.ts'
 import { registerTicketAgentJobs, ticketAgentsEnvOf } from './automations/ticket-starts/jobs.ts'
 import { chatEnvOf, holdChatLines, registerCoworkChatJobs, watchChatThreads, watchWorkstreams } from './cowork/chat/jobs.ts'
@@ -1474,6 +1475,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
     // SPC-17: each attachment's inspection, and the daily sweep of deleted, abandoned and refused attachments
     registerAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createAttachmentMetrics(metrics.registry) }))
+    // LST-4: work from outside that lies still, every minute
+    startWaitingGauge({ db, gauge: metrics.coworkWaitingSeconds, lifecycle: deps.lifecycle, logger })
     // SAG-02: knowledge_chunks every minute
     startKnowledgeChunksGauge({ db, gauge: metrics.knowledgeChunks, waiting: deps.embedder ? metrics.knowledgePassagesWaiting : null, lifecycle: deps.lifecycle, logger })
     // WEB-16: source sign-in rows go a day after they expired
