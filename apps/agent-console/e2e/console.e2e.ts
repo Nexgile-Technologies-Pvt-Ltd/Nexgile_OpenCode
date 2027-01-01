@@ -204,7 +204,9 @@ test('beside a wide page the list of pages stays in sight, and shows the one tha
   await page.goto(`${bench.address}/areas/finance`)
   await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
   const pages = page.getByRole('navigation', { name: 'Pages' })
-  const [first, last] = [pages.getByRole('link').first(), pages.getByRole('link').last()]
+  // with the front for employees the last link of all leads there, out of the Console
+  const ofArea = pages.locator('a[href*="/areas/finance"]')
+  const [first, last] = [ofArea.first(), ofArea.last()]
   await expect(first).toBeInViewport()
   await expect(last).not.toBeInViewport()
 
