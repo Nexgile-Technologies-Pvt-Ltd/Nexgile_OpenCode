@@ -120,7 +120,7 @@ export function SignInDialog(props: HostedDialogProps) {
       {line('clientId', t('studio.hosted.signIn.client'), { maxLength: 200 })}
       {!hasNone && (
         <TextField
-          id={`${id}-secret`} type="password" label={t('studio.hosted.signIn.secret')} value={secret} maxLength={L.secretValue} disabled={busy} autoComplete="off" onChange={(event) => setSecret(event.target.value)} className="w-full" data-hosted-secret=""
+          id={`${id}-secret`} type="password" label={t('studio.hosted.signIn.secret')} value={secret} maxLength={L.secretValue} disabled={busy} autoComplete="new-password" onChange={(event) => setSecret(event.target.value)} className="w-full" data-hosted-secret=""
           hint={t(keeps ? 'studio.hosted.signIn.secretKept' : 'studio.hosted.signIn.secretHint')}
         />
       )}
