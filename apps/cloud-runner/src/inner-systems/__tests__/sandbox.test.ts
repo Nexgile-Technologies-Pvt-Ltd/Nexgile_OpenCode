@@ -204,7 +204,8 @@ for name in ('queue.acme.internal', 'queue2.acme.internal'):
 
       test('hears in one sentence that a name is not open, and whom to ask', async () => {
         const got = await command('curl -sS --max-time 20 https://wiki.acme.internal/')
-        expect(got.code).toBe(56)
+        // curl says "could not connect" since a newer version, and "nothing came" before (Ubuntu 26.04 and 24.04)
+        expect([7, 56]).toContain(got.code)
         expect(got.err.split('\n')[0]).toBe(CLOSED)
         expect(got.err).toContain('403')
         const plain = await command('curl -sS --max-time 20 http://wiki.acme.internal:443/')

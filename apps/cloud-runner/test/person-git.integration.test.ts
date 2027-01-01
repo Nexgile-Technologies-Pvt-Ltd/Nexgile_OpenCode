@@ -95,6 +95,8 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
   ].join('; ')
   /** What the agent's commands printed behind `<tag>:`. */
   const printed = (tag: string): string[] => [...new Set(llm.requests.flatMap((r) => toolResultTexts(r.body)).flatMap((text) => [...text.matchAll(new RegExp(`^${tag}:(.*)$`, 'gm'))].map((m) => m[1]!.trim())))]
+  /** All that the agent's commands for this branch said. */
+  const saidAbout = (name: string): string => [...new Set(llm.requests.flatMap((r) => toolResultTexts(r.body)).filter((text) => text.includes(`${name}-COMMIT:`)))].join('\n')
   const authorOf = (branch: string) => spawnSync('git', ['--git-dir', bareRepoPath(gh.gitRoot, REPO), 'log', '-1', '--format=%an <%ae>|%cn', branch], { encoding: 'utf8' }).stdout.trim()
   const authorAtGitLab = (branch: string) => spawnSync('git', ['--git-dir', gl.repositoryPath(1), 'log', '-1', '--format=%an <%ae>|%cn', branch], { encoding: 'utf8' }).stdout.trim()
   const eventsOf = (type: string) => olivia.events.filter((e) => e.channel === 'session:event').map((e) => e.args?.[0] as { type?: string; sessionId?: string; message?: Card; request?: { requestId: string } }).filter((e) => e.sessionId === chat && e.type === type)
@@ -250,7 +252,11 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
   })
 
   const wentWell = (name: string) => {
-    for (const step of ['COMMIT', 'PUSH', 'PR', 'FETCH', 'TOKENS']) expect({ [step]: printed(`${name}-${step}`) }).toEqual({ [step]: ['0'] })
+    for (const step of ['COMMIT', 'PUSH', 'PR', 'FETCH', 'TOKENS']) {
+      const codes = printed(`${name}-${step}`)
+      // with what the commands said, or nobody knows why one of them failed
+      expect({ [step]: codes, said: codes.every((code) => code === '0') ? '' : saidAbout(name) }).toEqual({ [step]: ['0'], said: '' })
+    }
     expect(printed(`${name}-TITLE`)).toEqual([`Work on ${name}`])
   }
   const pullOf = (name: string) => gh.state.pullsOf(REPO).filter((p) => p.head === name).map((p) => p.author)
