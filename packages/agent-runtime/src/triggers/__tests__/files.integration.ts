@@ -285,7 +285,7 @@ describe('the files of a case', () => {
     const found: string[] = []
     await findCases({ store: world.t.store, keys: KEYS }, area.id, [personText('Ada Beispiel')], { found: ({ caseId }) => void found.push(caseId), notRead: () => {} })
     expect(found).toEqual([run.caseId])
-    const named = await area.inArea((tx) => listNamedObjects(tx, { after: '', limit: 100 }))
+    const { named } = await area.inArea((tx) => listNamedObjects(tx, { of: 'files', after: '' }, 100))
     const [part] = readdirSync(join(world.t.folder, area.id, 'files', file.id))
     expect(named.filter(({ object }) => object.includes('/files/'))).toEqual([{ object: `${area.id}/files/${file.id}/${part}`, digest: part!, size: null }])
   })

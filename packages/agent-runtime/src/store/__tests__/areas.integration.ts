@@ -1450,7 +1450,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countOpenWork: { call: (tx) => store.countOpenWork(tx), answer: { runs: 0, waiting: 0, onTheirWay: 0, unknown: 0 } },
   listRunsOfEngine: { call: (tx) => store.listRunsOfEngine(tx, { after: '', limit: 10 }), answer: [] },
   // the release of finance itself
-  listNamedObjects: { call: (tx) => store.listNamedObjects(tx, { after: '', limit: 10 }).then((all) => all.filter(({ object }) => !object.startsWith('finance/'))), answer: [] },
+  listNamedObjects: { call: (tx) => store.listNamedObjects(tx, { of: 'runs', after: '' }, 10).then(({ named }) => named.filter(({ object }) => !object.startsWith('finance/'))), answer: [] },
   // encrypted.ts
   countKeyUses: { call: (tx) => store.countKeyUses(tx), answer: [] },
   countListsBySigner: { call: (tx) => store.countListsBySigner(tx), answer: [] },
@@ -3798,7 +3798,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.hurryOutsideMails(tx, at, at)).toBe(1)
       await store.noteOutsideWord(tx, { id: 'jonas', runId: ids.runId }, { said: 'no', answer: { inline: 'theirs' } })
       expect(await store.listOutsideWords(tx, 'question', 'question', ids.runId)).toMatchObject([{ id: 'jonas', said: 'no', answer: { inline: 'theirs' } }])
-      expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2 + 1)
+      expect(await Promise.all((['files', 'releases', 'runs'] as const).map(async (of) => (await store.listNamedObjects(tx, { of, after: '' }, 20)).named.length))).toEqual([10, 2, 2])
       expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'connection_check', count: 1 }, { keyId: 'k1', use: 'document_record', count: 3 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'guard_map', count: 1 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'person_request', count: 2 }, { keyId: 'k1', use: 'run_file', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 9 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'source_marker', count: 3 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       expect(await store.countCallsAtWork(tx, ids.runId)).toEqual({ calls: 1, unsaid: 1 })
@@ -3994,7 +3994,6 @@ const READS_MANY: Record<string, string> = {
   countStoppedRuns: 'counts the open runs that a new stop meets',
   countOpenWork: 'an operator checks what came back from a backup',
   listRunsOfEngine: 'as countOpenWork, page by page',
-  listNamedObjects: 'as countOpenWork',
   startOfOldestRun: 'asks the open runs for the oldest one, once an hour',
   countRuns: 'an administrator looks for the cases of a person, and hears how far it is',
   countKeyUses: 'an administrator asks whether an old key is still needed',
