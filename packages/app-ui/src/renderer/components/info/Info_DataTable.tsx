@@ -135,9 +135,10 @@ export function Info_DataTable<TData, TValue>({
 
   if (maxHeight) {
     // The header stays above the rows, which scroll under it within maxHeight, so their scrollbar starts
-    // below the header (DataTable bodyMaxHeight). The floating action sits over the header's right end.
+    // below the header (DataTable bodyMaxHeight). The floating action sits at
+    // the header's right end, where the last title leaves room for it: in a narrow window it would lie on the title.
     return (
-      <div className={cn('relative', firstColumnInset, className)}>
+      <div className={cn('relative', firstColumnInset, floatingAction && '[&_th:last-child]:pr-10', className)}>
         {floatingAction && (
           <div className="absolute top-2.5 right-1.5 z-20">
             {floatingAction}

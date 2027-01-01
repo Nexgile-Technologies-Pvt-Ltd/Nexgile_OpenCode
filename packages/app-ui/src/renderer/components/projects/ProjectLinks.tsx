@@ -88,7 +88,7 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
       )}
       {links.length === 0 ? (
         <div className={cn('px-3.5 pb-6 text-label text-tertiary', mayAdd ? 'pt-1' : 'pt-6')}>
-          {t('projectInfo.noLinks')}
+          {mayAdd ? t('projectInfo.noLinks') : t('projectInfo.noLinksViewer')}
         </div>
       ) : (
         <ul className={cn('divide-y divide-separator', mayAdd && 'border-t border-separator')} aria-label={t('projectInfo.linksTitle')}>

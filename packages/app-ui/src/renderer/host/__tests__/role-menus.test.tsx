@@ -131,6 +131,15 @@ describe('what a role may not change is not offered', () => {
     expect(seen(section, { rights: allBut('cowork.files.change', 'cowork.threads.start') })).not.toContain(remove)
   })
 
+  test('an empty place asks only whoever may fill it to do so', () => {
+    const noLinks = <ProjectLinksSection workspaceId="ws" project={{ config: { ...project.config, contextUrls: [] } } as unknown as LoadedProject} />
+    expect(seen(noLinks, {})).toContain(text('projectInfo.noLinks'))
+    for (const who of [{ access: 'viewer' }, { rights: [] }] as const) {
+      expect(seen(noLinks, who)).not.toContain(text('projectInfo.noLinks'))
+      expect(seen(noLinks, who)).toContain(text('projectInfo.noLinksViewer'))
+    }
+  })
+
   test('the status of a chat is read by everybody, and a button only for whoever may change it', () => {
     const status = <ChatHeaderStatusButton sessionId="s1" statusId="todo" statuses={[]} onSelect={nothing} />
     const isButton = (who: Who) => /<button/.test(seen(status, who))

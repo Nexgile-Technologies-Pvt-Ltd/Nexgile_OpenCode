@@ -858,7 +858,7 @@ export function SessionList({
       <EntityListEmptyScreen
         icon={<Inbox />}
         title={t("session.noSessionsYet")}
-        description={t("session.noSessionsYetDesc")}
+        description={mayStart ? t("session.noSessionsYetDesc") : t("session.noSessionsYetDescViewer")}
         className="h-full"
       >
         {mayStart && <Button

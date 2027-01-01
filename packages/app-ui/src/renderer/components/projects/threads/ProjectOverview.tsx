@@ -481,7 +481,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
                 ))}
               </ul>
             ) : (
-              <div className="px-2 py-1 text-label-sm text-tertiary">{t('projectWorkspace.noChats')}</div>
+              <div className="px-2 py-1 text-label-sm text-tertiary">{mayStart ? t('projectWorkspace.noChats') : t('projectWorkspace.noChatsViewer')}</div>
             ), onNewChat && mayStart && (
               <Button size="sm" variant="ghost" onClick={onNewChat} data-testid="threads-panel-new-chat">
                 <Plus className="size-3.5" aria-hidden="true" />
