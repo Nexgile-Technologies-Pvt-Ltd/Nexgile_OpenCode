@@ -2417,7 +2417,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
    */
   async runsToFind({ area, count, days = 7, release, person, talks = 0, talker = 'somebody', isRich = false }) {
     const [byKind, by] = [installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then 'person' else 'event' end`, installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then ${person ?? ''} else 'trigger-1' end`]
-    if ((await installation.owner`select 1 from runs where area_id = ${area} and id = ${`found-${area}-1`}`).length > 0) return
+    const [{ there }] = await installation.owner<[{ there: number }]>`select count(*)::int as there from runs where area_id = ${area} and id like ${`found-${area}-%`}`
+    if (there > 0 && there < count) throw new Error(`The area ${area} has ${there} runs of another test and keeps them, and this test needs ${count}: give it an area of its own`)
+    if (there > 0) return
     await installation.owner.begin(async (sql) => {
       // the rows are written as they stand at last. The reads get slower with the first minute of a day in the area, at whatever time the tests run
       await sql`set local session_replication_role = replica`

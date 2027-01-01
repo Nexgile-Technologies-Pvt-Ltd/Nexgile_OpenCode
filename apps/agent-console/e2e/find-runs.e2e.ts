@@ -130,7 +130,7 @@ test('each count and each number is of the runs that the person may see, also be
 
 test('by what stands in the record: Studio leads here from a proof, and an area that cannot find runs so says it', async ({ bench, context }) => {
   await bench.asWritten('finance')
-  await filled(bench, 'vista', 200)
+  await filled(bench, 'vista', 2000)
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
     { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },

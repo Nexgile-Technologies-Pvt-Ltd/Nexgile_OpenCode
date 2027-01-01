@@ -14,11 +14,14 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
 import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-title.ts'
-import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
+import { titleOfFiles } from '../file-words.ts'
+import { toolName } from '../tool-name.ts'
+import { type Approval, limitWords } from '../words.ts'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { BeforeProps } from './Before.tsx'
@@ -39,14 +42,14 @@ import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'inbox.before', 'inside', 'outside', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'files', 'inbox.before', 'inside', 'outside', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
 const ON_WORKBENCH = { path: 'inbox/workbench', load: async () => (await withLateTexts(import('./OnWorkbench.tsx'), 'content.kind', 'plans', 'runs.fact', 'workbenches')).OnWorkbench }
 
 /** And for the files that an agent wants to bring into a repository. */
-const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'inbox.change', 'inbox.problem', 'inbox.values')).OnChange }
+const ON_CHANGE = { path: 'inbox/change', load: async () => (await withLateTexts(import('./OnChange.tsx'), 'content.kind', 'files', 'inbox.change', 'inbox.files', 'inbox.values')).OnChange }
 
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {

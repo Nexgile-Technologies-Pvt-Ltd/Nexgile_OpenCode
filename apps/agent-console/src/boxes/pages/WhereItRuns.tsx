@@ -13,7 +13,7 @@ import { momentIn } from '../../ui/time.ts'
 import type { State } from '../standing.ts'
 import { DOES, type Does, LEAVES, type Own, ownDoes, type Place, placeDoes, type Runs, TONES, type Where } from '../where.ts'
 
-const FORM = { path: 'boxes/place', load: async () => (await withLateTexts(import('./PlaceForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'memoryService', 'places', 'reads', 'secrets', 'setting')).PlaceButtons }
+const FORM = { path: 'boxes/place', load: async () => (await withLateTexts(import('./PlaceForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'memoryService', 'places', 'reads', 'secrets', 'setting')).PlaceButtons }
 
 interface WhereItRunsProps {
   area: AreaOfMe

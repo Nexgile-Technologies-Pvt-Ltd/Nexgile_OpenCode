@@ -1,7 +1,7 @@
 /** What the page of one agent and its line in the list say: its limits, its tools and its open door. The pages about cases get along without it. */
 import { moneyIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import { inQuotes } from '../ui/in-quotes.ts'
 import { visible } from '../ui/outside.ts'
 import type { AgentRow, Limit, Tool } from './words.ts'

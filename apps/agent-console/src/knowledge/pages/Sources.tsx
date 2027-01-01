@@ -18,10 +18,10 @@ import { RightsCome, SystemSources } from './SystemSources.tsx'
 import { useAskAgain } from './use-ask-again.ts'
 
 /** The form for another one and the page of one of them, which the list does not need. */
-const NEW = { path: 'knowledge-bases/new-source', load: async () => (await withLateTexts(import('./NewSource.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).NewSource }
-const ONE = { path: 'knowledge-bases/one-source', load: async () => (await withLateTexts(import('./SourceReport.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).SourceReport }
+const NEW = { path: 'knowledge-bases/new-source', load: async () => (await withLateTexts(import('./NewSource.tsx'), 'bases', 'bases.sources', 'files', 'inside', 'sending')).NewSource }
+const ONE = { path: 'knowledge-bases/one-source', load: async () => (await withLateTexts(import('./SourceReport.tsx'), 'bases', 'bases.sources', 'files', 'inside', 'sending')).SourceReport }
 /** What is new in the places comes a moment after them. */
-const NEWS = { path: 'knowledge-bases/news-of-sources', load: async () => (await withLateTexts(import('./SourceNews.tsx'), 'bases', 'bases.sources', 'bases.sources.news', 'inside', 'sending')).NewsOfSources }
+const NEWS = { path: 'knowledge-bases/news-of-sources', load: async () => (await withLateTexts(import('./SourceNews.tsx'), 'bases', 'bases.sources', 'bases.sources.news', 'files', 'inside', 'sending')).NewsOfSources }
 
 export function Sources(of: OfBase) {
   const { base } = of

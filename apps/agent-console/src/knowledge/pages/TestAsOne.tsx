@@ -28,10 +28,10 @@ import { SearchAsField } from './SearchAs.tsx'
 import { useMoved } from './use-moved.ts'
 
 const CHOSEN = { path: 'knowledge-bases/as-one-chosen', load: async () => (await withLateTexts(import('./ChosenBases.tsx'), 'bases', 'bases.test', 'bases.together')).ChosenBases }
-const FOUND = { path: 'knowledge-bases/as-one-found', load: async () => (await withLateTexts(import('./FoundAsOne.tsx'), 'bases', 'bases.age', 'bases.test', 'bases.together', 'documents', 'inbox.problem', 'inbox.values', 'inside', 'sending')).FoundAsOne }
-const FROM_RUN = { path: 'knowledge-bases/as-one-from-run', load: async () => (await withLateTexts(import('./FromRun.tsx'), 'bases', 'bases.test', 'inside', 'sending')).FromRun }
+const FOUND = { path: 'knowledge-bases/as-one-found', load: async () => (await withLateTexts(import('./FoundAsOne.tsx'), 'bases', 'bases.age', 'bases.test', 'bases.together', 'documents', 'files', 'inbox.files', 'inbox.values', 'inside', 'sending')).FoundAsOne }
+const FROM_RUN = { path: 'knowledge-bases/as-one-from-run', load: async () => (await withLateTexts(import('./FromRun.tsx'), 'bases', 'bases.test', 'files', 'inside', 'sending')).FromRun }
 
-const AGE = { path: 'knowledge-bases/as-one-age', load: async () => (await withLateTexts(import('./AgeOfGroup.tsx'), 'bases', 'bases.age', 'inside', 'sending')).AgeOfGroup }
+const AGE = { path: 'knowledge-bases/as-one-age', load: async () => (await withLateTexts(import('./AgeOfGroup.tsx'), 'bases', 'bases.age', 'files', 'inside', 'sending')).AgeOfGroup }
 const AGAINST = { path: 'knowledge-bases/as-one-against', load: async () => (await withLateTexts(import('./AgainstKnown.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.measured', 'bases.test', 'bases.together')).AgainstKnown }
 
 export interface OfGroup {

@@ -39,7 +39,7 @@ const schemaOf = ({ input }: Pick<Form, 'input'>): ObjectData => input as unknow
 /** Who makes the key of a program, or builds it. */
 const FOR_PROGRAMS: readonly string[] = ['operator', 'builder', 'administrator']
 /** Loaded for a start that has something to choose: most have nothing. */
-const CHOOSE = { path: 'starts/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseConnections.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseConnections }
+const CHOOSE = { path: 'starts/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseConnections.tsx'), 'choices', 'chosen', 'connect.kind', 'starts.form')).ChooseConnections }
 /** In an area with rules for classes of information. */
 const CLASS = { path: 'starts/class', load: async () => (await withLateTexts(import('../../classes/ClassField.tsx'), 'classes')).ClassField }
 const UNSEEN = { path: 'starts/unseen', load: async () => (await withLateTexts(import('../../classes/Unseen.tsx'), 'classes')).Unseen }

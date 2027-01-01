@@ -14,11 +14,12 @@ import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
 import { deedOf } from '../own-title.ts'
 import { AT_ONCE, isSaid, readWhen, type When } from '../when.ts'
-import { refusedText, roleName, type Approval } from '../words.ts'
+import { type Approval, refusedText } from '../words.ts'
 import { ChangeText, textsOf } from './ChangeText.tsx'
 import { Undo } from './Undo.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
@@ -27,7 +28,7 @@ import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.done', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'
