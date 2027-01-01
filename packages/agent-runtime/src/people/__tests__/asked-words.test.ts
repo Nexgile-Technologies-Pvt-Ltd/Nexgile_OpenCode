@@ -64,6 +64,16 @@ describe('the words of a question', () => {
     for (const number of ['4711', 'https://offers.test/4711']) expect(JSON.stringify(words({ number }))).not.toContain('foreign')
   })
 
+  test('a sign that nobody sees stays out of an email and hides no address there; the page has what was written', () => {
+    const { mail, outside } = words({ number: '4711\u202e www.evil\u200b.test', contact_name: 'Jonas\u202e Weber', language: 'en' })
+    const [jonas] = outside!.people
+    expect([mail!.text, mail!.subject, jonas!.text, jonas!.subject, jonas!.name].join()).not.toMatch(/[\u202e\u200b]/)
+    expect([mail!.text, jonas!.name, mail!.foreign, jonas!.foreign]).toEqual([expect.stringContaining('order 4711 www.evil.test in two parts'), 'Jonas Weber', ['www.evil.test'], ['www.evil.test']])
+    expect(jonas!.page).toContain('4711\u202e www.evil\u200b.test')
+    // what belongs to a word of another script, or to a picture, is no such sign
+    expect(words({ contact_name: 'علی\u200cرضا 👩\u200d💻' }).outside!.people[0]!.name).toBe('علی\u200cرضا 👩\u200d💻')
+  })
+
   test('without a page of their own they read the question', () => {
     const asks = structuredClone(ask)
     delete asks.mail!.texts.de!.page

@@ -5,6 +5,7 @@
 import { type CheckedTemplate, evaluateTemplate, type ExprProblem, type ExprValues } from '@nexgile/agent-spec/expr'
 import { addressesIn, deadlineFor, fillWords, languagesOf, type MailLanguage, type Reader, wordsFor } from '@nexgile/agent-spec/mails'
 import { durationMs, PACKAGE_LIMITS, type AskMail, type Outside } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { AskedMail, AskedOutside, OutsidePerson } from '../contracts/index.ts'
 
 export interface AskedWords {
@@ -39,7 +40,7 @@ class NotFilled extends Error {
 class Addresses {
   private readonly found = new Set<string>()
   readonly look = (value: string): void => {
-    for (const address of addressesIn(value)) this.found.add(address)
+    for (const address of addressesIn(withoutStrange(value))) this.found.add(address)
   }
   all(): { foreign?: string[] } {
     return this.found.size === 0 ? {} : { foreign: [...this.found] }
@@ -71,18 +72,20 @@ export function askedWords({ asks, at, values, deadline, timeZone, page, from }:
     if (!result.ok) throw new NotFilled(path, result.problem)
     return result.text
   }
+  /** A page writes out a sign that nobody sees. In an email, where somebody could only wonder about it, it is left out. */
+  const inMail = (path: string, language: MailLanguage, until: Date, onValue?: (text: string) => void): string => withoutStrange(write(path, language, until, onValue))
   /** An address, a name, a language, the number of a file. When there is none, others are asked, or the words go without it. */
   const value = (path: string): string | null => {
     const result = evaluateTemplate(at(path), values)
     return result.ok && result.value !== null ? String(result.value).trim() || null : null
   }
-  const written = (language: MailLanguage, until: Date, onValue: (text: string) => void) => ({ subject: oneLine(write(`mail.texts.${language}.subject`, language, until)), text: write(`mail.texts.${language}.text`, language, until, onValue) })
+  const written = (language: MailLanguage, until: Date, onValue: (text: string) => void) => ({ subject: oneLine(inMail(`mail.texts.${language}.subject`, language, until)), text: inMail(`mail.texts.${language}.text`, language, until, onValue) })
   /** What the question is about. A line whose value is not there says nothing, so it is left out. */
   const facts = (language: MailLanguage, until: Date, onValue: (text: string) => void): Facts =>
     (mail.texts[language]!.facts ?? []).flatMap(({ label }, index) => {
       const reader: Reader = { language, timeZone }
       const result = fillWords(at(`mail.texts.${language}.facts.${index}.value`), { ...values, deadline: deadlineFor(until, reader) }, reader, onValue)
-      const value = result.ok ? oneLine(result.text) : ''
+      const value = result.ok ? oneLine(withoutStrange(result.text)) : ''
       return value === '' ? [] : [{ label, value }]
     })
   try {
@@ -97,7 +100,7 @@ export function askedWords({ asks, at, values, deadline, timeZone, page, from }:
       const said = written(language, theirs, addresses.look)
       const lines = facts(language, theirs, addresses.look)
       return {
-        email: value(`outside.people.${index}.email`) ?? '', name: person.name === undefined ? null : value(`outside.people.${index}.name`), language, ...said,
+        email: value(`outside.people.${index}.email`) ?? '', name: person.name === undefined ? null : withoutStrange(value(`outside.people.${index}.name`) ?? '') || null, language, ...said,
         page: own.page === undefined ? (page ?? said.text) : write(`mail.texts.${language}.page`, language, theirs), ...(own.fields && { fields: own.fields }),
         ...(lines.length > 0 && { facts: lines }), ...(own.button !== undefined && { button: own.button }), ...(own.no !== undefined && { no: own.no }), ...(person.group !== undefined && { group: person.group }), ...addresses.all(),
       }
