@@ -233,10 +233,23 @@ describe('which columns an answer can go in', () => {
     expect(cell(xml, 'C4')?.[2]).toContain('Refused\nPartly met')
     // the same reason of two demands stands there once
     expect([...cell(xml, 'E4')![2]!.matchAll(/Not planned/g)]).toHaveLength(1)
-    expect(cell(xml, 'F3')?.[2]).toBe('<f>LEN(D3)</f><v>0</v>')
+    // what it came to before the answer is gone, for the programs that show what is stored (`old-results.test.ts`)
+    expect(cell(xml, 'F3')?.[2]).toBe('<f>LEN(D3)</f>')
     expect(part(out.bytes, 'xl/workbook.xml')).toContain('</sheets><calcPr fullCalcOnLoad="1"/></workbook>')
     // what is not chosen is copied: the hidden list, the sheet without demands, the formats
     for (const path of ['xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', '[Content_Types].xml']) expect(part(out.bytes, path)).toBe(part(file, path))
+  })
+
+  test("the customer's own count of the answers does not say what it said without them, on a sheet of its own too", () => {
+    const file = excelFile({ sheets: [
+      { name: 'Summary', rows: [['Answered', formula('COUNTA(Demands!C2:C3)', 0)], ['Weight', formula('SUM(Demands!B2:B3)', 3)], ['Share', formula('B1/2', 0)]] },
+      { name: 'Demands', rows: [['Requirement', 'Weight', 'Answer'], ['Show orders', 1, null], ['Print orders', 2, null]] },
+    ] })
+    const summary = part(fill(file, [filled(2, { answer: 'Yes' })], [allIn({ answer: 3 })]).bytes, 'xl/worksheets/sheet1.xml')
+    expect(['B1', 'B2', 'B3'].map((ref) => cell(summary, ref)?.[2])).toEqual(['<f>COUNTA(Demands!C2:C3)</f>', '<f>SUM(Demands!B2:B3)</f><v>3</v>', '<f>B1/2</f>'])
+    // a cell of a formula is left as it is, so nothing of it changes
+    const taken = excelFile({ sheets: [{ name: 'Demands', rows: [['Requirement', 'Answer', 'Length'], ['Show orders', formula('1+1', 2), formula('LEN(B2)', 1)]] }] })
+    expect(part(fill(taken, [filled(2, { answer: 'Yes' })], [allIn({ answer: 2 })]).bytes, 'xl/worksheets/sheet1.xml')).toContain('<f>LEN(B2)</f><v>1</v>')
   })
 
   test('nobody asked for a column, or no demand has an answer: the file comes back as it was', () => {
