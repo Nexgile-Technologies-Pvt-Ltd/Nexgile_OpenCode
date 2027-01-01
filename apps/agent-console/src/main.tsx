@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
 import { loadTexts, textsOf } from './i18n/index.ts'
 import { ConsoleProvider, createConsole, languageNow } from './state/console.tsx'
+import { showFocusInFrames } from './ui/frame-focus.ts'
 import './style.css'
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -17,6 +18,7 @@ const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"
 const console = createConsole({ base: document.baseURI, build })
 // The browser translates the page for whoever reads neither English nor German
 installTranslatedPage()
+showFocusInFrames()
 // A Runtime of another version has other files: the next page of it brings them, and says so
 import('./ui/writing.ts').then(({ lookAfterWriting }) => lookAfterWriting((count, max) => textsOf(languageNow(console)).t('shell.pasteCut', { count, max })), () => {})
 loadTexts(languageNow(console)).then(

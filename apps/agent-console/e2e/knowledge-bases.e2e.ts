@@ -315,6 +315,12 @@ test('the page of a release leads to the form with everything filled in: for a b
   await expect(dialog(page)).toContainText(`A release needs a knowledge base with the technical name “${id}”. These people will ask its agents, so they may search in it: support and visitor.`)
   await settled(page)
   await expectAccessible(page)
+  // nobody has pressed the button, and whoever closes the form stands at it
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'New knowledge base' })).toBeFocused()
+  await page.reload()
+  await settled(page)
   // another name for people changes nothing of the one that the release needs
   await dialog(page).getByLabel('Name', { exact: true }).fill('How things work here')
   await dialog(page).getByRole('button', { name: 'Make it' }).click()
