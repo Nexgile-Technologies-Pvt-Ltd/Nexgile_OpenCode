@@ -62,7 +62,8 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
           </div>
         )}
       </KnownPart>
-      {isHere({ feature: 'files' }, area) && !standsOutside(base) && <ScansOfBase area={area.id} base={base.id} refresh={ofBase.refresh} />}
+      {/* whoever only sees the base, such as an operator, is not told what its documents hold */}
+      {isHere({ feature: 'files' }, area) && !standsOutside(base) && base.may.search && <ScansOfBase area={area.id} base={base.id} refresh={ofBase.refresh} />}
     </section>
   )
 }
