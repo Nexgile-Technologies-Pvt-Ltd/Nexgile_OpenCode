@@ -29,6 +29,7 @@
 import type { GraphicsCardKind } from '@nexgile/platform-client/schemas/own-machines'
 import type { NexgileEnv } from '../../../config.ts'
 import type { Logger } from '../../../observability/logger.ts'
+import { withPublicAuthorities } from '../../installation/company-network.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { largestDiskGiB, RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
 import {
@@ -59,6 +60,10 @@ export const CREDENTIAL_FILE_NAME = 'runner-credential'
 export const TLS_FILES = Object.freeze({ cert: 'rpc-tls.crt', key: 'rpc-tls.key', ca: 'rpc-ca.crt' })
 export const RPC_PORT = 9100
 export const HEALTH_PORT = 9101
+/** The image's list of authorities: what reads it needs no setting, and what brings a list of its own is told of it (as on a machine of a customer, apps/own-machine). */
+export const TRUSTED_MOUNT = '/etc/ssl/certs/ca-certificates.crt'
+export const TRUSTED_FILE = 'authorities.pem'
+const TRUSTING_ENV = Object.freeze({ SSL_CERT_FILE: TRUSTED_MOUNT, REQUESTS_CA_BUNDLE: TRUSTED_MOUNT, PIP_CERT: TRUSTED_MOUNT })
 /** The tmpfs scratch space every runner has besides its volume (RUN-09's /tmp). */
 export const EPHEMERAL_GIB = 1
 
@@ -119,6 +124,8 @@ export interface HostedRunnerProviderOptions {
   deleteConfirmMs?: number
   /** Poll interval while waiting for a deletion (default 500 ms). */
   pollMs?: number
+  /** CTL-10: the certificates (PEM) of a company's own authorities, which every program in a workspace then trusts beside the public ones. Needs a host that `trusts`. */
+  authorities?: string
   /** Hours a runner certificate is valid (default 720, Proposed; a runner instance lives far shorter). */
   certificateHours?: number
   logger?: Logger
@@ -147,6 +154,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
     if (!o.encryptionKeyId.trim()) throw new Error('encryptionKeyId is required: workspace volumes are always encrypted')
     if (!/^[a-z][a-z0-9-]{1,62}$/.test(o.runtimeClass)) throw new Error('runtimeClass must be a runtime class name')
     if (!DNS_SUFFIX.test(o.runnerDomain)) throw new Error('runnerDomain must be a DNS suffix such as runners.staging.internal')
+    if (o.authorities && !o.host.trusts) throw new Error(`${o.host.name} cannot give a workspace authorities of its own`)
     checkRegion(o.host.region)
     checkPodSecurity(o.security)
     this.host = o.host
@@ -204,9 +212,10 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
 
     const dnsName = `${name}.${this.o.runnerDomain}`
     const tls = await this.call('create', (c) => this.o.tls.issue({ runnerInstanceId: spec.runnerInstanceId, dnsName, validHours: this.o.certificateHours ?? 720 }, c))
+    const { authorities } = this.o
     const bootName = secretNameOf(spec.runnerInstanceId)
     const tlsName = tlsSecretNameOf(spec.runnerInstanceId)
-    await this.call('create', (c) => this.host.putSecretFiles({ name: tlsName, labels: { ...spec.labels }, files: tlsFiles(tls) }, c))
+    await this.call('create', (c) => this.host.putSecretFiles({ name: tlsName, labels: { ...spec.labels }, files: { ...tlsFiles(tls), ...(authorities && { [TRUSTED_FILE]: withPublicAuthorities(tls.caPem, authorities) }) } }, c))
     await this.call('create', (c) => this.host.putSecretFiles({ name: bootName, labels: { ...spec.labels }, files: { [CREDENTIAL_FILE_NAME]: spec.bootstrapToken } }, c))
     const limits = RESOURCE_CLASSES[spec.resourceClass]
     try {
@@ -223,6 +232,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
             ports: { rpc: RPC_PORT, health: HEALTH_PORT },
             volume: { name: volumeNameOf(spec.workspaceId), mountPath: '/data' },
             secrets: { names: [bootName, tlsName], mountPath: BOOTSTRAP_MOUNT },
+            ...(authorities && { trusted: { secret: tlsName, file: TRUSTED_FILE, mountPath: TRUSTED_MOUNT } }),
             security: this.o.security,
             ...(spec.resourceClass === 'gpu' && { hasCard: true as const }),
           },
@@ -386,6 +396,7 @@ export class HostedRunnerProvider implements RunnerProvider, VolumeSnapshots {
       NEXGILE_RPC_TLS_CA: `${BOOTSTRAP_MOUNT}/${TLS_FILES.ca}`,
       NEXGILE_RPC_PORT: String(RPC_PORT),
       NEXGILE_HEALTH_PORT: String(HEALTH_PORT),
+      ...(this.o.authorities && TRUSTING_ENV),
     }
   }
 

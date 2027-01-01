@@ -92,12 +92,19 @@ locals {
     HTTPS_PROXY = local.c.proxy.url
     HTTP_PROXY  = local.c.proxy.url
     NO_PROXY = join(",", distinct(concat(
-      ["localhost", "127.0.0.1", "::1", ".svc", ".cluster.local", "169.254.169.254", "169.254.170.23", local.c.cidr],
+      ["localhost", "127.0.0.1", "::1", ".svc", ".cluster.local", "169.254.169.254", "169.254.170.23"],
+      { aws = [".amazonaws.com"], azure = [".vault.azure.net", ".blob.core.windows.net"] }[var.cloud],
+      [local.c.cidr],
       local.c.proxy.direct,
     )))
   }
 
   settings = merge(
+    # A database at AWS is certified by AWS's own authority, which no program
+    # trusts by itself (sslmode=verify-full refuses it without this). Before the
+    # settings of the customer: a company with an authority of its own names a
+    # file with both (docs/cloud/single-customer.md#the-network-of-the-company).
+    var.cloud == "aws" ? { NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem" } : {},
     local.c.settings,
     module.object_storage.driver_settings,
     module.object_storage.replica == null ? {} : {
@@ -135,9 +142,6 @@ locals {
       RUNNER_K8S_VOLUME_KEY_ID = module.kms.key_ids["data"]
       RUNNER_K8S_PLATFORM_URL  = local.api_internal_url
     },
-    # A database at AWS is certified by AWS's own authority, which no program
-    # trusts by itself (sslmode=verify-full refuses it without this).
-    var.cloud == "aws" ? { NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem" } : {},
     local.proxy_settings,
   )
 }

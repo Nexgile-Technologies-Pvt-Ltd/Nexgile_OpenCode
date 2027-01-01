@@ -72,7 +72,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       async handle(ctx) {
         noStore(ctx)
         const { tx } = orgScope(ctx)
-        return { items: await listSets(tx), organization: await organizationRules(tx, deps.usage.quotas), limit: RULE_SET_LIMITS.sets }
+        return { items: await listSets(tx), organization: await organizationRules(tx, { quotas: deps.usage.quotas, config: deps.config }), limit: RULE_SET_LIMITS.sets }
       },
     },
     'ruleSets.create': {
@@ -150,7 +150,7 @@ export function ruleSetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
         if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
         const manages = memberAllows(scope.standing, 'rules.manage')
         if (!manages && query.userId !== undefined && query.userId !== ctx.principal.userId) throw new AuthzRefusal('rules.manage', 'rule_set', 'forbidden')
-        return rulesHere(scope.tx, { ...query, userId: query.userId ?? (manages ? undefined : ctx.principal.userId) }, { quotas: deps.usage.quotas, onlyOwn: !manages, budgetsOn: deps.flags.isEnabled(BUDGETS_FLAG, { orgId: scope.orgId }) })
+        return rulesHere(scope.tx, { ...query, userId: query.userId ?? (manages ? undefined : ctx.principal.userId) }, { quotas: deps.usage.quotas, config: deps.config, onlyOwn: !manages, budgetsOn: deps.flags.isEnabled(BUDGETS_FLAG, { orgId: scope.orgId }) })
       },
     },
     'runner.rules': {

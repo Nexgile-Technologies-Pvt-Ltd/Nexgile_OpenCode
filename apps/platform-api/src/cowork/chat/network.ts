@@ -2,6 +2,7 @@
 import type { Fetch, OpenSocket } from '@nexgile/agent-runtime/chat'
 import type { FetchRules } from '../../knowledge/connections/session.ts'
 import { safeFetch } from '../../http/safe-fetch.ts'
+import { throughProxy } from '../../modules/installation/way-out.ts'
 
 /** Files of a message are the largest that is read. */
 const MOST_BYTES = 30 * 1024 * 1024
@@ -29,4 +30,4 @@ export const chatFetch = (rules: FetchRules | undefined, madeUp?: string): Fetch
 }
 
 /** The address of a line comes from the chat program itself, and its bot takes only one that belongs to it. */
-export const chatSocket: OpenSocket = (address) => new WebSocket(address)
+export const chatSocket: OpenSocket = (address) => new WebSocket(address, throughProxy(address) as never)

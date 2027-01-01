@@ -360,9 +360,9 @@ export function hasProblems(problems: object): boolean {
 }
 
 /** What the address field says: a provider without an address of its own in the cloud needs one, the others may have one. */
-export function baseUrlKeysOf(presetId: string): { label: string; hint: string } {
+export function baseUrlKeysOf(presetId: string, isOwnInstallation = false): { label: string; hint: string } {
   return orgConnectionNeedsAddress(presetId)
-    ? { label: 'web.settings.ai.baseUrl', hint: 'web.settings.ai.baseUrlHint' }
+    ? { label: 'web.settings.ai.baseUrl', hint: isOwnInstallation ? 'web.settings.ai.baseUrlHintOwn' : 'web.settings.ai.baseUrlHint' }
     : { label: 'web.settings.ai.baseUrlOptional', hint: 'web.settings.ai.baseUrlOptionalHint' }
 }
 

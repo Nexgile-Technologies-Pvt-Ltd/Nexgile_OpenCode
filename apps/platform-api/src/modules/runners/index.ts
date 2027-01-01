@@ -283,6 +283,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         security: loadRunnerPodSecurity(config.runners.docker.securityDir),
         tls,
         runnerDomain: k.runnerDomain,
+        ...(config.installation.network.authorities && { authorities: config.installation.network.authorities }),
         ...(logger ? { logger } : {}),
       })
     }

@@ -20,9 +20,12 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useFlag, useSetFlag } from '../../shell/flags'
+import { useKnownSession } from '../../shell/session'
+import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { settingsPath } from '../registry'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
   addPreset,
@@ -51,6 +54,7 @@ export default function NetworkAccessPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const controls = networkControls(org)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const hasSystems = useFlag(PRIVATE_NETWORK_FLAG, org.orgId) && controls.canEdit
   const [saved, setSaved] = useState<string[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
@@ -78,15 +82,31 @@ export default function NetworkAccessPage() {
           : <HostsReadOnly hosts={saved} />)}
       </SettingsCard>
       <SettingsCard icon={ShieldCheck} id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
-        <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
-        <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
-          <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
-          <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
-            {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
-          </ul>
-        </details>
+        <AlwaysReached isOwnInstallation={isOwnInstallation} slug={org.slug} />
       </SettingsCard>
     </SettingsColumn>
+  )
+}
+
+/** An installation of one organisation says itself whom its workspaces reach (CTL-10), on the card that lists everybody. */
+export function AlwaysReached({ isOwnInstallation, slug }: { isOwnInstallation: boolean; slug: string }) {
+  const { t } = useTranslation()
+  if (isOwnInstallation) return (
+    <p className="text-label-sm text-secondary" data-network-own="">
+      {t('web.settings.network.builtInOwn')}{' '}
+      <ShellLink href={settingsPath(slug, 'sign-in-data')} className="font-medium text-accent hover:underline">{t('web.settings.signInData.title')}</ShellLink>
+    </p>
+  )
+  return (
+    <>
+      <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
+      <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
+        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
+        <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
+          {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
+        </ul>
+      </details>
+    </>
   )
 }
 
