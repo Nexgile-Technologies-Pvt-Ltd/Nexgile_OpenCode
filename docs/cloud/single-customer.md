@@ -9,7 +9,7 @@ from the same images, for one organisation alone.
 | deciding whether you want one | [What an installation is](#what-an-installation-is), [What it costs in a month](#what-it-costs-in-a-month), [Who does what](#who-does-what) |
 | building one | [Before you begin](#before-you-begin), then [Building one](#building-one), step by step |
 | trying one without a cloud account | [On one machine](#on-one-machine) |
-| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Another sign-in service](#another-sign-in-service), [Another address](#another-address), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
+| running one | [Nothing goes home](#nothing-goes-home), [The network of the company](#the-network-of-the-company), [Another sign-in service](#another-sign-in-service), [Another email address for everybody](#another-email-address-for-everybody), [Another address](#another-address), [Versions](#versions), [Watching](#watching), [Backup and restore](#backup-and-restore) |
 
 > **Tried with made-up services.** Every part runs in tests: the plan for both clouds against made-up providers, the
 > platform with the settings that OpenTofu gives it, the secrets against a made-up `aws` and `az`, the first set-up of
@@ -608,6 +608,47 @@ of the organisation all the same.
 [Single sign-on](single-sign-on.md) of the organisation is something else: a second provider beside this one. With another provider there, an account is found by its address as well.
 
 A Runtime has a sign-in of its own, and wants to hear whether the people are the same: [another sign-in service](../agents/change-sign-in.md).
+
+## Another email address for everybody
+
+Your company has another name, or belongs to another one now, and `mia@before.example` is `mia.meier@shop.example` from Monday on.
+
+**With the same sign-in service** there is nothing to do: a person is known by their number there, and whoever signs in has their new address here. Until they
+come, emails go to the one of before, so let it be forwarded for some weeks.
+
+**When another sign-in service comes on the same day,** nobody would be found by their address: each of them would be somebody new, or stay outside. Give the
+installation a list of both addresses before that. It is a table as text (CSV) with two columns, the address of before and the one of now. A first line with titles may
+be there, and the separator may be a comma, a semicolon, a tab or `|`.
+
+```csv
+before,now
+mia@before.example,mia.meier@shop.example
+ben@before.example,ben.okafor@shop.example
+```
+
+1. Look first. The command says what would become of the list, and changes nothing:
+
+   ```sh
+   kubectl exec -i deployment/platform-api --namespace nexgile-platform-api -- \
+     bun src/admin/cli.ts installation addresses - --operator you@shop.example < addresses.csv
+   ```
+
+   On [one machine](#on-one-machine) it begins with `docker compose exec -T platform-1`, and the rest is the same.
+2. Give it once more with `--sure`. Nobody is signed out, and nothing stops.
+3. Change the sign-in service, as in [the part before this one](#another-sign-in-service). It has to say the new addresses, as verified ones.
+
+All lines are changed or none, and the list can be given again. Invitations that nobody has taken yet are for the new address from then on, with the link that they have.
+The audit log has an entry `installation.addresses_changed` with the accounts and with the address that `--operator` names.
+
+| What it says | What it means |
+|---|---|
+| "another account here has the new address already" | Somebody else, or the same person, who came with it before the list was given. Their two accounts stay two: give the new one its roles, and close the one of before. The command ends with 1 |
+| "have no account here" | They have never signed in, or their account is closed or deleted. An invitation for them is counted in its own line |
+| "have the new address already" | They have come since, or the list was given before |
+
+**What it does not reach:** a second provider under [single sign-on](single-sign-on.md) and the [directory](directory.md) of the organisation say the new addresses themselves. Who gets the
+warnings of the installation (`alert_recipients`) stands in its file. Addresses that somebody has written into a text, a rule or another system stay as they are. A Runtime has people of its own and takes
+[the same list](../agents/change-sign-in.md#everybody-has-another-email-address).
 
 ## Another address
 
