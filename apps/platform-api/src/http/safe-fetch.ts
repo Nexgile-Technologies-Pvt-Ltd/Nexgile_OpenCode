@@ -7,7 +7,8 @@
  *   refused when **any** address is loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local
  *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
  *   link-local, loopback or multicast address, or an IPv6 address that carries one of these (mapped, NAT64, 6to4), unless it is inside one of
- *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
+ *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments), or of those that the installation allows for calls of this
+ *   kind (`out`; `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for the programs that people connect, CTL-10).
  * - Redirects are refused (`redirect: 'manual'`) unless the caller allows up to `maxRedirects` of them (HND-06's client
  *   metadata documents allow 3; PLT-06 and PLT-18 allow none). Each hop's URL goes through the same checks, its host
  *   is resolved and checked again, and a hop to another origin drops `Authorization`, `Cookie` and the caller's
@@ -31,7 +32,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import type { OutgoingKind } from '@nexgile/platform-client'
-import { isClosed, proxyResolves } from '../modules/installation/gate.ts'
+import { allowedInside, isClosed, proxyResolves } from '../modules/installation/gate.ts'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
@@ -207,7 +208,7 @@ async function systemResolve(host: string): Promise<readonly string[]> {
   return found.map((f) => f.address)
 }
 
-type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'>
+type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'> & { out?: OutgoingKind }
 
 /** Checks the URL and every address of its host; throws `SafeFetchError`. Returns the parsed URL. */
 export const checkTarget = async (input: string | URL, opts: TargetOptions = {}): Promise<URL> => (await checkedTarget(input, opts)).url
@@ -236,8 +237,9 @@ async function checkedTarget(input: string | URL, opts: TargetOptions): Promise<
     }
     if (addresses.length === 0) throw new SafeFetchError('dns_failed', 'the host name does not resolve')
   }
+  const allowed = [...(opts.allowAddresses ?? []), ...(opts.out ? allowedInside(opts.out) : [])]
   for (const a of addresses) {
-    const range = blockedRange(a, opts.allowAddresses)
+    const range = blockedRange(a, allowed)
     if (range) throw new SafeFetchError('address_blocked', 'the host resolves to an address that may not be called', range)
   }
   return { url, addresses }

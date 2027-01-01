@@ -11,7 +11,7 @@ import type { PlatformConfig } from '../../../config.ts'
 import { safeFetch } from '../../../http/safe-fetch.ts'
 import { createLogger } from '../../../observability/logger.ts'
 import { createProject, DEFAULT_SPECS_LIMITS } from '../../../specs/store.ts'
-import { fetchOut, isClosed, leave, setClosed } from '../gate.ts'
+import { allowedInside, fetchOut, isClosed, leave, setAllowedInside, setClosed } from '../gate.ts'
 import { Installation } from '../installation.ts'
 import { NO_INSTALLATION } from '../settings.ts'
 import type { NamedVersion } from '../versions.ts'
@@ -118,6 +118,20 @@ describe('what may go out', () => {
     expect((await other.call(ctx.members.A.owner, 'PUT', pathOf('/outgoing'), { kind: 'git_host', isOn: true })).status).toBe(200)
     await until(() => !isClosed('git_host'))
     expect((await call()).text()).toBe('ok')
+  })
+
+  test('the part of the company\'s network that the setting names is open from the start for the programs that people connect, and for nothing else', async () => {
+    expect(allowedInside('sources')).toEqual([])
+    const { config, db, auditSink, logger } = w.app().deps
+    const inside = new Installation({ config: { ...config, singleOrg: true, dataHosts: { allowPrivateAddresses: ['10.20.0.0/24'] } }, db, auditSink, logger, now: Date.now })
+    await inside.start()
+    try {
+      expect(OUTGOING_KINDS.filter((kind) => allowedInside(kind).length > 0)).toEqual(['sources'])
+      expect(allowedInside('sources')).toEqual(['10.20.0.0/24'])
+    } finally {
+      await inside.stop()
+      setAllowedInside({})
+    }
   })
 
   test('before the database said anything, and while it cannot be asked, nothing opens', async () => {

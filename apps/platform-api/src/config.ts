@@ -441,7 +441,8 @@ export interface SsoConfig {
 export interface DataHostsConfig {
   /**
    * PLATFORM_ALLOW_PRIVATE_DATA_HOSTS (WIS-4): CIDRs whose addresses a database of an organisation may have although they are private, loopback or link-local, for
-   * a company that runs the platform itself. Only there a connection may go without encryption. Empty by default.
+   * a company that runs the platform itself, and every other program that its people connect (CTL-10: documents, tickets, designs, findings). Only there a
+   * connection to a database may go without encryption. Empty by default.
    */
   allowPrivateAddresses: readonly string[]
 }
