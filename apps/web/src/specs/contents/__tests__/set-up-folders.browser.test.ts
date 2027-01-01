@@ -15,7 +15,7 @@ describe.skipIf(fixture.isMissing)('features that are read late', () => {
   /** The answer came, and the page drew what it can offer now. */
   const answer = async (page: Page) => {
     await page.evaluate(() => (window as unknown as SetUpFoldersPage).answer())
-    await page.locator('[data-structure-choice="features"]', { hasText: 'No spec names a feature' }).waitFor({ state: 'detached', timeout: 5_000 })
+    await page.locator('[data-structure-choice="features"] input:not([disabled])').waitFor({ state: 'attached', timeout: 5_000 })
   }
 
   test('the choice follows what the project has while nobody did anything, and the keyboard goes with it', async () => {
