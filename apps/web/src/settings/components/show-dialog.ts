@@ -5,6 +5,7 @@ export function showDialog(dialog: HTMLDialogElement | null) {
   if (!dialog || dialog.open || typeof dialog.showModal !== 'function') return
   noteOpened(dialog)
   open(dialog)
+  keepTabInside(dialog)
   // A browser can start on the first button of a radio group though another one is chosen (Safari does), and an arrow key
   // would go on from that one.
   const first = document.activeElement
@@ -18,6 +19,39 @@ export function showDialog(dialog: HTMLDialogElement | null) {
  * (React's own `autoFocus` asks for the focus before the dialog is shown, and the browser gives none to what is hidden.)
  */
 export const focusFirst = (button: HTMLButtonElement | null): void => button?.setAttribute('autofocus', '')
+
+/** The dialogs that are open, the one on top last. */
+let onTop: HTMLDialogElement[] = []
+
+/**
+ * The button that was pressed often goes when it is done: Create, which leaves only Close. When it was the last one of the dialog, Safari goes
+ * on from where it stood, where nothing follows any more, and every other Tab leads nowhere too: whoever works without a mouse does not come to
+ * Close. There Tab begins again with the first one, as it does in the other browsers by itself.
+ */
+function keepTabInside(dialog: HTMLDialogElement): void {
+  if (onTop.length === 0) document.addEventListener('keydown', onTab, true)
+  onTop = [...onTop.filter((one) => one !== dialog && isOpen(one)), dialog]
+}
+
+const isOpen = (dialog: HTMLDialogElement): boolean => dialog.open && dialog.isConnected
+const hasNobodyTheFocus = (): boolean => document.activeElement === null || document.activeElement === document.body
+
+function onTab(event: KeyboardEvent): void {
+  onTop = onTop.filter(isOpen)
+  if (onTop.length === 0) return document.removeEventListener('keydown', onTab, true)
+  if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || !hasNobodyTheFocus()) return
+  const isBack = event.shiftKey
+  // after the browser did what it does with the key
+  setTimeout(() => {
+    const dialog = onTop.findLast(isOpen)
+    if (!dialog || !hasNobodyTheFocus()) return
+    const all = [...dialog.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]')].filter((one) => one.tabIndex >= 0)
+    for (const one of isBack ? all.reverse() : all) {
+      one.focus()
+      if (document.activeElement === one) return
+    }
+  })
+}
 
 function open(dialog: HTMLDialogElement) {
   const body = dialog.querySelector<HTMLElement>('[data-dialog-body]')
