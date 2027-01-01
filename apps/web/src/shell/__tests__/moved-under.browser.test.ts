@@ -45,7 +45,7 @@ describe.skipIf(fixture.isMissing)('a page that changes under the hand', () => {
       })
       await wait(0)
       pressed = await page.evaluate(() => (window as unknown as { heard: string[] }).heard)
-    }, { viewport: { width: 800, height: 1_200 }, ...options })
+    }, { viewport: { width: 800, height: 1_600 }, ...options })
     return pressed
   }
   /** One press, so long after the part has changed by itself. */
@@ -62,7 +62,7 @@ describe.skipIf(fixture.isMissing)('a page that changes under the hand', () => {
   }, 60_000)
 
   test.concurrent('so it is with a finger', async () => {
-    const phone = { hasTouch: true, viewport: { width: 390, height: 1_200 } }
+    const phone = { hasTouch: true, viewport: { width: 390, height: 1_600 } }
     expect(await pressed('comes', TOO_LATE, phone)).toEqual([])
     expect(await pressed('comes', IN_TIME, phone)).toEqual(['Right: a new one'])
   }, 60_000)
@@ -75,10 +75,38 @@ describe.skipIf(fixture.isMissing)('a page that changes under the hand', () => {
   test.concurrent('a button becomes another one', async () => {
     expect(await pressed('turns', TOO_LATE)).toEqual([])
     expect(await pressed('turns', IN_TIME)).toEqual(['Go on'])
+    expect(await pressed('adds', TOO_LATE)).toEqual([])
   }, 60_000)
 
-  test.concurrent('another number in its words, the same button drawn anew, a small move, and a place where nothing was: all pressed at once', async () => {
-    for (const [part, says] of [['counts', 'Stop'], ['anew', 'Save'], ['a-little', 'Keep'], ['empty', 'Open']] as const) expect([part, await pressed(part, TOO_LATE)]).toEqual([part, [says]])
+  test.concurrent('a button that has only a picture becomes another one; the own press may change what it is called', async () => {
+    expect(await pressed('picture', TOO_LATE)).toEqual([])
+    expect(await pressed('picture', IN_TIME)).toEqual(['Go on'])
+    expect(await with_('arrow', async ({ press, wait }) => {
+      await press()
+      await wait(TOO_LATE)
+      await press()
+    })).toEqual(['arrow 1', 'arrow 2'])
+  }, 60_000)
+
+  test.concurrent('a style moves the page without a word: nobody knows when that was, so the press counts', async () => {
+    for (const wait of [TOO_LATE, IN_TIME]) expect(await with_('unseen', async (hand) => {
+      await hand.page.evaluate(() => (window as unknown as { change(part: string): void }).change('unseen'))
+      await hand.wait(wait)
+      await hand.press(40)
+    })).toEqual(['Stays'])
+  }, 60_000)
+
+  test.concurrent('the choices of a list come: it takes the focus and opens, for nothing is done with that', async () => {
+    await with_('choices', async ({ page, change, press, wait }) => {
+      await change('choices')
+      await wait(TOO_LATE)
+      await press()
+      expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Limit')
+    })
+  }, 60_000)
+
+  test.concurrent('another number in its words, its first number, the same button drawn anew, a small move, and a place where nothing was: all pressed at once', async () => {
+    for (const [part, says] of [['counts', 'Stop'], ['rings', 'Waits'], ['tab', 'Comments'], ['anew', 'Save'], ['a-little', 'Keep'], ['empty', 'Open']] as const) expect([part, await pressed(part, TOO_LATE)]).toEqual([part, [says]])
   }, 60_000)
 
   test.concurrent('a button that moves to where nothing was is pressed at once, and a field takes the caret', async () => {

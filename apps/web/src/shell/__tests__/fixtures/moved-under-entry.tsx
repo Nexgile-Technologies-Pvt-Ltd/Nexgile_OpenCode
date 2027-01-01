@@ -13,8 +13,8 @@ const ROW = { display: 'block', width: 300, height: 40, margin: 0 } as const
 // Playwright says that a program drives the browser, and then nothing is watched
 if (!location.search.includes('program')) Object.defineProperty(navigator, 'webdriver', { get: () => false })
 
-function Button({ name, says = name, takesFocus = false, onPress }: { name: string; says?: string; takesFocus?: boolean; onPress?: () => void }) {
-  return <button type="button" ref={(it) => { if (takesFocus) it?.focus() }} style={ROW} onClick={() => { heard.push(says); onPress?.() }}>{name}</button>
+function Button({ name, says = name, takesFocus = false, isPicture = false, onPress }: { name: string; says?: string; takesFocus?: boolean; isPicture?: boolean; onPress?: () => void }) {
+  return <button type="button" ref={(it) => { if (takesFocus) it?.focus() }} style={ROW} onClick={() => { heard.push(says); onPress?.() }} {...(isPicture && { 'aria-label': name })}>{isPicture ? <svg width="20" height="20" /> : name}</button>
 }
 
 function Page() {
@@ -23,7 +23,7 @@ function Page() {
   const [isMenu, setMenu] = useState(false)
   const [isOver, setOver] = useState(false)
   const [step, setStep] = useState(1)
-  const change = (part: string) => setChanged((all) => new Set([...all, part]))
+  const change = (part: string) => part === 'unseen' ? void document.styleSheets[0]!.insertRule('#unseen { padding-top: 40px }') : setChanged((all) => new Set([...all, part]))
   useEffect(() => {
     Object.assign(window, { heard, change, pass: (ms: number) => void (time += ms) })
     return watchMovedUnder()
@@ -35,6 +35,14 @@ function Page() {
       <div id="goes" style={{ height: 90 }}>{!is('goes') && <Button name="Take mine" />}<Button name="Take theirs" /></div>
       <div id="turns"><Button name={is('turns') ? 'Go on' : 'Pause'} /></div>
       <div id="counts"><Button name={`Stop (${is('counts') ? 11 : 12} s)`} says="Stop" /></div>
+      <div id="rings"><Button name={`Waits for you${is('rings') ? ' (3)' : ''}`} says="Waits" /></div>
+      <div id="tab"><Button name={`Comments${is('tab') ? '1. 1 open comment' : ''}`} says="Comments" /></div>
+      <div id="adds"><Button name={`Stop${is('adds') ? ' all 3 runs' : ''}`} says="Stop all" /></div>
+      <div id="picture"><Button name={is('picture') ? 'Go on' : 'Be quiet'} isPicture /></div>
+      <div id="arrow"><Button name={`To chapter ${'xy'.repeat(step)}`} says={`arrow ${step}`} isPicture onPress={() => setStep((now) => now + 1)} /></div>
+      <style>{'#unseen { box-sizing: border-box }'}</style>
+      <div id="unseen" style={{ height: 80 }}><Button name="Stays" /><Button name="Comes down" /></div>
+      <div id="choices"><select aria-label="Limit" style={ROW}>{is('choices') && <option>10 US dollars</option>}</select></div>
       <div id="anew"><Button key={String(is('anew'))} name="Save" /></div>
       <div id="empty" style={{ height: 40 }}>{is('empty') && <Button name="Open" />}</div>
       <div id="a-little" style={{ height: 60, paddingTop: is('a-little') ? 15 : 0 }}><Button name="Keep" /></div>

@@ -4,7 +4,7 @@
  * was something else, it does nothing. Whoever presses again has seen what stands there now.
  *
  * - A button that stands where it stood is pressed as always, and so is one that was drawn anew with the same name. Another number in its words makes no other
- *   button of it: **Stop (12 s)**. Neither does a move of less than half of its size.
+ *   button of it: **Stop (12 s)**, a bell that counts. Neither does a move of less than half of its size.
  * - Where nothing to press was before, nobody meant anything else.
  * - What comes after a press or a key of the person, such as a menu, a dialog or the next step, they have called themselves, and so are the buttons that a line
  *   shows when the pointer comes to it. The second click of a double click has rules of its own (`second-click.ts`).
@@ -31,7 +31,14 @@ interface Thing extends Press { box: DOMRect }
 interface Look { at: number; things: Thing[] }
 
 const isIn = ({ left, right, top, bottom }: DOMRect, x: number, y: number): boolean => x >= left && x < right && y >= top && y < bottom
-const isSameWords = (one: string, other: string): boolean => one.replace(/\d+/g, '0') === other.replace(/\d+/g, '0')
+const withoutNumbers = (words: string): string => words.replace(/[\d\s()+]+/g, '')
+/** A number that changes, comes or goes makes no other button of it, nor do the words that go with it: **Stop (12 s)**, and **Comments** that becomes **Comments 1 open comment**. */
+function isSameWords(one: string, other: string): boolean {
+  const [short, long] = one.length < other.length ? [one, other] : [other, one]
+  return withoutNumbers(one) === withoutNumbers(other) || (long.startsWith(short) && /^[\s(]*\d/.test(long.slice(short.length)))
+}
+/** It has moved by less than half of its size, or only looks pressed. */
+const isSamePlace = (was: DOMRect, now: DOMRect): boolean => Math.abs(now.left - was.left) < now.width / 2 && Math.abs(now.top - was.top) < now.height / 2
 
 function thingsOf({ document, innerWidth, innerHeight }: Window): Thing[] {
   const things: Thing[] = []
@@ -49,15 +56,20 @@ function thingAt(things: readonly Thing[], x: number, y: number): Thing | undefi
   return there.findLast(({ dialog }) => dialog !== null) ?? there.at(-1)
 }
 
+/** Whether it still says the same. A button that has only a picture is known by its name alone, and the person's own press may change that: an arrow that says how far it goes. */
+const saysTheSame = (was: Press, now: Press, isCalled: boolean): boolean =>
+  isSameWords(was.words, now.words) && (isCalled || now.words !== '' || isSameWords(was.name, now.name))
+/** A field takes the caret, and a list of choices opens: nothing is done with that. */
+const isHarmless = (on: Element): boolean => isWrittenIn(on) || on.matches('select')
+
 /** Whether something else stood at this place. `isCalled`: the person has just done something that can have brought it. */
 function isAnother(before: readonly Thing[], now: Press, x: number, y: number, isCalled: boolean): boolean {
   const was = before.find(({ on }) => on === now.on)
   const there = thingAt(before, x, y)
   if (was) {
-    const { left, top, width, height } = now.on.getBoundingClientRect()
-    if (Math.abs(left - was.box.left) < width / 2 && Math.abs(top - was.box.top) < height / 2) {
+    if (isSamePlace(was.box, now.on.getBoundingClientRect())) {
       // a dialog that lay above it has gone by itself
-      return !isSameWords(was.words, now.words) || (!isCalled && there !== undefined && there.dialog !== null && was.dialog === null)
+      return !saysTheSame(was, now, isCalled) || (!isCalled && there !== undefined && there.dialog !== null && was.dialog === null)
     }
     return there !== undefined
   }
@@ -82,6 +94,12 @@ export function watchMovedUnder(where: Window & typeof globalThis = window): () 
   /** What held when the person could still hold back. Nobody knows it when the page has changed before that, and was not looked at since. */
   const before = (at: number): readonly Thing[] | undefined =>
     changedAt !== null && changedAt <= at - MOMENT_MS ? undefined : looks.findLast((look) => look.at <= at - MOMENT_MS)?.things
+  /** Whether the last look still holds. A style that begins with the pointer, or letters that come late, move a page without a word: then nobody knows when that was. */
+  const isKnown = ({ on }: Press): boolean => {
+    if (changedAt !== null) return true
+    const last = looks.at(-1)?.things.find((one) => one.on === on)
+    return last !== undefined && isSamePlace(last.box, on.getBoundingClientRect())
+  }
 
   const look = () => {
     frame = undefined
@@ -120,8 +138,10 @@ export function watchMovedUnder(where: Window & typeof globalThis = window): () 
     if (event.type === 'pointerdown') {
       const at = performance.now()
       const now = pressOf(event.target)
-      const things = before(at)
-      isDropped = things !== undefined && now !== null && now.on.matches(PRESSED) && !isWrittenIn(now.on) && isAnother(things, now, event.clientX, event.clientY, at - calledAt < ANSWER_MS)
+      const isOld = now !== null && !isKnown(now)
+      const things = isOld ? undefined : before(at)
+      if (isOld) lookSoon()
+      isDropped = things !== undefined && now !== null && now.on.matches(PRESSED) && !isHarmless(now.on) && isAnother(things, now, event.clientX, event.clientY, at - calledAt < ANSWER_MS)
       calledAt = at
     }
     // a press of the keyboard comes as a click too, with no count
@@ -131,12 +151,12 @@ export function watchMovedUnder(where: Window & typeof globalThis = window): () 
     const at = performance.now()
     const now = pressOf(event.target)
     const isWriting = now !== null && isWrittenIn(now.on)
-    if ((event.key === 'Enter' || event.key === ' ') && !event.isComposing && !event.repeat && now?.on.matches(PRESSED) && !isWriting) {
-      const things = before(at)
+    if ((event.key === 'Enter' || event.key === ' ') && !event.isComposing && !event.repeat && now?.on.matches(PRESSED) && !isHarmless(now.on)) {
+      const things = isKnown(now) ? before(at) : undefined
       const was = things?.find(({ on }) => on === now.on)
       // a program that reads the page out moves the focus too: only what was not there is meant
       const hasComeByItself = things !== undefined && !was && now.dialog !== null && !focus.isCalled && at - focus.at < MOMENT_MS
-      if (hasComeByItself || (was && !isSameWords(was.words, now.words))) drop(event)
+      if (hasComeByItself || (was && !saysTheSame(was, now, at - calledAt < ANSWER_MS))) drop(event)
     }
     if (isWriting ? event.key === 'Tab' || event.key === 'Enter' || event.key === 'Escape' : MOVING_KEYS.has(event.key) || event.ctrlKey || event.metaKey || event.altKey) calledAt = at
   }
@@ -146,8 +166,8 @@ export function watchMovedUnder(where: Window & typeof globalThis = window): () 
   }
 
   const changes = new where.MutationObserver(lookSoon)
-  changes.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] })
-  const others = [['scroll', forget], ['resize', forget], ['transitionend', lookSoon], ['animationend', lookSoon]] as const
+  changes.observe(document, { subtree: true, childList: true, characterData: true, attributes: true })
+  const others = [['scroll', forget], ['resize', forget], ['transitionend', lookSoon], ['animationend', lookSoon], ['load', lookSoon]] as const
   for (const type of TYPES) where.addEventListener(type, hear as EventListener, true)
   for (const [type, listener] of others) where.addEventListener(type, listener, { capture: true, passive: true })
   where.addEventListener('keydown', hearKey, true)
