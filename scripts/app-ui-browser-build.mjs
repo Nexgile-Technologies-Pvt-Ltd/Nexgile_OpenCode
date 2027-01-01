@@ -26,7 +26,9 @@ function isBareSpecifier(source) {
 
 function relativeId(id) {
   const clean = id.replace(/^\0+/, '')
-  return clean.startsWith(ROOT) ? relative(ROOT, clean).replace(/\\/g, '/') : clean
+  // Vite writes a path with "/" on Windows too, and `ROOT` has "\" there
+  const [path, root] = [clean, `${ROOT}/`].map((one) => one.replace(/\\/g, '/'))
+  return path.startsWith(root) ? path.slice(root.length) : clean
 }
 
 function listFiles(dir) {

@@ -1,5 +1,6 @@
 /** The full screen with a made-up engine: what a person sees and what their keys do. */
 import { describe, expect, it } from 'bun:test'
+import { join } from 'node:path'
 import { EngineGoneError } from '../src/engine/connection'
 import { SETTLES_MS } from '../src/screen/app'
 import { lineWidth } from '../src/screen/text'
@@ -91,7 +92,7 @@ describe('the full screen', () => {
     engine.say({ type: 'complete', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, contextTokens: 1, costUsd: 0.18 } })
     const text = shown.text()
     expect(text).toMatch(/▸ .*1 failed/)
-    expect(text).toContain('src/tax.ts +1 −1')
+    expect(text).toContain(`${join('src', 'tax.ts')} +1 −1`)
     expect(text).toContain('- net * RATE')
     expect(text).toContain('+ (net - off) * RATE')
     expect(text).toContain('The basket takes the voucher off now.')

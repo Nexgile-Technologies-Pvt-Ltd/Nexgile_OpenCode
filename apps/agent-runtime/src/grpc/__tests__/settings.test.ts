@@ -1,7 +1,7 @@
 /** What the settings say about the gRPC interface (docs/agents/grpc.md): each mistake is named where it stands, before a program starts. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { copyFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { ENV, SOUND } from '../../__tests__/sound-settings.ts'
 import { parseSettings, SettingsError } from '../../settings.ts'
 import { CertificateProblem, namesIn, readCertificates } from '../settings.ts'
@@ -29,11 +29,11 @@ describe('the part "grpc"', () => {
 
   test('a whole one: files stand beside the settings, and what is left out has its usual value', () => {
     expect(read(`{ ${LISTEN}, ${TLS} }`)).toEqual({
-      listen: { host: '0.0.0.0', port: 4443 }, tls: { certificate: '/etc/agents/grpc.pem', key: '/run/secrets/grpc.key' }, authorities: null, programs: [], reflection: false, health: null,
+      listen: { host: '0.0.0.0', port: 4443 }, tls: { certificate: resolve('/etc/agents/grpc.pem'), key: '/run/secrets/grpc.key' }, authorities: null, programs: [], reflection: false, health: null,
     })
     const all = `{ listen: "[::]:5000", ${TLS}, authorities: programs.pem, reflection: true, health: 0.0.0.0:5001, programs: [{ area: finance, key: ERP, certificate: "spiffe://acme.test/erp" }, { area: sales, key: ERP, client: erp }] }`
     expect(read(all)).toEqual({
-      listen: { host: '::', port: 5000 }, tls: { certificate: '/etc/agents/grpc.pem', key: '/run/secrets/grpc.key' }, authorities: '/etc/agents/programs.pem', reflection: true, health: { host: '0.0.0.0', port: 5001 },
+      listen: { host: '::', port: 5000 }, tls: { certificate: resolve('/etc/agents/grpc.pem'), key: '/run/secrets/grpc.key' }, authorities: resolve('/etc/agents/programs.pem'), reflection: true, health: { host: '0.0.0.0', port: 5001 },
       programs: [{ area: 'finance', key: 'ERP', certificate: 'spiffe://acme.test/erp', client: null }, { area: 'sales', key: 'ERP', certificate: null, client: 'erp' }],
     })
     expect(read(`{ ${LISTEN}, tls: in_front }`)!.tls).toBeNull()

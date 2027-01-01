@@ -1,9 +1,10 @@
 /** Who will see it is said in the language of whoever reads. So a sentence for it is one of the list that a page knows, and never written down here. */
 import { Glob } from 'bun'
 import { expect, test } from 'bun:test'
+import { fileURLToPath } from 'node:url'
 
 test('no function writes its own sentence about who sees something', async () => {
-  const root = new URL('..', import.meta.url).pathname
+  const root = fileURLToPath(new URL('..', import.meta.url))
   let seen = 0
   for await (const file of new Glob('**/*.ts').scan(root)) {
     if (file.includes('__tests__')) continue

@@ -1,5 +1,6 @@
 /** What the settings may name as the place of a secret. */
 import { expect, test } from 'bun:test'
+import { resolve } from 'node:path'
 import { referenceOf, secretPlace } from '../index.ts'
 
 test('each place becomes a source and a reference, and a file is looked for beside the settings', () => {
@@ -9,7 +10,7 @@ test('each place becomes a source and a reference, and a file is looked for besi
   }
   expect(of('stored')).toBe('stored')
   expect(of({ env: 'FINANCE_LEDGER' })).toEqual({ source: 'environment', reference: 'FINANCE_LEDGER' })
-  expect(of({ file: 'keys/ledger' })).toEqual({ source: 'file', reference: '/etc/agents/keys/ledger' })
+  expect(of({ file: 'keys/ledger' })).toEqual({ source: 'file', reference: resolve('/etc/agents/keys/ledger') })
   expect(of({ file: '/run/secrets/ledger' })).toEqual({ source: 'file', reference: '/run/secrets/ledger' })
   expect(of({ vault: 'secret/data/finance/ledger#a.b-c' })).toEqual({ source: 'vault', reference: 'secret/data/finance/ledger#a.b-c' })
   expect(of({ aws: 'finance/ledger' })).toEqual({ source: 'aws', reference: 'finance/ledger' })
