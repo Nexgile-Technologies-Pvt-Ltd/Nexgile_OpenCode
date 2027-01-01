@@ -79836,7 +79836,7 @@
   "web.notifications.email.company_map.source_repaired.several_other": "“{{title}}” and {{count}} more entries give answers again, after “{{source}}” had changed.",
   "web.notifications.email.company_map.source_repaired.subject": "“{{title}}” gives answers again",
   "web.notifications.email.company_map.watch_stopped.action": "Look at it",
-  "web.notifications.email.company_map.watch_stopped.meaning": "The number means something else since you set your limit: another text was approved for it, or for something that it is worked out of. Look at the limit, and say that it is still right or set another one.",
+  "web.notifications.email.company_map.watch_stopped.meaning": "The number means something else since you set your limit: another text was approved for it or for something that it is worked out of, or somebody said by which clock a source writes its times. Look at the limit, and say that it is still right or set another one.",
   "web.notifications.email.company_map.watch_stopped.minimal.noAnswer": "A number that you watch gives no answer at the moment",
   "web.notifications.email.company_map.watch_stopped.minimal.subject": "A number that you watch is not watched any more",
   "web.notifications.email.company_map.watch_stopped.noAnswer": "“{{title}}” gives no answer at the moment",

@@ -23340,7 +23340,7 @@
   "web.notifications.email.company_map.source_repaired.several_other": "“{{source}}”이(가) 변경된 뒤 “{{title}}” 및 항목 {{count}}개가 다시 응답합니다.",
   "web.notifications.email.company_map.source_repaired.subject": "“{{title}}”이(가) 다시 응답합니다",
   "web.notifications.email.company_map.watch_stopped.action": "확인",
-  "web.notifications.email.company_map.watch_stopped.meaning": "한도를 설정한 이후 숫자의 의미가 바뀌었습니다. 해당 숫자 또는 계산에 쓰이는 항목에 다른 텍스트가 승인되었습니다. 한도를 확인하고 여전히 맞다고 하거나 다른 한도를 설정하세요.",
+  "web.notifications.email.company_map.watch_stopped.meaning": "한도를 설정한 이후 숫자의 의미가 바뀌었습니다. 해당 숫자 또는 계산에 쓰이는 항목에 다른 텍스트가 승인되었거나, 소스가 어느 시간대로 시간을 기록하는지가 지정되었습니다. 한도를 확인하고 여전히 맞다고 하거나 다른 한도를 설정하세요.",
   "web.notifications.email.company_map.watch_stopped.minimal.noAnswer": "지켜보는 숫자가 현재 응답하지 않습니다",
   "web.notifications.email.company_map.watch_stopped.minimal.subject": "지켜보는 숫자를 더 이상 지켜보지 않습니다",
   "web.notifications.email.company_map.watch_stopped.noAnswer": "“{{title}}”이(가) 현재 응답하지 않습니다",

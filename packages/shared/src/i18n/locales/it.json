@@ -25447,7 +25447,7 @@
   "web.notifications.email.company_map.source_repaired.several_other": "«{{title}}» e altre {{count}} voci danno di nuovo risposta, dopo che «{{source}}» era cambiato.",
   "web.notifications.email.company_map.source_repaired.subject": "«{{title}}» dà di nuovo risposta",
   "web.notifications.email.company_map.watch_stopped.action": "Guardalo",
-  "web.notifications.email.company_map.watch_stopped.meaning": "Il numero significa altro da quando hai impostato il limite: è stato approvato un altro testo per esso, o per qualcosa da cui si calcola. Controlla il limite e conferma che è ancora giusto o impostane un altro.",
+  "web.notifications.email.company_map.watch_stopped.meaning": "Il numero significa altro da quando hai impostato il limite: è stato approvato un altro testo per esso o per qualcosa da cui si calcola, oppure qualcuno ha indicato con quale orologio una fonte scrive i suoi orari. Controlla il limite e conferma che è ancora giusto o impostane un altro.",
   "web.notifications.email.company_map.watch_stopped.minimal.noAnswer": "Un numero che tieni d'occhio al momento non dà risposta",
   "web.notifications.email.company_map.watch_stopped.minimal.subject": "Un numero che tieni d'occhio non è più tenuto d'occhio",
   "web.notifications.email.company_map.watch_stopped.noAnswer": "«{{title}}» al momento non dà risposta",

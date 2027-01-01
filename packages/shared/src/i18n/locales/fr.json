@@ -29430,7 +29430,7 @@
   "web.notifications.email.company_map.source_repaired.several_other": "« {{title}} » et {{count}} autres entrées donnent de nouveau des réponses, après le changement de « {{source}} ».",
   "web.notifications.email.company_map.source_repaired.subject": "« {{title}} » donne de nouveau des réponses",
   "web.notifications.email.company_map.watch_stopped.action": "Le consulter",
-  "web.notifications.email.company_map.watch_stopped.meaning": "Le nombre désigne autre chose depuis que vous avez fixé votre limite : un autre texte a été approuvé pour lui, ou pour un élément dont il est calculé. Vérifiez la limite, puis indiquez qu’elle est toujours juste ou fixez-en une autre.",
+  "web.notifications.email.company_map.watch_stopped.meaning": "Le nombre désigne autre chose depuis que vous avez fixé votre limite : un autre texte a été approuvé pour lui ou pour un élément dont il est calculé, ou quelqu’un a indiqué selon quelle horloge une source écrit ses heures. Vérifiez la limite, puis indiquez qu’elle est toujours juste ou fixez-en une autre.",
   "web.notifications.email.company_map.watch_stopped.minimal.noAnswer": "Un nombre que vous surveillez ne donne aucune réponse pour le moment",
   "web.notifications.email.company_map.watch_stopped.minimal.subject": "Un nombre que vous surveillez n’est plus surveillé",
   "web.notifications.email.company_map.watch_stopped.noAnswer": "« {{title}} » ne donne aucune réponse pour le moment",

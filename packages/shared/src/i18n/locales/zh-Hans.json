@@ -23341,7 +23341,7 @@
   "web.notifications.email.company_map.source_repaired.several_other": "在“{{source}}”更改后，“{{title}}”以及另外 {{count}} 个条目重新给出答案。",
   "web.notifications.email.company_map.source_repaired.subject": "“{{title}}”重新给出答案",
   "web.notifications.email.company_map.watch_stopped.action": "查看",
-  "web.notifications.email.company_map.watch_stopped.meaning": "自你设置限制以来，该数字的含义已改变：它或其计算依据的文本已批准了另一段文字。请查看限制，确认它仍然正确，或设置新的限制。",
+  "web.notifications.email.company_map.watch_stopped.meaning": "自你设置限制以来，该数字的含义已改变：它或其计算依据的文本已批准了另一段文字，或者有人指定了某个来源按哪个时区记录时间。请查看限制，确认它仍然正确，或设置新的限制。",
   "web.notifications.email.company_map.watch_stopped.minimal.noAnswer": "你关注的一个数字目前没有答案",
   "web.notifications.email.company_map.watch_stopped.minimal.subject": "你关注的一个数字已不再被关注",
   "web.notifications.email.company_map.watch_stopped.noAnswer": "“{{title}}”目前没有答案",

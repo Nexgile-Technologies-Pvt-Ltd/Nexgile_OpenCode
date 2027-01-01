@@ -11,6 +11,7 @@ import type { CompanyMapKey, DataAnswerCard, DataAnswerLook, DataNoAnswer, DataR
 import { memberNow } from '../../authz/own-roles.ts'
 import { rulesOf, whyNotForOthers } from '../../data-connections/ask.ts'
 import { type DataEnv, isThere } from '../../data-connections/env.ts'
+import { clockOf } from '../../data-connections/place.ts'
 import { type KeptAsked, type KeptCard, type OfMap, type PageAsker, type PageRow, setSources } from '../../data-connections/pages.ts'
 import { type Asker, connectionFor, statementsAcross } from '../../data-connections/store.ts'
 import { openSources } from '../access.ts'
@@ -83,7 +84,7 @@ export function periodOf(question: string, days: string): string | null {
 
 /**
  * The digest of what a page shows of its sources for this person: the same one as that of its kept numbers, and they are shown. Another rule for rows, a hidden column or another person where each
- * one sees their own rows, and they are shown to nobody. Null: one of the sources would not be asked any more.
+ * one sees their own rows, and they are shown to nobody. The same when somebody says by which clock a source writes its times: the days and months of the kept numbers were other ones. Null: one of the sources would not be asked any more.
  */
 export async function rulesOfKept(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn'>, asked: KeptAsked, asker: { userId: string; manages: boolean }): Promise<string | null> {
   const hash = createHash('sha256')
@@ -92,6 +93,8 @@ export async function rulesOfKept(tx: OrgTx, env: Pick<DataEnv, 'mapIsOn'>, aske
     const rules = connection && isThere(env, tx.orgId, connection) ? await rulesOf(tx, connection, statements, asker) : null
     if (rules === null) return null
     hash.update(`\0${id} ${rules}`)
+    const clock = clockOf(connection!)
+    if (clock !== null) hash.update(`\0clock ${clock}`)
   }
   return hash.digest('hex')
 }

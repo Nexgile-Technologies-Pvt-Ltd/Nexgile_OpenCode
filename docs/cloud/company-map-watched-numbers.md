@@ -82,7 +82,7 @@ It stops by itself, and tells you why, when
 | --- | --- |
 | you may not ask for the number any more | Ask for the right, and let it go on |
 | the number does not count in the map any more | Choose another one |
-| **the number means something else now**: somebody approved another formula, condition, unit or object, or another place, key or column that it uses in its tables. Another name, another right, or a column that it does not use is none | Look at the limit, and say that it still holds, or set another one |
+| **the number means something else now**: somebody approved another formula, condition, unit or object, or another place, key or column that it uses in its tables, or somebody said [by which clock a source writes its times](data-connections.md#times-without-a-zone). Another name, another right, or a column that it does not use is none | Look at the limit, and say that it still holds, or set another one |
 | a source began to show each person their own rows, and others would hear the value | Watch it for yourself alone |
 
 Another name, a better description or another person who is responsible does not stop it.

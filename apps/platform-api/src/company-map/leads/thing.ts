@@ -17,8 +17,9 @@ import type { Place } from '../across/parts.ts'
 import { describeTable, type Reader } from '../across/source.ts'
 import { countingEntries } from '../counting.ts'
 import { closedFor, tableOf } from '../matches/lists.ts'
-import { partsIn } from '../needs.ts'
+import { isGroup, partsIn } from '../needs.ts'
 import { readTexts, type TextRow } from '../store.ts'
+import { timesWithoutZone } from '../unsaid-clocks.ts'
 
 /** Whose rights count. `readers`: everybody who will read what comes out. */
 export type Looker = Viewer & { userId: string; manages: boolean }
@@ -91,8 +92,15 @@ export const objectsIn = (content: EntryContent): CompanyMapKey[] => partsIn(con
 
 /** Counts up when something else is counted: what was kept before is counted again, and until then nothing is said of it. */
 const COUNTED = 2
-/** What the numbers of a thing hang on: its systems, its key and its tables. Who leads for a field is not in it, because that changes no number of two systems. */
+/**
+ * What the numbers of a thing hang on: its systems, its key and its tables, and by which clock a source writes their times, when somebody has said it: the values that are times, and when a row was
+ * changed last. Who leads for a field is not in it, because that changes no number of two systems.
+ */
 export async function shapeOf(tx: OrgTx, { content }: Pick<TextRow, 'content'>): Promise<string> {
   const objects = await readTexts(tx, EVERYTHING, { keys: objectsIn(content) })
-  return textDigest(canonicalText([COUNTED, content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted()]))
+  const tables = objects.flatMap(({ content: { table, questions } }) => (typeof table === 'string' && isGroup(questions) && typeof questions.connection === 'string' ? [{ source: questions.connection, table }] : []))
+  const clocks = (await timesWithoutZone(tx, tables)).flatMap(({ source, table, clock }) => (clock === null ? [] : [`${source} ${table} ${clock}`])).toSorted()
+  return textDigest(canonicalText([
+    COUNTED, content.key ?? null, content.leading ?? null, content.in ?? null, objects.map(({ content: { id }, digest }) => `${id} ${digest}`).toSorted(), ...(clocks.length > 0 ? [clocks] : []),
+  ]))
 }

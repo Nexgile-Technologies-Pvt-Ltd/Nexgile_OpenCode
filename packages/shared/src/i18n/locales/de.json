@@ -28340,7 +28340,7 @@
   "web.notifications.email.company_map.source_repaired.several_other": "„{{title}}“ und {{count}} weitere Einträge geben wieder Antworten, nachdem sich „{{source}}“ geändert hatte.",
   "web.notifications.email.company_map.source_repaired.subject": "„{{title}}“ gibt wieder Antworten",
   "web.notifications.email.company_map.watch_stopped.action": "Ansehen",
-  "web.notifications.email.company_map.watch_stopped.meaning": "Die Zahl bedeutet etwas anderes, seit du deine Grenze gesetzt hast: Für sie oder für etwas, woraus sie berechnet wird, wurde ein anderer Text freigegeben. Sieh dir die Grenze an und sag, dass sie noch richtig ist, oder setze eine andere.",
+  "web.notifications.email.company_map.watch_stopped.meaning": "Die Zahl bedeutet etwas anderes, seit du deine Grenze gesetzt hast: Für sie oder für etwas, woraus sie berechnet wird, wurde ein anderer Text freigegeben, oder jemand hat gesagt, nach welcher Uhr eine Quelle ihre Zeiten schreibt. Sieh dir die Grenze an und sag, dass sie noch richtig ist, oder setze eine andere.",
   "web.notifications.email.company_map.watch_stopped.minimal.noAnswer": "Eine Zahl, die du beobachtest, gibt gerade keine Antwort",
   "web.notifications.email.company_map.watch_stopped.minimal.subject": "Eine Zahl, die du beobachtest, wird nicht mehr beobachtet",
   "web.notifications.email.company_map.watch_stopped.noAnswer": "„{{title}}“ gibt gerade keine Antwort",
