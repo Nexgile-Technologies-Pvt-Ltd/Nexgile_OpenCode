@@ -1,7 +1,7 @@
 /** DRF-1 (#2446): the jobs of the agent that drafts the company map (work.ts). With `cloud.company_map` or `cloud.data_agent` off for an organisation nothing of it is asked. */
 import type { JobRegistry } from '../../jobs/registry.ts'
-import type { DraftEnv } from './env.ts'
-import { DRAFT_DUE_JOB, DRAFT_JOB, lookForDrafts, workOnDraft } from './work.ts'
+import { DRAFT_JOB, type DraftEnv } from './env.ts'
+import { DRAFT_DUE_JOB, lookForDrafts, workOnDraft } from './work.ts'
 
 const DUE_EVERY_SECONDS = 60
 

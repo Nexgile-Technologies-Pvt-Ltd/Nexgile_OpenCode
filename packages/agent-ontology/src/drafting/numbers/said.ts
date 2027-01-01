@@ -54,7 +54,7 @@ export interface ModelNumber {
   leftOut: string[]
   limit: OpenLimit | null
   /** As the model wrote it, for its second look. */
-  written: { over: string; formula: string; where: string; day: string; unit: string }
+  written: { over: string; formula: string; where: string; day: string; unit: string; /** The day whose rate changes its amounts, when they are in several currencies. */ rate: string | null }
   raw: Record<string, unknown>
 }
 export interface NumberProblem { name: string; problem: string }
@@ -190,6 +190,7 @@ class Reader {
     if (isOpen && choices.length < 2) stop('{limit} needs "asks" with a question and two or three "choices".')
     const at = (name: string): At | null => this.fieldAt(home, name)
     const [inFormula, inWhere] = [this.named(formula, home, true), where === '' ? null : this.named(where, home, false)]
+    saysNothing(inFormula.expr)
     const used = [...new Set([...inFormula.names, ...(inWhere?.names ?? [])].flatMap(({ name, isNumber }) => (isNumber ? [] : [name])))].flatMap((name) => at(name) ?? [])
     const dayAt = day === '' ? null : at(day) ?? stop(`There is no column "${day}" for "day".`)
     if (dayAt && !isDay(dayAt.schema)) stop(`"${day}" holds no day.`)
@@ -225,10 +226,10 @@ class Reader {
     return {
       id, is, title, description: isOpen ? null : description,
       also: listOfWords(said.also).filter((word) => standsIn(this.data, word) && word.toLowerCase() !== title.toLowerCase()).slice(0, 5),
-      said: now, objects, measure: measureOf(number!), tables: [...new Set([...(home.thing ? [] : [home.object.id]), ...number!.parts.map(({ object }) => object)])], sentences,
+      said: now, objects, measure: measureOf(number!, map.objects), tables: [...new Set([...(home.thing ? [] : [home.object.id]), ...number!.parts.map(({ object }) => object)])], sentences,
       needs: [...new Set(inFormula.names.flatMap(({ name, isNumber }) => (isNumber ? [idOfName(name)] : [])))], leftOut: [...leftOut],
       limit: question === null ? null : { question, choices, formula: open(inFormula.text), where: inWhere && open(inWhere.text) },
-      written: { over: wordOf(said.over, 200), formula: wordOf(said.formula), where: wordOf(said.where), day, unit: wordOf(said.unit, 20) }, raw: said,
+      written: { over: wordOf(said.over, 200), formula: wordOf(said.formula), where: wordOf(said.where), day, unit: wordOf(said.unit, 20), rate: rates && (rates.day === null || rates.day === ownDay ? day : wordOf(said.rate_day, 200) || wordOf((this.saidRates as Record<string, unknown>).day, 200)) }, raw: said,
     }
   }
 
@@ -492,6 +493,18 @@ function addedIn(formula: Expr): string[] {
 /** Whether only one currency is left. */
 const fixes = (where: Expr | null, currency: string): boolean =>
   where !== null && [...everyPart(where)].some((part) => part.kind === 'compare' && part.op === '==' && [part.left, part.right].some((one) => { const name = columnIn(one); const own = name?.slice(name.lastIndexOf('.') + 1); return own !== undefined && (own === currency || isCurrency(own)) }))
+const COUNTING: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'count', 'count_different'])
+/** A name for a part that is the same wherever it stands. */
+const alike = (expr: Expr): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))
+/** A share of itself, and hours out of whole days: both give a value, and it looks like a number of the company. */
+function saysNothing(formula: Expr): void {
+  const parts = [...everyPart(formula)]
+  const counting = parts.filter((part) => part.kind === 'call' && COUNTING.has(part.name)).map(alike)
+  if (counting.length > 1 && new Set(counting).size === 1 && parts.some((part) => part.kind === 'math' && part.op === '/'))
+    stop('Above and below the line stands the same, so it is the same in every month. "where" holds for both: what only one of them counts stands inside of it, as in count(condition), and for amounts both are numbers of your list, which a third one names.')
+  if (parts.some((part) => part.kind === 'math' && part.op === '*' && [part.left, part.right].some((one) => one.kind === 'call' && one.name === 'days_between') && [part.left, part.right].some((one) => one.kind === 'literal' && one.type !== 'boolean' && [24, 1_440].includes(Number(one.value)))))
+    stop('days_between knows only whole days. Hours between two times are minutes_between(start, end) / 60.')
+}
 type Literal = { is: 'scale'; value: string } | { is: 'day'; value: string } | { is: 'number'; value: string; ofDays: boolean } | { is: 'text'; value: string; column: string | null }
 const isNumber = (expr: Expr): expr is Extract<Expr, { kind: 'literal'; type: 'whole' | 'decimal' }> => expr.kind === 'literal' && (expr.type === 'whole' || expr.type === 'decimal')
 /** Everything in a formula that is no name: somebody has to have said it. */

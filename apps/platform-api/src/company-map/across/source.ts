@@ -18,7 +18,10 @@ import type { DataEnv } from '../../data-connections/env.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
+import { routinesOf, type StoredRoutine } from '../../data-connections/routines.ts'
 import * as store from '../../data-connections/store.ts'
+import { NoTurn } from '../../data-connections/turns.ts'
+import { whyNoTurn } from '../../data-connections/turns-said.ts'
 import { ApiError } from '../../http/errors.ts'
 
 /** Whose rights count. */
@@ -48,6 +51,8 @@ export interface HowItCounts {
   views: ReadonlyMap<string, string | null>
   /** Tables of which this person gets only their own rows, as `schema.name`. A number over one of them is theirs, and nobody else may read it. */
   ownTables: ReadonlySet<string>
+  /** How its procedures and functions are written, as far as the account may read it. Their text names what this person may not see, so it goes nowhere from there. */
+  procedures(): Promise<StoredRoutine[]>
   /** One statement that only reads, asked as all the others are. */
   query(statement: string): Promise<Record<string, string | number | null>[]>
 }
@@ -109,6 +114,14 @@ export async function sourceOfPerson(env: DataEnv, reader: Reader, connectionId:
     counts: {
       system: row.system, schema: row.cataloguePlace?.schema ?? null, views: new Map(tables.flatMap((table) => (table.kind === 'view' ? [[tableKey(table), isCutShort(table.definition) ? null : table.definition] as const] : []))),
       ownTables: new Set(tables.flatMap((table) => (seesWhole(row.rowRules, table, reader) ? [] : [placeOf(table)]))), query: (statement) => connection.query(statement, []) as Promise<Record<string, string | number | null>[]>,
+      procedures: () => {
+        onAsked?.()
+        return routinesOf(env, { ...reader, orgId: reader.orgId, userId: reader.userId }, connectionId, signal).catch((error: unknown) => {
+          if (!(error instanceof NoTurn)) throw error
+          const { reason, message } = whyNoTurn(error)
+          throw failureOf(reason, message)
+        })
+      },
     },
     ask: commonKeyQuestions(connection, row.system, { most: row.limits.rows, whyOf: ({ code }) => whyOf(code, 'too_much') }),
     reader: storedReader(connection, {

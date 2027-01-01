@@ -8,7 +8,8 @@
  * Nothing is run, and nothing is guessed: what the language of the map cannot say is listed with its reason.
  */
 export { numbersIn, type FoundNumber, type QueryColumn, type QueryReading } from './numbers.ts'
-export { queryIn, type Json, type Query } from './read.ts'
+export { countedIn, queryIn, type Json, type Query } from './read.ts'
+export { GIVEN_DAY, type Routine, type RoutineSystem } from './routine.ts'
 export { isCurrency } from './level.ts'
 export type { Looked, QueryTable, RatesFound, Tables } from './level.ts'
 export type { DayShown, Written } from './days.ts'

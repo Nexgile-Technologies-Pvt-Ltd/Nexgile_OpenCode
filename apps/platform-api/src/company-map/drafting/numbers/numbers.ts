@@ -28,7 +28,7 @@ import { lockMap } from '../../store.ts'
 import type { DraftWork } from '../run.ts'
 import * as store from '../store.ts'
 import { draftedMap, type NewNumber } from './map.ts'
-import { answersOf, questionsOf, readQuery, readViews, type SourceOfNumbers } from './places.ts'
+import { answersOf, questionsOf, readProcedures, readQuery, readViews, type SourceOfNumbers } from './places.ts'
 import type { SaidByModel, SaidNumbers } from './said.ts'
 import { askNumberOf, askPlace, isTheSame, percentMore, shorter, type Told } from './tries.ts'
 
@@ -163,7 +163,9 @@ export class DraftNumbers {
       const fields = object?.fields as Record<string, { column?: string }> | undefined
       return Array.isArray(object?.key) ? (object.key as string[]).map((name) => fields?.[name]?.column ?? name) : null
     }
-    return { source, places, statements, objects, tables: read.tables(keysOf) }
+    const tables = read.tables(keysOf)
+    places.push(...await readProcedures(source, tables))
+    return { source, places, statements, objects, tables }
   }
 
   /** Everything that was found in the words of the map, and how the numbers are counted that it has. */
@@ -347,7 +349,8 @@ export class DraftNumbers {
     const own = source.counts.ownTables
     const isOwn = group.places.some(({ place, tables, model }) => (place.name !== null && own.has(place.name)) || tables.some((table) => own.has(table)) || (model?.tables ?? []).some((id) => this.ownObjects.has(id)))
       || [...beside.values()].some(({ places }) => places.some(({ tables, model }) => tables.some((table) => own.has(table)) || (model?.tables ?? []).some((id) => this.ownObjects.has(id))))
-    const counted = group.places.filter(({ model }) => model === undefined)
+    // a procedure can change something, so nobody runs it to see what it gives
+    const counted = group.places.filter(({ model, place }) => model === undefined && place.kind !== 'procedure')
     if (counted.length === 0) return this.triedAlone(group, { map, changed, things }, { beside, isOwn })
     const first = counted.find((one) => one.isSum || one.by.length === 0) ?? counted[0]!
     const id = idOfPlace(first)
@@ -376,7 +379,9 @@ export class DraftNumbers {
       const [again, second] = [await askThere(), await ask()]
       if (!('why' in again) && !('why' in second) && again.value !== null && second.value !== null && again.days?.from === days?.from) {
         if (isTheSame(second.value, again.value)) { kept.there[id] = again; kept.own[key] = second; return { from: days?.from ?? null, to: days?.to ?? null, value: shown(second.value), there: shown(again.value), isSame: true, percent: 0 } }
-        if (!isTheSame(again.value, there.value) && isTheSame(second.value, value.value)) { this.why = 'changes'; kept.there[id] = { why: 'changes' }; return { from: null, to: null, value: shown(value.value), there: null, isSame: null, percent: null } }
+        // no further apart than each of them moves by itself: nobody can say whether they are the same
+        const moved = Math.max(...[[again.value, there.value], [second.value, value.value]].map(([now, before]) => Math.abs(Number(now) - Number(before))))
+        if (!isTheSame(again.value, there.value) && (isTheSame(second.value, value.value) || Math.abs(Number(value.value) - Number(there.value)) <= moved)) { this.why = 'changes'; kept.there[id] = { why: 'changes' }; return { from: null, to: null, value: shown(value.value), there: null, isSame: null, percent: null } }
       }
       return { from: days?.from ?? null, to: days?.to ?? null, value: shown(value.value), there: shown(there.value), isSame: false, percent: percentMore(there.value, value.value) }
     }
@@ -404,7 +409,7 @@ export class DraftNumbers {
       if (told === null || 'why' in told) told = whole
     }
     if ('why' in told) { this.why = told.why; this.isSilent = true; return null }
-    this.why = isOwn ? 'own_rows' : 'no_place'
+    this.why = isOwn ? 'own_rows' : group.places.some(({ place }) => place.kind === 'procedure') ? 'never_run' : 'no_place'
     return { from: told.days?.from ?? null, to: told.days?.to ?? null, value: isOwn || told.value === null ? null : shorter(told.value), there: null, isSame: null, percent: null }
   }
 

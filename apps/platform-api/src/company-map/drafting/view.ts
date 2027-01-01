@@ -27,10 +27,9 @@ import { mayChoose, originName, paperChoices, papersOf } from '../papers/choose.
 import { facesOfKeys, pageOfSources } from '../sources/store.ts'
 import { waysFor, waysTo } from '../sources/ways.ts'
 import { areasOf, readEntries, titleOf } from '../store.ts'
-import type { DraftEnv } from './env.ts'
+import { type DraftEnv, enqueueDraft } from './env.ts'
 import { openAnswers } from './numbers/places.ts'
 import * as store from './store.ts'
-import { enqueueDraft } from './work.ts'
 
 export interface DraftOrder { id: string; sources: readonly string[]; papers: readonly CompanyMapDraftPaperPick[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string; owner?: string; valid?: { from: string; until: string | null }; timeZone?: string }
 type Audit = Pick<AuditEventInput<'company_map.draft_started'>, 'ip' | 'userAgent' | 'requestId'>
@@ -241,7 +240,7 @@ export async function startDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, order
   }
   await store.putPapers(tx, order.id, papers.map(({ fileId, from, changedAt, isValid }) => ({ fileId, state: isValid ? 'waiting' : 'not_valid', dated: from ?? changedAt })))
   await env.audit.record({ action: 'company_map.draft_started', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id: order.id }, outcome: 'success', details: { sources: [...sources.keys()], documents: papers.length, model: selected?.model ?? null, most_usd: order.mostUsd }, ...audit }, tx)
-  await enqueueDraft(env, tx, order.id, at)
+  await enqueueDraft(env, tx, order.id, 'start')
 }
 
 /** It ends now. What it wrote stays, and waits for a person. */
@@ -266,5 +265,5 @@ export async function answerDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, id: 
   await env.audit.record({ action: 'company_map.draft_answered', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id }, outcome: 'success', details: { question: questionId, answer }, ...audit }, tx)
   if (run.state !== 'asking') return
   await store.waits(tx, id, at)
-  await enqueueDraft(env, tx, id, at)
+  await enqueueDraft(env, tx, id, `answer:${questionId}`)
 }

@@ -95,6 +95,7 @@ describe('what code takes of the answer', () => {
     expect(Object.fromEntries(number.objects.map(({ id, fields, rates }) => [id, [fields.GEB, rates]]))).toMatchObject({ ustd: [{ currency_field: 'WAE', agents_may: ['show', 'add_up'] }, undefined], course: [undefined, { currency: 'currency', since: 'since', rate: 'rate', into: 'EUR' }] })
     // one day for every amount, where its rows lead to it
     expect(one({ ...fees, title: 'Planned fees', day: 'planned_on' }, { rates: { ...RATES, day: 'lesson.held_on' } }).said.rates).toEqual({ object: 'course', day: 'DAT' })
+    expect(checkQuestion([number, one({ ...fees, title: 'Planned fees', day: 'planned_on' }, { rates: { ...RATES, day: 'lesson.held_on' } }), one({ title: 'Lessons' })], '').text.split('\n').slice(-3).map((line) => line.split('with the rate of ')[1] ?? null)).toEqual(['held_on', 'lesson.held_on', null] as never)
     expect(one({ ...fees, where: 'currency == "EUR"', sentences: [] }, { given: { ...given, sentences: [{ ...SENTENCES[0]!, text: 'Fees are in EUR.' }] } }).said.rates).toBeUndefined()
   })
   test('an amount of a part belongs to a lesson with a currency of its own, and when nothing says which, it is none', () => {
@@ -111,6 +112,8 @@ describe('what code takes of the answer', () => {
     ['a column that nobody may ask', { over: 'pupil', formula: 'count_different(diary)' }, 'Nobody may be asked about "diary"'],
     ['two statements', { formula: 'count(); drop table ustd' }, '"formula"'],
     ['no title', { title: '' }, '"title" is missing'],
+    ['a share of itself', { formula: '100 * count() / count()' }, 'the same in every month'],
+    ['hours out of whole days', { formula: 'average(days_between(held_on, planned_on) * 24)' }, 'minutes_between'],
     ['a limit without a question', { formula: 'count(minutes > {limit})' }, '{limit} needs "asks"'],
     ['a limit in quotes', { where: 'state == "{limit}"', asks: { question: 'Which state?', choices: [1, 2] } }, '{limit} stands only in the place of a number'],
   ])('%s is given back with a reason', (_what, number, reason) => { expect(problem(number)).toContain(reason) })
@@ -229,5 +232,17 @@ describe('beside what is counted already', () => {
     const beside = groupNumbers([view, at(other, { file: 'f1', name: 'handbook.md' })])
     expect([beside.groups.length, beside.conflicts.length]).toEqual([2, 1])
   })
+})
+test('two ways to write one number are one number, and what only looks like it is another one', () => {
+  const measure = (said: { object?: string; thing?: string; formula: string; where?: string }) => { const { formula, rows } = measureIn(said, map)!; return formula + rows }
+  const bill = (formula: string, where?: string) => measure({ object: 'bill', formula, ...(where && { where }) })
+  const waits = 'average(days_between(sent_on, paid_on))'
+  expect([bill(waits, 'not is_missing(paid_on)'), bill(waits, 'not is_missing(sent_on) and not is_missing(paid_on)')]).toEqual([bill(waits), bill(waits)])
+  expect(bill(waits, 'late and not is_missing(paid_on)')).toBe(bill(waits, 'late'))
+  expect([bill('count_different(no)'), bill('count_different(no, late)')]).toEqual([bill('count()'), bill('count(late)')])
+  // of these some rows have no day, and the rows of a lesson are not the lessons
+  expect(bill('count()', 'not is_missing(paid_on)')).not.toBe(bill('count()'))
+  expect(bill('100 * count(late) / count()', 'not is_missing(paid_on)')).not.toBe(bill('100 * count(late) / count()'))
+  expect(bill('count_different(lesson)')).not.toBe(bill('count()'))
 })
 test('the made-up map can be worked out', () => { expect(measureIn({ thing: 'lesson', formula: 'count()' }, map)).not.toBeNull() })

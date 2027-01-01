@@ -23,11 +23,12 @@ These are mistakes:
 - A limit is not the one of the sentence, or the sentence of an older paper was taken where a newer one says something else.
 - Its sentence or its title speaks of the very first or the last one, or of something that did not happen, and the formula has nothing of it. Pupils who had their first lesson this year are not all pupils with a lesson this year, and nobody finds pupils without a lesson last month with these formulas.
 - A share has the wrong part below, or a time is counted in the wrong unit.
+- An amount is changed "with the rate of" one day, and a sentence says that the rate of another day counts.
 
 These are none, so "is_right" is true:
-- Amounts in several currencies. A computer changes each of them with the rate of its day before it is added up, wherever a line says "changed into".
+- Amounts in several currencies. A computer changes each of them before it is added up, wherever a line says "changed into".
 - People counted over what they did. Over lesson, count_different(pupil_no) are the pupils with at least one lesson, and with days_between(held_on, today()) < 30 those whose last lesson is less than 30 days ago.
-- A time between two moments: days_between has parts of a day, and times 24 it is in hours.
+- A time between two moments: days_between gives whole days, and minutes_between(start, end) / 60 gives hours.
 - A sum out of two tables, such as sum(fee) - sum(lesson.hours * teacher.wage): each part goes through its own rows.
 - Something that stands twice, such as an old and a new number of the same pupil, and the clock of a city. Both are put in order elsewhere.
 - Other words, a condition that changes nothing, a day for which no sentence says anything, and what you would only have done differently.
@@ -49,8 +50,8 @@ const ANSWER = {
 
 /** `data` is what the model read before: the same tables, sentences and names. */
 export function checkQuestion(numbers: readonly ModelNumber[], data: string): DraftModelRequest {
-  const lines = numbers.map(({ id, title, said, written: { over, formula, where, day, unit }, sentences }) =>
-    `${nameOfId(id)} ${JSON.stringify(title)}: ${formula}, over ${over}${where ? `, where ${where}` : ''}${day ? `, by ${day}` : ''}${said.rates ? `, each amount changed into ${said.unit ?? 'one currency'}` : unit ? `, in ${unit}` : ''}${sentences.length > 0 ? ` (${sentences.join(', ')})` : ''}`)
+  const lines = numbers.map(({ id, title, said, written: { over, formula, where, day, unit, rate }, sentences }) =>
+    `${nameOfId(id)} ${JSON.stringify(title)}: ${formula}, over ${over}${where ? `, where ${where}` : ''}${day ? `, by ${day}` : ''}${rate !== null ? `, each amount changed into ${said.unit ?? 'one currency'} with the rate of ${rate}` : unit ? `, in ${unit}` : ''}${sentences.length > 0 ? ` (${sentences.join(', ')})` : ''}`)
   return { instructions: CHECK, text: `${data}\n\nThe numbers to look at:\n${lines.join('\n')}`, answer: ANSWER, maxOutputTokens: 12_000 }
 }
 

@@ -36,6 +36,8 @@ How turnover is counted is nearly always written down already: in a view behind 
 
 **Where it looks.** In the views of the sources that you chose, in the [kept answers](data-questions.md#kept-pages) that you may open, and in what people asked in chats at least three times. Somebody who does not look after the databases gets only their own questions. The draft says how often something was asked, and never by whom.
 
+**Procedures** of PostgreSQL and SQL Server are read too, as far as your account of the database may read their text. They are only read and never run, because nobody can know what a procedure changes. So the page says of such a number that it was tried alone, and not held against its place. A procedure that counts in a way that the map cannot say, such as row by row in a loop, gives nothing. In the other databases, and where the text is kept secret, the agent does not see them: say in a document what they count.
+
 **Each number was tried.** It is worked out for a closed month and held against its place, and the page shows both: "683,736.19, as the view". Where that was not possible, the page says why, such as "that place only says it for each of several groups".
 
 **When two places do not agree,** both stand there with the difference, and the agent asks you which one counts. It does not choose. You can also say that each of them counts, because they are different numbers. Until you answer, neither is in the map, and the next draft does not ask again.

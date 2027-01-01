@@ -273,12 +273,14 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
           await call('POST', '', { id, sources: withDatabases ? start!.sources.map(({ key }) => key) : [], papers: files.map((file) => ({ kind: 'file', id: file })), areas: [], model: withModel ? start!.models[0]!.id : null, mostUsd, language, timeZone: 'Europe/Berlin' })
           // as the jobs do it: until it waits for somebody, and again after the answer. What is away gets some tries
           for (let round = 0; round < 40; round += 1) {
-            const state = await workOnDraft(env, x.A, id, AbortSignal.timeout(900_000))
+            await workOnDraft(env, x.A, id, AbortSignal.timeout(900_000))
             const run = await call<CompanyMapDraftRun>('GET', `/${id}`)
             if (run.state !== 'waiting' && run.state !== 'asking') break
             for (const question of run.questions.filter((one) => one.answer === null)) await call('POST', `/${id}/answers`, { question: question.id, answer: answer(question, run) ?? MAP_DRAFT_UNKNOWN })
-            if (run.state === 'waiting' && state === 'waiting') { await Bun.sleep(500); x.w.clock.now += 60_000 }
+            // what broke is tried again after minutes, and then it is "nothing" until they are over
+            if (run.state === 'waiting') { await Bun.sleep(500); x.w.clock.now += 60_000 }
           }
+          for (const line of [...x.w.logs(), ...app.logs()].filter((one) => JSON.stringify(one).includes('A draft of the company map failed')).slice(-3)) say(JSON.stringify(line).slice(0, 2_000))
           const run = CompanyMapDraftRun.parse(await call('GET', `/${id}`))
           const entries = (await x.w.t.admin`select kind, entry_id as id, state, content from company_map_entries where org_id = ${x.A} and state <> 'removed' order by kind, entry_id`) as unknown as DraftCame['entries']
           const asked = (await x.w.t.admin`select coalesce(reason, state) as what, count(*)::int as n from (select * from data_questions order by asked_at, id offset ${before[0]!.n as number}) later group by 1 order by 1`) as unknown as Array<{ what: string; n: number }>
@@ -295,7 +297,9 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
             return offer && (days === null || offer.noDays === null) ? questionFor({ ...offer, splits: [] }, { from: days?.from ?? null, to: days?.to ?? null, by: [] }) : null
           }, { name: 'measure.value' })
           if (question === null) return null
-          const { answer } = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: 'The measurement', question, lines: 1, map: (tx, viewer) => draftedMap(tx, viewer, change) }, AbortSignal.timeout(60_000))
+          const { answer, question: asked } = await askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: 'The measurement', question, lines: 1, map: (tx, viewer) => draftedMap(tx, viewer, change) }, AbortSignal.timeout(60_000))
+          // an answer that only this computer was too slow for would be counted as a wrong number
+          if (answer === null && asked.reason !== 'not_possible') say(`no value of ${number}: ${asked.reason}, ${asked.message}`)
           return answer?.rows[0]?.[0] ?? null
         } finally { env.sessions.close() }
       },

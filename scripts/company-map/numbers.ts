@@ -7,6 +7,12 @@ import { calledIn } from '@nexgile/agent-ontology/drafting/numbers'
 import { entriesOf } from '../../infra/dev/company/right-map.ts'
 
 type Days = { from: string; to: string } | null
+/** Few at a time: a hundred questions at once wait for each other until they are too late. */
+async function inTurn<T, R>(all: readonly T[], make: (one: T) => Promise<R>): Promise<R[]> {
+  const made: R[] = []
+  for (let at = 0; at < all.length; at += 3) made.push(...await Promise.all(all.slice(at, at + 3).map(make)))
+  return made
+}
 /** The data ends on the last evening of 2026. The last one is the time of whoever calls somebody active. */
 const TIMES: readonly Days[] = [null, { from: '2026-11-01', to: '2026-11-30' }, { from: '2026-07-01', to: '2026-09-30' }]
 const NINETY: Days = { from: '2026-10-03', to: '2026-12-31' }
@@ -29,10 +35,10 @@ const isSameName = (one: string, other: string): boolean => calledIn(one, null).
 export interface RightValues { id: string; title: string; values: (string | null)[]; ninety: string | null }
 /** What each number of the right map gives. The world has the right map now. */
 export async function rightValues(valueOf: ValueOf): Promise<RightValues[]> {
-  return Promise.all([...entriesOf('numbers').values()].map(async ({ id, title }) => {
+  return inTurn([...entriesOf('numbers').values()], async ({ id, title }) => {
     const [values, ninety] = await Promise.all([Promise.all(TIMES.map((days) => valueOf(id, days))), id === 'active-customers' ? valueOf(id, NINETY) : null])
     return { id, title, values, ninety }
-  }))
+  })
 }
 
 export interface NumberCount {
@@ -54,7 +60,7 @@ const isNear = (one: string | null, other: string | null): boolean => one !== nu
 type Proposed = Pick<CompanyMapDraftNumber, 'id' | 'title' | 'state' | 'formula' | 'where' | 'day' | 'entry'>
 export async function countNumbers(proposed: readonly Proposed[], right: readonly RightValues[], valueOf: ValueOf): Promise<NumberCount> {
   const own = proposed.filter(({ state, entry }) => state === 'proposed' && entry !== null)
-  const values = new Map(await Promise.all(own.map(async (one) => [one.id, await Promise.all(TIMES.map((days) => (days !== null && one.day === null ? null : valueOf(one.entry!.id, days))))] as const)))
+  const values = new Map(await inTurn(own, async (one) => [one.id, await Promise.all(TIMES.map((days) => (days !== null && one.day === null ? null : valueOf(one.entry!.id, days))))] as const))
   const count: NumberCount = { right: [], otherDay: [], wrong: [], missing: [], others: [], asks: proposed.filter(({ state }) => state === 'asks').length, of: right.length }
   const used = new Set<string>()
   const said = ({ title, formula, where, day }: Proposed, all: readonly (string | null)[]): string => `${title}: ${formula}${where ? ` where ${where}` : ''}${day ? ` by ${day}` : ''} = ${all.map((one) => one ?? '-').join(', ')}`

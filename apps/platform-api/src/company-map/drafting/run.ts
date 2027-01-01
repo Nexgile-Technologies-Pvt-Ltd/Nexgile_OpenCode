@@ -25,7 +25,7 @@ import { memberNamed } from '../people.ts'
 import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
-import type { DraftEnv } from './env.ts'
+import { type DraftEnv, enqueueDraft } from './env.ts'
 import type { DraftNumbers } from './numbers/numbers.ts'
 import { viewsThatCount } from './numbers/places.ts'
 import type { DraftPapers } from './papers.ts'
@@ -488,7 +488,8 @@ export class DraftWork {
       const questions = await store.questionsOf(tx, this.run.id)
       const at = new Date(this.env.now())
       await store.change(tx, this.run.id, { leftOut, openPoints, steps: this.steps })
-      if (questions.some((one) => one.answer !== null && !one.isUsed)) { await store.waits(tx, this.run.id, at); return 'asking' }
+      const late = questions.find((one) => one.answer !== null && !one.isUsed)
+      if (late) { await store.waits(tx, this.run.id, at); await enqueueDraft(this.env, tx, this.run.id, `late:${late.id}`); return 'asking' }
       if (questions.some((one) => one.answer === null && !one.isUsed)) { await store.asks(tx, this.run.id); return 'asking' }
       await store.ends(tx, this.run.id, { state: 'done', why: null }, at)
       return 'done'

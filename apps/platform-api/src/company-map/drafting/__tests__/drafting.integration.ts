@@ -4,8 +4,10 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { CompanyMapDraftRun } from '@nexgile/platform-client'
+import { DRAFT_JOB } from '../env.ts'
 import { DRAFT_TITLE } from '../run.ts'
 import { type DraftWorld, draftWorld, MODEL, OF_A_ROW, ORDER, steps } from './draft-world.ts'
+import { askedFor } from './papers-world.ts'
 
 let w: DraftWorld
 beforeAll(async () => { w = await draftWorld() }, 120_000)
@@ -140,6 +142,24 @@ describe('the programs alone, without a model', () => {
     expect((await w.get(both.id)).groups.flatMap(({ entries }) => entries.map(({ id }) => id))).not.toContain('call')
     expect((await w.app.call(w.P.admin, 'POST', at, { decision: 'take', proposal: now.proposals[0].digest, revision: now.revision })).status).toBe(200)
     expect(mayNow((await call()).content)).toEqual(['show', 'join'])
+  }, 60_000)
+
+  test('an answer that comes while the agent is still at its last words is taken up at once, and not a minute later', async () => {
+    const waits = async () => (await w.w.t.admin`select count(*)::int as n from jobs where kind = ${DRAFT_JOB} and status = 'queued'`)[0]!.n as number
+    const { start } = await w.list()
+    w.model.says = async (got) => {
+      if (askedFor(got) !== 'numbers') return { calls: [['finish', {}]] }
+      const [open] = (await w.list()).runs
+      const { questions } = await w.get(open!.id)
+      w.w.clock.now += 5_000
+      expect((await w.answer(open!.id, questions[0]!.id, '1')).status).toBe(200)
+      return { text: JSON.stringify({ rates: null, numbers: [] }) }
+    }
+    const run = await w.start({ model: start!.models[0]!.id })
+    const before = await waits()
+    await w.work(run.id)
+    expect([(await w.get(run.id)).state, (await waits()) - before]).toEqual(['waiting', 1])
+    expect(await w.work(run.id)).toBe('done')
   }, 60_000)
 
   test('a question that nobody answers for two weeks is "I do not know"', async () => {

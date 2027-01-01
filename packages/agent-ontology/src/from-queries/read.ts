@@ -4,6 +4,7 @@
  */
 import { Untold } from '../from-models/why.ts'
 import type { Name, Sql } from '../from-models/sql/parse.ts'
+import { calledBy, GIVEN_DAY, type Given, queriesIn, type Routine } from './routine.ts'
 
 /** What the parser gives for one statement. */
 export type Json = Readonly<Record<string, unknown>>
@@ -90,8 +91,23 @@ const SAME: Readonly<Record<string, string>> = { iif: 'iff', count_big: 'count',
 const NOW: ReadonlySet<string> = new Set(['getdate', 'sysdatetime', 'now', 'current_timestamp', 'sysdate', 'localtimestamp'])
 const today: Sql = { is: 'call', name: 'current_date', args: [] }
 
+/** What stands around a query inside of a procedure: the values that are given with each call, and the tables that live only there, by their names in small letters. */
+export interface Inside { given: Given; tables: ReadonlyMap<string, Query> }
+const ALONE: Inside = { given: new Map(), tables: new Map() }
+const isYes = (sql: Sql, value: boolean): boolean => sql.is === 'yes' && sql.value === value
+
 class Reader {
   private level = 0
+  constructor(private readonly given: Given) {}
+
+  /** The value that is given with each call, when this is one. */
+  private givenIn(value: unknown): 'day' | 'other' | null {
+    let [name, of] = partOf(value)
+    while (name === 'Nested' || (name === 'Cast' && isJson(of))) [name, of] = partOf(name === 'Cast' && isJson(of) ? of.expr : of)
+    if (this.given.size === 0) return null
+    const word = name === 'Identifier' && isJson(of) && of.quote_style == null ? String(of.value) : name === 'Value' && isJson(of) && partOf(of.value)[0] === 'Placeholder' ? String(partOf(of.value)[1]) : null
+    return word === null ? null : this.given.get(word.toLowerCase()) ?? null
+  }
 
   /** One step further inside. A tree of thousands of steps is no formula that a person reads. */
   private deeper<Value>(read: () => Value): Value {
@@ -106,10 +122,10 @@ class Reader {
     const at = isJson(of) ? of : {}
     const negated = (sql: Sql): Sql => (at.negated === true ? { is: 'not', of: sql } : sql)
     switch (name) {
-      case 'Identifier': { const word = nameOf(of); if (/^[@:$]/.test(word.text)) throw new Untold('parameter', word.text); return { is: 'name', parts: [word] } }
+      case 'Identifier': { const word = nameOf(of); const given = this.givenIn({ [name]: of }); if (given === 'day') return { is: 'day', text: GIVEN_DAY }; if (given === 'other' || /^[@:$]/.test(word.text)) throw new Untold('parameter', word.text); return { is: 'name', parts: [word] } }
       case 'CompoundIdentifier': return { is: 'name', parts: listOf(of).map(nameOf) }
       case 'Nested': return this.expr(of)
-      case 'Value': return this.value(at.value)
+      case 'Value': if (this.givenIn({ [name]: of }) === 'day') return { is: 'day', text: GIVEN_DAY }; return this.value(at.value)
       case 'TypedString': {
         const inside = this.value(isJson(at.value) ? at.value.value : at.value)
         const type = typeOf(at.data_type)
@@ -119,7 +135,10 @@ class Reader {
       case 'BinaryOp': {
         const [op] = partOf(at.op)
         const write = Object.hasOwn(OPERATORS, op) ? OPERATORS[op]! : no(op)
-        return write(this.expr(at.left), this.expr(at.right))
+        const left = this.expr(at.left)
+        // "@customer is null or …": without one it says nothing
+        if (this.given.size > 0 && ((op === 'Or' && isYes(left, true)) || (op === 'And' && isYes(left, false)))) return left
+        return write(left, this.expr(at.right))
       }
       case 'UnaryOp': {
         const [op] = partOf(at.op)
@@ -127,8 +146,9 @@ class Reader {
         if (op !== 'Minus' && op !== 'Not') return no(op)
         return { is: op === 'Minus' ? 'minus' : 'not', of: this.expr(at.expr) }
       }
-      case 'IsNull': return { is: 'missing', of: this.expr(of) }
-      case 'IsNotNull': return { is: 'not', of: { is: 'missing', of: this.expr(of) } }
+      // what nobody has given is missing: so the number of everybody is asked for, and not the one of a customer
+      case 'IsNull': return this.givenIn(of) ? { is: 'yes', value: true } : { is: 'missing', of: this.expr(of) }
+      case 'IsNotNull': return this.givenIn(of) ? { is: 'yes', value: false } : { is: 'not', of: { is: 'missing', of: this.expr(of) } }
       case 'IsTrue': return { is: 'truth', of: this.expr(of), value: true }
       case 'IsFalse': return { is: 'truth', of: this.expr(of), value: false }
       case 'IsNotTrue': return { is: 'not', of: { is: 'truth', of: this.expr(of), value: true } }
@@ -271,7 +291,8 @@ class Reader {
       if (kind === 'QualifiedWildcard') { all.push(namesOf(partOf(listOf(of)[0])[1]).at(-1)?.text ?? null); continue }
       const [expr, alias] = kind === 'ExprWithAlias' && isJson(of) ? [of.expr, nameOf(of.alias).text] : [of, null]
       const [form, inside] = partOf(expr)
-      const name = alias ?? (form === 'Identifier' ? nameOf(inside).text : form === 'CompoundIdentifier' ? nameOf(listOf(inside).at(-1)).text : form === 'Function' && isJson(inside) ? namesOf(inside.name).at(-1)!.text.toLowerCase() : `column ${outputs.length + 1}`)
+      // select @total = sum(a): the variable that takes it
+      const name = (alias?.startsWith('@') ? calledBy(alias) : alias) ?? (form === 'Identifier' ? nameOf(inside).text : form === 'CompoundIdentifier' ? nameOf(listOf(inside).at(-1)).text : form === 'Function' && isJson(inside) ? namesOf(inside.name).at(-1)!.text.toLowerCase() : `column ${outputs.length + 1}`)
       try { outputs.push({ name, of: this.expr(expr) }) } catch (error) { if (!(error instanceof Untold)) throw error; outputs.push({ name, of: null, why: error }) }
     }
     return { sources, where: at.selection == null ? null : this.expr(at.selection), groups: this.groups(at.group_by, outputs), outputs, all, having: at.having != null, isDistinct: at.distinct === 'Distinct', refused: null }
@@ -359,11 +380,45 @@ export function isOverRows(sql: Sql): boolean {
 }
 
 /** The query of a statement: of a question, of `create view … as`, and of the text of a view alone. It is refused with the reason when there is none. */
-export function queryIn(statement: unknown): Query {
+export function queryIn(statement: unknown, { given, tables }: Inside = ALONE): Query {
   const [kind, of] = partOf(statement)
   const query = kind === 'Query' ? of : isJson(of) && (kind === 'CreateView' || kind === 'CreateTable') ? of.query : null
   if (query === null || query === undefined) return refusal(new Untold('not_readable', 'it is no query'))
-  const reader = new Reader()
+  const reader = new Reader(given)
   const names = kind === 'CreateView' && isJson(of) ? listOf(of.columns) : []
-  try { return renamed(reader.query(query, new Map()), names) } catch (error) { if (error instanceof Untold) return refusal(error); throw error }
+  try { return renamed(reader.query(query, tables), names) } catch (error) { if (error instanceof Untold) return refusal(error); throw error }
+}
+const COUNTS = /\b(?:sum|count|count_big|avg|min|max)\s*\(/i
+/**
+ * What a procedure counts, each query alone. `parse`: the tree of the database's parser, or null. Nothing of it is run. Empty: it counts nothing for anybody, as most procedures do.
+ */
+export function countedIn(routine: Routine, parse: (text: string) => unknown): Query[] {
+  const { queries, given, changed, writes } = queriesIn(routine)
+  const tables = new Map<string, Query>()
+  // what it shows comes first, because people know it by that name, and what it writes is called as programmers call it
+  const shown: Query[] = []
+  const written: Query[] = []
+  for (const one of queries) {
+    const tree = parse(one.text)
+    const read = tree === null ? refusal(new Untold('not_readable', 'a query of it')) : queryIn(tree, { given, tables })
+    const query = one.names ? withNames(read, one.for === 'variables' ? one.names.map((name) => name && calledBy(name)) : one.names) : read
+    const isCounting = COUNTS.test(one.text) || query.sources.some(({ of }) => of.is === 'query')
+    if (one.fills !== null) tables.set(one.fills.toLowerCase(), changed.has(one.fills.toLowerCase()) ? refusal(new Untold('changed_table', one.fills)) : query)
+    // what it writes is counted for somebody, and so is what it shows. What it looks up on the way while it changes tables is no number of the company, and neither is what is left of a table that it changes
+    else if (isCounting && (one.for === 'table' || writes.size === 0 || (one.for === 'caller' && !isOver(query, writes)))) (one.for === 'table' ? written : shown).push(query)
+  }
+  const counted = [...shown, ...written]
+  // one name for two things, such as the two halves of an "if": nobody can say which of them is meant
+  const named = Map.groupBy(counted.flatMap((query) => query.outputs.map(({ name }) => ({ name: name.toLowerCase(), query }))), ({ name }) => name)
+  const isTwice = (name: string) => new Set(named.get(name.toLowerCase())!.map(({ query }) => JSON.stringify(query))).size > 1
+  const once = new Map(counted.map((query) => [JSON.stringify(query), query]))
+  return [...once.values()].map((query) => ({ ...query, outputs: query.outputs.map((output) => (output.of && isOverRows(output.of) && isTwice(output.name) ? { name: output.name, of: null, why: new Untold('twice', output.name) } : output)) }))
+}
+
+const isOver = ({ sources }: Query, tables: ReadonlySet<string>): boolean => sources.some(({ of }) => (of.is === 'table' ? tables.has(of.name.at(-1)!.text.toLowerCase()) : of.is === 'query' && isOver(of.query, tables)))
+
+/** The same query with other names for its columns. Null: this one keeps its own. */
+function withNames(query: Query, names: readonly (string | null)[]): Query {
+  if (query.refused || query.all.length > 0 || names.length !== query.outputs.length) return query
+  return { ...query, outputs: query.outputs.map((output, at) => ({ ...output, name: names[at] ?? output.name })) }
 }
