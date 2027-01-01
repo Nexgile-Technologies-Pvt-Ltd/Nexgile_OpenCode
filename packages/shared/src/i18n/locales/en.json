@@ -76494,7 +76494,7 @@
   "web.attackTests.report": "Report",
   "web.attackTests.report.save": "Save the report as a file",
   "web.attackTests.repository.hidden": "The repository of this app is not connected any more, or you may not open it.",
-  "web.attackTests.repository.hint": "What a run gets in by becomes a finding of this repository, from the next run on.",
+  "web.attackTests.repository.hint": "From the next run on, each way in that a run finds becomes a finding of this repository.",
   "web.attackTests.repository.label": "The repository this app is built from",
   "web.attackTests.repository.none": "No repository",
   "web.attackTests.repository.of": "Built from {{repository}}",

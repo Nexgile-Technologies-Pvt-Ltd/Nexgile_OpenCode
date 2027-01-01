@@ -281,6 +281,14 @@ describe('who may do what', () => {
     expect((await by('GET', `/targets/${id}`)).status).toBe(200)
     for (const [method, path, body] of [['POST', '', { targetId: id, ...START }], ['POST', '/targets', { address: `y-${address}`, proof: 'file' }], ['POST', `/targets/${id}/verify`, undefined], ['PUT', `/targets/${id}/agreement`, { ...AGREEMENT, addresses: [address], version: 1 }]] as const)
       expect([method, path, [401, 403].includes((await by(method, path, body)).status)]).toEqual([method, path, true])
+    // one that lacks the scope is told which one
+    const asks = async (scopes: string[], method: string, path: string) => {
+      const { status, headers } = await callWith(app, await mintToken(w, A, aPeople.owner, scopes), method, at(path))
+      return [status, headers.get('www-authenticate')]
+    }
+    const needs = (scope: string) => [403, `Bearer error="insufficient_scope", scope="${scope}"`]
+    for (const path of ['', '/targets', `/targets/${id}`]) expect(await asks(['org:read'], 'GET', path)).toEqual(needs('security:read'))
+    expect(await asks(['security:read'], 'POST', '/0198f3a0-0000-7000-8000-000000000001/stop')).toEqual(needs('security:write'))
   })
 })
 

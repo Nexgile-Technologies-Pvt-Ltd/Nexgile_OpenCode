@@ -254,7 +254,7 @@ const manage = { auth: 'session', scope: 'org' } as const
 
 export const ATTACK_TEST_ROUTES = {
   'attackTests.targets.list': defineRoute({ id: 'attackTests.targets.list', method: 'GET', path: `${PATH}/targets`, params: OrgParams, response: z.array(AttackTestTarget), ...read }),
-  'attackTests.targets.add': defineRoute({ id: 'attackTests.targets.add', method: 'POST', path: `${PATH}/targets`, params: OrgParams, body: AddTargetBody, response: AttackTestProofDetail, status: 201, idempotency: 'supported', ...manage }),
+  'attackTests.targets.add': defineRoute({ id: 'attackTests.targets.add', method: 'POST', path: `${PATH}/targets`, params: OrgParams, body: AddTargetBody, response: AttackTestProofDetail, status: 201, idempotency: { refuse: 'the answer holds the token of the proof, which is stored only encrypted' }, ...manage }),
   'attackTests.targets.get': defineRoute({ id: 'attackTests.targets.get', method: 'GET', path: `${PATH}/targets/:targetId`, params: TargetParams, response: AttackTestTarget, ...read }),
   'attackTests.targets.remove': defineRoute({ id: 'attackTests.targets.remove', method: 'DELETE', path: `${PATH}/targets/:targetId`, params: TargetParams, response: z.strictObject({ ok: z.literal(true) }), ...manage }),
   'attackTests.targets.verify': defineRoute({ id: 'attackTests.targets.verify', method: 'POST', path: `${PATH}/targets/:targetId/verify`, params: TargetParams, response: AttackTestTarget, ...manage }),
