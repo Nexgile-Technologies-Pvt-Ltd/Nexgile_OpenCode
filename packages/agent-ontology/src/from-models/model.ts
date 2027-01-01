@@ -52,6 +52,8 @@ export interface TheirTable extends Said {
   fields: TheirField[]
   /** The columns that make one row different from all others. */
   key: string[]
+  /** It has only some rows of the table, or others, so its name is no name for the table. */
+  isPart?: true
 }
 
 export interface TheirLink extends Said {

@@ -92,7 +92,7 @@ test('4,000 formulas give after the translation what the database gives for them
     const text = formula()
     try {
       const names = { find: (name: readonly string[]) => ({ is: 'column' as const, column: { table: 't', field: name.at(-1)! } }) }
-      const whole = new Formula('t', names, { kindOf: ({ field }) => KINDS[field], canBeMissing: ({ field }) => field !== 'c', learn: () => undefined }, new Notes()).outside(readSql(text), yes(true))
+      const whole = new Formula('t', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, canBeMissing: ({ field }) => field !== 'c', learn: () => undefined }, new Notes()).outside(readSql(text), yes(true))
       const made = withWhere(whole)
       const said = { formula: write(made.formula), ...(made.where ? { where: write(made.where) } : {}) }
       const { value: theirs } = database.query(`select ${text} as value from t`).get() as { value: number | null }

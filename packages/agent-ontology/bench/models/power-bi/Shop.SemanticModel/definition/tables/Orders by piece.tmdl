@@ -1,0 +1,30 @@
+table 'Orders by piece'
+	lineageTag: 0
+
+	column id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column total
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: total
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'Orders by piece' = m
+		mode: import
+		source =
+				let
+				    Source = PostgreSQL.Database("db.shop.test", "shop"),
+				    public_orders = Source{[Schema="public",Item="orders"]}[Data],
+				    #"Filtered Rows" = Table.SelectRows(public_orders, each [ordered_at] >= RangeStart and [ordered_at] < RangeEnd)
+				in
+				    #"Filtered Rows"
+
+	annotation PBI_ResultType = Table

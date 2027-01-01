@@ -17,7 +17,7 @@ function drafts(model: { semantic_models?: object[]; metrics?: object[] } | stri
 const whyOf = (one: ModelDrafts, name = 'x') => one.left.find((left) => left.name === name)?.why.code
 
 describe('work that does not end', () => {
-  const deepCase = (depth: number): string => (depth === 0 ? "state = 'a'" : `case when ${deepCase(depth - 1)} then state = 'b${depth}' else state = 'c${depth}' end`)
+  const deepCase = (depth: number): string => (depth === 0 ? "state = 'a'" : `case when ${deepCase(depth - 1)} then b${depth} = 'b' else c${depth} = 'c' end`)
   const tooMuch: [string, object][] = [
     ['1,500 conditions in a row', filter(many(1_500, (at) => `a${at % 7} = ${at}`).join(' and '))],
     ['200 pairs of conditions', filter(many(200, (at) => `(state = 'a${at}' or state = 'b${at}')`).join(' and '))],
@@ -37,6 +37,11 @@ describe('work that does not end', () => {
     const found = drafts({ metrics: [metric, { name: 'good', type: 'simple', type_params: { measure: 'm0' } }] })
     expect(whyOf(found)).toBe('too_large')
     expect(found.numbers.map(({ name }) => name)).toEqual(['Good'])
+  }, MOST)
+
+  test('a case in the condition of a case is no work when only one answer is left', () => {
+    const onlyOne = (depth: number): string => (depth === 0 ? "state = 'a'" : `case when ${onlyOne(depth - 1)} then state = 'b${depth}' else state = 'c${depth}' end`)
+    expect((drafts({ metrics: [filter(onlyOne(9))] }).finds.find(({ kind }) => kind === 'number')!.content as { where?: string }).where).toBe('state == "c9"')
   }, MOST)
 
   test('numbers that are each twice the one before do not double the work with each line', () => {

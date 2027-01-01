@@ -1,0 +1,27 @@
+relationship 6b0c2b35-1111-4c0e-9d5e-000000000001
+	fromColumn: Orders.customer_id
+	toColumn: Customers.id
+
+relationship 6b0c2b35-1111-4c0e-9d5e-000000000002
+	fromColumn: 'Order Lines'.order_id
+	toColumn: Orders.'Order ID'
+
+relationship 6b0c2b35-1111-4c0e-9d5e-000000000003
+	crossFilteringBehavior: bothDirections
+	fromColumn: 'Order Lines'.product_id
+	toColumn: Products.id
+
+relationship 6b0c2b35-1111-4c0e-9d5e-000000000004
+	joinOnDateBehavior: datePartOnly
+	fromColumn: Orders.'Order Date'
+	toColumn: Calendar.Date
+
+/// Use it with USERELATIONSHIP
+relationship 6b0c2b35-1111-4c0e-9d5e-000000000005
+	isActive: false
+	fromColumn: Orders.'Ship Date'
+	toColumn: Calendar.Date
+
+relationship 6b0c2b35-1111-4c0e-9d5e-000000000006
+	fromColumn: Customers.Region
+	toColumn: 'Orders with customers'.segment

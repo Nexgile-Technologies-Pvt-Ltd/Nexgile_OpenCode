@@ -10,13 +10,14 @@
 import { readDbt } from './dbt.ts'
 import { refuse, type ModelFile, type ModelFormat, type ReadModel } from './model.ts'
 import { formatOf } from './format.ts'
+import { readPowerBi } from './power-bi/index.ts'
 
 export { draftFromModel, lineFrom, type Counted, type FromModel, type KnownTable, type ModelDrafts, type NumberFound } from './draft.ts'
 export { formatOf, isModelFile } from './format.ts'
 export { FORMAT_NAMES, MODEL_FORMATS, PART_KINDS, type Left, type Lies, type ModelFile, type ModelFormat, type ModelRefusal, type PartKind, type Place, type ReadModel, type TheirModel } from './model.ts'
 export { INSTEAD, NOTES, REASONS, sayNote, sayWhy, type Instead, type Note, type NoteCode, type Why, type WhyCode } from './why.ts'
 
-const READERS: Partial<Record<ModelFormat, (files: readonly ModelFile[]) => ReadModel>> = { dbt: readDbt }
+const READERS: Partial<Record<ModelFormat, (files: readonly ModelFile[]) => ReadModel>> = { dbt: readDbt, power_bi: readPowerBi }
 
 /** The model in these files. Without a format, the files themselves say what they are. */
 export function readModel(files: readonly ModelFile[], format: ModelFormat | null = formatOf(files)): ReadModel {

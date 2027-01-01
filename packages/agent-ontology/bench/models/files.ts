@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TableDescription } from '../../src/from-sql/describe.ts'
-import type { KnownTable, ModelDrafts, ModelFile } from '../../src/from-models/index.ts'
-import { SHOP } from './rows.ts'
+import type { KnownTable, ModelDrafts, ModelFile, NumberFound } from '../../src/from-models/index.ts'
+import { FILLED_SHOP, SHOP, TIDY_SHOP } from './rows.ts'
 
 export const MODELS = import.meta.dir
 
@@ -28,4 +28,10 @@ export function numbersByName({ numbers, finds }: ModelDrafts) {
     const object = finds.find(({ kind, content: { id } }) => kind === 'object' && id === content.object)!.content as unknown as { title: string; fields: Record<string, { column?: string }>; table: string }
     return [count.get(name)!.length > 1 ? `${number.place.file.split('/').at(-1)} ${name}` : name, { ...number, content, object, columnOf: (field: string) => object.fields[field]?.column ?? field }]
   }))
+}
+
+/** A number that says so itself counts texts in another way than its program. It is compared where the texts give no reason for that. */
+export function shopFor({ notes }: Pick<NumberFound, 'notes'>): { schema: string; shop: typeof SHOP } {
+  const has = (wanted: string) => notes.some(({ code }) => code === wanted)
+  return has('big_and_small') ? { schema: 'tidy', shop: TIDY_SHOP } : has('blank_text') ? { schema: 'filled', shop: FILLED_SHOP } : { schema: 'public', shop: SHOP }
 }

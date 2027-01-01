@@ -1,0 +1,12 @@
+table 'Time Intelligence'
+	lineageTag: 0
+
+	calculationGroup
+
+		calculationItem Current = SELECTEDMEASURE()
+
+		calculationItem 'Last year' = CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(Calendar[Date]))
+
+	column Name
+		dataType: string
+		sourceColumn: Name

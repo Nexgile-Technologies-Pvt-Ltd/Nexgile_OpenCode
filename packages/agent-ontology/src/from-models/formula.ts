@@ -36,3 +36,8 @@ export function withWhere(formula: Expr): { formula: Expr; where: Expr | null } 
   const common = (first ?? []).filter((part) => said.every((parts) => parts.has(bare(part))))
   return common.length === 0 ? { formula, where: null } : { formula: without(formula, new Set(common.map(bare))), where: all(...common) }
 }
+
+/** Something is divided in it, so there can be no number. */
+export const hasDivision = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || hasDivision(expr.left) || hasDivision(expr.right) : expr.kind === 'minus' ? hasDivision(expr.of) : expr.kind === 'call' && expr.name === 'average'
+/** Sums and counts alone: they are 0 when there is no row. */
+export const isSum = (expr: Expr): boolean => expr.kind === 'literal' || (expr.kind === 'minus' && isSum(expr.of)) || (expr.kind === 'math' && expr.op !== '/' && isSum(expr.left) && isSum(expr.right)) || (expr.kind === 'call' && /^(?:sum|count|count_different)$/.test(expr.name))

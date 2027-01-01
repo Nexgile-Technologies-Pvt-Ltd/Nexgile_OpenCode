@@ -81,6 +81,11 @@ const quoteFrom = (said: string): string => upTo(withoutStrange(said.slice(0, 4 
 const titleOfName = (name: string): string => lineFrom(/[\s\p{Lu}]/u.test(name.slice(1)) && !/_/.test(name) ? name : titleFrom(wordsOf(name), name)) ?? 'No name'
 /** An agent reads the title of an entry in every answer, so one that speaks to a program is none. */
 const titleOf = (said: Said, name: string): string => { const line = lineFrom(said.title); return line === undefined || isOrder(line) ? titleOfName(name) : line }
+/** "orders" is the number of orders, and not one of them. */
+const titleOfNumber = ({ title, name }: TheirNumber): string => {
+  const line = lineFrom(title)
+  return line !== undefined && !isOrder(line) ? line : (lineFrom(/[\s\p{Lu}]/u.test(name) && !/_/.test(name) ? name : wordsOf(name).join(' ').replace(/^./u, (first) => first.toUpperCase())) ?? 'No name')
+}
 const hasOrder = (...said: readonly (Said & { name?: string; column?: string })[]): boolean => said.some(({ title, description, name, column }) => [title, description, name, column].some(isOrder) || (name !== undefined && isOrder(titleOfName(name))) || (column !== undefined && isOrder(titleOfName(column))))
 
 /** Other words that are no order to a model, each once, and never the title again. */
@@ -143,6 +148,7 @@ class Known implements Columns {
     if (this.described.has(name.table)) return this.column(name)?.kind
     return this.said.get(name.table)?.get(name.field)?.kind ?? this.learned.get(name.table)?.get(name.field)
   }
+  isKnown({ table }: ColumnName): boolean { return this.described.has(table) }
   canBeMissing(name: ColumnName): boolean { return this.column(name)?.nullable ?? true }
   learn(name: ColumnName, kind: ColumnKind): void {
     if (this.described.has(name.table)) return
@@ -155,10 +161,14 @@ class Known implements Columns {
 export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromModel): ModelDrafts {
   const left: Left[] = [...model.left]
   const format = FORMAT_NAMES[model.format]
+  // the map finds an entry again by its place, so two parts with one name have to have two
+  const files = new Map<string, Set<string>>()
+  for (const { place } of [...model.tables, ...model.links, ...model.numbers]) files.set(place.at, (files.get(place.at) ?? new Set()).add(place.file))
+  const placeIn = ({ file, at }: Place): string => (files.get(at)!.size > 1 ? `${at} (${file})` : at)
   const sourceIn = (place: Place, said?: string): Source => {
     const quote = said === undefined ? undefined : quoteFrom(said)
     return {
-      kind: 'code', ref: lineFrom(ref, PACKAGE_LIMITS.value)!, place: upTo(lineFrom(place.at, PACKAGE_LIMITS.value) ?? 'model', PACKAGE_LIMITS.value), read_at: readAt,
+      kind: 'code', ref: lineFrom(ref, PACKAGE_LIMITS.value)!, place: lineFrom(placeIn(place), PACKAGE_LIMITS.value) ?? 'model', read_at: readAt,
       ...(quote ? { quote } : {}), found_by: { method: 'description' },
     }
   }
@@ -206,7 +216,9 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     return id
   }
   const usedBy = Map.groupBy(translated.flatMap(({ formula, day }) => [...columnsOf(formula), ...(day ? [day] : [])]), ({ table }) => table)
-  for (const theirs of byPlace.values()) {
+  for (const given of byPlace.values()) {
+    // the one that has all rows, and the most to say, gives its name to the object
+    const theirs = given.toSorted((left, right) => Number(left.isPart ?? false) - Number(right.isPart ?? false) || right.fields.length - left.fields.length)
     const [first] = theirs as [TheirTable]
     const match = matches.get(first.id) ?? null
     const described = match?.table ?? describedBy(theirs, columns, joined, usedBy)
@@ -234,6 +246,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     const [fromFields, toFields] = [[from, link.from.columns], [to, link.to.columns]].map(([table, list]) => (list as string[]).map((column) => fieldForColumn((table as Table).content, columnIn((table as Table).described, column))))
     const gone = [...fromFields!.flatMap((name, at) => (name === null ? [link.from.columns[at]!] : [])), ...toFields!.flatMap((name, at) => (name === null ? [link.to.columns[at]!] : []))]
     if (gone.length > 0) { stays('does_not_fit', `there is no column ${gone.map((name) => `"${name}"`).join(', ')}`); continue }
+    if (from === to && fromFields!.join('\n') === toFields!.join('\n')) { stays('link_to_itself'); continue }
     if (fromFields!.length > PACKAGE_LIMITS.keyParts) { stays('link_by_formula'); continue }
     const role = lineFrom(link.role)
     linksTaken++
@@ -252,7 +265,7 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
 
   // the numbers
   const numbers: NumberFound[] = []
-  const names_ = Map.groupBy(translated, ({ number }) => plain(titleOf(number, number.name)))
+  const names_ = Map.groupBy(translated, ({ number }) => plain(titleOfNumber(number)))
   for (const { number, notes, formula: whole, day } of translated) {
     const stays = (code: WhyCode, name?: string) => left.push({ kind: 'number', name: number.title ?? number.name, place: number.place, why: name === undefined ? { code } : { code, name: upTo(name, 200) }, said: number.said })
     const used = columnsOf(whole)
@@ -276,10 +289,10 @@ export function draftFromModel({ model, ref, readAt, tables: known = [] }: FromM
     // whether agents may use a column is decided by people later. Here only counts whether the formula means something
     const [problem] = checkNumber(draft, { fields: withAllRights(table.content) }).problems.filter(({ severity }) => severity === 'error')
     if (problem) { stays('does_not_fit', problem.message); continue }
-    const title = titleOf(number, number.name)
+    const title = titleOfNumber(number)
     const twins = names_.get(plain(title))!.filter((other) => other.number !== number)
     for (const { number: twin } of twins.slice(0, MOST_TWINS)) notes.add('same_name', `${twin.place.file} ${twin.place.at}`)
-    const also = otherWords([...(number.also ?? []), number.title === undefined ? undefined : titleOfName(number.name)], title)
+    const also = otherWords([...(number.also ?? []), number.title === undefined ? undefined : titleOfNumber({ ...number, title: undefined })], title)
     giveRights(table, formula, where, draft.day)
     numbers.push({ find: finds.length, name: title, place: number.place, said: quoteFrom(number.said), notes: notes.all, source: table.known?.source ?? null })
     finds.push({
@@ -352,7 +365,7 @@ function objectOf(table: Table, names: Names, { readAt, format, source, linked, 
     if (said.title !== undefined) field.title = said.title
     if (said.also) field.also = said.also
   }
-  const also = otherWords([...(first.also ?? []), ...theirs.slice(1).flatMap((other) => [titleOf(other, other.name), ...(other.also ?? [])])], title)
+  const also = otherWords([...(first.also ?? []), ...theirs.slice(1).filter(({ isPart }) => !isPart).flatMap((other) => [titleOf(other, other.name), ...(other.also ?? [])])], title)
   if (content.questions && also.length > 0) content.questions.also = also
   const open = (draft.open ?? []).filter(({ code }) => code !== 'rows_of_roles')
   if (source === null) {
@@ -396,11 +409,11 @@ function giveRights({ find, content }: Table, formula: Expr, where: Expr | null,
 
 function openOf(notes: readonly Note[], { format, isConnected, orders }: { format: string; isConnected: boolean; orders: boolean }): OpenPoint[] {
   return [
-    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' ? 'day' : 'formula', risk: LOW.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
+    ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: note.code === 'several_days' || note.code === 'which_day' ? 'day' : 'formula', risk: LOW.has(note.code) ? 'low' : 'middle', text: sayNote(note) })),
     ...(orders ? [ORDER] : []),
     { kind: 'question', code: 'not_tried', field: 'known', risk: 'middle', text: isConnected ? `This number was translated from ${format}, and nobody has compared it yet. Write down one answer that you know from there, and the check compares it.` : `This number was translated from ${format}. Its table is not connected here, so it was not tried.` },
   ]
 }
 /** So many others of the same name are shown with a number. */
 const MOST_TWINS = 5
-const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter'])
+const LOW: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar'])

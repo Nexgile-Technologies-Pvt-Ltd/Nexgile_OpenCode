@@ -9,6 +9,8 @@ type Value = string | number | boolean | null
 export interface NumberOfMap { formula: string; where?: string }
 
 const DAY = 86_400_000
+/** An amount is a text here, as a database gives it. */
+const isNumeric = (value: Value): boolean => typeof value === 'number' || (typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value))
 const isMoment = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d\d-\d\d \d\d:/.test(value)
 
 function valueIn(expr: Expr, row: Row, columnOf: (field: string) => string): Value {
@@ -34,7 +36,7 @@ function valueIn(expr: Expr, row: Row, columnOf: (field: string) => string): Val
     case 'compare': {
       const [left, right] = [of(expr.left), of(expr.right)]
       if (left === null || right === null) return expr.op === '!='
-      const [a, b] = typeof left === 'number' || typeof right === 'number' ? [Number(left), Number(right)] : [left, right]
+      const [a, b] = isNumeric(left) && isNumeric(right) ? [Number(left), Number(right)] : [left, right]
       return { '==': a === b, '!=': a !== b, '<': a < b, '<=': a <= b, '>': a > b, '>=': a >= b }[expr.op]
     }
     case 'call': {

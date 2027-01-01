@@ -125,6 +125,18 @@ describe('again with a newer file', () => {
     // and once more: it waits once
     expect((await merged(again.map, newer, LATER)).report).toMatchObject({ proposed: [], unchanged: ['object/order', 'number/turnover', 'number/late'] })
   })
+  test('two numbers with one name in two files are two entries, each with its own', async () => {
+    const files = [['a.yml', 'total'], ['b.yml', 'net']].map(([path, column]) => ({ path: path!, text: semantic().replace('name: orders', `name: orders_${column}`).replaceAll('total', column!) }))
+    const read = readModel(files)
+    if (!read.ok) throw new Error(read.message)
+    const made = draftFromModel({ model: read.model, ref: 'shop', readAt: AT, tables: shopSource() })
+    expect(made.numbers.map(({ notes }) => notes.map(({ code, name }) => `${code} ${name}`))).toEqual([['same_name b.yml metrics.turnover'], ['same_name a.yml metrics.turnover']])
+    expect(made.left.map(({ name, why }) => `${name}: ${why.code}`)).toEqual(['orders_net.order: link_to_itself'])
+    const first = await merged(EMPTY_MAP, made, LATER)
+    expect(first.report).toMatchObject({ added: ['object/orders-total', 'number/turnover', 'number/turnover-2'], twice: [] })
+    expect(first.map.entries.filter(({ kind }) => kind === 'number').map(({ content }) => (content as { formula?: string }).formula)).toEqual(['sum(total)', 'sum(net)'])
+    expect((await merged(first.map, made, LATER)).report).toMatchObject({ added: [], updated: [], proposed: [], unchanged: ['object/orders-total', 'number/turnover', 'number/turnover-2'] })
+  })
   test('a model with another name is another source', async () => {
     const first = await merged(EMPTY_MAP, draft(semantic(), []), LATER)
     expect((await merged(first.map, draft(semantic(), [], 'other shop'), LATER)).report).toMatchObject({ added: ['object/order-2', 'number/turnover-2'], unchanged: [] })

@@ -14,7 +14,7 @@ function say(text: string, { filled = [], ...options }: SqlOptions & { filled?: 
   const notes = new Notes()
   const names = { find: (name: readonly string[]) => ({ is: 'column' as const, column: { table: 'orders', field: name.at(-1)! } }) }
   try {
-    const whole = new Formula('orders', names, { kindOf: ({ field }) => KINDS[field], canBeMissing: ({ field }) => !filled.includes(field), learn: () => undefined }, notes).outside(readSql(text, options), yes(true))
+    const whole = new Formula('orders', names, { kindOf: ({ field }) => KINDS[field], isKnown: () => true, canBeMissing: ({ field }) => !filled.includes(field), learn: () => undefined }, notes).outside(readSql(text, options), yes(true))
     const { formula, where } = withWhere(whole)
     for (const part of [write(formula), ...(where ? [write(where)] : [])]) expect([part, parseExpression(part, { inRows: true }).ok]).toEqual([part, true])
     return `${write(formula)}${where ? ` where ${write(where)}` : ''}${notes.all.map(({ code, name }) => ` [${code}${name ? ` ${name}` : ''}]`).join('')}`

@@ -82,7 +82,42 @@ function logic(op: 'and' | 'or', given: readonly Expr[]): Expr {
     if (!isYes(said, goes)) kept.set(bare(said), kept.get(bare(said)) ?? said)
     if (kept.size > MOST_BESIDE) throw new Untold('too_large')
   }
-  return kept.size === 0 ? yes(goes) : [...kept.values()].reduce((left, right) => measured({ kind: 'logic', op, left, right, ...NOWHERE }))
+  const isShort = op === 'and' && kept.size > 1 && kept.values().reduce((sum, part) => sum + (sizes.get(part)?.parts ?? 1), 0) <= MOST_COMPARED
+  const said = isShort ? shortened([...kept.values()]) : [...kept.values()]
+  if (said === null) return yes(false)
+  return said.length === 0 ? yes(goes) : said.reduce((left, right) => measured({ kind: 'logic', op, left, right, ...NOWHERE }))
+}
+
+/** The columns that have a value wherever this holds. */
+function filledBy(expr: Expr): ColumnName[] {
+  if (expr.kind === 'reference') return columnsOf(expr)
+  if (expr.kind === 'compare') return expr.op === '!=' ? [] : columnsOf(expr)
+  if (expr.kind === 'call') return /^(?:one_of|starts_with|contains)$/.test(expr.name) ? columnsOf(expr.args[0]!) : []
+  return expr.kind === 'not' && expr.of.kind === 'call' && expr.of.name === 'is_missing' ? columnsOf(expr.of) : []
+}
+/** What is longer than this cannot become a formula anyway. */
+const MOST_COMPARED = 300
+/** Each part as short as the others allow: "a < 5 or a is missing" beside "a > 1" is "a < 5". Null: they never hold together. */
+function shortened(parts: Expr[]): Expr[] | null {
+  const isOne = (left: ColumnName, right: ColumnName) => left.table === right.table && left.field === right.field
+  const tells = parts.map((part) => ({ filled: filledBy(part), fixed: part.kind === 'compare' && part.op === '==' && part.left.kind === 'reference' && part.right.kind === 'literal' ? { name: columnName(part.left)!, value: part.right } : null }))
+  const kept: (Expr | null)[] = [...parts]
+  for (const [at, part] of parts.entries()) {
+    const others = tells.filter((_, other) => other !== at && kept[other] !== null)
+    const filled = others.flatMap((one) => one.filled)
+    if (filled.length === 0) continue
+    const said = changed(part, (inside) => {
+      if (inside.kind === 'call' && inside.name === 'is_missing') { const names = columnsOf(inside); return names.length > 0 && names.every((name) => filled.some((one) => isOne(one, name))) ? yes(false) : inside }
+      const own = inside.kind === 'compare' && (inside.op === '==' || inside.op === '!=') && inside.right.kind === 'literal' ? columnName(inside.left) : null
+      const value = own && others.find(({ fixed }) => fixed && isOne(fixed.name, own))?.fixed?.value
+      return value && inside.kind === 'compare' && inside.right.kind === 'literal' && value.type === inside.right.type ? yes((value.value === inside.right.value) === (inside.op === '==')) : inside
+    })
+    if (isYes(said, false)) return null
+    // what follows from the others is left out, and tells nothing about them any more
+    kept[at] = isYes(said, true) ? null : said
+  }
+  const left = kept.filter((part) => part !== null).flatMap((part) => partsOf(part))
+  return left.filter((part, at) => left.findIndex((other) => same(other, part)) === at)
 }
 export const all = (...parts: Expr[]): Expr => logic('and', parts)
 export const any = (...parts: Expr[]): Expr => logic('or', parts)

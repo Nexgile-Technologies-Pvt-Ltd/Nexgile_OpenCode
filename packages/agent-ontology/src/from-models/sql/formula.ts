@@ -4,6 +4,7 @@
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { Columns, Found, Names, Notes } from '../scope.ts'
+import { hasDivision, isSum } from '../formula.ts'
 import { all, any, call, column, columnName, count, isYes, math, minus, not, number, ZERO, type ColumnName } from '../tree.ts'
 import { Untold } from '../why.ts'
 import type { Sql } from './parse.ts'
@@ -284,10 +285,6 @@ function holdsCase(sql: Sql): boolean {
   if (sql.is === 'minus' || sql.is === 'cast') return holdsCase(sql.of)
   return sql.is === 'math' && (holdsCase(sql.left) || holdsCase(sql.right))
 }
-
-const hasDivision = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || hasDivision(expr.left) || hasDivision(expr.right) : expr.kind === 'minus' ? hasDivision(expr.of) : expr.kind === 'call' && expr.name === 'average'
-/** Sums and counts alone: they are 0 when there is no row. */
-export const isSum = (expr: Expr): boolean => expr.kind === 'literal' || (expr.kind === 'minus' && isSum(expr.of)) || (expr.kind === 'math' && expr.op !== '/' && isSum(expr.left) && isSum(expr.right)) || (expr.kind === 'call' && /^(?:sum|count|count_different)$/.test(expr.name))
 
 /** A formula over fewer rows: each of its functions gets one more condition. */
 export function withCondition(formula: Expr, when: Expr): Expr {

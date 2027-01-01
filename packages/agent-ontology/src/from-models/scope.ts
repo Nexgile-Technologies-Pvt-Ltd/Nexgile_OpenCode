@@ -8,6 +8,8 @@ import type { Note } from './why.ts'
 /** What is known about the columns of the tables. Where no source is connected, the formulas themselves say what a column holds. */
 export interface Columns {
   kindOf(column: ColumnName): ColumnKind | undefined
+  /** A connected source has the table, so what is said here about its columns is true. */
+  isKnown(column: ColumnName): boolean
   /** False only when the source itself says that the column is always filled. */
   canBeMissing(column: ColumnName): boolean
   /** A formula uses it so. Of a column that nobody knows better, this is what its draft says. */

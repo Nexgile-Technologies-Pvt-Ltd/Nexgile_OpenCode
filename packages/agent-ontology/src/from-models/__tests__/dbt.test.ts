@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { filesIn, KNOWN, numbersByName, SHOP, shopSource, worthOf } from '../../../bench/models/index.ts'
+import { filesIn, KNOWN, numbersByName, SHOP, shopFor, shopSource, worthOf } from '../../../bench/models/index.ts'
 import { draftFromModel, readModel, type ModelFile } from '../index.ts'
 
 const AT = '2027-01-04'
@@ -19,7 +19,7 @@ describe('the made-up shop', () => {
     for (const [name, known] of Object.entries(KNOWN.dbt)) {
       const number = numbers.get(name)
       if (!number) { wrong.push(`${name} did not come in`); continue }
-      const rows = SHOP[number.object.table.replace('public.', '') as keyof typeof SHOP].rows
+      const rows = shopFor(number).shop[number.object.table.replace('public.', '') as keyof typeof SHOP].rows
       const value = worthOf(number.content, rows, number.columnOf)
       if (value === null || Math.abs(value - Number(known)) > 1e-9 * Math.max(1, Math.abs(Number(known)))) wrong.push(`${name}: ${number.content.formula} where ${number.content.where} gives ${value}, and dbt ${known}`)
     }

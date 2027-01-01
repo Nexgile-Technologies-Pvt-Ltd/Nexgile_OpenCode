@@ -74,3 +74,11 @@ export const SHOP: Readonly<Record<'customers' | 'products' | 'orders' | 'order_
   },
   order_lines: { columns: { id, order_id: id, product_id: id, quantity: whole, unit_price: { ...money, isFilled: true }, cost: money, returned: flag, weight_g: { ...whole, isFilled: true } }, rows: lines() },
 }
+
+type Shop = typeof SHOP
+const withValues = (change: (value: Value) => Value): Shop =>
+  Object.fromEntries(Object.entries(SHOP).map(([name, { columns, rows }]) => [name, { columns, rows: rows.map((row) => Object.fromEntries(Object.entries(row).map(([column, value]) => [column, change(value)]))) }])) as unknown as Shop
+/** The same rows with nothing instead of a text without a letter. */
+export const FILLED_SHOP = withValues((value) => (value === '' ? null : value))
+/** And with "web" written in one way. */
+export const TIDY_SHOP = withValues((value) => (value === '' ? null : value === 'Web' ? 'web' : value))
