@@ -91,7 +91,7 @@ export function JoinDialog({ doing: { into, from }, desk, state: { now }, editin
   const isNamed = textOf(content.title).trim() !== ''
   const given = { into, from, thing, choices: kept.choices }
   const plan = join(now, given)
-  const closed = closedNames(desk, plan)
+  const closed = closedNames(t, desk, plan)
   const read = new Map([...now].map(([key, text]) => [key, { title: titleOf(text), ...text.content }]))
   const named = namedIn({ names: [...namesOf(desk, thing), ...picked] }, read, nameOfSource)
   const names = { from: written(nameOfNew(now, added)), to: written(nameOfNew(now, added === from ? into : from)) }

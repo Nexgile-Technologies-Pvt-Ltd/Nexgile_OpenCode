@@ -1,5 +1,6 @@
 /** The company map as a graph (GRF-1, docs/cloud/company-map-graph.md), at its address. */
-import { lazy, Suspense, useCallback, useMemo } from 'react'
+import { Suspense, useCallback, useMemo } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -11,7 +12,7 @@ import { GraphScreen } from './GraphScreen'
 import { platformEditing } from './edit/editing'
 import { platformSource } from './platform-source'
 
-const EntryMore = lazy(() => import('./EntryMore'))
+const EntryMore = lazyPart(() => import('./EntryMore'))
 
 export default function GraphPage() {
   const { orgId, slug, name } = useCurrentOrg()

@@ -1,5 +1,5 @@
 /** What somebody can do with an entry of the graph, as a menu (GRF-2): at the mouse, and behind a button beside the open entry. */
-import { Fragment, type ReactNode, useRef } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, ChevronDown, Link2, type LucideIcon, Merge, PencilLine, Scissors, SquarePen, Trash2 } from 'lucide-react'
 import { COMPANY_MAP_KINDS, type CompanyMapKind } from '@nexgile/platform-client'
@@ -91,10 +91,14 @@ function Behind({ button, children }: { button: ReactNode; children(choose: (run
     </DropdownMenu>
   )
 }
-export function ActsButton({ entry, onAct }: { entry: GraphEntry; onAct(act: Act): void }) {
+/** `isBack`: whoever was in what stood here comes back to the button, and is not lost at the top of the page. */
+export function ActsButton({ entry, onAct, isBack }: { entry: GraphEntry; onAct(act: Act): void; isBack(): boolean }) {
   const { t } = useTranslation()
+  const button = useRef<HTMLButtonElement>(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it comes
+  useEffect(() => { if (isBack()) button.current?.focus() }, [])
   return (
-    <Behind button={<button type="button" className={`${SECONDARY_BUTTON_CLASS} gap-1.5`} data-entry-acts=""><SquarePen aria-hidden="true" className="size-4" />{t('companyMap.graph.edit.acts')}<ChevronDown aria-hidden="true" className="size-3.5" /></button>}>
+    <Behind button={<button ref={button} type="button" className={`${SECONDARY_BUTTON_CLASS} gap-1.5`} data-entry-acts=""><SquarePen aria-hidden="true" className="size-4" />{t('companyMap.graph.edit.acts')}<ChevronDown aria-hidden="true" className="size-3.5" /></button>}>
       {(choose) => <Acts entry={entry} open={null} onAct={(act) => choose(() => onAct(act))} />}
     </Behind>
   )

@@ -13,6 +13,7 @@ import { useMapText } from '../../../studio/ontology/map-text'
 import { conflictOf, mapProblem } from '../../../studio/ontology/map-words'
 import type { Desk, DeskState, Outcome } from './desk'
 import type { GraphEditing } from './editing'
+import { quoted } from './parts'
 
 export const CARD = 'flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1'
 const LINK = 'rounded-sm font-medium text-accent outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent wrap-anywhere'
@@ -72,19 +73,19 @@ export function Changes({ desk, state, editing, isAlone, isFull, hrefOf, waiting
         </ol>
       )}
       {steps.length > 0 && nets.length === 0 && <p className="text-label-sm text-secondary" data-changes-nothing="">{t('companyMap.graph.edit.changes.same')}</p>}
-      {steps.length === 0 && outcome === null && <p className="text-label-sm text-secondary">{t(work.steps.length > 0 ? 'companyMap.graph.edit.changes.allBack' : 'companyMap.graph.edit.changes.none')}</p>}
+      {steps.length === 0 && outcome === null && meanwhile?.is !== 'there' && <p className="text-label-sm text-secondary">{t(work.steps.length > 0 ? 'companyMap.graph.edit.changes.allBack' : 'companyMap.graph.edit.changes.none')}</p>}
       {isFull && <Notice>{t('companyMap.graph.edit.changes.full')}</Notice>}
       {isLoose && <Notice>{t('companyMap.graph.edit.changes.loose')}</Notice>}
       {clashes.size > 0 && (
         <Notice>
           <div className="flex min-w-0 flex-col items-start gap-2" data-changes-clash={clashes.size}>
-            <p>{t('companyMap.graph.edit.clash.some', { count: clashes.size, names: formatList([...clashes].map(([key, one]) => `“${written(titleOf(one?.text ?? now.get(key) ?? state.base.get(key) ?? { id: idIn(key), content: {} }))}”`)) })}</p>
+            <p>{t('companyMap.graph.edit.clash.some', { count: clashes.size, names: formatList([...clashes].map(([key, one]) => quoted(t, written(titleOf(one?.text ?? now.get(key) ?? state.base.get(key) ?? { id: idIn(key), content: {} }))))) })}</p>
             <SecondaryButton onClick={onCompare} data-compare="">{t('companyMap.graph.edit.clash.compare')}</SecondaryButton>
           </div>
         </Notice>
       )}
       {clashes.size === 0 && meanwhile !== null && meanwhile.is !== 'changed' && (
-        <Notice tone="info"><p data-changes-meanwhile={meanwhile.is}>{t(`companyMap.graph.edit.meanwhile.${meanwhile.is}`, { count: meanwhile.keys.length, names: formatList(meanwhile.keys.map((key) => `“${written(titleOf(state.base.get(key) ?? { id: idIn(key), content: {} }))}”`)) })}</p></Notice>
+        <Notice tone="info"><p data-changes-meanwhile={meanwhile.is}>{t(`companyMap.graph.edit.meanwhile.${meanwhile.is}`, { count: meanwhile.keys.length, names: formatList(meanwhile.keys.map((key) => quoted(t, written(titleOf(state.base.get(key) ?? { id: idIn(key), content: {} }))))) })}</p></Notice>
       )}
       <div role="alert" className="empty:hidden">{problem !== null && saving === null && <Problem state={state} onAgain={onSave} />}</div>
       <p role="status" className="text-label-sm text-secondary empty:hidden">{saving === null ? null : t(saving === 'long' ? 'companyMap.graph.edit.stillSaving' : 'companyMap.graph.edit.saving')}</p>
@@ -107,7 +108,7 @@ export function Changes({ desk, state, editing, isAlone, isFull, hrefOf, waiting
 function Problem({ state: { problem, wrong, base, now }, onAgain }: { state: DeskState; onAgain(): void }) {
   const t = useMapText()
   const said = mapProblem(t, problem)
-  const titleAt = (key: string): string => `“${written(titleOf(now.get(key) ?? base.get(key) ?? { id: idIn(key), content: {} }))}”`
+  const titleAt = (key: string): string => quoted(t, written(titleOf(now.get(key) ?? base.get(key) ?? { id: idIn(key), content: {} })))
   const reasons = (conflictOf(problem) as CompanyMapConflict | null)?.entries ?? []
   const lines = reasons.length > 0 ? reasons.map(({ kind, id, reason }) => ({ key: `${kind}/${id}`, words: t(`studio.map.refused.${reason}`) })) : wrong.map(({ key, message }) => ({ key, words: written(message) }))
   return (
@@ -132,7 +133,7 @@ function Saved({ outcome: { saved: { entries, version }, names, outs }, waitingH
       <p className="font-medium">{version?.number != null ? t('companyMap.graph.edit.saved.version', { number: formatNumber(version.number) }) : t('companyMap.graph.edit.saved.title')}</p>
       {BECAME.map((became) => {
         const some = entries.filter((one) => one.became === became)
-        const called = some.slice(0, 3).map(({ kind, id }) => `“${written(names.get(`${kind}/${id}`) ?? id)}”`)
+        const called = some.slice(0, 3).map(({ kind, id }) => quoted(t, written(names.get(`${kind}/${id}`) ?? id)))
         const more = some.length - called.length
         return some.length > 0 && <p key={became} dir="auto" className="wrap-anywhere" data-saved-as={became}>{t(`companyMap.graph.edit.saved.${became}`, { count: some.length, names: formatList(more > 0 ? [...called, t('companyMap.graph.edit.more', { count: more, number: formatNumber(more) })] : called) })}</p>
       })}

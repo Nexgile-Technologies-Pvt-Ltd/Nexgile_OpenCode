@@ -21,11 +21,13 @@ export interface KeyRuleFieldsProps {
   rule: Fields
   /** The key takes several fields, so something stands between them. */
   isJoined: boolean
+  /** What stands before the rule, where there are two of them. */
+  label?: string
   disabled: boolean
   onChange(rule: Record<string, unknown>): void
 }
 
-export function KeyRuleFields({ rule, isJoined, disabled, onChange }: KeyRuleFieldsProps) {
+export function KeyRuleFields({ rule, isJoined, label, disabled, onChange }: KeyRuleFieldsProps) {
   const t = useMapText()
   const id = useId()
   const [sample, setSample] = useState('')
@@ -35,7 +37,7 @@ export function KeyRuleFields({ rule, isJoined, disabled, onChange }: KeyRuleFie
   const made = sample.trim() === '' ? undefined : keyMaker(rule as KeyRule)(sample)
   return (
     <details className="min-w-0" data-key-rule="">
-      <summary className={SUMMARY}><span className="font-medium text-accent">{t('companyMap.write.key.title')}</span> <span className="text-secondary wrap-anywhere">{written(keyRule(rule as Json, speakerOf(t, 'action')))}</span></summary>
+      <summary className={SUMMARY}><span className="font-medium text-accent">{label ?? t('companyMap.write.key.title')}</span> <span className="text-secondary wrap-anywhere">{written(keyRule(rule as Json, speakerOf(t, 'action')))}</span></summary>
       <div className="mt-3 flex min-w-0 flex-col gap-4 border-s-2 border-border ps-3">
         <label className="flex w-fit items-center gap-2 text-label-sm"><input type="checkbox" checked={capitals === true} disabled={disabled} onChange={({ target }) => set('capitals', target.checked || undefined)} className="size-4 accent-accent" data-key-step="capitals" />{t('companyMap.write.key.capitals')}</label>
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">

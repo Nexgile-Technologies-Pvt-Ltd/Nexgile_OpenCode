@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Choice, Choices, Effect } from '@nexgile/agent-ontology/edit'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
+import { useScrollStop } from '../../../specs/components/scroll-stop'
 import { INPUT, TEXT_BUTTON } from '../../../studio/ontology/questions/form-parts'
 import { KIND_ICON } from '../words'
 
@@ -22,6 +23,7 @@ export function Effects({ effects, names, of, choices, onChoose }: EffectsProps)
   const { t } = useTranslation()
   const heading = useId()
   const [isAll, setIsAll] = useState(false)
+  const list = useScrollStop<HTMLUListElement>()
   if (effects.length === 0) return <p className="text-label-sm text-secondary" data-effects={0}>{t('companyMap.graph.edit.effect.none')}</p>
   const sorted = effects.toSorted((one, other) => FIRST[one.becomes] - FIRST[other.becomes])
   // what stays as it is and has nothing to choose is only counted
@@ -36,7 +38,7 @@ export function Effects({ effects, names, of, choices, onChoose }: EffectsProps)
   return (
     <section aria-labelledby={heading} className="flex min-w-0 flex-col gap-2" data-effects={effects.length}>
       <h3 id={heading} className="text-label-sm font-semibold">{t('companyMap.graph.edit.effect.title')}</h3>
-      <ul role="list" className="flex max-h-72 min-w-0 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
+      <ul ref={list} role="list" aria-labelledby={heading} className="flex max-h-72 min-w-0 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
         {shown.map((effect) => {
           const { key, kind, title, becomes, choice, choices: ways } = effect
           const Icon = kind === 'match' ? null : KIND_ICON[kind]

@@ -1,5 +1,6 @@
 /** The dialogs in which somebody changes the map (GRF-2): each ends in one step that can be taken back, and nothing is sent before Save. Loaded with the first one that is opened. */
 import { useState } from 'react'
+import type { TFunction } from 'i18next'
 import type { CompanyMapDecided, CompanyMapEntry, CompanyMapKind } from '@nexgile/platform-client'
 import { type Change, change, idIn, keyOf, kindOf, make, type MapText, newId, type Step, takeOut, takeOutStep, titleOf } from '@nexgile/agent-ontology/edit'
 import { written } from '@nexgile/agent-spec/signs'
@@ -23,7 +24,7 @@ import { Effects } from './Effects'
 import { JoinDialog } from './JoinDialog'
 import { sourcesIn } from './link'
 import { LinkDialog } from './LinkDialog'
-import { ClosedNote, ReadingStatus } from './parts'
+import { ClosedNote, quoted, ReadingStatus } from './parts'
 import { SplitDialog } from './SplitDialog'
 import { useKnown } from './use-known'
 
@@ -40,6 +41,8 @@ export interface DialogsProps {
   onDone(done: Done | null): void
   /** Something else first, or in another way. */
   onInstead(doing: Doing): void
+  /** For what stands here when the code of the dialogs does not arrive (`lazyPart`). */
+  onClose?(): void
 }
 export interface DialogProps<Is extends Doing['is']> extends Omit<DialogsProps, 'doing'> { doing: Extract<Doing, { is: Is }> }
 
@@ -59,10 +62,10 @@ function dialogOf({ doing, ...props }: DialogsProps) {
 }
 
 /** Those of which the person does not see everything, by name. */
-export const closedNames = (desk: Desk, step: Change): string | null => {
+export const closedNames = (t: TFunction, desk: Desk, step: Change): string | null => {
   const closed = desk.closedIn(step)
   const { now } = desk.getSnapshot()
-  return closed.length === 0 ? null : formatList(closed.slice(0, 5).map((key) => { const text = now.get(key); return `“${written(text ? titleOf(text) : idIn(key))}”` }))
+  return closed.length === 0 ? null : formatList(closed.slice(0, 5).map((key) => { const text = now.get(key); return quoted(t, written(text ? titleOf(text) : idIn(key))) }))
 }
 const isInMap = (kind: CompanyMapKind): kind is Exclude<CompanyMapKind, 'match'> => kind !== 'match'
 
@@ -134,7 +137,7 @@ function OutDialog({ doing: { key }, desk, state, onDone }: DialogProps<'out'>) 
   const text = state.now.get(key)
   const plan = known.isThere && text ? takeOut(state.now, [key]) : null
   const more = plan ? plan.out.length - 1 : 0
-  const closed = plan && closedNames(desk, plan)
+  const closed = plan && closedNames(t, desk, plan)
   const title = text ? written(titleOf(text)) : ''
   const take = (): void => {
     let step: Step | null = null

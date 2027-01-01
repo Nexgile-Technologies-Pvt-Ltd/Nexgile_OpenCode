@@ -33,8 +33,11 @@ interface Kept { base: readonly Based[]; work: Work; note: string; sending: Send
 export interface Wrong { key: string | null; message: string }
 /** What became of a save. `names`: what its entries are called. */
 export interface Outcome { saved: CompanyMapGraphSaved; names: ReadonlyMap<string, string>; outs: ReadonlySet<string> }
-/** `approved`: somebody approved these meanwhile, and they say what they said. `named`: these name something that goes out, and are new since. `changed`: see `clashes`. */
-export type Meanwhile = { is: 'approved' | 'named' | 'changed'; keys: readonly string[] }
+/**
+ * `approved`: somebody approved these meanwhile, and they say what they said. `named`: these name something that goes out, and are new since. `taken`: somebody else has made one with the same id,
+ * and the one of this person got another. `there`: the map says all of it already, so nothing is left to save. `moved`: something else about them is new. `changed`: see `clashes`.
+ */
+export type Meanwhile = { is: 'approved' | 'named' | 'taken' | 'there' | 'moved' | 'changed'; keys: readonly string[] }
 
 export interface DeskState {
   /** What is known of the map, and the same after all steps. */
@@ -63,8 +66,10 @@ const SOME = L.textsOf
 /** The service holds a request that was cut for a minute, and then lets the next one do it. */
 const STILL_MS = 100_000
 const NOT_NOW = 'idempotency_in_progress'
-/** The map has not said no. So it may have saved it, and only the answer is lost. */
-const isOpen = (error: unknown): boolean => { const status = statusOf(error); return codeOf(error) !== 'validation_failed' && (status === undefined || status === 0 || status === 408 || status >= 500 || reasonOf(error) === NOT_NOW) }
+/** The map has not said no. So it may have saved it, and only the answer is lost; or the sign-in has ended, and it goes on after the next one. */
+const isOpen = (error: unknown): boolean => { const status = statusOf(error); return codeOf(error) !== 'validation_failed' && (status === undefined || status === 0 || status === 401 || status === 408 || status >= 500 || reasonOf(error) === NOT_NOW) }
+/** Whoever asks is sent back at the door (the map is off for them, or they ask too often), and hears nothing about what was sent before. */
+const isAtTheDoor = (error: unknown): boolean => [403, 429].includes(statusOf(error) ?? 0)
 
 const isBased = (kept: unknown): kept is Based => isGroup(kept) && typeof kept.revision === 'number' && isText(kept.state) && typeof kept.counts === 'boolean' && typeof kept.more === 'boolean' && isWork({ steps: [{ id: '', what: { do: '' }, put: [kept.text], out: [] }], at: 0 })
 const isSending = (kept: unknown): kept is Sending => isGroup(kept) && isText(kept.key) && Array.isArray(kept.steps) && kept.steps.every(isText) && SaveBody.safeParse(kept.body).success
@@ -148,12 +153,15 @@ export class Desk {
     if (keys.length > 0 && this.snapshot.saving === null) await this.read(keys, signal)
   }
 
-  private take(found: readonly CompanyMapGraphText[], asked: readonly string[]): string[] {
+  /** Gives back those that are only approved since, and those of this person's own that had to get another id. */
+  private take(found: readonly CompanyMapGraphText[], asked: readonly string[]): { approved: string[]; taken: string[] } {
     let { work } = this.snapshot
+    const { nets, meanwhile } = this.snapshot
     const touched = keysIn(work.steps)
     const there = new Map(found.map((one): [string, Based] => { const { revision, state, counts, more } = one; return [keyOf(one), { text: textOf(one), revision, state, counts, more }] }))
-    // somebody else has made an entry with the id that this person gave a new one of theirs
-    const taken = [...there.keys()].filter((key) => touched.has(key) && !this.known.has(key))
+    // somebody else has made an entry with the id that this person gave a new one of theirs; when it says the same, it is this one
+    const made = mapAfter(this.texts(), work)
+    const taken = [...there].flatMap(([key, { text }]) => (touched.has(key) && !this.known.has(key) && !isSameText(made.get(key), text) ? [key] : []))
     if (taken.length > 0) work = this.withNewIds(work, taken, [...there.keys()])
     const clashes = new Map(this.snapshot.clashes)
     const approved: string[] = []
@@ -172,8 +180,9 @@ export class Desk {
       if (!touched.has(key)) this.known.delete(key)
       else if (asked.includes(key)) clashes.set(key, null)
     }
-    this.set({ work, clashes })
-    return approved
+    const isThere = nets.length > 0 && clashes.size === 0 && netOf(this.texts(), work).length === 0
+    this.set({ work: isThere ? afterSave(this.texts(), work, inForce(work).map(({ id }) => id), this.texts(), new Map()) : work, clashes, meanwhile: isThere ? { is: 'there', keys: nets.map(({ key }) => key) } : meanwhile })
+    return { approved, taken }
   }
   private withNewIds(work: Work, taken: readonly string[], more: readonly string[]): Work {
     const used = new Set([...this.known.keys(), ...keysIn(work.steps), ...more])
@@ -245,8 +254,12 @@ export class Desk {
 
   // --- Saving ---------------------------------------------------------------------------------------------------------------------------------------
 
-  /** What was sent before the page was loaded again, or before the line was lost: whoever pressed Save wanted it. */
-  goOn = (): void => { if (this.sending !== null && this.snapshot.saving === null) void this.run(false, true) }
+  /** What was sent before the page was loaded again, or before the line was lost: whoever pressed Save wanted it. What they have taken back since is not sent by itself. */
+  goOn = (): void => {
+    if (this.sending === null || this.snapshot.saving !== null) return
+    const left = new Set(inForce(this.snapshot.work).map(({ id }) => id))
+    if (this.sending.steps.every((id) => left.has(id))) void this.run(false, true)
+  }
   /** `approve`: what this person may approve counts at once. */
   save = (approve: boolean): Promise<void> => this.run(approve, false)
 
@@ -259,7 +272,7 @@ export class Desk {
         const before = this.sending
         const isSame = JSON.stringify(before.body) === JSON.stringify(this.body(approve))
         // the map says no to what was sent then, and that is no answer to what is there now
-        outcome = await this.send(before).catch((error: unknown) => { if (isOpen(error) || isSame || isOnlyBefore) throw error; return null })
+        outcome = await this.send(before, true).catch((error: unknown) => { if (isOpen(error) || isAtTheDoor(error) || isSame || isOnlyBefore) throw error; return null })
       }
       const body = this.body(approve)
       if (body !== null && !isOnlyBefore) outcome = await this.send({ key: createIdempotencyKey(), body, steps: inForce(this.snapshot.work).map(({ id }) => id) })
@@ -276,7 +289,7 @@ export class Desk {
     return { entries: sentOf(nets, (key) => this.known.get(key)?.revision ?? 1) as CompanyMapGraphSave['entries'], approve, note: note.trim() }
   }
 
-  private async send(what: Sending): Promise<Outcome> {
+  private async send(what: Sending, isAgain = false): Promise<Outcome> {
     this.sending = what
     this.set({ saving: 'now' })
     const until = Date.now() + STILL_MS
@@ -289,7 +302,7 @@ export class Desk {
           await this.wait(3_000)
           continue
         }
-        if (!isOpen(error)) { this.last = what.body; this.sending = null }
+        if (!isOpen(error) && !(isAgain && isAtTheDoor(error))) { this.last = what.body; this.sending = null }
         throw error
       }
     }
@@ -338,10 +351,12 @@ export class Desk {
     try {
       const asked = [...new Set([...keys, ...touched])]
       const found = (await Promise.all(inParts(asked).map((some) => this.calls.texts(some)))).flat()
-      const approved = this.take(found, asked)
+      const { approved, taken } = this.take(found, asked)
       const named = others.flatMap(({ reason }, at) => (reason === 'named' ? [keys[at]!] : []))
-      const { clashes } = this.snapshot
-      const is: Meanwhile | null = clashes.size > 0 ? { is: 'changed', keys: [...clashes.keys()] } : named.length > 0 ? { is: 'named', keys: named } : approved.length > 0 || others.some(({ reason }) => reason === 'changed' || reason === 'taken') ? { is: 'approved', keys: approved } : null
+      const { clashes, work } = this.snapshot
+      if (work.steps.length === 0) return this.set({ saving: null, problem: null })
+      const all: Meanwhile[] = [{ is: 'changed', keys: [...clashes.keys()] }, { is: 'named', keys: named }, { is: 'taken', keys: taken }, { is: 'approved', keys: approved }]
+      const is = all.find((one) => one.keys.length > 0) ?? (others.some(({ reason }) => reason === 'changed' || reason === 'taken') ? { is: 'moved' as const, keys } : null)
       this.set({ saving: null, meanwhile: is, problem: is === null ? error : null })
     } catch {
       this.set({ saving: null, problem: error })

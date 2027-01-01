@@ -1,11 +1,15 @@
 /** Small parts of the dialogs in which somebody changes the map (GRF-2). */
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { detailString } from '../../../shell/errors'
 import type { Known } from './use-known'
+
+/** What people wrote, in the quotes of the language of the page. */
+export const quoted = (t: TFunction, text: string): string => t('companyMap.graph.edit.quoted', { text })
 
 /** So much hangs on an entry that no page could show what becomes of it. */
 const TOO_MUCH = 'company_map_texts'

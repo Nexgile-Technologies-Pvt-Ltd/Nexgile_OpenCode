@@ -141,8 +141,8 @@ const Column = z.string().min(1).max(300)
 /** How a key of a source becomes the one that all sources share, as the key rule of a thing says it. */
 const Rule = z.record(z.string().max(100), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const LinkPlace = z.strictObject({ source: z.string().min(1).max(300), table: z.string().min(1).max(1_000), columns: z.array(Column).max(L.columns), key: z.array(Column).max(L.keyParts), rule: Rule.optional() })
-const LinkEnd = z.strictObject({ title: Name.refine(noBidiControls, BIDI_CONTROLS_MESSAGE), isThing: z.boolean(), places: z.array(LinkPlace).min(1).max(L.parts) })
-/** Two sides of a link, each with the tables in which it lies, as the map names them. `chosen`: only these columns, and this rule when there is one. */
+const LinkEnd = z.strictObject({ title: Name.refine(noBidiControls, BIDI_CONTROLS_MESSAGE), isThing: z.boolean(), isNew: z.literal(true).optional(), places: z.array(LinkPlace).min(1).max(L.parts) })
+/** Two sides of a link, each with the tables in which it lies, as the map names them. `isNew`: it becomes a thing with this link, so a rule for its own key is looked for too. `chosen`: only these columns, and this rule when there is one. */
 export const CompanyMapLinkTry = z.strictObject({
   from: LinkEnd,
   to: LinkEnd,
@@ -157,6 +157,8 @@ const TriedLink = z.strictObject({
   place: Count,
   columns: z.array(Column).max(L.keyParts),
   rule: z.record(z.string(), z.unknown()),
+  /** How the key of the other side becomes the one that both share. */
+  keyRule: z.record(z.string(), z.unknown()),
   many: z.enum(['from', 'to', 'both', 'none']),
   /** Different keys on that side, those of them that were compared, and how many of these find one row, none or several. `empty`: rows without a key. */
   count: z.strictObject({ keys: Count, looked: Count, one: Count, none: Count, several: Count, empty: Count }),

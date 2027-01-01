@@ -51,7 +51,7 @@ export function SplitDialog({ doing: { key }, desk, state: { now }, editing, onD
   })()
   const given = two && { thing: key, ...two, choices: kept.choices }
   const plan = given && split(now, given)
-  const closed = plan && closedNames(desk, plan)
+  const closed = plan && closedNames(t, desk, plan)
   const isReady = given !== null && names.stays.trim() !== '' && names.goes.trim() !== '' && closed === null
   return (
     <SettingsDialog
