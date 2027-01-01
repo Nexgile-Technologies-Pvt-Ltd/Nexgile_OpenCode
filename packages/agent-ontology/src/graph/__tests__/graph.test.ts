@@ -32,6 +32,10 @@ describe('an entry of the map, as the graph needs it', () => {
     expect(all.get('word/customer')).toMatchObject({ about: ['thing/customer'], also: ['client', 'buyer'] })
     expect(all.get('word/turnover')).toMatchObject({ about: ['number/turnover'] })
   })
+  test('the source that says which there are comes first', () => {
+    const thing = (leading?: string) => graphEntryOf({ kind: 'thing', state: 'approved', content: { id: 'c', title: 'Customer', ...(leading && { leading }), in: { crm: { source: 'crm', object: 'a' }, erp: { source: 'erp', object: 'b' }, desk: { source: 'support', object: 'd' } } } })?.sources
+    expect([thing('erp'), thing(), thing('nobody')]).toEqual([['erp', 'crm', 'support'], ['crm', 'erp', 'support'], ['crm', 'erp', 'support']])
+  })
   test('a draft may miss anything, and may have anything', () => {
     for (const kind of GRAPH_KINDS) {
       for (const odd of [undefined, null, 7, 'x', [], [null, 7, {}], {}, { a: null }]) {
@@ -106,6 +110,11 @@ describe('groups', () => {
       const inside = groupsOf(graph, by).flatMap(({ boxes }) => boxes.map(({ key }) => key))
       expect(inside.toSorted()).toEqual(keys(graph))
     }
+  })
+  test('what stands in several sources is in the group of the one that leads, whatever else is shown', () => {
+    const entries = [entry('thing', 'customer', { sources: ['CRM', 'ERP'], parts: ['object/erp'] }), entry('object', 'erp', { sources: ['ERP'] }), entry('object', 'order', { sources: ['ERP'] }), entry('object', 'invoice', { sources: ['ERP'] })]
+    const group = (graph: Graph) => groupsOf(graph, 'source').find(({ boxes }) => boxes.some(({ key }) => key === 'thing/customer'))?.name
+    expect([graphOf(entries), graphOf(entries, { kinds: ['thing'] }), graphOf(entries, { isApart: true, kinds: GRAPH_KINDS })].map(group)).toEqual(['CRM', 'CRM', 'CRM'])
   })
   test('those without one come last', () => {
     const graph = graphOf([entry('object', 'a'), entry('object', 'b'), entry('object', 'c', { area: 'Sales' })])

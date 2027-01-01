@@ -47,6 +47,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'asks something of the code and changes nothing': ['codeIndex.search'],
   'a question of one person to the company map, and their own list of them': ['companyMap.ask', 'companyMap.ask.forget', 'companyMap.ask.forgetAll'],
   'one meaning in the company map: programs put in drafts with the scope company_map:write, and whoever approves one has read it': ['companyMap.create', 'companyMap.change', 'companyMap.decide', 'companyMap.decideMany', 'companyMap.drafts', 'companyMap.compare'],
+  'where a box stands in the picture of the company map': ['companyMapGraph.place'],
   'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
   'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'repositoryRights.look', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],

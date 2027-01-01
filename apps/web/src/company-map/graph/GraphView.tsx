@@ -21,7 +21,7 @@ import { underOf, useShown, whereIs } from './picture'
 import { EVERYTHING, ShowCard } from './ShowCard'
 import type { MapAnswer, MapRead, MapView } from './source'
 import { printSvg, savePng, saveSvg } from './take'
-import { kindWord, nameOf, stateWord } from './words'
+import { kindWord, nameOf, sourceWord, stateWord } from './words'
 
 export interface GraphViewProps {
   read: Omit<MapRead, 'answer'> & { answer: MapAnswer }
@@ -46,7 +46,7 @@ const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 roun
 export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: GraphViewProps) {
   const { t } = useTranslation()
   const { answer, error, isReading, again, keep } = read
-  const { entries, people, mayWrite } = answer
+  const { entries, names, mayWrite } = answer
   const wanted = useMemo(() => wantedOf(search), [search])
   const [isWide, isRoomy, isLow] = [useMedia(WIDE), useMedia(ROOMY), useMedia(LOW)]
   const { graph, folded, scene, fresh } = useShown(t, answer, wanted, isWide || isRoomy ? 1.6 : 0.8)
@@ -164,12 +164,12 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: Gr
     if (closed) return t('companyMap.graph.group.unfold', { name: `${closed.title}, ${closed.under}` })
     if (!box) return t('companyMap.graph.group.fold', { name: scene.groups.find((one) => one.key === key)?.title ?? '' })
     const lines = scene.box.get(key)?.lines ?? 0
-    return [t('companyMap.graph.boxLabel', { title: nameOf(box.entry), kind: kindWord(t, box.kind), state: stateWord(t, box.state) }), ...box.sources, t('companyMap.graph.boxLines', { count: lines })].join(', ')
+    return [t('companyMap.graph.boxLabel', { title: nameOf(box.entry), kind: kindWord(t, box.kind), state: stateWord(t, box.state) }), ...box.sources.map((source) => sourceWord(source, names)), t('companyMap.graph.boxLines', { count: lines })].join(', ')
   }
   const tipOf = (mark: MapMark): string[] => {
     if (mark.is === 'group' || groups.has(mark.key)) return [labelOf(mark.key)]
     const box = boxes.get(mark.key)
-    if (box) return [nameOf(box.entry), underOf(t, box), stateWord(t, box.state)]
+    if (box) return [nameOf(box.entry), underOf(t, box, names), stateWord(t, box.state)]
     const line = graph.lines.find(({ key }) => key === mark.key)
     const [from, to] = [boxes.get(line?.from ?? ''), boxes.get(line?.to ?? '')]
     return line?.entry && from && to ? [`${nameOf(from.entry)} ${nameOf(line.entry)} ${nameOf(to.entry)}`, stateWord(t, line.state)] : []
@@ -183,14 +183,14 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: Gr
   )
   const entry = isOpen && (
     <Beside
-      at={at} entries={entries} isApart={wanted.isApart} people={people} hrefOf={hrefOfEntry} onClose={close} onFollow={() => { withKeys.current = true }} headingRef={heading}
+      at={at} entries={entries} isApart={wanted.isApart} names={names} hrefOf={hrefOfEntry} onClose={close} onFollow={() => { withKeys.current = true }} headingRef={heading}
       onShow={() => change({ ...EVERYTHING, kinds: at && !FIRST_KINDS.includes(at.entry.kind) ? [...FIRST_KINDS, at.entry.kind] : FIRST_KINDS })}
       {...(wanted.isList && { onGraph: () => change({ isList: false }, true) })}
     >
       {at && aboutOf?.(at.entry)}
     </Beside>
   )
-  const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} people={people} wanted={wanted} groups={folded.groups} onChange={(to) => change(to)} end={end} />
+  const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} names={names} wanted={wanted} groups={folded.groups} onChange={(to) => change(to)} end={end} />
   const sheet = isWide ? null : isOpen ? entry : isChoosing ? show(<button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setIsChoosing(false)} className="grid size-8 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11" data-close-show=""><X aria-hidden="true" className="size-4" /></button>) : null
   const inset = { top: 52, left: 0, right: sheet && isRoomy ? 344 : 0, bottom: 12 }
   // max-h-[60%] of the sheet, and the space below it
@@ -199,7 +199,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: Gr
   /** On a tablet with an entry open there is room for the signs of the buttons above the list, beside the field. */
   const words = wanted.isList && sheet && isRoomy ? 'sr-only' : ''
 
-  const find = <FindField all={everything} shown={shownKeys} words={wanted.words} onWords={(words) => change({ words })} onFound={wanted.isList ? null : (one) => findOne(graphKey(one))} className="w-60 max-w-full" />
+  const find = <FindField names={names} all={everything} shown={shownKeys} words={wanted.words} onWords={(words) => change({ words })} onFound={wanted.isList ? null : (one) => findOne(graphKey(one))} className="w-60 max-w-full" />
   const end = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><button type="button" className={BUTTON} aria-label={t('companyMap.graph.take.label')} title={t('companyMap.graph.take.label')} data-map-take=""><Download aria-hidden="true" className="size-4" /></button></DropdownMenuTrigger>
@@ -235,7 +235,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, empty }: Gr
             </div>
           </div>
           {wanted.isList ? (
-            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} all={entries.length} chosen={wanted.entry} people={people} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
+            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} all={entries.length} chosen={wanted.entry} names={names} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
           ) : (
             <MapPicture
               handle={picture} scene={scene} chosen={marked} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayWrite && !isFiltered(wanted)}

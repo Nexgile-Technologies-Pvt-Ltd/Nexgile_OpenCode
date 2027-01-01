@@ -79,6 +79,7 @@ import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { COMPANY_SOURCE_ROUTES } from './schemas/company-map-sources.ts'
 import { COMPANY_MAP_ROUTES } from './schemas/company-map.ts'
+import { COMPANY_MAP_GRAPH_ROUTES } from './schemas/company-map-graph.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
 import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
@@ -317,6 +318,7 @@ export const ROUTES = {
   ...HOSTED_CODE_ROUTES,
   ...COMPANY_SOURCE_ROUTES,
   ...COMPANY_MAP_ROUTES,
+  ...COMPANY_MAP_GRAPH_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
   ...DATA_PAGE_ROUTES,

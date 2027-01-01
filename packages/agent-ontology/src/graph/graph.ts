@@ -121,16 +121,12 @@ export interface GraphGroup {
   name: string
   boxes: GraphBox[]
 }
-/** What stands in several sources is in the group of the first one by name that has the most, so that each box is in one group only. */
+/** In which group a box stands. What stands in several sources is in the group of the first one, which is the one that leads: so it stays there, whatever is shown beside it. */
+export function groupOf({ entry, sources }: Pick<GraphBox, 'entry' | 'sources'>, by: GroupBy): string {
+  return (by === 'area' ? entry.area : by === 'owner' ? entry.owner : sources[0]) ?? ''
+}
 export function groupsOf({ boxes }: Graph, by: GroupBy): GraphGroup[] {
-  const sizes = new Map<string, number>()
-  if (by === 'source') for (const { sources } of boxes) for (const source of sources) sizes.set(source, (sizes.get(source) ?? 0) + 1)
-  const nameOf = ({ entry, sources }: GraphBox): string => {
-    if (by === 'area') return entry.area ?? ''
-    if (by === 'owner') return entry.owner ?? ''
-    return [...sources].sort((a, b) => sizes.get(b)! - sizes.get(a)! || (a < b ? -1 : 1))[0] ?? ''
-  }
-  const own = new Map(boxes.map((box) => [box.key, nameOf(box)]))
+  const own = new Map(boxes.map((box) => [box.key, groupOf(box, by)]))
   return [...Map.groupBy(boxes, (box) => own.get(box.key)!)].map(([name, inside]) => ({ name, boxes: inside })).sort((a, b) => Number(a.name === '') - Number(b.name === '') || b.boxes.length - a.boxes.length || (a.name < b.name ? -1 : 1))
 }
 

@@ -3,7 +3,7 @@
  * the words in the language of the reader. Pure.
  */
 import type { Edges, Point } from '../stage/camera.ts'
-import { arrange, BOX, type Place } from './arrange.ts'
+import { arrange, BOX, CELL, type Place } from './arrange.ts'
 import type { IconName } from './icons.ts'
 
 /** `draft`: nobody has approved it yet, so its border is broken. `outdated`: it was approved and does not hold any more. */
@@ -88,7 +88,15 @@ const FREE = 14
 /** Inside the frame of a group, and its name above. */
 const PAD = 36
 const NAME = 34
-const BETWEEN = 72
+export const BETWEEN = 72
+/** A group with one box in a row still has room for its name. */
+const LEAST = 336
+/** A box without a group, and a folded group, have as much room as the boxes in a group. */
+const ALONE = { width: CELL.width - BETWEEN, height: CELL.height - BETWEEN }
+/** What is free above the boxes of a group, for its name. */
+export const ABOVE = PAD + NAME
+/** So many ways to put groups in rows are tried. */
+const WAYS = 24
 
 export const NOTHING: Scene = { boxes: [], lines: [], groups: [], edges: { left: 0, top: 0, right: 0, bottom: 0 }, box: new Map(), places: new Map() }
 
@@ -114,9 +122,10 @@ export function sceneOf({ boxes, lines, groups = [], places = new Map(), wide = 
       const local = arrange(inside, joins.filter(({ from, to }) => here.has(from) && here.has(to)), { kept: of(inside, places), wide })
       for (const [key, place] of local) kept.set(key, place)
       const { left, top, right, bottom } = around([...local.values()])
-      return [{ key: group.key, group, local, left: left - PAD, top: top - PAD - NAME, width: right - left + 2 * PAD, height: bottom - top + 2 * PAD + NAME }]
+      const more = Math.max(LEAST - (right - left + 2 * PAD), 0)
+      return [{ key: group.key, group, local, left: left - PAD - more / 2, top: top - PAD - NAME, width: right - left + 2 * PAD + more, height: bottom - top + 2 * PAD + NAME }]
     })
-    const alone = boxes.filter(({ key }) => !grouped.has(key)).map(({ key }): Block => ({ key, group: null, local: new Map([[key, { x: 0, y: 0 }]]), left: -BOX.width / 2, top: -BOX.height / 2, width: BOX.width, height: BOX.height }))
+    const alone = boxes.filter(({ key }) => !grouped.has(key)).map(({ key }): Block => ({ key, group: null, local: new Map([[key, { x: 0, y: 0 }]]), left: -ALONE.width / 2, top: -ALONE.height / 2, ...ALONE }))
     packed([...blocks, ...alone], joins, grouped, places, wide).forEach(({ block, x, y }, nth) => {
       kept.set(block.key, { x: nth, y: 0 })
       for (const [key, spot] of block.local) {
@@ -197,7 +206,18 @@ function packed(blocks: readonly Block[], joins: readonly { from: string; to: st
     order.push(block!)
     for (const [other, count] of between.get(block!.key) ?? []) pull.set(other, (pull.get(other) ?? 0) + count)
   }
-  const most = Math.max(Math.sqrt(order.reduce((sum, { width, height }) => sum + (width + BETWEEN) * (height + BETWEEN), 0) * wide), ...order.map(({ width }) => width))
+  // the rows may be as long as it takes for the whole to have the form of the page: then it is seen from the nearest
+  const [least, all] = [Math.max(...order.map(({ width }) => width)), order.reduce((sum, { width }) => sum + width + BETWEEN, 0)]
+  let best: { spots: Spot[]; high: number } | null = null
+  for (let way = 0; way <= WAYS; way++) {
+    const spots = inRows(order, least + ((all - least) * way) / WAYS)
+    const high = Math.max(...spots.map(({ block, x }) => (x + block.width) / wide), ...spots.map(({ block, y }) => y + block.height))
+    if (!best || high < best.high - 1) best = { spots, high }
+  }
+  return best!.spots
+}
+interface Spot { block: Block; x: number; y: number }
+function inRows(order: readonly Block[], most: number): Spot[] {
   // what fits below another one in the same row goes there, so that a small group beside a large one leaves no hole
   let [row, x, y, high] = [[] as Array<{ x: number; width: number; used: number }>, 0, 0, 0]
   return order.map((block) => {

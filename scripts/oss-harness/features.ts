@@ -41,7 +41,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/read-pull-requests', 'cloud/review-pull-requests', 'cloud/data-connections', 'cloud/data-questions', 'cloud/company-map', 'cloud/company-map-ask', 'cloud/company-map-words', 'cloud/company-map-keys', 'cloud/company-map-graph', 'cloud/company-map-sources', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
-      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'repositoryRights', 'wiki', 'pullRequests', 'pullRequestReview', 'data', 'companyMap', 'companyMapGraph', 'companySources', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GraphEntry, GroupBy } from '@nexgile/agent-ontology/graph'
 import type { Place } from '@nexgile/agent-picture/map'
-import type { People } from './words'
+import type { Names } from './words'
 
 /** Boxes stand somewhere else when they are in groups, so each way to group them has places of its own. */
 export const VIEWS = ['none', 'source', 'area', 'owner'] as const satisfies readonly (GroupBy | 'none')[]
@@ -16,7 +16,7 @@ export interface MapAnswer {
   /** Everything that the person may see, and nothing else. */
   entries: readonly GraphEntry[]
   places: Readonly<Record<MapView, Places>>
-  people?: People
+  names?: Names
   /** They may write entries, and so they may also move boxes for everybody. */
   mayWrite: boolean
 }
@@ -24,9 +24,14 @@ export interface GraphSource {
   read(signal: AbortSignal): Promise<MapAnswer>
   /** These boxes stand here from now on. The others stay where they are. */
   keep(view: MapView, places: Places): Promise<void>
+  /** Calls back when something changed in the map, as long as somebody looks. */
+  hear?(onChange: () => void): () => void
 }
 
 const EVERY_MS = 60_000
+/** Many changes at once, as of a program that puts in drafts, are one look at the map. */
+const TOGETHER_MS = 400
+const APART_MS = 3_000
 
 export interface MapRead {
   answer: MapAnswer | null
@@ -73,13 +78,23 @@ export function useMapEntries(source: GraphSource): MapRead {
     }
     const timer = setInterval(look, 5_000)
     document.addEventListener('visibilitychange', look)
+    let heard: ReturnType<typeof setTimeout> | undefined
+    const deaf = source.hear?.(() => {
+      heard ??= setTimeout(() => {
+        heard = undefined
+        last = Date.now()
+        void read()
+      }, Math.max(TOGETHER_MS, last + APART_MS - Date.now()))
+    })
     return () => {
+      deaf?.()
+      clearTimeout(heard)
       clearInterval(timer)
       document.removeEventListener('visibilitychange', look)
       turn.now++
       reading.current?.abort()
     }
-  }, [read, turn])
+  }, [read, turn, source])
   const keep = useCallback(async (view: MapView, places: Places): Promise<boolean> => {
     turn.now++
     setState((before) => {
@@ -98,4 +113,4 @@ export function useMapEntries(source: GraphSource): MapRead {
   return { ...state, again: () => void read(), keep }
 }
 
-const textOf = ({ entries, places, people, mayWrite }: MapAnswer): string => JSON.stringify([entries, people, VIEWS.map((view) => [...places[view]].sort(([a], [b]) => (a < b ? -1 : 1))), mayWrite])
+const textOf = ({ entries, places, names, mayWrite }: MapAnswer): string => JSON.stringify([entries, names, VIEWS.map((view) => [...places[view]].sort(([a], [b]) => (a < b ? -1 : 1))), mayWrite])

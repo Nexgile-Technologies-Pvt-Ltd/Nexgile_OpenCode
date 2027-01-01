@@ -29,8 +29,10 @@ export const COMPANY_MAP_GRAPH_KINDS = ['thing', 'object', 'link', 'number', 'wo
 export const COMPANY_MAP_GRAPH_VIEWS = ['none', 'source', 'area', 'owner'] as const
 export type CompanyMapGraphView = (typeof COMPANY_MAP_GRAPH_VIEWS)[number]
 
-/** `object/order`, or `group/Sales`. */
+/** `object/order`. */
 const Key = z.string().min(3).max(L.keyChars).regex(/^[a-z]+\/[^\n\r]+$/)
+/** `object/order`, or a group by its name: `group/Sales`, and `group/` for what is in none. */
+const Box = z.string().max(L.keyChars).regex(/^(?:group\/|[a-z]+\/.)/)
 const Name = z.string().max(300)
 
 export const CompanyMapGraphField = z.strictObject({
@@ -49,8 +51,10 @@ export const CompanyMapGraphEntry = z.strictObject({
   /** `person:<id>` or `role:<id>`. */
   owner: Name.optional(),
   area: z.string().max(COMPANY_MAP_LIMITS.areaChars).optional(),
-  /** The names of its sources. */
+  /** What it stands in, by the keys of the list of sources. What only a person or a document has said stands where that stands about which it speaks. */
   sources: z.array(Name).max(200),
+  /** The documents that say it. */
+  papers: z.array(Name).max(200).optional(),
   also: z.array(Name).max(200).optional(),
   /** Of an object: its table, and its first fields. */
   place: z.string().max(500).optional(),
@@ -70,7 +74,7 @@ export const CompanyMapGraphEntry = z.strictObject({
 export type CompanyMapGraphEntry = z.infer<typeof CompanyMapGraphEntry>
 
 const Coordinate = z.number().int().min(-L.far).max(L.far)
-export const CompanyMapGraphPlace = z.strictObject({ key: Key, x: Coordinate, y: Coordinate }).meta({ id: 'CompanyMapGraphPlace' })
+export const CompanyMapGraphPlace = z.strictObject({ key: Box, x: Coordinate, y: Coordinate }).meta({ id: 'CompanyMapGraphPlace' })
 export type CompanyMapGraphPlace = z.infer<typeof CompanyMapGraphPlace>
 
 export const CompanyMapGraph = z.strictObject({
@@ -78,6 +82,8 @@ export const CompanyMapGraph = z.strictObject({
   places: z.record(z.enum(COMPANY_MAP_GRAPH_VIEWS), z.array(CompanyMapGraphPlace).max(2 * COMPANY_MAP_LIMITS.entries)),
   /** The names of the people who are responsible for these entries, by `person:<id>`. */
   people: z.record(z.string().max(300), Name),
+  /** What the sources are called that these entries stand in, by their keys. */
+  sources: z.record(z.string().max(300), Name),
   may: z.strictObject({ write: z.boolean(), approve: z.boolean() }),
 }).meta({ id: 'CompanyMapGraph' })
 export type CompanyMapGraph = z.infer<typeof CompanyMapGraph>

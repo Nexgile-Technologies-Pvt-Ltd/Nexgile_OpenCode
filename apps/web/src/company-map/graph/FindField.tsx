@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { findIn, type Found, type Graph, type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { KIND_ICON, kindWord, nameOf } from './words'
+import { KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
 
 export interface FindFieldProps {
   /** Everything that the person may see, whatever the filters leave. */
   all: Graph
   /** Keys of what the filters leave. */
   shown: ReadonlySet<string>
+  names: Names | undefined
   words: string
   onWords(words: string): void
   /** Null in the list: there the words are a filter, and nothing opens below the field. */
@@ -19,7 +20,7 @@ export interface FindFieldProps {
 }
 const MOST = 8
 
-export function FindField({ all, shown, words: asked, onWords, onFound, className = '' }: FindFieldProps) {
+export function FindField({ all, shown, names, words: asked, onWords, onFound, className = '' }: FindFieldProps) {
   const { t } = useTranslation()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -95,7 +96,7 @@ export function FindField({ all, shown, words: asked, onWords, onFound, classNam
                 <span className="min-w-0 flex-1">
                   <span dir="auto" className="line-clamp-2 font-medium wrap-anywhere">{nameOf(entry)}</span>
                   <span className="text-secondary wrap-anywhere">
-                    {box ? t('companyMap.graph.find.partOf', { kind: kindWord(t, entry.kind), thing: nameOf(box.entry) }) : [kindWord(t, entry.kind), ...entry.sources].join(', ')}
+                    {box ? t('companyMap.graph.find.partOf', { kind: kindWord(t, entry.kind), thing: nameOf(box.entry) }) : [kindWord(t, entry.kind), ...entry.sources.map((source) => sourceWord(source, names))].join(', ')}
                     {isHidden && `, ${t('companyMap.graph.find.hidden')}`}
                   </span>
                 </span>

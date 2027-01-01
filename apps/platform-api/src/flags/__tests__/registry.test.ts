@@ -200,6 +200,8 @@ describe('the registry', () => {
       'companyMap.settings': 'cloud.company_map',
       'companyMap.try': 'cloud.company_map',
       'companyMap.tryEntry': 'cloud.company_map',
+      'companyMapGraph.get': 'cloud.company_map',
+      'companyMapGraph.place': 'cloud.company_map',
       // USE-10: questions to the company map
       'companyMap.ask': 'cloud.company_map',
       'companyMap.ask.forget': 'cloud.company_map',
@@ -1200,6 +1202,8 @@ describe('the registry', () => {
       'companyMap.settings',
       'companyMap.try',
       'companyMap.tryEntry',
+      'companyMapGraph.get',
+      'companyMapGraph.place',
       // CMP-3: the sources of the company map
       'companySources.apart',
       'companySources.create',

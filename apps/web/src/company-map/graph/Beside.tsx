@@ -9,7 +9,7 @@ import { type Graph, type GraphEntry, graphKey, GRAPH_KINDS, type GraphLine, gra
 import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { At } from './picture'
-import { betweenWord, KIND_ICON, kindWord, nameOf, ownerWord, type People, shareWord, stateWord } from './words'
+import { betweenWord, KIND_ICON, kindWord, nameOf, ownerWord, type Names, shareWord, sourceWord, stateWord } from './words'
 
 export interface BesideProps {
   at: At | null
@@ -17,7 +17,7 @@ export interface BesideProps {
   entries: readonly GraphEntry[]
   /** The objects of a thing stand beside it, here as in the picture. */
   isApart: boolean
-  people: People | undefined
+  names: Names | undefined
   hrefOf(key: string): string
   onClose(): void
   /** Somebody goes on to another entry by a link of this one. */
@@ -34,7 +34,7 @@ const FIRST_FIELDS = 8
 const FIRST_LINES = 8
 const LINK = 'font-medium text-accent hover:text-foreground wrap-anywhere'
 
-export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow, onShow, onGraph, headingRef, children }: BesideProps) {
+export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onGraph, headingRef, children }: BesideProps) {
   const { t } = useTranslation()
   const heading = useId()
   const title = at ? nameOf(at.entry) : ''
@@ -71,13 +71,13 @@ export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow
             </div>
           )}
           {at.entry.kind === 'link' && <Ends entry={at.entry} all={all} hrefOf={hrefOf} />}
-          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} people={people} />
+          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} names={names} />
           {children}
           {(at.entry.fields?.length ?? 0) > 0 && <Fields key={key} fields={at.entry.fields!} />}
           {self && self.parts.length > 0 && (
             <Part title={t('companyMap.graph.beside.parts')}>
               <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm" data-entry-parts={self.parts.length}>
-                {self.parts.map((part) => <li key={graphKey(part)} className="min-w-0 wrap-anywhere"><ShellLink dir="auto" href={hrefOf(graphKey(part))} className={LINK} data-goes-to={graphKey(part)}>{nameOf(part)}</ShellLink>{part.sources.length > 0 && <span className="text-secondary">, {part.sources.map((source) => nameOf({ title: source, id: source })).join(', ')}</span>}</li>)}
+                {self.parts.map((part) => <li key={graphKey(part)} className="min-w-0 wrap-anywhere"><ShellLink dir="auto" href={hrefOf(graphKey(part))} className={LINK} data-goes-to={graphKey(part)}>{nameOf(part)}</ShellLink>{part.sources.length > 0 && <span className="text-secondary">, {part.sources.map((source) => sourceWord(source, names)).join(', ')}</span>}</li>)}
               </ul>
             </Part>
           )}
@@ -96,13 +96,14 @@ export function State({ state }: { state: GraphEntry['state'] }) {
   return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state)}</span>
 }
 
-function Facts({ entry, sources, people }: { entry: GraphEntry; sources: readonly string[]; people: People | undefined }) {
+function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined }) {
   const { t } = useTranslation()
-  const facts: Array<['sources' | 'place' | 'unit' | 'owner' | 'area' | 'also' | 'share', string | undefined]> = [
-    ['sources', sources.length > 0 ? sources.map((source) => nameOf({ title: source, id: source })).join(', ') : undefined],
+  const facts: Array<['sources' | 'papers' | 'place' | 'unit' | 'owner' | 'area' | 'also' | 'share', string | undefined]> = [
+    ['sources', sources.length > 0 ? sources.map((source) => sourceWord(source, names)).join(', ') : undefined],
+    ['papers', entry.papers?.map((paper) => nameOf({ title: paper, id: paper })).join(', ')],
     ['place', entry.place && nameOf({ title: entry.place, id: entry.place })],
     ['unit', entry.unit && nameOf({ title: entry.unit, id: entry.unit })],
-    ['owner', ownerWord(t, entry.owner, people)],
+    ['owner', ownerWord(t, entry.owner, names)],
     ['area', entry.area && nameOf({ title: entry.area, id: entry.area })],
     ['also', entry.also?.map((one) => nameOf({ title: one, id: one })).join(', ')],
     ['share', entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
