@@ -67,12 +67,12 @@ function inflated(packed: Uint8Array, size: number): Uint8Array {
   return join(parts)
 }
 
-export function entriesOfZip(file: Uint8Array): ArchiveEntry[] {
+export function entriesOfZip(file: Uint8Array, most = MOST_ENTRIES): ArchiveEntry[] {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength)
   const end = endOf(view)
   const [disk, count, listAt] = [view.getUint16(end + 4, true), view.getUint16(end + 10, true), view.getUint32(end + 16, true)]
   // Zip64 stands for files over 4 GB or more than 65,535 entries, and a file in several parts is one of many
-  if (count > MOST_ENTRIES || count === 0xffff) throw new NoArchive('too_many')
+  if (count > most || count === 0xffff) throw new NoArchive('too_many')
   if (disk !== 0 || view.getUint16(end + 8, true) !== count) throw new NoArchive('damaged')
   const entries: ArchiveEntry[] = []
   let at = listAt

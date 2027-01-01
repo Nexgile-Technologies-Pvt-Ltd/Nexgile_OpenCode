@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  approve, contentText, dropDraft, dropProposal, freeId, idFrom, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, type EntryContent, type MapEntry,
+  approve, contentText, dropDraft, freeId, idFrom, markOutdated, newEntry, riskOf, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -596,7 +596,7 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
       const proposal = (await entryFor(tx, now, key))?.proposals.find(({ digest }) => digest === body.proposal)
       if (!proposal) refuse('no_such_proposal')
       if (body.decision === 'turn_down') {
-        return { key, before: row, digestAfter: row.digest, note: body.note, area: row.area, row: { ...bare(row), entry: fromEntry(dropProposal(asEntry(row.entry), body.proposal)) }, audit: auditOf(now, key, 'company_map.proposal_turned_down', row.digest, row.digest) }
+        return { key, before: row, digestAfter: row.digest, note: body.note, area: row.area, row: { ...bare(row), entry: fromEntry(turnDown(asEntry(row.entry), body.proposal)) }, audit: auditOf(now, key, 'company_map.proposal_turned_down', row.digest, row.digest) }
       }
       const taken = takeProposal(asEntry(row.entry), body.proposal, me(now), at.toISOString())
       if (!taken) return refuse('no_such_proposal')
@@ -618,6 +618,14 @@ async function toArea(now: Situation, rows: readonly MapRow[], area: string | nu
   await insertDecisions(tx, write, others.map((row, index) => ({ key: keys[index]!, decision: 'area', digest: row.digest, revision: row.revision, personId: act.person.userId, note: area ?? '' })), null)
   await endWrite(tx, write, { by: act.person.userId, decision: 'area', entries: keys.length, note: '' })
   for (const key of keys) await record(env, tx, act, 'company_map.entry_area_changed', { entry: nameOf(key) })
+}
+
+/** Entries that go to other areas, for somebody who brought in files that say so (files/bring-in.ts). */
+export async function putInAreas(env: MapEnv, tx: OrgTx, act: Decider, areas: ReadonlyMap<string, readonly CompanyMapKey[]>): Promise<void> {
+  for (const [area, keys] of areas) {
+    const now = await begin(env, tx, act)
+    await toArea(now, await readEntries(tx, keys, now.open), area)
+  }
 }
 
 /** Marks the moment in which somebody has approved very many entries in a very short time. Each burst is marked once. */

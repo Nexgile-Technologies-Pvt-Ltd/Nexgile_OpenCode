@@ -219,6 +219,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.sourceChanges` (GET /api/v1/orgs/:orgId/company-map/source-changes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.try` (POST /api/v1/orgs/:orgId/company-map/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.tryEntry` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMapFiles.compare` (POST /api/v1/orgs/:orgId/company-map/files/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapFiles.get` (GET /api/v1/orgs/:orgId/company-map/files) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
+| `companyMapFiles.take` (POST /api/v1/orgs/:orgId/company-map/files) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | USE-9 |
 | `companyMapGraph.find` (GET /api/v1/orgs/:orgId/company-map/graph/find) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-5 |
 | `companyMapGraph.get` (GET /api/v1/orgs/:orgId/company-map/graph) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
 | `companyMapGraph.parts` (GET /api/v1/orgs/:orgId/company-map/graph/parts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-5 |
@@ -3222,6 +3225,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `companyMap.decide` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
 | A request body of `companyMap.drafts` | request | 32 MiB | — | 413 `payload_too_large` | CMP-1 |
 | A request body of `companyMap.try` | request | 4 MiB | — | 413 `payload_too_large` | CMP-1 |
+| A request body of `companyMapFiles.compare` | request | 32 MiB | — | 413 `payload_too_large` | USE-9 |
+| A request body of `companyMapFiles.take` | request | 32 MiB | — | 413 `payload_too_large` | USE-9 |
 | A request body of `companyMapGraph.save` | request | 32 MiB | — | 413 `payload_too_large` | GRF-2 |
 | A request body of `companyMapModels.compare` | request | 32 MiB | — | 413 `payload_too_large` | DRF-4 |
 | A request body of `companyMapModels.tables` | request | 5 MiB | — | 413 `payload_too_large` | DRF-4 |

@@ -1,6 +1,6 @@
 # The company map for programs
 
-What a program can do with the [company map](company-map.md): ask the value of a number, such as the turnover of December. This page is for whoever writes such a program, and for whoever looks after its token. Every example on it is run by a test (`apps/platform-api/src/company-map/numbers/__tests__/guide.integration.ts`) against two made-up databases, an ERP and a CRM.
+What a program can do with the [company map](company-map.md): ask the value of a number, such as the turnover of December, and get the whole map as files, which go into a Git repository and come back as drafts. This page is for whoever writes such a program, and for whoever looks after its token. Every example on it is run by a test (`guide.integration.ts` in `numbers/__tests__/` and in `files/__tests__/` of `apps/platform-api/src/company-map/`) against made-up data.
 
 Everything here is part of the switch `cloud.company_map`. While it is off for an organisation, each of these addresses answers 403 `feature_disabled`, and no token can be made for them.
 
@@ -140,15 +140,131 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers/complaints/value"
 }
 ```
 
+## The map as files
+
+Every entry of the map has a file of its own, with the folders and the fields of a [package](../agents/package-format.md). Only `state` and `approved` are not in it, because that is for people in the map:
+
+```
+company-map.yaml                    the format, and to which area each entry belongs
+ontology/objects/invoice.yaml
+ontology/numbers/turnover.yaml      also links/, reads/, rules/, actions/, examples/, things/ and words/
+ontology/matches/client.yaml        only here: which records of two lists are the same one
+```
+
+```yaml
+id: turnover
+title: Turnover
+description: What we sent out in invoices, with tax.
+object: invoice
+formula: sum(amount)
+unit: EUR
+day: sent_on
+source: { kind: person, ref: Finance }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }
+```
+
+In the files stands **what was approved**, as far as whoever asks may see it. Drafts are not in them, and neither is who approved what and when. The same map gives the same bytes each time, so a commit shows what changed and nothing else.
+
+### Out
+
+```sh
+mkdir -p map
+curl -fsS -H "Authorization: Bearer $TOKEN" "$MAP/files?as=tar.gz" | tar xz -C map
+```
+
+Without `as=tar.gz` you get a zip. The token needs `company_map:read`.
+
+### In
+
+Change a file in an editor, for example the `description` of `turnover.yaml` above, and ask first what your files would do. This changes nothing. The token needs `company_map:write`.
+
+```sh
+tar cz -C map . > map.tar.gz
+curl -sS -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/gzip" --data-binary @map.tar.gz "$MAP/files/compare"
+```
+
+```json
+{
+  "seen": "sha256:…",
+  "files": 2,
+  "counts": { "new": 0, "changed": 1, "same": 1, "waits": 0, "older": 0, "refused": 0, "out": 0, "areas": 0, "missing": 0 },
+  "entries": [
+    {
+      "kind": "number",
+      "id": "turnover",
+      "title": "Turnover",
+      "file": "ontology/numbers/turnover.yaml",
+      "becomes": "changed",
+      "beside": true,
+      "changes": [
+        { "path": ["description"], "before": "What we sent out in invoices, with tax.", "after": "What we sent out in invoices, without tax." }
+      ]
+    }
+  ],
+  "mistakesTotal": 0,
+  "mistakes": [],
+  "othersTotal": 0,
+  "others": [],
+  "saysState": 0
+}
+```
+
+Then bring them in, with the value of `seen` from that answer:
+
+```sh
+curl -sS -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/gzip" --data-binary @map.tar.gz "$MAP/files?seen=$SEEN"
+```
+
+```json
+{ "counts": { "new": 0, "changed": 1, "same": 1, "waits": 0, "older": 0, "refused": 0, "out": 0, "areas": 0, "missing": 0 } }
+```
+
+**Nothing counts yet.** The change waits in the map until a person approves it, and until then agents answer with what was approved before. That is so whatever a file says: `state: approved` in a file is not taken, and `saysState` says how many files tried.
+
+| `becomes` | What the file does |
+| --- | --- |
+| `new` | The map has no such entry. It comes in as a draft |
+| `changed` | The entry says something else. With `beside: true` the change waits beside it, and a person takes it or turns it down. That is so for every token, and for a person when somebody else is writing on that entry. Otherwise it is your draft now |
+| `same` | Nothing. These are only counted |
+| `waits` | The same change came in before, and waits |
+| `older` | The map said exactly this before, and says something newer now. Nobody brought the file up to date, so it is left |
+| `refused` | Somebody rejected exactly this, or turned it down. It is left |
+| `out` | The entry was taken out of the map. Only a person brings it back, on the page |
+
+- `&again=true` brings in the `older` and the `refused` ones as well, for somebody who means it.
+- **The same files twice** change nothing the second time, whether the first answer arrived or not.
+- **Somebody wrote in the map since you compared:** 409 with `details.reason` `changed`, and nothing came in. Compare again. What was written on other entries does not matter.
+- **One mistake, and nothing comes in.** `compare` names all of them, up to 200, with the file, the line and the field: a name that is not in the map, a field that the table does not have, a formula that nobody can work out. `seen` is then `null`.
+- **A file that is not there takes nothing out.** `missing` counts the entries of the map without a file. To take an entry out, use its page.
+- **An area** comes from the head `company-map.yaml`. Nobody has to approve it, and only a person moves an entry: for a token the areas of entries that are there already are left as they are.
+- A file says all of its entry. What you leave out is gone from the entry when somebody approves the change.
+- Windows line ends, a byte order mark, `.yml`, comments and your own order of the fields are all fine. Names for parts (`&a`, `*a`) are not.
+- In the zip or tar.gz the map may lie in a folder, such as in the copy of a repository that a Git host gives, with other files beside it: `others` lists them, and they are left alone. Links in it are not followed, and a name that leads out of its folder is a mistake.
+
+### Who sees and may do what
+
+- You get the entries whose sources you may ask, the same ones as on the page. Of an entry that has a part which is not for you, such as a thing that lies in a second system too, you get your part, and you cannot change it with a file.
+- The words of a document that you may not open are not in your file. The map keeps them when you bring the file in.
+- A source that you may not ask cannot be named in a file of yours: that is the same mistake as a source that does not exist.
+- People stand in the files with an id, `person:0198…`. You may write an address instead, `person:mia@acme.test`. Both have to be somebody of the organisation.
+
+**Into another organisation:** its sources need the same short names, and the people and their `person:` have to be replaced, best with a role such as `role:finance-lead`. Then the files come in as drafts, and after somebody approved them the files of both are the same.
+
+Limits: a zip or tar.gz up to 32 MB with up to 64 MB in it, files up to 1 MB, 30 requests a minute for each token. A map of 10,000 entries takes a few seconds each way.
+
 ## What is written down
 
 - `api_token.numbers_chosen` in the [audit log](audit-log.md): who chose which numbers for which token, and which ones were taken out.
 - `company_map.number_asked`: each question of a token, with the days, the split and the version, and the reason when it got nothing. Never the value.
 - Each question to a database is `data.asked` as well, in the name of whoever chose the numbers.
+- `company_map.files_given`: who got the map as files, and how many entries. `company_map.drafts_put` with `from: files`: who brought some in, and what became of them.
 - On the page of a number, **Who uses it** names the token, so that whoever changes the number knows who is waiting for it.
 
 Limits: 60 values and 120 lists a minute for each token, besides the limits of each [database](data-connections.md).
 
 ## For developers
+
+`apps/platform-api/src/company-map/files/`: `format.ts` says how each entry is written and reads the files, `archive.ts` opens what somebody sends, both on a thread (`worker.ts`, `thread.ts`), `bring-in.ts` compares and writes drafts (`putFinds` with `named`, so that a file is the entry of its own name), and `routes.ts` has the routes. Reading, comparing and checking happen without holding the map; the write holds it, and only happens when nobody has written since. `format.test.ts` tries thousands of made-up entries: whatever one of them says, its file says it, and the file of that is the same byte for byte.
 
 `apps/platform-api/src/company-map/numbers/`: `offers.ts` makes out of the map which numbers there are and the one statement for each, `chosen.ts` keeps what was chosen (`api_token_numbers`), `give.ts` asks and words the answer, `routes.ts` has the routes. The statement goes the same way as a question of an agent over several sources (`company-map/across/ask.ts`), with the same checks, rights, limits and the same record. `more-than-its-numbers.integration.ts` holds 25 ways to get more than was chosen; whoever finds another one adds it there.

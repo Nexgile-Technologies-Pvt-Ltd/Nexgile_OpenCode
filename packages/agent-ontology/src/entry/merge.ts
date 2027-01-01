@@ -44,6 +44,8 @@ export function withStanding<Of extends EntryFields>(content: Of, { owner, valid
 
 /** What was found, with everything that only people can say and that stands in the entry already. */
 export const withKnown = (found: EntryContent, { owner, valid, ...known }: EntryContent): EntryContent => withStanding(withPeoplesWords(withKnownVariants(found, known), known), { owner, valid })
+/** What the entry says when somebody takes this find. */
+export const proposedContent = ({ content, whole }: Pick<Proposal, 'content' | 'whole'>, known: EntryContent): EntryContent => (whole ? content : withKnown(content, known))
 
 /** Variants of a table are written by people: a table that was read again in a document is a new basis for the same variants. */
 function withKnownVariants(found: EntryContent, { table: known }: EntryFields): EntryContent {
@@ -327,7 +329,7 @@ async function joined(entry: MapEntry, { content, open, text, origin }: { conten
 export function takeProposal(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
   const proposal = entry.proposals?.find((one) => one.digest === digest)
   if (!proposal) return null
-  const changed = changeContent(dropProposal(entry, digest), withKnown(proposal.content, entry.content), by, at)
+  const changed = changeContent(dropProposal(entry, digest), proposedContent(proposal, entry.content), by, at)
   return changed.ok ? withOpen(changed.entry, unanswered(proposal.open ?? [], changed.entry.content)) : null
 }
 

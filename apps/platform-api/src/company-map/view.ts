@@ -4,9 +4,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { checkRule, wholeRuleOf } from '@nexgile/agent-spec/tables'
-import { aloneBecause, diffContents, fieldOf, referencesIn, riskOf, withKnown, type EntryContent, type Proposal } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, diffContents, fieldOf, referencesIn, riskOf, proposedContent, type EntryContent, type Proposal } from '@nexgile/agent-ontology/entry'
 import {
-  COMPANY_MAP_LIMITS as L, type CompanyMapBlock, type CompanyMapDecision, type CompanyMapEntry, type CompanyMapKey, type CompanyMapState, type StudioMapProblem, type StudioMapSource, type StudioPerson,
+  COMPANY_MAP_LIMITS as L, type CompanyMapBlock, type CompanyMapDecision, type CompanyMapEntry, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { digestOf } from '../studio/ontology/store.ts'
@@ -14,7 +14,7 @@ import { asProblems, problemsIn, type Look } from '../studio/ontology/problems.t
 import { changesJson, closedDocuments, earliestToday, neededFor, pointsJson, sourceJson, sourcesIn, withoutQuotes } from '../studio/ontology/view.ts'
 import { matchProblems } from './matches/problems.ts'
 import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
+import { asNodes, columnsIn, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
 import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
@@ -46,16 +46,31 @@ const SAY_IT_THEMSELVES: ReadonlySet<string> = new Set(['number', 'example'])
 /** What a rule says that nobody could decide with: a value that does not fit its field, or a case without an answer. */
 const mistakesInRule = (content: EntryContent): StudioMapProblem[] => asProblems(checkRule(wholeRuleOf(content, () => null) as unknown as Parameters<typeof checkRule>[0]).errors)
 /** What keeps a content from being complete. What it names has to be in the map: an end of a link that was taken out leads nowhere. */
-export async function problemsOf(tx: OrgTx, open: OpenSources, { kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
-  const look = lookIn(tx, open)
+export const problemsOf = (tx: OrgTx, open: OpenSources, entry: Pick<CompanyEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> => problemsBeside(lookIn(tx, open), entry)
+/** The same, held against the entries of `look`: for very many at once, when the whole map has been read already. */
+export async function problemsBeside(look: Look, { kind, content }: Pick<CompanyEntry, 'kind' | 'content'>): Promise<StudioMapProblem[]> {
   const problems = kind === 'match'
     ? asProblems(await matchProblems(content, async (id) => (await look.entries([{ kind: 'object', id }]))[0]?.content ?? null))
     : await problemsIn(look, asEntry({ kind, content } as CompanyEntry))
   if (problems.length > 0 || SAY_IT_THEMSELVES.has(kind)) return problems
   if (kind === 'rule') return mistakesInRule(content)
   const named = referencesIn(kind, content).flatMap(([field, to]) => { const id = fieldOf(content, field); return typeof id === 'string' ? [{ field, key: { kind: to, id } }] : [] })
-  const there = new Set((await look.entries(named.map(({ key }) => key))).map((other) => `${other.kind}/${other.content.id}`))
-  return asProblems(named.filter(({ key }) => !there.has(`${key.kind}/${key.id}`)).map(({ field, key }) => ({ path: field.split('.'), message: `The map has no ${key.kind} "${key.id}", or it was taken out.` })))
+  const there = new Map((await look.entries(named.map(({ key }) => key))).map((other) => [`${other.kind}/${other.content.id}`, other.content]))
+  const gone = named.filter(({ key }) => !there.has(`${key.kind}/${key.id}`)).map(({ field, key }) => ({ path: field.split('.'), message: `The map has no ${key.kind} "${key.id}", or it was taken out.` }))
+  return asProblems(gone.length > 0 ? gone : strangeFields(kind, content, (id) => there.get(`object/${id}`)))
+}
+
+/** The fields by which a link or a thing finds the rows of an object, where the object has no field of that name. */
+function strangeFields(kind: CompanyMapKind, content: EntryContent, objectOf: (id: string) => EntryContent | undefined): Array<{ path: string[]; message: string }> {
+  const ends = kind === 'link' ? ['from', 'to'].map((side) => ({ path: [side], end: content[side], names: 'fields' })) : kind === 'thing' ? Object.entries(isGroup(content.in) ? content.in : {}).map(([source, end]) => ({ path: ['in', source], end, names: 'key' })) : []
+  return ends.flatMap(({ path, end, names }) => {
+    if (!isGroup(end) || typeof end.object !== 'string') return []
+    const object = objectOf(end.object)
+    if (!object || !isGroup(object.fields)) return []
+    const fields = new Set(columnsIn(object))
+    const named = Array.isArray(end[names]) ? end[names].map((name: unknown, at: number) => [name, [names, String(at)]] as const) : [[end[names], [names]] as const]
+    return named.flatMap(([name, at]) => (typeof name === 'string' && !fields.has(name.toLowerCase()) ? [{ path: [...path, ...at], message: `The object "${String(end.object)}" has no field "${name}".` }] : []))
+  })
 }
 
 /** A thing with a part that somebody may not see: what people said when they decided about it can be about that part, so it is left out. */
@@ -111,7 +126,7 @@ async function originsJson(tx: OrgTx, open: OpenSources, content: EntryContent, 
 }
 
 /** The documents whose words this person may not read. A program without a person reads none of them. */
-const closedFor = async (tx: OrgTx, { userId }: Viewer, row: Pick<MapRow, 'documents'>, contents: readonly EntryContent[]): Promise<ReadonlySet<string>> =>
+export const closedFor = async (tx: OrgTx, { userId }: Viewer, row: Pick<MapRow, 'documents'>, contents: readonly EntryContent[]): Promise<ReadonlySet<string>> =>
   userId === null ? new Set(contents.flatMap(sourcesIn).map(({ ref }) => ref)) : closedDocuments(tx, { userId }, row, contents)
 
 const withoutSourceOf = ({ source: _source, ...content }: EntryContent): Record<string, unknown> => content
@@ -160,7 +175,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
           changes: changesJson(diffContents(shown(before!.content), shown(content))),
         }
       : null,
-    proposals: proposals.map(({ content: other, digest, at, open: points }) => ({ digest, at, changes: changesJson(diffContents(shown(entry.content), shown(withKnown(other, entry.content)))), open: pointsJson(points) })),
+    proposals: proposals.map((one) => ({ digest: one.digest, at: one.at, changes: changesJson(diffContents(shown(entry.content), shown(proposedContent(one, entry.content)))), open: pointsJson(one.open) })),
     approvals: { needed: neededHere(entry, looking), given: given.map(({ personId, name, at }) => ({ person: { id: personId, name }, at: at.toISOString() })) },
     blocks: blocksOf(row, looking, { problems, ownerPerson, given, more }), rejectMeans: rejectMeans(row), decides: mayApprove(viewer) ? 'all' : 'nothing',
     may: { write: mayWrite(viewer) && !more, approve: mayApprove(viewer) && !more },

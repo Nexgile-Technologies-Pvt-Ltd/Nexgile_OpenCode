@@ -8,7 +8,7 @@
 export { entriesIn } from './archive.ts'
 export { MOST_FILE_BYTES, NoArchive } from './entries.ts'
 export type { ArchiveEntry, NoArchiveWhy } from './entries.ts'
-export { packAsFile, PACKAGE_FILE_KINDS } from './save-as.ts'
+export { archiveOf, packAsFile, PACKAGE_FILE_KINDS } from './save-as.ts'
 export type { PackageFileKind } from './save-as.ts'
 export { takeIn } from './take-in.ts'
 export type { LeftOut, NotTaken, TakenDrawing, TakenIn, TakenPackage } from './take-in.ts'

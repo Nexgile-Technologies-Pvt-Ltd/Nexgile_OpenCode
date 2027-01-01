@@ -11085,6 +11085,12 @@ export const AUDIT_ACTIONS = {
     description: 'A program asked for the value of a number of the company map with an API token: for which days, split by what, and with which version of the map. `reason`: why it got none, such as `not_chosen` for a number that nobody chose for this token. The value is nowhere.',
     sample: { entry: 'number/turnover', from: '2026-12-01', to: '2026-12-31', by: ['customer.region'], reason: null, version: '2026-12-30T09:12:44.120Z' },
   },
+  'company_map.files_given': {
+    targetType: 'organization',
+    details: z.strictObject({ entries: Count }),
+    description: 'A person or a program got the company map as files: how many entries stand in them. They hold what was approved and what this person may see.',
+    sample: { entries: 348 },
+  },
   'company_map.drafts_put': {
     targetType: 'organization',
     details: z.strictObject({ from: ProgramOfMap, added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),

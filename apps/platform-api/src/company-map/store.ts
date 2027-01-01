@@ -269,6 +269,21 @@ export async function entriesNaming(tx: OrgTx, viewer: Viewer, open: OpenSources
   return rows.map((row) => ({ ...row }))
 }
 
+/** Of these contents: those that counted once, and those that somebody rejected as a draft. Each as `number/turnover sha256:…`. */
+export async function knownContents(tx: OrgTx, contents: ReadonlyArray<CompanyMapKey & { digest: string }>): Promise<{ counted: ReadonlySet<string>; rejected: ReadonlySet<string> }> {
+  const found = { counted: new Set<string>(), rejected: new Set<string>() }
+  for (const part of inParts(contents)) {
+    const wanted = tx.fragment`select w->>'kind' as kind, w->>'id' as id, w->>'digest' as digest from jsonb_array_elements((${{ part: part.map(({ kind, id, digest }) => ({ kind, id, digest })) }}::jsonb)->'part') w`
+    const rows = await tx.named('company_map.known_contents')<{ name: string; counted: boolean }>`
+      with wanted as (${wanted})
+      select w.kind || '/' || w.id || ' ' || w.digest as name, true as counted from wanted w where exists (select 1 from company_map_texts t where t.org_id = ${tx.orgId} and t.kind = w.kind and t.entry_id = w.id and t.digest = w.digest)
+      union all
+      select w.kind || '/' || w.id || ' ' || w.digest, false from wanted w where exists (select 1 from company_map_decisions d where d.org_id = ${tx.orgId} and d.kind = w.kind and d.entry_id = w.id and d.decision = 'reject' and d.digest = w.digest)`
+    for (const { name, counted } of rows) (counted ? found.counted : found.rejected).add(name)
+  }
+  return found
+}
+
 /** How many entries the map has. What somebody took out takes no room. */
 export async function countEntries(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('company_map.count')<{ n: number }>`select count(*)::int as n from company_map_entries where org_id = ${tx.orgId} and state <> 'removed'`

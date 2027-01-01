@@ -3,6 +3,7 @@
  * docs/agents/business-map.md).
  */
 export { lacksClock } from './asked.ts'
+export * from './by-name.ts'
 export * from './canonical.ts'
 export * from './change.ts'
 export * from './diff.ts'

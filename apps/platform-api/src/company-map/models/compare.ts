@@ -3,7 +3,7 @@
  * the model that the map has already under its name, from elsewhere. Only a person knows whether the two are one.
  */
 import type { OrgTx } from '@nexgile/db'
-import { keyOf, newsText, textDigest, withKnown, type Compared } from '@nexgile/agent-ontology/entry'
+import { keyOf, newsText, proposedContent, textDigest, type Compared } from '@nexgile/agent-ontology/entry'
 import { sameFormula } from '@nexgile/agent-ontology/from-models'
 import { PACKAGE_LIMITS, type Source } from '@nexgile/agent-spec/schema'
 import { COMPANY_MAP_LIMITS, type CompanyModelCompare, type CompanyModelCompared } from '@nexgile/platform-client'
@@ -120,7 +120,7 @@ export async function readModelDrafts(env: MapEnv, tx: OrgTx, viewer: Viewer, { 
     const own = becomes === 'proposed' || becomes === 'unchanged' ? byKey.get(`number/${id}`) : undefined
     if (own) {
       const words = newsText(next)
-      const waits = becomes === 'proposed' ? null : own.entry.proposals?.find((one) => newsText(withKnown(one.content, own.entry.content)) === words)?.digest
+      const waits = becomes === 'proposed' ? null : own.entry.proposals?.find((one) => newsText(proposedContent(one, own.entry.content)) === words)?.digest
       if (waits !== undefined) ours.set(at, { row: own, isSame: true, says: saysSame(content, own.entry.content) ? 'same' : 'other', waits })
     }
     if (becomes !== 'added') continue

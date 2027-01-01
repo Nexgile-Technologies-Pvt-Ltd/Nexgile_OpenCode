@@ -4,7 +4,7 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_FILE_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
 import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
@@ -121,11 +121,22 @@ test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'tellUpTo', 'touch', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'tellUpTo', 'touch', 'writeAbout', 'writeEntries'])
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
   expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeUse'])
+})
+
+test('files come in as drafts by whoever may write, and nothing in them is a decision', () => {
+  const text = code.get('company-map/files/routes.ts')!
+  for (const { id, method } of Object.values(COMPANY_MAP_FILE_ROUTES)) {
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapFiles\./)[0]!
+    expect([id, new RegExp(`authz: ${method === 'GET' ? 'READ' : 'WRITE'},`).test(handler)]).toEqual([id, true])
+  }
+  expect(having(/\b(?:settle|countFrom|lockMapFor)\(|\bdecision: 'approve'|SignedIn/, /^company-map\/files\//)).toEqual([])
+  // and whoever sends them is asked for their rights once more when it is written
+  expect(bodyOf('company-map/files/bring-in.ts', 'put')).toMatch(/^async function put\([\s\S]*?\{\n {2}const viewer = await by\.viewerNow\(tx\)/)
 })
 
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
