@@ -69,6 +69,8 @@ export function FourSteps({ org, sources, facts = {}, may = { write: true, appro
       <header className="mx-auto flex max-w-xl flex-col gap-1.5 text-center">
         <h2 id={id} className="text-display font-semibold text-balance">{t('companyMap.first.title')}</h2>
         <p className="text-label text-secondary text-pretty">{t('companyMap.first.text')}</p>
+        {/* an empty page for somebody who only reads says nothing of the map of the company: perhaps it is there, and nothing of it is theirs to see */}
+        {!may.write && !may.approve && <p className="text-label text-pretty" data-first-nothing="">{t('companyMap.find.nothingForYou')}</p>}
         <p className="text-label-sm"><a href={guidePath('company-map')} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex min-h-7 items-center pointer-coarse:min-h-11`} data-first-guide="">{t('companyMap.first.guide')}</a></p>
       </header>
       <ol role="list" className="grid min-w-0 gap-3 sm:grid-cols-2 min-[64rem]:grid-cols-4">

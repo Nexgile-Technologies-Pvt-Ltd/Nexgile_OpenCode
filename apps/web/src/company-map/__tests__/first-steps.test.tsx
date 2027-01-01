@@ -61,6 +61,8 @@ describe('the page', () => {
     expect(hrefs(viewer.html)).toEqual(['/guides/company-map', '/o/acme/map/example'])
     // whoever may ask no source is not told that there is none
     expect(viewer.step('sources')).not.toContain('data-step-there')
+    // and nobody tells them that the map is empty, only that nothing of it is open for them
+    expect([viewer, writes].map(({ html }) => html.includes('data-first-nothing'))).toEqual([true, false])
   })
   test('somebody with a right of an own role finds the button', () => {
     expect(hrefs(draw({ org: { slug: 'acme', role: 'editor', rights: ['data.manage'] }, tabs: ALL }).step('sources'))).toEqual(['/o/acme/map/sources'])

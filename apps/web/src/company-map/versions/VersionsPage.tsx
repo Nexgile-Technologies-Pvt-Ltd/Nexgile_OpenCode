@@ -80,6 +80,8 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   if (list.error !== null) return <div className="p-4 sm:p-6"><Problem error={list.error} onRetry={list.again} reading={list.reading} /></div>
   if (!list.value) return <LoadingRows label={t('companyMap.loading')} className="p-4 sm:p-6" />
   if (versions.length === 0 && place.entry === null) {
+    // whoever only reads does not see what lies in sources that they may not ask, so nobody tells them that there is nothing
+    if (!memberAllows(org, 'company_map.write') && !memberAllows(org, 'company_map.approve')) return <EmptyState icon={History} data-versions-none=""><p className="max-w-md text-label">{t('companyMap.find.nothingForYou')}</p></EmptyState>
     return (
       <EmptyState icon={History} data-versions-none="">
         <h2 className="text-label-lg font-semibold">{t('companyMap.versions.none')}</h2>

@@ -30,7 +30,7 @@ import { CompareStep } from './CompareStep'
 import { FilesStep } from './FilesStep'
 import { ModelStore, type KeptChoices } from './model-store'
 import { FORMATS, formatWord, modelProblem } from './model-words'
-import { useSayCounts } from './say-counts'
+import { useSayCounts } from '../say-counts'
 import { useRoles } from './use-roles'
 import { TriedStep } from './TriedStep'
 

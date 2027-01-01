@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
+import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { Decisions } from '../../studio/ontology/Decisions'
@@ -179,6 +179,15 @@ describe('whose words they are', () => {
     expect(last('bring_back:adam', 'reject:adam', 'write:eddie')).toBe('write:eddie')
     expect(last('bring_back:adam', 'reject:adam', 'change:eddie', 'bring_back:adam', 'take_out:adam', 'approve:adam', 'write:mia')).toBe('change:eddie')
   })
+})
+
+// "It is the same" beside a column with a new name was "studio.map.history.again" in the history of the entry (found by hand in the walk of #2426)
+test('each decision about an entry has its words: in its history, and beside what somebody else was faster with', () => {
+  const words = (key: string) => {
+    const own = COMPANY_WORDS[key] ?? key
+    return i18n.t(typeof own === 'string' ? own : own({}), { name: 'Adam', time: 'today' })
+  }
+  for (const decision of COMPANY_MAP_DECISIONS) for (const part of ['history', 'did']) expect([decision, part, words(`studio.map.${part}.${decision}`)]).toEqual([decision, part, expect.not.stringMatching(RAW)])
 })
 
 describe('what is not right yet', () => {

@@ -8,7 +8,6 @@ import { Gauge, LoaderCircle, Square } from 'lucide-react'
 import { type MapMeasure, type MapQuality, memberAllows } from '@nexgile/platform-client'
 import { NotRead } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
-import { useAnswer } from '../../cloud/use-answer'
 import { formatDateTime, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -20,7 +19,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useSayFacts } from '../facts'
+import { useSayCounts } from '../say-counts'
 import { InHead } from '../in-head'
 import { mapPath } from '../paths'
 import type { MapTabProps } from '../tabs'
@@ -49,10 +48,7 @@ export default function QualityPage({ rest }: MapTabProps) {
   const wanted = WRONG_ID.test(search.get('wrong') ?? '') ? search.get('wrong') : null
   const show = (one: Only | '') => navigateShell(mapPath(slug, 'quality', one && `only=${one}`), { replace: true })
   const [added, setAdded] = useState(0)
-  const map = useAnswer(orgId, (signal) => platform.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
-  const about = map.value
-  const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
-  useSayFacts(about && { entries: waiting + about.states.approved, waiting: about.may?.write || about.may?.approve ? waiting : null })
+  useSayCounts()
 
   if (codeOf(state.error) === 'feature_disabled') return <FeatureDisabledPage flag="cloud.company_map" />
   if (rest !== '') return <div className="p-4 sm:p-6"><Notice>{t('companyMap.quality.wrongAddress')}</Notice></div>

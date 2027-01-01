@@ -34,7 +34,7 @@ import { isActive, titleWords } from './agent/run-words'
 import { type RunsState, useRun, useRuns } from './agent/use-runs'
 import { beginAnother, BringModel } from './BringModel'
 import { countWords, FORMATS, formatWord } from './model-words'
-import { useSayCounts } from './say-counts'
+import { useSayCounts } from '../say-counts'
 
 const DRAFTS = 'drafts'
 const MODEL = 'model'
