@@ -565,6 +565,10 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 
 `bun infra/dev/fake-business/stockly.ts --install <address>` does the same from a shell, and `--print` prints the SQL.
 
+## Lumina Lamps, a made-up company in several systems
+
+Stockly is one database. For a question over several systems, `bun run company:dev` starts a whole [made-up company](made-up-company.md) beside this stack: a CRM and an ERP that do not agree with each other, and questions whose answers are known.
+
 ## Ports, and two clones on one machine
 
 | Port | Variable |

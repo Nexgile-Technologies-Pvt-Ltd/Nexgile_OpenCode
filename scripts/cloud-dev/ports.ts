@@ -63,6 +63,8 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_INDEXES_PORT', default: 4180, label: 'made-up indexes of the agent stack, with the eight ports after it (KBS-7)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_PG_PORT', default: 5446, label: 'PostgreSQL of the made-up company (PRV-1)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_COMPANY_ERP_PORT', default: 5447, label: 'ERP of the made-up company, a SQL Server (PRV-1)', profile: 'agents' },
 ]
 
 export interface ResolvedPort extends StackPort { port: number }
