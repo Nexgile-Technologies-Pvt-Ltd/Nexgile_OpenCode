@@ -126,7 +126,9 @@ export function useCsv({ heads, rows }: UseTable, separator: CsvSeparator | unde
 const LONG = 24
 const SHORT = 14
 export function useExcel({ title, sheet, heads, rows }: UseTable, now: number): Uint8Array<ArrayBuffer> {
-  const cell = (value: Value): Cell => (value !== null && typeof value === 'object' ? Number(value.decimal) : value)
+  // a day is a day there too, as in the Console: a text that looks like one is in no group of days and no filter by month
+  const isOfDays = heads.map((_, column) => rows.length > 0 && rows.every((row) => typeof row[column] === 'string' && /^\d{4}-\d\d-\d\d$/.test(row[column])))
+  const cell = (value: Value, column: number): Cell => (value !== null && typeof value === 'object' ? Number(value.decimal) : isOfDays[column] ? { day: String(value) } : value)
   const isText = (column: number): boolean => rows.some((row) => typeof row[column] === 'string') && column > 1
   return writeExcel({
     title, at: new Date(now), goesOn: '…',

@@ -568,7 +568,7 @@ export const memoryRoutes = [
       const names = await namesIn(runtime, area, peopleIn(entries))
       const found = entries.map((one) => ownOf(one, names))
       const proposals = waiting.map(proposalOf)
-      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me.${ending}"` })
+      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me-${area}.${ending}"` })
       if (query.format === 'markdown') return new Response(ownAsMarkdown(found, proposals, { language: query.language, timeZone: zoneOf(runtime, area), objectedAt }), { headers: file('text/markdown; charset=utf-8', 'md') })
       return new Response(`${JSON.stringify(OwnFile.parse({ format: 'nexgile.my-memory/v1', objectedAt, entries: found, proposals }), null, 2)}\n`, { headers: file('application/json', 'json') })
     },

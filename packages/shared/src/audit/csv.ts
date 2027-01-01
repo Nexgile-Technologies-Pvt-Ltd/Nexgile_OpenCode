@@ -65,3 +65,16 @@ export const csvFile = (rows: readonly (readonly unknown[])[], separator?: CsvSe
 
 /** A number of such a table as the spreadsheet reads it, also one that came as text ("4.50"): where people write 4,5 Excel takes `4.5` for the 4th of May. */
 export const csvNumber = (value: number | string, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))
+
+/**
+ * The times of such a table, `2027-01-01 11:17:12` by the clock of whoever saves it: a spreadsheet takes that for a time, and
+ * `2027-01-01T10:17:12.721Z` for a text. Without a time zone the file is for a program, and a time stays as it is.
+ */
+export function csvTimes(timeZone: string | undefined): (at: string | null | undefined) => string {
+  if (timeZone === undefined) return at => at ?? ''
+  const clock = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short', timeStyle: 'medium' })
+  return at => (at ? clock.format(new Date(at)) : '')
+}
+
+/** The head of a column of times says whose clock it is: nobody can see that in the times. */
+export const csvTimeHead = (head: string, timeZone: string | undefined): string => (timeZone === undefined ? head : `${head} (${timeZone})`)

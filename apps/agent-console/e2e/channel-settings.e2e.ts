@@ -87,7 +87,7 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   const comes = page.waitForEvent('download')
   await box(page).getByRole('link', { name: 'Download the app file' }).click()
   const file = await comes
-  expect(file.suggestedFilename()).toMatch(/\.zip$/)
+  expect(file.suggestedFilename()).toBe('teams-app-quay.zip')
   expect(readFileSync(await file.path()).subarray(0, 2).toString()).toBe('PK')
 
   // the bot does not know who asks for a test message, and the page says what to do first

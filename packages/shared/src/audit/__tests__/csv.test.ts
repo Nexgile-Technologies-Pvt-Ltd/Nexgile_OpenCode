@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { csvFile, csvLines, csvNumber } from '../csv.ts'
+import { csvFile, csvLines, csvNumber, csvTimeHead, csvTimes } from '../csv.ts'
 
 const text = (rows: unknown[][], separator?: 'comma' | 'semicolon' | 'semicolon_point') => csvFile(rows, separator)
 
@@ -44,5 +44,13 @@ describe('a table for a spreadsheet', () => {
     expect([csvNumber(1200, 'semicolon'), csvNumber(0, 'semicolon'), csvNumber(-0.25, 'semicolon'), csvNumber('4.50', 'semicolon')]).toEqual(['1200', '0', '-0,25', '4,50'])
     // 4,5 beside semicolons keeps its quotes, and is a number all the same
     expect(text([['x', csvNumber(4.5, 'semicolon')]], 'semicolon')).toBe('\uFEFFx;"4,5"\r\n')
+  })
+
+  test('a time is one that a spreadsheet can sort, by the clock of whoever saves the file; for a program it stays as it is', () => {
+    const at = ['2027-01-01T10:17:12.721Z', '2027-07-01T22:30:00.000Z', null, undefined]
+    expect(at.map(csvTimes('Europe/Berlin'))).toEqual(['2027-01-01 11:17:12', '2027-07-02 00:30:00', '', ''])
+    expect(at.map(csvTimes('UTC'))).toEqual(['2027-01-01 10:17:12', '2027-07-01 22:30:00', '', ''])
+    expect(at.map(csvTimes(undefined))).toEqual(['2027-01-01T10:17:12.721Z', '2027-07-01T22:30:00.000Z', '', ''])
+    expect([csvTimeHead('Last heard', 'Europe/Berlin'), csvTimeHead('Last heard', undefined)]).toEqual(['Last heard (Europe/Berlin)', 'Last heard'])
   })
 })

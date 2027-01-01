@@ -71,9 +71,10 @@ export interface ChannelParts {
   now: () => Date
 }
 
-/** `area`: its name. `address`: where people open the Runtime. `events`: where the chat program sends what happens there. */
+/** `area`: its name. `areaId` stands in the name of the file, where a name could have any letter. `address`: where people open the Runtime. `events`: where the chat program sends what happens there. */
 export interface AppAbout {
   area: string
+  areaId: string
   address: string
   events: string
   at: Date
@@ -149,8 +150,8 @@ const microsoftTeams: ChannelProgram<Teams> = {
   isReady: (has) => has('secret') || has('certificate'),
   make: ({ appId, tenant, name, knowsPeople, madeUp }, { secretOf, mostOfAFile, fetch, now }) =>
     new TeamsChannel({ appId, tenant, name, knowsPeople, mostOfAFile, secret: () => secretOf('secret'), certificate: () => secretOf('certificate') }, { fetch, now, ...(madeUp !== undefined && { at: madeUp }) }),
-  appFile: ({ appId, name, company, colour, knowsPeople }, { area, address, at }) => ({
-    name: 'teams-app.zip', type: 'application/zip',
+  appFile: ({ appId, name, company, colour, knowsPeople }, { area, areaId, address, at }) => ({
+    name: `teams-app-${areaId}.zip`, type: 'application/zip',
     bytes: appFile({ appId, name, company: company ?? [...area].slice(0, 32).join(''), colour: colour ?? OUR_COLOUR, address, knowsPeople, at }),
   }),
   // Teams names a person by the number in the directory, and only a sign-in at this directory itself says which account here has it
@@ -193,7 +194,7 @@ const slackProgram: ChannelProgram<Slack> = {
       { botToken: () => secretOf('botToken'), signingSecret: () => secretOf('signingSecret'), appToken: () => secretOf('appToken'), isOverSocket: overSocket, shared, mostOfAFile },
       { fetch, socket, now, ...(madeUp !== undefined && { at: madeUp }) },
     ),
-  appFile: (settings, about) => ({ name: 'slack-app.json', type: 'application/json', bytes: slackAppFile(asSlackApp(settings, about)) }),
+  appFile: (settings, about) => ({ name: `slack-app-${about.areaId}.json`, type: 'application/json', bytes: slackAppFile(asSlackApp(settings, about)) }),
   appLink: (settings, about) => makeAppAddress(asSlackApp(settings, about)),
   rights: RIGHTS,
   greets,

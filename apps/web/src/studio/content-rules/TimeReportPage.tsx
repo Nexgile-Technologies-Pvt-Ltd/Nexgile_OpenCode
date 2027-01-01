@@ -172,7 +172,7 @@ function Save({ client, orgId, asked }: Pick<TimeReportProps, 'client' | 'orgId'
   const { t } = useTranslation()
   const { busy, error, run } = useStep()
   const save = (format: StudioRulesPeriodFormat) => run(format, async () => {
-    const res = await client.download('studio.contentRules.timeFile', { params: { orgId }, query: { ...queryOf(asked), format, ...((format === 'csv' || format === 'zip') && spreadsheetQuery()), ...((format === 'pdf' || format === 'zip') && { timeZone: browserTimeZone() ?? 'UTC' }) } })
+    const res = await client.download('studio.contentRules.timeFile', { params: { orgId }, query: { ...queryOf(asked), format, ...((format === 'csv' || format === 'zip') && spreadsheetQuery()), ...(format !== 'json' && { timeZone: browserTimeZone() ?? 'UTC' }) } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `content-rules-${asked.from}-${asked.to}.${format}`))
   })
   return (

@@ -165,7 +165,7 @@ export class HostedDoor {
     back.delete('set-cookie')
     for (const one of theirs) back.append('set-cookie', one.replace(/;\s*domain=[^;]*/gi, ''))
     if (one.isCopy) signsInBeside(back, one.label)
-    if (isExport) back.set('content-disposition', 'attachment; filename="runtime-export.tar"')
+    if (isExport) back.set('content-disposition', `attachment; filename="runtime-export-${one.label}.tar"`)
     return new Response(answer.body, { status: answer.status, headers: back })
   }
 

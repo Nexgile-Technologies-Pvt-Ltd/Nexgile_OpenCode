@@ -9,7 +9,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import {
   memberAllows, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAuditedFinding, type StudioFindingsAudit, type StudioFindingState, type StudioSeverity,
 } from '@nexgile/platform-client'
-import { formatDateTime, formatDay, formatNumber } from '../../../format'
+import { browserTimeZone, formatDateTime, formatDay, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -100,7 +100,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   } : null), [may, client, orgId, key, count]))
   const csv = useStep()
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.findings.auditFile', { params: { orgId }, query: { ...queryOf(asked), ...spreadsheetQuery() } })
+    const res = await client.download('studio.findings.auditFile', { params: { orgId }, query: { ...queryOf(asked), timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'findings-audit.csv'))
   })
   const off = useWhileOn(error, orgId)

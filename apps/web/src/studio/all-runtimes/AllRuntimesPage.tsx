@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChartColumn, Download, Search, Server } from 'lucide-react'
 import { memberAllows, type PlatformClient, STUDIO_ALL_RUNTIMES_DAYS, STUDIO_ALL_RUNTIMES_LIMITS as L, type StudioAllRuntimes } from '@nexgile/platform-client'
-import { formatDay, formatNumber } from '../../format'
+import { browserTimeZone, formatDay, formatNumber } from '../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -93,7 +93,7 @@ export function AllRuntimesView({ client, orgId, orgSlug, seesAll, asked, onAske
   const shown = most.of === asked.search ? most.lines : SHOWN
   const isNone = page !== null && page.lines.length === 0
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days, ...spreadsheetQuery() } })
+    const res = await client.download('studio.allRuntimes.csv', { params: { orgId }, query: { days: asked.days, timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'runtimes.csv'))
   })
   return (

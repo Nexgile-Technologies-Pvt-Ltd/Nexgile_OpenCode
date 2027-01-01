@@ -45,7 +45,8 @@ Two lists stand below:
   newest [content rules](content-rules.md). Areas for tests are left out, because they try what comes.
 
 **Save as CSV** gives a file with one row for each Runtime and area, with the same numbers and the same words where a number is missing, written as
-[your spreadsheet](../specs/work-item-views.md#a-table-in-your-spreadsheet) takes it. The [record](../cloud/audit-log.md) says who took it.
+[your spreadsheet](../specs/work-item-views.md#a-table-in-your-spreadsheet) takes it. Its times are by the clock
+of your computer, and the heading says which: `Last heard (Europe/Berlin)`. The [record](../cloud/audit-log.md) says who took it.
 
 ## From a number to its runs
 

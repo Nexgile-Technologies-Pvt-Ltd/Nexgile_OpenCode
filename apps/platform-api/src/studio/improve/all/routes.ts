@@ -70,9 +70,9 @@ export function studioAllFindingsHandlers(deps: AppDeps): Handlers<typeof STUDIO
     'studio.findings.audit': { authz: AUDIT, rateLimit: READS, audit: null, handle: (ctx, { query }) => auditedFindings(orgScope(ctx).tx, query) },
     'studio.findings.auditFile': {
       authz: { ...AUDIT, transaction: 'authz-only' }, rateLimit: FILES, audit: EXPORTED,
-      async handle(ctx, { params, query: { separator, ...query } }) {
+      async handle(ctx, { params, query: { separator, timeZone, ...query } }) {
         const { body } = await deps.db.withOrg(params.orgId, async (tx) => {
-          const file = await auditedFile(tx, query, separator)
+          const file = await auditedFile(tx, query, { separator, timeZone })
           await exported(ctx, params.orgId, 'audit', file.lines, tx)
           return file
         }, { userId: actorOf(ctx).userId, name: 'studio.findings.audit_file' })

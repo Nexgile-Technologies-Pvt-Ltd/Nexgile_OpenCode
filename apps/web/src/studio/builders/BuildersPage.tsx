@@ -3,7 +3,7 @@
  * and entries of the business map they made and changed, what was released, and how many tries it took. What single people do is for Owners and Admins, and they can
  * switch it off for everybody.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hammer } from 'lucide-react'
 import { memberAllows, type PlatformClient, STUDIO_BUILDERS_BY, STUDIO_USE_LIMITS as L, type StudioBuildersColumn, type StudioBuildersReport } from '@nexgile/platform-client'
@@ -53,7 +53,7 @@ export function BuildersView({ client, orgId, orgSlug, seesAll, mayTurn, asked, 
       below={(columns, hasNumbers) => report && (
         <>
           {hasNumbers && <Notes report={report} columns={columns} seesAll={seesAll} />}
-          {mayTurn && <ShowsPeople client={client} orgId={orgId} isShown={report.people === 'all'} disabled={reading.isOther} onTurned={reading.onRetry} />}
+          {mayTurn && <ShowsPeople client={client} orgId={orgId} read={report} disabled={reading.isOther} onTurned={reading.onRetry} />}
         </>
       )}
     />
@@ -96,28 +96,38 @@ function Notes({ report, columns, seesAll }: { report: StudioBuildersReport; col
 }
 
 /** For Owners and Admins: whether they see what single people do. It is one choice for the whole organisation, and each change of it stands in the audit log. */
-function ShowsPeople({ client, orgId, isShown, disabled, onTurned }: { client: BuildersClient; orgId: string; isShown: boolean; disabled: boolean; onTurned(): void }) {
+function ShowsPeople({ client, orgId, read, disabled, onTurned }: { client: BuildersClient; orgId: string; read: StudioBuildersReport; disabled: boolean; onTurned(): void }) {
   const { t } = useTranslation()
+  const isShown = read.people === 'all'
+  const now = useRef(read)
+  useEffect(() => { now.current = read }, [read])
+  /** What the page had read when no answer came. What it reads after that is how it is, and an older one may be of before the last press but one. */
+  const [lost, setLost] = useState<StudioBuildersReport | null>(null)
   // a switch that stands where it stood before is wrong when only the answer got lost, so the report is read again
-  const { busy, error, run, isDone } = useStep(onTurned)
+  const { busy, error, run, isDone } = useStep(useCallback(() => {
+    setLost(now.current)
+    onTurned()
+  }, [onTurned]))
   /** Until the report says it too. */
   const [turned, setTurned] = useState<boolean | null>(null)
-  const [asked, setAsked] = useState<{ to: boolean; saw: boolean } | null>(null)
+  const [asked, setAsked] = useState<boolean | null>(null)
   const isOn = turned ?? isShown
   const turn = () => {
-    setAsked({ to: !isOn, saw: isShown })
+    setAsked(!isOn)
+    setLost(null)
     void run('people', async () => {
       const { shown } = await client.call('studio.builders.setPeople', { params: { orgId }, body: { shown: !isOn } })
       setTurned(shown)
       onTurned()
     })
   }
-  const isThere = error !== null && !isRefused(error) && asked !== null && isShown === asked.to && isShown !== asked.saw
+  const isReadSince = error !== null && !isRefused(error) && lost !== null && read !== lost
   useEffect(() => {
-    if (!isThere) return
-    setTurned(isShown)
-    isDone()
-  }, [isThere, isShown, isDone])
+    if (!isReadSince) return
+    setLost(null)
+    setTurned(isShown === asked ? isShown : null)
+    if (isShown === asked) isDone()
+  }, [isReadSince, isShown, asked, isDone])
   return (
     <div className="flex min-w-0 max-w-4xl flex-col gap-1 text-label">
       <SwitchRow

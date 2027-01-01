@@ -317,7 +317,7 @@ describe('on the page', () => {
   test('the app file has the name and the address of this company, and no secret', async () => {
     await save({ ...TEAMS, name: 'Finanz-Agenten', company: 'Acme Dev', colour: '#123ABC', knowsPeople: true, inChannels: true }, { secret: SECRET })
     const response = await fetch(`${program.url}${PAGE}/teams/app-file`, { headers: ada.headers })
-    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/zip', 'attachment; filename="teams-app.zip"'])
+    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/zip', 'attachment; filename="teams-app-finance.zip"'])
     const files = unzipSync(new Uint8Array(await response.arrayBuffer()))
     expect(Object.keys(files).toSorted()).toEqual(['color.png', 'de.json', 'manifest.json', 'outline.png'])
     const text = new TextDecoder().decode(files['manifest.json'])

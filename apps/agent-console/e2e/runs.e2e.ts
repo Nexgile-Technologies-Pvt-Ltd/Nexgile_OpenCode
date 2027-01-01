@@ -420,7 +420,7 @@ test('an answer of 8 MB: the pages open at once and say how large it is, and it 
   const download = page.waitForEvent('download')
   await link.click()
   const file = await download
-  expect(file.suggestedFilename()).toBe('event-3.json')
+  expect(file.suggestedFilename()).toBe(`run-${id}-event-3.json`)
   const saved = JSON.parse(await text(await file.createReadStream()))
   expect([saved.events.length, saved.events[0].number, saved.events[0].event.output.rows.length]).toEqual([1, 3, 8_000_000])
 

@@ -236,8 +236,14 @@ describe('who sees what', () => {
     const { text } = file
     expect([file.status, file.headers.get('content-type')]).toEqual([200, 'text/csv; charset=utf-8'])
     expect(text).toContain(id)
+    const { text: here } = await w.j.call(w.A.admin, 'GET', '/findings/audit/csv?timeZone=Asia/Kolkata')
+    const times = (one: string, like: RegExp): string[] => one.match(like) ?? []
+    const inUtc = times(text, /\d{4}-\d\d-\d\dT[\d:.]+Z/g)
+    expect(inUtc).toHaveLength(3)
+    expect(times(here, /\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g)).toEqual(inUtc.map((at) => new Date(Date.parse(at) + 5.5 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')))
+    expect(here.split('\r\n')[0]!.match(/\(Asia\/Kolkata\)/g)).toHaveLength(4)
     for (const told of [JSON.stringify(audit), text]) expect(told).not.toMatch(/secret/i)
-    expect([...await db()`select details from audit_events where org_id = ${w.org} and action = 'studio.findings.exported'`]).toEqual([{ details: { what: 'audit', lines: 1 } }])
+    expect([...await db()`select details from audit_events where org_id = ${w.org} and action = 'studio.findings.exported'`]).toEqual([{ details: { what: 'audit', lines: 1 } }, { details: { what: 'audit', lines: 1 } }])
     for (const who of [w.A.viewer, w.A.editor]) await w.j.refused(who, 'GET', '/findings/audit', undefined, 403, 'forbidden')
   })
 
