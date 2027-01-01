@@ -388,8 +388,13 @@ Conventions for web pages, on top of the desktop's above:
   `aria-pressed`, `aria-checked`, `aria-current` on a button or a link) have a line
   under them from the same file. A pale ground and words in another colour are not
   enough. An element that shows it in a way of its own, such as a drawn circle, says
-  `inset-shadow-none`. `palePartsOf(page, { chosen: true })` compares each with one
-  beside it; `specs-every-page.e2e.ts` asks it on every page of Specs.
+  `inset-shadow-none`. A row or a card that is open says `chosen-row`, or has
+  `border-accent` as its edge. `palePartsOf(page, { chosen: true })` compares each
+  with one beside it; `specs-every-page.e2e.ts` asks it on every page of Specs.
+- **A line takes the colour of the focus** (`border-accent`, `ring-accent`,
+  `outline-accent`, `var(--focus-ring)`), never the one of a filled button
+  (`--accent-solid`), which is under 3 to 1 on a dark page in six of the themes.
+  `scripts/__tests__/color-classes.test.ts` is red for a new one.
 
 Screen readers, real phones, the shortcut table, text spacing outside Studio and
 the Console, and contrast in custom themes are checked by hand before each

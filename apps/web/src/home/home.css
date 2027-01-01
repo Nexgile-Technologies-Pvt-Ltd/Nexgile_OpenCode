@@ -201,7 +201,7 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-spent p { display: flex; justify-content: space-between; gap: .75rem; margin-bottom: .4375rem; font-size: var(--fs-label-sm); line-height: 1.125rem; }
 .home-spent p > :last-child { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .home-spent > div { height: .3125rem; overflow: hidden; border-radius: 999px; background: var(--border); }
-.home-spent > div span { display: block; height: 100%; border-radius: inherit; background: var(--accent-solid); }
+.home-spent > div span { display: block; height: 100%; border-radius: inherit; background: var(--accent-mark); }
 .home-recent li {
   position: relative;
   display: grid;
@@ -231,8 +231,8 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
   accent-color: var(--accent-solid);
 }
 .home-progress progress::-webkit-progress-bar { background: transparent; }
-.home-progress progress::-webkit-progress-value { background: var(--accent-solid); }
-.home-progress progress::-moz-progress-bar { background: var(--accent-solid); }
+.home-progress progress::-webkit-progress-value { background: var(--accent-mark); }
+.home-progress progress::-moz-progress-bar { background: var(--accent-mark); }
 .home-step-mark { display: grid; width: 2.125rem; height: 2.125rem; flex: none; place-items: center; border-radius: .625rem; background: var(--product-tint); color: var(--accent-text); }
 [data-done] > .home-step-mark { background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; }
 .home-setup b { font-size: .9375rem; }

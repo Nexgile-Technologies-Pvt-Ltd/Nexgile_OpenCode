@@ -95,7 +95,7 @@
   .spec-editor .spec-task-box::after { position: absolute; inset: -0.8125rem; content: ""; }
 }
 .spec-editor .spec-task-box[aria-checked="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: #ffffff; }
-.spec-editor .spec-task-box[aria-checked="mixed"] { border-color: var(--accent-solid); color: var(--accent-text); }
+.spec-editor .spec-task-box[aria-checked="mixed"] { border-color: var(--focus-ring); color: var(--accent-text); }
 .spec-editor .spec-task-box[aria-disabled="true"] { cursor: default; }
 .spec-editor .spec-task-id { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; color: color-mix(in srgb, var(--foreground) 75%, transparent); }
 .spec-editor .spec-task-optional,
@@ -118,8 +118,8 @@
   padding: 0.05rem 0.5rem;
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
-.spec-editor li.spec-meta.is-selected .spec-meta-chip { box-shadow: 0 0 0 2px var(--accent-solid); }
-.spec-editor .spec-meta-input { font-size: 0.8rem; border: 1px solid var(--accent-solid); border-radius: 0.25rem; padding: 0.05rem 0.375rem; min-width: 12rem; background: var(--background); }
+.spec-editor li.spec-meta.is-selected .spec-meta-chip { box-shadow: 0 0 0 2px var(--focus-ring); }
+.spec-editor .spec-meta-input { font-size: 0.8rem; border: 1px solid var(--focus-ring); border-radius: 0.25rem; padding: 0.05rem 0.375rem; min-width: 12rem; background: var(--background); }
 
 /* Raw blocks and front matter: text, labelled */
 .spec-editor .spec-text-block { position: relative; margin: 0.5rem 0; }
@@ -194,11 +194,11 @@
  * so none of it rests on colour alone. Without that view the marks still show underlined and struck through.
  */
 .spec-editor ins[data-suggestion-id] {
-  text-decoration: underline 2px var(--accent-solid);
+  text-decoration: underline 2px var(--focus-ring);
   text-underline-offset: 0.2em;
 }
 .spec-editor del[data-suggestion-id] {
-  text-decoration: line-through 2px var(--accent-solid);
+  text-decoration: line-through 2px var(--focus-ring);
   color: color-mix(in srgb, var(--foreground) 75%, transparent);
 }
 .spec-editor [data-suggest-view] ins[data-suggestion-id],
@@ -209,15 +209,15 @@
  * a bar in the margin, and a proposed deletion is struck through as a whole.
  */
 .spec-editor [data-suggestion-block] {
-  box-shadow: inset 3px 0 0 var(--spec-suggest-colour, var(--accent-solid));
+  box-shadow: inset 3px 0 0 var(--spec-suggest-colour, var(--focus-ring));
   padding-inline-start: 0.5rem;
 }
 .spec-editor [data-suggestion-block="delete"] {
-  text-decoration: line-through 2px var(--accent-solid);
+  text-decoration: line-through 2px var(--focus-ring);
   color: color-mix(in srgb, var(--foreground) 75%, transparent);
 }
 .spec-editor .spec-suggest-part {
-  --spec-suggest-line: var(--spec-suggest-colour, var(--accent-solid));
+  --spec-suggest-line: var(--spec-suggest-colour, var(--focus-ring));
   text-decoration-thickness: 2px;
   text-decoration-color: var(--spec-suggest-line);
   text-underline-offset: 0.2em;
@@ -241,7 +241,7 @@
   inset-inline-start: -0.75rem;
   width: 3px;
   border-radius: 2px;
-  background: var(--accent-solid);
+  background: var(--focus-ring);
   pointer-events: none;
 }
 /* In a list the item's number or bullet stands where the bar would: the bar goes left of it (the list's own 1.5rem) */
@@ -250,11 +250,11 @@
 
 /* A draft of someone who may only suggest, until the server has applied it */
 .spec-editor .spec-suggest-draft-delete {
-  text-decoration: line-through 2px dashed var(--accent-solid);
+  text-decoration: line-through 2px dashed var(--focus-ring);
   color: color-mix(in srgb, var(--foreground) 75%, transparent);
 }
 .spec-editor .spec-suggest-draft-insert {
-  text-decoration: underline 2px dashed var(--accent-solid);
+  text-decoration: underline 2px dashed var(--focus-ring);
   text-underline-offset: 0.2em;
 }
 .spec-editor .spec-suggest-draft-status {
@@ -285,7 +285,7 @@
 }
 .spec-editor .spec-check-error { text-decoration-style: wavy; text-decoration-color: var(--destructive-solid); }
 .spec-editor .spec-check-warning { text-decoration-style: dashed; text-decoration-color: var(--info-solid); }
-.spec-editor .spec-check-info { text-decoration-style: dotted; text-decoration-color: var(--accent-solid); }
+.spec-editor .spec-check-info { text-decoration-style: dotted; text-decoration-color: var(--focus-ring); }
 /* a finding on part of a text another finding underlines (a placeholder in a line that is not EARS): its line below */
 .spec-editor .spec-check .spec-check { text-underline-offset: 0.55em; }
 /* what the pressed words are underlined for (`checks/CheckCard.tsx`); it takes no press, and what is under it can be pressed */
@@ -331,7 +331,7 @@
   cursor: help;
 }
 /* USE-5: a word of the company map has more behind it than its meaning */
-.spec-editor .spec-term-map { text-decoration-thickness: 2px; text-decoration-color: var(--accent-solid); }
+.spec-editor .spec-term-map { text-decoration-thickness: 2px; text-decoration-color: var(--focus-ring); }
 .spec-editor .spec-term:focus-visible {
   border-radius: 0.125rem;
   outline: 2px solid var(--focus-ring);
@@ -370,11 +370,11 @@
 .spec-editor .spec-editor-content { position: relative; }
 .spec-editor .spec-comment-range {
   background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
-  border-bottom: 2px solid color-mix(in srgb, var(--accent-solid) 70%, transparent);
+  border-bottom: 2px solid var(--focus-ring);
 }
 .spec-editor .spec-comment-range-active {
   background: color-mix(in srgb, var(--accent-solid) 26%, transparent);
-  border-bottom-color: var(--accent-solid);
+  border-bottom-width: 3px;
 }
 /* The button is 24px each way, which a finger or an unsteady hand can hit (WCAG 2.5.8); the mark in its middle stays small */
 .spec-editor .spec-comment-marker {
@@ -393,7 +393,7 @@
   content: '';
   position: absolute;
   inset: 0.35rem;
-  border: 1px solid var(--accent-solid);
+  border: 1px solid var(--focus-ring);
   border-radius: 0.2rem 0.2rem 0.2rem 0;
   background: color-mix(in srgb, var(--accent-solid) 35%, var(--background));
 }
@@ -580,7 +580,7 @@
   .spec-editor .spec-editor-content.is-large-document > * .spec-comment-marker { inset-inline-start: -1.4rem; }
 }
 .spec-editor .spec-comment-marker[aria-pressed="true"]::before,
-.spec-editor .spec-comment-marker:hover::before { background: var(--accent-solid); }
+.spec-editor .spec-comment-marker:hover::before { background: var(--accent-mark); }
 .spec-editor .spec-comment-marker:focus-visible { outline: none; }
 .spec-editor .spec-comment-marker:focus-visible::before {
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus-ring);
@@ -605,7 +605,7 @@
 
 .spec-editor .spec-editor-content .spec-image.ProseMirror-selectednode img,
 .spec-editor .spec-editor-content .spec-image.ProseMirror-selectednode .spec-image__placeholder {
-  outline: 2px solid var(--accent-solid);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -692,7 +692,7 @@
 
 .spec-editor .spec-editor-content hr.ProseMirror-selectednode,
 .spec-editor .spec-editor-content .spec-embed.ProseMirror-selectednode {
-  outline: 2px solid var(--accent-solid);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -719,7 +719,7 @@
 
 /* An embed that a suggestion adds or takes away: the page inside is the one of its version, so the words say which. */
 .spec-editor .spec-editor-content .spec-embed__suggested {
-  border: 1px solid var(--spec-suggest-colour, var(--accent-solid));
+  border: 1px solid var(--spec-suggest-colour, var(--focus-ring));
   border-radius: 999px;
   padding: 0 0.5rem;
   font-size: 0.75rem;
@@ -736,7 +736,7 @@
 }
 
 .spec-editor .spec-editor-content .spec-embed[data-suggestion-block="delete"] .spec-embed__label {
-  text-decoration: line-through 2px var(--accent-solid);
+  text-decoration: line-through 2px var(--focus-ring);
 }
 
 .spec-editor .spec-editor-content .spec-embed[data-suggestion-block="delete"] .spec-embed__stage {
@@ -911,7 +911,7 @@
 /* Backspace or Delete beside it has chosen it (`block-edges.ts`): the next press takes it away. */
 .spec-editor .spec-mermaid.ProseMirror-selectednode .spec-mermaid-preview,
 .spec-editor .spec-design-block.ProseMirror-selectednode .spec-design-block-card {
-  outline: 2px solid var(--accent-solid);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .spec-editor .spec-mermaid-message { font-size: 0.75rem; color: var(--foreground-70, inherit); }
@@ -1149,7 +1149,7 @@
   inset-block: 0;
   right: -2px;
   width: 4px;
-  background: var(--accent-solid);
+  background: var(--focus-ring);
   pointer-events: none;
 }
 .spec-editor .spec-editor-content.resize-cursor { cursor: col-resize; }
@@ -1354,6 +1354,6 @@
 /* (over a suggestion part's own tint: the same span carries both classes) */
 .spec-editor .spec-review-current.spec-review-current[data-review-current] {
   background-color: color-mix(in srgb, var(--accent-solid) 30%, transparent);
-  box-shadow: inset 0 -3px 0 var(--accent-solid);
+  box-shadow: inset 0 -3px 0 var(--focus-ring);
   outline: 2px solid transparent;
 }

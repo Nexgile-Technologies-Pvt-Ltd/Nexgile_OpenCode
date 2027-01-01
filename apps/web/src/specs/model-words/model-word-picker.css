@@ -81,8 +81,8 @@
   border: 1.5px solid var(--text-secondary);
   border-radius: 50%;
 
-  & > span { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent-solid); }
-  &:has(> span) { border-color: var(--accent-solid); }
+  & > span { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent-mark); }
+  &:has(> span) { border-color: var(--focus-ring); }
   @media (forced-colors: active) { & > span { background: Highlight; } }
 }
 

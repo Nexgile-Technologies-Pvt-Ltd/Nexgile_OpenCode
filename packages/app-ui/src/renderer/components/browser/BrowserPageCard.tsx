@@ -815,7 +815,7 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
             data-card-first={index === first ? '' : undefined}
             tabIndex={index === first ? 0 : -1}
             onClick={() => onSet(color)}
-            className={cn('h-6 rounded border border-subtle', valid === color && 'ring-2 ring-accent-solid')}
+            className={cn('h-6 rounded border border-subtle', valid === color && 'ring-2 ring-accent')}
             style={{ backgroundColor: color }}
           />
         ))}

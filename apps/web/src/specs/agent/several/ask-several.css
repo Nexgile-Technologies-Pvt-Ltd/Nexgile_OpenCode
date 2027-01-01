@@ -37,7 +37,7 @@
   cursor: pointer;
   outline: none;
 
-  &[data-highlighted] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid); }
+  &[data-highlighted] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus-ring); }
   &[data-disabled] { opacity: .5; cursor: default; }
   @media (pointer: coarse) { min-height: 2.75rem; }
   @media (forced-colors: active) { border: 1px solid ButtonText; &[data-highlighted] { outline: 2px solid Highlight; } }

@@ -88,6 +88,10 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     // the row draws the line, and a link says which page is open
     expect(await chosen('<ul><li style="border-left: 3px solid #00857a"><a href="#a" aria-current="page">A</a></li><li style="border-left: 3px solid transparent"><a href="#b">B</a></li></ul>')).toEqual([])
     expect(await chosen('<ul><li style="background: #eee"><a href="#a" aria-current="page">A</a></li><li><a href="#b">B</a></li></ul>')).toEqual(['what says that it is chosen is too pale (1.2 on #eeeeee): a "A" (.)'])
+    // a part of a drawing has its line in the drawing
+    const boxes = (line: string) => `<svg width="200" height="60"><g role="button" aria-current="true" aria-label="A"><rect x="5" y="5" width="60" height="40" fill="#fff" ${line}/></g><g role="button" aria-label="B"><rect x="90" y="5" width="60" height="40" fill="#fff" stroke="#777"/></g></svg>`
+    expect(await chosen(boxes('stroke="#00857a" stroke-width="2.5"'))).toEqual([])
+    expect(await chosen(boxes('stroke="#777"'))).toHaveLength(1)
   })
 
   test('the line of the focus is told when somebody comes to it with Tab', async () => {

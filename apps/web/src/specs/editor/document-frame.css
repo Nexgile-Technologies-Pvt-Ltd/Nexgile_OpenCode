@@ -277,7 +277,7 @@
   width: .4375rem;
   height: .4375rem;
   border-radius: 50%;
-  background: var(--accent-solid);
+  background: var(--accent-mark);
 
   @media (forced-colors: active) { background: Highlight; }
 }
@@ -941,7 +941,7 @@
 
   &:is(:hover, :active)::after { background: var(--border-control); }
   &:focus-visible { outline: none; }
-  &:focus-visible::after { background: var(--accent-solid); }
+  &:focus-visible::after { background: var(--focus-ring); }
   @media (forced-colors: active) {
     &:focus-visible::after { background: Highlight; }
   }
@@ -1117,11 +1117,11 @@
     &[data-on-the-way] > .tree-name, &[data-empty]:not([aria-current=page]) > .tree-name { color: var(--text-tertiary); }
     &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
-    &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     &:is([data-drop=before], [data-drop=after])::after {
       position: absolute;
       height: 2px;
-      background: var(--accent-solid);
+      background: var(--focus-ring);
       content: "";
       inset-inline: var(--at) 0;
     }
@@ -1276,7 +1276,7 @@
   height: .75rem;
   flex: none;
   border: 2px solid var(--border);
-  border-block-start-color: var(--accent-solid);
+  border-block-start-color: var(--focus-ring);
   border-radius: 50%;
 }
 
@@ -1371,7 +1371,7 @@
   display: grid;
   height: 6rem;
   margin-block-end: -6rem;
-  border: 2px dashed var(--accent-solid);
+  border: 2px dashed var(--focus-ring);
   border-radius: .75rem;
   background: var(--accent-tint);
   color: var(--accent-text);

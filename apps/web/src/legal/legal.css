@@ -142,7 +142,7 @@
 }
 
 .legal-page [data-legal-text] li::marker {
-  color: var(--accent-solid);
+  color: var(--accent-mark);
 }
 
 /* Respond to the space left beside the contents list, including at higher zoom. */
@@ -311,7 +311,7 @@
 }
 
 .legal-contents a[aria-current] {
-  border-color: var(--accent-solid);
+  border-color: var(--focus-ring);
   font-weight: 600;
 }
 

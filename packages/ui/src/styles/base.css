@@ -74,13 +74,13 @@
     background: transparent;
   }
   progress::-webkit-progress-value {
-    background: var(--accent-solid);
+    background: var(--accent-mark);
   }
   progress::-moz-progress-bar {
-    background: var(--accent-solid);
+    background: var(--accent-mark);
   }
   progress:indeterminate {
-    background: var(--border) linear-gradient(var(--accent-solid), var(--accent-solid)) 50% 0 / 30% 100% no-repeat;
+    background: var(--border) linear-gradient(var(--accent-mark), var(--accent-mark)) 50% 0 / 30% 100% no-repeat;
     animation: progress-runs 1.6s ease-in-out infinite alternate;
   }
   progress:indeterminate::-moz-progress-bar {
@@ -142,6 +142,17 @@ html[data-font="inter"] {
    ============================================================================= */
 
 @layer utilities {
+  /* The row or the card that is open or was asked for, among others like it: a line at its beginning, where its pale ground alone is 1.1 to 1.
+     A tab, a filter and the page one is on have their line by themselves (above). */
+  .chosen-row {
+    --tw-inset-shadow: inset 3px 0 var(--focus-ring);
+    box-shadow: var(--tw-inset-shadow), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+
+    &:dir(rtl) {
+      --tw-inset-shadow: inset -3px 0 var(--focus-ring);
+    }
+  }
+
   /* `border-border` on a field means "an edge like the others" and not that line */
   :is(input, textarea, select).border-border:where(:not(.border-destructive)) {
     border-color: var(--border-control);

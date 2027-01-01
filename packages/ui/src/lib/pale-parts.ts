@@ -166,6 +166,16 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
           if (part && Math.min(Number.parseFloat(drawn.width), Number.parseFloat(drawn.height)) >= 1) line(drawn.backgroundColor, Math.min(Number.parseFloat(drawn.width), Number.parseFloat(drawn.height)))
         }
       }
+      // a part of a drawing has its line in the drawing
+      for (const at of one instanceof SVGElement ? one.querySelectorAll('*') : []) {
+        const { stroke, strokeWidth } = getComputedStyle(at)
+        const around = at instanceof SVGGeometryElement && stroke !== 'none' ? area(one.closest('svg')) : null
+        if (!around) continue
+        const seen = over(parts(stroke), around)
+        if (contrast(seen, around) < least) continue
+        strong += Math.min(Number.parseFloat(strokeWidth), 4)
+        ink ??= seen
+      }
       const signs = [...one.querySelectorAll('svg, img')].filter(isSeen)
       const sign = signs[0]?.querySelector('path, line, rect, circle, polyline, polygon')
       const filled = sign ? getComputedStyle(sign).fill : 'none'

@@ -367,7 +367,7 @@ export function TableView(props: TableViewProps) {
                   role="row"
                   aria-rowindex={v.index + 2}
                   aria-selected={selection ? selected : undefined}
-                  className={`flex border-b border-border ${item.key === shown ? 'bg-accent-tint' : selected ? 'bg-accent/10' : 'hover:bg-foreground/[0.02]'}`}
+                  className={`flex border-b border-border ${item.key === shown ? 'chosen-row bg-accent-tint' : selected ? 'bg-accent/10' : 'hover:bg-foreground/[0.02]'}`}
                   style={style}
                   data-work-item-row={item.key}
                   data-status={item.status}

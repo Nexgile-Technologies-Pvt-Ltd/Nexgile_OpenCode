@@ -91,3 +91,35 @@ describe('the line of the focus', () => {
     expect(pale).toEqual([])
   })
 })
+
+/** The lines and edges in the colour of a filled button, in rules and classes that do not fill their element with it. */
+function unfilledLines(text: string, isStyles: boolean): string[] {
+  if (!isStyles) return [...text.matchAll(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g)].filter(([words]) => !/(?<!-)bg-accent-solid/.test(words!)).flatMap(([words]) => words!.match(/(?<![\w-])(?:border(?:-[a-z])?|ring|inset-ring|outline)-accent-solid\b/g) ?? [])
+  const rules: string[][] = [[]]
+  const found: string[] = []
+  const close = () => {
+    const own = rules.pop() ?? []
+    if (!own.some((line) => /^(?:background(?:-color)?|fill)\s*:\s*var\(--accent-solid\)/.test(line))) found.push(...own.filter((line) => /^(?:outline|box-shadow|border|stroke|text-decoration)[a-z-]*\s*:/.test(line) && /(?<!color-mix\(in [a-z]+, )var\(--accent-solid\)/.test(line)))
+  }
+  for (const [, words, end] of text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)([{};])/g)) {
+    if (end === '{') rules.push([])
+    else if (words!.trim()) rules.at(-1)!.push(words!.trim())
+    if (end === '}') close()
+  }
+  return found
+}
+
+describe('a line that says something', () => {
+  it('does not take the colour of a filled button, unless it is the edge of one: in six of the themes it has less than 3 to 1 on a dark page', async () => {
+    expect(unfilledLines('.a { border: 1px solid var(--accent-solid); &:hover { background: var(--accent-solid); border-color: var(--accent-solid); } } .b { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-solid) 14%, transparent) }', true)).toEqual(['border: 1px solid var(--accent-solid)'])
+    expect(unfilledLines("on ? 'border-accent-solid bg-accent-solid' : 'border-accent-solid bg-accent-tint'", false)).toEqual(['border-accent-solid'])
+    const pale: string[] = []
+    for (const folder of SOURCES) {
+      for await (const file of new Bun.Glob('**/*.{css,ts,tsx}').scan({ cwd: join(root, folder) })) {
+        if (file.includes('__tests__')) continue
+        pale.push(...unfilledLines(await Bun.file(join(root, folder, file)).text(), file.endsWith('.css')).map((line) => `${folder}/${file}: ${line}`))
+      }
+    }
+    expect(pale).toEqual([])
+  })
+})

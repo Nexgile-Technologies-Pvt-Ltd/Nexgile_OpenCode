@@ -153,7 +153,7 @@ export function SettingsSegmentedControlCard<T extends string = string>({
             className={cn(
               'motion-press flex items-center gap-2 rounded-lg px-3 py-2.5 text-left',
               isSelected
-                ? 'bg-fill-selected inset-ring-2 inset-ring-accent-solid'
+                ? 'bg-fill-selected inset-ring-2 inset-ring-accent'
                 : 'inset-ring inset-ring-border hover:bg-fill-hover'
             )}
           >

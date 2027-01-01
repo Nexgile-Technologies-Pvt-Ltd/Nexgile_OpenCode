@@ -182,7 +182,7 @@ export function WalkCard(props: WalkCardProps) {
             choose('own')
           }}
           onFocus={() => draft.trim() && choose('own')}
-          className={`field-sizing-content max-h-48 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${chosen === 'own' ? 'border-accent-solid' : 'border-[color:var(--border-control)]'}`}
+          className={`field-sizing-content max-h-48 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${chosen === 'own' ? 'border-accent' : 'border-[color:var(--border-control)]'}`}
           data-walk-own=""
           data-keeps-itself="page"
         />

@@ -116,7 +116,7 @@ function useAgo() {
 function pinColours(status: CommentRow['status'], onPage: boolean): string {
   if (status === 'held') return 'border-accent bg-background text-accent'
   if (status === 'resolved') return cn('bg-foreground/45 text-background', onPage ? 'border-background' : 'border-transparent')
-  return cn('bg-accent-solid text-on-accent', onPage ? 'border-background' : 'border-accent-solid')
+  return cn('text-on-accent', onPage ? 'border-background bg-accent-solid' : 'border-accent-solid bg-accent-solid')
 }
 
 // ============================================================

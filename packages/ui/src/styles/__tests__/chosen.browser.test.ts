@@ -82,6 +82,25 @@ describe.skipIf(typeof browser === 'string')('what is chosen can be told from wh
     }
   })
 
+  test.each(['ltr', 'rtl'])('a row that is open has a line at its beginning, beside the line of the focus, in %s', async (dir) => {
+    const page = await (browser as Browser).newPage()
+    try {
+      const rows = GROUNDS.map((ground) => `<ul class="${ground}" style="padding: 8px"><li tabindex="-1" aria-current="true" class="chosen-row bg-accent-tint ${FOCUS}">Open</li><li tabindex="-1" class="${FOCUS}">Another</li></ul>`).join('')
+      await page.setContent(pageOf('light', rows).replace('<html', `<html dir="${dir}"`))
+      expect(await palePartsOf(page, { chosen: true })).toEqual([])
+      const row = page.locator('li').first()
+      const side = dir === 'rtl' ? '-3px 0px 0px 0px inset' : ' 3px 0px 0px 0px inset'
+      expect(await row.evaluate((one) => getComputedStyle(one).boxShadow)).toContain(side)
+      await page.keyboard.press('Tab')
+      await row.focus()
+      const shadow = await row.evaluate((one) => getComputedStyle(one).boxShadow)
+      expect(shadow).toContain(side)
+      expect(shadow).toContain('0px 0px 0px 2px')
+    } finally {
+      await page.close()
+    }
+  })
+
   test('there is none where something else says it: a strong edge, a ring, an entry of a menu, a control over a picture, or where the element asks for none', async () => {
     const page = await (browser as Browser).newPage()
     try {
