@@ -34,6 +34,7 @@ import { handleRepositoryWiki } from './handlers/repository-wiki.ts';
 import { handleComputers } from './handlers/computers.ts';
 import { handleDatabases } from './handlers/databases.ts';
 import { handleFetchLargeFile } from './handlers/large-files.ts';
+import { handleSaveInEditor } from './handlers/editor.ts';
 import { handleLookAt3dModel } from './handlers/look-at-3d-model.ts';
 import { handlePhoneTool } from './handlers/phone.ts';
 import { handleAskHelpers } from './handlers/helpers.ts';
@@ -388,6 +389,10 @@ export const DatabaseAnswerSchema = z.object({
 
 export const FetchLargeFileSchema = z.object({
   path: z.string().describe('The file whose content you need: its absolute path, or its path from the working folder.'),
+});
+
+export const SaveInEditorSchema = z.object({
+  path: z.string().describe('The file that the person has in their editor: its absolute path, or its path from the working folder.'),
 });
 
 export const LookAt3dModelSchema = z.object({
@@ -1395,6 +1400,8 @@ In your answer to the person, say the number, how it was counted, and when the d
 
   fetch_large_file: `Fetch the content of a file kept in Git LFS. In the checkout such a file is only a pointer: a few lines that begin with "version https://git-lfs.github.com/spec/v1". A pointer says nothing about the file, so call this when you need what is in it, then read the file at the same path. It works for source and documents up to 50 MB.`,
 
+  save_in_editor: `Save a file in the person's editor, as they typed it. You are told so when you read a file whose text is not saved yet. Call it only when an edit did not find a part that you saw there; any other edit saves the file by itself. Then read the file again and edit it.`,
+
   look_at_3d_model: `See a 3D model (glTF, GLB, STL or OBJ) from the sides you choose, with its size and its number of triangles. Use it to check a model that you made or changed, and before you say how one looks: its file does not show you that. To show a model to the person, link its file.`,
 
   phone_tool: `Use a phone in this cloud workspace, an Android phone, or on a Mac of the organisation an iPhone in Xcode's simulator: install the app that you build, open it, touch it, type, read the parts of its screen, take pictures, film it and read its log. The person watches the same phone in the Phone panel and can take it over.
@@ -2072,6 +2079,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'computer_run', description: TOOL_DESCRIPTIONS.computer_run, inputSchema: ComputerRunSchema, executionMode: 'registry', safeMode: 'block', handler: handleComputers('computer_run') },
   // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
   { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
+  // CLI-3: offered while the chat is used from an editor that lets us write (includeEditor). It is judged as an edit of that file (pre-tool-use)
+  { name: 'save_in_editor', description: TOOL_DESCRIPTIONS.save_in_editor, inputSchema: SaveInEditorSchema, executionMode: 'registry', safeMode: 'block', handler: handleSaveInEditor },
   // SHW-8: it only reads the file
   { name: 'look_at_3d_model', description: TOOL_DESCRIPTIONS.look_at_3d_model, inputSchema: LookAt3dModelSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleLookAt3dModel },
   // MCH-8: offered where the host has phones (includePhones). It runs the project's own app, so Explore blocks it and Ask asks
@@ -2248,6 +2257,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   computer_write: 'always',
   computer_run: 'always',
   fetch_large_file: 'always',
+  // Still behind includeEditor
+  save_in_editor: 'always',
   look_at_3d_model: 'always',
   phone_tool: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
@@ -2405,6 +2416,8 @@ export interface SessionToolFilterOptions {
   includeComputers?: boolean;
   /** Include `fetch_large_file`. Defaults to FALSE: offered only where the host fetches files kept in Git LFS (the cloud runner). */
   includeLargeFiles?: boolean;
+  /** Include `save_in_editor` (CLI-3). Defaults to FALSE: offered only while the chat is used from an editor that lets us write. */
+  includeEditor?: boolean;
   /** Include `ask_helpers` (LIV-3). Defaults to FALSE: offered only to the Specs agent, while its answer may have helpers. */
   includeHelpers?: boolean;
   /**
@@ -2596,6 +2609,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!includeLargeFiles && def.name === 'fetch_large_file') {
+      return false;
+    }
+    if (!options?.includeEditor && def.name === 'save_in_editor') {
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {

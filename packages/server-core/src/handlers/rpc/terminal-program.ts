@@ -7,7 +7,8 @@ import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { areHooksEnabled, areProjectHooksAllowedByPolicy } from '@nexgile/shared/hooks'
 import { RPC_CHANNELS, type FolderParts } from '@nexgile/shared/protocol'
-import type { RpcServer } from '@nexgile/server-core/transport'
+import type { EditorText } from '@nexgile/shared/agent/editor'
+import { CLIENT_EDITOR_READ, CLIENT_EDITOR_WRITE, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { buildHookTrust, resolveHooksContext } from './hooks'
 import { toProjectMcpReview } from './mcp-config'
@@ -19,16 +20,24 @@ const Folder = z.string().min(1).max(32_767).refine(isAbsolute)
 /** Linux gives a program 2 MB for its arguments and its environment together. */
 const ShellEnv = z.record(z.string().max(1_000), z.string().max(262_144)).refine((env) => Object.keys(env).length <= 10_000)
 
-const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional() })
+/** What the editor does for the chat, where the program speaks for one (CLI-3). */
+const Editor = z.strictObject({ readsFiles: z.boolean(), writesFiles: z.boolean() })
+const ShellOptions = z.strictObject({ endsWithClient: z.boolean().optional(), maxSteps: z.number().int().min(1).max(100_000).optional(), editor: Editor.optional() })
 
 /** By client: how to stop the chats that work only as long as it is there (`-p`, whose reader is gone when its program was ended). */
 const runsOfClients = new Map<string, Map<string, () => void>>()
+
+/** By client: how its editor is taken from the chats that were used from it. */
+const editorsOfClients = new Map<string, Map<string, () => void>>()
 
 /** The client is gone, however it ended: nobody is there to read what its runs write, and they would go on to cost money. */
 export function endRunsOfClient(clientId: string): void {
   const runs = runsOfClients.get(clientId)
   runsOfClients.delete(clientId)
   for (const stop of runs?.values() ?? []) stop()
+  const editors = editorsOfClients.get(clientId)
+  editorsOfClients.delete(clientId)
+  for (const take of editors?.values() ?? []) take()
 }
 
 /** Chats that work at the moment, by their names. Empty: the engine ends now and the one who asked may take its place. */
@@ -36,10 +45,21 @@ export interface HandOverAnswer {
   working: Array<{ id: string; name: string }>
 }
 
+/** The texts of the editor behind this client, for one chat. */
+function editorText(server: RpcServer, clientId: string, sessionId: string, isWritten: boolean): EditorText {
+  return {
+    async read(path) {
+      const text: unknown = await server.invokeClient(clientId, CLIENT_EDITOR_READ, sessionId, path)
+      return typeof text === 'string' ? text : null
+    },
+    ...(isWritten ? { write: async (path: string, text: string) => { await server.invokeClient(clientId, CLIENT_EDITOR_WRITE, sessionId, path, text) } } : {}),
+  }
+}
+
 export function registerTerminalProgramHandlers(server: RpcServer, deps: HandlerDeps): void {
   server.handle(RPC_CHANNELS.terminalProgram.SHELL, async (ctx, sessionId: unknown, env: unknown, options: unknown): Promise<boolean> => {
     const id = SessionId.parse(sessionId)
-    const { endsWithClient, maxSteps } = ShellOptions.parse(options ?? {})
+    const { endsWithClient, maxSteps, editor } = ShellOptions.parse(options ?? {})
     if (!deps.sessionManager.setSessionShellEnv(id, ShellEnv.parse(env))) return false
     deps.sessionManager.setStepLimit(id, maxSteps ?? null)
     if (endsWithClient) {
@@ -50,6 +70,16 @@ export function registerTerminalProgramHandlers(server: RpcServer, deps: Handler
         })
       }))
     }
+    const editors = editorsOfClients.get(ctx.clientId) ?? new Map<string, () => void>()
+    editors.get(id)?.()
+    editors.delete(id)
+    if (editor?.readsFiles) {
+      const given = { text: editorText(server, ctx.clientId, id, editor.writesFiles) }
+      deps.sessionManager.setSessionEditor(id, given)
+      editors.set(id, () => deps.sessionManager.takeSessionEditor(id, given))
+    }
+    if (editors.size) editorsOfClients.set(ctx.clientId, editors)
+    else editorsOfClients.delete(ctx.clientId)
     return true
   })
 

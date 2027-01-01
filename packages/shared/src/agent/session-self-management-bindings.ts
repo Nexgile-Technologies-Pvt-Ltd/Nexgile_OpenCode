@@ -191,6 +191,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'saveInEditor', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.saveInEditorFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'lookAt3dModel', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.lookAt3dModelFn;

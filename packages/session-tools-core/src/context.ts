@@ -452,6 +452,9 @@ export interface SessionToolContext {
    */
   fetchLargeFile?(path: string): Promise<string>;
 
+  /** The person's editor saves a file as they typed it (`save_in_editor`). Gives the text for the model. Injected by backend (SessionManager). */
+  saveInEditor?(path: string): Promise<string>;
+
   /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
   lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
 

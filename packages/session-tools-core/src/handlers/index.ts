@@ -14,6 +14,7 @@ export { handleRepositoryWiki } from './repository-wiki.ts';
 export { handleComputers } from './computers.ts';
 export { handleDatabases } from './databases.ts';
 export { handleFetchLargeFile } from './large-files.ts';
+export { handleSaveInEditor } from './editor.ts';
 export { handleLookAt3dModel, type LookAt3dModelToolArgs } from './look-at-3d-model.ts';
 export { handleAskHelpers } from './helpers.ts';
 export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';

@@ -111,6 +111,7 @@ import { agentCloudEnv } from './cloud-sign-in'
 import { agentSecretsEnv } from './own-secrets'
 import { agentGitEnv } from './person-git'
 import { agentShellEnv } from './shell-env'
+import { editorCallbacks } from './editor'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -1429,6 +1430,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (!host || !folder) return largeFileText({ ok: false, reason: 'off' })
         return largeFileText(host.offered() ? await host.fetch({ folder, path }) : { ok: false, reason: 'off' })
       },
+      // save_in_editor (CLI-3), and the texts that the engine reads and changes there
+      ...editorCallbacks(managed),
       // look_at_3d_model (SHW-8): pictures of a model in this chat's folders
       lookAt3dModelFn: args => lookAt3dModel(args, {
         folders: [managed.workingDirectory, ...(managed.additionalDirectories ?? []), getSessionStoragePath(managed.workspace.rootPath, managed.id)],

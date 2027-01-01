@@ -116,6 +116,7 @@ import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 import { engineFolderRefusal } from './engine-folder-guard.ts';
+import { asEditOfFile, isSaveInEditor } from '../editor/index.ts';
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
 import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
@@ -883,6 +884,7 @@ export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nob
 function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
+  if (isSaveInEditor(ctx.toolName)) return checkSaveInEditorCall(ctx);
   const result = askedByRules(ctx, runChecks(ctx));
   // #342: a thread in auto mode asks the person what it would ask in a chat (Needs you, Approve or
   // Deny); it is no longer refused at once.
@@ -1121,6 +1123,14 @@ function checkDevServerCall(ctx: PreToolUseInput): PreToolUseCheckResult {
     default:
       return { type: 'allow' };
   }
+}
+
+/** `save_in_editor` (CLI-3) writes what the person typed into their file: judged exactly as an edit of that file, so that nothing is saved that may not be edited. */
+function checkSaveInEditorCall(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const edit = runPreToolUseChecks({ ...ctx, toolName: 'Edit', input: asEditOfFile(ctx.input) });
+  if (edit.type === 'block') return edit;
+  if (edit.type === 'prompt') return { ...edit, description: edit.alwaysAsk === 'rules' ? edit.description : `Save in the editor: ${edit.command ?? ''}`, modifiedInput: undefined };
+  return 'byRule' in edit && edit.byRule ? { type: 'allow', byRule: edit.byRule } : { type: 'allow' };
 }
 
 function isRunJourneysToolName(toolName: string): boolean {

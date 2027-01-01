@@ -34,6 +34,7 @@
     "./agent/folder-scope": "./src/agent/core/folder-scope.ts",
     "./agent/person-rights": "./src/agent/core/person-rights.ts",
     "./agent/rule-checks": "./src/agent/core/rule-checks.ts",
+    "./agent/editor": "./src/agent/editor/index.ts",
     "./agent/pull-request-gate": "./src/agent/core/pull-request-gate.ts",
     "./terminal/profiles": "./src/terminal/profiles.ts",
     "./terminal/default-profile": "./src/terminal/default-profile.ts",

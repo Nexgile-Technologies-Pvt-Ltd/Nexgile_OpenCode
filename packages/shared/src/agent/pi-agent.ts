@@ -55,6 +55,7 @@ import { getExtraCommandEnv, getSecretCommandEnv } from './extra-env.ts'
 import { type ProcessRules, rulesOfSession, saidBySets } from '../rule-sets/in-force.ts'
 import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
+import { afterCallInEditor } from './editor/index.ts'
 
 export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
 
@@ -709,6 +710,8 @@ export class PiAgent extends BaseAgent {
     isError: boolean;
   }): Promise<void> {
     const context = await this.runPostToolUseHooks(req.toolName, req.input, req.output, req.isError, this.turnAbort.signal, req.toolCallId);
+    // After the hooks, which may have put the file into its form: the editor shows what stands there now (CLI-3)
+    await afterCallInEditor({ sessionId: this.config.session?.id, toolName: req.toolName, callId: req.toolCallId, input: req.input, cwd: this.resolvedCwd() });
     this.send({ type: 'post_tool_use_response', requestId: req.requestId, ...(context ? { context } : {}) });
   }
 

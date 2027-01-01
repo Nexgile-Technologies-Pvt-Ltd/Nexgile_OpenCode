@@ -168,7 +168,7 @@ describe('sessions:getFiles while the chat saves (DSK-06)', () => {
     if (process.platform !== 'win32') symlinkSync(join(folder, 'moved-away'), join(folder, 'gone.txt'))
     writeFileSync(join(folder, 'src', 'app.ts'), 'export {}\n')
     // What the app keeps for itself is no file of the chat; a folder of the same name inside the chat's own is
-    for (const kept of ['checkpoints', 'file-baselines', 'hook-env', 'meta', 'src/meta']) {
+    for (const kept of ['checkpoints', 'editor-texts', 'file-baselines', 'hook-env', 'meta', 'src/meta']) {
       mkdirSync(join(folder, kept), { recursive: true })
       writeFileSync(join(folder, kept, 'kept.json'), '{}')
     }

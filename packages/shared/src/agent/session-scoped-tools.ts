@@ -135,6 +135,7 @@ export type { SessionReadScope } from './core/read-scope.ts';
 
 // Local imports for use within this file's factory function
 import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { editorOf } from './editor/index.ts';
 import { isPhoneToolOffered } from './phone-tool.ts';
 import { attachSessionSelfManagementBindings } from './session-self-management-bindings.ts';
 
@@ -299,6 +300,7 @@ export function getSessionScopedTools(
   // A coding session's tool set depends on its profile inputs, so they are part of its key.
   // The default key is unchanged: the default tool set does not depend on them.
   // The memory policy (mode, account memory) decides which memory tools are offered.
+  const includeEditor = editorOf(sessionId)?.canWrite === true;
   const memoryKey = (profileOptions?.memory ? `::memory:${profileOptions.memory.mode}:${profileOptions.memory.accountMemory ? 1 : 0}` : '')
     + (profileOptions?.includeThreadReport ? '::thread' : '')
     + (profileOptions?.includeRunSteps ? '::steps' : '')
@@ -311,7 +313,8 @@ export function getSessionScopedTools(
     + (profileOptions?.forSpecsAgent ? '::specs' : '')
     + (profileOptions?.forSpecsHelper ? '::helper' : '')
     + (profileOptions?.includeHelpers ? '::helpers' : '')
-    + (profileOptions?.includeAttemptCompletion === false ? '::no-completion' : '');
+    + (profileOptions?.includeAttemptCompletion === false ? '::no-completion' : '')
+    + (includeEditor ? '::editor' : '');
   const cacheKey = profileOptions?.profile === 'coding'
     ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}${memoryKey}`
     : `${sessionId}::${workspaceRootPath}${memoryKey}`;
@@ -382,6 +385,7 @@ export function getSessionScopedTools(
       includeComputers: areComputersOffered(sessionId),
       // fetch_large_file where this host fetches files kept in Git LFS (the cloud runner, RPO-11).
       includeLargeFiles: isLargeFileFetchOffered(),
+      includeEditor,
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
       includeArtifacts: getArtifactsPolicyState().enabled,
       // Tools that cannot run on this platform (script_sandbox on Windows) are not offered

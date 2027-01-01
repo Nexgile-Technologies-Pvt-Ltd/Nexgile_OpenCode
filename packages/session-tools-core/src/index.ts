@@ -335,6 +335,7 @@ export {
   handleComputers,
   handleDatabases,
   handleFetchLargeFile,
+  handleSaveInEditor,
   handleLookAt3dModel,
   handleAskHelpers,
   handleSecurityScan,

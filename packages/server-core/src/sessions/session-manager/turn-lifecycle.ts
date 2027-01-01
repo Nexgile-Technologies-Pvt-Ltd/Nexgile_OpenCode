@@ -18,6 +18,7 @@ import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
+import { endTurnInEditor } from './editor'
 import { endBudgetWait } from './budget-end'
 import { sessionModelNow } from './mini-completion'
 import { translated } from './project-usage'
@@ -399,6 +400,7 @@ export async function onProcessingStopped(
 
   sessionLog.info(`Processing stopped for session ${sessionId}: ${reason}`)
   sealTurnCheckpoint(managed)
+  endTurnInEditor(managed)
 
   // Backend recovery events precede complete; discard payloads already delivered.
   managed.acceptedSteers?.clear()

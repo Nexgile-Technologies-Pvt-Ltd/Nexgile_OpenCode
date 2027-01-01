@@ -51,7 +51,8 @@ const APP_READ_TOOLS = new Set([
 // `batch_start_workers` starts sessions that edit and run commands in worktrees: only modes that may run commands.
 const APP_COMMAND_TOOLS = new Set(['computer_run', 'dev_server', 'run_journeys', 'computer_use', 'phone_tool', 'batch_start_workers']);
 /** A file on the person's own computer (CLI-7): only modes that may edit get it, and one that edits only some files does not. */
-const APP_EDIT_TOOLS = new Set(['computer_write']);
+// `save_in_editor` writes a file of the person's editor (CLI-3).
+const APP_EDIT_TOOLS = new Set(['computer_write', 'save_in_editor']);
 const APP_MCP_TOOLS = new Set(['source_list_prompts', 'source_get_prompt', 'browser_tool', 'browser_request_takeover', 'browser_handle_dialog', 'run_tool_script']);
 
 /** MCP servers built into the app (their tools are the app's own). */

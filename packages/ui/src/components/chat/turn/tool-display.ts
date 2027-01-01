@@ -192,6 +192,7 @@ export function getToolDisplayName(name: string): string {
     'database_answer': i18n.t('toolNames.putTheAnswerTogether'),
     'failed_checks': i18n.t('toolNames.readFailedChecks'),
     'fetch_large_file': i18n.t('toolNames.fetchLargeFile'),
+    'save_in_editor': i18n.t('toolNames.saveInEditor'),
     'look_at_3d_model': i18n.t('toolNames.lookAt3dModel'),
     'phone_tool': i18n.t('toolNames.phoneTool'),
     'ask_helpers': i18n.t('toolNames.askHelpers'),

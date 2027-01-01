@@ -83,6 +83,7 @@ import * as ownSecrets from './session-manager/own-secrets'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
+import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
@@ -1768,6 +1769,14 @@ export class SessionManager implements ISessionManager {
 
   setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
     return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setSessionEditor(sessionId: string, given: editor.ChatEditor): boolean {
+    return editor.setSessionEditor.call(this, sessionId, given)
+  }
+
+  takeSessionEditor(sessionId: string, given: editor.ChatEditor): void {
+    editor.takeSessionEditor.call(this, sessionId, given)
   }
 
   setStepLimit(sessionId: string, steps: number | null): boolean {
