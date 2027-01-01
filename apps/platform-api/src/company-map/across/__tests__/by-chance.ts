@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
-import { askThree, inOneDatabase, THREE_ACROSS, THREE_MAP, threeSources } from '@nexgile/data-across/bench'
+import { askThree, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
 import type { DataConnectionBody, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
@@ -19,6 +19,8 @@ import { type AcrossWorld, acrossWorld } from './across-world.ts'
 
 const SEED = Number(process.env.TEST_CHANCE_SEED ?? 1)
 const AT_ONCE = 4
+/** So many lines a source gives for one question to every third one. What comes behind them begins with values of a row, which then stand in the statement. */
+const FEW_LINES = 7
 /** A connection may bring 1,000 rows, and the last one of them only says that there are more. */
 const LINES = 999
 /** The sources sign people in by their own clocks, so the one of the test is right too. That their days begin at other hours is no matter here: each question names the day. */
@@ -47,21 +49,22 @@ const placeIn = (system: ChanceShop['system'], table: string): string => table.s
 /** What the company calls its three sources here: the world has a CRM and an ERP of its own. */
 const NAMES: Readonly<Record<string, string>> = { crm: 'Club', erp: 'Books', support: 'Desk' }
 const keyOf = (connection: string): string => NAMES[connection]!.toLowerCase()
+/** `moved`: customers have an old and a new number, and some stand twice in the CRM. `names`: a contact is a thing too, and names its customer. */
+export type ChanceKind = 'plain' | 'moved' | 'names'
 /** The same map with these names, and with ids as the company map has them. */
-const OWN = JSON.parse(JSON.stringify(THREE_MAP).replaceAll('"invoice_line"', '"invoice-line"').replaceAll(/"(crm|erp|support)"/g, (_, name: string) => `"${keyOf(name)}"`)) as MapEntries
-const TABLES = Object.keys(OWN.objects)
+const ownMap = (kind: ChanceKind): MapEntries => JSON.parse(JSON.stringify(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm')).replaceAll('"invoice_line"', '"invoice-line"').replaceAll(/"(crm|erp|support)"/g, (_, name: string) => `"${keyOf(name)}"`)) as MapEntries
 const placeOf = (id: string): string => `sales.chance_${id.replace('-', '_')}`
 
-/** As people write it on the page: what counts is approved there, and each source has all its rows for those who may ask it. */
-function entriesOf(): Record<string, Record<string, unknown>> {
-  const plain = (entry: object) => { const { id: _id, state: _state, approved: _approved, source: _source, owner: _owner, valid: _valid, ...own } = entry as Record<string, unknown>; return own }
+/** As people write it on the page: what counts is approved there. Who sees which rows is said at the connection, and here it is everybody (ways-around.integration.ts tries the others). */
+function entriesOf(own: MapEntries): Record<string, Record<string, unknown>> {
+  const plain = (entry: object) => { const { id: _id, state: _state, approved: _approved, source: _source, owner: _owner, valid: _valid, ...kept } = entry as Record<string, unknown>; return kept }
   const described = (fields: object) => Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, { ...field, description: 'Made up.' }]))
   const missing = { beside: 100, no_number: 100 }
   return {
-    ...Object.fromEntries(Object.entries(OWN.objects).map(([id, object]) => [`object/${id}`, { ...plain(object), table: placeOf(id), fields: described(object.fields), questions: { ...object.questions!, rows: [{ who: 'role:sales', all: true }] } }])),
-    ...Object.fromEntries(Object.entries(OWN.things!).map(([id, thing]) => { const own = plain(thing); return [`thing/${id}`, { ...own, in: Object.fromEntries(Object.entries(own.in as object).map(([part, one]) => [part, { ...one, missing }])) }] })),
-    ...Object.fromEntries(Object.entries(OWN.links).map(([id, link]) => [`link/${id}`, { ...plain(link), missing }])),
-    ...Object.fromEntries(Object.entries(OWN.numbers).map(([id, number]) => [`number/${id}`, plain(number)])),
+    ...Object.fromEntries(Object.entries(own.objects).map(([id, object]) => [`object/${id}`, { ...plain(object), table: placeOf(id), fields: described(object.fields), questions: { ...object.questions!, rows: [{ who: 'role:sales', all: true }] } }])),
+    ...Object.fromEntries(Object.entries(own.things!).map(([id, thing]) => { const kept = plain(thing); return [`thing/${id}`, { ...kept, in: Object.fromEntries(Object.entries(kept.in as object).map(([part, one]) => [part, { ...one, missing }])) }] })),
+    ...Object.fromEntries(Object.entries(own.links).map(([id, link]) => [`link/${id}`, { ...plain(link), missing }])),
+    ...Object.fromEntries(Object.entries(own.numbers).map(([id, number]) => [`number/${id}`, plain(number)])),
   }
 }
 
@@ -76,7 +79,9 @@ function withoutFilled(rows: Lines, differs: readonly string[], { tables, keys, 
 }
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>, questions: number): void {
+export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>, questions: number, { kind = 'plain' }: { kind?: ChanceKind } = {}): void {
+  const own = ownMap(kind)
+  const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
     let a: AcrossWorld
     let end: () => Promise<unknown>
@@ -89,10 +94,14 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
       a = world
       end = async () => { await a.close(); await erp.close(); await crm.close(); await support.close(); await close() }
       isAny = crm.system === 'sqlserver'
-      const made = Object.entries(threeSources(SEED + 4, 80)).map(([id, all]) => [id.replace('_', '-'), all.map((row) => row.map((value) => (isAny && value === 'kern' ? 'Kernig' : value)))] as const)
+      const plain = threeSources(SEED + 4, 80)
+      const moved = kind === 'plain' ? plain : withMoves(plain, SEED)
+      const { contact, ...others } = moved
+      const given = kind === 'names' ? { ...others, person: contact! } : moved
+      const made = Object.entries(given).map(([id, all]) => [id.replace('_', '-'), all.map((row) => row.map((value) => (isAny && value === 'kern' ? 'Kernig' : value)))] as const)
       rows = Object.fromEntries(made)
       const shops: Readonly<Record<string, ChanceShop>> = { [keyOf('crm')]: crm, [keyOf('erp')]: erp, [keyOf('support')]: support }
-      for (const [id, { fields, questions: asked }] of Object.entries(OWN.objects)) {
+      for (const [id, { fields, questions: asked }] of Object.entries(own.objects)) {
         const shop = shops[asked!.connection]!
         const names = Object.entries(fields)
         const all = rows[id]!.map((row) => Object.fromEntries(names.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
@@ -105,12 +114,12 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
         await a.limits(connection, { rows: LINES + 1 } as never)
       }
       await takeInWhatIsNew(sourcesEnv(a.deps))
-      for (const [key, content] of Object.entries(entriesOf())) { await a.write(key, content); await a.approve(key) }
+      for (const [key, content] of Object.entries(entriesOf(own))) { await a.write(key, content); await a.approve(key) }
     }, 240_000)
     afterAll(() => end?.(), 60_000)
 
     test('each has the lines of one database that has all tables', async () => {
-      const askable = askableOf(OWN, TABLES, () => true, ['boss'], { things: THREE_ACROSS.things, connections: THREE_ACROSS.connections.map(keyOf) })
+      const askable = askableOf(own, tables, () => true, ['boss'], { things: Object.keys(own.things!), connections: THREE_ACROSS.connections.map(keyOf) })
       const found: Array<{ text: string; question: CheckedQuestion }> = []
       for (let at = SEED * 9_000_000; found.length < questions; at++) {
         const plain = askThree(at).replaceAll('current_date', `date '${TODAY}'`)
@@ -127,12 +136,13 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
       const work = async (): Promise<void> => {
         for (let at = next++; at < found.length; at = next++) {
           const { text, question } = found[at]!
-          const { answer, question: asked } = await a.ask(text)
+          const isFew = at % 3 === 1
+          const { answer, question: asked } = await a.ask(text, isFew ? { env: { linesAtOnce: FEW_LINES } } : {})
           if (!answer) {
             const why = `${asked.state} ${asked.reason}: ${asked.message}`
             refused.set(why, (refused.get(why) ?? 0) + 1)
-            // what has no plan is said, with a way round it. Nothing else may be refused here
-            if (asked.reason !== 'not_possible') wrong.push({ text, why })
+            // what has no plan is said, with a way round it, and so is a source that gives too few lines at once. Nothing else may be refused here
+            if (asked.reason !== 'not_possible' && !(isFew && /gives 7 lines at once|needs more than 60 questions/.test(asked.message ?? ''))) wrong.push({ text, why })
             continue
           }
           // where capitals and accents stand in the order of a text, says the database, when one of them has all that the question needs (docs/agents/questions.md)
