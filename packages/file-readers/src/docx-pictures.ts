@@ -4,7 +4,7 @@
  */
 import type { Point } from './flow.ts'
 import { pictureBytes, type Pictures, EMU_PER_PIXEL } from './pictures.ts'
-import { relationshipId, type Relationship } from './office-package.ts'
+import { byId, relationshipId, type Relationship } from './office-package.ts'
 import { convertVsdx } from './vsdx.ts'
 import { isWord, textRun } from './word-xml.ts'
 import { attribute, child, descendants, type XmlDocument, type XmlElement } from './xml.ts'
@@ -39,7 +39,8 @@ const HOLDERS = ['drawing', 'pict', 'object']
 const DRAWING_MAX_BYTES = 64 * 1024 * 1024
 
 export function markPictures(document: XmlDocument, { pictures, related, part, beside }: WordPictures): void {
-  const target = (id: string) => related.find((r) => r.id === id && !r.external)?.target
+  const inFile = byId(related.filter((r) => !r.external))
+  const target = (id: string) => inFile.get(id)?.target
   for (const holder of descendants(document, (el) => !HOLDERS.some((name) => isWord(el, name)))) {
     if (!HOLDERS.some((name) => isWord(holder, name))) continue
     const inside = descendants(holder)
