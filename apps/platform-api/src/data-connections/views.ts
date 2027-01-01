@@ -36,7 +36,7 @@ export interface Viewer extends store.Asker {
   isPerson: boolean
 }
 
-const myAccountView = (account: OwnAccount | undefined): DataConnection['myAccount'] => (account ? { account: account.account, setAt: account.setAt.toISOString() } : null)
+const myAccountView = (account: OwnAccount | undefined): DataConnection['myAccount'] => (account ? { account: account.account, isEnded: account.isEnded, setAt: account.setAt.toISOString() } : null)
 
 export async function connectionViews(tx: OrgTx, rows: readonly store.ConnectionRow[], { userId, manages, isPerson }: Viewer, at: Date): Promise<DataConnection[]> {
   const ids = rows.map(({ id }) => id)

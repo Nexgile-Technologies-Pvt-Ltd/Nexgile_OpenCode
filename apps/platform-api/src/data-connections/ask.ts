@@ -19,14 +19,15 @@ import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { type DataEstimate, type DataPrice, type DataReason, type DataRows, isDataApp } from '@nexgile/platform-client'
+import { type DataEstimate, type DataPrice, type DataReason, type DataRows, isDataApp, ownAccountBy } from '@nexgile/platform-client'
 import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import { beginCheck, isUnsaid } from './check.ts'
-import { type DataEnv, isThere, openPlace, openWithOwn } from './env.ts'
+import { type DataEnv, isThere, openPlace } from './env.ts'
 import { wasThere, whatChanged } from './gone.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
+import { openWithOwn } from './own-sign-in.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
 import { MayWrite, type OpenPlace, WAKE_MS } from './sessions.ts'
 import { checkStatement, type ShownTable, type Shows, StatementRefused } from './statement/check.ts'
@@ -107,6 +108,7 @@ function failed(error: unknown, statedBytes: number | null, limit: number, isOwn
   if (error instanceof MayWrite && isOwn) return new NoAnswer('failed', 'rows_own_account', 'Your own account can change something in this database, so nobody asks with it. Enter one under Settings, Databases that can only read.', statedBytes)
   // what it can change is for whoever looks after the connection
   if (error instanceof MayWrite) return new NoAnswer('failed', 'not_ready', 'The account of this connection can change something in the database, so nobody asks with it until that is repaired under Settings, Databases.', statedBytes)
+  if (error instanceof SqlFailure && error.code === 'own_sign_in') return new NoAnswer('failed', 'rows_own_account', error.message, statedBytes)
   if (error instanceof SqlFailure) {
     // the words of the library are for the settings of a file, which nobody has here
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
@@ -206,11 +208,13 @@ async function readStatement(row: store.ConnectionRow, tables: readonly store.Ta
     const { sql, tables: used, notes } = await checkStatement(statement, looked.shows)
     const own = used.filter(({ path }) => looked.access.get(path)!.sees === 'own')
     const isWithOwn = row.rowRules.by === 'own_account' && own.length > 0
-    if (isWithOwn && who.own === null) throw new NoAnswer('refused', 'rows_own_account', 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.')
+    const isByPage = ownAccountBy(row.system, row.way) === 'page'
+    if (isWithOwn && who.own === null) throw new NoAnswer('refused', 'rows_own_account', isByPage ? 'Each person asks this system with their own sign-in, and you have not signed in there yet. You can do it under Settings, Databases.' : 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.')
+    if (isWithOwn && who.own!.isEnded) throw new NoAnswer('refused', 'rows_own_account', 'Your sign-in to this system is over, so nothing was asked. Sign in again under Settings, Databases.')
     return {
       row, statement, used: used.map(({ path }) => looked.tables.get(path)!), sql, paths: used.map(({ path }) => [...path]), names: used.map(({ path }) => path.slice(-2).join('.')),
       notes: [
-        ...(isWithOwn ? [`${OWN_ROWS}: it was asked with your own account of this database.`] : []),
+        ...(isWithOwn ? [`${OWN_ROWS}: it was asked with your own ${isByPage ? 'sign-in to this system' : 'account of this database'}.`] : []),
         ...(row.rowRules.by === 'database' && own.length > 0 ? [`${OWN_ROWS}: ${own.map(({ path }) => path.at(-1)).join(', ')}. The database itself says which ones they are. There can be others, and nothing here counts them.`] : []),
         ...notes,
       ],

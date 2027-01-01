@@ -350,6 +350,13 @@ export class AppSession implements Session {
     return this.within(signal, this.options.readMs, (inTime) => { this.app.client.begin(); return this.app.account(inTime, isThorough) })
   }
 
+  /** For the person whose sign-in it is. An answer that is none is no reason to refuse them. */
+  async whoAmI(signal: AbortSignal): Promise<string | null> {
+    const { app, options: { readMs } } = this
+    const name = await this.within(signal, readMs, (inTime) => { app.client.begin(); return app.whoAmI?.(inTime) ?? Promise.resolve(null) }).catch((error: unknown) => { signal.throwIfAborted(); if (error instanceof SqlFailure) return null; throw error })
+    return name?.trim().slice(0, 300) || null
+  }
+
   /** Nothing here can write, so nothing is tried. What the account may do is said by the system (`account`). */
   tryToWrite(): Promise<boolean> {
     return Promise.resolve(false)

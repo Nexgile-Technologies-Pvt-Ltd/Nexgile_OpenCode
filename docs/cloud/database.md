@@ -2776,6 +2776,10 @@ The base tables:
   for all entries. `studio_runtime_sources` gets `wanted_at`, empty at first, and the check of `company_map_decisions` one more word. Expand only.
 - `0801_cowork_closed_doors.sql` (the epic DOR, [threads from outside](threads-from-outside.md)) adds `cowork_closed_doors`, on the tenant convention: a row for each way in
   for threads (the API, other AI tools, the terminal program) that an administrator closed, with who and when. No row: it is open. Expand only: a new table.
+- `0803_data_person_sign_ins.sql` (ACR-8, [each person's own sign-in](data-apps.md#each-person-with-their-own-sign-in)) adds `data_person_tries`, on the tenant convention with `guest_limit`:
+  sign-ins that a person began on a page of such a system and did not come back from yet, good for ten minutes. In `data_person_accounts` the tokens of a sign-in stand where the secret of an
+  account does; `secret_encrypted` is null when the system does not take it any more, `account` when it does not say who signed in, and `renewing_until` lets one program renew it at a time.
+  Expand only: a new table, a new column, and two columns that may be null.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

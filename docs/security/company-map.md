@@ -137,7 +137,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 makes the database or the closed process fail on purpose: a text that is turned into a number, a division, a date. Programs name the value that they could not read.
 - **What holds it back:** a message of a source never goes on with its words, only with its kind, as today. The closed process gives a code and the name of a field, and our program writes the sentence.
 - **Built by:** ACR-2 (#2457), ACR-3 (#2458), ACR-4 (#2459), ACR-8 (#2463), DRF-4 (#2449)
-- **Test:** [closed](../../packages/data-across/src/join/__tests__/closed.test.ts) "a value that is not of its type: the name of its column, and never the value" and [together](../../packages/data-across/src/join/__tests__/together.test.ts) "a value that is not what the entry says: the field as people call it, and never the value" and [try](../../apps/platform-api/src/company-map/models/__tests__/try.integration.ts) "a formula with a mistake, and one over the rows of a few people has no value here"
+- **Test:** [closed](../../packages/data-across/src/join/__tests__/closed.test.ts) "a value that is not of its type: the name of its column, and never the value" and [together](../../packages/data-across/src/join/__tests__/together.test.ts) "a value that is not what the entry says: the field as people call it, and never the value" and [try](../../apps/platform-api/src/company-map/models/__tests__/try.integration.ts) "a formula with a mistake, and one over the rows of a few people has no value here" and [apps](../../apps/platform-api/src/data-connections/__tests__/apps.integration.ts) "shows a hidden field in no way: not in a filter, a sum, an order, a join or the words of a mistake"
 - **Left:** nothing that we know.
 
 #### S8. What somebody else asked before
@@ -337,7 +337,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** a fooled agent, a function with an effect, a reader for Salesforce that knows a method too many, a call that was meant to be a count.
 - **What holds it back:** the account is proven to only read, each statement is read by the check before it goes out, a transaction only reads, and the readers of systems that are no database know no method that writes. A test reads their code.
 - **Built by:** ACR-3 (#2458), ACR-4 (#2459), ACR-8 (#2463), DRF-1 (#2446), DRF-2 (#2447)
-- **Test:** waits for #2463
+- **Test:** [only-reads](../../packages/agent-runtime/src/connectors/sql/apps/__tests__/only-reads.test.ts) "no file here knows a method that writes, and every call is a GET" and [apps](../../apps/platform-api/src/data-connections/__tests__/apps.integration.ts) "never changes anything: a statement that would is refused, and the system was only asked with GET" and [apps](../../apps/platform-api/src/data-connections/__tests__/apps.integration.ts) "an account that may write closes the connection"; the rest waits for #2458
 - **Left:** a system that changes something when it is read. Its guide says so.
 
 ### Programs and other places

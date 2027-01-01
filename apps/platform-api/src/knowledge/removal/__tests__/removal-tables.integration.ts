@@ -163,7 +163,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts`,
+    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
   'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
     `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
@@ -172,6 +172,7 @@ const HOLDS_NONE: Record<string, string> = {
   'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
   'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
   'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_watched company_map_table_prints`,
   'which lists of two databases were compared, what came out in numbers, and the keys of the pairs, encrypted, and no knowledge file': `company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,

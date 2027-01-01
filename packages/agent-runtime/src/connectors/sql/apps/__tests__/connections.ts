@@ -31,6 +31,8 @@ export interface AppConnection {
   at: Readonly<Record<string, string>>
   /** From now on its account may change something there, or this is another one that may. Not for a system that tells nobody what an account may. */
   mayWrite?: () => Promise<Partial<Pick<AppConnection, 'settings' | 'password'>>>
+  /** What an administrator does over there (`POST /_dev/…`). */
+  command?: (name: string, input: Record<string, unknown>) => Promise<unknown>
 }
 export type OpenedApps = { apps: FakeApps; business: FakeBusiness }
 const SALESFORCE = `${DEV_SALESFORCE.site}.my.salesforce.com`
@@ -44,7 +46,7 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
     await world.do('salesforce', 'program', { person: 'victor' })
     return {
       settings: settingsOf({ system: 'salesforce', host: SALESFORCE, client_id: DEV_SALESFORCE.clientId, ...more }), password: DEV_SALESFORCE.clientSecret,
-      names: salesforce.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('salesforce', 'program', { person: 'adam' }).then(() => ({})), ...over({ [SALESFORCE]: world.at(SALESFORCE) }),
+      command: (name, input) => world.do('salesforce', name, input), names: salesforce.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('salesforce', 'program', { person: 'adam' }).then(() => ({})), ...over({ [SALESFORCE]: world.at(SALESFORCE) }),
     }
   },
   sap({ apps }, more = {}) {
@@ -52,7 +54,7 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
     const world = apps.openWorld(sap.startOf(tables, 2))
     return Promise.resolve({
       settings: settingsOf({ system: 'sap', host: DEV_SAP.host, services: sap.ownPath(sap.SERVICE, 2), client: DEV_SAP.client, user: 'VICTOR', ...more }), password: deskToken('sap', 'victor'),
-      names: sap.NAMES, tables, ignoresCase: false, ...over({ [DEV_SAP.host]: world.at(DEV_SAP.host) }),
+      command: (name, input) => world.do('sap', name, input), names: sap.NAMES, tables, ignoresCase: false, ...over({ [DEV_SAP.host]: world.at(DEV_SAP.host) }),
     })
   },
   servicenow({ business }, more = {}) {
@@ -70,7 +72,7 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
     await world.do('dynamics', 'role', { person: 'app', writes: false })
     return {
       settings: settingsOf({ system: 'dynamics', host: DYNAMICS_HOST, tenant: DEV_ENTRA.tenantId, client_id: DEV_ENTRA.connections.clientId, ...more }), password: DEV_ENTRA.connections.clientSecret,
-      names: dynamics.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('dynamics', 'role', { person: 'app', writes: true }).then(() => ({})), ...over({ [DYNAMICS_HOST]: world.at(DYNAMICS_HOST), [LOGIN_HOST]: world.at(LOGIN_HOST) }),
+      command: (name, input) => world.do('dynamics', name, input), names: dynamics.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('dynamics', 'role', { person: 'app', writes: true }).then(() => ({})), ...over({ [DYNAMICS_HOST]: world.at(DYNAMICS_HOST), [LOGIN_HOST]: world.at(LOGIN_HOST) }),
     }
   },
 }

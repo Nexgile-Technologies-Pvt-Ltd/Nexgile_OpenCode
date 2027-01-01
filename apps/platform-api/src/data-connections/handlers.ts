@@ -4,7 +4,7 @@
  * them; any other one answers 404, as one that is not there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_DEFAULTS, DATA_LIMITS, type DataCalls, type DataConnection, type DataHidden, type DataRowRules, type DataTableName, isDataApp, ownAccountFields, type ROUTES } from '@nexgile/platform-client'
+import { DATA_DEFAULTS, DATA_LIMITS, type DataCalls, type DataConnection, type DataHidden, type DataRowRules, type DataTableName, isDataApp, ownAccountBy, type ROUTES } from '@nexgile/platform-client'
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { AuthzRefusal, isServiceToken, memberIdOf } from '../authz/authorize.ts'
@@ -171,7 +171,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
             ...(next.audience === row.audience && (people === null || isSame([...people].sort(), before)) ? [] : ['people' as const]), ...(next.isPaused === row.isPaused ? [] : ['paused' as const]),
             ...(rowRulesText(next.rowRules) === rowRulesText(row.rowRules) ? [] : ['rows' as const]),
           ]
-          if (place?.isMoved && next.rowRules.by === 'own_account' && (place.signsIn || ownAccountFields(row.system, place.way) === null)) throw invalid('body.place.way', 'has no account for a person, and each person asks this database with their own. Choose first who sees which rows')
+          if (place?.isMoved && next.rowRules.by === 'own_account' && (place.signsIn || ownAccountBy(row.system, place.way) === null)) throw invalid('body.place.way', 'has no account for a person, and each person asks this database with their own. Choose first who sees which rows')
           if (fields.length === 0) return false
           await store.updateConnection(tx, id, { ...next, confirmedBy: confirms ? person(ctx) : null, place: place && (place.isMoved || place.isNewSecret) ? place : null, at: now() })
           if (fields.includes('people')) await store.putPeople(tx, id, people ?? [])

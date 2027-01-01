@@ -2,7 +2,7 @@
  * WIS-4 (#2366): the open connections to the databases of customers, in this process. Each is used by one question at a time and again by the next one. When
  * the place or the secret of a connection changes, its open ones end; when nobody asks for a while, too.
  */
-import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, type Reader, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, type Taken, testWith, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
+import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, type Reader, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, type Taken, testWith, trusting, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { isDataApp } from '@nexgile/platform-client'
 import { type LineRules, lineOf } from './line.ts'
 import { type Place, type QuestionLimits, settingsOf, withLimits } from './place.ts'
@@ -20,6 +20,8 @@ export interface OpenPlace {
   secret(): Promise<string>
   /** ACR-5: the person whose own account it is. Their open connections are used for them alone. Null: the one of the connection. */
   personId: string | null
+  /** ACR-8: this person signed in on a page of the system, and it is asked with that. Null: with the secret. */
+  access: NonNullable<Around['access']> | null
   /** It is in the network of a company, and their relay calls it: what that one says of it now. Rejects with a `SqlFailure` when it is not what somebody chose. Null: it is called from here. */
   relayed: (() => Promise<Relayed>) | null
 }
@@ -80,6 +82,12 @@ export class DataSessions {
     return { settings: settingsOf(by?.authority ? { ...place, settings: { ...place.settings, ca: by.authority } } : place), text }
   }
 
+  /** How the program of this connection is known there, and the way of a call that is no question: for a person who signs in on a page of the system (own-sign-in.ts). */
+  async wayTo(open: OpenPlace): Promise<{ settings: SqlSettings; secret: string; fetch: Around['fetch'] }> {
+    const { settings, text } = await this.signIn(open)
+    return { settings, secret: text, fetch: trusting(this.around(open, settings).fetch, settings as Parameters<typeof trusting>[1]) }
+  }
+
   private of(open: OpenPlace): Kept {
     const { placeVersion, limits } = open
     const at = this.now()
@@ -98,7 +106,12 @@ export class DataSessions {
         const parts = secretOf(settings, text)
         kept.secrets = secretsIn(text, parts)
         const system = systemOf(settings)
-        around ??= this.around(open, settings)
+        const { access } = open
+        around ??= { ...this.around(open, settings), ...(access && { access: async (refused) => {
+          const token = await access(refused)
+          if (!kept.secrets.includes(token)) kept.secrets.push(token)
+          return token
+        } }) }
         const session = await system.open(forIt(settings), parts, signal, around)
         try {
           // a right that somebody gave the account since the last check is seen here, before the first question
@@ -135,9 +148,9 @@ export class DataSessions {
     this.kept.delete(key)
   }
 
-  /** Signs in once, and looks that the account can only read. Rejects with a `SqlFailure`. */
-  async tryOut(open: OpenPlace, signal: AbortSignal): Promise<void> {
-    await this.run(open, signal, () => Promise.resolve())
+  /** Signs in once, and looks that the account can only read. Rejects with a `SqlFailure`. Gives the name of the account, where the system says it. */
+  tryOut(open: OpenPlace, signal: AbortSignal): Promise<string | null> {
+    return this.run(open, signal, async (session) => (await session.whoAmI?.(signal)) ?? null)
   }
 
   close(): void {

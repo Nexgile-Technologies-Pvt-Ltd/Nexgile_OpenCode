@@ -32,6 +32,34 @@ SAP does not tell what an account may change. There the connection waits with **
 account in SAP, and confirms on the page that they only let it read. Who confirmed it, and when, stands on the page and in the audit log. After a change of the
 place, of the account or of its secret it has to be confirmed again.
 
+## Each person with their own sign-in
+
+One account shows everybody the same records. Where people see different ones in the system, such as only the opportunities of their region, let each of them ask with a sign-in of
+their own: open the connection, **Whose rows**, **Change**, and choose **With the person's own account** ([who sees which rows](data-rows.md#with-the-persons-own-account)). For the
+objects where everybody sees their own records, a question then goes to the system in the name of the person, and the system decides what they get.
+
+| System | How a person signs in |
+|---|---|
+| Salesforce, ServiceNow with an application, Microsoft Dynamics with a secret | **Sign in** under **Settings**, **Databases** opens a page of the system in a window of its own. The person agrees there. Nobody types a password into Nexgile. |
+| SAP and ServiceNow with a user and a password | The person enters their own user and password, which is tried and kept encrypted. |
+| SAP with an OAuth client, Microsoft Dynamics with a certificate | Not possible. These have one account for a program. |
+
+Before the first person can sign in on such a page, whoever looks after the system lets its app do that. The address to send people back to stands on the page of the connection, with a button to copy it.
+
+| System | What to add to the app that you made for the connection |
+|---|---|
+| Salesforce | The address as **Callback URL**, the OAuth scopes `api`, `refresh_token` and `id`, and the web server flow (authorization code). People need the right **API Enabled**. |
+| ServiceNow | The address as **Redirect URL** of the application, and the grant type authorization code. |
+| Microsoft Dynamics | The address as a redirect URI of the kind **Web** in the app registration in Entra ID, and the delegated permission `user_impersonation` of Dynamics CRM. |
+
+- **What a person may change does not matter here.** Most people can change records in such a system with their sign-in. A question cannot: each call to its data is a `GET`.
+- **What may be seen** in Nexgile stays what the connection says. Somebody who sees more in the system gets no more, and a hidden field stays hidden.
+- **The sign-in is renewed by itself.** When the system does not renew it any more, such as after a new password or a long time without a question, the next question says so, and the person
+  signs in again. The rest of the connection goes on.
+- **Sign out** on the same page deletes what is kept at once, and tells Salesforce to forget it too. ServiceNow and Microsoft have no documented address for that: a person ends it there under their own apps.
+- It is deleted as well when the person leaves the organisation, when the connection goes to another server, and when somebody chooses another way for the rows.
+- **A question that is asked by the clock** ([questions](data-questions.md)) goes with the sign-in of the person who ordered it.
+
 ## Calls
 
 Each of these systems counts the calls of a company, and other programs need some of them too. So the calls are limited, and not the bytes.
@@ -72,6 +100,8 @@ two objects, is worked out in the platform from the rows that are left, in a clo
 | The question needs too many calls | Ask for fewer days, or for a number instead of a list, or raise the limit of the connection up to 20. |
 | The calls of today are used up | They begin anew at midnight UTC. Raise the limit of the day, when your contract with the system has room for it. |
 | The system does not let the account see an object | The account sees what its role allows. Give the role the right to read it, then **Check now**. |
+| Your sign-in is over | Press **Sign in again** under **Settings**, **Databases**. |
+| The system did not let you in | The app of the connection does not let people sign in, or does not know the address to send them back to ([what to add](#each-person-with-their-own-sign-in)). In Salesforce the person may lack **API Enabled**. |
 | The sign-in was refused | Look whether the secret or the password has run out. Enter a new one under **Change**. |
 
 ## For developers

@@ -203,6 +203,7 @@ describe('bun run db:migrate', () => {
       'data_pages',
       'data_people',
       'data_person_accounts',
+      'data_person_tries',
       'data_questions',
       'data_schedule_runs',
       'data_schedules',

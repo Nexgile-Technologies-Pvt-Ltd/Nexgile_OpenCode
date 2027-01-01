@@ -14,7 +14,7 @@ whoever has the right **Connect databases**. Both are the same: what is saved at
 | **Everybody sees the same rows** | all rows of the tables that may be seen | everywhere. It is so at first. |
 | **The database decides** | The database has rules of its own, and hears with each question who asks. | PostgreSQL, SQL Server and Azure SQL |
 | **By a column** | A column of each table says whose a row is, such as the region. Our program adds the condition. | everywhere |
-| **With the person's own account** | Each person enters an account of their own, and the database gives what this account may see. | where a person can sign in with a user and a password, a key or a certificate. Not for BigQuery, Databricks, an access key of AWS or an application of Entra ID, because these are accounts of a program, and not where a relay signs in by itself. |
+| **With the person's own account** | Each person enters an account of their own, and the database gives what this account may see. | where a person can sign in with a user and a password, a key or a certificate, or on a page of Salesforce, ServiceNow or Microsoft Dynamics. Not for BigQuery, Databricks, an access key of AWS or an application of Entra ID, because these are accounts of a program, and not where a relay signs in by itself. |
 
 ## It closes first
 
@@ -72,6 +72,8 @@ Everybody enters their account under **Settings**, **Databases**, **Your own acc
 tried before it is kept, encrypted with the key of the organisation, and never shown again. It is deleted when the person leaves the organisation, when the
 connection goes to another server, and when another choice is made. Until somebody has entered one, their questions are refused with that reason.
 
+At Salesforce, ServiceNow and Microsoft Dynamics nobody enters an account: each person [signs in on a page of the system](data-apps.md#each-person-with-their-own-sign-in).
+
 Which tables and columns may be seen stays what the connection says. An account that can see more gets no more.
 
 On Snowflake the person signs in with their user and with the **role of the connection**, so that nobody asks with a role that can change something. Somebody who looks
@@ -128,6 +130,7 @@ Where each person has an account of their own, nobody can try it for somebody el
 | `PUT /api/v1/orgs/{orgId}/data-people/{userId}` | The fields of a person | `data.manage` |
 | `POST /api/v1/orgs/{orgId}/data-connections/{connectionId}/row-tries` | Try it as somebody | `data.manage` |
 | `PUT` and `DELETE /api/v1/orgs/{orgId}/data-connections/{connectionId}/my-account` | The own account | `data.ask` |
+| `POST /api/v1/orgs/{orgId}/data-connections/{connectionId}/my-account/sign-in` | The address where the person signs in on a page of the system | `data.ask` |
 
 All of them need a signed-in person. A token reads the connections, and with the right **Connect databases** the choice too; it changes nothing here.
 

@@ -7884,6 +7884,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'data.tryRows': dataFixture(() => ({ body: { personId: SOME_ID } })),
   'data.putMyAccount': dataFixture(() => ({ body: { secret: { user: 'b', password: 'made-up' } } })),
+  'data.beginMyAccount': dataFixture(),
   'data.deleteMyAccount': dataFixture(),
   'data.question': dataFixture(({ question }) => ({ params: { questionId: question } })),
   'data.notes': dataFixture(),

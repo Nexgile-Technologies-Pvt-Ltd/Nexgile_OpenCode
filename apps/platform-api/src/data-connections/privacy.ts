@@ -169,7 +169,7 @@ async function minePart(ctx: ExportPartContext): Promise<void> {
       orgId,
       async (tx) => [
         await tx.named('data.export_my_fields')<{ fields: Record<string, string>; updatedAt: Date }>`select fields, updated_at as "updatedAt" from data_people where org_id = ${tx.orgId} and user_id = ${ctx.userId}`,
-        await tx.named('data.export_my_accounts')<{ connection: string; account: string; setAt: Date }>`
+        await tx.named('data.export_my_accounts')<{ connection: string; account: string | null; setAt: Date }>`
           select c.name as connection, a.account, a.set_at as "setAt" from data_person_accounts a join data_connections c on c.org_id = a.org_id and c.id = a.connection_id where a.org_id = ${tx.orgId} and a.user_id = ${ctx.userId} order by c.name`,
       ] as const,
       { name: 'data.export_my_rows' },

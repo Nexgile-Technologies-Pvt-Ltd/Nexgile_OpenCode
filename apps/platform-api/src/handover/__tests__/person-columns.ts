@@ -780,6 +780,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'data_connection_people.user_id',
     'data_people.user_id',
     'data_person_accounts.user_id',
+    'data_person_tries.user_id',
     'demand_list_members.user_id',
     'knowledge_principals.user_id',
     'memberships.user_id',

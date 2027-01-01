@@ -20,13 +20,14 @@ export interface FakeDoor {
 export function openDoor(base: string, { port = 0, means = {} }: { port?: number; means?: Readonly<Record<string, string>> } = {}): FakeDoor {
   const seen: string[] = []
   const door = { isOpen: true }
+  const meant = (text: string): string => Object.entries(means).reduce((all, [said, real]) => all.replaceAll(said, real), text)
   const server = Bun.serve({
     hostname: '127.0.0.1', port,
     async fetch(request) {
       const { pathname, search, origin } = new URL(request.url)
       if (!door.isOpen) return new Response('The system is closed for its upkeep.', { status: 503 })
       seen.push(`${request.method} ${pathname}${decodeURIComponent(search)}`)
-      const answer = await fetch(`${base}${pathname}${search}`, { method: request.method, headers: without(request.headers), body: ['GET', 'HEAD'].includes(request.method) ? undefined : Object.entries(means).reduce((text, [said, meant]) => text.replaceAll(said, meant), await request.text()), redirect: 'manual' })
+      const answer = await fetch(`${base}${pathname}${meant(search)}`, { method: request.method, headers: without(request.headers), body: ['GET', 'HEAD'].includes(request.method) ? undefined : meant(await request.text()), redirect: 'manual' })
       return new Response([204, 304].includes(answer.status) ? null : (await answer.text()).replaceAll(base, origin), { status: answer.status, headers: without(answer.headers) })
     },
   })

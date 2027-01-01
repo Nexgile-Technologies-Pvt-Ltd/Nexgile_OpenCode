@@ -4,16 +4,17 @@
  */
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import type { OrgTx } from '@nexgile/db'
-import { DATA_LIMITS, dataFieldKey, type DataPersonFields, type DataRowsTry, ownAccountFields, type ROUTES } from '@nexgile/platform-client'
+import { DATA_LIMITS, dataFieldKey, type DataPersonFields, type DataRowsTry, ownAccountBy, type ROUTES } from '@nexgile/platform-client'
 import { standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import { ApiError } from '../http/errors.ts'
 import { packEncrypted } from '../notifications/email-data.ts'
 import { ask, countOf, notReady } from './ask.ts'
-import { type DataEnv, MAP_FLAG, openWithOwn } from './env.ts'
+import { type DataEnv, MAP_FLAG } from './env.ts'
 import type { NoteKit } from './notes-handlers.ts'
-import { dropOwnAccount, OWN_ACCOUNT_LABEL, type OwnAccount, putOwnAccount } from './own-accounts.ts'
+import { dropOwnAccount, lockedSecret, OWN_ACCOUNT_LABEL, type OwnAccount, putOwnAccount } from './own-accounts.ts'
+import { beginOwnSignIn, dropOwnSignIn, openWithOwn } from './own-sign-in.ts'
 import { fieldNames, peoplePage, personById, putFields } from './people.ts'
 import { type Place, placeFrom, secretFrom } from './place.ts'
 import { accessTo, factsOf, NOTHING_KNOWN, type RowsFor } from './rows-of-person.ts'
@@ -22,7 +23,7 @@ import * as store from './store.ts'
 import { connectionViews } from './views.ts'
 
 type Routes = typeof ROUTES
-export type RowRouteId = 'data.people' | 'data.putPerson' | 'data.tryRows' | 'data.putMyAccount' | 'data.deleteMyAccount'
+export type RowRouteId = 'data.people' | 'data.putPerson' | 'data.tryRows' | 'data.putMyAccount' | 'data.beginMyAccount' | 'data.deleteMyAccount'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const TABLES = DATA_LIMITS.triedTables
@@ -137,13 +138,13 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
       async handle(ctx, { params, body }) {
         const { orgId, connectionId: id } = params
         const userId = person(ctx)
-        const row = await inOrg(ctx, orgId, 'my_account_for', (tx) => withOwnAccounts(ctx, tx, id))
+        const row = await inOrg(ctx, orgId, 'my_account_for', (tx) => withOwnAccounts(ctx, tx, id, 'typed'))
         const given: Place = { system: row.system, way: row.way, settings: { ...row.settings, user: body.secret.user ?? '' } }
         const { user: _, ...parts } = body.secret
         // what stands there already was checked when it was entered
         const place = placeFrom(given, { mayBePlain: true, at: 'body.secret', isRelayed: row.relaySystemId !== null })
         const secret = secretFrom(place, parts)
-        const account: OwnAccount = { id: Bun.randomUUIDv7(), userId, account: String(place.settings.user), setAt: now() }
+        const account: OwnAccount = { id: Bun.randomUUIDv7(), userId, account: String(place.settings.user), setAt: now(), isEnded: false }
         try {
           await env.sessions.tryOut({ ...openWithOwn(env, orgId, row, account), secret: () => Promise.resolve(secret) }, AbortSignal.any([ctx.signal, AbortSignal.timeout(SIGN_IN_MS)]))
         } catch (error) {
@@ -156,7 +157,7 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
         }
         return inOrg(ctx, orgId, 'my_account_in', async (tx) => {
           await store.lockConnection(tx, id)
-          const today = await withOwnAccounts(ctx, tx, id)
+          const today = await withOwnAccounts(ctx, tx, id, 'typed')
           // it was tried at the place of before
           if (today.placeVersion !== row.placeVersion) throw conflict('changed', 'The connection was changed at this moment. Try again.')
           await putOwnAccount(tx, id, account, packEncrypted(await env.encryptForOrg(tx, { label: OWN_ACCOUNT_LABEL, id: account.id }, secret)))
@@ -165,17 +166,32 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
         })
       },
     },
+    'data.beginMyAccount': {
+      authz: mine, rateLimit: { key: 'user', limit: 20, windowSeconds: 300 }, audit: { none: 'the sign-in is written down when the person comes back (own-sign-in.ts)' },
+      async handle(ctx, { params: { orgId, connectionId: id } }) {
+        const row = await inOrg(ctx, orgId, 'my_account_at', (tx) => withOwnAccounts(ctx, tx, id, 'page'))
+        try {
+          return { url: await beginOwnSignIn(env, orgId, row, person(ctx)) }
+        } catch (error) {
+          if (error instanceof SqlFailure) throw conflict('not_accepted', error.message.slice(0, 1_000))
+          throw error
+        }
+      },
+    },
     'data.deleteMyAccount': {
       authz: mine, rateLimit: { key: 'user', limit: 30, windowSeconds: 60 }, audit: IN_HANDLER,
       async handle(ctx, { params }) {
         const { orgId, connectionId: id } = params
-        const gone = await inOrg(ctx, orgId, 'my_account_out', async (tx) => {
+        const { row, kept, ...gone } = await inOrg(ctx, orgId, 'my_account_out', async (tx) => {
           await store.lockConnection(tx, id)
           const row = await connectionOf(ctx, tx, id)
+          const kept = ownAccountBy(row.system, row.way) === 'page' ? await lockedSecret(tx, { connectionId: id, userId: person(ctx) }) : null
           if (await dropOwnAccount(tx, id, person(ctx))) await noted(ctx, tx, 'data.person_account_removed', id, { connection: row.name })
-          return { connection: await answer(ctx, tx, id) }
+          return { row, kept, connection: await answer(ctx, tx, id) }
         })
         env.sessions.forgetPerson(orgId, id, person(ctx))
+        // it is gone here, whatever the system says
+        if (kept?.value) await dropOwnSignIn(env, orgId, row, { id: kept.id, value: kept.value }).catch((error: unknown) => { if (!(error instanceof SqlFailure)) throw error })
         return gone
       },
     },
@@ -184,11 +200,14 @@ export function rowHandlers(env: DataEnv, { now, viewer, person, inOrg, connecti
   async function answer(ctx: Parameters<NoteKit['connectionOf']>[0], tx: OrgTx, id: string) {
     return (await connectionViews(tx, [await connectionOf(ctx, tx, id)], viewer(ctx), now()))[0]!
   }
-  async function withOwnAccounts(ctx: Parameters<NoteKit['connectionOf']>[0], tx: OrgTx, id: string): Promise<store.ConnectionRow> {
+  /** `by`: how somebody signs in there with an account of their own. */
+  async function withOwnAccounts(ctx: Parameters<NoteKit['connectionOf']>[0], tx: OrgTx, id: string, by: 'typed' | 'page'): Promise<store.ConnectionRow> {
     const row = await connectionOf(ctx, tx, id)
     const relay = row.relaySystemId === null ? null : (await store.relaysOf(tx, [row.relaySystemId])).get(row.relaySystemId)
     if (row.rowRules.by !== 'own_account') throw conflict('not_own_account', 'Nobody asks this database with an account of their own.')
-    if (relay?.signsIn || ownAccountFields(row.system, row.way) === null) throw conflict('not_own_account', 'This way to sign in has one account for a program and none for a person.')
+    const has = relay?.signsIn ? null : ownAccountBy(row.system, row.way)
+    if (has === null) throw conflict('not_own_account', 'This way to sign in has one account for a program and none for a person.')
+    if (has !== by) throw conflict('not_own_account', by === 'typed' ? 'Each person signs in on a page of this system, and nothing is typed here.' : 'This system has no page of its own for that. Enter an account instead.')
     if (row.isPaused) throw conflict('paused', 'This connection is paused.')
     return row
   }

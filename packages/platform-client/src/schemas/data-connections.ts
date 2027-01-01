@@ -64,6 +64,8 @@ export const DATA_LIMITS = {
   tablesKept: 10_000,
   columns: 5_000,
   questionsKeptDays: 180,
+  /** So long somebody has on a page of a system to sign in there with their own account (ACR-8). */
+  signInMinutes: 10,
   /** ACR-5: what is kept of a person so that a column can say whose a row is. */
   fields: 20,
   fieldChars: 40,
@@ -239,6 +241,10 @@ export function ownAccountFields(system: DataSystem, way: DataWay): readonly Dat
   const user = [...DATA_FORMS[system].fields, ...(form?.fields ?? [])].find(({ name, isRequired }) => name === 'user' && isRequired)
   return form && user ? [user, ...form.secret] : null
 }
+/** Where the program of a connection is one that people can let in, too (ACR-8): each signs in on a page of the system, which sends them back. */
+const BY_PAGE: readonly DataSystem[] = ['salesforce', 'servicenow', 'dynamics']
+/** How each person asks with an account of their own. `typed`: with what `ownAccountFields` names. `page`: on a page of the system. Null: this way to sign in has one account for a program, and none for a person. */
+export const ownAccountBy = (system: DataSystem, way: DataWay): 'typed' | 'page' | null => (way === 'oauth' && BY_PAGE.includes(system) ? 'page' : ownAccountFields(system, way) === null ? null : 'typed')
 
 export const DataLimits = z.strictObject({
   /** The longest that the warehouse works on one question. */
@@ -301,8 +307,8 @@ export const DataConnection = z.strictObject({
   people: z.array(Person).max(DATA_LIMITS.people),
   /** Whose rows a question gets. The list of tables is only for who looks after it. */
   rows: DataRowRules,
-  /** With `own_account`: the account of the person who looks at this. Null: they have none. */
-  myAccount: z.strictObject({ account: z.string().max(300).nullable(), setAt: Timestamp }).nullable(),
+  /** With `own_account`: the account of the person who looks at this. Null: they have none. Its name is null when the system did not say it. `isEnded`: the system does not take it any more. */
+  myAccount: z.strictObject({ account: z.string().max(300).nullable(), setAt: Timestamp, isEnded: z.boolean() }).nullable(),
   /** With `own_account`: how each person signs in there, which `settings` says only to who looks after it. */
   accountWay: z.enum(DATA_WAYS).nullable(),
   /** What is in it, as it was read last. `toLookAt`: tables and views that nobody can ask until somebody has looked at them. `rowsNotSet`: those of which nobody has said who sees which rows. */

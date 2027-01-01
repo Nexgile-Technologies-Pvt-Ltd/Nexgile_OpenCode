@@ -121,6 +121,11 @@ export interface Around {
    * address first, or goes through the relay of the company. Rejects with an error that has the code of the network (`ECONNREFUSED`), or with a `SqlFailure`.
    */
   connect?(place: { host: string; port: number }, signal: AbortSignal): Promise<Socket>
+  /**
+   * The access of a person who signed in on a page of a system that is no database: it is asked with that, and not in the name of the program. `refused`: the one that the
+   * system did not take, so another one is needed.
+   */
+  access?(refused: string | null): Promise<string>
 }
 
 /** A table by its whole name, with the database in front where the system has one. */
@@ -134,6 +139,8 @@ export interface Session {
   askDocuments?(request: PipelineRequest, signal: AbortSignal): Promise<RawAnswer>
   /** What the account may do, and what the database is. `isThorough`: for the test of a connection, which may take its time. */
   inspect(signal: AbortSignal, isThorough?: boolean): Promise<AccountReport>
+  /** The name with which the account signs in there, for the person whose account it is. Null: the system does not say it. */
+  whoAmI?(signal: AbortSignal): Promise<string | null>
   /**
    * One query of the catalogue, for the readers of `@nexgile/agent-ontology/from-sql`, whose errors it throws: the watch asks with it what
    * the tables are like now. It reads no row of a table.

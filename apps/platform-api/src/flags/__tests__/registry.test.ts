@@ -1276,6 +1276,7 @@ describe('the registry', () => {
       'data.addSchedule',
       'data.ask',
       'data.askAgain',
+      'data.beginMyAccount',
       'data.check',
       'data.create',
       'data.delete',

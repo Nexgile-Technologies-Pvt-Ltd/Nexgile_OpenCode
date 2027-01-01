@@ -13,7 +13,6 @@ import { systemOfDatabase } from '../relay/systems/store.ts'
 import type { LineRules } from './line.ts'
 import { relayedOf } from './relayed.ts'
 import { type OpenPlace, DataSessions } from './sessions.ts'
-import { type OwnAccount, OWN_ACCOUNT_LABEL, secretOfAccount } from './own-accounts.ts'
 import { type ConnectionRow, secretOfConnection } from './store.ts'
 
 export const DATA_FLAG = 'cloud.data_agent'
@@ -68,6 +67,7 @@ export function dataEnv(deps: AppDeps): DataEnv {
 export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, { id, system, way, settings, placeVersion, limits, calls, relaySystemId }: Pick<ConnectionRow, 'id' | 'system' | 'way' | 'settings' | 'placeVersion' | 'limits' | 'calls' | 'relaySystemId'>): OpenPlace {
   return {
     orgId, id, place: { system, way, settings }, placeVersion: String(placeVersion), limits: { seconds: limits.seconds, bytes: limits.bytes, calls: calls?.question ?? null }, personId: null,
+    access: null,
     secret: () => env.db.withOrg(orgId, async (tx: OrgTx) => {
       const value = await secretOfConnection(tx, id, placeVersion)
       return value === null ? '' : new TextDecoder().decode(await env.decryptForOrg(tx, { label: SECRET_LABEL, id }, unpackEncrypted(value)))
@@ -77,17 +77,5 @@ export function openPlace(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: str
       if (!found?.isOpen) throw new SqlFailure('not_sent', 'not_reachable', refusals.notChosen(String(settings.host)).note, false)
       return relayedOf(found)
     },
-  }
-}
-
-/** The same place with the account of one person (ACR-5). */
-export function openWithOwn(env: Pick<DataEnv, 'db' | 'decryptForOrg'>, orgId: string, row: Parameters<typeof openPlace>[2], { id, userId, account }: OwnAccount): OpenPlace {
-  const open = openPlace(env, orgId, row)
-  return {
-    ...open, personId: userId, placeVersion: `${open.placeVersion}/${id}`, place: { ...open.place, settings: { ...open.place.settings, user: account } },
-    secret: () => env.db.withOrg(orgId, async (tx: OrgTx) => {
-      const value = await secretOfAccount(tx, id)
-      return value === null ? '' : new TextDecoder().decode(await env.decryptForOrg(tx, { label: OWN_ACCOUNT_LABEL, id }, unpackEncrypted(value)))
-    }, { name: 'data.own_secret' }),
   }
 }

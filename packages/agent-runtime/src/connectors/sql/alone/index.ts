@@ -5,6 +5,7 @@
  * **Nothing of this folder may import the rest of the Runtime** but what `infra/Dockerfile.api` has: `__tests__/imports.test.ts` follows every import and
  * says so. The server asks with it, and what holds a read there holds it here.
  */
+export { entraOf } from '../apps/open.ts'
 export { askOver } from '../asking.ts'
 export { ASKED_SYSTEMS, type AskedSystemName } from '../asked-systems.ts'
 export { type ContentColumn, type ContentReference, contentsOf, type Contents, type ContentTable } from '../contents.ts'
@@ -16,4 +17,5 @@ export { type DatabaseSecret, secretOf, secretsIn } from '../secret.ts'
 export { type SettingsOf, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
 export { type DatabaseSystem, refusalWith } from '../system.ts'
 export { testWith } from '../test-with.ts'
+export { baseOf, trusting } from '../warehouse/service.ts'
 export { withoutSecrets } from '../../../secrets/without.ts'

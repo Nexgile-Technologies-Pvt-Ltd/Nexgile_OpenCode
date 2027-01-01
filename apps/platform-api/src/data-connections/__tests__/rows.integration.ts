@@ -234,7 +234,7 @@ describe('each person with an account of their own', () => {
   })
   test('with theirs each gets what the database shows them, and nobody else sees the account', async () => {
     const entered = await enter(mia, `mia_${shop.reader}`)
-    expect([entered.status, entered.body.connection?.myAccount]).toEqual([200, { account: `mia_${shop.reader}`, setAt: expect.any(String) }])
+    expect([entered.status, entered.body.connection?.myAccount]).toEqual([200, { account: `mia_${shop.reader}`, setAt: expect.any(String), isEnded: false }])
     expect((await enter(ben, `ben_${shop.reader}`)).status).toBe(200)
     expect([await count(desk.id, 'select count(*) from deals', mia), await count(desk.id, 'select count(*) from deals', ben), await count(desk.id, 'select count(*) from deals', noa)]).toEqual([10, 30, 'refused rows_own_account'])
     expect((await x.ask(desk.id, 'select count(*) from deals', mia)).answer!.notes).toContain('Only the rows that you may see: it was asked with your own account of this database.')
