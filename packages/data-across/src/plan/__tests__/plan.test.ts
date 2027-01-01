@@ -82,6 +82,13 @@ describe('what goes down into a source', () => {
       expect([not, made!.where, made!.tables[1]!.isOptional]).toEqual([not, null, false])
     }
   })
+  test('behind ON, a condition about a third table of another source stays between the two', () => {
+    const from = (join: string): string => `select d.name, i.amount, t.id from ticket t join invoice i on i.company = t.company and i.no = t.invoice_no ${join} debtor d on d.kunnr = i.kunnr and t.severity > 2`
+    expect(short(plan(from('join'))).parts).toEqual(['p0 support.ticket, rows, company invoice_no id, where severity', 'p1 erp.invoice+debtor, rows, company no name amount, for p0.company+invoice_no'])
+    const left = plan(from('left join'))
+    expect(left.parts.map(({ connection }) => connection)).toEqual(['support', 'erp', 'erp'])
+    expect(columnsIn(left.last!.tables[2]!.on!.only!)).toEqual(['p0.severity'])
+  })
   test('behind ON, a condition about the other table chooses its rows, and one about this line stays at the link', () => {
     const made = plan(`select t.id, i.amount ${LEFT} and i.is_paid and t.severity > 2`)
     expect(short(made).parts[1]).toBe('p1 erp.invoice, rows, company no amount, where is_paid, for p0.company+invoice_no')
@@ -121,6 +128,59 @@ describe('what goes down into a source', () => {
   test('a top 10 by a sum that is only known at the end is not cut off before', () => {
     const made = plan(`select i.state, sum(t.minutes) ${JOIN} group by 1 order by 2 desc limit 10`)
     expect([made.last!.limit, made.last!.order.length, made.parts.map(({ asks }) => [asks.limit, asks.order.length])]).toEqual([10, 1, [[5_000_000, 0], [5_000_000, 0]]])
+  })
+})
+
+describe('rows of another table that only say which lines count (EXISTS)', () => {
+  const BOUGHT = "select c.name, sum(i.amount) from customer c join invoice i on i.kunnr = c.kunnr where during(i.booked, 'this quarter')"
+  const OPEN = "exists (select 1 from ticket t where t.client_no = c.kunnr and t.state = 'open')"
+  test('what did customers with an open complaint buy this quarter', () => {
+    const made = plan(`${BOUGHT} and ${OPEN} group by 1`, { rowsOf: (id) => ({ ...ROWS, ticket: 3_000 })[id]! })
+    expect(short(made)).toEqual({ steps: ['p3', 'p0', 'p1 p2'], parts: [
+      'p0 erp.debtor, rows, kunnr, for p3.client_no_key', 'p1 crm.account, rows, number name, for p0.kunnr_key', 'p2 erp.invoice, groups, kunnr sum_amount, where booked, for p0.kunnr', 'p3 support.ticket, groups, client_no, where state',
+    ] })
+    expect(made.last!.chosen).toEqual([{ isNot: false, where: null, tables: [{ as: 'p3', id: 'p3', isOptional: false, on: { pairs: [['p3.client_no_key', 'p0.kunnr_key']], only: null } }] }])
+    expect(tellPlan(made, (connection) => ({ support: 'Support', erp: 'ERP', crm: 'CRM' })[connection]!).slice(0, 2)).toEqual(['First Support: Ticket, already added up.', 'Then ERP: Debtor, only what belongs to Ticket.'])
+  })
+  test('rows that must not be there give no keys, and are asked only for what could be one', () => {
+    const made = plan(`${BOUGHT} and not ${OPEN} group by 1`, { rowsOf: (id) => ({ ...ROWS, ticket: 3 })[id]! })
+    expect(short(made).steps[0]).toBe('p0')
+    expect(short(made).parts[3]).toBe('p3 support.ticket, groups, client_no, where state, for p0.kunnr_key')
+    expect(made.last!.chosen![0]!.isNot).toBe(true)
+  })
+  test('goes down with its table when one source has both, and not when its database cannot do it', () => {
+    const sql = "select t.severity, c.state from ticket t join invoice c on c.company = t.company and c.no = t.invoice_no where exists (select 1 from invoice_line l where l.company = c.company and l.no = c.no and l.material = 'Lamp')"
+    const made = plan(sql)
+    expect(short(made).parts).toEqual(['p0 support.ticket, rows, company invoice_no severity', 'p1 erp.invoice, rows, company no state, for p0.company+invoice_no'])
+    expect(made.parts[1]!.asks.chosen).toMatchObject([{ isNot: false, tables: [{ id: 'invoice_line', on: { pairs: [['t2.company', 't1.company'], ['t2.no', 't1.no']], only: null } }], where: { kind: 'compare' } }])
+    // whoever asks this source has to know what else it touches
+    expect(made.parts[1]!.tables.map(({ id }) => id)).toEqual(['invoice', 'invoice_line'])
+    expect(made.last!.chosen).toBeUndefined()
+    expect(short(plan(sql, { canChoose: () => false })).parts).toHaveLength(3)
+    // and when nobody else is asked, it is the question as it was
+    const one = "select state, count(*) from invoice i where not exists (select 1 from invoice_line l where l.company = i.company and l.no = i.no) group by 1"
+    const alone = planQuestion({ question: checked(one), tables: BOSS.tables })
+    expect(alone.ok && [alone.plan.last, alone.plan.parts[0]!.asks.chosen?.length, alone.plan.parts[0]!.tables.map(({ id }) => id)]).toEqual([null, 1, ['invoice', 'invoice_line']])
+  })
+  test('of a line that could be without the table, EXISTS makes a JOIN, and NOT EXISTS does not', () => {
+    const from = 'select t.id, i.amount from ticket t left join invoice i on i.company = t.company and i.no = t.invoice_no where'
+    const isOptional = (sql: string) => plan(sql).last!.tables[1]!.isOptional
+    expect(isOptional(`${from} exists (select 1 from debtor d where d.kunnr = i.kunnr)`)).toBe(false)
+    expect(isOptional(`${from} not exists (select 1 from debtor d where d.kunnr = i.kunnr)`)).toBe(true)
+  })
+  test('a list with one is never cut off in its source', () => {
+    expect(plan(`select c.kunnr, c.country from customer c where ${OPEN} limit 5`).parts.map(({ isFirstLines, asks }) => [isFirstLines, asks.limit])).toEqual([[false, 5_000_000], [false, 5_000_000]])
+  })
+})
+
+describe('a thing of which its source may have two rows', () => {
+  test('is made one here, also when nobody else is asked; its source does it alone when somebody knows that there is one', () => {
+    const made = plan('select country, count(*) from customer group by 1')
+    expect([made.parts.map(({ once }) => once), made.last === null]).toEqual([['kunnr_key'], false])
+    const known = plan('select country, count(*) from customer group by 1', { isOnce: (id) => id === 'debtor' })
+    expect([known.last, known.parts[0]!.asks.isGrouped, known.parts[0]!.once]).toEqual([null, true, null])
+    // and then it can add up for the others too
+    expect(short(plan('select region, sum(credit) from customer group by 1', { isOnce: () => true })).parts[0]).toBe('p0 erp.debtor, rows, kunnr credit')
   })
 })
 

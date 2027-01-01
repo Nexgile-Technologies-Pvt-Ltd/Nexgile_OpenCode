@@ -31,7 +31,16 @@ A question is one SELECT over the names of the map, as for one source. It can na
 
 **Who is asked first.** The part with the fewest rows, as far as anybody knows how many there are. Its keys choose the rows of the next part: 200 customers have 200 numbers, and the ERP is asked for the invoices of these. Parts that do not wait for each other are asked at the same time. Are there no keys, the next source is not asked at all, and the answer is "none".
 
-**A thing is there once.** The source that leads says which customers there are. What another one says about them comes along, and a customer that only the CRM knows is none. Has a source two rows for one customer, the one that says more counts, and the answer says so.
+**Rows that only say which ones are meant.** "What did customers with an open complaint buy?" asks for invoices, and the complaints only choose the customers. Brought together with JOIN, a customer with three complaints would have bought everything three times, so the check refuses it. A question over several sources has a form for it:
+
+```sql
+SELECT c.name, turnover FROM customer c JOIN invoice i ON i.customer = c.number
+WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open') GROUP BY c.name
+```
+
+`NOT EXISTS` takes those that have none, and `c.number IN (SELECT t.customer FROM complaint t WHERE …)` says the same as `EXISTS`. Inside there are FROM, JOIN and WHERE, a link of the map between the two, and conditions about the tables inside. It stands in WHERE alone or with AND. The numbers of these customers go to the next source as keys, as those of every part do, and with `NOT EXISTS` the next source is asked which of them has one. Lie both tables in one source, it does all of it itself.
+
+**A thing is there once.** The source that leads says which customers there are. What another one says about them comes along, and a customer that only the CRM knows is none. Has a source two rows for one customer, the one that says more counts, and the answer says so. So "how many customers do we have" goes through the closed process too, unless the key of the thing is that of its table without a rule, or somebody knows that no two rows have the same one.
 
 **What is refused before anybody is asked**, always with what to ask in its place:
 
@@ -41,7 +50,7 @@ A question is one SELECT over the names of the map, as for one source. It can na
 | Rows that are put together | 5 million | "… has about 6.2 million rows, and nothing in this question chooses among them. … Ask for a part of "Invoice", such as the last month by "booked", or for totals." |
 | Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
 
-300 questions put together by chance over two and three sources have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not.
+300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not.
 
 ## What happens
 
@@ -115,14 +124,14 @@ One process waits for the next question for 5 minutes. It holds about 90 MB. Whe
 
 ## For developers
 
-**`planQuestion`** of `@nexgile/data-across/plan` makes a plan out of a `CheckedQuestion` and the tables that it was held against. A plan is plain data: its parts, the `steps` in which they are asked, and `last`, the question that is asked about the parts at the end. `tellPlan` says it in sentences.
+**`planQuestion`** of `@nexgile/data-across/plan` makes a plan out of a `CheckedQuestion` and the tables that it was held against. A plan is plain data: its parts, the `steps` in which they are asked, and `last`, the question that is asked about the parts at the end. `tellPlan` says it in sentences. What the one who asks knows about the sources makes a plan faster, and never changes an answer: `rowsOf` (about how many rows an object has), `isOnce` (no two rows of it have the same key as a part of its thing) and `canChoose` (the database can do `EXISTS`; one of documents cannot).
 
 ```ts
 const askable = askableOf(map, objects, today, roles, { things: ['customer'], connections: ['crm', 'erp'] })
 const checked = checkQuestion(text, askable, { today, limit: 200 })
 const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf })
 if (!made.ok) return made.message                  // why, and what would work
-if (made.plan.last === null) …                     // one source: it is asked as it always was
+if (made.plan.last === null) …                     // one source: it is asked as it always was, with made.plan.parts[0].asks
 ```
 
 **`runPlan`** of `@nexgile/data-across/run` asks the sources and puts the rows together. Who runs it brings the way to a source, with its rights, its check of the statement, its limits and its record:

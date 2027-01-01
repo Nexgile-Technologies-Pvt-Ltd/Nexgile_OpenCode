@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, everyTableOf, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { daysLeft } from '../days-left.ts'
@@ -149,6 +149,22 @@ describe('a part of a question over several sources', () => {
       const written = part('select order_no from order', { engine, among: { columns: ['t0.region'], rule: null, keys: ['DE'] } })
       expect([engine, written.values.filter((value) => value.includes('DE')).length, where(written).includes(engine === 'mysql' ? 'utf8mb4_bin' : 'BIN2')]).toEqual([engine, 2, true])
     }
+  })
+  test('rows of another table that only choose stand in EXISTS, each with what the person may see of them, in every database', () => {
+    const across = { ...ASKABLE, isAcross: true as const }
+    const made = (text: string, engine: SqlEngine = 'postgresql', seen: string | null = null): WrittenQuestion => {
+      const found = checkQuestion(text, across, { today: TODAY, limit: 1000 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const roles = seen === null ? null : rowsFor({ ...FIGURES.objects.customer!, questions: { ...FIGURES.objects.customer!.questions!, rows: [{ who: 'role:one', where: seen }] } }, ['one'])
+      const tables = everyTableOf(found.question).map(({ as, id }): [string, QuestionTable] => [as, { alias: as, fields: ASKABLE.tables.find((one) => one.id === id)!.fields, table: described(id), clocks: { from: 'UTC', to: 'UTC' }, seen: id === 'customer' && roles ? roles.where : null }])
+      return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: null } })
+    }
+    const sql = "select o.region, count(*) from order o where o.net_amount > 5 and exists (select 1 from customer c where c.customer_no = o.customer and c.name = 'a''; --') group by 1"
+    const written = made(sql, 'postgresql', 'name != "x"')
+    expect(where(written)).toBe('t0."net_amt" > 5\n    and exists (select 1 from "trade"."customers" t1 where t1."cust_id" = t0."cust_id" and (t1."name1" is null or not (t1."name1" = {0})) and t1."name1" = {1})')
+    expect(written.values).toEqual(['x', "a'; --"])
+    for (const engine of SQL_ENGINES) expect([engine, textOf(made(sql, engine)).split('exists (select 1 from ').length]).toEqual([engine, 2])
+    expect(textOf(made(sql.replace('and exists', 'and not exists')))).toContain('and not exists (select 1 from ')
   })
   test('a key is a number, a day or a text, and never a piece of SQL', () => {
     const among = (column: string, ...keys: string[]) => part('select order_no from order', { among: { columns: [`t0.${column}`], rule: null, keys } })

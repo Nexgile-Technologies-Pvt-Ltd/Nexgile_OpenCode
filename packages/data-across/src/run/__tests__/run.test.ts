@@ -46,6 +46,23 @@ describe('the normal way', () => {
     expect(sources.asked.map(({ connection, keys }) => [connection, keys]).sort()).toEqual([['crm', 1], ['crm', 1], ['erp', 1], ['erp', 1], ['support', null]])
     expect(result.parts.map(({ id, rows: count, times, keys }) => [id, count, times, keys])).toEqual([['p0', 5, 1, null], ['p1', 2, 2, 2], ['p2', 2, 2, 2]])
   })
+  test('what did customers with an open complaint buy: each invoice once, also of a customer with three complaints', async () => {
+    const sources = await sourcesWith(COMPANY)
+    const ask = async (choice: string) => lines(await runPlan(plan(`select c.kunnr, sum(i.amount), count(*) from customer c join invoice i on i.kunnr = c.kunnr where ${choice} group by 1 order by 1`), sources.source(), { asker }))
+    const open = "select 1 from ticket t where t.client_no = c.kunnr and t.state = 'open'"
+    expect(await ask(`exists (${open})`)).toEqual([['0000000001', '100.3', '2']])
+    expect(await ask(`not exists (${open})`)).toEqual([['0000000002', '-5', '1']])
+    expect(await ask("c.kunnr in (select client_no from ticket where state = 'closed')")).toEqual([['0000000002', '-5', '1']])
+    expect(await ask("c.kunnr not in (select client_no from ticket)")).toEqual([])
+    // a complaint without a customer says nothing about anybody
+    expect(await ask(`exists (${open} and t.id = 5)`)).toEqual([])
+  })
+  test('a customer that its source has twice is one, also when nobody else is asked, and the answer says so', async () => {
+    const sources = await sourcesWith({ ...COMPANY, debtor: [...COMPANY.debtor!, { kunnr: '1', name: 'One again' }] })
+    const result = await runPlan(plan('select count(*), count(distinct c.country) from customer c'), sources.source(), { asker })
+    expect(lines(result)).toEqual([['3', '2']])
+    expect(result.ok && result.notes).toEqual(['1 row of "Debtor" has a key that another row there has too, and only one row of each key counts here. Say so.'])
+  })
   test('no key from the first part: nobody else is asked, and the answer is "none" and no mistake', async () => {
     const sources = await sourcesWith({ ...COMPANY, debtor: [] })
     const made = plan('select c.kunnr, c.region, c.language from customer c')

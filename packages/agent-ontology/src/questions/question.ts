@@ -6,7 +6,7 @@
  * It has two parts, one in the other. The inner one takes the rows that the person may see and that the question asks for, and works out what each of
  * them has. The outer one makes the lines of the answer. So no text has two places, and every database groups by a column with a name.
  */
-import type { CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { daysLeft } from './days-left.ts'
@@ -35,7 +35,9 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   // where a value stands is only known when the whole query is there
   const marked: QuestionSql = { ...sql, place: (at) => `${MARK}${at - 1}${MARK}` }
   const values: string[] = []
-  const rows = new RowsWriter(marked, tables, { ...asking, daysOf: (path) => daysLeft(question.where, path) }, values)
+  const chosen = question.chosen ?? []
+  const whereOf = (path: string): Expr | null => chosen.find((one) => one.tables.some(({ as }) => path.startsWith(`${as}.`)))?.where ?? question.where
+  const rows = new RowsWriter(marked, tables, { ...asking, daysOf: (path) => daysLeft(whereOf(path), path) }, values)
   const names = new Names()
 
   const keys = question.keys.map((key) => names.add(nameOf(key)))
@@ -55,12 +57,12 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
   const order = question.order.flatMap(({ by: what, isDescending }) => ('key' in what ? ofKey(what.key, isDescending) : [{ ...functions.written(what.formula), isDescending }]))
   if (inner.length === 0) inner.push(`1 as ${sql.quoted(names.add('line'))}`)
 
-  const from = question.tables.map(({ as, isOptional, on }) => {
-    if (on === null) return `from ${rows.from(as)}`
-    const conditions = [...on.pairs.map(([own, other]) => rows.joined(own, other)), ...(on.only ? [rows.condition(on.only)] : []), ...seen(as)]
-    return `${isOptional ? 'left join' : 'join'} ${rows.from(as)} on ${conditions.join(' and ')}`
-  })
-  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...(asking.among ? [rows.among(asking.among)] : [])]
+  const onOf = ({ as, on }: CheckedTable): string[] => [...on!.pairs.map(([own, other]) => rows.joined(own, other)), ...(on!.only ? [rows.condition(on!.only)] : []), ...seen(as)]
+  const joined = (table: CheckedTable): string => `${table.isOptional ? 'left join' : 'join'} ${rows.from(table.as)} on ${onOf(table).join(' and ')}`
+  const from = question.tables.map((table) => (table.on === null ? `from ${rows.from(table.as)}` : joined(table)))
+  // rows of other tables only say which rows count, so they never make two of one
+  const choices = chosen.map(({ isNot, tables: [first, ...others], where }) => `${isNot ? 'not ' : ''}exists (select 1 from ${[rows.from(first!.as), ...others.map(joined)].join(' ')} where ${[...onOf(first!), ...(where ? [rows.condition(where)] : [])].join(' and ')})`)
+  const conditions = [...seen(question.tables[0]!.as), ...(question.where ? [rows.condition(question.where)] : []), ...choices, ...(asking.among ? [rows.among(asking.among)] : [])]
 
   // each column of the answer, and those of a formula that is worked out here
   const outer: string[] = []

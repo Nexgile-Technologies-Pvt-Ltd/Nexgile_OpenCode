@@ -7,7 +7,7 @@
  */
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import type { Columns } from '@nexgile/agent-spec/meanings'
-import type { CheckedColumn, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { canBeKey, commonKeySql, NotWritten, type QuestionTable, writeQuestion, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
@@ -153,8 +153,8 @@ function held({ parts, asks, asker, letters = LETTERS }: Together): void {
   for (const part of parts) if (part.seen === undefined) throw new Refused('no_rights', `Nobody knows which rows of ${part.name} the one who asks may see, so the question has no answer. Ask whoever looks after the map to check this source.`, part.id)
   if (new Set(parts.map(({ id }) => id)).size < parts.length) throw new Error('Two parts of a question have the same id.')
   if (letters.order !== null && !LANGUAGE.test(letters.order)) throw new Error('This is no language for an order of letters.')
-  for (const { tables } of asks) {
-    for (const { as, id } of tables) {
+  for (const question of asks) {
+    for (const { as, id } of everyTableOf(question)) {
       if (!/^[a-z][a-z0-9_]{0,30}$/.test(as)) throw new Error('A table of a question has a short name of our own.')
       if (!parts.some((part) => part.id === id)) throw new Error(`The question asks "${id}", and no part has its rows.`)
     }
@@ -162,7 +162,7 @@ function held({ parts, asks, asker, letters = LETTERS }: Together): void {
 }
 
 function written(question: CheckedQuestion, tables: ReadonlyMap<string, Omit<QuestionTable, 'alias'>>, { asker, letters = LETTERS }: Together): WrittenQuestion & { sql: string } {
-  const made = writeQuestion(duckdbSql(letters), question, new Map(question.tables.map(({ as, id }) => [as, { ...tables.get(id)!, alias: as }])), { today: question.today, person: asker })
+  const made = writeQuestion(duckdbSql(letters), question, new Map(everyTableOf(question).map(({ as, id }) => [as, { ...tables.get(id)!, alias: as }])), { today: question.today, person: asker })
   const values: string[] = []
   const sql = made.parts.map((part) => (typeof part === 'string' ? part : `$${values.push(made.values[part]!)}`)).join('')
   if (hasLongNumber(sql)) throw new Refused('numbers', sentenceOf({ ok: false, why: 'numbers' }))

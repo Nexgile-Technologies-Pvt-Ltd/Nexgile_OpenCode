@@ -9,7 +9,7 @@ import { KEY_RULE_FIELDS, type KeyReading } from '../schema/key-rules.ts'
 import type { Link, LinkEnd } from '../schema/links.ts'
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
-import { commonField, keyFields, leadingPart, sourceOfPart, type MapThing, type ThingPart } from '../schema/things.ts'
+import { commonNames, keyFields, leadingPart, sourceOfPart, type MapThing, type ThingPart } from '../schema/things.ts'
 import type { AskableLink, AskableTable } from './askable.ts'
 
 /** Fields that hold a key, and the rule by which they become the common one. */
@@ -68,8 +68,9 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
 
   const having = new Map<string, Array<{ part: AskablePart; field: string }>>()
   for (const part of parts) {
+    const commonOf = commonNames(part.own)
     for (const field of Object.keys(part.table.fields)) {
-      const common = commonField(part.own, field)
+      const common = commonOf(field)
       if (common !== undefined) having.set(common, [...(having.get(common) ?? []), { part, field }])
     }
   }

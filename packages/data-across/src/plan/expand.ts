@@ -2,7 +2,7 @@
  * A question names things and objects, and a source knows tables. Here each thing becomes the tables of its parts: the one that leads says which ones there are, and each other part that the
  * question needs is put beside it by the common key. What comes out names tables of sources alone.
  */
-import type { AskableTable, CheckedQuestion, CommonKey } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { everyOf, fieldOf, fitsWithout, formulasOf, type Gone, pathsOfKey, renamed, renamedQuestion, tableOf } from './trees.ts'
@@ -26,6 +26,8 @@ export interface UsedTable {
   } | null
   /** Conditions that its rows have to fit, whatever becomes of the line. */
   own: Expr[]
+  /** It only says which rows count, and this is the place of its choice in the question. Null: its rows are in the lines. */
+  choice: number | null
   /** The key of the thing of which it is a part. A thing is there once, whatever its source says, so of two rows with this key one counts. */
   once: CommonKey | null
   /** A row counts only when each of these tables has one with the same key. */
@@ -41,9 +43,12 @@ export interface Expanded {
   notes: string[]
 }
 
-export function expand(question: CheckedQuestion, askable: readonly AskableTable[]): Expanded {
+/** `isOnce`: whether it is known that no two rows of an object have the same key. */
+export function expand(question: CheckedQuestion, askable: readonly AskableTable[], isOnce: (object: string) => boolean): Expanded {
   const byId = new Map(askable.map((table) => [table.id, table]))
-  const used = new Map(question.tables.map(({ as, id }) => {
+  const every = everyTableOf(question)
+  const choiceOf = new Map((question.chosen ?? []).flatMap(({ tables }, at) => tables.map(({ as }) => [as, at] as const)))
+  const used = new Map(every.map(({ as, id }) => {
     const table = byId.get(id)
     if (!table) throw new Error(`The question names "${id}", and nobody gave this table to the planner.`)
     return [as, table] as const
@@ -51,7 +56,10 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   const notes = new Set<string>()
   /** The tables of the parts that are needed, by the name of the thing in the question and the name of the part. */
   const parts = new Map<string, string>()
-  let free = question.tables.length
+  let free = every.length
+  /** The key by which one row of a part counts. Null: its source has no second one. */
+  const onceOf = ({ table, key }: AskablePart): CommonKey | null =>
+    isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name))) ? null : key
   const nameOf = (as: string, part: string): string => {
     const key = `${as} ${part}`
     const known = parts.get(key)
@@ -75,9 +83,12 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   const made = renamedQuestion(question, pathOf)
   /** Of each thing in the question: the table that leads, and the one by which a link finds it. */
   const things = new Map<string, { as: string; found: string }>()
-  const plain = { own: [], once: null, needs: [] }
-  const tables = question.tables.flatMap(({ as, isOptional, on }): UsedTable[] => {
+  /** The keys of those that lead, and of the other parts. */
+  const leads = new Map<string, CommonKey>()
+  const empty = { own: [], once: null, needs: [] }
+  const tables = every.flatMap(({ as, isOptional, on }): UsedTable[] => {
     const table = used.get(as)!
+    const plain = { ...empty, choice: choiceOf.get(as) ?? null }
     /** Where these columns stand. All of them have to be in one table. */
     const placeOf = (owner: string, paths: readonly string[]): { of: string; fields: string[] } => {
       const all = paths.map(pathOf)
@@ -89,8 +100,11 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
       const { of, fields: names } = placeOf(owner, fields.map((field) => `${owner}.${field}`))
       return { of, key: { fields: names, rule: rule.by_field ? { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) } : rule } }
     }
-    const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? table.thing.parts[0]!.key : null, isOptional, on: null }
-    if (table.thing) things.set(as, { as, found: as })
+    const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : null, isOptional, on: null }
+    if (table.thing) {
+      things.set(as, { as, found: as })
+      leads.set(as, table.thing.parts[0]!.key)
+    }
     if (on === null) return [{ ...lead, isOptional: false }]
     const only = everyOf(on.only).map((one) => renamed(one, pathOf))
     const other = tableOf(on.pairs[0]![1])
@@ -109,8 +123,8 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
     // who is found by the key that its source gives each row finds one row, and never a second one of the same thing
     const isOneRow = part.table.key.length > 0 && part.table.key.every((name) => link.fields.includes(name))
     return [
-      { ...plain, needs: [], own: [], as: link.of, table: sourceTable(part.table), once: isOneRow ? null : part.key, isOptional, on: link.on },
-      { ...lead, on: { other: link.of, pairs: [], keys: { own: lead.once!, other: part.key }, only } },
+      { ...plain, needs: [], own: [], as: link.of, table: sourceTable(part.table), once: isOneRow ? null : onceOf(part), isOptional, on: link.on },
+      { ...lead, on: { other: link.of, pairs: [], keys: { own: leads.get(as)!, other: part.key }, only } },
     ]
   })
   // behind the table that leads, each part that somebody needed
@@ -124,12 +138,12 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
       if (as === undefined) return []
       keys.set(as, part.key)
       if (part.table.seen?.where) notes.add(`What "${part.name}" says about ${used.get(lead.as)!.title} stands here only for the rows that the person who asks may see there. For the others it is empty. Say so.`)
-      return isThere.has(as) ? [] : [{ as, table: sourceTable(part.table), isOptional: true, on: { other: lead.as, pairs: [], keys: { own: part.key, other: thing.parts[0]!.key }, only: [] }, own: [], once: part.key, needs: [] }]
+      return isThere.has(as) ? [] : [{ as, table: sourceTable(part.table), isOptional: true, on: { other: lead.as, pairs: [], keys: { own: part.key, other: thing.parts[0]!.key }, only: [] }, own: [], once: onceOf(part), needs: [], choice: lead.choice }]
     })
     return [lead, ...others]
   })
   const sure = inner(all, made, things)
-  whole(sure, things, keys, (as) => used.get(as)!.title)
+  whole(sure, things, { leads, parts: keys }, (as) => used.get(as)!.title)
   return { tables: sure, question: made, notes: [...notes] }
 }
 
@@ -148,16 +162,20 @@ const goneIn = (tables: readonly UsedTable[], as: string): Gone => ({
 /**
  * A condition that no line without a row of a table can fit makes LEFT JOIN a JOIN: the line would go anyway. So its rows can be chosen in the source, and its keys make the other parts smaller.
  */
-function inner(tables: readonly UsedTable[], { where }: CheckedQuestion, things: ReadonlyMap<string, { as: string; found: string }>): UsedTable[] {
+function inner(tables: readonly UsedTable[], { where, chosen = [] }: CheckedQuestion, things: ReadonlyMap<string, { as: string; found: string }>): UsedTable[] {
   const isNeeded = new Set<string>()
+  const conditions = [where, ...chosen.map((one) => one.where)].flatMap(everyOf)
+  const choiceOf = new Map(tables.map(({ as, choice }) => [as, choice]))
+  /** A row that has to have no partner needs nobody. */
+  const needsOther = ({ choice, on }: UsedTable): boolean => choice === null || choiceOf.get(on!.other) === choice || !chosen[choice]!.isNot
   for (const { as } of tables) {
     const gone = goneIn(tables, as)
-    if (everyOf(where).some((part) => columnsIn(part).some(gone.isGone) && !fitsWithout(part, gone))) isNeeded.add(as)
+    if (conditions.some((part) => columnsIn(part).some(gone.isGone) && !fitsWithout(part, gone))) isNeeded.add(as)
   }
   // the one that leads and the one by which it is found are there together
   for (const { as, found } of things.values()) if (isNeeded.has(found)) isNeeded.add(as)
   // who is there needs the one by which it was found
-  for (const { as, on, isOptional } of [...tables].reverse()) if (on && (isNeeded.has(as) || !isOptional)) isNeeded.add(on.other)
+  for (const one of [...tables].reverse()) if (one.on && (isNeeded.has(one.as) || !one.isOptional) && needsOther(one)) isNeeded.add(one.on.other)
   for (const { as, found } of things.values()) if (isNeeded.has(found)) isNeeded.add(as)
   return tables.map((one) => (one.on !== null && one.isOptional && isNeeded.has(one.as) ? { ...one, isOptional: false } : one))
 }
@@ -166,7 +184,7 @@ function inner(tables: readonly UsedTable[], { where }: CheckedQuestion, things:
  * A thing that a line can be without (LEFT JOIN) is there whole or not at all: with the one that leads, and with what stands behind ON about any of its parts. So a row of one part counts only
  * when the other one is there too, and the line never shows half of a customer.
  */
-function whole(tables: readonly UsedTable[], things: ReadonlyMap<string, { as: string; found: string }>, keys: ReadonlyMap<string, CommonKey>, titleOf: (as: string) => string): void {
+function whole(tables: readonly UsedTable[], things: ReadonlyMap<string, { as: string; found: string }>, { leads, parts: keys }: Readonly<Record<'leads' | 'parts', ReadonlyMap<string, CommonKey>>>, titleOf: (as: string) => string): void {
   const byName = new Map(tables.map((one) => [one.as, one]))
   for (const { as, found } of things.values()) {
     const [lead, first] = [byName.get(as)!, byName.get(found)!]
@@ -181,11 +199,11 @@ function whole(tables: readonly UsedTable[], things: ReadonlyMap<string, { as: s
       else if (only === undefined || (others.length === 0 && only === found)) (first === lead ? left : first.on!.only).push(expr)
       else if (named.length === 1 && !fitsWithout(expr, goneIn(tables, only))) {
         byName.get(only)!.own.push(expr)
-        lead.needs.push({ as: only, own: lead.once!, other: keys.get(only)! })
+        lead.needs.push({ as: only, own: leads.get(as)!, other: keys.get(only)! })
       } else throw new NoPlan('not_possible', `A condition behind ON compares what two sources say about "${titleOf(as)}", or takes the ones of which a source knows nothing. Put this condition behind WHERE, or begin the question with this table.`)
     }
     lead.on.only = left
-    if (first !== lead) first.needs.push({ as, own: keys.get(found)!, other: lead.once! })
+    if (first !== lead) first.needs.push({ as, own: keys.get(found)!, other: leads.get(as)! })
   }
 }
 

@@ -1,5 +1,5 @@
 /** Makes the plan of a question (`types.ts` says what a plan is, and docs/agents/questions-across.md how it is made). */
-import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { expand, type Expanded, isAlone, listed } from './expand.ts'
 import { type Group, type Grouped, groupsOf } from './groups.ts'
@@ -17,20 +17,21 @@ export function planQuestion(given: ToPlan): PlanResult {
   }
 }
 
-function planned({ question, tables, rowsOf = () => null, limits: changed = {} }: ToPlan): Plan {
+function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, limits: changed = {} }: ToPlan): Plan {
   const limits: PlanLimits = { ...PLAN_LIMITS, ...changed }
-  const expanded = expand(question, tables)
+  const expanded = expand(question, tables, isOnce)
   const notes = [...question.notes, ...expanded.notes]
-  const grouped = groupsOf(expanded.tables, expanded.question)
+  const grouped = groupsOf(expanded.tables, expanded.question, canChoose)
   const { groups } = grouped
-  if (groups.length === 1) return { parts: [alone(question, expanded, groups[0]!, rowsOf)], steps: [['p0']], needs: [], last: null, columns: question.columns, limits, notes }
+  // a thing of which its source may have two rows is made one here, also when nobody else is asked
+  if (groups.length === 1 && !isAlone(groups[0]!.tables[0]!)) return { parts: [alone(question, expanded, groups[0]!, rowsOf)], steps: [['p0']], needs: [], last: null, columns: question.columns, limits, notes }
 
   const { last, parts, once, needs } = divided(expanded.question, grouped)
   const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf)]))
   const first = firstLines(expanded.question, grouped, last)
   const { keys, steps } = ordered(groups, sizes, limits, first !== null)
   tooLarge(parts, keys, sizes, limits)
-  const pairsOf = (id: string) => last.tables.find((one) => one.id === id)!.on!.pairs
+  const pairsOf = (id: string) => everyTableOf(last).find((one) => one.id === id)!.on!.pairs
   return {
     parts: parts.map((part): PlanPart => {
       const { group } = part
@@ -52,14 +53,15 @@ function planned({ question, tables, rowsOf = () => null, limits: changed = {} }
 
 /** Everything lies in one source. Its database is asked as it always was, and a question without a thing stays the very same one. */
 function alone(question: CheckedQuestion, { question: made, tables }: Expanded, group: Group, rowsOf: (object: string) => number | null): PlanPart {
-  const isSame = question.tables.length === tables.length && question.tables.every(({ id }, at) => tables[at]!.table.id === id)
+  const every = everyTableOf(question)
+  const isSame = every.length === tables.length && every.every(({ id }, at) => tables[at]!.table.id === id)
   const asks: CheckedQuestion = isSame ? question : { ...made, tables: tables.map(({ as, table, isOptional }) => ({ as, id: table.id, isOptional, on: null })) }
   return { id: 'p0', connection: group.connection, title: titleOf(group), asks, tables: tablesOf(group), keys: null, fields: {}, made: [], once: null, isFirstLines: false, expected: sizeOf(group, rowsOf).rows }
 }
 
 const titleOf = ({ tables }: Group): string => listed([...new Set(tables.map(({ table }) => table.title))])
-const tablesOf = ({ tables }: Group): PlanTable[] => {
-  const all = new Map(tables.map(({ table: { connection: _connection, ...table } }) => [table.id, table]))
+const tablesOf = ({ tables, chosen }: Group): PlanTable[] => {
+  const all = new Map([tables, ...chosen.map((one) => one.tables)].flat().map(({ table: { connection: _connection, ...table } }) => [table.id, table]))
   return [...all.values()]
 }
 
@@ -71,7 +73,7 @@ function divided(question: CheckedQuestion, grouped: Grouped): Divided {
   const added = functions.filter(({ name }) => name === 'sum' || name === 'average' || name === 'count')
   // without a sum or a count each part gives each of its different rows once already
   if (added.length === 0 || added.some((one) => one.name === 'average' && divides(one))) return plain
-  const canSum = grouped.groups.filter(({ tables }) => !tables.some(isAlone))
+  const canSum = grouped.groups.filter(({ tables, choice }) => choice === null && !tables.some(isAlone))
   const ofGroup = ({ id }: Group): number => added.reduce((sum, one) => {
     const { value, when } = takes(one)
     const paths = [...(value ? columnsIn(value) : []), ...(when ? columnsIn(when) : [])]
@@ -97,7 +99,7 @@ function hasOwnKey({ group, keyPaths }: Part): boolean {
 /** The list begins with the rows of one part, no other part takes a line away, and nothing is left to look at: so its source can say which rows are the first ones. */
 function firstLines(question: CheckedQuestion, { groups, groupOf, where }: Grouped, last: CheckedQuestion): { part: string; order(part: Part): CheckedQuestion['order'] } | null {
   const [lead, ...others] = groups as [Group, ...Group[]]
-  if (question.isGrouped || where.length > 0 || others.some(({ isOptional }) => !isOptional) || isAlone(lead.tables[0]!) || last.limit !== question.limit) return null
+  if (question.isGrouped || where.length > 0 || others.some(({ isOptional, choice }) => !isOptional || choice !== null) || isAlone(lead.tables[0]!) || last.limit !== question.limit) return null
   const keys = question.order.map(({ by }) => ('key' in by ? question.keys[by.key]! : null))
   // which letters come first is another matter in each database
   const isText = (path: string): boolean => { const field = lead.tables.find(({ as }) => as === tableOf(path))!.table.fields[path.slice(path.indexOf('.') + 1)]!; return field.type === 'string' && field.format === undefined }

@@ -7,7 +7,7 @@ import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
 import type { CommonKey } from './things.ts'
 import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
-import type { AskedJoin, AskedTableName } from './parse.ts'
+import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
 
 export interface UsedTable {
@@ -55,9 +55,12 @@ export class Scope {
   readonly used: UsedTable[] = []
   readonly joins = new Map<UsedTable, JoinedBy>()
   readonly askable: Askable
+  /** So many tables of the query have a name already. */
+  private readonly before: number
 
-  constructor(askable: Askable) {
+  constructor(askable: Askable, before = 0) {
     this.askable = askable
+    this.before = before
   }
 
   tableNamed({ name, from, to }: Pick<AskedTableName, 'name'> & Spot): AskableTable {
@@ -74,13 +77,13 @@ export class Scope {
     const called = asked.as ?? asked.name
     if (this.used.some((one) => wordOf(one.called) === wordOf(called))) fail('two_meanings', `Two tables are called "${called}" here. Give each of them a name of its own: FROM ${table.name} AS a.`, asked)
     if (table.seen === null) fail('no_rows', `The person who asks may see no row of "${table.name}". Say so, and do not look for another way.`, asked)
-    const used = { as: `t${this.used.length}`, called, table, isOptional }
+    const used = { as: `t${this.before + this.used.length}`, called, table, isOptional }
     this.used.push(used)
     return used
   }
 
   /** The link along which the new table belongs to one before it. `pairs`: what stands in ON, as columns that are equal. */
-  link(own: UsedTable, pairs: Array<readonly [UsedColumn, UsedColumn]> | null, spot: AskedJoin): JoinedBy {
+  link(own: UsedTable, pairs: ReadonlyArray<readonly [UsedColumn, UsedColumn]> | null, spot: Spot): JoinedBy {
     const others = this.used.filter((one) => one !== own)
     const ways = others.flatMap((other) => this.askable.links.flatMap((link): JoinedBy[] => {
       const sides = [[link.from, link.to, true], [link.to, link.from, false]] as const
@@ -110,10 +113,16 @@ export class Scope {
     return [...new Set(this.askable.links.flatMap(({ from, to }) => (from.table === table.id ? [to.table] : to.table === table.id ? [from.table] : [])))].map(queryName)
   }
 
-  usedNamed(name: string, spot: Spot): UsedTable {
+  private usedIfAny(name: string): UsedTable | undefined {
     const wanted = wordOf(name)
-    const hit = this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
-    return hit ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
+    return this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
+  }
+  /** Whether this name, with its table in front or not, is one of this query. */
+  has(table: string | null, name: string): boolean {
+    return table === null ? this.columnsNamed(name, this.used).length > 0 : this.usedIfAny(table) !== undefined
+  }
+  usedNamed(name: string, spot: Spot): UsedTable {
+    return this.usedIfAny(name) ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
   }
   private only<T>(all: readonly T[]): T | undefined {
     return all.length === 1 ? all[0] : undefined

@@ -91,6 +91,10 @@ export interface ToPlan {
   tables: readonly AskableTable[]
   /** About how many rows an object has, as its source or the last look at it says. Null: nobody knows. */
   rowsOf?: (object: string) => number | null
+  /** Whether it is known that no two rows of an object have the same key as the part of a thing. Then its source can add up and choose the first lines itself. Without it, only a key that is made by no rule is taken as one. */
+  isOnce?: (object: string) => boolean
+  /** Whether the database of a connection can choose the rows of one table by those of another one in the same question (`EXISTS`). One of documents cannot, and then the two are asked one after the other. Without it all of them can. */
+  canChoose?: (connection: string) => boolean
   limits?: Partial<PlanLimits>
 }
 

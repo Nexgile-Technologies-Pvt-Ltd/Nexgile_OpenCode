@@ -1,7 +1,7 @@
 /** A thing that lies in several sources as a table of a question: which fields it has, which part has each of them, and how the links of the map lead to it. */
 import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { askableOf, checkQuestion, type MapEntries } from '../index.ts'
+import { askableOf, checkQuestion, type MapEntries, QUERY_RULES, rulesFor, tellNamed, tellTables } from '../index.ts'
 
 const COMPANY = fixture('one-customer')
 /** Two of its things have the id of an object, and a name in a question means one of the two. */
@@ -58,6 +58,18 @@ describe('a thing as a table', () => {
   test('a part whose partners a match finds is none of a package', () => {
     const { crm, erp } = COMPANY.things!.customer!.in
     expect(customerOf(world(thing({ in: { crm, erp, support: { object: 'client', key: 'ref', match: 'by-name' } } }))).thing!.parts.map(({ name }) => name)).toEqual(['crm', 'erp'])
+  })
+})
+
+describe('what a model is told', () => {
+  test('a thing brings several systems together, and a question over several sources has two rules more', () => {
+    const { text } = tellTables(world(), ['how much did our customers buy'], 1_000_000)
+    expect(text).toContain('## customer: Customer\nA company that buys from us. Each system has its own number for it, and all of them mean the same one. One row for each account_no. It brings together what crm, erp and support say about it.')
+    expect(text).toContain('- invoice JOIN customer ON invoice.customer_no = customer.account_no: several rows of invoice for one of customer')
+    expect(rulesFor(world())).toContain('except behind EXISTS')
+    expect(rulesFor(world()).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 2)
+    expect(rulesFor(askableOf(COMPANY, ALL, NOW, ROLES))).toBe(QUERY_RULES)
+    expect(tellNamed(world(), ['plant']).text).toContain('It brings together what erp and freight say about it.')
   })
 })
 

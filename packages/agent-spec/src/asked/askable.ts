@@ -73,6 +73,8 @@ export interface Askable {
   links: readonly AskableLink[]
   numbers: readonly AskableNumber[]
   examples: readonly AskableExample[]
+  /** A question may go to several sources. Then it may also say which rows count by what stands in another table (`EXISTS`), because nobody can put the lines of two sources together first. */
+  isAcross?: true
 }
 
 export interface MapEntries {
@@ -138,7 +140,7 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
-  return { tables, links, numbers, examples }
+  return { tables, links, numbers, examples, ...(across !== undefined && { isAcross: true as const }) }
 }
 
 /** A link that somebody made for a thing comes before one that goes to its part in one source. */

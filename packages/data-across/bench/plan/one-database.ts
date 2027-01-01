@@ -2,7 +2,7 @@
  * The same company in one database that holds all tables, so that an answer over three sources can be held against it. What is worked out here in a plain program, and not by the planner: who
  * sees which rows, what a customer is, which day a time has by the clock of its source, and which rows have the same key.
  */
-import type { AskableTable, CheckedQuestion, CommonKey } from '@nexgile/agent-spec/asked'
+import { type AskableTable, type CheckedQuestion, type CheckedTable, type CommonKey, everyTableOf } from '@nexgile/agent-spec/asked'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import type { Part, Row, Together } from '../../src/join/index.ts'
@@ -55,17 +55,15 @@ export function inOneDatabase(questions: readonly CheckedQuestion[], tables: rea
     return name
   }
   const asks = questions.map((question): CheckedQuestion => {
-    const idOf = (as: string): string => question.tables.find((one) => one.as === as)!.id
-    return {
-      ...question,
-      tables: question.tables.map((one) => {
-        if (!one.on?.keys) return one
-        const other = one.on.pairs[0]![1].split('.')[0]!
-        return { ...one, on: { pairs: [[`${one.as}.${keyIn(one.id, one.on.keys.own)}`, `${other}.${keyIn(idOf(other), one.on.keys.other)}`]], only: one.on.only } }
-      }),
+    const idOf = (as: string): string => everyTableOf(question).find((one) => one.as === as)!.id
+    const byKey = (one: CheckedTable): CheckedTable => {
+      if (!one.on?.keys) return one
+      const other = one.on.pairs[0]![1].split('.')[0]!
+      return { ...one, on: { pairs: [[`${one.as}.${keyIn(one.id, one.on.keys.own)}`, `${other}.${keyIn(idOf(other), one.on.keys.other)}`]], only: one.on.only } }
     }
+    return { ...question, tables: question.tables.map(byKey), ...(question.chosen && { chosen: question.chosen.map((one) => ({ ...one, tables: one.tables.map(byKey) })) }) }
   })
-  const used = new Set(asks.flatMap(({ tables }) => tables.map(({ id }) => id)))
+  const used = new Set(asks.flatMap((one) => everyTableOf(one).map(({ id }) => id)))
   const parts = tables.filter(({ id }) => used.has(id)).map((table): Part => {
     const keys = (made.get(table.id) ?? []).map(({ name, key }) => ({ field: name, of: key.fields, rule: key.rule }))
     return {

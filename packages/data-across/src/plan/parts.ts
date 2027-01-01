@@ -8,7 +8,7 @@
  *   and so they are a group here. Only one part does so, because two of them would count the rows of each other.
  * - **Nothing else.** An order and a limit stay, except for the first lines of a list that no other part can make shorter.
  */
-import type { CheckedColumn, CheckedKey, CheckedQuestion, CommonKey, DayPart } from '@nexgile/agent-spec/asked'
+import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn, type Columns } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
@@ -112,11 +112,11 @@ export class Part {
   }
 
   asks(question: CheckedQuestion, limit: number, first?: { order: CheckedQuestion['order']; limit: number }): CheckedQuestion {
-    const [lead, ...others] = this.group.tables as [UsedTable, ...UsedTable[]]
+    const { tables: [lead, ...others], where, chosen } = this.group as Group & { tables: [UsedTable, ...UsedTable[]] }
     return {
       isPart: true,
-      tables: [{ as: lead.as, id: lead.table.id, isOptional: false, on: null }, ...others.map(({ as, table, isOptional, on }) => ({ as, id: table.id, isOptional, on: { pairs: [...on!.pairs], only: together(on!.only) } }))],
-      where: together(this.group.where),
+      tables: [{ as: lead.as, id: lead.table.id, isOptional: false, on: null }, ...others.map((one) => inSource(one))], where: together(where),
+      ...(chosen.length > 0 && { chosen: chosen.map(({ isNot, tables: [first, ...more], only, where }): CheckedChoice => ({ isNot, tables: [inSource({ ...first!, on: { ...first!.on!, only } }), ...more.map((one) => inSource(one))], where: together(where) })) }),
       keys: this.keys, isGrouped: this.mode !== 'rows', columns: this.columns, having: null, order: first?.order ?? [], limit: first?.limit ?? limit, today: question.today,
       used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
     }
@@ -135,6 +135,9 @@ export class Part {
   }
 }
 
+/** As the question to its own source names it. */
+const inSource = ({ as, table, isOptional, on }: UsedTable): CheckedTable => ({ as, id: table.id, isOptional, on: { pairs: [...on!.pairs], only: together(on!.only) } })
+
 export interface Divided {
   parts: Part[]
   /** Keys of which each value counts once. */
@@ -145,12 +148,12 @@ export interface Divided {
 }
 
 /** `sums`: the part that gives sums in place of rows, if there is one. */
-export function divide(question: CheckedQuestion, { groups, groupOf, where }: Grouped, sums: Group | null): Divided {
+export function divide(question: CheckedQuestion, { groups, groupOf, where, ofChoice }: Grouped, sums: Group | null): Divided {
   const functions = formulasOf(question).flatMap(functionsIn)
   // of an answer with groups in which nothing is added up and no line is counted, a row that stands there twice says nothing new
   const isSame = question.isGrouped && functions.every(({ name }) => name === 'min' || name === 'max' || name === 'count_different')
   const showsTime = new Set(question.isGrouped ? [] : question.keys.flatMap((key) => (key.kind === 'field' ? [key.field] : [])))
-  const parts = new Map(groups.map((group) => [group.id, new Part(group, group === sums ? 'sums' : isSame && !group.tables.some(isAlone) ? 'different' : 'rows', showsTime)]))
+  const parts = new Map(groups.map((group) => [group.id, new Part(group, group === sums ? 'sums' : (isSame || group.choice !== null) && !group.tables.some(isAlone) ? 'different' : 'rows', showsTime)]))
   const partAt = (path: string): Part => parts.get(groupOf.get(tableOf(path))!.id)!
   const column = (path: string): string => partAt(path).column(path)
   const inLast = (expr: Expr): Expr => renamed(expr, column)
@@ -161,7 +164,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where }: Gr
   }
 
   // the keys come first: they are what every part has to give
-  const tables = groups.map(({ id, tables: [lead], other, isOptional, only }): CheckedQuestion['tables'][number] => {
+  const tables = groups.map(({ id, tables: [lead], other, isOptional, isNot, only }): CheckedQuestion['tables'][number] => {
     const { on, as } = lead!
     if (on === null) return { as: id, id, isOptional: false, on: null }
     const [mine, theirs] = [parts.get(id)!, parts.get(other!)!]
@@ -169,8 +172,10 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where }: Gr
       ? [[mine.common(on.keys.own.fields.map((field) => `${as}.${field}`), on.keys.own.rule), theirs.common(on.keys.other.fields.map((field) => `${on.other}.${field}`), on.keys.other.rule)] as const]
       // a number in one source and a text in the other: both are read as keys are
       : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] as const : [mine.common([own], {}), theirs.common([one], {})] as const))
-    return { as: id, id, isOptional, on: { pairs, only: together(only.map(inLast)) } }
+    return { as: id, id, isOptional: isOptional && !isNot, on: { pairs, only: together(only.map(inLast)) } }
   })
+  const ofLines = tables.filter((_, at) => groups[at]!.choice === null)
+  const chosen = (question.chosen ?? []).map(({ isNot }, choice): CheckedChoice => ({ isNot, tables: tables.filter((_, at) => groups[at]!.choice === choice), where: together(ofChoice[choice]!.map(inLast)) })).filter((one) => one.tables.length > 0)
   const commonOf = (as: string, { fields, rule }: CommonKey): string => parts.get(groupOf.get(as)!.id)!.common(fields.map((field) => `${as}.${field}`), rule)
   const needs = groups.flatMap(({ tables: [lead] }) => lead!.needs.map((one) => ({ own: commonOf(lead!.as, one.own), other: commonOf(one.as, one.other) })))
   const once = groups.flatMap(({ tables: [lead] }) => (lead!.once ? [commonOf(lead!.as, lead!.once)] : []))
@@ -198,7 +203,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where }: Gr
   return {
     parts: [...parts.values()], once, needs: needs.sort((a, b) => Number(once.includes(b.own)) - Number(once.includes(a.own))),
     last: {
-      tables, where: together(where.map(inLast)), keys, isGrouped: question.isGrouped,
+      tables: ofLines, where: together(where.map(inLast)), ...(chosen.length > 0 && { chosen }), keys, isGrouped: question.isGrouped,
       columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) } } : one)),
       having: question.having && formula(question.having),
       order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: formula(one.by.formula) } } : one)),

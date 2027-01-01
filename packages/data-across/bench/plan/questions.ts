@@ -40,6 +40,29 @@ function condition(roll: Dice, tables: ReadonlyArray<readonly [string, string]>,
   return chance(0.15) ? `not (${a})` : chance(0.6) ? `${a} and ${b}` : `(${a} or ${b})`
 }
 
+type Pairs = ReadonlyArray<readonly [string, string]>
+const waysFrom = (table: string): Array<{ to: string; on: Pairs }> => LINKS.flatMap(([from, to, on]) => (from === table ? [{ to, on }] : to === table ? [{ to: from, on: on.map(([a, b]) => [b, a] as const) }] : []))
+
+/** `exists (select 1 from ticket x0 join contact y0 on … where x0.client_no = a.kunnr and …)` */
+function choice(roll: Dice, tables: ReadonlyArray<readonly [string, string]>, at: number): string | null {
+  const { one, chance } = roll
+  const [table, as] = one(tables)
+  const ways = waysFrom(table)
+  if (ways.length === 0) return null
+  const way = one(ways)
+  const [own, other] = [`x${at}`, `y${at}`]
+  const inside: Array<readonly [string, string]> = [[way.to, own]]
+  const more = chance(0.35) ? waysFrom(way.to) : []
+  const join = more.length > 0 ? one(more) : null
+  if (join) inside.push([join.to, other])
+  const isNot = chance(0.35) ? 'not ' : ''
+  const [[mine, theirs]] = way.on as [readonly [string, string]]
+  const conditions = chance(0.85) ? [condition(roll, inside, 1)] : []
+  const joined = join ? `${join.to} ${other} join ${way.to} ${own} on ${join.on.map(([a, b]) => `${own}.${a} = ${other}.${b}`).join(' and ')}` : `${way.to} ${own}`
+  if (way.on.length === 1 && chance(0.4)) return `${as}.${mine} ${isNot}in (select ${own}.${theirs} from ${joined}${conditions.length > 0 ? ` where ${conditions.join(' and ')}` : ''})`
+  return `${isNot}exists (select 1 from ${joined} where ${[...way.on.map(([a, b]) => `${own}.${b} = ${as}.${a}`), ...conditions].join(' and ')})`
+}
+
 /** One question. It may be wrong, as those of a model are. */
 export function askThree(seed: number): string {
   const roll = dice(seed)
@@ -50,17 +73,20 @@ export function askThree(seed: number): string {
   const most = one([1, 1, 2, 2, 3])
   for (let tried = 0; joins.length < most && tried < 12; tried++) {
     const [table, as] = one(tables)
-    const ways = LINKS.flatMap(([from, to, on]) => (from === table ? [{ to, on }] : to === table ? [{ to: from, on: on.map(([a, b]) => [b, a] as const) }] : []))
+    const ways = waysFrom(table)
     if (ways.length === 0) continue
     const way = one(ways)
     const own = 'abcdef'[tables.length]!
     const pairs = way.on.map(([mine, theirs]) => `${own}.${theirs} = ${as}.${mine}`)
     // for some of them a condition that belongs to the link and not to the line
-    if (chance(0.25)) pairs.push(condition(roll, chance(0.8) ? [[way.to, own]] : [[way.to, own], [table, as]], 1))
+    if (chance(0.25)) pairs.push(condition(roll, chance(0.7) ? [[way.to, own]] : chance(0.5) ? [[way.to, own], [table, as]] : [[way.to, own], ...tables], 1))
     joins.push(`${chance(0.45) ? 'left join' : 'join'} ${way.to} ${own} on ${pairs.join(' and ')}`)
     tables.push([way.to, own])
   }
-  const where = chance(0.6) ? ` where ${condition(roll, tables)}` : ''
+  const plain = chance(0.6) ? [condition(roll, tables)] : []
+  const choices = Array.from({ length: one([0, 0, 1, 1, 2]) }, (_, at) => choice(roll, tables, at)).filter((made) => made !== null)
+  const conditions = [...(plain.length > 0 && choices.length > 0 ? [`(${plain[0]!})`] : plain), ...choices]
+  const where = conditions.length > 0 ? ` where ${conditions.join(' and ')}` : ''
   const fields = tables.flatMap(([table, as]) => Object.entries(FIELDS[table]!).map(([name, [sort]]) => ({ path: `${as}.${name}`, sort, table, as })))
   const from = `from ${first} a ${joins.join(' ')}${where}`
   if (chance(0.25)) {

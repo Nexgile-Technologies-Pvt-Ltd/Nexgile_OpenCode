@@ -23,7 +23,7 @@ describe('a question over two and three sources', () => {
         const text = askThree(seed * 1_000_000 + at)
         const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: 2_000 })
         if (!checked.ok) continue
-        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : counts, limits: at % 3 === 1 ? { keys: 10 } : {} })
+        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : counts, canChoose: () => at % 4 !== 0, isOnce: () => at % 5 === 0, limits: at % 3 === 1 ? { keys: 10 } : {} })
         if (!made.ok) refused.push(`${text}\n${made.message}`)
         else if (made.plan.last !== null) found.push({ text, question: checked.question, plan: made.plan })
       }

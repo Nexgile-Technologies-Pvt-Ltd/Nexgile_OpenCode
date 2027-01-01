@@ -1,4 +1,5 @@
 /** The sources of the made-up company as databases of this program, so that a plan can be run without a server. Each of them is asked with the query that a database would get. */
+import { everyTableOf } from '@nexgile/agent-spec/asked'
 import { type DuckDBConnection, DuckDBInstance } from '@duckdb/node-api'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import { type QuestionTable, writeQuestion } from '@nexgile/agent-ontology/questions'
@@ -42,7 +43,7 @@ export class MadeUpSources {
     }
   }
   async ask(part: PlanPart, among: AmongKeys | null): Promise<Row[]> {
-    const tables = new Map(part.asks.tables.map(({ as, id }) => [as, this.tableOf(part.tables.find((one) => one.id === id)!, as)]))
+    const tables = new Map(everyTableOf(part.asks).map(({ as, id }) => [as, this.tableOf(part.tables.find((one) => one.id === id)!, as)]))
     const written = writeQuestion(duckdbSql(LETTERS), part.asks, tables, { today: part.asks.today, person: { id: 'u-1', email: 'mia@acme.test' }, ...(among && { among: { ...among, engine: 'duckdb' } }) })
     const values: string[] = []
     const sql = written.parts.map((one) => (typeof one === 'string' ? one : `$${values.push(written.values[one]!)}`)).join('')

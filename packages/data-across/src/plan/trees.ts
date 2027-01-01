@@ -55,6 +55,7 @@ export function renamedQuestion(question: CheckedQuestion, to: (path: string) =>
   return {
     ...question,
     where: question.where && expr(question.where),
+    ...(question.chosen && { chosen: question.chosen.map((one) => ({ ...one, where: one.where && expr(one.where) })) }),
     keys: question.keys.map((key): CheckedKey => (key.kind === 'choice' ? { ...key, cases: key.cases.map(({ when, then }) => ({ when: expr(when), then })) } : key.kind === 'number' ? { ...key, expr: expr(key.expr) } : { ...key, field: to(key.field) })),
     columns: question.columns.map((column) => ('formula' in column.from ? { ...column, from: { formula: expr(column.from.formula) } } : column)),
     having: question.having && expr(question.having),
