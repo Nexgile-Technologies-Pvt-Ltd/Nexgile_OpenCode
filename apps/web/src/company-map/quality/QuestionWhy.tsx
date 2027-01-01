@@ -57,7 +57,7 @@ export function QuestionWhy({ client, org: { orgId, slug }, question, mayWrite, 
         <dt className="text-secondary">{t('companyMap.quality.column.known')}</dt>
         <dd className="min-w-0 wrap-anywhere" data-known="">
           {known.kind === 'page' && known.page ? <ShellLink href={keptPagesPath(slug, known.page.id)} className={LINK}><bdi>{known.page.title}</bdi></ShellLink>
-            : known.kind === 'rows' ? <ul role="list" className="flex max-h-60 flex-col overflow-y-auto">{known.rows.map(({ label, is }, at) => <li key={at}><bdi>{label === '' ? '–' : label}</bdi>: <span className="tabular-nums">{numberWords(is)}</span></li>)}</ul>
+            : known.kind === 'rows' ? <ul role="list" tabIndex={0} aria-label={t('companyMap.quality.column.known')} className="flex max-h-60 flex-col overflow-y-auto rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">{known.rows.map(({ label, is }, at) => <li key={at}><bdi>{label === '' ? '–' : label}</bdi>: <span className="tabular-nums">{numberWords(is)}</span></li>)}</ul>
               : knownWords(known, t)}
         </dd>
         {card && last?.verdict !== 'right' && <><dt className="text-secondary">{t('companyMap.quality.column.now')}</dt><dd className="min-w-0 wrap-anywhere" data-now="">{cardWords(card, t)}</dd></>}
@@ -66,15 +66,15 @@ export function QuestionWhy({ client, org: { orgId, slug }, question, mayWrite, 
       {no && <WhyNot no={no} />}
       {error !== null && <div data-refused=""><RequestError problem={qualityProblem(error)} /></div>}
       {card && <DataAnswerCard card={card} hasTitle isStatementClosed />}
-      {!busy && mayCount && card === null && (last.verdict !== 'wrong' || no !== null || error !== null) && <SecondaryButton className="self-start" onClick={count} data-count-again="">{t(no || error !== null ? 'cloud.common.tryAgain' : 'companyMap.quality.showAnswer')}</SecondaryButton>}
+      {!busy && mayCount && card === null && (last.verdict !== 'wrong' || no !== null || error !== null) && <SecondaryButton className="self-start max-sm:min-h-11" onClick={count} data-count-again="">{t(no || error !== null ? 'cloud.common.tryAgain' : 'companyMap.quality.showAnswer')}</SecondaryButton>}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="min-w-0 text-label-sm text-secondary wrap-anywhere">
           {t('companyMap.quality.from', { name: addedBy?.name ?? t('companyMap.quality.somebody'), time: formatDateTime(changedAt) })}{last && ` ${t('companyMap.quality.askedAt', { time: formatDateTime(last.at) })}`}
         </p>
         {mayWrite && (
           <div className="flex flex-wrap gap-2">
-            <SecondaryButton aria-haspopup="dialog" onClick={onChange} data-change-question="">{t('companyMap.quality.change')}</SecondaryButton>
-            <SecondaryButton aria-haspopup="dialog" onClick={() => setLeaving(true)} data-remove-question="">{t('companyMap.quality.remove')}</SecondaryButton>
+            <SecondaryButton aria-haspopup="dialog" className="max-sm:min-h-11" onClick={onChange} data-change-question="">{t('companyMap.quality.change')}</SecondaryButton>
+            <SecondaryButton aria-haspopup="dialog" className="max-sm:min-h-11" onClick={() => setLeaving(true)} data-remove-question="">{t('companyMap.quality.remove')}</SecondaryButton>
           </div>
         )}
       </div>

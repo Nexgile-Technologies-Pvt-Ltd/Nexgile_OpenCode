@@ -61,8 +61,8 @@ export default function QualityPage({ rest }: MapTabProps) {
 function MeasureButton({ state, value: { running, may } }: { state: QualityState; value: MapQuality }) {
   const { t } = useTranslation()
   if (running && !running.mayStop) return null
-  if (running) return <SecondaryButton className="gap-1.5" disabled={state.step.busy} onClick={state.stop} data-stop-measure=""><Square aria-hidden="true" className="size-4" />{t('companyMap.quality.stop')}</SecondaryButton>
-  return <PrimaryButton className="gap-1.5" disabled={state.step.busy || !may.measure} onClick={state.measure} data-measure-now=""><Gauge aria-hidden="true" className="size-4" />{t('companyMap.quality.measure')}</PrimaryButton>
+  if (running) return <SecondaryButton className="gap-1.5 max-sm:min-h-11" disabled={state.step.busy} onClick={state.stop} data-stop-measure=""><Square aria-hidden="true" className="size-4" />{t('companyMap.quality.stop')}</SecondaryButton>
+  return <PrimaryButton className="gap-1.5 max-sm:min-h-11" disabled={state.step.busy || !may.measure} onClick={state.measure} data-measure-now=""><Gauge aria-hidden="true" className="size-4" />{t('companyMap.quality.measure')}</PrimaryButton>
 }
 
 function HowRight({ state, value, mayApprove, setModelHref }: { state: QualityState; value: MapQuality; mayApprove: boolean; setModelHref: string | null }) {

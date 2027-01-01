@@ -47,8 +47,8 @@ export function WhatWaits({ gate, isMeasured, slug, isShown, onShow, onLet }: { 
         <p id={id} className="text-label font-semibold wrap-anywhere">{first}</p>
         <p className="text-label wrap-anywhere">{others.join(' ')}</p>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
-          {isWorse && gate.worse > 0 && !isShown && <SecondaryButton onClick={onShow} data-show-worse="">{t('companyMap.quality.gate.see', { count: gate.worse })}</SecondaryButton>}
-          {mayLetCount && <SecondaryButton ref={button} aria-haspopup="dialog" onClick={() => setAsked(gate)} data-let-count="">{t(`companyMap.quality.gate.let.${way}`)}</SecondaryButton>}
+          {isWorse && gate.worse > 0 && !isShown && <SecondaryButton className="max-sm:min-h-11" onClick={onShow} data-show-worse="">{t('companyMap.quality.gate.see', { count: gate.worse })}</SecondaryButton>}
+          {mayLetCount && <SecondaryButton ref={button} aria-haspopup="dialog" className="max-sm:min-h-11" onClick={() => setAsked(gate)} data-let-count="">{t(`companyMap.quality.gate.let.${way}`)}</SecondaryButton>}
           {version && <ShellLink href={mapPath(slug, 'versions', String(new URLSearchParams({ ...(counts.version && { from: counts.version.at }), to: version.at })))} className={`${LINK} text-label`} data-what-changed="">{t('companyMap.quality.gate.changes')}</ShellLink>}
         </div>
       </div>
