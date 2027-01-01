@@ -18,7 +18,7 @@ export interface Look {
   entries(keys: ReadonlyArray<{ kind: EntryKind; id: string }>): Promise<MapEntry[]>
   /** The links that have one of these objects on each side. */
   linksAmong(objects: readonly string[]): Promise<MapEntry[]>
-  /** The links, the things and the matches that name one of these (`object/order`). */
+  /** The links and the things that name one of these (`object/order`). */
   beside(names: readonly string[]): Promise<MapEntry[]>
 }
 

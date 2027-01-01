@@ -199,7 +199,7 @@ export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly
   return rows.map(fromRow)
 }
 
-/** The links, the things and the matches that name one of these, each as `object/order`. */
+/** The links and the things that name one of these, each as `object/order`. A match that a part needs is named by its thing. */
 export async function entriesBeside(tx: OrgTx, projectId: string, names: readonly string[]): Promise<MapRow[]> {
   if (names.length === 0) return []
   const idsOf = (kind: string) => textList(tx, names.flatMap((name) => (name.startsWith(`${kind}/`) ? [name.slice(kind.length + 1)] : [])))
@@ -207,7 +207,7 @@ export async function entriesBeside(tx: OrgTx, projectId: string, names: readonl
   const isEnd = (side: SqlFragment) => tx.fragment`e.content->${side}->>'object' = any(${objects}) or e.content->${side}->>'thing' = any(${things})`
   const rows = await tx.named('studio.map.beside')<EntryRow>`
     select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state <> 'removed' and (
-      (e.kind in ('link', 'match') and (${isEnd(tx.fragment`'from'`)} or ${isEnd(tx.fragment`'to'`)}))
+      (e.kind = 'link' and (${isEnd(tx.fragment`'from'`)} or ${isEnd(tx.fragment`'to'`)}))
       or (e.kind = 'thing' and exists (select 1 from json_each(case when json_typeof(e.content->'in') = 'object' then e.content->'in' end) part where part.value->>'object' = any(${objects}))))`
   return rows.map(fromRow)
 }

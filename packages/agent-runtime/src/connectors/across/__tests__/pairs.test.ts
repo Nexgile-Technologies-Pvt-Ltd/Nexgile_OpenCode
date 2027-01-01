@@ -2,18 +2,18 @@
  * A match of a package in a question over several sources (#2511): the support wrote down who calls without the number of the account, and the match finds it by name and town. The two sources are
  * rows of this test, asked by the trees that a database would be asked by. With real ones it is tested in `infra/dev/company/__tests__/both-worlds.integration.ts`.
  */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isAcross } from '@nexgile/data-across/numbers'
-import { type ClosedProcess, MadePairs, MATCH_LIMITS, MATCH_PROCESS, memoryFor } from '@nexgile/data-across/match'
+import { type ClosedProcess, MadePairs, type MatchedPair, MATCH_LIMITS, MATCH_PROCESS, memoryFor, RowsForMatch } from '@nexgile/data-across/match'
 import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
 import { type PackageModel, readPackage } from '@nexgile/agent-spec/files'
 import type { PartsTaken, ToolOutcome } from '../../../contracts/index.ts'
 import { answerOf, type AnswerTable } from '../../../own-tables/answer.ts'
 import { type Answered, askAcross, type AskedAcross, askNumbers, planOf, type Sources } from '../index.ts'
 import { ownProcess } from '../../../own-process/index.ts'
-import type { Matching } from '../pairs.ts'
+import { type Matching, pairsOf } from '../pairs.ts'
 
 const TODAY = '2027-03-01'
 const FIXTURE = join(import.meta.dirname, '../../../../../agent-spec/fixtures/v1/client-by-name')
@@ -33,6 +33,7 @@ ${HEAD}`,
   'ontology/links/claim-caller.yaml': `id: claim-caller\ntitle: who claims\nfrom: { object: claim, fields: [caller_id] }\nto: { object: caller, fields: [id] }\nmany: from\n${HEAD}`,
   'ontology/numbers/claimed.yaml': `id: claimed\ntitle: Claimed\nobject: claim\nformula: sum(amount)\nunit: "EUR"\n${HEAD}`,
   'ontology/numbers/accounts.yaml': `id: accounts\ntitle: Accounts\nobject: account\nformula: count()\nunit: accounts\n${HEAD}`,
+  'ontology/numbers/who-calls.yaml': `id: who-calls\ntitle: Who calls\nobject: caller\nformula: count()\nunit: callers\n${HEAD}`,
   'ontology/numbers/claimed-per-account.yaml': `id: claimed-per-account\ntitle: Claimed per account\nthing: customer\nformula: claimed / accounts\nunit: "EUR"\n${HEAD}`,
 }
 function packageWith(change: (files: Map<string, string>) => void = () => {}): PackageModel {
@@ -62,7 +63,7 @@ interface World {
   roles?: string[]
   seesAll?: (connection: string) => boolean
   /** Instead of the rows of one part. */
-  says?: (connection: string, part: string) => Promise<ToolOutcome> | null
+  says?: (connection: string, part: string, until: AbortSignal) => Promise<ToolOutcome> | null
   takes?: (connection: string, tables: readonly string[]) => Awaited<ReturnType<Sources['about']>>
   matching?: Matching
   signal?: AbortSignal
@@ -82,7 +83,7 @@ async function ask(query: string, { pkg = packageWith(), rows = ROWS, roles = ['
       heard.push({ connection, part, tables: operation.tables.map(({ id }) => id) })
       open++
       try {
-        const said = says(connection, part)
+        const said = says(connection, part, until)
         if (said) return await said
         const lines = answerOf(operation.asks, (id): AnswerTable => ({ fields: pkg.objects[id]!.fields, rows: rows[id]!, zone: 'UTC', seen: operation.tables.find((one) => one.id === id)!.seen.where }), { today: TODAY, person: operation.asker }, operation.part?.among ?? null)
         until.throwIfAborted()
@@ -135,9 +136,9 @@ describe('a question that needs the pairs of a match', () => {
   }, 60_000)
 
   test('and a number of the map that goes over the match reads the two lists once, however many sums it has', async () => {
-    const { lines, lists, told } = await ask('select c.town, claimed_per_account from customer c group by c.town order by c.town')
-    // two accounts are in each town. What nobody's caller wants stands in a line without a town, and has no account to be shared by
-    expect(lines).toEqual([['Bergen', '75'], ['Graz', '0'], ['Hull', '10'], ['Lyon', '2.5'], ['Porto', '5'], ['Ulm', '15'], [null, null]])
+    const { lines, lists, told } = await ask('select c.town, claimed_per_account, who_calls from customer c group by c.town order by c.town')
+    // two accounts are in each town, and both of them call. What nobody's caller wants stands in a line without a town, and has no account to be shared by
+    expect(lines).toEqual([['Bergen', '75', '2'], ['Graz', '0', '2'], ['Hull', '10', '2'], ['Lyon', '2.5', '2'], ['Porto', '5', '2'], ['Ulm', '15', '2'], [null, null, '2']])
     expect(lists.length).toBe(2)
     expect(told.matches).toEqual(['callers-and-accounts'])
   }, 60_000)
@@ -170,6 +171,14 @@ describe('there are no pairs, the answer comes without them, and it says so', ()
     expect(notes).toContain(why)
     expect([lists, told.matches]).toEqual([[], ['callers-and-accounts']])
   }, 30_000)
+
+  test('two fields together name a record of one of them: no thing of a map has such a part, and here it is looked at once more', async () => {
+    const { objects, things, matches } = packageWith()
+    const { tables } = askableOf({ ...packageWith(), objects, things }, Object.keys(objects), TODAY, ['sales-head'], { things: [], connections: ['crm', 'support'] })
+    const table = (id: string) => { const one = tables.find((known) => known.id === id)!; return id === 'account' ? { ...one, key: ['account_no', 'town'] } : one }
+    const never = async (): Promise<never> => { throw new Error('No list was to be read.') }
+    expect(await pairsOf(matches['callers-and-accounts']!, { table, seesAll: () => true, rowsOf: never, read: () => { throw new Error('No list was to be read.') }, whyNever: () => null }, new AbortController().signal)).toEqual({ why: '"Accounts of the CRM" has no single field that names a record.' })
+  })
 
   test('with a right to all of it the same question has its pairs', async () => {
     expect((await ask(EACH_CLAIM, { pkg: some })).lines).toEqual(TOWN_OF_EACH)
@@ -207,9 +216,9 @@ describe('only at this moment there are none, and so there is no answer: a momen
   test('a source breaks while its list is read: it is named, and the other list is not read to its end', async () => {
     let wasStopped = false
     const { outcome, failed, told, open } = await ask(EACH_CLAIM, {
-      says: (connection, part) => {
+      says: (connection, part, until) => {
         if (!part.startsWith('m')) return null
-        return connection === 'support' ? Promise.resolve({ kind: 'not_known', code: 'not_reachable', message: 'The line broke.' }) : new Promise((done) => setTimeout(() => { wasStopped = true; done({ kind: 'not_known', code: 'canceled', message: 'Stopped.' }) }, 50))
+        return connection === 'support' ? Promise.resolve({ kind: 'not_known', code: 'not_reachable', message: 'The line broke.' }) : new Promise((done) => until.addEventListener('abort', () => { wasStopped = true; done({ kind: 'not_known', code: 'canceled', message: 'Stopped.' }) }, { once: true }))
       },
       matching: { own: nobody },
     })
@@ -229,12 +238,46 @@ describe('only at this moment there are none, and so there is no answer: a momen
     expect(lists.length).toBe(read)
   }, 30_000)
 
+  test('a part of the answer is refused while the lists are read: nobody reads them to their end', async () => {
+    // which accounts got a new number is asked at the same time as the two lists
+    const pkg = packageWith((files) => {
+      changed(ACCOUNT, 'fields:\n', 'fields:\n  new_no: { type: string, agents_may: [join] }\n', files)
+      changed('ontology/things/customer.yaml', 'key: account_no,', 'key: account_no, moved_to: new_no,', files)
+    })
+    const stopped: string[] = []
+    const { outcome, lists, open } = await ask(EACH_CLAIM, {
+      pkg,
+      says: (_, part, until) => (part.startsWith('m')
+        ? new Promise((done) => until.addEventListener('abort', () => { stopped.push(part); done({ kind: 'not_known', code: 'canceled', message: 'Stopped.' }) }, { once: true }))
+        : Bun.sleep(50).then(() => ({ kind: 'refused', code: 'no_right', message: 'Not for you.' }))),
+      matching: { own: nobody },
+    })
+    expect(outcome).toMatchObject({ kind: 'refused', code: 'no_right' })
+    await Bun.sleep(1)
+    expect([lists.length, stopped.length, open()]).toEqual([2, 2, 0])
+  }, 5_000)
+
   test('whoever asked stops it while the lists are compared', async () => {
     const stop = new AbortController()
     const { outcome } = await ask(EACH_CLAIM, {
       signal: stop.signal, matching: { own: { run: (_, options) => new Promise((_done, no) => { options!.signal!.addEventListener('abort', () => no(options!.signal!.reason), { once: true }); stop.abort() }) } },
     })
     expect(outcome).toMatchObject({ kind: 'not_known', code: 'canceled' })
+  }, 30_000)
+})
+
+describe('of what was compared', () => {
+  /** As if the closed process had said this. */
+  const says = (...pairs: Array<[left: string, right: string, sure: number, result: 'same' | 'look']>): Matching => ({
+    own: nobody, made: { compare: async () => ({ ok: true, pairs: pairs.map(([left, right, sure, result]) => ({ left, right, sure, result }) as MatchedPair), numbers: {}, learned: {}, answered: [] }) } as unknown as MadePairs,
+  })
+  test('a pair that somebody should look at counts for nobody', async () => {
+    const { lines } = await ask(EACH_CLAIM, { matching: says(['1', 'C-4712', 0.99, 'look'], ['2', 'C-4712', 0.95, 'same']) })
+    expect(lines).toEqual(TOWN_OF_EACH.map(([no]) => [no, no === '3' ? 'Ulm' : null]))
+  }, 30_000)
+  test('a record with two partners counts for the surer one, in whatever order they come', async () => {
+    const two = [['1', 'C-4712', 0.91, 'same'], ['1', 'C-4713', 0.97, 'same']] as const
+    for (const pairs of [two, two.toReversed()]) expect((await ask(EACH_CLAIM, { matching: says(...pairs.map((one): [string, string, number, 'same'] => [...one])) })).lines!.slice(0, 2)).toEqual([['1', 'Hull'], ['2', 'Hull']])
   }, 30_000)
 })
 
@@ -287,4 +330,19 @@ test('nothing of the two lists is left in this program when it is over', async (
   let wasThere = false
   await ask(EACH_CLAIM, { matching: { own: { run: async (bytes) => { given.push(bytes); wasThere = names(); return { ok: false, why: 'too_much' } } } } })
   expect([given.length, wasThere, names(), given[0]!.every((byte) => byte === 0)]).toEqual([1, true, false, true])
+}, 30_000)
+
+test('nor when one of them breaks after the other one was read', async () => {
+  const pieces: Uint8Array[] = []
+  const add = RowsForMatch.prototype.add
+  const heard = spyOn(RowsForMatch.prototype, 'add').mockImplementation(function (this: RowsForMatch, rows) { add.call(this, rows); pieces.push(...this.pieces) })
+  try {
+    const { outcome } = await ask(EACH_CLAIM, {
+      says: (connection, part) => (connection === 'crm' && part.startsWith('m') ? Bun.sleep(50).then(() => ({ kind: 'not_known', code: 'not_reachable', message: 'The line broke.' })) : null), matching: { own: nobody },
+    })
+    expect(outcome.kind).toBe('not_known')
+    expect([pieces.length > 0, pieces.every((bytes) => bytes.length > 0 && bytes.every((byte) => byte === 0))]).toEqual([true, true])
+  } finally {
+    heard.mockRestore()
+  }
 }, 30_000)

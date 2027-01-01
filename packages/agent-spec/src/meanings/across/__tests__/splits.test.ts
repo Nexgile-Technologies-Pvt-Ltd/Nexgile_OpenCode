@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { LinkEnd } from '../../../schema/index.ts'
+import type { LinkEnd, Match } from '../../../schema/index.ts'
 import { checkAcross, fieldOfThing, isWay, objectPlace, Reach, splitsOf, whyIn, whyNotSplit } from '../index.ts'
 import { company, link, number, object, thing } from './company.ts'
 
@@ -112,6 +112,12 @@ describe('what a row leads to', () => {
     expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('"buyer_no" of "Buyers" may not bring tables together: "agents_may" does not say "join" for it.')
     map.things['customer']!.in['erp'] = { object: 'buyer', key: 'buyer_no', match: 'same-customer' }
     expect(whyIn(map, new Reach(map), 'letter', 'buyer')).toBe('The rows of "Buyers" find their partners only by the match "same-customer", and that one cannot be used here: it is not in the map, it is not approved yet, or a key of its two lists may not bring tables together.')
+    // with the match in the map, whose lists may be compared, the same way is open again
+    map.objects['buyer']!.fields['buyer_no']!.agents_may = ['show', 'join']
+    const [from, to] = ['buyer', 'account'].map((id) => ({ object: id }))
+    const match = (id: string) => ({ [id]: { id, title: 'The same customer', from, to } as unknown as Match })
+    expect(way(Object.assign(map, { matches: match('same-customer') }), 'letter', 'buyer')).toEqual(['thing/customer', 'object/buyer'])
+    expect(way(Object.assign(map, { matches: match('another') }), 'letter', 'buyer')).toBeNull()
     // where nothing hangs together anyway, no column is blamed
     expect(whyIn(map, new Reach(map), 'target', 'buyer')).toBe('No link of the map leads from "Targets" to "Buyers". Draw one.')
   })
