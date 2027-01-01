@@ -246,7 +246,7 @@ test('each one sees what the role may: whoever only looks chooses nothing, and w
     await page.close()
   }
   const approver = await open(bench, context, 'trellis', { name: 'Ali Approver', roles: ['approver'] })
-  await expect(main(approver.page)).toContainText('There is no such page')
+  await expect(main(approver.page)).toContainText('The page “Models” is for people with the role “Builder”, “Operator”, “Auditor”, or “Administrator”')
   expect((await approver.api('GET', 'models/catalogue')).status()).toBe(403)
   const other = await browser.newContext()
   await bench.signInAs(other, 'Grace Globex Owner', { awning: ['administrator'] })

@@ -252,7 +252,7 @@ test('nobody but an administrator of the area has it, whatever their address say
     expect(await asked()).toBe(403)
   }
   await looksRight(page)
-  for (const [person, area, role, says, status] of [['Vera Viewer', AREA, 'viewer', 'There is no such page', 403], ['Grace Globex', 'hallmark', 'administrator', 'There is no such area, or you have no role in it', 404]] as const) {
+  for (const [person, area, role, says, status] of [['Vera Viewer', AREA, 'viewer', 'Your role does not show this page', 403], ['Grace Globex', 'hallmark', 'administrator', 'There is no such area, or you have no role in it', 404]] as const) {
     await bench.signInAs(context, person, { [area]: [role] })
     await page.goto(`${bench.address}${pathOf('tasks')}`)
     await expect(page.getByRole('heading', { name: says })).toBeVisible()

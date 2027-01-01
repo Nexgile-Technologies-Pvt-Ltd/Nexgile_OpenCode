@@ -34,6 +34,7 @@ import { useOnce } from '../once'
 import { studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { ALSO_VIEWS, newerWords, progressWords, useProgress } from '../progress/progress'
 import { StepBar } from '../progress/StepBar'
+import { Problem } from '../changes/parts'
 import { studioProblem } from '../studio-errors'
 import { useApps } from './apps'
 import { checkFiles } from './check'
@@ -232,6 +233,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   }), [store, isLive])
 
   const problem = error === null ? null : studioProblem(error)
+  /** Whoever had it open was taken off its list: nobody sent them a link. */
+  const wasOpen = useRef(false)
+  if (open !== null) wasOpen.current = true
   const switchedOff = problem?.switchedOff === true
   useEffect(() => {
     if (switchedOff) void flagsStore.load(org.orgId)
@@ -261,13 +265,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full min-[50rem]:min-h-[36rem]" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
       {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={memberAllows(org, deletedBranch(error) ? 'studio.package.edit' : 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
-        <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
+        <div className="flex flex-col items-start gap-2 p-4 sm:p-6">
           {!open && <NoProject />}
-          <Notice>{t(problem.key, problem.values)}</Notice>
-          <div className="flex flex-wrap items-center gap-3">
-            <SecondaryButton onClick={() => void store.read()} disabled={reading}>{t('common.retry')}</SecondaryButton>
-            {!open && <ShellLink href={studioPath(org.slug)} className={LINK}>{t('studio.project.back')}</ShellLink>}
-          </div>
+          <Problem error={error} reading={reading} onRetry={() => void store.read()} isPage={!open && !wasOpen.current} beside={!open && <ShellLink href={studioPath(org.slug)} className={LINK}>{t('studio.project.back')}</ShellLink>} />
         </div>
       )}
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}

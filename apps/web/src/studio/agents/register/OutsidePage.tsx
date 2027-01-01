@@ -243,7 +243,7 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
       <Header heading={heading} title={name} orgSlug={slug} marks={page && <><OtherPlatform /><StateMark item={page.item} now={now} />{page.item.sign && <span className="text-secondary">{t('studio.registry.outside.askedAt', { time: formatDateTime(page.item.sign.askedAt) })}</span>}</>}>
         {page && mayEdit && !isChanging && <><SecondaryButton onClick={() => setChanging(true)} data-outside-edit="">{t('studio.registry.note.change')}</SecondaryButton><DangerButton onClick={() => setDeleting(true)} data-outside-delete="">{t('studio.registry.outside.delete')}</DangerButton></>}
       </Header>
-      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {error !== null && <Problem isPage={!page} error={error} reading={reading} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.registry.page.loading')} />}
       {page && outside && (isChanging && mayEdit ? (
         <Change

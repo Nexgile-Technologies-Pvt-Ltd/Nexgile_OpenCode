@@ -15,7 +15,7 @@ import { Tabs } from '../../ui/Tabs.tsx'
 import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../address.ts'
 import { type Kept, useKept } from '../kept.ts'
 import { useBaseDesk } from '../use-base-desk.ts'
-import { type OneBase, standsOutside, stateOf } from '../words.ts'
+import { listOf, type OneBase, standsOutside, stateOf } from '../words.ts'
 import { BackToBases } from './BackToBases.tsx'
 import { BackToRelease } from './BackToRelease.tsx'
 import { Decision } from './Decision.tsx'
@@ -65,7 +65,7 @@ const hasFacts = (area: AreaOfMe, base: OneBase): boolean => isHere({ feature: '
 
 export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: string; id: string; tab: string; part: string }) {
   const texts = useTexts()
-  const { t } = texts
+  const { t, language } = texts
   usePlace()
   const known = useAnswer('knowledge_bases.get', { params: { area: area.id, base: id } }, { every: (last) => (last?.state === 'reads' ? 3_000 : 30_000) })
   const { adding } = useBaseDesk(area.id, id, me)
@@ -126,6 +126,8 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
             <StandsOutside area={area} base={base}>{t('bases.outside.questions')}</StandsOutside>
           ) : standsOutside(base) && tab === 'facts' ? (
             <StandsOutside area={area} base={base}>{t('bases.outside.facts')}</StandsOutside>
+          ) : tab === 'facts' && !base.may.search && !base.may.change && isHere({ feature: 'knowledge_facts' }, area) ? (
+            <Notice>{t('bases.documents.notYours', { roles: listOf(language, [base.owner, ...base.editors, ...base.searchers]) })}</Notice>
           ) : tab === 'test' && part !== '' && !base.may.change ? (
             // known questions and measurements hold what stands in the documents
             <Notice>{t('bases.refused.questions', { owner: base.owner })}</Notice>

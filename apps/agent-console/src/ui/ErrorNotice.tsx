@@ -3,6 +3,7 @@ import { type ApiError, DISK_FULL, NO_CHANGES, ONLY_LOOK, RUNTIME_FULL } from '.
 import type { TextKey } from '../i18n/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Notice } from './Notice.tsx'
+import { AsWhom } from './AsWhom.tsx'
 import { Said } from './Voice.tsx'
 
 const WORDS: Record<string, TextKey> = {
@@ -27,7 +28,7 @@ const WHY: Record<string, TextKey> = {
   not_looked_at: 'shell.error.notLookedAt',
 }
 
-type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null }
+type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null; roles?: ApiError['roles'] }
 
 /** The same in one sentence, for a place that has more to say. */
 export const errorText = (error: Said): TextKey => WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other'
@@ -51,6 +52,7 @@ export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: bo
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
       {!wasSignedOut && words === 'shell.error.notTaken' && <p>{t('shell.error.notTaken.more')}</p>}
+      {isPage && !wasSignedOut && (error.code === 'not_found' || error.code === 'forbidden') && <AsWhom roles={error.roles} />}
       {!wasSignedOut && error.requestId && <p className="wrap-anywhere text-secondary">{t('shell.error.number', { number: error.requestId })}</p>}
     </Notice>
   )

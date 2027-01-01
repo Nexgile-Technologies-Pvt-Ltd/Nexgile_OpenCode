@@ -464,7 +464,7 @@ test('a newer version while the page is open, a deleted project that comes back,
     await outside.request.dispose()
   }
   await page.goto(projectPath(org, { id: '00000000-0000-4000-8000-000000000000' }))
-  await expect(page.getByText(en('studio.errors.gone'))).toBeVisible()
+  await expect(page.getByText(en('web.shell.notFound.description'))).toBeVisible()
   await page.goto(`${projectPath(org, project)}/nothing`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
 

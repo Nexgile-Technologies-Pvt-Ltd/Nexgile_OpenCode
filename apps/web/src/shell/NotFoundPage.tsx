@@ -11,16 +11,13 @@
  */
 import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SecondaryButton } from '../pages/page-parts'
 import { wordsOfGone } from './kept-typing'
 import { TypedOnIt } from './WordsToCopy'
+import { OtherAccount } from './OtherAccount'
 import { usePageHeadingFocus } from './page-heading'
 import { PageHomeContext } from './page-home'
-import { platform } from './platform'
-import { currentReturnTo, signInPathFor } from './return-to'
 import { navigateShell, useShellPath } from './router'
 import { inCapitals } from './sent-link'
-import { sessionStore, useSession } from './session'
 import { ShellLink } from './ShellLink'
 import { useShellTitle } from './titles'
 import { nameOfShown } from './was-here'
@@ -57,30 +54,6 @@ export default function NotFoundPage({ wasOpen = false, left }: { wasOpen?: bool
       {home && <ShellLink href={home.href} className="max-w-md text-label text-accent underline-offset-4 wrap-anywhere hover:underline" data-page-home="">{t('web.shell.notFound.back', { name: home.name })}</ShellLink>}
       <a href="/" className="inline-flex items-center text-label text-accent underline-offset-4 hover:underline pointer-coarse:min-h-11">{t('web.shell.notFound.home')}</a>
       {!left && !wasOpen && name === null && !home && <OtherAccount path={path} />}
-    </div>
-  )
-}
-
-/** Who is signed in, for whoever has an account at work and one of their own: the link may be for the other one. */
-function OtherAccount({ path }: { path: string }) {
-  const { t } = useTranslation()
-  const { session } = useSession()
-  const [isLeaving, setLeaving] = useState(false)
-  const email = session?.user.email
-  if (!email || !/^\/(?:o|shared)\//.test(path)) return null
-  const signInAgain = async () => {
-    setLeaving(true)
-    const returnTo = currentReturnTo()
-    // The place behind `#` waits as in every sign-in (`SignedInRoute`). The ways to sign in are no part of the page that everybody loads
-    const next = await Promise.all([import('../pages/invitation-link'), import('../pages/email-sign-in')])
-      .then(async ([link, ways]) => link.otherAccountUrl(returnTo, await ways.loadSignInMethods(platform)))
-      .catch(() => signInPathFor(returnTo))
-    await sessionStore.signOut({ next })
-  }
-  return (
-    <div className="mt-3 flex max-w-md flex-col items-center gap-2 border-t border-border pt-4 text-label-sm text-foreground/80" data-other-account="">
-      <p className="wrap-anywhere">{t('web.invite.signedInAs', { email })}</p>
-      <SecondaryButton disabled={isLeaving} onClick={() => void signInAgain()}>{t('web.invite.useAnotherAccount')}</SecondaryButton>
     </div>
   )
 }

@@ -350,7 +350,7 @@ test('nobody but an administrator of the area has it, whatever their address say
   for (const [person, role] of [['Eddie Editor', 'builder'], ['Olaf Operator', 'operator'], ['Aki Auditor', 'auditor'], ['Pia Approver', 'approver'], ['Clara Clerk', 'clerk']] as const) {
     await bench.signInAs(context, person, { [PROVED]: [role] })
     await page.goto(`${bench.address}${pathOf(SHOP)}`)
-    await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Your role does not show this page' })).toBeVisible()
     expect(await asked(SHOP)).toBe(403)
   }
   await looksRight(page)

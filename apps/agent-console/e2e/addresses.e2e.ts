@@ -111,3 +111,43 @@ test('a search that is too long to be remembered over the sign-in opens its list
   await page.getByRole('link', { name: /Olivia Owner/ }).or(page.getByRole('button', { name: /Olivia Owner/ })).click()
   await expect(page).toHaveURL(new RegExp(`^${bench.address}/areas/finance/runs$`))
 })
+
+test('a link from a colleague: somebody with another role reads for which role the page is, which one they have, and as whom they are signed in', async ({ browser, bench }) => {
+  const { id: run } = await bench.tell('run', { caseKey: 'INV-sent' })
+  const opened = async (roles: string[], path: string, area = 'finance') => {
+    const context = await browser.newContext({ locale: 'en-GB' })
+    const { id } = await bench.signInAs(context, 'Lee', roles.length ? { [area]: roles } : { sales: ['operator'] })
+    const page = await context.newPage()
+    await page.goto(`${bench.address}/areas/${area}/${path}`)
+    return { page, context, id, email: `${id}@acme.test` }
+  }
+  const other = await opened(['approver', 'finance-lead'], 'new-parts?part=files')
+  await expect(h1(other.page)).toHaveText('Your role does not show this page')
+  await expect(other.page).toHaveTitle(/^Your role does not show this page/)
+  await expect(main(other.page)).toContainText('The page “New parts” is for people with the role “Auditor” or “Administrator” in the area “Finance”.')
+  await expect(main(other.page)).toContainText('You have other roles there: “Approver” and “finance lead”.')
+  await expect(main(other.page)).toContainText(other.email)
+  await expectAccessible(other.page)
+  await other.page.setViewportSize({ width: 320, height: 640 })
+  await fits(other.page)
+  // somebody gives them the role, and the same address shows the page
+  await bench.tell('role', { person: other.id, area: 'finance', role: 'auditor' })
+  await other.page.reload()
+  await expect(h1(other.page)).toHaveText('New parts')
+  await other.context.close()
+
+  // a page that they have, with a part that is not for them
+  const part = await opened(['builder'], `quality/tests/${crypto.randomUUID()}`, 'arietta')
+  await expect(main(part.page)).toContainText(`Your role does not allow this.It is for people with the role “Operator” or “Auditor”. You are signed in as ${part.email}.`)
+  await part.context.close()
+
+  // what is not theirs to know: whether there is such a run, and such an area
+  const nobody = await opened([], `runs/${run}`)
+  await expect(h1(nobody.page)).toHaveText('There is no such area, or you have no role in it')
+  await expect(main(nobody.page)).toContainText(`You are signed in as ${nobody.email}. If somebody sent you this address, tell them what you read here.`)
+  await expect(main(nobody.page)).not.toContainText('Finance')
+  await nobody.page.goto(`${bench.address}/areas/sales/runs/${run}`)
+  await expect(main(nobody.page)).toContainText('This does not exist, or you may not see it.')
+  await expect(main(nobody.page)).toContainText(`You are signed in as ${nobody.email}.`)
+  await nobody.context.close()
+})

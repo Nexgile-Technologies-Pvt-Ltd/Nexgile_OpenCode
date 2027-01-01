@@ -31,6 +31,8 @@ export interface CallOptions {
 /** The Runtime said no, or a proxy in front of it to a request that is too large for it, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
 export class ApiError extends Error {
   override readonly name = 'ApiError'
+  /** Who may do it, when the Runtime says that it is not for the roles of this person. */
+  roles: readonly string[] | null = null
   constructor(
     readonly status: number,
     readonly code: string,
@@ -261,6 +263,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       // The Runtime is there and cannot do its work now: its database is away
       if (error === null || (error.code === 'unavailable' && !SAYS_WHAT_IS_AWAY.has(error.reason ?? ''))) throw lost(response)
       onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })
+      if (error.code === 'forbidden') error.roles = API_ROUTES[id].roles
       throw error
     }
     if (text === '' && response.status !== 204) throw lost(response)

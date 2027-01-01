@@ -105,7 +105,7 @@ test('two units with their own people, and a project that is locked: nobody of t
     }
     for (const view of PROJECT_VIEWS) {
       await his.goto(`${projectPath(org, project)}${view === 'picture' ? '' : `/${view}`}`)
-      await expect(his.locator('main'), view).toContainText(en('studio.errors.gone'), SOON)
+      await expect(his.locator('main'), view).toContainText(en('web.shell.notFound.description'), SOON)
       await expect(his.locator('body'), view).not.toContainText(NAME)
     }
     const client = platformClient(his.request)

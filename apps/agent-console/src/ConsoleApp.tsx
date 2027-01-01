@@ -11,6 +11,7 @@ import { PART_OFF } from './shell/part-off.ts'
 import { areaPath, pathAtWork, workPath } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
 import { leaveWithOthers } from './state/sign-out.ts'
+import { AsWhom } from './ui/AsWhom.tsx'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { Link } from './ui/Link.tsx'
@@ -27,6 +28,9 @@ const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
 const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'documents', 'inbox.problem', 'memories', 'memories.owners', 'memory')).MyMemory }
+/** A page that is there, and not for the roles of this person. */
+const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'inbox.problem', 'otherRole')).OtherRole }
+const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
 /** Where somebody begins in an area. */
 const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
@@ -37,7 +41,7 @@ export function ConsoleApp() {
   return (
     <>
       <VoiceBox />
-      {place.kind === 'signed_in' ? <SignedInAgain /> : place.kind === 'outside' ? <OpenPage key={`${place.area} ${place.link}`} page={ANSWER} area={place.area} link={place.link} /> : <ForWhomever />}
+      {place.kind === 'signed_in' ? <Alone><OpenPage page={SIGNED_IN_AGAIN} /></Alone> : place.kind === 'outside' ? <OpenPage key={`${place.area} ${place.link}`} page={ANSWER} area={place.area} link={place.link} /> : <ForWhomever />}
     </>
   )
 }
@@ -131,20 +135,6 @@ function SignIn() {
   )
 }
 
-function SignedInAgain() {
-  const { t } = useTexts()
-  return (
-    <Alone>
-      <Page title={t('shell.signedInAgain')}>
-        <p className="mb-6">{t('shell.signedInAgain.more')}</p>
-        <Link to="" className="underline">
-          {t('shell.toStart')}
-        </Link>
-      </Page>
-    </Alone>
-  )
-}
-
 function ForPerson({ me }: { me: Me }) {
   const { address, memory, texts: { t } } = useConsole()
   const place = usePlace()
@@ -157,6 +147,7 @@ function ForPerson({ me }: { me: Me }) {
   const shown = useRef(new Set<string>()).current
   if (area && page) shown.add(`${area.id} ${page.path}`)
   const isOff = area !== null && !page && shown.has(`${area.id} ${wanted}`) && !isHere(PAGES.find((one) => one.path === wanted)!, area)
+  const other = area && !page && !beginsAtWork(area) ? PAGES.find((one) => one.path === wanted && (isHere(one, area) || (one.or !== undefined && isHere(one.or, area)))) : undefined
 
   // The start goes on to an area: the last one here, or the only one. The address without a page goes to the first page
   const last = memory.get('area')
@@ -180,8 +171,10 @@ function ForPerson({ me }: { me: Me }) {
   else if (goTo !== null) content = null
   else if (area && page && place.kind === 'area') content = <OpenPage key={`${area.id} ${page.path}`} page={page} area={area} me={me} rest={place.rest} />
   else if (place.kind === 'start') content = <Areas title={t('shell.chooseArea')} areas={areas} />
-  else if (place.kind === 'area' && area === null) content = <Areas title={t('shell.noSuchArea')} areas={areas} />
-  else content = isOff ? <OpenPage page={PART_OFF} /> : <NoSuchPage />
+  else if (place.kind === 'area' && area === null) content = <Areas title={t('shell.noSuchArea')} areas={areas}><div className="mb-4"><AsWhom /></div></Areas>
+  else if (isOff) content = <OpenPage page={PART_OFF} />
+  // a page of somebody with another role. Whoever works on the pages for employees knows neither these pages nor their roles
+  else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
       <PageGuard fallback={null}>{content}</PageGuard>
@@ -189,9 +182,10 @@ function ForPerson({ me }: { me: Me }) {
   )
 }
 
-function Areas({ title, areas }: { title: string; areas: readonly AreaOfMe[] }) {
+function Areas({ title, areas, children }: { title: string; areas: readonly AreaOfMe[]; children?: ReactNode }) {
   return (
     <Page title={title}>
+      {children}
       <ul className="max-w-prose divide-y divide-subtle rounded-lg border">
         {areas.map((area) => (
           <li key={area.id}>

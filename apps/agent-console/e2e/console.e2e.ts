@@ -82,9 +82,9 @@ test('no role, an area that is not theirs, a page that is not there, and one tha
     await own.goto(`${bench.address}/areas/${area}/overview`)
     await expect(own.getByRole('heading', { level: 1, name: 'There is no such area, or you have no role in it' })).toBeVisible()
   }
-  for (const path of ['areas/finance/access', 'areas/finance/nothing', 'something/else', 'areas/%E0%A4%A']) {
+  for (const [path, title] of [['areas/finance/access', 'Your role does not show this page'], ...['areas/finance/nothing', 'something/else', 'areas/%E0%A4%A'].map((one) => [one, 'There is no such page'])] as const) {
     await own.goto(`${bench.address}/${path}`)
-    await expect(own.getByRole('heading', { level: 1, name: 'There is no such page' })).toBeVisible()
+    await expect(own.getByRole('heading', { level: 1, name: title })).toBeVisible()
   }
   await second.close()
 })
