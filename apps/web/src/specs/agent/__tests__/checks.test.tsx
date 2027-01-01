@@ -423,9 +423,9 @@ function checkStoreWith(answers: Record<string, Array<unknown | (() => unknown)>
 }
 
 describe('the check store', () => {
-  test("select: the spec's newest check, read whole, then its proposals", async () => {
+  test("select: the spec's newest check, whatever else ran since, read whole, then its proposals", async () => {
     const { store, calls } = checkStoreWith({
-      'specs.agentJobs.list': [{ jobs: [job(9, { kind: 'draft' }), job(8, { status: 'succeeded' })], next: null }],
+      'specs.agentJobs.list': [{ jobs: [job(8, { status: 'succeeded' })], next: null }],
       'specs.agentJobs.get': [{ job: done() }],
       'specs.statusProposals.list': [{ proposals: [proposal(1)] }],
     })
@@ -434,7 +434,7 @@ describe('the check store', () => {
     }
     await store.select(SPEC)
     expect(calls.map((c) => c.id)).toEqual(['specs.agentJobs.list', 'specs.agentJobs.get', 'specs.statusProposals.list'])
-    expect(calls[0]!.input).toEqual({ params: { orgId: ORG, projectId: PROJECT }, query: { specId: SPEC, limit: 20 } })
+    expect(calls[0]!.input).toEqual({ params: { orgId: ORG, projectId: PROJECT }, query: { specId: SPEC, kind: 'check_against_code', limit: 1 } })
     expect(calls[1]!.input).toEqual({ params: { orgId: ORG, jobId: job(8).id } })
     expect(store.snapshot()).toMatchObject({ specId: SPEC, proposals: [proposal(1)] })
     expect(store.snapshot().job?.id).toBe(job(8).id)
@@ -511,14 +511,14 @@ describe('the check store', () => {
 })
 
 describe("the Analyze tab's store", () => {
-  test("load: the document's newest analysis among its last 20 jobs, read whole for its report", async () => {
+  test("load: the document's newest analysis, whatever else ran since, read whole for its report", async () => {
     const s = scripted({
-      'specs.agentJobs.list': [{ jobs: [job(20, { kind: 'draft', documentId: DOC }), job(19, { kind: 'analyze_requirements', documentId: DOC, status: 'succeeded' })], next: null }],
+      'specs.agentJobs.list': [{ jobs: [job(19, { kind: 'analyze_requirements', documentId: DOC, status: 'succeeded' })], next: null }],
       'specs.agentJobs.get': [{ job: job(19, { kind: 'analyze_requirements', documentId: DOC, status: 'succeeded', result: withAgent }) }],
     })
     const store = createAgentJobStore({ client: s.client, orgId: ORG, projectId: PROJECT, documentId: DOC, kinds: ['analyze_requirements'], setTimer: () => 0, clearTimer: () => {} })
     await store.load()
-    expect(s.calls[0]!.input).toEqual({ params: { orgId: ORG, projectId: PROJECT }, query: { documentId: DOC, limit: 20 } })
+    expect(s.calls[0]!.input).toEqual({ params: { orgId: ORG, projectId: PROJECT }, query: { documentId: DOC, kind: 'analyze_requirements', limit: 1 } })
     expect(store.snapshot().job?.id).toBe(job(19).id)
     expect(store.snapshot().job?.result).toEqual(withAgent)
   })

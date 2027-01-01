@@ -3,13 +3,13 @@
  * approval policy in one sentence, then its history, newest first: approvals (with the note and, for a program, its
  * source), withdrawals (by the approver, or because the approver may no longer approve), reopens (with the reason and
  * the later phases they reopened, or "by accepting a suggestion") and review requests (whom they asked). Approvals are
- * never deleted, so the history is the whole record (the newest 200 of each kind).
+ * never deleted, so the history is the whole record, the newest 200 of each kind: with so many it says that older ones are in the activity of the organisation.
  */
 import { useTranslation } from 'react-i18next'
-import type { ApprovalPolicy, ApprovalStep, ApprovedContract, SpecApprovals, SpecPhase } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovalPolicy, type ApprovalStep, type ApprovedContract, type SpecApprovals, type SpecPhase } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { PlanWords } from '../api-callers/ChangePlan'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
@@ -92,7 +92,9 @@ export function ApprovalsHistory({ approvals, now, impactHref }: { approvals: Sp
   const { t, i18n } = useTranslation()
   const entries = historyOf(approvals, useNameWords())
   if (entries.length === 0) return <p className="text-label-sm text-foreground/70" data-approvals-empty="">{t('specs.approvals.panel.empty')}</p>
-  return (
+  const { approvals: given, reopens, sendBacks = [] } = approvals.history
+  const isPart = [given, reopens, sendBacks].some((list) => list.length >= APPROVAL_LIMITS.historyListed)
+  return (<>
     <ol className="flex flex-col divide-y divide-border" data-approvals-history="">
       {entries.map((entry) => (
         <li key={entry.id} className="flex flex-col gap-0.5 py-2 text-label-sm" data-history-kind={entry.kind}>
@@ -110,7 +112,8 @@ export function ApprovalsHistory({ approvals, now, impactHref }: { approvals: Sp
         </li>
       ))}
     </ol>
-  )
+    {isPart && <p className="text-label-sm text-foreground/70" data-approvals-part="">{t('specs.approvals.panel.newest', { number: formatNumber(APPROVAL_LIMITS.historyListed) })}</p>}
+  </>)
 }
 
 /** What the spec touched when an approval was given (IMP-1): how many entries nobody had looked at, with a link to the report of that day. */

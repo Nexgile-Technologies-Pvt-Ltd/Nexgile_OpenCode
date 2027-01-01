@@ -46,6 +46,7 @@ import {
   type WorkItemPriority,
   WORK_ITEM_PRIORITIES,
   THEME_TYPES,
+  THEMES_LISTED_MAX,
   type AlarmState,
   type AlarmTool,
 } from '@nexgile/platform-client'
@@ -632,20 +633,23 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extr
 export type ThemeFilters = Omit<ThemesQuery, 'sort' | 'assignee'> & { assignee?: string | 'none' }
 
 /**
- * The project's themes (the newest 1,000), by number (oldest first), filtered by status and FB-2's type, priority, feature, assignee and
- * label (a name, any case). `sort` puts the themes with the most quotes or items first, or orders them by one of FB-2's
+ * The project's themes, by number (oldest first), filtered by status and FB-2's type, priority, feature, assignee and
+ * label (a name, any case), or the one of a key. At most 1,000: those that are not shipped or archived first, and of each the newest; `more`: so many are not
+ * among them. `sort` puts the themes with the most quotes or items first, or orders them by one of FB-2's
  * fields (`sortThemes`).
  */
-export async function listThemes(tx: OrgTx, projectId: string, filters: ThemeFilters = {}, sort: ThemeSort = 'number'): Promise<Theme[]> {
+export async function listThemes(tx: OrgTx, projectId: string, filters: ThemeFilters = {}, sort: ThemeSort = 'number'): Promise<{ themes: Theme[]; more: number }> {
   const type = filters.type && filters.type !== 'none' ? filters.type : null
   const feature = filters.feature && filters.feature !== 'none' ? filters.feature : null
   const assignee = filters.assignee && filters.assignee !== 'none' ? filters.assignee : null
-  const rows = await tx.named('feedback.themes_list')<ThemeRow>`
+  const number = filters.key ? Number(filters.key.replace(/\D+/g, '')) : null
+  const rows = await tx.named('feedback.themes_list')<ThemeRow & { found: number }>`
     select id, org_id as "orgId", project_id as "projectId", number, title, description, status, type, priority,
       feature_id as "featureId", assignee_id as "assigneeId", brief, created_by as "createdBy", created_at as "createdAt",
-      updated_at as "updatedAt"
+      updated_at as "updatedAt", count(*) over ()::int as found
     from feedback_themes t
     where org_id = ${tx.orgId} and project_id = ${projectId}
+      and (${number}::int is null or number = ${number}::int)
       and (${filters.status ?? null}::text is null or status = ${filters.status ?? null}::text)
       and (${type}::text is null or type = ${type}::text)
       and (not ${filters.type === 'none'}::boolean or type is null)
@@ -658,16 +662,17 @@ export async function listThemes(tx: OrgTx, projectId: string, filters: ThemeFil
       and (${filters.label ?? null}::text is null or exists (
         select 1 from feedback_theme_labels tl join work_item_labels l on l.org_id = tl.org_id and l.id = tl.label_id
         where tl.org_id = t.org_id and tl.theme_id = t.id and lower(l.name) = lower(${filters.label ?? null}::text)))
-    order by number desc
-    limit 1000`
+    order by status in ('shipped', 'archived'), number desc
+    limit ${THEMES_LISTED_MAX}`
   const ids = rows.map((r) => r.id)
   const counts = await themeCounts(tx, ids)
   const quotes = await quoteCounts(tx, ids)
   const extras = await themeExtras(tx, rows)
-  return sortThemes(
+  const themes = sortThemes(
     rows.map((r) => themeJson(r, counts.get(r.id) ?? emptyCounts(), quotes.get(r.id) ?? 0, extras.get(r.id))),
     sort,
   )
+  return { themes, more: (rows[0]?.found ?? 0) - rows.length }
 }
 
 const PRIORITY_ORDER = new Map<WorkItemPriority, number>(WORK_ITEM_PRIORITIES.map((p, i) => [p, i]))

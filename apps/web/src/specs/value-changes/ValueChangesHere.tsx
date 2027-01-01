@@ -49,7 +49,7 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
   const reveal = useDocumentFrame()?.reveal
   const { shown } = useFrameTabs()
   const userId = useSession().session?.user.id ?? null
-  const { list, reload } = useValueChangeList(client, ctx, true)
+  const { list, more, reload } = useValueChangeList(client, ctx, true)
   const search = useShellSearch()
   const asked = valueChangeOf(search)
   /** The one that the person looks at stays, also when the last of its places is done. */
@@ -161,7 +161,7 @@ function OfPage({ ctx, client, at }: { ctx: SpecDocumentContext; client: ValuesC
       <InFrame part="value" isLazy>
         {chosen && (
           <ValueChangePanel
-            key={chosen} client={client} ctx={ctx} at={at} changeId={chosen} others={here.filter(({ id }) => id !== chosen)}
+            key={chosen} client={client} ctx={ctx} at={at} changeId={chosen} others={here.filter(({ id }) => id !== chosen)} more={more}
             missed={missed} onPick={use} onActed={reload} onGo={go} onUse={() => use()}
           />
         )}

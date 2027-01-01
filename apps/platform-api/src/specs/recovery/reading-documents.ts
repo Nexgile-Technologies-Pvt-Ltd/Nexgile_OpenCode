@@ -20,8 +20,8 @@ import { uuidArray } from '../work-items/rules.ts'
 import { READ_LIMITS, type DocumentToRead } from './read-parts.ts'
 import { toldOfFiles } from './sources.ts'
 
-/** Files that are looked at to choose from. */
-const FILES = 1_000
+/** Files that are looked at to choose from. The tree says how many more there are. */
+const FILES = 20_000
 /** The part of what a run reads that the organisation's own files may take. */
 const ORG_PART = 0.25
 
@@ -46,6 +46,8 @@ export interface KnowledgeToRead {
   files: KnowledgeFileToRead[]
   /** How many more the person who started the run could open, and the tree does not know: they are for some people, or not for this model. */
   closed: number
+  /** Files that everybody may open beyond those of `files`: there are more than are looked at. */
+  more?: number
   /** WHL-6: those of `files` that the person who started the run left out. */
   leftOut?: ReadonlySet<string>
   /** Files that count and have no text to read now, as long as nobody decided about the personal data in them, or while it is still being read. */
@@ -78,6 +80,8 @@ export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: stri
       left join lateral (select r.seconds from knowledge_recordings r where r.org_id = f.org_id and r.file_id = f.id order by r.version desc limit 1) r on true
     where ${counting} and ${isOpenToAll(tx)}
     order by f.project_id is null, f.name, f.id limit ${FILES}`))
+  const more = open.length < FILES ? 0 : (await tx.readForModel(await modelOfJobs(tx), () => tx.readFilesAs({ userId }, () => tx.named('specs.recovery.knowledge_open_count')<{ files: number }>`
+    select count(*)::int as files from knowledge_files f where ${counting} and ${isOpenToAll(tx)}`)))[0]!.files - open.length
   const [all] = await tx.readForModel(null, () => tx.readFilesAs({ userId }, () => tx.named('specs.recovery.knowledge_count')<{ files: number }>`select count(*)::int as files from knowledge_files f where ${counting}`))
   // everybody of the project sees the tree, so it names none that only some may open
   const notReady = await tx.readForModel(await modelOfJobs(tx), () => tx.readFilesAs({ userId }, () => tx.named('specs.recovery.knowledge_not_ready')<NotReadyFile>`
@@ -94,7 +98,7 @@ export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: stri
     }
     return [{ kind: 'knowledge', id: f.id, title: f.title, chars: f.chars }]
   })
-  return { documents, files, leftOut, notReady, closed: open.length < FILES ? Math.max(0, all!.files - open.length) : 0 }
+  return { documents, files, leftOut, notReady, more, closed: Math.max(0, all!.files - open.length - more) }
 }
 
 /** Whether the project has a document of its own that a run would read: what the whole organisation wrote says nothing of this product. */
@@ -112,10 +116,10 @@ const NAMED = 60
 const NOT_READY_NAMED = 10
 
 /** What the tree says of the files of Knowledge: each one that a person added, and each source that others are copied from. `read`: those that somebody read. */
-export const knowledgeRead = (knowledge: Pick<KnowledgeToRead, 'files' | 'closed' | 'leftOut' | 'notReady'>, read: ReadonlySet<string>): RecoveryTreeRead[] => knowledgeRows(knowledge, read, NAMED).map(({ leave: _, ...row }) => row)
+export const knowledgeRead = (knowledge: Pick<KnowledgeToRead, 'files' | 'closed' | 'more' | 'leftOut' | 'notReady'>, read: ReadonlySet<string>): RecoveryTreeRead[] => knowledgeRows(knowledge, read, NAMED).map(({ leave: _, ...row }) => row)
 
 /** WHL-6: the same before a run is there, with how a person says that something is not read. `named`: files that stand there one by one. */
-export function knowledgeRows({ files, closed, leftOut = new Set(), notReady = [] }: Pick<KnowledgeToRead, 'files' | 'closed' | 'leftOut' | 'notReady'>, read: ReadonlySet<string>, named: number): RecoveryStartRead[] {
+export function knowledgeRows({ files, closed, more = 0, leftOut = new Set(), notReady = [] }: Pick<KnowledgeToRead, 'files' | 'closed' | 'more' | 'leftOut' | 'notReady'>, read: ReadonlySet<string>, named: number): RecoveryStartRead[] {
   const whyNot = (of: readonly KnowledgeFileToRead[]): RecoveryTreeRead['why'] => {
     const left = of.filter((f) => !read.has(f.id))
     return left.length === 0 ? null : left.every((f) => leftOut.has(f.id)) ? 'left_out' : left.every((f) => f.chars === 0) ? 'no_text' : 'too_many'
@@ -137,6 +141,7 @@ export function knowledgeRows({ files, closed, leftOut = new Set(), notReady = [
       ...(f.date ? { date: f.date } : {}),
       leave: f.chars === 0 ? null : { kind: 'file', id: f.id },
     })),
+    ...(more > 0 ? [{ kind: 'knowledge' as const, id: null, name: 'Knowledge', files: more, read: 0, why: 'too_many' as const, leave: null }] : []),
     ...(single.length > named ? [together('knowledge', 'Knowledge', single.slice(named), null)] : []),
     ...[...copied].map(([source, of]) => together(of[0]!.source!.isTracker ? 'tickets' : 'documents', of[0]!.source!.name, of, source)),
     ...[...Map.groupBy(notReady, (f) => f.why)].flatMap(([why, of]): RecoveryStartRead[] =>
