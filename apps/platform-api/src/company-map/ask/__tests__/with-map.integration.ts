@@ -56,6 +56,20 @@ const told = (got: GotByModel = model.asked.at(-1)!): string => got.talk.filter(
 const kept = async () => (await w.sql`select id, state, connection_id as "connectionId", plan, plan_notes as "planNotes" from company_map_asked order by created_at, id`) as unknown as Array<{ id: string; state: string; connectionId: string | null; plan: { statement: string; isMap?: true } | null; planNotes: string | null }>
 
 describe('a question over two systems', () => {
+  test('before anybody has asked, the page offers the numbers of the company, and of the tables first those that the map has', async () => {
+    const tables = async () => {
+      const { examples } = (await app.call(w.editor, 'GET', `/api/v1/orgs/${w.x.A}/company-map/ask`)).body as { examples: Array<{ kind: string; text: string }> }
+      expect(examples[0]).toMatchObject({ kind: 'term', text: 'Turnover' })
+      return examples.slice(1).map(({ kind, text }) => `${kind} ${text}`)
+    }
+    expect(await tables()).toEqual(['table sales.accounts', 'table sales.complaints', 'table sales.debtors'])
+    // a table that the map does not have may be an old copy, and comes last
+    const at = `/api/v1/orgs/${w.x.A}/company-map/entries/object/account`
+    const entry = async () => (await app.call(w.admin, 'GET', at)).body as { digest: string; revision: number }
+    expect((await app.call(w.admin, 'POST', at, { decision: 'stop', revision: (await entry()).revision, note: 'Made up' })).status).toBe(200)
+    onTestFinished(async () => { const { digest: seen, revision } = await entry(); expect((await app.call(w.admin, 'POST', at, { decision: 'approve', seen, revision })).status).toBe(200) })
+    expect(await tables()).toEqual(['table sales.complaints', 'table sales.debtors', 'table sales.invoices'])
+  })
   test('uses the number of the company as it is, asks both with the rights of the person, and the card says both', async () => {
     model.reset(first([withMap({ unit: 'euros and more', notes: [] })]))
     const { answer, steps, id } = await ask()

@@ -262,7 +262,7 @@ describe('what was found, in one place', () => {
 describe('the fields by which tables are brought together', () => {
   type Fields = Record<string, { agents_may?: string[] | 'never'; personal?: boolean }>
   const EVERYTHING = { tables: ['crm sales.accounts', 'crm sales.deals', 'erp dbo.KNA1', 'erp dbo.VBAK'], things: 'all' as const }
-  const mayBy = (finds: ReturnType<Pool['finds']>['opened']) => Object.fromEntries(finds.map(({ content }) => [content.id, Object.fromEntries(Object.entries(content.fields as Fields).flatMap(([name, { agents_may }]) => (agents_may?.includes('join') ? [[name, agents_may]] : [])))]))
+  const mayBy = (finds: ReadonlyArray<{ content: Record<string, unknown> & { id?: string } }>) => Object.fromEntries(finds.map(({ content }) => [content.id!, Object.fromEntries(Object.entries(content.fields as Fields).flatMap(([name, { agents_may }]) => (agents_may?.includes('join') ? [[name, agents_may]] : [])))]))
   /** The map after these tables were written alone, with what a person changed in them. */
   const mapWith = async (tables: string[], changes: (id: string, fields: Fields) => void = () => {}): Promise<BusinessMap> => {
     const { map } = await mergeDrafts(EMPTY_MAP, pool.finds({ tables }, AT).finds.map(({ find }) => structuredClone(find)), { kind: 'program', name: 'agent' }, AT)

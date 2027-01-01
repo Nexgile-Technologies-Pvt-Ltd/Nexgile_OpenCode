@@ -14,7 +14,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { chatConnection } from '../../modules/ai-settings/cowork.ts'
 import { askTheMap } from './answer.ts'
-import { type Asker, examplesOf, offersFor, sourcesFor } from './sources.ts'
+import { type Asker, firstExamples, sourcesFor } from './sources.ts'
 import * as asked from './store.ts'
 
 /** An empty line says that the answer goes on, before a proxy gives up. */
@@ -58,10 +58,11 @@ export function mapAskHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [
         if (!env.isOn(orgId)) return { waits: 'off', ...nothing }
         const asker = askerOf(ctx)
         return inOrg(ctx, orgId, 'start', async (tx) => {
-          const { sources, waiting } = await sourcesFor(tx, asker, '', new Date(deps.now()))
+          const at = new Date(deps.now())
+          const { sources, waiting } = await sourcesFor(tx, asker, '', at)
           if (sources.length === 0) return { waits: waiting > 0 ? ('ready' as const) : ('source' as const), ...nothing }
           const hasModel = (await chatConnection(tx, undefined, { userId: asker.userId })) !== null
-          return { waits: hasModel ? null : ('model' as const), may, sources: sources.map(({ row }) => ({ name: row.name, about: row.about })), examples: examplesOf(await offersFor(tx, asker, sources)) }
+          return { waits: hasModel ? null : ('model' as const), may, sources: sources.map(({ row }) => ({ name: row.name, about: row.about })), examples: await firstExamples(tx, asker, sources, at) }
         })
       },
     },

@@ -7,13 +7,16 @@ import { isSameTerm, wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { MAP_ASK_LIMITS, type MapAskExample } from '@nexgile/platform-client'
 import type { AgentDatabase, AgentDatabaseColumns, AgentDatabaseNote } from '@nexgile/shared/databases'
+import { memberNow } from '../../authz/own-roles.ts'
 import { fits, type KeptNote, notesFor } from '../../data-connections/notes.ts'
 import { pageOfPages } from '../../data-connections/pages.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { ofTheDay } from '../../data-connections/steps.ts'
 import * as store from '../../data-connections/store.ts'
 import { stateOf } from '../../data-connections/views.ts'
+import { countingEntries } from '../counting.ts'
 import { mapFor, meaningsOn } from '../notes/meanings.ts'
+import { sourceKeyOf } from '../notes/store.ts'
 import type { MapAt } from '../tried.ts'
 
 export interface Asker {
@@ -133,10 +136,23 @@ export async function offersFor(tx: OrgTx, asker: Asker, sources: ReadonlyArray<
   const once = offers.filter(({ kind, text }) => { const key = `${kind} ${text.toLowerCase()}`; return !seen.has(key) && seen.add(key) })
   return once.map((offer, at) => ({ offer, at })).sort((a, b) => b.offer.score - a.offer.score || a.at - b.at).map(({ offer }) => offer)
 }
+/** The same, and a table that the map has says so. Nothing is read when there are examples enough without a table. */
+async function withMapTables(tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row'>>, offers: Offer[], now: Date): Promise<Offer[]> {
+  const standing = offers.filter(({ kind }) => kind !== 'table').length < 4 ? await memberNow(tx, asker.userId) : null
+  const { entries } = standing ? await countingEntries(tx, { userId: asker.userId, standing, isPerson: false, readers: asker.readers }, { now, kinds: ['object'] }) : { entries: [] }
+  if (entries.length === 0) return offers
+  const names = new Map((await Promise.all(sources.map(async ({ row }) => [await sourceKeyOf(tx, row.id), row.name] as const))).flatMap(([key, name]) => (key === null ? [] : [[key, name] as const])))
+  const inMap = new Set(entries.flatMap(({ content: { table, questions } }) => { const name = names.get(String((questions as { connection?: unknown } | undefined)?.connection)); return name === undefined ? [] : [`${name} ${String(table)}`] }))
+  return offers.map((offer) => (offer.kind === 'table' && !offer.near && inMap.has(`${offer.connection} ${offer.text}`) ? { ...offer, near: offer.text } : offer))
+}
+/** What the page Ask offers before anybody has asked. */
+export const firstExamples = async (tx: OrgTx, asker: Asker, sources: ReadonlyArray<Pick<Source, 'row' | 'notes' | 'tables'>>, now: Date): Promise<MapAskExample[]> =>
+  examplesOf(await withMapTables(tx, asker, sources, await offersFor(tx, asker, sources), now))
+
 export const exampleOf = ({ kind, text, connection }: Offer): MapAskExample => ({ kind, text: text.slice(0, 600), connection })
 
 /** A few of each kind, so that somebody sees what there is: words about different tables first, and last the ones that no table has. Of tables only when people wrote down nothing better, and first those that the map has: one that was left out of it is a copy, or nobody needs it. */
-export function examplesOf(offers: readonly Offer[]): MapAskExample[] {
+function examplesOf(offers: readonly Offer[]): MapAskExample[] {
   const seen = new Set<string>()
   const rank = new Map(offers.map((offer) => [offer, offer.kind === 'page' ? 0 : !offer.near ? 2 : seen.has(offer.near) ? 1 : (seen.add(offer.near), 0)]))
   const of = (kind: Offer['kind'], most: number) => offers.filter((offer) => offer.kind === kind).sort((a, b) => rank.get(a)! - rank.get(b)!).slice(0, most)
