@@ -98,11 +98,28 @@ the plan of the organisation does not allow to read is named, and the rest is wr
 | `--dir DIR` | The folder; `nexgile` without it |
 | `--only budget,secret` | Only these |
 | `--managed` | Only what is [kept in code](#what-the-pages-show) already |
+| `--for ORG` | For [another organisation](#another-organisation-like-this-one) |
 | `--force` | Writes over files that are there and say something else. Without it nothing is written then |
 | `--json` | Says what was written, and what could not be read, as JSON |
 
 To take over a single thing, write its block and `tofu import nexgile_group.platform "Platform"`: by its name where it has one, or by its id.
 You need no import for people, and none for [what is there from the start](#what-is-there-from-the-start).
+
+### Another organisation like this one
+
+The same command writes files that bring an empty organisation to the state of this one, for example one for tests:
+
+```sh
+terraform-provider-nexgile write-files --org acme --for acme-test --dir acme-test   # with a token of acme
+cd acme-test
+export NEXGILE_TOKEN=ngp_…                                                          # one of acme-test
+tofu init
+tofu apply
+```
+
+They take nothing over and make everything. Left for a person: the GitHub app, which is installed in the new organisation, owners who are none there yet,
+secrets, and the ids of projects and workspaces that a setting names. Each stands in a comment, or the command names it. When `apply` stops at one of them the
+rest is made; repair the line and start it again.
 
 ## What is there from the start
 
