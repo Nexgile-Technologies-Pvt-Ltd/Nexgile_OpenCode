@@ -28,7 +28,7 @@ import { TogetherPage } from '../studio/ontology/TogetherPage'
 import { useReview } from '../studio/ontology/use-review'
 import { useNameInTitle } from '../studio/project/title'
 import { AsFile } from './AsFile'
-import { Row, sourceName } from './Chips'
+import { Row } from './Chips'
 import { EntryCard, PlainWords } from './EntryCard'
 import { AreaFact } from './AreaFact'
 import { FiltersBar } from './FiltersBar'
@@ -36,14 +36,18 @@ import { useMapEvents, type EventsClient } from './live'
 import { companyMap, isCompanyKind, type MapClient } from './map'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
 import { problemWords } from './problem-words'
+import { MapSources, type SourcesClient } from './sources'
 import { COMPANY_WORDS } from './words'
 import { EntryForm, type Writing } from './write/EntryForm'
 import { fromPerson } from './write/new'
 import { ChooseKind, NewEntry } from './write/NewEntry'
 
+/** `database crm` is the source `crm`. */
+const sourceKey = (source: string): string => source.replace(/^\S+ /, '')
+
 export interface EntriesTabProps {
   org: CurrentOrg
-  client: MapClient & EventsClient & StudioClient
+  client: MapClient & EventsClient & SourcesClient & StudioClient
   /** The address of this tab with this query. */
   pathOf(query: Record<string, string | null>): string
   /** Something was written or decided here. */
@@ -51,7 +55,7 @@ export interface EntriesTabProps {
 }
 
 export function EntriesTab(props: EntriesTabProps) {
-  return <MapWords.Provider value={COMPANY_WORDS}><Entries {...props} /></MapWords.Provider>
+  return <MapWords.Provider value={COMPANY_WORDS}><MapSources client={props.client} orgId={props.org.orgId}><Entries {...props} /></MapSources></MapWords.Provider>
 }
 
 function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
@@ -103,7 +107,7 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
   const roles = useMemo(() => (about?.facets.owners ?? []).flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])), [about])
   const areas = useMemo(() => (about?.facets.areas ?? []).flatMap(({ value }) => value ?? []), [about])
   /** What can be asked. A document is a source too, and nobody asks it. */
-  const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceName(value))))], [about])
+  const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? about.states.draft + about.states.tested + about.states.outdated : 0
   const isBeside = openKey !== null || page !== null || isFinished
   const first = entries.find(({ state }) => state === 'draft' || state === 'tested' || state === 'outdated') ?? entries[0]
@@ -151,7 +155,7 @@ function Entries({ org, client, pathOf, onChanged }: EntriesTabProps) {
                 ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
                 formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => isCompanyKind(entry.kind) && (
                   <EntryForm
-                    {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
+                    {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
                     first={before ? { content: { ...(before.whole ?? entry.content) }, text: before.text } : null}
                     onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text })}
                   />

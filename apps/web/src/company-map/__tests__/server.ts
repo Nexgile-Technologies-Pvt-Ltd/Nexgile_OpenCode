@@ -6,13 +6,15 @@ import { createHash } from 'node:crypto'
 import { aloneBecause, diffContents, idFrom, freeId, riskOf, type EntryContent, type MapEntry as OntologyEntry } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart } from '@nexgile/agent-spec/schema'
 import {
-  COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, CompanyMapDecide, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
+  COMPANY_MAP_ROUTES, COMPANY_MAP_STATES, COMPANY_SOURCE_ROUTES, CompanyMapDecide, type CompanyMapConflict, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapEntry, type CompanyMapEvent, type CompanyMapItem,
   type CompanyMapKind, type CompanyMapList, type CompanyMapRefusal, type CompanyMapState,
 } from '@nexgile/platform-client'
 import { EXAMPLES } from '../../studio/ontology/__tests__/made-up'
 import type { EventsClient } from '../live'
 import type { MapClient } from '../map'
+import type { SourcesClient } from '../sources'
 import { partOfKind } from '../write/package'
+import { sourceAnswer } from './source-answers'
 
 export interface Person { id: string; name: string; write: boolean; approve: boolean }
 const person = (at: number, name: string, write: boolean, approve: boolean): Person => ({ id: `00000000-0000-4000-8000-0000000001${String(at).padStart(2, '0')}`, name, write, approve })
@@ -54,6 +56,9 @@ const keyOf = ({ kind, content }: Row): string => `${kind}/${content.id}`
 const isOpen = (state: CompanyMapState): boolean => state === 'draft' || state === 'tested' || state === 'outdated'
 const LETTERS = ({ id: _id, ...content }: EntryContent): string => JSON.stringify(content).toLowerCase()
 
+const ROUTES = { ...COMPANY_MAP_ROUTES, ...COMPANY_SOURCE_ROUTES }
+type RouteName = keyof typeof ROUTES
+
 export class CompanyServer {
   readonly rows = new Map<string, Row>()
   version = 1
@@ -87,11 +92,11 @@ export class CompanyServer {
   }
 
   /** What a person's page gets: the calls of the platform client, answered here. */
-  clientOf(who: Person): MapClient & EventsClient {
+  clientOf(who: Person): MapClient & EventsClient & SourcesClient {
     return {
-      call: async (id: string, input: unknown, opts: { idempotencyKey?: string } = {}) => this.answer(who, id as keyof typeof COMPANY_MAP_ROUTES, input as Input, opts.idempotencyKey),
+      call: async (id: string, input: unknown, opts: { idempotencyKey?: string } = {}) => this.answer(who, id as RouteName, input as Input, opts.idempotencyKey),
       events: async (_id: string, _input: unknown, { signal }: { signal: AbortSignal }) => new Response(this.stream(signal)),
-    } as unknown as MapClient & EventsClient
+    } as unknown as MapClient & EventsClient & SourcesClient
   }
 
   stream(signal: AbortSignal): ReadableStream<Uint8Array> {
@@ -106,8 +111,8 @@ export class CompanyServer {
     })
   }
 
-  async answer(who: Person, id: keyof typeof COMPANY_MAP_ROUTES, input: Input, idempotencyKey?: string): Promise<unknown> {
-    const route = COMPANY_MAP_ROUTES[id] as unknown as { body?: Schema; query?: Schema; response: Schema }
+  async answer(who: Person, id: RouteName, input: Input, idempotencyKey?: string): Promise<unknown> {
+    const route = ROUTES[id] as unknown as { body?: Schema; query?: Schema; response: Schema }
     const body = route.body ? route.body.parse(input.body) : undefined
     const query = route.query ? route.query.parse(input.query ?? {}) : undefined
     this.asked.push({ id, input: { ...input.params, ...(body !== undefined && { body }), ...(query !== undefined && { query }) }, by: who.id })
@@ -115,8 +120,16 @@ export class CompanyServer {
     if (fails !== undefined) { this.failing.delete(id); throw fails }
     const kept = idempotencyKey && this.answers.get(idempotencyKey)
     if (kept) return kept
-    const answer = route.response.parse(this.route(who, id, input.params, body, query))
+    const answer = route.response.parse(id in COMPANY_SOURCE_ROUTES ? this.ofSources(who, id, input.params, query) : this.route(who, id as keyof typeof COMPANY_MAP_ROUTES, input.params, body, query))
     if (idempotencyKey) this.answers.set(idempotencyKey, answer)
+    return answer
+  }
+
+  /** Whoever may only read asks no source, and so sees none. */
+  private ofSources(who: Person, id: string, params: Input['params'], query: unknown): unknown {
+    if (!who.write) throw new Refused(403, 'forbidden')
+    const answer = sourceAnswer(id, params, query as Parameters<typeof sourceAnswer>[2])
+    if (answer === null) throw new Refused(404, 'not_found')
     return answer
   }
 
@@ -315,7 +328,7 @@ export class CompanyServer {
 }
 
 interface Schema { parse(value: unknown): unknown }
-export interface Input { params: { orgId: string; kind?: string; entryId?: string }; query?: unknown; body?: unknown }
+export interface Input { params: { orgId: string; kind?: string; entryId?: string; source?: string }; query?: unknown; body?: unknown }
 type Query = { state: string; kind?: string; risk?: string; owner?: string; source?: string; area?: string; search: string; after?: string; limit: number }
 type Created = { kind: CompanyMapKind; content: EntryContent; area?: string | null }
 type Together = { decision: string; entries: { kind: CompanyMapKind; id: string; seen?: string; revision: number }[]; note?: string }

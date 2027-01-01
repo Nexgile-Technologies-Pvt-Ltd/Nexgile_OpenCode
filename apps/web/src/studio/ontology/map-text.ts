@@ -11,6 +11,9 @@ export type OtherWords = Readonly<Record<string, string>>
 
 export const MapWords = createContext<OtherWords | null>(null)
 
+/** What people call a database, by the name that an entry has for it. Null: this map has no list of them. */
+export const SourceNames = createContext<((key: string) => string) | null>(null)
+
 /** `t`, with the words of the map that is shown. */
 export function useMapText(): TFunction {
   const { t } = useTranslation()

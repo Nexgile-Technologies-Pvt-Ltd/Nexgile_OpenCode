@@ -25,14 +25,17 @@ export interface Named {
   titleOf(key: MapKey): string
   /** Empty while nobody has read it, and for one that is not there. */
   columnsOf(id: string, kind?: 'object' | 'thing'): ReadonlyMap<string, string>
+  /** What people call a source, by its key. */
+  sourceOf(key: string): string
 }
 
-/** Out of the entry itself and out of the others that were read. */
-export function namedIn({ names }: Pick<MapEntry, 'names'>, read: ReadEntries): Named {
+/** Out of the entry itself, of the others that were read, and of the list of sources. */
+export function namedIn({ names }: Pick<MapEntry, 'names'>, read: ReadEntries, sourceOf: (key: string) => string = written): Named {
   const titles = new Map(names.flatMap((one) => (one.title ? [[keyText(one), one.title] as const] : [])))
   return {
     titleOf: (key) => written(titles.get(keyText(key)) ?? textOf(read.get(keyText(key))?.title) ?? key.id),
     columnsOf: (id, kind = 'object') => titlesOfColumns({ fields: fieldsIn(read, kind, id) }),
+    sourceOf,
   }
 }
 
@@ -106,7 +109,7 @@ const object: Sentences = ({ t, content, name }) => {
   return [
     textOf(content.table) !== null && t('companyMap.plain.object', { name, table: textOf(content.table) }),
     count > 0 && t('companyMap.plain.objectFields', { count, number: formatNumber(count) }),
-    key.length > 0 && t('companyMap.plain.objectKey', { count: key.length, fields: formatList(key) }),
+    key.length > 0 && t('companyMap.plain.objectKey', { fields: formatList(key) }),
   ]
 }
 
@@ -146,20 +149,20 @@ const action: Sentences = ({ t, content }) => {
 const example: Sentences = ({ t, content }) => [textOf(content.question) !== null && t('companyMap.plain.example', { question: textOf(content.question) })]
 
 const thing: Sentences = ({ t, content, named, name }) => {
-  const parts = Object.entries(fieldsOf(content.in)).map(([source, part]) => ({ source, ...fieldsOf(part) }) as Fields & { source: string })
+  const parts = Object.entries(fieldsOf(content.in)).map(([name, part]) => ({ ...fieldsOf(part), name, source: named.sourceOf(textOf(fieldsOf(part).source) ?? name) }) as Fields & { name: string; source: string })
   const places = parts.flatMap((part) => (textOf(part.object) === null ? [] : [named.titleOf({ kind: 'object', id: textOf(part.object)! })]))
   const say = speakerOf(t, 'action')
   return [
     places.length > 0 && t('companyMap.plain.thing', { name, count: places.length, parts: formatList(places) }),
     // how the key of each source becomes the common one decides about right and wrong, so it stands in the first sentences
-    ...parts.flatMap(({ source, object, key, fields: _own, ...rule }) => {
+    ...parts.flatMap(({ name: _name, source, object, key, fields: _own, ...rule }) => {
       const id = textOf(object)
       const keys = textsOf(Array.isArray(key) ? key : [key])
       if (id === null || keys.length === 0) return []
       const titles = named.columnsOf(id)
       return [[t('studio.map.say.partOfThing', { source, object: named.titleOf({ kind: 'object', id }), key: formatList(keys.map((one) => titles.get(one) ?? one)) }), ...v.keyRuleLines(rule as Json, say)].join(' ')]
     }),
-    parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: textOf(content.leading) }),
+    parts.length > 1 && textOf(content.leading) !== null && t('companyMap.plain.thingLeads', { source: parts.find((part) => part.name === content.leading)?.source ?? textOf(content.leading) }),
   ]
 }
 

@@ -12,7 +12,6 @@ import type { MapItem, MapKey } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
 import { LABEL } from '../../studio/ontology/parts'
 import { fieldsOf, INPUT, itemsOf, Labelled, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
-import { sourceName } from '../Chips'
 import type { Named } from '../plain'
 import type { CompanyFilters } from '../place'
 import { fieldsIn, nameInThing, type ReadEntries } from '../read'
@@ -27,7 +26,7 @@ const ABOUT_PART = ['source', 'object', 'key', 'fields'] as const
 /** The name of a source as a part can have it. An object whose source nobody knows is its own part. */
 function sourceOf({ sources, id }: Pick<MapItem, 'sources' | 'id'>): string {
   const [source = id] = [...sources.filter((one) => one.startsWith('database ')), ...sources]
-  const name = sourceName(source).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+  const name = source.replace(/^\S+ /, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
   return /^[a-z]/.test(name) ? name : id
 }
 
@@ -79,7 +78,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
   const t = useMapText()
   const parts = Object.entries(fieldsOf(content.in)).map(([name, part]) => ({ name, part: fieldsOf(part) }))
   const setPart = (name: string, part: Fields) => onChange({ ...content, in: { ...fieldsOf(content.in), [name]: part } })
-  const titleOf = ({ name, part }: (typeof parts)[number]): string => t('companyMap.write.thing.partIn', { name: named.titleOf({ kind: 'object', id: textOf(part.object) }), source: textOf(part.source) || name })
+  const titleOf = ({ name, part }: (typeof parts)[number]): string => t('companyMap.write.thing.partIn', { name: named.titleOf({ kind: 'object', id: textOf(part.object) }), source: named.sourceOf(textOf(part.source) || name) })
   const shared = parts.length > 1 ? sharedFields(content, read) : []
   const leads = fieldsOf(content.leads)
   return (
@@ -137,7 +136,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
                 {(ids) => (
                   <select {...ids} value={textOf(leads[name])} disabled={disabled} onChange={({ target }) => { const next = withField(leads, name, target.value || undefined); onChange(withField(content, 'leads', Object.keys(next).length > 0 ? next : undefined)) }} className={INPUT} data-thing-leads={name}>
                     <option value="">{t('companyMap.write.thing.showBoth')}</option>
-                    {[...new Set([...having, ...(textOf(leads[name]) === '' ? [] : [textOf(leads[name])])])].map((part) => <option key={part} value={part}>{part}</option>)}
+                    {[...new Set([...having, ...(textOf(leads[name]) === '' ? [] : [textOf(leads[name])])])].map((part) => <option key={part} value={part}>{named.sourceOf(textOf(fieldsOf(fieldsOf(content.in)[part]).source) || part)}</option>)}
                   </select>
                 )}
               </Labelled>

@@ -111,7 +111,7 @@ describe('the list', () => {
 describe('the forms', () => {
   const form = (server: CompanyServer, kind: CompanyMapKind, id: string | null, content: Record<string, unknown>, mayApprove = false) => {
     const calls = callsOf(server, OLIVIA)
-    return html(<EntryForm kind={kind} id={id} was={content} first={null} names={[]} sources={['crm']} busy={false} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove} onWrite={() => {}} onSave={() => {}} onCancel={() => {}} problem={null} />)
+    return html(<EntryForm kind={kind} id={id} was={content} first={null} names={[]} sources={['crm']} source="crm" onSource={null} busy={false} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove} onWrite={() => {}} onSave={() => {}} onCancel={() => {}} problem={null} />)
   }
   test('each kind can be chosen, with a sentence that says what it is', () => {
     const markup = html(<ChooseKind hrefOf={(kind) => `/new/${kind}`} />)

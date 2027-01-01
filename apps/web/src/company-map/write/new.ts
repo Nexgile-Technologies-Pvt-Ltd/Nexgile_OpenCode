@@ -20,6 +20,7 @@ export const fromPerson = (me: Me) => ({ kind: 'person', ref: me?.displayName?.t
 
 /** Whoever reads the entry has to see where it comes from: the source that has the table, or the person who wrote it. */
 export function bodyOf(kind: CompanyMapKind, content: Record<string, unknown>, { owner, area, source }: SaidBeside, me: Me) {
-  const from = kind === 'object' && source.trim() !== '' ? { kind: 'database', ref: source.trim() } : fromPerson(me)
+  const table = typeof content.table === 'string' ? content.table.trim() : ''
+  const from = kind === 'object' && source.trim() !== '' ? { kind: 'database', ref: source.trim(), ...(table !== '' && { place: table }) } : fromPerson(me)
   return { kind, content: { ...content, ...(owner !== null && { owner }), source: from }, ...(area.trim() !== '' && { area: area.trim() }) }
 }

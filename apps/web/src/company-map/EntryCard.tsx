@@ -16,9 +16,10 @@ import { LINK } from '../studio/ontology/parts'
 import { keyText } from '../studio/ontology/place'
 import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
-import { CHIP, sourceName, StateChip } from './Chips'
+import { CHIP, StateChip } from './Chips'
 import { fieldsOfOthers, namedIn, plainOf } from './plain'
 import { useRead } from './read'
+import { useSourceName } from './sources'
 
 interface Fact { name: string; label: string; value: ReactNode }
 
@@ -37,7 +38,8 @@ function useWrittenBy(entry: MapEntry): string {
 function useSentences(entry: MapEntry, calls: Pick<MapCalls, 'get'>) {
   const t = useMapText()
   const read = useRead(calls, fieldsOfOthers(entry.kind, entry.content))
-  const named = useMemo(() => namedIn(entry, read), [entry, read])
+  const nameOf = useSourceName()
+  const named = useMemo(() => namedIn(entry, read, nameOf), [entry, read, nameOf])
   return { named, sentences: useMemo(() => plainOf(t, entry, named), [t, entry, named]) }
 }
 /** Of a thing each place is a line of its own, because somebody compares them. */
@@ -73,6 +75,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const { kind, content, checks } = entry
   const { named, sentences } = useSentences(entry, calls)
   const by = useWrittenBy(entry)
+  const nameOf = useSourceName()
   const description = textOf(content.description)
   const object = textOf(content.object)
   const words = kind === 'number' ? numberWords(t, { says: content, also: textsOf(content.also), owner: entry.owner }, textOf(content.thing) === null ? named.columnsOf(object ?? '') : named.columnsOf(textOf(content.thing)!, 'thing')) : null
@@ -82,7 +85,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const valid = (content.valid ?? {}) as { from?: unknown; until?: unknown }
   const facts: Fact[] = [
     ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
-    ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(sourceName))]) }] : []),
+    ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(nameOf))]) }] : []),
     { name: 'owner', label: t('studio.map.field.owner'), value: entry.ownerPerson?.name ?? (entry.owner?.startsWith('person:') ? t('companyMap.card.ownerGone') : ownerWords(t, entry.owner)) },
     ...(textsOf(content.also).length > 0 && kind !== 'example' ? [{ name: 'also', label: t('studio.map.field.also'), value: formatList(textsOf(content.also).map((one) => written(one))) }] : []),
     ...(area !== undefined ? [{ name: 'area', label: t('companyMap.area'), value: area }] : textOf(entry.area) ? [{ name: 'area', label: t('companyMap.area'), value: entry.area }] : []),

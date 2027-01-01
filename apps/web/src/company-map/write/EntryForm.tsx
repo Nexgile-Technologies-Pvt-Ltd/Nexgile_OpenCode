@@ -20,15 +20,17 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { FIELD, LABEL } from '../../studio/ontology/parts'
 import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { NumberFields } from '../../studio/ontology/questions/NumberFields'
-import { TableFields } from '../../studio/ontology/questions/TableFields'
 import { Sentences } from '../EntryCard'
 import { fieldsOfOthers, namedIn, plainOf } from '../plain'
 import type { CompanyFilters } from '../place'
 import { problemWords } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
+import { useSourceName } from '../sources'
 import { EntryCombo, EntryPicker } from './EntryPicker'
 import { LinkFields } from './LinkFields'
+import { ObjectFields } from './ObjectFields'
 import { draftOf, fileOfText, kindOfPart, withValue } from './package'
+import { SourceField } from './SourceField'
 import { ThingFields } from './ThingFields'
 import { useTry, type TryIt } from './use-try'
 import { WordFields } from './WordFields'
@@ -38,7 +40,7 @@ const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'vali
 const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
   number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
 }
-const OF_TABLE: ReadonlySet<string> = new Set(['questions', 'fields'])
+const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])
 const NONE: ReadonlySet<string> = new Set()
 const NOT_TRIED: ReadonlySet<string> = new Set(['id', 'owner', 'source', 'state'])
 /** What nobody has to press "+" for. */
@@ -69,8 +71,10 @@ export interface EntryFormProps {
   isOlder?: boolean
   /** The person is alone, and so may approve what they wrote. */
   mayApprove: boolean
-  /** What a new entry says before the fields of its kind, such as the source of a table. */
-  top?: ReactNode
+  /** Of an object: the source whose table it is, by its key. */
+  source: string
+  /** Null: the entry is in the map already, and comes from where it comes from. */
+  onSource: ((key: string) => void) | null
   /** What stands below the fields of a new entry: who is responsible, and the part of the company. */
   children?: ReactNode
   /** What the service said to the last press. */
@@ -81,7 +85,7 @@ export interface EntryFormProps {
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, top, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -90,7 +94,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const [unread, setUnread] = useState<string[]>([])
   const [lacks, setLacks] = useState(false)
   const objects = useRead(calls, (kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content))
-  const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects), [names, picked, objects])
+  const nameOf = useSourceName()
+  const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
   const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
   const isAsBefore = text === null && JSON.stringify(content) === JSON.stringify(was)
@@ -107,7 +112,9 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const set = (name: string, value: unknown) => change(withField(content, name, value))
 
   // --- The fields of its kind ---------------------------------------------------------------------------------------------------------------
-  const isTable = kind === 'object' && content.questions !== undefined
+  /** Somebody wants to write each field of a table by themselves, with its type. */
+  const [isByHand, setIsByHand] = useState(false)
+  const isTable = kind === 'object' && !isByHand
   const drawn = isTable ? OF_TABLE : (DRAWN[kind] ?? NONE)
   const isHidden = (path: StepPath) => path.length === 1 && (AROUND.has(String(path[0])) || drawn.has(String(path[0])))
   const field = draft && formAt(draft.files, draft.file)
@@ -124,7 +131,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       {kind === 'thing' && <ThingFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
       {kind === 'word' && <WordFields content={content} disabled={busy} calls={calls} named={named} onPick={pick} onChange={change} />}
       {kind === 'link' && <LinkFields content={content} disabled={busy} calls={calls} named={named} objects={objects} onPick={(key, title) => pick(key, title)} onChange={change} />}
-      {isTable && <TableFields content={content} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
+      {isTable && <ObjectFields content={content} source={source} onSource={onSource} keys={sources} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
+      {kind === 'object' && <button type="button" disabled={busy} onClick={() => setIsByHand(!isByHand)} className={TEXT_BUTTON} data-by-hand={isByHand ? 'yes' : 'no'}>{t(isByHand ? 'companyMap.write.object.byTable' : 'companyMap.write.object.byHand')}</button>}
       {asField && draft && (
         <FieldForm
           key={text === null ? 'form' : 'text'} field={asField} title={textOf(content.title)} files={draft.files} file={draft.file} part={draft.part} disabled={busy} asTyped opened={OPENED[kind] ?? []} isHidden={isHidden}
@@ -138,10 +146,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
             }
             if (of?.part !== 'connections') return null
             return (
-              <>
-                <input id={fieldId} aria-label={label} aria-describedby={describedBy} aria-invalid={isWrong || undefined} disabled={disabled} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} list={`${fieldId}-sources`} value={name} onChange={({ target }) => set(target.value.trim() || undefined)} className={INPUT} data-write="connection" />
-                <datalist id={`${fieldId}-sources`}>{sources.map((source) => <option key={source} value={source} />)}</datalist>
-              </>
+              <SourceField id={fieldId} name="connection" label={label} describedBy={describedBy} isWrong={isWrong} disabled={disabled} value={name} keys={sources} onChange={(key) => set(key || undefined)} />
             )
           }}
           problemAt={(path) => problems.find((one) => one.path.join('.') === path.join('.'))?.message ?? null}
@@ -216,7 +221,6 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
           <Labelled label={t('companyMap.write.description')} hint={t('companyMap.write.descriptionHint')}>
             {(ids) => <textarea {...ids} dir="auto" rows={2} maxLength={4_000} value={textOf(content.description)} disabled={busy} onChange={({ target }) => set('description', target.value || undefined)} className={`${FIELD} py-1.5`} data-write="description" />}
           </Labelled>
-          {top}
           {ofKind}
           <details className="min-w-0" open={about?.field?.startsWith('valid') || undefined} data-write="valid">
             <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('companyMap.write.valid')}{content.valid !== undefined && <span className="ms-2 font-normal text-secondary">{rowsOf(t, kind, { valid: content.valid }).flatMap(({ lines }) => lines).join(' ')}</span>}</summary>

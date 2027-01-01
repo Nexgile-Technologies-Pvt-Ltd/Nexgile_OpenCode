@@ -1,5 +1,5 @@
 /** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
-import { forwardRef, useId, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import { forwardRef, useContext, useId, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { Bot } from 'lucide-react'
 import { SUMMARY } from '../layout'
 import { written } from '@nexgile/agent-spec/signs'
@@ -15,7 +15,7 @@ import { changeLines, withSide } from './entry-changes'
 import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import type { MapDecide, MapEntry, MapKey } from './map-entry'
-import { useMapText } from './map-text'
+import { SourceNames, useMapText } from './map-text'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 import { canApprove, waits } from './map-store'
 import { keyText } from './place'
@@ -81,13 +81,14 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
 
 export function Origin({ source }: { source: StudioMapSource }) {
   const t = useMapText()
+  const nameOf = useContext(SourceNames)
   const { kind, ref, place, quote, access, readAt, foundBy } = source
   const how = !foundBy ? null
     : foundBy.method === 'match' && foundBy.share !== null ? t('studio.map.found.matchShare', { share: formatPercent(foundBy.share) })
     : foundBy.method === 'model' && foundBy.model ? t('studio.map.found.modelNamed', { model: foundBy.model })
     : t(`studio.map.found.${foundBy.method}`)
   // the name of a document says what it is, and the others need the word before it
-  const where = kind === 'document' ? written(ref) : sourceWords(t, `${kind} ${ref}`)
+  const where = kind === 'document' ? written(ref) : kind === 'database' && nameOf !== null ? nameOf(ref) : sourceWords(t, `${kind} ${ref}`)
   return (
     <li className="flex min-w-0 flex-col gap-1.5" data-entry-source={access}>
       <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place: written(place) }) : where}</p>

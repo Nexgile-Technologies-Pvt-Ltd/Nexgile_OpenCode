@@ -86,7 +86,7 @@ describe('a link', () => {
 })
 
 describe('the other kinds', () => {
-  test('an object, with its key and its fields', () => expect(says('object', 'Order', ORDER)).toEqual(['Order lies in the table dbo.orders.', 'The map explains 7 of its fields.', 'Order number is different in each row.']))
+  test('an object, with its key and its fields', () => expect(says('object', 'Order', ORDER)).toEqual(['Order lies in the table dbo.orders.', 'The map explains 7 of its fields.', 'No two rows have the same Order number.']))
   test('a rule by expressions, by a table and by a person', () => {
     const data = { input: { type: 'object', properties: { amount: { type: 'string', format: 'decimal', title: 'Amount' } } }, output: { type: 'object', properties: { allowed: { type: 'boolean' } } } }
     expect(says('rule', 'Refund', { ...data, expressions: { allowed: 'decimal(${input.amount}) <= 500' } })).toEqual(['Out of Amount it decides: allowed.', 'Allowed: “amount” is 500 or less.'])

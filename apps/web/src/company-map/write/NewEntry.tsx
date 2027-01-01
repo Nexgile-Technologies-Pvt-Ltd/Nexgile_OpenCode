@@ -126,16 +126,7 @@ export function NewEntry({ kind, calls, client, orgId, roles, areas, sources, ma
         <EntryForm
           kind={kind} id={null} was={start} first={kept.writing} names={[]} sources={sources} busy={sending} calls={calls} tryIt={calls.tryIt} mayApprove={mayApprove}
           onWrite={(writing) => keep({ ...kept, writing })} onSave={(content, approve) => void save(content, approve)} onCancel={() => { keepUnsent(place, null); onCancel() }}
-          top={kind === 'object' && (
-            <Labelled label={t('companyMap.card.sources', { count: 1 })} hint={t('companyMap.write.sourceHint')}>
-              {(ids) => (
-                <>
-                  <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} list={`${id}-sources`} maxLength={64} value={kept.source} disabled={sending} onChange={({ target }) => keep({ ...kept, source: target.value })} className={INPUT} data-write="source" />
-                  <datalist id={`${id}-sources`}>{sources.map((source) => <option key={source} value={source} />)}</datalist>
-                </>
-              )}
-            </Labelled>
-          )}
+          source={kept.source} onSource={(source) => keep({ ...kept, source })}
           problem={
             <div ref={problem} tabIndex={-1} role="alert" className="flex flex-col gap-2 outline-none empty:hidden">
               {error !== null && <Problem error={error} />}
