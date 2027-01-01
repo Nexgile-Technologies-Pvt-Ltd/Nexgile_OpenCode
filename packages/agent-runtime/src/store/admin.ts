@@ -595,8 +595,8 @@ export async function addStudioLink(tx: AdminTx, link: Pick<StudioLinkRow, 'runt
 }
 
 async function tellDaysAgain(tx: AdminTx): Promise<void> {
-  await sqlOf(tx)`update studio_days set told = 0 where told > 0`
   await sqlOf(tx)`update studio_agent_days set told = 0 where told > 0`
+  await sqlOf(tx)`update studio_days set told = 0 where told > 0`
   await sqlOf(tx)`update proof_days set told = 0 where told > 0`
 }
 

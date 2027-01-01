@@ -31,10 +31,22 @@ export interface AgentRunEnd {
  * only for an agent that had not worked before its first end, and it fails only once.
  *
  * An agent of another package stands in the record of the run as `facts/librarian`. It counts for its own package, where its numbers are looked for.
+ *
+ * The agents come before their days, and the days of the agents before those of the packages (`addStudioCounts`): whoever pays for a question to an agent
+ * holds the agent already (`holdDueSign`, `addSignCost`).
  */
 export async function addAgentCounts(tx: AreaTx, { calls, ends }: { calls: readonly AgentCall[]; ends: readonly AgentRunEnd[] }): Promise<void> {
   if (calls.length === 0 && ends.length === 0) return
   const sql = sqlOf(tx)
+  await sql`
+    insert into studio_agents (area_id, package, agent, last_used_at)
+    select ${tx.area}, case when strpos(x.agent, '/') > 0 then split_part(x.agent, '/', 1) else x.package end, split_part(x.agent, '/', -1), max(x.at) from (
+      select at, package, agent from jsonb_to_recordset(${JSON.stringify(calls)}::text::jsonb) as c (at timestamptz, package text, agent text)
+      union all
+      select d.at, e.package, d.actor_id from jsonb_to_recordset(${JSON.stringify(ends)}::text::jsonb) as e (package text, run text, number int)
+        join run_events d on d.area_id = ${tx.area} and d.run_id = e.run and d.number < e.number and d.actor_kind = 'agent' and d.actor_id is not null
+    ) x group by 2, 3 order by 2, 3
+    on conflict (area_id, package, agent) do update set last_used_at = greatest(studio_agents.last_used_at, excluded.last_used_at)`
   await sql`
     insert into studio_agent_days (area_id, day, package, agent, runs, failed, cost_usd)
     select a.id, (x.at at time zone a.time_zone)::date, case when strpos(x.agent, '/') > 0 then split_part(x.agent, '/', 1) else x.package end, split_part(x.agent, '/', -1), sum(x.runs), sum(x.failed), sum(x.cost) from (
@@ -55,15 +67,6 @@ export async function addAgentCounts(tx: AreaTx, { calls, ends }: { calls: reado
     group by 1, 2, 3, 4 order by 2, 3, 4
     on conflict (area_id, day, package, agent) do update set runs = studio_agent_days.runs + excluded.runs, failed = studio_agent_days.failed + excluded.failed,
       cost_usd = studio_agent_days.cost_usd + excluded.cost_usd, version = studio_agent_days.version + 1`
-  await sql`
-    insert into studio_agents (area_id, package, agent, last_used_at)
-    select ${tx.area}, case when strpos(x.agent, '/') > 0 then split_part(x.agent, '/', 1) else x.package end, split_part(x.agent, '/', -1), max(x.at) from (
-      select at, package, agent from jsonb_to_recordset(${JSON.stringify(calls)}::text::jsonb) as c (at timestamptz, package text, agent text)
-      union all
-      select d.at, e.package, d.actor_id from jsonb_to_recordset(${JSON.stringify(ends)}::text::jsonb) as e (package text, run text, number int)
-        join run_events d on d.area_id = ${tx.area} and d.run_id = e.run and d.number < e.number and d.actor_kind = 'agent' and d.actor_id is not null
-    ) x group by 2, 3 order by 2, 3
-    on conflict (area_id, package, agent) do update set last_used_at = greatest(studio_agents.last_used_at, excluded.last_used_at)`
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

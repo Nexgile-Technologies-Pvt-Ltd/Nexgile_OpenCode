@@ -469,6 +469,8 @@ Who takes the sample of a day for the judges does it in one transaction for each
 
 Who has work [judged](quality.md) holds the work first (`quality_runs`, `quality_pieces`), then the money of the day (`quality_costs`, and after it `quality_kind_costs`), then the numbers of the day (`quality_days`, `quality_day_scores`, and after them `quality_kind_days`, `quality_kind_day_scores`). A round does the same: its work (`quality_round_works`), the money of the day (`quality_round_costs`), the round (`quality_rounds`), and then its judges in the order of their names (`quality_round_judges`). PostgreSQL does the parts of one statement that change something in whatever order, so a part of `with` that comes later reads what the one before it gives back.
 
+Who counts for Studio takes the agent first (`studio_agents`), then its day (`studio_agent_days`), and then the day of the package (`studio_days`). So does who pays for a [question to an agent](connect-studio.md#whether-an-agent-answers), because that one holds the agent while it looks whether the question is due.
+
 Who sets or ends a stop takes the lock of the stops first (`lockStops`), then the run that it is about, and the area at the end.
 
 A memory comes before its entries, what is known of them, their words and what waits for an answer there (`agent_memories`, `agent_memory_entries`, `agent_memory_state`, `agent_memory_search`, `agent_memory_proposals`). Who takes several memories takes them in the order of their ids.
