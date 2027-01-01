@@ -171,7 +171,7 @@ describe('the settings', () => {
         return { authorities: parseInstallation({}, { NODE_EXTRA_CA_CERTS: file }, SWITCHED, false, problems, true).network.authorities, problems: problems.length }
       }
       expect(read()).toEqual({ authorities: null, problems: 1 })
-      writeFileSync(file, '-----BEGIN PRIVATE KEY-----\nnever\n-----END PRIVATE KEY-----\n')
+      writeFileSync(file, '-----BEGIN PRIVATE KEY-----\nnever\n-----END PRIVATE KEY-----\n') // gitleaks:allow: a test value, not a secret (OPS-05)
       expect(read()).toEqual({ authorities: null, problems: 1 })
       writeFileSync(file, '-----BEGIN CERTIFICATE-----\nbm9uZQ==\n-----END CERTIFICATE-----\n')
       expect(read()).toEqual({ authorities: null, problems: 1 })

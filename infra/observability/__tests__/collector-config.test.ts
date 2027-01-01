@@ -110,7 +110,7 @@ describe('the masking', () => {
       }, line)
 
   test('takes a link out that lets somebody in, wherever it stands: also the one of a first owner (CTL-10)', () => {
-    expect(masked('https://app.nexgile.shop.example/invite#token=Abc_def-123456789 for olivia@shop.example')).toBe('https://app.nexgile.shop.example/invite#token=[REDACTED] for [REDACTED_EMAIL]')
+    expect(masked('https://app.nexgile.shop.example/invite#token=Abc_def-123456789 for olivia@shop.example')).toBe('https://app.nexgile.shop.example/invite#token=[REDACTED] for [REDACTED_EMAIL]') // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(masked('GET /x?a=1&token=abcdefghij&b=2')).toBe('GET /x?a=1&token=[REDACTED]&b=2')
     expect(masked('the next page_token is there, token=short')).toBe('the next page_token is there, token=short')
   })
