@@ -127,7 +127,7 @@ describe('rows that go on in pieces, and none of them stays', () => {
   test('the limit of bytes is the one of whoever takes them, and counts all pieces', () => {
     const { rows } = onInto(100_000, { mostBytes: 1_000_000 })
     let added = 0
-    const fill = () => { for (;; added++) rows.add(['x'.repeat(100_000)]) }
+    const fill = () => { for (; added < 50; added++) rows.add(['x'.repeat(100_000)]) }
     expect(fill).toThrow(SqlFailure)
     expect(added).toBeGreaterThan(8)
     expect(added).toBeLessThanOrEqual(10)

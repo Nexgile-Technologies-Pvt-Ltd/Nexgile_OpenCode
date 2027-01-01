@@ -311,6 +311,8 @@ export interface GatewayParts {
   repairs?: Repairs
   /** Whether agents of this area may ask several sources in one question (the part `across`). Without it, nobody may: a question over one source is answered, and another one is refused. */
   mayAskAcross?(areaId: string): boolean
+  /** So long such a question may take as a whole, in milliseconds. Left out: two minutes. */
+  acrossWithinMs?: number
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
   /** What came back from the calls that schedules make by themselves. Without it, nobody writes it down. */

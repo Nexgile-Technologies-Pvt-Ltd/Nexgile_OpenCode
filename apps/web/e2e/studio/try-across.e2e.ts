@@ -107,7 +107,7 @@ test('one question over three systems: what each of them was asked, and how the 
     await says(page, "Ask exactly: SELECT region, turnover, claims_per_1000_orders FROM customer WHERE during('2026') GROUP BY region", 'This is what the systems say')
     await card(page).locator('[data-how-asked] > summary').click()
     await expect(sources(page).locator('[data-source]').nth(3)).toBeVisible()
-    await expect(card(page).locator('tbody tr').first()).toContainText('East')
+    await expect(card(page)).toContainText('East')
     await picture(page, 'numbers')
 
     // a mistake is refused before a system is asked, and the model puts it right

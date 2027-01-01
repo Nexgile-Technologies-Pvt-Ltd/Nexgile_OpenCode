@@ -34,7 +34,7 @@ import { isSignInRefused } from './sign-ins.ts'
 export const READ_WITHIN_MS = 30_000
 /** One part of a question over several sources, and the question as a whole: some of its parts wait for others. */
 const PART_WITHIN_MS = 60_000
-export const ACROSS_WITHIN_MS = 120_000
+const ACROSS_WITHIN_MS = 120_000
 /** How long a source may take to say what its tables are like. */
 const ABOUT_WITHIN_MS = 15_000
 /** How long the call of an action may take. */
@@ -135,7 +135,7 @@ type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 type Refusal = Extract<ToolOutcome, { kind: 'refused' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>
-type Parts = Pick<GatewayParts, 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses' | 'whyNotTo'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
+type Parts = Pick<GatewayParts, 'acrossWithinMs' | 'aroundCalls' | 'cameAlong' | 'clock' | 'connectors' | 'content' | 'fileLinks' | 'filesToSend' | 'log' | 'signIns' | 'trySystems' | 'uses' | 'whyNotTo'> & { facts: Pick<GatewayParts['facts'], 'isForTests'> }
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -177,10 +177,11 @@ export class Systems {
    * own, which goes the way of every call. `sourceOf`: this read, as the source of a connection gets it.
    */
   async across(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null, { sourceOf, asked, work }: AcrossWork): Promise<Seen> {
+    const { aroundCalls, acrossWithinMs: withinMs = ACROSS_WITHIN_MS } = this.parts
     const given = { input, attemptId: null, key: null, expectVersion: null }
-    const to = await this.wayTo(asking, tool, { ...given, forPerson: null, timeoutMs: ACROSS_WITHIN_MS })
+    const to = await this.wayTo(asking, tool, { ...given, forPerson: null, timeoutMs: withinMs })
     if ('code' in to) return { ...(await this.saidNo(asking, { ...to, isOurs: true })), source: tool.connection.name }
-    const signal = AbortSignal.any([asking.signal, AbortSignal.timeout(ACROSS_WITHIN_MS + (to.call.wakeMs ?? 0))])
+    const signal = AbortSignal.any([asking.signal, AbortSignal.timeout(withinMs + (to.call.wakeMs ?? 0))])
     const sources: Sources = {
       about: async (connection, tables, ends) => {
         const one = sourceOf(connection)
@@ -203,7 +204,6 @@ export class Systems {
       source = failed
       return outcome
     }
-    const { aroundCalls } = this.parts
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls('read', to.call, send) : send())))
     const seen = await this.seenIn(asking, tool, source === null && outcome.kind !== 'done' ? { ...outcome, isOurs: true } : outcome)
     return seen.kind === 'done' || source === null ? seen : { ...seen, source }

@@ -177,15 +177,13 @@ class Round {
     for (const note of plan.notes) this.notes.add(note)
     const { all, sources, notes, uses } = this
     const ownOf = (part: string): Taken => this.parts.find(({ id }) => id === idOf(part))!
-    return async function* ask(part: PlanPart, among: AmongKeys | null, outside: AbortSignal): AsyncGenerator<Array<Array<string | null>>> {
+    return async function* ask(part: PlanPart, among: AmongKeys | null, signal: AbortSignal): AsyncGenerator<Array<Array<string | null>>> {
       const own = ownOf(part.id)
       if (own.times++ === 0) own.from = performance.now()
       if (among === null) own.keys = null
       else if (own.keys) own.keys.count += among.keys.length
       const pieces = new Pieces(MOST_BYTES)
-      // when nobody takes the rows any more, the source ends its work
-      const ends = new AbortController()
-      sources.ask(part.connection, own.id, operationOf(part, all, { among, isFirstRows: part.isFirstLines }), pieces, AbortSignal.any([outside, ends.signal])).then((outcome) => {
+      sources.ask(part.connection, own.id, operationOf(part, all, { among, isFirstRows: part.isFirstLines }), pieces, signal).then((outcome) => {
         if (outcome.kind !== 'done') return pieces.close({ error: new NoRows(ofSource(outcome, part, all.question), part.connection) })
         for (const note of outcome.notes) notes.add(note)
         if (outcome.used) uses.push(outcome.used)
@@ -199,7 +197,6 @@ class Round {
           yield piece
         }
       } finally {
-        ends.abort()
         own.bytes += pieces.bytes
         own.until = performance.now()
       }

@@ -1,7 +1,7 @@
 /** A model asks about tables that lie in three systems (#2459): one answer, every gate of the gateway for each of them, and a record of who was asked what. On two real databases and a file. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
-import type { ActionResult, RunScope, ToolCall, ToolConnector } from '../../contracts/index.ts'
+import { type ActionResult, type RunScope, type ToolCall, type ToolConnector, WAKE_WITHIN_MS } from '../../contracts/index.ts'
 import { QUERIES } from '../../ontology-checks/__tests__/asked-world.ts'
 import { answerOf, type AnswerTable } from '../../own-tables/answer.ts'
 import { openConnections } from '../../store/testing/index.ts'
@@ -281,6 +281,29 @@ describe('when a system does not answer, nobody gets half an answer', () => {
       expect(await w.together(scope)).toMatchObject([{ rows: null, together: null, code: 'timeout' }])
       expect([...(await w.crm.unsafe("select count(*)::int as n from pg_stat_activity where state = 'active' and usename like 'asked_reader_%'"))]).toEqual([{ n: 0 }])
     } finally {
+      await lock.unsafe('rollback')
+      lock.release()
+    }
+  }, 60_000)
+
+  test('a question that takes too long as a whole ends, also when none of its systems has taken too long', async () => {
+    const lock = await w.crm.reserve()
+    // a database that sleeps gets its time to wake up on top, and this one is awake
+    w.parts.acrossWithinMs = 700 - WAKE_WITHIN_MS
+    w.restart()
+    try {
+      await lock.unsafe(`begin; lock table ${w.place('customer')} in access exclusive mode`)
+      const began = performance.now()
+      const { result, scope } = await w.ask('olivia', LATE)
+      expect(result).toMatchObject({ kind: 'failed', code: 'timeout', message: expect.stringContaining('The question took too long.') })
+      expect(performance.now() - began).toBeLessThan(3_000)
+      expect(await w.together(scope)).toMatchObject([{ rows: null, together: null, code: 'timeout' }])
+      const active = async () => (await w.crm.unsafe("select count(*)::int as n from pg_stat_activity where state = 'active' and usename like 'asked_reader_%'") as unknown as [{ n: number }])[0].n
+      for (let at = 0; at < 40 && (await active()) > 0; at++) await Bun.sleep(50)
+      expect(await active()).toBe(0)
+    } finally {
+      delete w.parts.acrossWithinMs
+      w.restart()
       await lock.unsafe('rollback')
       lock.release()
     }
