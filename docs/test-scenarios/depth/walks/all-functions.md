@@ -11,6 +11,10 @@ At the walk the switch `specs.full_depth` was on for everybody, and since 1 Janu
 for one question (32). The list of actions in other systems (31) is open for our own organisation first, for two weeks. Two lines are built and wait until
 the owner has tried them with a real account (26 and 27).
 
+On the same day dev39 took a last look at `9721f0237d`, as a new customer with nothing switched on by hand: a company, a provider with its key, a product
+from one sentence, two questions of the agent, a page with 18 criteria and 15 open points, and each of the 42 places of the new project. One thing was wrong: **Ask
+several** said that there is no model when the connection was made with a key alone. It is repaired, and two models answered for 4 cents.
+
 | | 30 December 2026 | At the walk |
 | --- | --- | --- |
 | Works | 127 | 157 |

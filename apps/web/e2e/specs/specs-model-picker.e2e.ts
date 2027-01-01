@@ -133,6 +133,8 @@ test('in a chat: a word with what it is good for and what it costs, the names un
   const costOf = async (text: string, word: ModelWord) => {
     await question.fill(text)
     await now.click()
+    // the list hears the keyboard once it has the focus; the prices are known here, so they can be read before that
+    await expect(async () => expect(await menu(page).evaluate((el) => el.contains(document.activeElement))).toBe(true)).toPass({ timeout: 10_000 })
     const said = await inDollars(cost(page, word))
     await page.keyboard.press('Escape')
     // an Enter in the same moment would still meet the open list

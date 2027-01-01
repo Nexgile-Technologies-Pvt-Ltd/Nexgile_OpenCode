@@ -378,7 +378,8 @@ cost stand under **Details**, so that you read the answers first and the names a
 - **Only you see the page.** It belongs to your chat, is in your personal export, and goes when the chat goes.
 - A file that its label keeps from one of the models is given to none of them. Your own drafts and private notes go to the models only when your
   question points at them.
-- It needs two models: one shared AI connection with two of them, or two connections. With one, the menu says so. Guests do not have the button and ask as usual.
+- It needs two models: one shared AI connection with two of them, or two connections. A connection that was made with a key alone has the models that are
+  known of its provider. With one model, the menu says so. Guests do not have the button and ask as usual.
 - One such question counts as one answer of your day, and what it costs counts toward the agent cost of the organisation.
 
 ## What the agent can see
