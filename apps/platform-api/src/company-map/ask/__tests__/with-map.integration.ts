@@ -380,7 +380,9 @@ describe('a question over two systems', () => {
       const all = String(new Set(INVOICES.map(({ customer }) => customer)).size)
       expect(Number(all)).toBeGreaterThan(50)
       for (const [title, query] of [['one source', 'SELECT i.customer_no FROM invoice i GROUP BY i.customer_no'], ['two', "SELECT c.account_no FROM customer c WHERE c.region <> 'nowhere' AND EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = c.customer_no)"]]) {
-        model.reset(first([withMap({ query, row: 'how_many', unit: 'customers', no_check: 'There is only one way.' })]))
+        const count = [withMap({ query, row: 'how_many', unit: 'customers', no_check: 'There is only one way.' })]
+        // the second one leaves out a region that is nowhere, and is told so once
+        model.reset(first(count, count))
         const { answer } = await ask(`How many customers got an invoice, out of ${title}?`)
         expect([title, answer!.result, answer!.card?.value]).toEqual([title, 'card', all])
       }
@@ -1363,6 +1365,32 @@ test('0, because a text of the query stands in no row: the model looks how it is
     model.reset(first([of(where)], [of(where)], [of(where)]))
     const { card } = (await ask(`How many complaints are of kind ${'ABCD'[n]}?`)).answer!
     expect([where, card?.value, (card?.says ?? []).filter((one) => one.startsWith('No row of'))]).toEqual([where, '0', []])
+  }
+})
+
+test('what a query leaves out and no row has is still in the number: the model looks how it is written, and who stays with it gets the reason beside the number', async () => {
+  const of = (where: string, what = 'count(*)') => withMap({ query: `SELECT ${what} AS n FROM complaint t${where && ` WHERE ${where}`}`, no_check: 'One way.' })
+  const says = (text: string) => `No row of "Complaint" has "${text}" as "state", so leaving it out changes nothing.`
+  const [all, open] = [COMPLAINTS.length, COMPLAINTS.filter(({ state }) => state === 'open').length].map(String)
+  const states = [['look_with_map', { title: 'The states', query: 'SELECT state, count(*) AS n FROM complaint GROUP BY state' }]] as const
+  const last = COMPLAINTS.find(({ state }) => state !== 'open')!.state
+  model.reset(first([of("t.state <> 'Done'")], [...states] as never, [of(`t.state <> '${last}'`)]))
+  const { card } = (await ask('How many complaints without the finished ones?')).answer!
+  expect(told(model.asked[1]!)).toContain(`${says('Done')} When the question wants it left out, it is written in another way there, and is still in the number.`)
+  expect([card!.value, card!.says ?? []]).toEqual([String(COMPLAINTS.filter(({ state }) => state !== last).length), []])
+  // who stays with it is not told twice, and everybody reads it
+  for (const [n, [where, what, value]] of ([["t.state <> 'Done'", undefined, all], ["NOT t.state = 'Done'", undefined, all], ["t.state NOT IN ('Done', 'Finished')", undefined, all], ['', "count(*) FILTER (WHERE t.state != 'Done')", all]] as const).entries()) {
+    model.reset(first([of(where, what)], [of(where, what)]))
+    const got = await ask(`How many complaints without the finished ones, part ${n}?`)
+    if (!got.answer) throw new Error(JSON.stringify([got, model.asked.map((one) => told(one))]).slice(0, 3_000))
+    const again = got.answer
+    expect([where, again.card?.value, again.card?.says?.slice(0, 1), model.asked.length]).toEqual([where, value, [says('Done')], 2])
+  }
+  // one of several is enough, and what somebody wants alone is another matter
+  for (const [n, [where, value]] of ([["t.state NOT IN ('open', 'Done')", String(COMPLAINTS.length - Number(open))], ["t.state = 'open'", open]] as const).entries()) {
+    model.reset(first([of(where)], [of(where)]))
+    const one = (await ask(`How many complaints are there of kind ${n}?`)).answer!
+    expect([where, one.card?.value, (one.card?.says ?? []).filter((line) => line.startsWith('No row of'))]).toEqual([where, value, []])
   }
 })
 

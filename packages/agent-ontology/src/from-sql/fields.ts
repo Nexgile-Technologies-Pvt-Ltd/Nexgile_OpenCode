@@ -1,6 +1,7 @@
 /** From the columns of a table to the fields of a business object. */
 import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type WrittenDay } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { inLatin } from '@nexgile/agent-spec/writing'
 import type { ColumnDescription, TableDescription } from './describe.ts'
 import { speaksToModel } from '../orders.ts'
 import type { ProposedRight } from './meanings.ts'
@@ -65,7 +66,7 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
   let name = column
   if (fieldNameProblem(name) !== null) {
     const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' }
-    name = column
+    name = inLatin(column)
       .normalize('NFC')
       .replace(/[äöüßÄÖÜ]/g, (letter) => letters[letter]!)
       .normalize('NFKD')

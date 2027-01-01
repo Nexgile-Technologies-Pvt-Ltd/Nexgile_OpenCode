@@ -409,6 +409,16 @@ describe('the list', () => {
     expect(await found('100%')).toEqual([])
     expect(await found('_')).toEqual([])
   })
+  test('a word is found however it is typed, in any language', async () => {
+    const names: Array<[id: string, title: string, also: string[], typed: string[]]> = [
+      ['facture-impayee', 'Facture impayée', ['Créance échue'], ['facture impayee', 'IMPAYÉE', 'creance']], ['grosskunde', 'Großkunde', [], ['grosskunde', 'GROSSKUNDE', 'großk']], ['receivables', '未払請求書', ['ｳﾘｶｹｷﾝ'], ['請求書', 'ウリカケキン', '未払']],
+      ['sleeping-customer', '휴면 고객', [], ['휴면', '고객']], ['inactive', '沉默客户', ['休眠客户'], ['客户', '休眠']],
+    ]
+    for (const [id, title, also] of names) await m.add(`word/${id}`, { title, also, description: 'Somebody explained it.', stands_for: { number: 'net-sales' } })
+    for (const [id, , , typed] of names) for (const search of typed) expect([search, (await m.list(`?state=all&search=${encodeURIComponent(search)}`)).entries.map((one) => one.id)]).toEqual([search, expect.arrayContaining([id])])
+    // what is called so stands before what only speaks of it, also without its accents
+    expect((await m.list(`?state=all&search=${encodeURIComponent('facture impayee')}`)).entries[0]?.id).toBe('facture-impayee')
+  })
   test('whoever searches for a name gets what is called so first, and then the riskiest of what speaks of it, over the pages too', async () => {
     for (const [id, title, description] of [['lamps', 'Lamps', 'They light a room.'], ['lamps-of-shops', 'Worth of the lamps in all shops', 'In euros.'], ['profit', 'Profit', 'What is left of the money for lamps, in euros.'], ['lamps-lit', 'How many lamps are lit', 'Counted at noon.']] as const) await m.add(`word/${id}`, { title, description, stands_for: undefined })
     await m.add('number/lamp-sales', { title: 'Sold', description: 'What we got for lamps.', unit: 'EUR' })

@@ -272,9 +272,23 @@ export function isWrittenDown(given: string, value: string | null, column: strin
  * 0 looks like an answer. Units of time, days and the patterns of them are none.
  */
 export function unseenIn(statement: string, seen: readonly string[]): string[] {
-  const all = seen.join('\n').toLowerCase()
   const found = [...withoutComments(statement).replace(/\binterval\s+'[^']*'|\b(?:date_trunc|to_char|extract|time\s+zone|timezone)\b\s*\(?\s*'[^']*'/gi, ' ').matchAll(/(?:=|<>|!=|\blike\b|\bin\s*\(|,)\s*'((?:[^']|'')*)'/gi)]
-  return [...new Set(found.map(([, literal = '']) => literal.replace(/''/g, "'")).filter((word) => /\p{L}/u.test(word) && !/^\d{4}-\d\d|YY|MM|DD|HH/.test(word) && !all.includes(word.replace(/^%+|%+$/g, '').toLowerCase())))].slice(0, 5)
+  return unseen(found.map(([, literal = '']) => literal), seen)
+}
+function unseen(literals: readonly string[], seen: readonly string[]): string[] {
+  const all = seen.join('\n').toLowerCase()
+  return [...new Set(literals.map((literal) => literal.replace(/''/g, "'")).filter((word) => /\p{L}/u.test(word) && !/^\d{4}-\d\d|YY|MM|DD|HH/.test(word) && !all.includes(word.replace(/^%+|%+$/g, '').toLowerCase())))].slice(0, 5)
+}
+/**
+ * The same of what it leaves out: `status <> 'cancelled'`, where the source writes another word. Then nothing is left out, and the number is no 0 that makes somebody look twice. Of a list (`NOT IN`)
+ * one word is enough that somebody has seen.
+ */
+export function unseenLeftOut(statement: string, seen: readonly string[]): string[] {
+  const plain = withoutComments(statement)
+  const alone = [...plain.matchAll(/(?:<>|!=|\bnot\s+i?like\b)\s*'((?:[^']|'')*)'/gi)].map(([, literal = '']) => literal)
+  const lists = [...plain.matchAll(/\bnot\s+in\s*\(((?:\s*'(?:[^']|'')*'\s*,?)+)\)/gi)].map(([, list = '']) => [...list.matchAll(/'((?:[^']|'')*)'/g)].map(([, literal = '']) => literal))
+  const words = [...unseen(alone, seen), ...lists.flatMap((list) => { const gone = unseen(list, seen); return gone.length === list.length ? gone : [] })]
+  return [...new Set(words)].slice(0, 5)
 }
 
 /**

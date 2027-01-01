@@ -46,7 +46,7 @@ import { notWritten } from './not-written.ts'
 import * as asked from './store.ts'
 import type { SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, yearOverIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -393,6 +393,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isUnsure = false
     let isToldOfTools = false
     let isToldOfZero = false
+    /** What it wants to leave out is written in another way, so it is still counted. */
+    let isToldOfLeftIn = false
     /** They are told once of a time that the question names and the query does not. */
     let isToldOfTime = false
     /** And once of a share that the question asks for, when the query gives amounts. */
@@ -633,6 +635,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfZero = true
         return { tell: `It counts to 0. That can be right. It also comes out when the source writes ${unseen.map((word) => `"${word}"`).join(', ')} in another way. Look at the different values of that column, then call count again, with the same statements when 0 is right.` }
       }
+      const leftIn = isToldOfLeftIn || isLast ? [] : unseenLeftOut(statement, seen)
+      if (leftIn.length > 0) {
+        isToldOfLeftIn = true
+        return { tell: `The statement leaves out ${leftIn.map((word) => `"${word}"`).join(', ')}, and nobody has seen this in the source. When it is written in another way there, it is still in the number. Look at the different values of that column, then call count again, with the same statements when they are right.` }
+      }
       // from now on it is asked for by the names of its columns
       await inOrg('plan_look', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan: { ...plan, look: card.look ?? look }, notes: notesMark(source.notes) }))
       return { ending: { result: 'card', card, connection: placeOf(source) } }
@@ -695,7 +702,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, hasNoCheck, reads, stands } = counted
+      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -761,6 +768,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (explained !== null) {
           isToldOfWord = true
           hints.push(`The question says "${explained.term}", and the company has written down what it means: ${explained.note.slice(0, 400)} Does query count that, and nothing else in its place? When it does, count again as it is.`)
+        }
+        if (!isToldOfLeftIn && leftIn.length > 0) {
+          isToldOfLeftIn = true
+          hints.push(`${leftIn.join(' ')} When the question wants it left out, it is written in another way there, and is still in the number. Look at the different values of that column with look_with_map, and count again with what you find. When nothing of the kind stands there, count again as it is.`)
         }
         if (!isToldOfOne && isOne !== null) {
           isToldOfOne = true

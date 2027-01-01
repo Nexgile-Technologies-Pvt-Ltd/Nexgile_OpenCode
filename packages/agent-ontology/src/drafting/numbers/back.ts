@@ -10,7 +10,7 @@ import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
 
 /** The most that the map takes for it. */
 const MOST_DAYS = 9_999
-const TURNED: Readonly<Record<string, string>> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
+export const TURNED: Readonly<Record<string, string>> = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
 const isToday = (expr: Expr | undefined): boolean => expr?.kind === 'call' && expr.name === 'today'
 const usesToday = (text: string): boolean => [...everyPart(parsed(text))].some(isToday)
 

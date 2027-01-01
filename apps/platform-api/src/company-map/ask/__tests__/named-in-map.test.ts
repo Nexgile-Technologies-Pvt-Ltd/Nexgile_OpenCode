@@ -15,6 +15,10 @@ test('finds what the map has under these words, in the singular and the plural, 
   for (const words of ['open claim', 'Open Claims', 'customers with an open claim', 'an open_claim']) expect([words, namedInMap(TOLD, words)]).toEqual([words, { name: 'open_claims', title: 'Open claims' }])
   expect(namedInMap(TOLD, 'turnover')).toEqual({ name: 'turnover', title: 'Turnover' })
 })
+test('finds them in a map whose titles are in another writing too', () => {
+  const told = '- open_claims (in claims): 未解決のクレーム. 閉じていないもの.\n- active_customers: 활성 고객. 구매한 고객.\n- unpaid: Factures impayées. Ce qui reste dû.\n- sleeping: العملاء الخاملون. لم يطلبوا شيئا.'
+  for (const [words, name] of [['未解決のクレーム', 'open_claims'], ['활성 고객은', 'active_customers'], ['facture impayée', 'unpaid'], ['クレーム', undefined], ['العميل الخامل', 'sleeping'], ['고객', undefined], ['factures', undefined]] as const) expect([words, namedInMap(told, words)?.name]).toEqual([words, name])
+})
 test('says nothing of words that the map does not have, or has one of alone', () => {
   // "state" and "turnover" are in there, and neither says what the whole means
   for (const words of ['churn', 'good customer', 'claims that nobody answered', 'state of the nation', 'adjusted turnover', 'returns paid', 'late', '', '  ', '- ( : .']) expect([words, namedInMap(TOLD, words)]).toEqual([words, null])

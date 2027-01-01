@@ -1,4 +1,5 @@
 /** Whether the sentences that an entry rests on still stand in a document, and what stands around them. */
+import { writtenWords } from '@nexgile/agent-spec/writing'
 import type { ReadDocument } from '../from-documents/document.ts'
 import { inOneLine, QuoteBook, signsOf } from '../from-documents/quotes.ts'
 import { kept, sumOf, type Evidence } from './change.ts'
@@ -47,7 +48,7 @@ export function documentEvidence({ ref, sentences }: DocumentNeed, now: Document
 }
 
 const shortened = (text: string): string => ([...text].length <= MOST_OF_A_QUOTE ? text : `${[...text].slice(0, MOST_OF_A_QUOTE - 1).join('')}…`)
-const wordsIn = (text: string): Set<string> => new Set(text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+(?:[.,]\p{N}+)*/gu) ?? [])
+const wordsIn = (text: string): Set<string> => new Set((text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+(?:[.,]\p{N}+)*/gu) ?? []).flatMap((one) => (/^[\0-\u024f]*$/.test(one) ? [one] : writtenWords(one))))
 
 /** The sentence that has most words in common with one that is gone, so that the owner need not look for it. */
 function nearestTo(quote: string, { text, blocks }: ReadDocument): string | null {
@@ -55,7 +56,7 @@ function nearestTo(quote: string, { text, blocks }: ReadDocument): string | null
   let best: { share: number; sentence: string } | null = null
   for (const block of blocks) {
     const part = inOneLine(text.slice(block.from, block.to))
-    for (const sentence of block.kind === 'row' ? [part] : part.split(/(?<=[.!?。！？])\s+/u)) {
+    for (const sentence of block.kind === 'row' ? [part] : part.split(/(?<=[.!?])\s+|(?<=[。！？])\s*/u)) {
       const words = wordsIn(sentence)
       let common = 0
       for (const word of wanted) if (words.has(word)) common++

@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -188,6 +188,11 @@ describe('a word that the source writes in another way', () => {
     ["select count(*) from orders where d >= '2026-12-01' and d < date '2027-01-01' and d > now() - interval '5 days'", []], ["select date_trunc('month', d at time zone 'Europe/Berlin'), to_char(d, 'YYYY') from orders", []],
     ["select count(*) from orders -- where country = 'USA'", []],
   ])('%s', (statement, words) => expect(unseenIn(statement, seen)).toEqual(words))
+  test.each([
+    ["select count(*) from orders where state <> 'cancelled'", ['cancelled']], ["select count(*) from orders where state != 'PAID'", []], ["select count(*) filter (where state <> 'void') from orders where city = 'Munich'", ['void']],
+    ["select count(*) from orders where state not in ('cancelled', 'void')", ['cancelled', 'void']], ["select count(*) from orders where state not in ('cancelled', 'paid')", []], ["select count(*) from orders where state in ('cancelled')", []],
+    ["select count(*) from orders where note not like '%test%' and d <> '2026-12-01'", ['%test%']], ["select count(*) from orders -- where state <> 'void'", []], ["select count(*) from people where name <> 'O''Hara'", ["O'Hara"]],
+  ])('left out: %s', (statement, words) => expect(unseenLeftOut(statement, seen)).toEqual(words))
 })
 
 describe('a year in a name that the statement gives itself chooses no days', () => {

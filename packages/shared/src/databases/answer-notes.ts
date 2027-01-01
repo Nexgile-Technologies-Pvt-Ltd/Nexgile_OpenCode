@@ -91,6 +91,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, , field]) => ({ of: of!, field: field! }),
   },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
+  { key: 'dataAnswer.says.neverLeftOut', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   {
     key: 'dataAnswer.says.noZone', is: /^(?:(.{1,200}?): )?Times without a zone: (".+") of "(.+)"\. The connection does not say which one is meant, so they are taken as UTC\.$/,
@@ -136,6 +137,8 @@ export const notOfTime = (years: string): string => `The question names ${years}
 export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
+/** "Without the cancelled ones", where the source writes another word for it. */
+export const neverLeftOut = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", so leaving it out changes nothing.`;
 /** Of five customers that were named, one has nothing, and so no line. */
 export const noLineFor = (names: readonly string[]): string => `Nothing was found for ${names.slice(0, 20).map((name) => `"${name.slice(0, 80)}"`).join(', ')}.`;
 

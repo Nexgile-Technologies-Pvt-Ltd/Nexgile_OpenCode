@@ -3,12 +3,13 @@
  * other things than the question does, and that it asks back in another language than the person wrote in.
  */
 import { WHOM, wordsOf } from '@nexgile/agent-spec/asked'
+import { isArabicFormOf } from '@nexgile/agent-spec/writing'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import type { KeptNote } from '../../data-connections/notes.ts'
 import type { TableNames } from '../across/told.ts'
 
-/** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more. */
-const isSame = (one: string, other: string): boolean => one === other || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
+/** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more, or a form of it in Arabic. */
+const isSame = (one: string, other: string): boolean => isArabicFormOf(one, other) || (Math.min(one.length, other.length) >= 4 && Math.abs(one.length - other.length) <= 2 && (one.startsWith(other) || other.startsWith(one)))
 /** All words of `name` are among these, and it has more than one of them or is all that was said: "claims" alone explains nothing of "customers with an open claim". */
 const isNamed = (name: readonly string[], words: readonly string[]): boolean => name.length > 0 && (name.length > 1 || words.length === 1) && name.every((own) => words.some((word) => isSame(own, word)))
 

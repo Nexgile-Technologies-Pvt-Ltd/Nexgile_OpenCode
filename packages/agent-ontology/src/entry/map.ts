@@ -1,4 +1,5 @@
 /** The map as a whole: ids that stay taken, entries that went, names that are there twice, and owners who are gone. */
+import { inLatin } from '@nexgile/agent-spec/writing'
 import type { EntryKind } from '../kinds.ts'
 import { contentText } from './canonical.ts'
 import { newEntry, type Refusal } from './change.ts'
@@ -24,10 +25,10 @@ const ID_LENGTH = 59
 
 /** Letters of which an id has none: those of Japanese, Arabic, Greek. */
 const OTHER_LETTERS = /(?!\p{Script=Latin})\p{L}/u
-/** An id from a title: "Kunden-Rechnung (EU)" becomes `kunden-rechnung-eu`. A title without Latin letters becomes the kind, `object`. `kind`: of an entry, or a word for what else has an id of this sort. `instead`: another name for it, for a title in other letters, because `number-17` tells nobody what it is. */
+/** An id from a title: "Kunden-Rechnung (EU)" becomes `kunden-rechnung-eu`. "고객" becomes `gogaek`, and a title of Chinese signs the kind, `object`. `kind`: of an entry, or a word for what else has an id of this sort. `instead`: another name for it, for a title in other letters: `turnover` says more than `maechul`, and `number-17` tells nobody what it is. */
 export function idFrom(title: string, kind: EntryKind | 'source', instead?: string): string {
   const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', æ: 'ae', ø: 'o', å: 'a', œ: 'oe', ł: 'l', đ: 'd' }
-  const id = (instead !== undefined && OTHER_LETTERS.test(title) ? instead : title)
+  const id = inLatin(instead !== undefined && OTHER_LETTERS.test(title) ? instead : title)
     .replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1-$2')
     .toLowerCase()
     .replace(/[äöüßæøåœłđ]/g, (letter) => letters[letter]!)

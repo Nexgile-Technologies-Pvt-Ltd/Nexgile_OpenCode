@@ -1,3 +1,5 @@
+import { plainForm } from '@nexgile/agent-spec/writing'
+
 /**
  * What a row holds, as marks: numbers that are the same when two texts are the same, and say nothing else. A value becomes one as soon as it comes out of the database, so that
  * names, addresses and amounts are in no message, no log and no answer, whatever happens afterwards.
@@ -35,7 +37,7 @@ function numberFor(text: string): number {
 }
 
 /** The words of a text in small letters, without accents and signs: `Café "Müller" S.A.` is `cafe`, `muller` and `sa`. */
-const wordsIn = (text: string): string[] => text.toLowerCase().replace(/(?<=(?:^|[^\p{L}])\p{L})\.(?=\p{L}(?:$|[^\p{L}]))/gu, '').replaceAll('ß', 'ss').normalize('NFKD').replace(/\p{M}/gu, '').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
+const wordsIn = (text: string): string[] => plainForm(text.replace(/(?<=(?:^|[^\p{L}])\p{L})\.(?=\p{L}(?:$|[^\p{L}]))/gu, '')).split(/[^\p{L}\p{M}\p{N}]+/u).filter((word) => word !== '')
 
 export function markOf(raw: string | null): Mark | null {
   const value = raw?.trim() ?? ''

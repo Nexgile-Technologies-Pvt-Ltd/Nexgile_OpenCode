@@ -1,13 +1,13 @@
 /** Whether two texts use the same word: "customers" and "customer", "aktiver Kunde" and "aktive Kunden", `ordersOld` and `orders_old`. */
 
 import { startOf } from '@nexgile/agent-spec/cut'
+import { bareWord, isArabicFormOf, plainForm } from '@nexgile/agent-spec/writing'
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
-const MARKS = /\p{M}+/gu
 /** The words of a text, small and without accents, `ordersOld` and `orders_old` as two. */
 export function wordsOf(text: string): string[] {
   const apart = startOf(text, 4_000).replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2').replaceAll('_', ' ')
-  return [...segmenter.segment(apart)].filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment.normalize('NFKD').replace(MARKS, '').toLowerCase()).filter(Boolean)
+  return [...segmenter.segment(apart)].filter(({ isWordLike }) => isWordLike).map(({ segment }) => bareWord(plainForm(segment))).filter(Boolean)
 }
 
 const ENDINGS = ['s', 'n', 'r', 'e', 'es', 'en', 'er', 'em'] as const
@@ -16,7 +16,7 @@ const formsOf = (word: string): string[] => [
   word, ...(word.length > 4 && word.endsWith('ies') ? [`${word.slice(0, -3)}y`] : []), ...ENDINGS.filter((end) => word.endsWith(end) && word.length - end.length >= (end === 's' ? 3 : 4)).map((end) => word.slice(0, -end.length)),
 ]
 export function isSameWord(one: string, other: string): boolean {
-  if (one === other) return true
+  if (isArabicFormOf(one, other)) return true
   const forms = formsOf(other)
   return formsOf(one).some((form) => forms.includes(form))
 }

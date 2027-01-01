@@ -21,7 +21,9 @@ import { daysBack, lookingBack } from './back.ts'
 import { countsFirstDay, evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
 import { happenedIn, saysItsDay } from './happened.ts'
 import { signedBy, termsIn, type Term } from './money.ts'
+import { leavesOutIn } from './left-out.ts'
 import { calledIn, isQuantity, namesMoney, saysNothingAddedUp } from './names.ts'
+import { isOfLast, longAgoIn, saidBeside, speaksOfNone } from './nothing.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
 import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
 import type { NumbersGiven } from './question.ts'
@@ -255,6 +257,9 @@ class Reader {
     this.countsCredits(added, used)
     const rates = mixed ? this.ratesOf(home, mixed, { rateDay: this.shorter(wordOf(said.rate_day, 200)), dayAt, sentences }) : null
     for (const one of [inFormula, ...(inWhere ? [inWhere] : [])]) this.proves(one.expr, { home, proof, sentences })
+    this.hasNone([inFormula.expr, ...(inWhere ? [inWhere.expr] : [])], { at, sentences })
+    // one made of other numbers leaves out what those do
+    if (!inFormula.names.some(({ isNumber }) => isNumber)) this.leavesOut(home, used, { names: [title, ...listOfWords(said.also)], meaning: wordOf(said.meaning, 400), sentences })
     this.countsWhatItSays(title, inFormula.text, { home, at, days: dayAt ? [dayAt] : used.filter(({ schema }) => isDay(schema)) })
 
     const ownDay = dayAt && this.nameOf(home, dayAt)
@@ -476,6 +481,37 @@ class Reader {
     const other = Object.values(things).find((one) => one !== home.thing && isNamed(one.title))
     if (other) stop(`count() counts the rows of "${home.thing ? nameOfId(home.thing.id) : this.names.table(home.object.id)}", and its title speaks of "${other.title}". Count those with count_different(), or go over "${nameOfId(other.id)}".`)
   }
+  /** "Without an order for 90 days" is nobody with an order that old: who has a new one too is counted then. Only the day of the last one says it. */
+  private hasNone(all: readonly Expr[], { at, sentences }: { at: (name: string) => At | null; sentences: readonly string[] }): void {
+    for (const { column, days } of all.flatMap((expr) => longAgoIn(expr))) {
+      const own = at(column)
+      if (!own || isOfLast(wordsOfColumn(own.field, own.schema))) continue
+      const text = sentences.map((id) => this.sentences.get(id)!).find((one) => speaksOfNone(one) && evidenceOf([one]).hasNumber(days, true))
+      if (text === undefined) continue
+      // "not paid after 30 days" is said by what the bill has beside its day: no day of payment, or a state of which the sentence speaks
+      const words = new Set(stemsOf(text))
+      const isSaid = all.flatMap((expr) => saidBeside(expr, new Set([column]))).some(({ column: name, isEmpty, text: value }) => {
+        const other = at(name)
+        return other !== null && (isEmpty || [...wordsOfColumn(other.field, other.schema), value ?? ''].flatMap(stemsOf).some((stem) => words.has(stem)))
+      })
+      if (!isSaid) stop(`A sentence speaks of what did not happen for ${days} days, and this counts whatever has a day in "${this.names.column(own.object, own.field)}" that is older, also when it happened again since then. Only a column with the day of the last one can say it. When the tables have none, leave the number out: what the sentence says stays in the map.`)
+    }
+  }
+  /** "Without the cancelled ones" in the sentence that says what it is, or in its own meaning, and nothing of it in what is counted. */
+  private leavesOut(home: Home, used: readonly At[], { names, meaning, sentences }: { names: readonly string[]; meaning: string; sentences: readonly string[] }): void {
+    const called = new Set(names.map(nameKey))
+    // a sentence about sales says nothing of the number of orders, which may rest on it too
+    const texts = [meaning, ...this.given.sentences.flatMap(({ id, word, text }) => (sentences.includes(id) && called.has(nameKey(word)) ? [text] : []))].filter((text) => text !== '')
+    const isNamed = new Set(used.map(({ object, field }) => `${object}.${field}`))
+    const around = new Set([home.object.id, ...Object.values(home.thing?.in ?? {}).map(({ object }) => object), ...used.map(({ object }) => object)])
+    const said: Array<{ word: string; column: string; isNamed: boolean }> = []
+    for (const id of texts.length === 0 ? [] : around) for (const [name, field] of Object.entries(this.given.map.objects[id]?.fields ?? {})) {
+      if (isClosed(field)) continue
+      for (const word of statesOf(field)) if (texts.some((text) => leavesOutIn(text, word))) said.push({ word, column: this.names.column(id, name), isNamed: isNamed.has(`${id}.${name}`) })
+    }
+    const [first] = said
+    if (first && !said.some((one) => one.isNamed)) stop(`The words that explain it leave out "${first.word}", and neither "formula" nor "where" does. Say it there with "${first.column}", or leave the number out.`)
+  }
   /** The sentences that it names and that are about it: a limit cannot rest on a sentence about something else. */
   private sentencesFor(value: unknown, { title, more, fields }: { title: string; more: readonly string[]; fields: readonly At[] }): string[] {
     const words = new Set([title, ...more, ...fields.flatMap(({ field, object, schema }) => [field.replaceAll('_', ' '), schema.title ?? '', this.given.map.objects[object]!.title])].flatMap(stemsOf))
@@ -692,6 +728,12 @@ function wordsOfColumn(name: string, field: ObjectField): string[] {
     name.replaceAll('_', ' '), field.column?.replaceAll('_', ' ') ?? '', field.title ?? '', field.description ?? '', ...(also ?? []), ...('enum' in field && field.enum ? field.enum.map(String) : []), ...(examples ?? []).map(String),
     ...(said ?? []).flatMap(({ word, values }) => [word, ...values.map(String)]), ...('currency' in field && field.currency ? [field.currency] : []),
   ]
+}
+
+/** What a column with few values can hold, and the words that people have for it. */
+function statesOf(field: ObjectField): string[] {
+  const { examples, value_words: said } = field as { examples?: unknown[]; value_words?: { word: string }[] }
+  return [...new Set([...('enum' in field && field.enum ? field.enum : []), ...(examples ?? []), ...(said ?? []).map(({ word }) => word)].filter((one): one is string => typeof one === 'string' && one.length <= 40))]
 }
 
 /** Columns whose values are added up. */

@@ -14,6 +14,7 @@ import {
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
+import { folded, foldedIn, holdsWords } from '../text-search/looked-for.ts'
 import { closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, leansOn, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
 import { notePapers } from './papers/store.ts'
@@ -759,18 +760,15 @@ function seen(tx: OrgTx, viewer: Viewer, open: OpenSources): { first: SqlFragmen
   }
 }
 
-const patternsOf = (search: string): string[] => [...new Set(plainWords(search).trim().split(' ').filter((word) => word !== ''))].slice(0, 20).map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
 /** Every word of the search stands somewhere in the words of the entry. Of one with a sentence out of a document that this person may not open only the name is looked at, or a search would tell them the sentence. */
 const searched = (tx: OrgTx, open: OpenSources, search: string): SqlFragment => {
-  const patterns = patternsOf(search)
-  if (patterns.length === 0) return tx.fragment`true`
   const words = open.closed.size === 0 ? tx.fragment`e.words` : tx.fragment`case when e.sources && ${closedNames(tx, open)} then lower(e.title) else e.words end`
-  return tx.fragment`${words} like all(${textList(tx, patterns)})`
+  return holdsWords(tx, words, search)
 }
 /** The place of an entry in the list: the riskiest first. Whoever searches gets what is called so before what only speaks of it. A rank by itself is below 1,000. */
 const listRank = (tx: OrgTx, search: string): SqlFragment => {
-  const patterns = patternsOf(search)
-  return patterns.length === 0 ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when lower(e.title) = ${plainWords(search).trim()} then 0 when lower(e.title) like all(${textList(tx, patterns)}) then 1000 else 2000 end)::smallint`
+  const words = folded(search).trim()
+  return words === '' ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when ${foldedIn(tx, tx.fragment`e.title`)} = ${words} then 0 when ${holdsWords(tx, tx.fragment`e.title`, search)} then 1000 else 2000 end)::smallint`
 }
 
 /** `e.owner` names a person by their id, as everything does that was written in the map. An address in a file names nobody that we know. */

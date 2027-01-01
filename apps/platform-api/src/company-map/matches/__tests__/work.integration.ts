@@ -1,5 +1,6 @@
 /** ONE-3 (#2443): a match that is ordered, kept and made again each night: with whose rights, what stands in our database afterwards, and what happens when something breaks. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { DbUnavailableError } from '@nexgile/db'
 import { FIELDS, MADE_MS, matchClosed, MATCH_PROCESS, outcomesOf } from '@nexgile/data-across/match'
 import { ownProcess } from '@nexgile/agent-runtime/own-process'
 import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
@@ -375,6 +376,18 @@ describe('a worker that is stopped', () => {
     expect((await work()).sort()).toEqual(['done', 'nothing'])
     expect(await lastRun()).toMatchObject({ id: run.id, state: 'done', tries: 2 })
     expect((await counts()).runs).toBe(1)
+  }, 30_000)
+
+  test('so does one whose database of the platform went away in the middle: that is no mistake of the match', async () => {
+    await keepIt()
+    const run = await order()
+    const away = { ...env, matching: { own: { run: async () => { throw new DbUnavailableError('connection', 'The database connection failed') } } } }
+    expect(await workOnMatch(away, w.x.A, run.id, never)).toBe('waiting')
+    expect(await lastRun()).toMatchObject({ id: run.id, state: 'waiting', reason: null, tries: 1 })
+    w.x.w.clock.now += 61_000
+    expect((await lookForMatches(env)).again).toBe(1)
+    expect(await work()).toContain('done')
+    expect(await lastRun()).toMatchObject({ id: run.id, state: 'done', tries: 2 })
   }, 30_000)
 
   test('two that take the same one do it once, and one that lost it writes nothing', async () => {

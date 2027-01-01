@@ -3,6 +3,7 @@
  * so all of them show the same. Pure.
  */
 import type { EntryState } from '@nexgile/agent-spec/schema'
+import { plainForm } from '@nexgile/agent-spec/writing'
 import { GRAPH_KINDS, type GraphEntry, graphKey, type GraphKind } from './entry.ts'
 import { aloneIn } from './way.ts'
 
@@ -136,7 +137,7 @@ export function groupsOf({ boxes }: Graph, by: GroupBy): GraphGroup[] {
 
 // --- Finding, and what belongs to a box ----------------------------------------------------------------------------------------------------------
 
-const plain = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en').replaceAll('ß', 'ss')
+const plain = plainForm
 /** Whether an entry has these letters anywhere, as `findIn` reads them. For whoever has all of what is in it. */
 export const hasWords = (query: string): ((entry: GraphEntry) => boolean) => {
   const asked = plain(query.trim())
