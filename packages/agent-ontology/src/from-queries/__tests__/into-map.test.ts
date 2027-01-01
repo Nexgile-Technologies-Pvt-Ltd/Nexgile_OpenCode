@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { type BusinessObject, LinkSchema, type MapThing, ObjectSchema, MapThingSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import { intoMap, type MapAt, type SaidNumber, thingOfRows, thingsIn, type Told } from '../index.ts'
+import { intoMap, isLineOf, type MapAt, type SaidNumber, thingOfRows, thingsIn, type Told } from '../index.ts'
 import { numberIn } from './shop.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'shop', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
@@ -80,8 +80,8 @@ describe('a number that no thing of the map can hold', () => {
     const { 'customer-record': customer } = bare.objects
     const bySince = { ...bare, objects: { ...bare.objects, 'customer-record': { ...customer!, fields: { ...customer!.fields, since: { ...customer!.fields.since!, agents_may: ['show' as const] } } } } }
     expect(told("select date_trunc('month', c.since)::date m, sum(o.amount) x from customers c join orders o on c.id = o.customer group by 1", own(bySince))).toMatchObject({ said: { day: 'customer_record.since' }, thing: { in: { shop: { object: 'order-record' } } } })
-    // a line has two columns as its key and is no thing, so it goes over what its lines lead to
-    expect(told('select sum(l.pieces * p.cost) x from lines l join orders o on o.id = l.order_id join products p on p.id = l.product', own(bare))).toMatchObject({ said: { formula: 'sum(order_line.pieces * cost)' }, thing: { in: { shop: { object: 'product' } } } })
+    // no order is asked for here, so nothing stands in the way of its lines
+    expect(told('select sum(l.pieces * p.cost) x from lines l join orders o on o.id = l.order_id join products p on p.id = l.product', own(bare))).toMatchObject({ said: { formula: 'sum(pieces * product.cost)' }, thing: { in: { shop: { object: 'order-line' } } } })
     // one table with a table of rates needs one too
     expect(told(IN_EUROS, { into: 'EUR', ...own(bare) })).toMatchObject({ said: { formula: 'sum(net)', rates: { object: 'rate' } }, thing: { in: { shop: { object: 'order-record' } } } })
   })
@@ -96,9 +96,20 @@ describe('a number that no thing of the map can hold', () => {
     expect(without).toMatchObject({ ok: false, why: { code: 'does_not_fit' } })
     expect(told(wrong, own(map))).toEqual(without)
   })
-  test('what cannot be a thing is none: two columns as a key, a key that joins nothing, a table that is in a thing', () => {
+  test('a year and a number together tell the rows of a table apart as well, and where the lines are counted, a line is the thing', () => {
+    const { 'order-line': line } = bare.objects
+    expect(thingOfRows(line!, bare)).toMatchObject({ in: { shop: { object: 'order-line', key: ['order_id', 'no'], join: '-' } } })
+    expect(MapThingSchema.safeParse(thingOfRows(line!, bare)).error?.issues).toBeUndefined()
+    expect(told("select count(*) x from lines l join orders o on o.id = l.order_id where o.state = 'done'", own(bare))).toMatchObject({ said: { formula: 'count()', where: 'order_record.state == "done"' }, thing: { in: { shop: { object: 'order-line' } } } })
+    // each amount stands in a line, and it is the order that people know
+    expect(told("select sum(l.pieces) x from lines l join orders o on o.id = l.order_id where o.state = 'done'", own(bare))).toMatchObject({ said: { formula: 'sum(order_line.pieces)', where: 'state == "done"' }, thing: { in: { shop: { object: 'order-record' } } } })
+    expect([['order-line', 'order-record'], ['order-line', 'product'], ['order-record', 'order-line'], ['order-record', 'customer-record'], ['order-line', 'order-line']].map(([id, other]) => isLineOf(bare.objects[id!]!, [other!], bare))).toEqual([true, false, false, false, false])
+  })
+  test('what cannot be a thing is none: no key, a key that joins nothing, a table of rates, a table that is in a thing', () => {
     const { 'order-line': line, 'order-record': order } = map.objects
-    expect(thingOfRows(line!, bare)).toBeNull()
+    expect(thingOfRows({ ...order!, key: [] }, bare)).toBeNull()
+    expect(thingOfRows({ ...order!, rates: {} as never }, bare)).toBeNull()
+    expect(thingOfRows({ ...line!, fields: { ...line!.fields, no: { ...line!.fields.no!, agents_may: ['show'] } } }, bare)).toBeNull()
     expect(thingOfRows({ ...order!, fields: { ...order!.fields, id: { ...order!.fields.id!, agents_may: ['show'] } } }, bare)).toBeNull()
     expect(thingOfRows({ ...order!, fields: { ...order!.fields, id: { ...order!.fields.id!, agents_may: 'never' } } }, bare)).toBeNull()
     expect(thingOfRows({ ...order!, questions: undefined }, bare)).toBeNull()
@@ -107,7 +118,7 @@ describe('a number that no thing of the map can hold', () => {
     const others = { shop: { object: 'product', key: 'id' } }
     const named = (title: string, ...ids: string[]) => thingOfRows({ ...order!, title }, { ...bare, things: Object.fromEntries(ids.map((id) => [id, { id, in: others } as unknown as MapThing])) })!.id
     expect([named('Order'), named('Order', 'order'), named('Order', 'order', 'order-as-one')]).toEqual(['order', 'order-as-one', 'order-2'])
-    expect(told("select count(*) x from lines l join orders o on o.id = l.order_id where o.state = 'done'", own(bare))).toEqual({ ok: false, why: { code: 'no_thing', name: 'orders, lines' } })
+    expect(told(turnover, { at: bare, ownThing: () => null })).toEqual({ ok: false, why: { code: 'no_thing', name: 'orders, customers' } })
   })
   test('the names in a number say which things it needs', () => {
     const things = [{ id: 'big-order' }, { id: 'customer' }, { id: 'order' }] as MapThing[]

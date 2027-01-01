@@ -15,7 +15,7 @@ import {
   readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn, refOf } from '@nexgile/agent-ontology/drafting'
-import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
+import { entryKey, type EntryContent, originOf } from '@nexgile/agent-ontology/entry'
 import { fieldForColumn, placeOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { isCurrency, type Tables, thingOfRows, thingsIn } from '@nexgile/agent-ontology/from-queries'
 import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/agent-spec/meanings'
@@ -50,6 +50,8 @@ const COUNTS = 'Yes, it counts'
 const EACH = 'each'
 /** What a run writes of them belongs together, and is decided after the tables on which it rests. */
 const PART = { part: 'numbers all', title: 'numbers', place: 900_000 }
+/** A thing stands above the numbers over it: whoever decides decides on it first. */
+const PART_OF_THING = { ...PART, place: PART.place - 1 }
 
 type NumberRow = store.DraftNumberRow
 /** What was asked already, until the run ends. */
@@ -562,11 +564,6 @@ export class DraftNumbers {
       const find = rowsToFind(one, entry?.content ?? null, map.objects[one.rows.object]!, { model: this.said.model, at: at.toISOString() })
       return [{ id: one.thing.id, isNew: one.isNew, find: { ...find, open: [...(entry?.open ?? []), ...(find.open ?? [])] } as CompanyFind }]
     })
-    for (const thing of ownThings) {
-      if (ofRows.has(thing.id) || things.some(({ id }) => id === thing.id)) continue
-      const needs = news.filter(({ group }) => thingsIn(group.places[0]!.said, [thing]).length > 0)
-      if (needs.length > 0) things.push({ id: thing.id, isNew: true, find: thingToFind(thing, map.objects[Object.values(thing.in)[0]!.object]!, { numbers: needs.map(({ row }) => row.title), at: at.toISOString() }) as CompanyFind })
-    }
     const findOf = ({ group, row, made, ofModel }: ToWrite): CompanyFind => {
       const [first] = group.places
       const own = new Set(idsIn(group, row))
@@ -580,6 +577,14 @@ export class DraftNumbers {
       }) as CompanyFind
     }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+    const removed = new Set(before.removed.flatMap(({ origin }) => origin ?? []))
+    const wasRemoved = ({ kind, content }: CompanyFind): boolean => removed.has(originOf(kind, content) ?? '')
+    for (const thing of ownThings) {
+      if (ofRows.has(thing.id) || things.some(({ id }) => id === thing.id)) continue
+      // a number that somebody took out does not come back, and needs no thing either
+      const needs = news.filter((one) => thingsIn(one.group.places[0]!.said, [thing]).length > 0 && !wasRemoved(findOf(one)))
+      if (needs.length > 0) things.push({ id: thing.id, isNew: true, find: thingToFind(thing, map.objects[Object.values(thing.in)[0]!.object]!, { numbers: needs.map(({ row }) => row.title), at: at.toISOString() }) as CompanyFind })
+    }
     // a formula calls other numbers by what the map calls them, so those come first
     const turns = [news.filter(({ made }) => made.beside.size === 0), ...news.filter(({ made }) => made.beside.size > 0).map((one) => [one])].filter((turn, index) => turn.length > 0 || (index === 0 && things.length > 0))
     for (const [at_, turn] of turns.entries()) {
@@ -595,7 +600,7 @@ export class DraftNumbers {
         row.entry = id
         this.kept.made[group.id] = { id, as: asOf(group.places[0]!) }
       }
-      await store.putEntries(tx, run.id, placed.flatMap((key) => (key && written.has(key) && now.has(key) && (key.startsWith('number/') || things.some(({ id, isNew }) => isNew && key === entryKey('thing', id))) ? [{ kind: key.slice(0, key.indexOf('/')) as 'number' | 'thing', id: key.slice(key.indexOf('/') + 1), ...PART }] : [])), at)
+      await store.putEntries(tx, run.id, placed.flatMap((key) => (key && written.has(key) && now.has(key) && (key.startsWith('number/') || things.some(({ id, isNew }) => isNew && key === entryKey('thing', id))) ? [key.startsWith('number/') ? { kind: 'number' as const, id: key.slice('number/'.length), ...PART } : { kind: 'thing' as const, id: key.slice('thing/'.length), ...PART_OF_THING }] : [])), at)
     }
   }
   /**
