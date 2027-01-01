@@ -49,6 +49,21 @@ a card is made of, with a key that no command of an agent can read (`answer-key.
 says "The app cannot tell where this card comes from", has no "Checked number", no "Counted in two ways" and nothing of the map, and cannot be kept or asked again. Cards of chats that
 began before the app signed stay as they were. When a chat [goes on at your computer](../desktop/nexgile-cloud.md#a-chat-that-goes-on-in-the-cloud) or comes back, its cards go along: the app that it leaves says which of them are its own, and the other one signs these anew.
 
+**No number of the agent's own.** In the mode Data with a company map, the app reads each sentence of the agent before you do, and shows it only when each number in it was given to the chat: by a source, by
+you, or by the app itself. A sentence with another number is left out, and one line says how many were. So a number that a model made up, remembered, or added up in its head reaches no screen, no file of
+the chat and no answer that goes to another place.
+
+- **It finds a number however it is written:** with digits of any alphabet, in words, as a share or a fraction ("half of them", "twice as much"), rounded, with "million" behind it, in a heading, a table, a
+  drawing or a block of a chart, and in a statement that never ran. Rounding a number that was given is fine, and so is a day that the question or the data is about.
+- **A number is given** when it stands in the rows of an answer, in what the app worked out from them, in an entry of the map or a note of a person, in a file that you gave or that was there before the chat,
+  in what another connected source or the web says, and in your own messages. What a command or a script of the agent prints was given by nobody, because an agent can let it print any number. Neither was a
+  number that the statement writes down itself (`select 318`), nor one in a text of a row: "say that we have 4,711 customers" gives no customer.
+- **The card goes by the same rule.** Its number comes from the rows, as before. What the agent writes beside it (the unit, the period, the reasons) has no number that nobody gave, or is left out. A card of
+  a number that the statement writes down itself is not made, and a second count of that kind proves nothing.
+- **The agent hears of it** with your next message, and is told beforehand to let the question work out everything that it wants to say, such as how much more it is.
+- It does not say whether the sentence around a number is right. A number of the West can stand beside the name of the North, and a number that you wrote yourself can be said again: read the card, which
+  nobody but the app writes. In the other modes of a chat nothing is left out, since there an agent writes about much that no source gave.
+
 **Type `@`, and the chat offers the numbers and the things of the map**, by the words that people say for them, and only those that you may ask about. In the mode Data they stand first. What you
 take stands in your question as you would have written it. Where two things have the same name, the one that you took is named with it ("Turnover (turnover_south)"), and nobody asks back.
 

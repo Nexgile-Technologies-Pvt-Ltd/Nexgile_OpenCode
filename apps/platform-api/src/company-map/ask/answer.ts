@@ -38,7 +38,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 7

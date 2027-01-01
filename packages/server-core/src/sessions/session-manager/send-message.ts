@@ -6,6 +6,7 @@
  */
 
 import { connectEditorServers } from './editor-servers'
+import { leftOutNote } from './data-words'
 import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
@@ -938,6 +939,8 @@ export async function sendAdmittedMessage(
     }
     const missedNote = isCompactCommand ? null : missedMessagesNote(managed, sentMessageIds)
     if (missedNote) turnContext.push(missedNote)
+    const notShown = isCompactCommand ? null : leftOutNote(managed)
+    if (notShown) turnContext.push(notShown)
     if (!isCompactCommand) {
       // The agent changed mid-conversation: its instructions travel with this turn (the system
       // prompt is pinned per session)

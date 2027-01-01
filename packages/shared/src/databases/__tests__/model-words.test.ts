@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 

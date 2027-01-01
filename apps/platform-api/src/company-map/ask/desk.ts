@@ -18,7 +18,7 @@ import { columnsOf, noteFor, notesFor, type Offer, rowsOf, type Source, wordsOf 
 import type { AskedAcross } from '../across/ask.ts'
 import { answerFor } from '../across/runner-routes.ts'
 import type { ToldMap } from '../across/told.ts'
-import type { Known } from './words.ts'
+import type { Known } from '@nexgile/shared/databases/model-words'
 
 /** Characters of columns that the model gets before it asks for them. */
 const COLUMN_ROOM = 60_000

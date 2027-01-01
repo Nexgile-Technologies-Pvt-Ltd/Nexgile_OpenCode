@@ -9,6 +9,7 @@ import { runSlashCommandForAgent } from './slash-command-files'
 import { runSecurityScanForAgent } from './security-scan-tool'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { createGoalHandler } from './editor-commands'
+import { onlyGivenOnPages } from './data-pages'
 import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
@@ -1627,7 +1628,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // pages RPC handlers; after each mutation we poke the watcher (Linux
       // atomic-rename workaround) and broadcast pages:changed, exactly like
       // those handlers do.
-      pages: buildPagesToolCallbacks({
+      pages: onlyGivenOnPages(managed, buildPagesToolCallbacks({
         workspaceId: managed.workspace.id,
         workspaceRootPath: managed.workspace.rootPath,
         log: (message: string) => sessionLog.info(message),
@@ -1641,10 +1642,10 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         },
         // ART-10: a page the agent makes is an html artifact; its provenance is this session's.
         artifactFacts: () => artifactSessionFacts(managed),
-      }),
+      })),
       // Artifact tools (ART-13): create/update/read/list/delete_artifact and write_artifact_data,
       // through the one ArtifactService. Provenance is read from this session at each call.
-      artifacts: buildArtifactToolCallbacks({
+      artifacts: onlyGivenOnPages(managed, buildArtifactToolCallbacks({
         workspace: { id: managed.workspace.id, rootPath: managed.workspace.rootPath },
         facts: () => artifactSessionFacts(managed),
         workingDirectory: () => managed.workingDirectory,
@@ -1683,7 +1684,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           })
           return answer.action === 'answer' && answer.text?.trim() === yes
         },
-      }),
+      })),
       // Threads (THR-03): start_thread / list_threads of a project's coordinator. Looked up per
       // call: only a session the coordinator is running has them (Coordinator mode offers them).
       threads: {

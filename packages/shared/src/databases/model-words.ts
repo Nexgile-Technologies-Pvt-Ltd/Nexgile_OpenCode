@@ -215,3 +215,9 @@ export function claimedIn(statement: string, known: Known, question: string): st
   }
   return null
 }
+
+/** Whether a statement gives out this text itself instead of reading it from a row: `select 'Customers: 42' as label`. One that it only compares with is not meant. */
+export function isTextWrittenDown(statement: string, value: string): boolean {
+  const literal = `'${value.trim().replace(/'/g, "''")}'`.toLowerCase()
+  return givenOut(statement).flat().some((item) => item.toLowerCase().includes(literal))
+}
