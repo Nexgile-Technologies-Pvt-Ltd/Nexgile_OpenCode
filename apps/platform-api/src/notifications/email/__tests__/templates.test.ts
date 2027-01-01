@@ -1108,6 +1108,8 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     'setup.step_received': /which AI models/, // that step is not handed over there (setup-steps.ts of the web app)
     'setup.handover_finished': /what agents may use/, // the same step
     'specs.pages.sent': /of the agent|The agent wrote/, // it wrote them before AI was turned off, and they wait
+    'company_map.wrong_found': /the agent proposes a change$|^The agent looked why/, // it did so before AI was turned off, and its change waits
+    'company_map.wrong_answered': /^You said that an answer was wrong\. The agent looked at it/, // the same: somebody hears later what it found
     'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
   }
   const VARIANT = /_noAi(_(?:one|other))?$/

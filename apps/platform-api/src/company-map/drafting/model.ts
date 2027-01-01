@@ -42,7 +42,7 @@ export async function wordsOf({ env: { deps }, orgId, userId, signal }: DraftWor
 /** `counted`: what it cost, to be written in the transaction that keeps the answer. */
 export type ModelAnswer = Asked & { counted: Partial<store.Counted> }
 /** `mostUsd`: what the run may have spent when this one is answered. Ends with a reason when there is no answer. */
-export async function askModel(work: DraftWork, ready: Ready, question: ModelQuestion, mostUsd = work.run.mostUsd): Promise<ModelAnswer> {
+export async function askForDraft(work: DraftWork, ready: Ready, question: ModelQuestion, mostUsd = work.run.mostUsd): Promise<ModelAnswer> {
   const { env: { deps, againMs }, run, orgId, userId, signal } = work
   const { priced } = ready.selected
   const { cost } = costOfQuestion(ready, question)

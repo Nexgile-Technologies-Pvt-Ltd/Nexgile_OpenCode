@@ -25,7 +25,7 @@ import { withoutPapers } from '../papers/hide.ts'
 import { closedPapers, filesNamed, papersAreRead } from '../papers/store.ts'
 import { paperText } from '../papers/text.ts'
 import { lockMap } from '../store.ts'
-import { askModel, type Ready, readerOf, type Words, wordsOf } from './model.ts'
+import { askForDraft, type Ready, readerOf, type Words, wordsOf } from './model.ts'
 import { type DraftWork, NoDraft } from './run.ts'
 import * as store from './store.ts'
 
@@ -196,7 +196,7 @@ export class DraftPapers {
 
   private async ask(request: DraftModelRequest, { ready, words }: { ready: Ready; words: Words }, mostUsd = this.mostUsd) {
     const instructions = `${request.instructions}\n\nThe schema of your answer:\n${JSON.stringify(request.answer)}`
-    const { said, cut, counted } = await askModel(this.work, ready, { instructions, messages: [{ role: 'user', content: await words.clean(request.text), timestamp: this.work.env.now() }], maxTokens: request.maxOutputTokens }, mostUsd)
+    const { said, cut, counted } = await askForDraft(this.work, ready, { instructions, messages: [{ role: 'user', content: await words.clean(request.text), timestamp: this.work.env.now() }], maxTokens: request.maxOutputTokens }, mostUsd)
     const answer = said.content.flatMap((one) => (one.type === 'text' ? [one.text] : [])).join('')
     return { json: cut ? null : jsonIn(await words.putBack(answer)), counted }
   }
