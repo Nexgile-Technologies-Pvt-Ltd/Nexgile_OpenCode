@@ -29,7 +29,7 @@ A question is one SELECT over the names of the map, as for one source. It can na
 | Counting different things | each of them once from the source, counted at the end |
 | Order and limit | at the end. Only the first lines of a list that no other source can make shorter are chosen in the source |
 
-**Who is asked first.** The part with the fewest rows, as far as anybody knows how many there are. Its keys choose the rows of the next part: 200 customers have 200 numbers, and the ERP is asked for the invoices of these. Are there more keys than a quarter of the rows of the next part, it is asked for all of them in one go: that is less work for its database than looking for so many. Parts that do not wait for each other are asked at the same time. Are there no keys, the next source is not asked at all, and the answer is "none".
+**Who is asked first.** The part with the fewest rows, as far as anybody knows how many there are. Its keys choose the rows of the next part: 200 customers have 200 numbers, and the ERP is asked for the invoices of these. Are there more keys than a quarter of the rows of the next part, it is asked for all of them in one go: that is less work for its database than looking for so many. So it is too when its key is made by a rule, which no index knows, and more than four portions of keys would read the same table again and again, as long as it has at most 500,000 rows. Parts that do not wait for each other are asked at the same time. Are there no keys, the next source is not asked at all, and the answer is "none".
 
 **Rows that only say which ones are meant.** "What did customers with an open complaint buy?" asks for invoices, and the complaints only choose the customers. Brought together with JOIN, a customer with three complaints would have bought everything three times, so the check refuses it. A question over several sources has a form for it:
 
@@ -51,6 +51,8 @@ WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state 
 | Keys from one source to the next | 50,000. With more of them the next source is asked for all of its rows, when somebody knows that these are not too many | "… gives more than 50,000 keys, and … is too large to be asked for everything." |
 | Rows that are put together | 5 million | "… has about 6.2 million rows, and nothing in this question chooses among them. … Ask for a part of "Invoice", such as the last month by "booked", or for totals." |
 | Rights | | "Nobody knows which rows of … the one who asks may see, so the question has no answer." |
+
+With 5 million invoices in one PostgreSQL and 200,000 customers in each of two others, the turnover of a quarter by the region of the CRM takes about 4 seconds, that of one customer 0.7 seconds, and making a plan 1.3 ms (p95 of 111 queries). Most of the 4 seconds are the 580,000 rows on their way into the closed process.
 
 300 questions put together by chance over two and three sources, every other one with `EXISTS`, have the same answer with a plan as in one database that holds all tables, line by line, for a person who sees everything and for one who does not. The same is tried with the parts asked in a real PostgreSQL, MySQL, MariaDB, SQL Server and Oracle.
 

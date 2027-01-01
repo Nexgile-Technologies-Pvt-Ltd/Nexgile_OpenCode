@@ -167,8 +167,11 @@ describe('keys for the next part', () => {
     const known = await runPlan(plan(sql, { limits: { keys: 20 }, rowsOf: (id) => (id === 'debtor' ? 10 : 100) }), sources.source(), { asker })
     expect([lines(known), known.parts.map(({ keys, rows: count }) => [keys, count])]).toEqual([[['North', '40']], [[null, 40], [null, 40]]])
     // 40 keys for 100 rows: that is more work for a source than its 100 rows in one go. For 400 rows it is not
-    const some = async (rows: number) => (await runPlan(plan(sql, { rowsOf: (id) => (id === 'debtor' ? 10 : rows) }), sources.source(), { asker })).parts.map(({ keys }) => keys)
+    const some = async (rows: number) => (await runPlan(plan(sql, { rowsOf: (id) => (id === 'debtor' ? 10 : rows) }), sources.source(100), { asker })).parts.map(({ keys }) => keys)
     expect([await some(100), await some(400)]).toEqual([[null, null], [null, 40]])
+    // a key that is made by a rule has no index: with more than four portions, all rows of a table that is not large come in one go
+    const inPortions = async (most: number, rows: number) => (await runPlan(plan(sql, { rowsOf: (id) => (id === 'debtor' ? 10 : rows) }), sources.source(most), { asker })).parts[1]!.times
+    expect([await inPortions(10, 400), await inPortions(9, 400), await inPortions(9, 600_000)]).toEqual([4, 1, 5])
     const unknown = await runPlan(plan(sql, { limits: { keys: 20 }, rowsOf: () => null }), sources.source(), { asker })
     expect(unknown).toMatchObject({ ok: false, why: 'too_many_keys', part: 'p1', message: '"Debtor" gives more than 20 keys, and "Account" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.' })
   })

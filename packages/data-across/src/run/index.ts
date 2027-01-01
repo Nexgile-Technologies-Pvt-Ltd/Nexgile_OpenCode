@@ -84,6 +84,12 @@ export function portionsOf(keys: readonly string[], most: number): string[][] {
   return portions.filter((portion) => portion.length > 0)
 }
 
+/**
+ * A key that is made by a rule has no index, so each portion of keys reads the whole table. Of one that is not large it is less work to give all of its rows than to be read this often.
+ */
+const PORTIONS_LIKE_ALL = 4
+const NOT_LARGE = 500_000
+
 /** `plan.last` is there: a question to one source is asked as it always was. */
 export async function runPlan(plan: Plan, source: Source, { asker, signal: outside, letters, closed }: RunOptions): Promise<RunResult> {
   const { last, limits, parts } = plan
@@ -109,7 +115,9 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     const { keys } = part
     if (keys === null) return null
     const values = await given.get(keys.part)!.promise
-    const [first] = keys.pairs.map((pair) => ({ pair, values: values?.get(pair.field) ?? null })).filter((one) => one.values !== null && one.values.length <= keys.atMost).sort((a, b) => b.values!.length - a.values!.length)
+    const isSmall = keys.tooMany === 'all' && part.expected !== null && part.expected <= NOT_LARGE
+    const most = (rule: KeyReading | null): number => (rule !== null && isSmall ? Math.min(keys.atMost, PORTIONS_LIKE_ALL * source.mostKeys(part.connection)) : keys.atMost)
+    const [first] = keys.pairs.map((pair) => ({ pair, values: values?.get(pair.field) ?? null })).filter((one) => one.values !== null && one.values.length <= most(one.pair.rule)).sort((a, b) => b.values!.length - a.values!.length)
     if (first) return { columns: first.pair.columns, rule: first.pair.rule, keys: first.values! }
     if (keys.tooMany === 'all') return null
     throw new Ended('too_many_keys', `"${byId.get(keys.part)!.title}" gives more than ${limits.keys.toLocaleString('en-US')} keys, and "${part.title}" is too large to be asked for everything. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)

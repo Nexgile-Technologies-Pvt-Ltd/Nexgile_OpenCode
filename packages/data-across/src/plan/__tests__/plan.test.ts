@@ -57,6 +57,11 @@ describe('who is asked for what', () => {
     // looking for a quarter of its rows is more work for a source than giving all of them
     expect(made.parts.map(({ keys }) => keys && [keys.atMost, keys.tooMany])).toEqual([null, [50_000, 'all'], [250, 'all'], [225, 'all']])
   })
+  test('the number of one customer chooses one row of its table, and few of those that belong to it', () => {
+    const made = plan("select c.kunnr, c.region, sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.kunnr = '0000000012' group by 1, 2", { isOnce: () => true })
+    expect(short(made)).toEqual({ steps: ['p0', 'p1'], parts: ['p0 erp.invoice+debtor, groups, kunnr sum_amount, where kunnr', 'p1 crm.account, rows, number region, for p0.kunnr_key'] })
+    expect(made.parts.map(({ expected }) => expected)).toEqual([800, 900])
+  })
   test('tables of one source are put together there, as today', () => {
     expect(short(plan("select i.state, t.severity, l.value from invoice_line l join invoice i on i.company = l.company and i.no = l.no join ticket t on t.company = i.company and t.invoice_no = i.no")).parts[0]).toBe('p0 erp.invoice_line+invoice, rows, company no state value, for p1.company+invoice_no')
   })

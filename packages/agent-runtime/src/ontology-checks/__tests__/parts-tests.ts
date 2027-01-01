@@ -91,7 +91,7 @@ export function partsTests(engine: SqlEngine, start: () => Promise<MeaningsServe
         for (let seed = role === 'boss' ? 7_000_000 : 8_000_000; found.length < questions; seed++) {
           const text = isAny ? askThree(seed).replaceAll("'kern'", `'${otherName('kern')}'`) : askThree(seed)
           const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: 2_000 })
-          const made = checked.ok ? planQuestion({ question: checked.question, tables: askable.tables, rowsOf: (id) => rows[id]!.length, isOnce: () => seed % 2 === 0 }) : null
+          const made = checked.ok ? planQuestion({ question: checked.question, tables: askable.tables, rowsOf: seed % 3 === 0 ? () => null : (id) => rows[id]!.length, isOnce: () => seed % 2 === 0 }) : null
           if (checked.ok && made?.ok && made.plan.last !== null) found.push({ text, question: checked.question, plan: made.plan })
         }
         const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, role, isAny ? THREE_ACROSS.connections : []))

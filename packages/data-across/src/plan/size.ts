@@ -28,11 +28,13 @@ export function sizeOf({ tables, where, chosen }: Group, rowsOf: (object: string
   const counts = tables.map(({ table }) => rowsOf(table.id))
   if (counts.some((count) => count === null)) return { rows: null, surely: null }
   const most = Math.max(...(counts as number[]))
-  const [{ as, table }] = tables as [Group['tables'][number]]
-  const isOneRow = (expr: Expr): boolean => expr.kind === 'compare' && expr.op === '==' && [expr.left, expr.right].some((side) => table.key.length === 1 && columnOf(side) === `${as}.${table.key[0]!}`)
+  /** With the number of one customer there is one of them, and of its orders as many as a customer has. */
+  const shareOf = (expr: Expr): number => {
+    const at = expr.kind === 'compare' && expr.op === '==' ? tables.findIndex(({ as, table: { key } }) => key.length === 1 && [expr.left, expr.right].some((side) => columnOf(side) === `${as}.${key[0]!}`)) : -1
+    return at < 0 ? share(expr) : 1 / Math.max(1, counts[at]!)
+  }
   const conditions = [...where, ...tables.flatMap(({ table }) => everyOf(table.seen.where)), ...tables.flatMap(({ on }) => on?.only ?? [])]
-  if (tables.length === 1 && where.some(isOneRow)) return { rows: 1, surely: null }
-  const rows = Math.max(1, Math.round(conditions.reduce((left, expr) => left * share(expr), most) * CHOSEN ** chosen.length))
+  const rows = Math.max(1, Math.round(conditions.reduce((left, expr) => left * shareOf(expr), most) * CHOSEN ** chosen.length))
   return { rows: most === 0 ? 0 : rows, surely: conditions.length + chosen.length === 0 && tables.length === 1 ? most : null }
 }
 
