@@ -556,7 +556,12 @@ test.describe('the page of a document', () => {
       for (const [i, one] of all.entries()) for (const two of all.slice(i + 1)) {
         if (Math.min(one.at.right, two.at.right) - Math.max(one.at.left, two.at.left) > 1 && Math.min(one.at.bottom, two.at.bottom) - Math.max(one.at.top, two.at.top) > 1) wrong.push(`${one.name} on ${two.name}`)
       }
-      for (const words of document.querySelectorAll<HTMLElement>('.frame-tab-words')) if (words.clientWidth > 2 && words.scrollWidth > words.clientWidth) wrong.push(`${words.textContent} is cut`)
+      for (const words of document.querySelectorAll<HTMLElement>('.frame-tab-words')) {
+        // To the fraction: a word that lacks a thirtieth of a pixel ends in "…" too, and `scrollWidth` knows only whole ones
+        const text = document.createRange()
+        text.selectNodeContents(words)
+        if (words.clientWidth > 2 && text.getBoundingClientRect().width > words.getBoundingClientRect().width + 0.005) wrong.push(`${words.textContent} is cut`)
+      }
       // a word has room on both sides, and a picture is large enough for a finger
       const tight = [...document.querySelectorAll<HTMLElement>('.frame-tabs > button')].filter((button) => {
         const words = button.querySelector<HTMLElement>('.frame-tab-words')!
