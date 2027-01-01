@@ -12,6 +12,8 @@ import type { PhoneDevice } from './device.ts'
 
 /** From the start of the emulator to a phone that can be used: a common machine takes half a minute. */
 const START_LIMIT_MS = 4 * 60_000
+/** A new iPhone makes its first start: Apple's simulator prepares the whole system for it, for minutes on a small Mac. */
+const IPHONE_LIMIT_MS = 10 * 60_000
 const LOOK_WHETHER_MS = 1_000
 /** It did not answer for this long: it hangs. */
 const SILENT_MS = 60_000
@@ -61,6 +63,8 @@ export class Phone {
   private sweptAt = 0
   private settle: ReturnType<typeof setTimeout> | null = null
   private why: { how: PhoneEnd; reason?: string } | null = null
+  /** What the system said last while it did not start. */
+  private last = ''
   private hasEnded = false
 
   constructor(private readonly o: PhoneOptions) {
@@ -98,7 +102,7 @@ export class Phone {
   }
 
   private get limitMs(): number {
-    return START_LIMIT_MS * (this.o.isSlow ? 10 : 1) * this.o.scale
+    return (this.o.system === 'iphone' ? IPHONE_LIMIT_MS : START_LIMIT_MS) * (this.o.isSlow ? 10 : 1) * this.o.scale
   }
 
   /** Starts it, unless it runs or starts already; resolves with the phone once it can be used. */
@@ -112,9 +116,13 @@ export class Phone {
     const at = performance.now()
     await this.o.begin()
     const until = this.o.now() + this.limitMs
+    let last = ''
     for (;;) {
       if (this.hasEnded) throw new Error(this.why?.reason ?? 'The phone ended while it started.')
-      const device = await this.o.device(() => this.turned()).catch(() => null)
+      const device = await this.o.device(() => this.turned()).catch((error: unknown) => {
+        last = error instanceof Error ? error.message : String(error)
+        return null
+      })
       if (this.hasEnded) continue
       if (device) {
         this.device = device
@@ -122,7 +130,7 @@ export class Phone {
       }
       if (this.o.now() >= until) {
         const reason = `The phone did not start in ${Math.round(this.limitMs / 60_000) || 1} minutes, so it was ended.`
-        this.stop('hung', reason)
+        this.stop('hung', reason, last)
         throw new Error(reason)
       }
       await pause(LOOK_WHETHER_MS * this.o.scale)
@@ -255,10 +263,11 @@ export class Phone {
     void this.device.answers(patience).then((answers) => { if (answers) this.silentSince = null }).finally(() => { this.asking = false })
   }
 
-  /** Ends it, and says why; the program's own end follows. */
-  stop(how: PhoneEnd, reason?: string): void {
+  /** Ends it, and says why; the program's own end follows. `last`: what the system said last, for the log. */
+  stop(how: PhoneEnd, reason?: string, last = ''): void {
     if (this.hasEnded) return
     this.why = { how, ...(reason ? { reason } : {}) }
+    this.last = last
     this.o.end()
     this.over()
   }
@@ -273,7 +282,7 @@ export class Phone {
       this.device = null
       this.surface.gone()
       this.surface.takeovers.end('ended')
-      logEvent('phone.ended', { system: this.o.system, result: this.why.how, ...(this.why.reason ? { reason: this.why.reason.slice(0, 300) } : {}) }, this.why.how === 'failed' || this.why.how === 'hung' ? 'error' : 'info')
+      logEvent('phone.ended', { system: this.o.system, result: this.why.how, ...(this.why.reason ? { reason: [this.why.reason, this.last].filter(Boolean).join(' Last: ').slice(0, 300) } : {}) }, this.why.how === 'failed' || this.why.how === 'hung' ? 'error' : 'info')
     }
     return this.why
   }

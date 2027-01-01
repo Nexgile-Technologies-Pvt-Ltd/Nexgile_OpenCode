@@ -9,7 +9,7 @@ interface App { ApplicationType: 'User' | 'System'; CFBundleIdentifier: string; 
 interface Phone { udid: string; name: string; state: 'Shutdown' | 'Booted'; deviceTypeIdentifier: string; isAvailable: boolean; dark: boolean; clipboard: string; language: string; place?: string; apps: Record<string, App>; running: Record<string, number>; log: string[] }
 
 const [world = '', ...args] = process.argv.slice(2)
-const xcode = JSON.parse(readFileSync(join(world, 'xcode.json'), 'utf8')) as { runtimes: object[]; bootMs: number; crashes: string[] }
+const xcode = JSON.parse(readFileSync(join(world, 'xcode.json'), 'utf8')) as { runtimes: object[]; bootMs: number; bootError?: string; crashes: string[] }
 const say = (text: string) => process.stdout.write(text.endsWith('\n') ? text : `${text}\n`)
 const fail = (code: number, ...lines: string[]): never => { process.stderr.write(`${lines.join('\n')}\n`); process.exit(code) }
 
@@ -62,7 +62,7 @@ switch (op) {
     if (phone.state === 'Booted') fail(149, 'An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):', 'Unable to boot device in current state: Booted')
     phone.state = 'Booted'
     break
-  case 'bootstatus': mustRun(); await Bun.sleep(xcode.bootMs); say('Device already booted, nothing to do.'); break
+  case 'bootstatus': mustRun(); if (xcode.bootError) fail(149, xcode.bootError); await Bun.sleep(xcode.bootMs); say('Device already booted, nothing to do.'); break
   case 'shutdown':
     if (phone.state !== 'Booted') fail(149, 'Unable to shutdown device in current state: Shutdown')
     Object.assign(phone, { state: 'Shutdown', running: {} })

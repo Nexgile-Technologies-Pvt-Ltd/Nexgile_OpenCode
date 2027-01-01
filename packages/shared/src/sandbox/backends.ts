@@ -378,7 +378,10 @@ export function buildSandboxPlan(input: SandboxPlanInput, resolvePath?: (path: s
     return { file: 'bwrap', args, env };
   }
   if (input.backend === 'sandbox-exec') {
-    const env: Record<string, string> = { TMPDIR: input.tmpDir, NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network };
+    // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). It is closed here, and without it nothing in Swift builds
+    const env: Record<string, string> = {
+      TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'), NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
+    };
     if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));
     return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input, resolvePath), input.file, ...input.args], env };
   }

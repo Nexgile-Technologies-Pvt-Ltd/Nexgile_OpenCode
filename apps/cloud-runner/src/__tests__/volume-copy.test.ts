@@ -3,7 +3,7 @@
  * (`volume.ts` with `copyOf`, `volume-copy.ts`). Real folders and a real Git.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { THREAD_COPY_HOME_FOLDERS, THREAD_COPY_KEEPS, THREAD_COPY_LEAVES } from '@nexgile/platform-client/internal'
@@ -21,7 +21,8 @@ let data: string
 let lines: string[]
 let restore: () => void
 beforeEach(() => {
-  data = mkdtempSync(join(tmpdir(), 'runner-copy-'))
+  // where it really lies, as Git writes it: macOS has its temporary folder behind a link
+  data = mkdtempSync(join(realpathSync(tmpdir()), 'runner-copy-'))
   lines = []
   restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
 })
