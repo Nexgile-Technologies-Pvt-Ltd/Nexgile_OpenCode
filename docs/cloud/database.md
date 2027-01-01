@@ -2871,6 +2871,8 @@ The base tables:
   secret while it waits for its first sign-in. Expand only: five columns that can be null, and a check that the next secret is whole or not there.
 - `0844_asked_page.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md#for-operators)) adds `asked` to `spec_publications`: the page or file that Confluence or SharePoint was asked for,
   until its id is known, so that a lost answer makes no second one. Expand only: one column that is empty at first.
+- `0847_wanted_while_open.sql` (#2506, [../specs/knowledge.md](../specs/knowledge.md)) adds `wanted` to `knowledge_sync_runs`: what somebody asked of a source while it was being copied. The run that is
+  open began before, so it keeps the wish, and the next one starts as soon as it has ended. Expand only: one column that is empty at first.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

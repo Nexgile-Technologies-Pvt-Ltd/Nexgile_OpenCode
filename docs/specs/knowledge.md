@@ -465,7 +465,7 @@ script pushes, are always stored here.
 | Button | What happens |
 | --- | --- |
 | **Keep only the text** | After one more question the copies are deleted, also those of earlier versions. The text of every version stays, so nothing is read again and nobody finds less. |
-| **Copy the files again** | The next sync, which starts now, reads every file once more and stores it. It is refused when the copies would not fit. A file that did not change is not converted again. |
+| **Copy the files again** | The next sync reads every file once more and stores it. It starts now, or as soon as the one that is at work has ended. It is refused when the copies would not fit. A file that did not change is not converted again. |
 
 An export of the organisation's data holds the files that are stored here. It says how many are not in it because they stay at
 their source.

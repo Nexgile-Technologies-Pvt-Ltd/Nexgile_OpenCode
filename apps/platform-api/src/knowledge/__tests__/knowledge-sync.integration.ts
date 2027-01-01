@@ -34,7 +34,7 @@ import { deleteFile, usageOf } from '../files.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { SYNC_COPY_JOB, SYNC_LIST_JOB } from '../queue.ts'
-import { beginSyncing, registerSyncJobs, startDueSyncs, startSync, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type SyncDeps } from '../sync.ts'
+import { beginSyncing, registerSyncJobs, startDueSyncs, startSync, syncSoon, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type SyncDeps } from '../sync.ts'
 import { nextSyncAt } from '../sync-rules.ts'
 import { MemoryConnector } from './memory-connector.ts'
 import { A, B, clearSources, connected, conversions, converted, depsWith, drain, everything, files, items, lastRun, log, MANY, nextJob, now, openSyncWorld, originals, P, project, runJob, start, stopsAt, sync, w } from './sync-world.ts'
@@ -897,6 +897,104 @@ describe('the schedule', () => {
     expect((await due(deps)).lost).toBeGreaterThanOrEqual(1)
     expect(await lastRun(id)).toMatchObject({ state: 'failed', error_code: 'lost' })
     expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', added: 2 })
+  })
+
+  describe('what somebody changes while a run is open comes as soon as that run ended, not with the next turn (#2506)', () => {
+    /** A source that was copied once, with another run that began and did not copy yet; its next turn comes in six hours. */
+    async function runs(m: MemoryConnector) {
+      const deps = depsWith([m])
+      const id = await connected({ kind: m.kind })
+      await w.t.admin`update knowledge_sources set sync_every_minutes = 360 where id = ${id}`
+      await w.t.db.withOrg(A, (tx) => beginSyncing(tx, id, now()))
+      await drain(id, { deps })
+      w.clock.now = (await at(id))!.getTime() + 1000
+      m.change('doc-0001', { text: 'Another text.' })
+      expect((await due(deps)).started).toBe(1)
+      await runJob((await nextJob(id))!, { deps })
+      expect([(await nextJob(id))!.kind, await lastRun(id)]).toMatchObject([SYNC_COPY_JOB, { kind: 'changes', state: 'copying' }])
+      const wish = (opts?: { all?: boolean }) => w.t.db.withOrg(A, (tx) => syncSoon(tx, id, now(), opts))
+      return { id, deps, wish }
+    }
+    /** The pass of the schedule a minute later, while the run is open, and the one after it ended. */
+    const afterwards = async (id: string, deps: SyncDeps, end: () => Promise<unknown> = () => drain(id, { deps })) => {
+      w.clock.now += 60_000
+      expect((await due(deps)).started).toBe(0)
+      await end()
+      w.clock.now += 60_000
+      const { started } = await due(deps)
+      return started === 0 ? null : (await lastRun(id))!.kind
+    }
+
+    test('only once, and everything is listed when that was wanted, whatever somebody else wanted after it', async () => {
+      for (const [n, wishes, next] of [
+        [1, [], null],
+        [2, [{}], 'changes'],
+        [3, [{ all: true }], 'full'],
+        [4, [{ all: true }, {}], 'full'],
+        [5, [{}, { all: true }], 'full'],
+      ] as const) {
+        const m = new MemoryConnector(`wished${n}`).put(...originals(2))
+        const { id, deps, wish } = await runs(m)
+        for (const one of wishes) await wish(one)
+        expect([n, await afterwards(id, deps)]).toEqual([n, next])
+        await drain(id, { deps })
+        expect(await lastRun(id)).toMatchObject({ state: 'done' })
+        // that was it: the next one comes at its turn, and asks for what changed only
+        w.clock.now += 60_000
+        expect((await due(deps)).started).toBe(0)
+        expect((await at(id))!.getTime()).toBeGreaterThan(w.clock.now)
+        w.clock.now = (await at(id))!.getTime() + 1000
+        expect([(await due(deps)).started, (await lastRun(id))!.kind]).toEqual([1, 'changes'])
+        await drain(id, { deps })
+      }
+    })
+
+    test('also when the run ended badly: its sign-in is refused, or its worker is gone', async () => {
+      const refused = new MemoryConnector('refused').put(...originals(2))
+      const one = await runs(refused)
+      await one.wish({ all: true })
+      refused.onRead = () => Promise.reject(new ConnectorError('unauthorized'))
+      expect(
+        await afterwards(one.id, one.deps, async () => {
+          expect((await drain(one.id, { deps: one.deps })).at(-1)).toBe('failed')
+          refused.onRead = null
+        }),
+      ).toBe('full')
+      await drain(one.id, { deps: one.deps })
+
+      const gone = new MemoryConnector('gone').put(...originals(2))
+      const two = await runs(gone)
+      await two.wish({ all: true })
+      const ends = async () => {
+        await w.t.admin`update jobs set status = 'dead' where id = ${(await nextJob(two.id))!.id}`
+        w.clock.now += SYNC_LOST_AFTER_MS + 1000
+        expect((await due(two.deps)).lost).toBe(1)
+      }
+      expect(await afterwards(two.id, two.deps, ends)).toBe('full')
+      await drain(two.id, { deps: two.deps })
+      expect(await lastRun(two.id)).toMatchObject({ state: 'done' })
+    })
+
+    test('"Try the failed ones again": the run that is open does not take them, the next one does and comes at once', async () => {
+      const m = new MemoryConnector('failed_again').put(...originals(2))
+      const { id, deps } = await runs(m)
+      await w.t.admin`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, error_code) select ${A}, ${id}, 'doc-0002', id, 'copy', 'failed', 'internal' from knowledge_sync_runs where source_id = ${id} and finished_at is null`
+      expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/knowledge-sources/${id}/retry`)).status).toBe(200)
+      expect(await afterwards(id, deps)).toBe('changes')
+      await drain(id, { deps })
+      expect(await lastRun(id)).toMatchObject({ state: 'done', listed: 1 })
+    })
+
+    test('another rhythm does not put it off', async () => {
+      const { id, deps, wish } = await runs(new MemoryConnector('rhythm').put(...originals(2)))
+      await drain(id, { deps })
+      await wish()
+      w.clock.now += 1000
+      expect((await w.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/knowledge-sources/${id}`, { syncEveryMinutes: 720 })).status).toBe(200)
+      expect((await due(deps)).started).toBe(1)
+      expect(await at(id)).toEqual(nextSyncAt(id, 720, now()))
+      await drain(id, { deps })
+    })
   })
 
   test(`the last ${SYNC_RUNS_KEPT} runs of a source are kept`, async () => {

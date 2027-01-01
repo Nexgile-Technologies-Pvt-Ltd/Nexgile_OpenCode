@@ -74,7 +74,7 @@ document exists, and where. Leave a folder out when even the names in it are con
   the files it left out: "Its confidentiality label says that it is not copied."
 - A label that stands only inside the file is seen when the file is read. The text and the copy are removed at once then, before
   anybody can find them.
-- After you choose another rule, a file from a source comes back by itself with the next sync. An uploaded file has to be uploaded again.
+- After you choose another rule, a file from a source comes back by itself with the next sync, which starts within a minute, or as soon as the one that is at work has ended. An uploaded file has to be uploaded again.
 - A note that people write in Knowledge has no original elsewhere. For a note, **Do not copy** means **Not for AI**.
 
 ## What the agent gets
