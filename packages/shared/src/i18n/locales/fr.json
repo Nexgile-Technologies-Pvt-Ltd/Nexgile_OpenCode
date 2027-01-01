@@ -27969,7 +27969,7 @@
   "web.data.wrong.region": "Saisissez la région, par exemple eu-central-1. L’adresse du serveur ne l’indique pas.",
   "web.data.wrong.relaySystemId": "Choisissez une base de données proposée par un relais.",
   "web.data.wrong.role": "Saisissez le nom complet d’un rôle, par exemple arn:aws:iam::123456789012:role/reads.",
-  "web.data.wrong.secretAgain": "Saisissez-le à nouveau : il est désormais envoyé à une autre adresse.",
+  "web.data.wrong.secretAgain": "Saisissez-le à nouveau. L’adresse, le certificat ou le mode de connexion n’est plus le même qu’avant.",
   "web.data.wrong.secret_access_key": "Ce n’est pas une clé d’accès secrète.",
   "web.data.wrong.services": "Saisissez le chemin de chaque service sur sa propre ligne. Il commence par /.",
   "web.data.wrong.sign_in_url": "Saisissez une adresse complète commençant par https://.",

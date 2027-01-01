@@ -22012,7 +22012,7 @@
   "web.data.wrong.region": "输入区域，例如 eu-central-1。服务器地址中没有说明。",
   "web.data.wrong.relaySystemId": "选择中继提供的数据库。",
   "web.data.wrong.role": "输入角色的完整名称，例如 arn:aws:iam::123456789012:role/reads。",
-  "web.data.wrong.secretAgain": "请再次输入：它现在会发送到另一个地址。",
+  "web.data.wrong.secretAgain": "请再次输入。地址、证书或登录方式与之前不同。",
   "web.data.wrong.secret_access_key": "这不是 secret access key。",
   "web.data.wrong.services": "每行输入一个服务的路径。路径以 / 开头。",
   "web.data.wrong.sign_in_url": "输入以 https:// 开头的完整地址。",

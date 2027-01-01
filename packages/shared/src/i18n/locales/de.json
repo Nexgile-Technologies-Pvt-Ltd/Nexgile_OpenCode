@@ -26944,7 +26944,7 @@
   "web.data.wrong.region": "Gib die Region ein, etwa eu-central-1. Die Adresse des Servers sagt sie nicht.",
   "web.data.wrong.relaySystemId": "Wähle eine Datenbank, die ein Relay anbietet.",
   "web.data.wrong.role": "Gib den vollständigen Namen einer Rolle ein, etwa arn:aws:iam::123456789012:role/reads.",
-  "web.data.wrong.secretAgain": "Gib es erneut ein: Es geht jetzt an eine andere Adresse.",
+  "web.data.wrong.secretAgain": "Gib es erneut ein. Die Adresse, das Zertifikat oder die Art der Anmeldung ist nicht mehr wie vorher.",
   "web.data.wrong.secret_access_key": "Das ist kein geheimer Zugriffsschlüssel.",
   "web.data.wrong.services": "Gib den Pfad jedes Dienstes in eine eigene Zeile ein. Er beginnt mit /.",
   "web.data.wrong.sign_in_url": "Gib eine vollständige Adresse ein, die mit https:// beginnt.",

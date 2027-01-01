@@ -334,7 +334,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
     const next = { way: place.way, settings: place.settings, relay, isMoved, signsIn }
     if (secret === null) return { ...next, account: null, secret: row.secretSetAt === null ? undefined : null, isNewSecret: false }
     if (secret === undefined) {
-      if (!isSameWay || !goesToTheSame(place, before) || row.secretSetAt === null) throw invalid('body.place.secret', 'is needed again, because it goes to another address now')
+      if (!isSameWay || !goesToTheSame(place, before) || row.secretSetAt === null) throw invalid('body.place.secret', 'is needed again, because the address, the certificate or the way to sign in is not the same as before')
       return { ...next, account: accountOf({ ...place, settings: place.settings }, '{}') ?? row.account, secret: undefined, isNewSecret: false }
     }
     return { ...next, account: accountOf(place, secret), secret: await sealed(tx, row.id, secret), isNewSecret: true }

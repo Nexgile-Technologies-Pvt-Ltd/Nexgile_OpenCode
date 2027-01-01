@@ -22010,7 +22010,7 @@
   "web.data.wrong.region": "リージョンを入力してください（例: eu-central-1）。サーバーのアドレスからは判別できません。",
   "web.data.wrong.relaySystemId": "リレーが提供するデータベースを選択してください。",
   "web.data.wrong.role": "ロールの完全な名前を入力してください（例: arn:aws:iam::123456789012:role/reads）。",
-  "web.data.wrong.secretAgain": "もう一度入力してください。別のアドレスに送信されます。",
+  "web.data.wrong.secretAgain": "もう一度入力してください。アドレス、証明書、またはサインインの方法が以前と異なります。",
   "web.data.wrong.secret_access_key": "シークレットアクセスキーではありません。",
   "web.data.wrong.services": "各サービスのパスを 1 行ずつ入力してください。/ で始まります。",
   "web.data.wrong.sign_in_url": "https:// で始まる完全なアドレスを入力してください。",

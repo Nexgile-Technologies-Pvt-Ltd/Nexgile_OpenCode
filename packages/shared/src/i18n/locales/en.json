@@ -78411,7 +78411,7 @@
   "web.data.wrong.region": "Enter the region, such as eu-central-1. The server's address does not say it.",
   "web.data.wrong.relaySystemId": "Choose a database that a relay offers.",
   "web.data.wrong.role": "Enter the whole name of a role, such as arn:aws:iam::123456789012:role/reads.",
-  "web.data.wrong.secretAgain": "Enter it again: it goes to another address now.",
+  "web.data.wrong.secretAgain": "Enter it again. The address, the certificate or the way to sign in is not the same as before.",
   "web.data.wrong.secret_access_key": "This is no secret access key.",
   "web.data.wrong.services": "Enter the path of each service in a line of its own. It begins with /.",
   "web.data.wrong.sign_in_url": "Enter a whole address that begins with https://.",

@@ -23987,7 +23987,7 @@
   "web.data.wrong.region": "Informe a região, como eu-central-1. O endereço do servidor não diz qual é.",
   "web.data.wrong.relaySystemId": "Escolha um banco de dados que um relay oferece.",
   "web.data.wrong.role": "Informe o nome completo de uma função, como arn:aws:iam::123456789012:role/reads.",
-  "web.data.wrong.secretAgain": "Informe de novo: agora ele vai para outro endereço.",
+  "web.data.wrong.secretAgain": "Informe de novo. O endereço, o certificado ou a forma de entrar não é a mesma de antes.",
   "web.data.wrong.secret_access_key": "Esta não é uma chave de acesso secreta.",
   "web.data.wrong.services": "Digite o caminho de cada serviço em uma linha própria. Ele começa com /.",
   "web.data.wrong.sign_in_url": "Informe um endereço completo que comece com https://.",
