@@ -183,12 +183,15 @@ test('in every box of every page: what somebody types stays while a colleague ch
         await page.keyboard.type(` ${words}`)
         // some boxes take no such words (a number, a date)
         if (!(await isThere(page, words))) continue
+        const isSearch = await box.evaluate((one) => one.matches('[type="search"], [role="combobox"], [role="searchbox"]') || one.closest('[role="search"]') !== null).catch(() => false)
         for (const when of ['while they are typed', 'after the box was left']) {
           if (when !== 'while they are typed') await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
           now.round += 1
           now.isDecided = when !== 'while they are typed'
           await readAgain(page)
           if (await isThere(page, words)) continue
+          // a search goes with the form that it stood in: there is nothing to find for it any more (`isForKeeping` in `kept-typing.ts`)
+          if (isSearch && !(await marked(page)).boxes.includes(name)) break
           const said = `${at} | ${name}: the words are gone ${when}`
           problems.push(said)
           console.log(said)
