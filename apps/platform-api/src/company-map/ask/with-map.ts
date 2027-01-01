@@ -23,7 +23,7 @@ import { type MapAt, markOfTried } from '../tried.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
-import { neverThere } from './never-there.ts'
+import { neverThere, withoutLine } from './never-there.ts'
 import { type Counted, firstDayOfAll, lastDayOf, notKnownBefore } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
@@ -120,7 +120,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   }
   const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
   const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
-  const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never]
+  const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...withoutLine(query, asked.answer)]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...made.card, ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   // a page that asks again finds the same row, and puts its numbers below each other again

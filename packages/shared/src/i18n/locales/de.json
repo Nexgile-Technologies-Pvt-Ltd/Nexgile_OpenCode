@@ -9354,6 +9354,7 @@
   "dataAnswer.says.lookedInMore": "Gesucht unter allen Zeilen von {{of}}. Die meisten Zahlen des Unternehmens berücksichtigen nur die mit {{where}}.",
   "dataAnswer.says.matched": "Datensätze ohne gemeinsame Zahl oder mit einer falschen: {{count}}. Der Abgleich „{{match}}“ sagt, welcher im anderen System jeweils dazugehört.",
   "dataAnswer.says.neverThere": "Nichts in „{{of}}“ hat „{{text}}“ als „{{field}}“. Deshalb zählt es als 0.",
+  "dataAnswer.says.noLineFor": "Für {{names}} wurde nichts gefunden.",
   "dataAnswer.says.noMatch": "Der Abgleich „{{match}}“ kann gerade nicht verwendet werden, deshalb fehlen hier Datensätze, die nur er findet, oder sie stehen ohne Partner.",
   "dataAnswer.says.noNumber.divided": "„{{of}}“ hat keine Zahl, weil durch etwas geteilt wird, das 0 ist.",
   "dataAnswer.says.noNumber.notBegun": "„{{of}}“ hat keine Zahl, weil eines seiner Systeme von dieser Zeit noch nichts hat. Das ist nicht 0.",

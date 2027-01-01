@@ -9421,6 +9421,7 @@
   "dataAnswer.says.looksBackLines": "“{{of}}” looks back {{time}} from the last day of each line.",
   "dataAnswer.says.matched": "Records without a number in common, or with a wrong one: {{count}}. The match “{{match}}” says which one of the other system each of them is.",
   "dataAnswer.says.neverThere": "Nothing in “{{of}}” has “{{text}}” as “{{field}}”. That is why it counts to 0.",
+  "dataAnswer.says.noLineFor": "Nothing was found for {{names}}.",
   "dataAnswer.says.noMatch": "The match “{{match}}” cannot be used now, so records that only it finds are missing here, or stand without a partner.",
   "dataAnswer.says.noNumber.divided": "“{{of}}” has no number, because it is divided by something that is 0.",
   "dataAnswer.says.noNumber.notBegun": "“{{of}}” has no number, because one of its systems has nothing of that time yet. That is not 0.",

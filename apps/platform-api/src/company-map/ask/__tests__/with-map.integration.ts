@@ -1027,6 +1027,28 @@ test('0, because a text of the query stands in no row: the model looks how it is
   }
 })
 
+test('of several names that a question lists, the one without a line is named beside the others', async () => {
+  let part = 0
+  const says = async (query: string, more: object = {}) => {
+    const count = withMap({ query, row: 'all', label_column: null, value_column: null, no_check: 'One way.', ...more })
+    model.reset(first([count], [count]))
+    const card = (await ask(`What is there of each, part ${++part}?`)).answer?.card
+    if (!card) throw new Error(JSON.stringify(model.asked.map((one) => told(one))).slice(0, 2_000))
+    return [card.points?.labels.length ?? card.value, (card.says ?? []).filter((one) => one.startsWith('Nothing was found for'))]
+  }
+  const states = (list: string, end = '') => `SELECT state, count(*) AS n FROM complaint WHERE ${list} GROUP BY state${end}`
+  const of = { label_column: 'state', value_column: 'n' }
+  expect(await says(states("state IN ('open', 'closed', 'lost', 'sold')"), of)).toEqual([2, ['Nothing was found for "lost", "sold".']])
+  expect(await says(states("(state = 'open' OR state = 'lost')"), of)).toEqual([1, ['Nothing was found for "lost".']])
+  // a number of the company over two sources
+  expect(await says("SELECT region, turnover FROM customer WHERE region IN ('North', 'West') GROUP BY region", { label_column: 'region', value_column: 'turnover' })).toEqual([1, ['Nothing was found for "West".']])
+  // all of them are there, or the lines do not show which they are, or some were cut off, or it is what nobody wants
+  expect(await says(states("state IN ('open', 'closed')"), of)).toEqual([2, []])
+  expect(await says("SELECT count(*) AS n FROM complaint WHERE state IN ('open', 'lost')", { row: 'only', value_column: 'n' })).toEqual([String(COMPLAINTS.filter(({ state }) => state === 'open').length), []])
+  expect(await says(states("state IN ('closed', 'lost', 'open')", ' ORDER BY n DESC LIMIT 1'), of)).toEqual([1, []])
+  expect(await says(states("state NOT IN ('closed', 'lost')"), of)).toEqual([1, []])
+})
+
 test('amounts of one currency: the model hears once what has all of them, and the card says what is left out', async () => {
   await w.erpShop.admin.query("update sales.invoices set money = 'USD' where no = 1")
   const { fields } = ENTRIES['object/invoice'] as unknown as { fields: Record<string, { currency?: string }> }

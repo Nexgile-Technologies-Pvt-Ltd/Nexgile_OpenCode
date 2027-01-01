@@ -9823,6 +9823,7 @@
   "dataAnswer.says.lookedInMore": "Recherché parmi toutes les lignes de {{of}}. La plupart des nombres de l’entreprise ne prennent que celles avec {{where}}.",
   "dataAnswer.says.matched": "Enregistrements sans nombre en commun, ou avec un mauvais : {{count}}. La correspondance « {{match}} » indique lequel de l’autre système est chacun d’eux.",
   "dataAnswer.says.neverThere": "Rien dans « {{of}} » n’a « {{text}} » comme « {{field}} ». C’est pourquoi le compte est de 0.",
+  "dataAnswer.says.noLineFor": "Rien n’a été trouvé pour {{names}}.",
   "dataAnswer.says.noMatch": "La correspondance « {{match}} » ne peut pas être utilisée maintenant : les enregistrements qu’elle seule trouve manquent ici, ou restent sans partenaire.",
   "dataAnswer.says.noNumber.divided": "« {{of}} » n’a pas de nombre, car il est divisé par quelque chose qui vaut 0.",
   "dataAnswer.says.noNumber.notBegun": "« {{of}} » n’a pas de nombre, car l’un de ses systèmes n’a encore rien de cette période. Ce n’est pas 0.",

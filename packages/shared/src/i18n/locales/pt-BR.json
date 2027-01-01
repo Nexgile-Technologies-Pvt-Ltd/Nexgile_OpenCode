@@ -9823,6 +9823,7 @@
   "dataAnswer.says.lookedInMore": "Procurado em todas as linhas de {{of}}. A maioria dos números da empresa considera só as que têm {{where}}.",
   "dataAnswer.says.matched": "Registros sem um número em comum, ou com um errado: {{count}}. A correspondência “{{match}}” diz qual de cada um é no outro sistema.",
   "dataAnswer.says.neverThere": "Nada em “{{of}}” tem “{{text}}” como “{{field}}”. Por isso a contagem é 0.",
+  "dataAnswer.says.noLineFor": "Nada foi encontrado para {{names}}.",
   "dataAnswer.says.noMatch": "A correspondência “{{match}}” não pode ser usada agora, então registros que só ela encontra faltam aqui, ou ficam sem par.",
   "dataAnswer.says.noNumber.divided": "“{{of}}” não tem número, porque é dividido por algo que é 0.",
   "dataAnswer.says.noNumber.notBegun": "“{{of}}” não tem número, porque um dos seus sistemas ainda não tem nada daquele tempo. Isso não é 0.",

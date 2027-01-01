@@ -8885,6 +8885,7 @@
   "dataAnswer.says.lookedInMore": "{{of}} のすべての行から探しました。社内のほとんどの数値は {{where}} の行だけを対象にします。",
   "dataAnswer.says.matched": "共通の数値がない、または誤った数値のレコード: {{count}} 件。マッチ「{{match}}」が、それぞれが他方のシステムのどれに当たるかを示します。",
   "dataAnswer.says.neverThere": "「{{of}}」には「{{field}}」が「{{text}}」のものはありません。そのため 0 と数えています。",
+  "dataAnswer.says.noLineFor": "{{names}} について該当するものは見つかりませんでした。",
   "dataAnswer.says.noMatch": "マッチ「{{match}}」は現在使用できないため、それだけが見つけるレコードはここで欠落しているか、相手なしで表示されています。",
   "dataAnswer.says.noNumber.divided": "「{{of}}」には数値がありません。0 で割っているためです。",
   "dataAnswer.says.noNumber.notBegun": "「{{of}}」には数値がありません。システムの1つにその時点のデータがまだないためです。これは 0 ではありません。",

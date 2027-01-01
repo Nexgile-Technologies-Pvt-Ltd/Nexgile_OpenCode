@@ -8885,6 +8885,7 @@
   "dataAnswer.says.lookedInMore": "在 {{of}} 的所有行中查找。公司的大多数数字只计入满足 {{where}} 的行。",
   "dataAnswer.says.matched": "没有共同数字或数字有误的记录：{{count}}。匹配“{{match}}”说明了每条记录对应另一系统中的哪一条。",
   "dataAnswer.says.neverThere": "“{{of}}”中没有任何一项的“{{field}}”是“{{text}}”。因此计数为 0。",
+  "dataAnswer.says.noLineFor": "没有找到与 {{names}} 相关的内容。",
   "dataAnswer.says.noMatch": "匹配“{{match}}”目前无法使用，因此只有它能找到的记录会在这里缺失，或没有对应项。",
   "dataAnswer.says.noNumber.divided": "“{{of}}”没有数字，因为它除以了 0。",
   "dataAnswer.says.noNumber.notBegun": "“{{of}}”没有数字，因为它的某个系统还没有该时段的数据。那不是 0。",

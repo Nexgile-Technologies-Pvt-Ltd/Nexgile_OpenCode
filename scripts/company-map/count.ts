@@ -71,11 +71,14 @@ const mayMiss = (rows: Row[][]): Row[][] => rows.flatMap((all) => { const left =
 
 const A_DAY = /^\d{4}-\d\d-\d\d$/
 const EARLIER = /before|earlier|previous|prior|ago|last_year|vorher|vorjahr/i
-/** "Today, and a year before" can be two columns of one line, which the answer calls `now` and `before` in place of the two days. Then each has to have the number of its day. */
+/** "Today, and a year before" can be two columns of one line, which the answer calls `now` and `before` in place of the two days, or by their years. Then each has to have the number of its day. */
 function inWords(came: CameOut, rows: Row[]): Row[][] {
   const labels = ('card' in came && came.card?.points?.labels) || []
+  if (rows.length !== 2 || labels.length !== 2 || !rows.every(([day]) => A_DAY.test(day ?? '')) || labels.some((one) => A_DAY.test(one))) return []
+  const years = rows.map(([day]) => day!.slice(0, 4))
+  if (years[0] !== years[1] && years.every((year) => labels.includes(year))) return [rows.map(([, ...rest], n) => [years[n]!, ...rest] as Row)]
   const before = labels.filter((one) => EARLIER.test(one))
-  if (rows.length !== 2 || labels.length !== 2 || before.length !== 1 || !rows.every(([day]) => A_DAY.test(day ?? '')) || labels.some((one) => A_DAY.test(one))) return []
+  if (before.length !== 1) return []
   const [older, newer] = [...rows].sort(([a], [b]) => (a! < b! ? -1 : 1)) as [Row, Row]
   return [[[before[0]!, older[1]], [labels.find((one) => one !== before[0])!, newer[1]]]]
 }
