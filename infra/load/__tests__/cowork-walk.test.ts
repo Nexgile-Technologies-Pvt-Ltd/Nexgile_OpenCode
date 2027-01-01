@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { PARTS } from '../cowork/load.ts'
 import { linesOf, pageOf } from '../cowork/page.ts'
-import { isSentence } from '../cowork/platform.ts'
+import { isSentence, Platform } from '../cowork/platform.ts'
 import { questionsOf } from '../cowork/plans.ts'
 import { ORDER, TROUBLES } from '../cowork/troubles.ts'
 import { wentWrong, type CoworkRun, type Times } from '../cowork/walk.ts'
@@ -87,14 +87,24 @@ test('what a program had when it died is not handed to the next one, which would
     }
     return new Response(name)
   } })
-  for (const [method, path] of [['GET', '/thread?waitFor=change&seconds=50'], ['POST', '/message']] as const) {
+  const throughWay = (programs: string[]) => {
+    const way = new Way(programs)
+    ends.push(() => way.close())
+    return (path: string, init?: BunFetchRequestInit) => fetch(`${way.address}${path}`, init)
+  }
+  const ofThePeople = (programs: string[]) => {
+    const platform = new Platform(programs.map(address => ({ address })) as never, '')
+    return (path: string, init: BunFetchRequestInit = {}) => platform.fetch(path, init).catch(() => new Response(null, { status: 502 }))
+  }
+  const calls = [['GET', '/thread?waitFor=change&seconds=50'], ['POST', '/message']] as const
+  for (const [[method, path], through] of calls.flatMap(call => [throughWay, ofThePeople].map(one => [call, one] as const))) {
     seen.length = 0
     const [a, b] = [serve('a'), serve('b')]
-    const way = new Way([a, b].map(({ port }) => `http://127.0.0.1:${port}`))
-    ends.push(() => way.close(), () => a.stop(true), () => b.stop(true))
+    const ask = through([a, b].map(({ port }) => `http://127.0.0.1:${port}`))
+    ends.push(() => a.stop(true), () => b.stop(true))
     // the connections are ones that were used before, as in a walk
-    for (let i = 0; i < 4; i++) await (await fetch(way.address)).text()
-    const answer = fetch(`${way.address}${path}`, { method, ...(method === 'POST' && { body: 'x' }) })
+    for (let i = 0; i < 4; i++) await (await ask('/')).text()
+    const answer = ask(path, { method, ...(method === 'POST' && { body: 'x' }) })
     while (seen.length === 0) await Bun.sleep(5)
     await a.stop(true)
     expect([method, (await answer).status]).toEqual([method, 502])

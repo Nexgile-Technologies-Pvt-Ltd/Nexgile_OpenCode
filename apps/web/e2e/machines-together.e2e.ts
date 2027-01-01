@@ -28,7 +28,7 @@ redis-cli INCR visits > /dev/null
 (setsid bun -e 'Bun.serve({ port: 3000, hostname: "0.0.0.0", fetch: () => new Response(process.argv[1]) })' "$name" > /tmp/shop.log 2>&1 &)
 sleep 15
 {
-  echo "lamps: $(psql -Atc "select string_agg(name, ' ' order by name) from lamps")"
+  echo "lamps: $(psql -Atc "select string_agg(name, ' ' order by lower(name)) from lamps")"
   echo "visits: $(redis-cli GET visits)"
   echo "port 3000: $(curl -s --noproxy localhost http://localhost:3000)"
   echo "built ahead: $(cat node_modules/ready)"
@@ -112,6 +112,6 @@ test.describe('an environment, databases and five machines together', () => {
     for (const { id } of machines) await expect.poll(() => left(id), { timeout: 180_000, intervals: [2_000] }).toEqual([])
     // The workspace has its own rows, and none of theirs
     const terminal = await openTerminal(page)
-    await terminal.run(`echo "lamps: $(psql -Atc "select string_agg(name, ' ' order by name) from lamps")"`, /^lamps: Moon Sun$/m)
+    await terminal.run(`echo "lamps: $(psql -Atc "select string_agg(name, ' ' order by lower(name)) from lamps")"`, /^lamps: Moon Sun$/m)
   })
 })

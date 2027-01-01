@@ -8,6 +8,12 @@ export interface Failure { status: number; headers?: Record<string, string>; bod
 /** Nobody took the request: it did not begin. Bun says it in one of these ways. */
 export const isNotTaken = (error: unknown): boolean => ['ConnectionRefused', 'ECONNREFUSED', 'FailedToOpenSocket'].includes((error as { code?: string }).code ?? '')
 
+/**
+ * Whether the request may go over a connection that was used before. `fetch` sends it again on a new one when that connection breaks: when a program is
+ * killed, the next one would take it. So what changes something, and a call that waits for minutes, gets a connection of its own.
+ */
+export const mayShare = (method: string, path: string): boolean => (method === 'GET' || method === 'HEAD') && !path.includes('waitFor=')
+
 export interface WayOptions {
   /** Where it listens; without it, on a free port that only this machine reaches. */
   at?: { hostname: string; port: number }
@@ -45,13 +51,11 @@ export class Way {
     const { instead } = this.options
     for (const name of instead ? [...OF_THE_HOP, 'accept-encoding'] : OF_THE_HOP) headers.delete(name)
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
-    // on a connection that was used before, `fetch` sends a request again when the program dies, and the next one would take it
-    const keepalive = (request.method === 'GET' || request.method === 'HEAD') && !search.includes('waitFor=')
     const from = this.next++
     for (let n = 0; n < this.behind.length; n++) {
       try {
         // what is packed stays packed, or its length would be a lie
-        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false, keepalive })
+        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false, keepalive: mayShare(request.method, search) })
         if (!instead || !answer.headers.get('content-type')?.includes('json')) return answer
         const own = new Headers(answer.headers)
         own.delete('content-length')
