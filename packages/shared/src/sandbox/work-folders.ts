@@ -7,8 +7,17 @@ import { mkdirSync } from 'node:fs';
 import { posix } from 'node:path';
 import { sessionGitName } from './session-git.ts';
 
-/** Short: the path of a Unix socket in there has at most about 100 characters. */
-export const WORK_FOLDERS = '/tmp/.nexgile-work';
+/** The user of the runner's image (`infra/Dockerfile.runner`), the only one of its container. */
+const USER_OF_THE_IMAGE = 10001;
+
+/**
+ * Where a machine has more than one user, each has a place of its own: whoever comes second could open no folder in the first one's, and no command of theirs would start.
+ * Short: the path of a Unix socket in there has at most about 100 characters.
+ */
+export function workFoldersOf(user: number | undefined): string {
+  return user === undefined || user === USER_OF_THE_IMAGE ? '/tmp/.nexgile-work' : `/tmp/.nexgile-work-${user}`;
+}
+export const WORK_FOLDERS = workFoldersOf(process.getuid?.());
 
 /** The one of a chat or a shell, which is there when this answers. */
 export function workFolder(id: string): string {

@@ -27,6 +27,7 @@ import { PermissionManager } from '../permission-manager.ts'
 import { folderScopeRememberKey, getFolderScopeViolation } from '../folder-scope.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts'
 import { setSessionKeptApart } from '../../session-scoped-tool-callback-registry.ts'
+import { WORK_FOLDERS } from '../../../sandbox/work-folders.ts';
 
 // The guard runs only in the cloud runner's Linux image, and its deny list is Linux paths (/proc, /data/...): on Windows
 // they resolve to D:\data and the like, and a link to /data/config names nothing (DSK-06)
@@ -187,7 +188,7 @@ linuxOnly('the deny list', () => {
   it('defaults to the folders the process was started with', () => {
     setCloudDenyList(null)
     const list = getCloudDenyList({ NEXGILE_RUNNER_DATA_DIR: '/data', NEXGILE_CONFIG_DIR: '/data/config', HOME: '/data/home' })
-    expect(list.map(e => e.path)).toEqual(['/proc', '/sys', '/run/nexgile', '/run/nexgile-bootstrap', '/data/.nexgile-volume.json', '/data/.lease', '/data/config', '/data/config/browser', '/data/home/.claude/.credentials.json', join(tmpdir(), '.nexgile-claude'), '/tmp/.nexgile-work'])
+    expect(list.map(e => e.path)).toEqual(['/proc', '/sys', '/run/nexgile', '/run/nexgile-bootstrap', '/data/.nexgile-volume.json', '/data/.lease', '/data/config', '/data/config/browser', '/data/home/.claude/.credentials.json', join(tmpdir(), '.nexgile-claude'), WORK_FOLDERS])
   })
 })
 
