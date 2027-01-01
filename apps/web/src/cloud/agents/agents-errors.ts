@@ -13,13 +13,14 @@
  * - 400 `confirm_mismatch` on delete: `cloud.workspace.delete.mismatch`.
  * - 409 `conflict` with `machine_<problem>` or `no_machine` (MCH-9): the machine of the organisation on which the workspace lies, or would, cannot run it now.
  *   With `only_on_machines` and its kind (MCH-10): the rule of a pool says where the workspace may run, and names it.
+ * - 403 `repository_rights` (CTL-5): the workspace is closed for this person, because of what they may read at its Git host.
  * - 429: the wait.
  */
 import type { PlaceProblem } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { ruleSetWords } from '../../rule-sets/refusal'
 import { apart } from '../../shell/display'
-import { codeOf, detailNumber, detailString, detailStrings, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, detailStrings, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS } from './state-labels'
 
 export interface AgentsProblem {
@@ -109,6 +110,10 @@ export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = 
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   const rules = ruleSetWords(error)
   if (rules) return rules
+  if (reasonOf(error) === 'repository_rights') {
+    const { host } = (detailsOf(error).closed ?? {}) as { host?: unknown }
+    return typeof host === 'string' ? { key: 'cloud.rights.closedHere', values: { host: apart(host) } } : { key: 'cloud.common.notAllowed' }
+  }
   if (status === 403 || code === 'forbidden') return { key: 'cloud.common.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   const requestId = requestIdOf(error)

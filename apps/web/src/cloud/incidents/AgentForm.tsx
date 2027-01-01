@@ -24,6 +24,7 @@ import { useUnsentForm } from '../../studio/unsent'
 import { Labelled, saidOf } from '../Labelled'
 import { MoneyField } from '../MoneyField'
 import { SwitchLine } from '../SwitchLine'
+import { useNoneWords } from '../repository-rights/my-rights'
 import { useStep } from '../use-step'
 import { incidentsPath } from './address'
 import { addBody, changeBody, firstForm, type Form, formOf, isForm, workspaceFor, wrongIn } from './form'
@@ -97,6 +98,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
   const [address, setAddress] = useState('')
   const [isPressed, setPressed] = useState(false)
   const [isRemoving, setRemoving] = useState(false)
+  const forThem = useNoneWords(orgId)
   const { busy, error, run, clear } = useStep()
   const root = useRef<HTMLFormElement>(null)
   const said = error === null ? null : incidentProblem(error)
@@ -148,7 +150,7 @@ function Fields({ client, choices, agent, onSaid }: { client: IncidentsClient; c
       </Part>
 
       <Part title={t('web.incidents.form.code')} about={t('web.incidents.form.codeAbout')} name="code">
-        <PickMany label={t('web.incidents.form.repositories')} hint={t('web.incidents.form.repositoriesHint', { count: L.repositories })} empty={t('web.incidents.form.repositoriesNone')} items={choices.repositories} chosen={form.repositoryIds} disabled={busy} problem={problemOf('repositoryIds')} name="repositories" onChange={pickCode} />
+        <PickMany label={t('web.incidents.form.repositories')} hint={t('web.incidents.form.repositoriesHint', { count: L.repositories })} empty={t(forThem?.sentence ?? 'web.incidents.form.repositoriesNone')} items={choices.repositories} chosen={form.repositoryIds} disabled={busy} problem={problemOf('repositoryIds')} name="repositories" onChange={pickCode} />
         {input('workspace', 'workspaceId', t('web.incidents.form.workspace'), t('web.incidents.form.workspaceHint'), (
           <select {...about('workspace', 'workspaceId')} value={form.workspaceId} disabled={busy} onChange={({ target }) => set({ workspaceId: target.value })} className={`${FIELD} h-9 w-full max-w-md pointer-coarse:h-11`} data-field="workspace">
             {isElsewhere && <option value={agent.workspace!.id}>{written(agent.workspace!.name)}</option>}

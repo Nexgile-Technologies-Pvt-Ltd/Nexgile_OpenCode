@@ -15,6 +15,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { CARD, FIELD, LINK } from '../looks'
+import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
 import { wikiPath } from './address'
 import { NotRead } from './parts'
@@ -52,6 +53,7 @@ function Entry({ entry, href }: { entry: WikiEntry; href: string }) {
 export function WikiList({ client, isWrongAddress, onOff }: { client: WikiClient; isWrongAddress: boolean; onOff(error: unknown): void }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
+  const forThem = useNoneWords(orgId)
   const heading = usePageHeadingFocus()
   const [asked, setAsked] = useState('')
   const [words, setWords] = useTypedSearch(asked, setAsked)
@@ -98,9 +100,9 @@ export function WikiList({ client, isWrongAddress, onOff }: { client: WikiClient
           ? <p role="status" className="border-t border-border px-4 py-6 text-label text-secondary" data-nothing-found="">{t('web.wiki.list.nothing')}</p>
           : (
             <div className="flex flex-col items-start gap-3 px-5 py-8" data-no-repository="">
-              <h2 className="text-label-lg font-semibold">{t('web.wiki.none.title')}</h2>
-              <p className="max-w-3xl text-label text-secondary">{t('web.wiki.none.about')}</p>
-              {org.value?.may.manage && <ShellLink href={`/o/${encodeURIComponent(slug)}/settings/git`} className={LINK}>{t('web.wiki.none.connect')}</ShellLink>}
+              <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.wiki.none.title')}</h2>
+              <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.wiki.none.about')}</p>
+              {org.value?.may.manage && !forThem && <ShellLink href={`/o/${encodeURIComponent(slug)}/settings/git`} className={LINK}>{t('web.wiki.none.connect')}</ShellLink>}
             </div>
           ))}
         {items && items.length > 0 && <ul role="list" aria-busy={rows.isOther || undefined} className={`flex flex-col border-t border-border ${rows.isOther ? 'opacity-60' : ''}`} data-wikis={items.length}>{items.map((entry) => <Entry key={entry.repository.id} entry={entry} href={wikiPath(slug, entry.repository.id)} />)}</ul>}

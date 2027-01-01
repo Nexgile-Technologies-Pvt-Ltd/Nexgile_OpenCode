@@ -92,6 +92,13 @@ describe('a person on the list of a workspace', () => {
     expect(textOf(other)).toContain(words['web.settings.git.rights.closedAdmin'])
   })
 
+  test('a button is called by its own words, and then says for whom', () => {
+    for (const [text, name] of [['allow', 'allowOne'], ['allow', 'allowOf'], ['takeBack', 'takeBackOf']] as const) {
+      expect(words[`web.settings.git.rights.${name}`]).toStartWith(words[`web.settings.git.rights.${text}`]!)
+      expect(words[`web.settings.git.rights.${name}`]).toContain('{{person}}')
+    }
+  })
+
   test('what was allowed by name can be taken back by an Owner', () => {
     expect(place({ allowed: [ONE] })).toContain('data-take-back')
     expect(place({ allowed: [ONE] }, false)).not.toContain('<button')

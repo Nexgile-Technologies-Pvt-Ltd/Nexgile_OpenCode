@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Repository, StudioGitConnect, StudioGitConnection, StudioGitMode, StudioProject } from '@nexgile/platform-client'
+import { useNoneWords } from '../../cloud/repository-rights/my-rights'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
@@ -58,11 +59,12 @@ export function ConnectForm(props: ConnectFormProps) {
   const [search, setSearch] = useState('')
   const { shown, error, again } = useRepositories(props.client, props.orgId, search)
   const choices = useMemo(() => shown && choicesOf(shown.repositories, props.connection), [shown, props.connection])
+  const forThem = useNoneWords(props.orgId)
   if (!choices) return error === null ? <Reading text={t('studio.git.form.reading')} /> : <Problem error={error} onRetry={again} />
   if (choices.length === 0 && !shown!.isLong) {
     return (
       <Notice tone="info">
-        {t('studio.git.form.none')} <ShellLink href={settingsPath(props.orgSlug, 'git')} className={LINK} data-git-settings="">{t('studio.git.form.settings')}</ShellLink>
+        {forThem ? t(forThem.sentence) : <>{t('studio.git.form.none')} <ShellLink href={settingsPath(props.orgSlug, 'git')} className={LINK} data-git-settings="">{t('studio.git.form.settings')}</ShellLink></>}
       </Notice>
     )
   }

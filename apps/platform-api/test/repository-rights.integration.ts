@@ -306,6 +306,30 @@ describe('places in workspaces', () => {
     expect(await x.placesOf(both)).toEqual(['max closed:not_linked', 'olivia closed:no_access', 'rita editor'])
   })
 
+  test('the workspace of somebody’s own chats: the start of Cowork says which one is closed and why, makes no second one, and finds it again', async () => {
+    const start = (who: Person) => x.call(who, 'POST', `/api/v1/orgs/${x.org.id}/workspaces`, { personal: true, name: 'Chats', repositoryIds: [], timeZone: 'UTC', resourceClass: 'small' })
+    const made = await start(p.olivia)
+    expect([made.status, made.body.error]).toEqual([201, undefined])
+    const { id } = made.body.workspace as { id: string }
+    await x.g.w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${id}, ${x.org.id}, ${at('GitLab').pay}, 0)`
+    await byPerson()
+    await x.link(p.olivia, 'GitLab')
+    await x.rights.settled()
+    await x.sweep()
+    for (let n = 0; n < 2; n++) {
+      const res = await start(p.olivia)
+      expect([res.status, res.body.error.code, res.body.error.details]).toEqual([403, 'forbidden', { reason: 'repository_rights', closed: { why: 'no_access', provider: 'gitlab', baseUrl: at('GitLab').baseUrl, host: 'git.contoso.test/gitlab' }, workspaceId: id }])
+      expect(res.text).not.toContain('pay')
+    }
+    expect((await x.g.w.t.admin`select workspace_id as id from workspace_events where org_id = ${x.org.id} and actor_id = ${p.olivia.userId} and reason = 'cowork_personal'`).map((made) => made.id as string)).toEqual([id])
+    // somebody else has their own
+    expect((await start(p.rita)).status).toBe(201)
+    expect((await x.choose('list')).status).toBe(200)
+    await x.sweep()
+    const again = await start(p.olivia)
+    expect([again.status, again.body.workspace?.id]).toEqual([201, id])
+  })
+
   test('the list again, or the feature switched off, opens every place that was closed', async () => {
     const id = await x.workspace(p.rita, [at('GitLab').pay], [[p.olivia, 'editor'], [p.max, 'viewer']])
     const all = ['max viewer', 'olivia editor', 'rita owner']

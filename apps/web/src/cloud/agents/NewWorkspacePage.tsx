@@ -39,6 +39,7 @@ import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, QUOTA_SIZE_KEY, type AgentsProblem } from './agents-errors'
 import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspacePath } from './agents-model'
 import { ProblemNotice } from './ProblemNotice'
+import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
@@ -135,11 +136,13 @@ function InstallationPicker({ installations, current, onPick }: { installations:
 }
 
 function RepositoryList({
+  orgId,
   browser,
   provider,
   selection,
   onToggle,
 }: {
+  orgId: string
   browser: RepositoryBrowser
   /** The host of the chosen account. */
   provider: GitInstallation['provider'] | undefined
@@ -150,6 +153,8 @@ function RepositoryList({
   const snap = useSyncExternalStore(browser.subscribe, browser.getSnapshot, browser.getSnapshot)
   const typeAhead = useTypeAhead()
   const id = useId()
+  const forThem = useNoneWords(orgId)
+  const isSyncing = snap.waitingForSync && !forThem
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -176,9 +181,9 @@ function RepositoryList({
           <SecondaryButton onClick={() => void browser.reload()}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}
-      {snap.waitingForSync && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.syncing', { host: t(hostNameKey(provider)) })}</p>}
-      {snap.status === 'ready' && snap.items.length === 0 && !snap.waitingForSync && (
-        <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : t(provider === undefined || provider === 'github' ? 'cloud.newWorkspace.repositories.none' : 'cloud.newWorkspace.repositories.noneOther')}</p>
+      {isSyncing && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.syncing', { host: t(hostNameKey(provider)) })}</p>}
+      {snap.status === 'ready' && snap.items.length === 0 && !isSyncing && (
+        <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : forThem ? t(forThem.sentence) : t(provider === undefined || provider === 'github' ? 'cloud.newWorkspace.repositories.none' : 'cloud.newWorkspace.repositories.noneOther')}</p>
       )}
       {snap.items.length > 0 && (
         <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-80 flex-col overflow-y-auto rounded-xl border border-border bg-background" data-repository-list>
@@ -517,7 +522,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
               {installations && installations.length > 0 || hasUploads ? (
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
                   <div className="flex min-w-0 flex-col gap-5">
-                    {installations && installations.length > 0 && <RepositoryList browser={browser} provider={currentInstallation?.provider} selection={selection} onToggle={toggle} />}
+                    {installations && installations.length > 0 && <RepositoryList orgId={org.orgId} browser={browser} provider={currentInstallation?.provider} selection={selection} onToggle={toggle} />}
                     <UploadedCodeChoice uploads={uploads} selection={selection} onToggle={toggle} />
                   </div>
                   <ChosenList selection={selection} onRemove={toggle} />

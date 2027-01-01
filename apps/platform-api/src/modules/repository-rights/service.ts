@@ -39,8 +39,8 @@ export const FRESH_MS = 10 * 60_000
 export const AT_A_DOOR_MS = 60_000
 /** Before the hour is over: what is in use is asked again by the job (jobs.ts). */
 export const ASK_AGAIN_MS = 45 * 60_000
-/** A host that is away is left alone for this long. */
-const AWAY_MS = 20_000
+/** A host that is away is left alone for this long, and so is an account that is not linked or was refused. */
+const PROBLEM_MS = 20_000
 /** So long a request waits for a host. What comes later is there for the next one. */
 const WAITS_MS = 8_000
 const FEW_MS = 15_000
@@ -354,7 +354,7 @@ export class RepositoryRights {
     const waited: Array<Promise<void>> = []
     for (const [baseUrl, facts] of servers) {
       const look = looks.get(baseUrl)
-      if (look?.problem === 'away' && asked !== 'again' && now - look.triedAt.getTime() < AWAY_MS) continue
+      if (look?.problem && asked !== 'again' && now - look.triedAt.getTime() < PROBLEM_MS) continue
       const isWhole = repositoryIds === null || facts.length > FEW
       const wholeAt = look?.askedAt?.getTime() ?? 0
       const saidAt = isWhole ? wholeAt : saidOf(facts)

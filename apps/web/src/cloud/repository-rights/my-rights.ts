@@ -72,6 +72,12 @@ export function myRightsOf(orgId: string, client: Client = platform): MyRights {
   return store
 }
 
+/** What an empty choice or list of repositories says: that none is connected is not true where the ones that a person may not read are left out. */
+export function useNoneWords(orgId: string): typeof NONE | null {
+  return useMyRights(orgId).rights && NONE
+}
+const NONE = { sentence: 'cloud.rights.none', title: 'cloud.rights.noneTitle', about: 'cloud.rights.noneAbout' }
+
 const nobody = () => () => {}
 const nothing = (): Reading => null
 
@@ -115,6 +121,12 @@ export function closedOf(error: unknown): ClosedPlace | null {
   if (reasonOf(error) !== 'repository_rights') return null
   const closed = ClosedPlace.safeParse(detailsOf(error).closed)
   return closed.success ? closed.data : null
+}
+
+/** The workspace of their own chats, when it is the one that is closed for them: the refusal names it. */
+export function closedWorkspaceOf(error: unknown): string | null {
+  const { workspaceId } = detailsOf(error)
+  return closedOf(error) && typeof workspaceId === 'string' ? workspaceId : null
 }
 
 /** A linked account, or a newer sign-in to it, helps against this. */

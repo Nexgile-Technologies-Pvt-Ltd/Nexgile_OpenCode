@@ -17,6 +17,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
+import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
 import { useStep } from '../use-step'
 import { askedOf, findPath, isAddress, isNarrowed, listPath, pullRequestPath, type Asked } from './address'
@@ -114,12 +115,13 @@ function HowNew({ look, busy, onRead }: { look: ListAbout['look']; busy: boolean
 function Nothing({ asked, about }: { asked: Asked; about: ListAbout }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const forThem = useNoneWords(org.orgId)
   if (about.look.repositories === 0 && about.hidden === null) {
     return (
       <div className="flex flex-col items-start gap-3 border-t border-border px-5 py-8" data-no-repository="">
-        <h2 className="text-label-lg font-semibold">{t('web.pullRequests.none.title')}</h2>
-        <p className="max-w-3xl text-label text-secondary">{t('web.pullRequests.none.about')}</p>
-        {memberAllows(org, 'git.installation.manage') && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={LINK}>{t('web.pullRequests.none.connect')}</ShellLink>}
+        <h2 className="text-label-lg font-semibold">{t(forThem?.title ?? 'web.pullRequests.none.title')}</h2>
+        <p className="max-w-3xl text-label text-secondary">{t(forThem?.about ?? 'web.pullRequests.none.about')}</p>
+        {!forThem && memberAllows(org, 'git.installation.manage') && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/git`} className={LINK}>{t('web.pullRequests.none.connect')}</ShellLink>}
       </div>
     )
   }

@@ -46,7 +46,7 @@ import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsThere, putAccess, setOwner, storedRole, type AccessEntry, isOwnersRole } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { AWAY_MS } from '../own-machines/store.ts'
-import { changeClosedPlace, closedPlace, dropClosedPlace } from '../repository-rights/places.ts'
+import { changeClosedPlace, closedPlace, dropClosedPlace, workspaceClosed } from '../repository-rights/places.ts'
 import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
 import { noCardInCloud } from './errors.ts'
 import type { WorkspacePlace } from './line/line.ts'
@@ -284,6 +284,9 @@ export function workspaceHandlers(deps: AppDeps): {
           params.orgId,
           async (tx) => {
             const { id, isNew } = await createWorkspace(deps, tx, askerOf(ctx), { ...body, runsOn: body.runsOn, personal })
+            // CTL-5: the workspace of their own chats, which holds a repository that they may not read any more
+            const closed = isNew ? null : await closedPlace(tx, id, actorOf(ctx).userId)
+            if (closed) throw workspaceClosed(closed, id)
             return { id, isNew, workspace: await reread(tx, ctx, id, 'owner') }
           },
           { userId: actorOf(ctx).userId, name: 'workspaces.create' },

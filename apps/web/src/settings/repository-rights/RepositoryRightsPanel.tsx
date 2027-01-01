@@ -34,6 +34,9 @@ const problemOf = (error: unknown): SettingsProblem => {
   return problem
 }
 
+/** After a choice the Git hosts are asked behind it, and close or open workspaces as they answer: the numbers are read again meanwhile. */
+const LOOKS_AGAIN_MS = [3_000, 10_000, 30_000]
+
 export function RepositoryRightsPanel({ canEdit, connections, onRule }: {
   canEdit: boolean
   /** How many Git connections the page shows: with another one the servers are read again. */
@@ -52,6 +55,12 @@ export function RepositoryRightsPanel({ canEdit, connections, onRule }: {
   const rule = state.status === 'ready' ? state.data : null
   const by = rule?.by
   useEffect(() => { if (by) onRule(by) }, [by, onRule])
+  const isChosen = said?.kind === 'chosen'
+  useEffect(() => {
+    if (!isChosen) return
+    const timers = LOOKS_AGAIN_MS.map(ms => setTimeout(refresh, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [isChosen, refresh])
 
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') {

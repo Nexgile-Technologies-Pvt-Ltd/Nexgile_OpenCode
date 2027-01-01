@@ -25,6 +25,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
+import { useNoneWords } from '../../cloud/repository-rights/my-rights'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useShellSearch } from '../../shell/router'
 import { relayProblem } from '../../shell/relay-state'
@@ -438,6 +439,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   /** Undefined: the person has not looked at the list yet. */
   const [picked, setPicked] = useState<Repository | null | undefined>(undefined)
   const search = useRepositorySearch(client, org.orgId, truncated)
+  const forThem = useNoneWords(org.orgId)
   const offered = useMemo(() => {
     const listed = search.found ?? repositories
     // the one that was chosen stays when the next search does not find it
@@ -493,7 +495,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   if (offered.length === 0 && !truncated) {
     return (
       <div className="flex flex-col gap-1.5">
-        <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
+        <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t(forThem?.sentence ?? 'specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
         <NotInTheList org={org} />
       </div>
     )

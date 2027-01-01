@@ -69,9 +69,15 @@ async function linkAccount(page: Page, org: TestOrg): Promise<void> {
   await expect(account(page, org)).toHaveAttribute('data-state', 'works')
 }
 
-test.beforeEach(async ({ org }) => {
+test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag(FLAG, '--allow-org', org.slug)
+  // the address of a closed workspace answers 403, and the page says why
+  consoleGuard.allow(/status of 403 \(Forbidden\)/)
+  // what an earlier run left behind when it was stopped in the middle
+  await signInAs(page, EDITOR, '/account/git-accounts')
+  await unlinkGithub(page)
+  await signInAs(page, org.owner.email, '/')
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
@@ -102,7 +108,7 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   const ask = dialog(page, 'repository-rule')
   await expect(ask).toContainText(words('person'))
   await expect(ask).toContainText(words('beforePerson'))
-  await expect(ask.locator('[data-rule-people]')).toHaveAttribute('data-rule-people', '0/2')
+  await expect(ask.locator('[data-rule-people]')).toHaveAttribute('data-rule-people', '0/3')
   await inBothColours(page, 'before-person')
   await page.keyboard.press('Escape')
   await expect(ask).toHaveCount(0)
@@ -112,6 +118,8 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   await expect(ask).toHaveCount(0)
   await expect(card(page)).toHaveAttribute('data-repository-rule', 'person')
   await expect(card(page).getByText(words('savedPerson'), { exact: true })).toBeVisible()
+  // GitHub is asked behind it, and the number comes by itself
+  await expect(page.locator('[data-closed-workspaces]')).toHaveAttribute('data-closed-workspaces', '2', { timeout: 45_000 })
   // what agents read is part of it now
   await expect(page.locator('[data-person-access-switch]')).toBeDisabled()
   await expect(page.locator('[data-person-access]')).toContainText(en('web.settings.git.personAccess.included'))
@@ -129,6 +137,10 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   await page.goto(`/o/${org.slug}/agents/new`)
   const note = page.locator('[data-rights-note]')
   await expect(note.locator('[data-rights-place="not_linked"]')).toBeVisible()
+  // that the connection has none would not be true, nor that they are still being read
+  await expect(page.getByText(mine('none'), { exact: true })).toBeVisible()
+  await expect(page.locator('main')).not.toContainText(en('cloud.newWorkspace.repositories.none'))
+  await expect(page.locator('main')).not.toContainText(en('cloud.newWorkspace.repositories.syncing', { host: 'GitHub' }))
   await expect(page.locator('main')).not.toContainText(hello!.fullName)
   await inBothColours(page, 'choice-not-linked')
   await page.goto(pageOf(org, shop!))
@@ -309,28 +321,44 @@ test('1,000 closed places and 1,000 repositories: the pages are there within a s
     `insert into workspace_access (workspace_id, user_id, org_id, role) select w.id, '${eddie}', w.org_id, 'editor' from workspaces w where w.org_id = '${org.id}'`,
   ])
   await choose(page, org, 'person')
-  const times = async (at: string, there: Locator, again?: () => Promise<void>) => {
+  await expect.poll(async () => await systemSql([`select count(distinct workspace_id) as closed from workspace_access_held where org_id = '${org.id}'`]), { timeout: 60_000 }).toContain('"1000"')
+  /** Inside the application, as a person goes there; the first load of the development server says nothing of these pages. */
+  const times = async (from: string, go: () => Promise<void>, there: Locator) => {
     const took: number[] = []
-    for (let n = 0; n < 8; n++) {
-      await page.goto(at)
-      const from = Date.now()
-      if (again) await again()
-      else await page.reload()
+    for (let n = 0; n < 9; n++) {
+      if (n === 0) await page.goto(from)
+      else await page.goBack()
+      await expect(there).toHaveCount(0)
+      const began = Date.now()
+      await go()
       await expect(there).toBeVisible()
-      took.push(Date.now() - from)
+      // at the first one the development server still makes the page
+      if (n > 0) took.push(Date.now() - began)
     }
-    return took.sort((a, b) => a - b).at(-1)!
+    return took
   }
+  const settingsNav = page.getByRole('navigation').getByRole('link', { name: 'Git', exact: true })
   const pill = page.locator('[data-closed-workspaces="1000"]')
-  const slowest = {
-    card: await times(gitPage(org), pill),
-    places: await times(gitPage(org), closedRows(page).nth(49), async () => { await pill.click() }),
+  const card = await times(`/o/${org.slug}/settings/general`, () => settingsNav.click(), pill)
+  const places: number[] = []
+  for (let n = 0; n < 8; n++) {
+    const began = Date.now()
+    await pill.click()
+    await expect(closedRows(page).nth(49)).toBeVisible()
+    places.push(Date.now() - began)
+    await page.keyboard.press('Escape')
+    await expect(closedRows(page)).toHaveCount(0)
   }
   await signInAs(page, EDITOR, workspaces(org))
   await unlinkGithub(page)
-  Object.assign(slowest, { closed: await times(workspaces(org), page.locator('[data-closed-workspace]').nth(999)) })
-  console.log(`[web-e2e] the slowest of 8 openings with 1,000 entries, in ms: ${JSON.stringify(slowest)}`)
-  for (const [what, ms] of Object.entries(slowest)) expect(ms, what).toBeLessThan(2_000)
+  const [[one]] = JSON.parse(await systemSql([`select id, name from workspaces where org_id = '${org.id}' limit 1`])) as [[MadeUpWorkspace]]
+  const closed = await times(pageOf(org, one), () => closedPage(page).getByRole('link', { name: mine('allWorkspaces') }).click(), page.locator('[data-closed-workspace]').nth(999))
+  const slowest = Object.fromEntries(Object.entries({ card, places, closed }).map(([what, took]) => [what, Math.max(...took)]))
+  console.log(`[web-e2e] the slowest of 8 openings with 1,000 entries, in ms: ${JSON.stringify(slowest)}, of ${JSON.stringify({ card, places, closed })}`)
+  for (const [what, took] of Object.entries({ card, places, closed })) {
+    expect(took.toSorted((x, y) => x - y)[4], `${what}: the middle one`).toBeLessThan(1_000)
+    expect(Math.max(...took), `${what}: the slowest, on a busy machine`).toBeLessThan(2_000)
+  }
 })
 
 test('with the switch off nothing of it is there', async ({ page, org, addMember, fakeGithub }) => {
