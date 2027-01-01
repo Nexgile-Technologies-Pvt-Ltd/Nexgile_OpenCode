@@ -20,7 +20,7 @@ export interface GiveOptions {
   count: number
   /** Part of the case's name, so two loads on one installation have cases of their own. */
   run?: string
-  workflow?: 'refund' | 'waits' | 'old-letter'
+  workflow?: 'refund' | 'refund-of-others' | 'waits' | 'old-letter'
   /** Every so many cases one is given twice, as a caller does that got no answer. 0: none. */
   twiceEvery?: number
   maxInFlight?: number

@@ -11,7 +11,7 @@ import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import type { ClassDesk } from '../classes/index.ts'
-import { pause } from '../clock/index.ts'
+import { AtOnce, pause } from '../clock/index.ts'
 import type { Clock, Decimal, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { numberThere, saidNumberThere } from '../http/number-there.ts'
@@ -109,6 +109,16 @@ export interface HeardAnswer {
   piece(piece: unknown): void
   ends(status: number | null): void
 }
+
+/**
+ * Bun has at most so many requests on their way at once, in the whole program (256, and 2,048 in the image of the Runtime), and the others wait in one line without a word. A flood of questions to a slow model would hold up everything that
+ * the program asks outside: the systems of every area, its storage and its sign-in. So some are left for those, and the questions wait here, where each of those for whom they are has its turns. A tenth is for whoever has hardly any on its way.
+ */
+const MOST_REQUESTS = Number(process.env.BUN_CONFIG_MAX_HTTP_REQUESTS) || 256
+/** More at once would not be quicker: one program reads the answers of all of them. */
+export const MOST_QUESTIONS = Math.min(400, Math.max(1, MOST_REQUESTS - 56))
+const FOR_A_FEW = Math.floor(MOST_QUESTIONS / 10)
+const onTheirWay = new AtOnce(MOST_QUESTIONS - FOR_A_FEW, { most: FOR_A_FEW, each: 5 })
 
 const MOST_TRIES = 3
 /** The wait before the second and the third try, when the vendor does not say how long. */
@@ -411,7 +421,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
-      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances })
+      // its time begins with its turn: a question that still stands in the line here says nothing about the vendor
+      const end = await onTheirWay.turn(AbortSignal.any([asking.signal, asking.reader?.enough].filter((one) => one !== undefined)))
+      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind, withChances }).finally(end)
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {

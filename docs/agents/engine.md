@@ -56,6 +56,20 @@ A run holds the results of its steps until it ends, and all runs of a program sh
 
 An answer takes many times its size while it is read, checked and kept. So three answers of 1 MB or more are in the memory at the same time. A step that only reads and finds that its answer is the fourth one lets go of it, and **asks the system once more** when there is room. That is no failure and takes nothing from its attempts, and its time begins anew. An action is never done twice for this: it takes its answer as it comes.
 
+## Many runs at once
+
+Somebody hands in thousands of cases in one minute, and nobody else may notice much of it. All of these runs are taken and begin soon, and where there is not enough for all of them, **each workflow of each area has its turns**. A thousand runs of one workflow share the turns of this one, and a run of another one has the next turn, however many were there before it:
+
+- **Beginning.** One program has up to 1,000 runs in its memory, and fewer when they hold much. Then no new one begins there. The others wait in the database in the order in which they came, and have the state `queued`. 20 runs of each workflow always find room, however many others there are, and begin at once. What has waited for five seconds, any other program takes that has room.
+- **Memory.** While there is no room for new runs, one that only waits leaves the memory after five seconds in place of a minute. Bun frees what nobody needs any more when its memory has doubled, and does not ask how much the container has. So the Runtime looks once a second, and frees it when less than a third of the container is left.
+- **Connections to the database.** The engine has ten, and the Runtime has those of [`database.connections`](runtime.md). One that is free goes to whoever holds the fewest, and then to whoever had none for the longest time. Pages and other requests of an area have turns of their own, beside its runs.
+- **Questions to models.** One program has at most 400 on their way at the same time. The others wait here, and their time begins with their turn, so a long line says nothing about the model. A tenth of the places is for workflows that have fewer than five questions on their way, so these do not wait either. What the program asks elsewhere does not stand in this line: `BUN_CONFIG_MAX_HTTP_REQUESTS`, which is 2,048 in the image, says how many requests Bun sends at once. Without it there are 256, and 200 of them for questions.
+- **Calls to one system**, where a connection says how many it takes at the same time or in a second.
+- **Large answers and files**, of which only a few are in the memory at the same time.
+- **Looking at texts.** Every text that comes in is [looked at](content-checks.md), which takes about 25 ms for ten pages. All of this work shares one piece of 10 ms at a time, and everything else goes on between two pieces.
+
+What one workflow waits for goes in the order in which it came. The [tries of a draft](try-a-draft.md) in an area share their turns too, so they do not hold up its real work. [Measured](sizing.md#bad-days): with 5,000 cases in 50 seconds, a run of another workflow had done its first step after 1.2 seconds. It was one second when nothing else was going on.
+
 ## Versions
 
 A run keeps the name of its program, such as `workflow@2`. The part after `@` is the version of the program's steps:

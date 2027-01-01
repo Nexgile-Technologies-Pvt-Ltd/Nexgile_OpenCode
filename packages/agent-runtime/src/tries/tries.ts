@@ -322,7 +322,7 @@ export class Tries {
       const written = await store.inArea(areaId, async (tx) => ({ run: (await getRun(tx, runId))!, start: (await startOfRun(tx, runId))! }), 'tries.written')
       const input = (await store.load(areaId, written.run.input)) as JsonObject
       const start = runStart({ areaId, runId, caseId: written.run.caseId, workflow, releaseDigest: draft.digest, startedBy: STUDIO, forPerson: written.start.forPerson, input, content: written.start.content as RunStart['content'], createdAt: written.run.createdAt })
-      await engine.start({ runId, program: PROGRAM, input: { ...start, trial } as unknown as Json })
+      await engine.start({ runId, program: PROGRAM, input: { ...start, trial } as unknown as Json, forWhom: triesOf(areaId) })
       return begun
     }
     const checked: Checked = async (given, files = [], form, what) => {
@@ -356,7 +356,7 @@ export class Tries {
       const input: RunStart = {
         ...runStart({ areaId, runId, caseId, workflow, releaseDigest: draft.digest, startedBy, forPerson: by ?? person?.id ?? null, ...first, input: whole, createdAt: at }), trial: { ...trial, ...(from && { from }), ...(pins && { pins }) },
       }
-      await engine.start({ runId, program: PROGRAM, input: input as unknown as Json })
+      await engine.start({ runId, program: PROGRAM, input: input as unknown as Json, forWhom: triesOf(areaId) })
       return begun
     } catch (error) {
       // of a case that did not come into being, nothing stays
@@ -541,6 +541,9 @@ function pinsOf(pkg: AgentPackage, { start, from, pins }: TryOrder): Pins | unde
   if (steps.length + reads.length === 0) return undefined
   return { steps: Object.fromEntries(steps.map(({ step, output }) => [step, output])), reads: Object.fromEntries(reads.map(({ read, output }) => [read, output])) }
 }
+/** All tries of an area share their turns, so that they do not hold up its real work. */
+const triesOf = (areaId: string): string => `${areaId} tries`
+
 const whyNotPinned = (problem: PinProblem): string => {
   switch (problem.why) {
     case 'gone':

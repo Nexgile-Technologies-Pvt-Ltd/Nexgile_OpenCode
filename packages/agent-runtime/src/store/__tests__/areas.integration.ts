@@ -2219,7 +2219,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letGoOfCase: { call: (tx, ids) => store.letGoOfCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, at }), answer: undefined },
   letStartsIn: { call: (tx) => store.letStartsIn(tx, 'form', { atOnce: null, perHour: null, most: 10, now: at }), answer: [] },
   listLines: { call: (tx) => store.listLines(tx), answer: [] },
-  listStartsToGive: { call: (tx, ids) => Promise.all([store.listStartsToGive(tx, { runIds: [ids.runId] }), store.listStartsToGive(tx, { before: new Date('2030-01-01'), limit: 10 })]), answer: [[], []] },
+  listStartsToGive: { call: (tx, ids) => Promise.all([store.listStartsToGive(tx, { runIds: [ids.runId] }), store.listStartsToGive(tx, { before: new Date('2030-01-01'), limit: 10 }), store.listStartsToGive(tx, { before: new Date('2030-01-01'), limit: 10, without: ['none'] })]), answer: [[], [], []] },
   markStartsGiven: { call: (tx, ids) => store.markStartsGiven(tx, [ids.runId], at), answer: undefined },
   madeFor: { call: (tx, ids) => store.madeFor(tx, ids.runId, 'mia'), answer: null },
   makerOfStart: { call: (tx, ids) => store.makerOfStart(tx, ids.runId), answer: null },

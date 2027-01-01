@@ -231,10 +231,13 @@ COPY --from=notices /licenses/ /usr/share/doc/nexgile/
 RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
     sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
 
-# In a container it has to listen for the outside. Bun writes nothing beside the program: the file system can be read only
+# In a container it has to listen for the outside. Bun writes nothing beside the program: the file system can be read only.
+# It sends 256 requests at once when nothing is said, and the others wait without a word: behind hundreds of slow answers of
+# models, every other system looked as if it did not answer (docs/agents/engine.md#many-runs-at-once)
 ENV NODE_ENV=production \
     NEXGILE_AGENTS_LISTEN=0.0.0.0:4150 \
-    BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 \
+    BUN_CONFIG_MAX_HTTP_REQUESTS=2048
 # By number, so Kubernetes runAsNonRoot can check it. The guide names it: this user has to be able to read the settings.
 USER 10001:10001
 WORKDIR /var/lib/nexgile-agents

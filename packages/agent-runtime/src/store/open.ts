@@ -17,6 +17,7 @@ import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type Silen
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { vectorAdvice } from '@nexgile/db/src/vector.ts'
 import { createFragmentTag, createSqlTag, type FragmentTag, isTemplateStrings, type QueryObserver, type SqlTag } from '@nexgile/db/src/sql-tag.ts'
+import { forWhom } from '../clock/for-whom.ts'
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import type { SetConnections } from './connections.ts'
@@ -428,7 +429,8 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     let release: (() => void) | undefined
     const answer = Promise.withResolvers<T>()
     const whole = (async () => {
-      release = await gate.acquire(name)
+      // what a run asks for has its turns beside all else in the area, and beside the other runs
+      release = await gate.acquire(name, forWhom() || tx.area)
       await orSilent(pool, patienceMs === undefined ? silenceMs : patienceMs + ANSWER_GRACE_MS, name, async (connections, watch) => {
         // a new connection is a question too
         const raw = await watch.ask(connections.reserve())

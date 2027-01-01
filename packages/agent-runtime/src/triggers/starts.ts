@@ -11,6 +11,7 @@ import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { examplesOf } from '@nexgile/agent-spec/trial'
 import { type AskerOfBudget, isOwnOf, OverBudget, toldOf } from '../budgets/index.ts'
+import { workFor } from '../clock/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { onlyInDanger, wordsForHarms } from '../content-checks/harm/held.ts'
 import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
@@ -288,7 +289,8 @@ export class Starts {
       for (let tries = 1; ; tries++) {
         try {
           // as the Runtime: what a person sends can have a class that they may not see, and the case begins all the same
-          return await asRuntime(() => this.tryStart(asked))
+          // thousands of starts of one workflow share their turns, and nobody else waits behind them
+          return await workFor(`${asked.areaId}/${'id' in asked.find ? asked.find.id : asked.find.workflow}`, () => asRuntime(() => this.tryStart(asked)))
         } catch (error) {
           if (!(error instanceof Again)) throw error
           if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')

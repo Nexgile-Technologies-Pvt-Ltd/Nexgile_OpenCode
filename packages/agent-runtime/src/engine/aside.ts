@@ -8,7 +8,7 @@
 import type { Clock } from '../contracts/index.ts'
 import type { EngineTables } from './tables.ts'
 
-/** With so many at the most a program goes on, or puts aside, with one statement: ten thousand that end at midnight do not come all at once. */
+/** So many are put aside with one statement. */
 const AT_ONCE = 200
 
 /** What the runs in the memory of this program have to do with it. */
@@ -32,7 +32,8 @@ export class Aside {
   constructor(
     private readonly tables: EngineTables,
     private readonly runs: AsideRuns,
-    private readonly me: { workerId: string; clock: Clock; lookEveryMs: number },
+    /** `atOnce`: with so many at the most this program goes on at one look: ten thousand that end at midnight do not come all at once. */
+    private readonly me: { workerId: string; clock: Clock; lookEveryMs: number; atOnce(): number },
     private readonly onError: (err: unknown) => void,
   ) {}
 
@@ -69,7 +70,7 @@ export class Aside {
   private async turn(): Promise<void> {
     try {
       await this.putAside()
-      await this.goOnWith((holder) => this.tables.claimAside(holder, { until: this.me.clock.now(), atMost: AT_ONCE }))
+      await this.goOnWith((holder) => this.tables.claimAside(holder, { until: this.me.clock.now(), atMost: this.me.atOnce() }))
     } catch (err) {
       this.onError(err)
     } finally {
