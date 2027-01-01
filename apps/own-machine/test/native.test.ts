@@ -1,9 +1,10 @@
 /**
  * MCH-11 (#2336): runners without containers, on the system that this runs on and as whoever runs it: the same contracts as Docker's runners and snapshots, and what is
- * special here. The account of its own, the firewall and the service need a whole machine: `scripts/machine-walk.ts` tries them on Windows and macOS.
+ * special here. With an account of its own where a whole computer is free for it (`NEXGILE_TEST_THIS_MACHINE=1`, as an administrator). The service, the firewall and the real
+ * runner: apps/platform-api/src/modules/own-machines/__tests__/native.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { contractSpec, runProviderContract } from '../../platform-api/src/modules/runners/provider-contract.ts'
@@ -12,44 +13,45 @@ import { Doors } from '../src/doors.ts'
 import type { Log } from '../src/log.ts'
 import { REGION } from '../src/machine.ts'
 import { Disks, DiskSnapshots } from '../src/native/disks.ts'
+import { familyOf, straysOf } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
 import { LOG } from '../src/native/keeper.ts'
-import { startKeeper } from '../src/native/native.ts'
-import type { RunnerPackage } from '../src/native/packages.ts'
+import { accountFor, closeFolder, removeNative, startKeeper } from '../src/native/native.ts'
+import { packageIn } from '../src/native/packages.ts'
 import { NativeRunners } from '../src/native/runners.ts'
-import { foldersIn } from '../src/native/system.ts'
+import { foldersIn, systemHere, type NativeSystem } from '../src/native/system.ts'
 import { doorsIn, type Settings } from '../src/settings.ts'
 import { RunnerCertificates } from '../src/tls.ts'
+import { stubPackage } from './stub-package.ts'
 
 const folder = realpathSync(mkdtempSync(join(tmpdir(), 'nm-')))
-afterAll(() => rmSync(folder, { recursive: true, force: true, maxRetries: 20 }))
 const quiet: Log = { info() {}, warn() {} }
 const settings = { folder, file: '', server: 'https://app.example.test', labels: [], limits: {}, network: { reach: [] }, updates: { automatic: true, from: '02:00', to: '05:00', releaseKeys: [] }, system: 'macos' } as unknown as Settings
 
 const REPO = resolve(import.meta.dir, '../../..')
 const IMAGE = `sha256:${'1'.repeat(64)}`
-/** The made-up runner behind the real gateway. */
-function packageWith(id: string): RunnerPackage | null {
-  if (id !== IMAGE) return null
-  const app = join(folder, 'app')
-  const source = join(app, 'apps/cloud-runner/src')
-  if (!existsSync(source)) {
-    mkdirSync(source, { recursive: true })
-    copyFileSync(join(import.meta.dir, 'fixtures-runner.ts'), join(source, 'index.ts'))
-    symlinkSync(join(REPO, 'apps/cloud-runner/src/egress-gateway.ts'), join(source, 'egress-gateway.ts'))
-  }
-  return { id, bun: process.execPath, app, node: null, helpers: join(REPO, 'infra/runner/bin'), resources: join(REPO, 'packages/agent-resources'), browsers: null, gh: null, programs: null }
+/** Where a whole computer is free for it (`.github/workflows/machine-systems.yml`), the same with an account of its own, as an administrator. */
+const isWhole = process.env.NEXGILE_TEST_THIS_MACHINE === '1' && systemHere() !== 'linux'
+const account = isWhole ? await accountFor({ folder }, systemHere() as NativeSystem) : new SameAccount()
+if (isWhole) {
+  await closeFolder(folder, systemHere() as NativeSystem)
+  await account.ready()
 }
+const PACKAGE = join(foldersIn(folder).packages, 'stub')
+mkdirSync(PACKAGE, { recursive: true })
+await stubPackage(PACKAGE, 'alone')
+const packageWith = (id: string) => (id === IMAGE ? { ...packageIn(PACKAGE, id), node: null, browsers: null, gh: null } : null)
 
-const account = new SameAccount()
 const disks = new Disks(folder, account)
 const doors = new Doors(doorsIn(folder), { begin: () => null, log: quiet }, 'port')
 const certificates = RunnerCertificates.in(join(folder, 'tls'))
-const made = () => new NativeRunners({ folder, system: null, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
+const made = () => new NativeRunners({ folder, system: isWhole ? (systemHere() as NativeSystem) : null, settings, proxy: null, trusted: null, account, disks, doors, certificates, packageOf: packageWith, startKeeper: (at) => startKeeper(at, account, [process.execPath, join(REPO, 'apps/own-machine/src/main.ts')]) })
 const runners = made()
 afterAll(async () => {
   for (const { providerRef } of await runners.listManaged()) await runners.delete(providerRef)
   doors.stop()
+  rmSync(folder, { recursive: true, force: true, maxRetries: 20 })
+  if (isWhole) await removeNative({ folder }, systemHere() as NativeSystem)
 })
 
 const diskOf = async (ref: string): Promise<string> => foldersIn(folder).disk((await runners.listManaged()).find((r) => r.providerRef === ref)!.workspaceId)
@@ -175,6 +177,22 @@ describe('a runner without a container', () => {
     expect(await runners.status(ref)).toMatchObject({ phase: 'failed', exitCode: 75 })
   }, 40_000)
 
+  test('ten starts at once make one runner, and a keeper whose place another one took ends by itself', async () => {
+    const next = { ...contractSpec(IMAGE, spec), env: spec.env }
+    ref = (await runners.create(next)).providerRef
+    await Promise.all(Array.from({ length: 10 }, () => runners.start(ref)))
+    await until(async () => (await fetch((await runners.status(ref)).endpoint?.healthUrl ?? 'http://127.0.0.1:1').catch(() => null))?.status === 200)
+    const { pid } = await ask<{ pid: number }>('/env')
+    const at = join(foldersIn(folder).runner(next.runnerInstanceId), 'keeper.json')
+    // as a program that was killed between the start of a keeper and its first word, and starts another
+    const first = JSON.parse(readFileSync(at, 'utf8')) as { pid: number }
+    rmSync(at)
+    await runners.start(ref)
+    await until(() => !isAlive(pid) && !isAlive(first.pid), 10_000)
+    await until(async () => (await fetch((await runners.status(ref)).endpoint?.healthUrl ?? 'http://127.0.0.1:1').catch(() => null))?.status === 200)
+    expect((JSON.parse(readFileSync(at, 'utf8')) as { pid: number }).pid).not.toBe(first.pid)
+  }, 40_000)
+
   test('a keeper that is killed takes the runner with it, and the machine says that it failed', async () => {
     const next = { ...contractSpec(IMAGE, spec), env: spec.env }
     ref = (await runners.wake(ref, next)).providerRef
@@ -221,5 +239,19 @@ describe('disks', () => {
     snapshots.sweep()
     expect(existsSync(join(foldersIn(folder).snapshots, 'snap-00000000-0000-0000-0000-000000000000'))).toBe(false)
     expect(await snapshots.listSnapshots(`nexgile-ws-${a}`)).toEqual([s])
+  })
+})
+
+describe('who belongs to a program', () => {
+  test('its children, theirs, and everybody in their groups; whoever is gone is not ended', () => {
+    const ps = '  10 1 10\n  11 10 10\n  12 11 12\n  13 1 12\n  20 1 20\n  21 20 20\nPID odd line\n'
+    expect(familyOf(10, ps).sort()).toEqual([10, 11, 12, 13])
+    expect(familyOf(99, ps)).toEqual([])
+  })
+  test('what it left behind stands in its disk, or was started with the folders of its workspace; that of another workspace is not its own', () => {
+    const disk = '/opt/nexgile-machine/w/0199b1c2aabbccdd'
+    const standing = `p100\nfcwd\nn${disk}/workspace/shop\np101\nfcwd\nn/\np102\nfcwd\nn${disk}x/workspace\np103\nfcwd\nn${disk}\n`
+    const started = `  200 node server.js NEXGILE_RUNNER_DATA_DIR=${disk} LANG=C\n  201 node server.js NEXGILE_RUNNER_DATA_DIR=${disk}x LANG=C\n  202 npm start HOME=${disk}/home PATH=/bin\n  203 vi ${disk}/home/notes\n`
+    expect(straysOf(disk, standing, started).sort()).toEqual([100, 103, 200, 202])
   })
 })

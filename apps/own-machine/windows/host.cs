@@ -40,6 +40,7 @@ static class Host
             {
                 case "service": ServiceBase.Run(new MachineService(Rest(args, 1))); return 0;
                 case "account": Account(args[1], ReadLine()); return 0;
+                case "account-there": Console.Out.WriteLine(IsThere(args[1]) ? "yes" : "no"); return 0;
                 case "start": return Starter.Start(args[1], ReadLine(), args[2], Rest(args, 3));
                 case "start-service": return Starter.Start(null, null, args[1], Rest(args, 2));
                 case "signed-in": Console.Out.WriteLine(Starter.SessionOf(args[1]) >= 0 ? "yes" : "no"); return 0;
@@ -122,18 +123,36 @@ static class Host
             {
                 using (DirectoryEntry users = computer.Children.Find(GroupName(WellKnownSidType.BuiltinUsersSid), "group")) users.Invoke("Add", new object[] { user.Path });
             }
-            SecurityIdentifier sid = SidOf(name);
-            using (DirectoryEntry admins = computer.Children.Find(GroupName(WellKnownSidType.BuiltinAdministratorsSid), "group"))
+            user.Dispose();
+            MustBeNoAdministrator(computer, name);
+        }
+    }
+
+    // Another program of ours may work with the account at this moment: its password stays.
+    static bool IsThere(string name)
+    {
+        using (DirectoryEntry computer = Computer())
+        {
+            DirectoryEntry user = Find(computer, name);
+            if (user == null) return false;
+            user.Dispose();
+            MustBeNoAdministrator(computer, name);
+            return true;
+        }
+    }
+
+    static void MustBeNoAdministrator(DirectoryEntry computer, string name)
+    {
+        SecurityIdentifier sid = SidOf(name);
+        using (DirectoryEntry admins = computer.Children.Find(GroupName(WellKnownSidType.BuiltinAdministratorsSid), "group"))
+        {
+            foreach (object member in (System.Collections.IEnumerable)admins.Invoke("Members"))
             {
-                foreach (object member in (System.Collections.IEnumerable)admins.Invoke("Members"))
+                using (DirectoryEntry entry = new DirectoryEntry(member))
                 {
-                    using (DirectoryEntry entry = new DirectoryEntry(member))
-                    {
-                        if (new SecurityIdentifier((byte[])entry.Properties["objectSid"].Value, 0) == sid) throw new Exception("The account \"" + name + "\" is one of the administrators of this machine. Workspaces do not run as such an account: take it out of that group.");
-                    }
+                    if (new SecurityIdentifier((byte[])entry.Properties["objectSid"].Value, 0) == sid) throw new Exception("The account \"" + name + "\" is one of the administrators of this machine. Workspaces do not run as such an account: take it out of that group.");
                 }
             }
-            user.Dispose();
         }
     }
 

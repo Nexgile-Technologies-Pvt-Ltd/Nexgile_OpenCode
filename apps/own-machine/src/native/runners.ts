@@ -51,6 +51,8 @@ export class NativeRunners implements RunnerProvider {
   readonly name = 'native'
   readonly registers = true
   readonly runnerPlatformUrl = MACHINE_PLATFORM_URL
+  /** The keepers that are being started now, by their folder: two for one runner would write to the same disk. */
+  private readonly starts = new Map<string, Promise<void>>()
   constructor(private readonly o: NativeRunnersOptions) {}
 
   reachableFromRunner = (url: string): string => url
@@ -146,11 +148,22 @@ export class NativeRunners implements RunnerProvider {
     const folder = this.folderOf(ref)
     const what = folder && startFileIn(folder)
     if (!what) throw new Refusal('not_found', 'no such runner')
+    const begun = this.starts.get(folder) ?? this.begin(folder, what).finally(() => this.starts.delete(folder))
+    this.starts.set(folder, begun)
+    return begun
+  }
+
+  private async begin(folder: string, what: StartFile): Promise<void> {
     if (await keeperState(folder)) return
     this.o.doors.open(what.workspaceId)
     // of the start before, when this is another one of the same runner
     prepareKeeper(folder, what)
     await this.o.startKeeper(folder)
+  }
+
+  private async end(folder: string, graceSeconds: number): Promise<void> {
+    await this.starts.get(folder)?.catch(() => {})
+    await stopKeeper(folder, graceSeconds)
   }
 
   async wake(ref: string, spec: RunnerSpec): Promise<{ providerRef: string }> {
@@ -167,7 +180,7 @@ export class NativeRunners implements RunnerProvider {
     const folder = this.folderOf(ref)
     const what = folder && startFileIn(folder)
     if (!what) return
-    await stopKeeper(folder, graceSeconds)
+    await this.end(folder, graceSeconds)
     this.takeGiven(what.runnerInstanceId)
     this.o.doors.close(what.workspaceId)
   }
@@ -176,7 +189,7 @@ export class NativeRunners implements RunnerProvider {
     const folder = this.folderOf(ref)
     const what = folder && startFileIn(folder)
     if (!what) return
-    await stopKeeper(folder, 0)
+    await this.end(folder, 0)
     this.takeGiven(what.runnerInstanceId)
     const others = (await this.listManaged()).some((r) => r.workspaceId === what.workspaceId && r.providerRef !== ref)
     if (!others) this.o.doors.close(what.workspaceId)

@@ -164,7 +164,7 @@ async function nativeSelf(settings: Settings, system: NativeSystem, { switches }
   say('So use a machine that has no other task, and give it only to people whom you trust.')
   if (!switches.has('yes') && !(await saysWord('yes', 'Type "yes" to go on: '))) return null
   await closeFolder(settings.folder, system)
-  await account.ready()
+  if (!(await account.isThere())) await account.ready()
   return nativeFacts(settings, system)
 }
 
@@ -266,7 +266,7 @@ async function checkNative(settings: Settings, system: NativeSystem, look: Look)
   }, (d) => `${disk(d.freeGiB)} of ${disk(d.totalGiB)} are free`)
   const account = await look(async () => {
     const own = await accountFor(settings, system)
-    await own.ready()
+    if (!(await own.isThere())) throw new Problem(`There is no account "${own.name}" yet. Pairing makes it: nexgile-machine pair <key>`)
     return own
   }, (own) => `The account "${own.name}" is there, and is no administrator`)
   if (!account) return

@@ -28,8 +28,10 @@ export type AccountFacts = { kind: 'same' } | { kind: 'macos'; name: string; uid
 export interface Account {
   /** Null: everything runs as whoever started this program (a developer, and the tests). */
   readonly name: string | null
-  /** Makes the account when it is not there, and everything that it needs. */
+  /** Makes the account when it is not there, and everything that it needs. For the program that starts runners alone: on Windows the account gets a new password. */
   ready(): Promise<void>
+  /** Whether the account is there, for the other commands. Throws when it is one of an administrator. */
+  isThere(): Promise<boolean>
   /** A new folder that belongs to the account alone. */
   give(folder: string): Promise<void>
   /** Everything in a folder of the account is its own, too: what was copied there belongs to whoever copied it. */
@@ -64,6 +66,7 @@ const must = async (run: Run, argv: readonly string[], what: string, opts?: { in
 export class SameAccount implements Account {
   readonly name = null
   ready = async () => {}
+  isThere = async () => true
   give = async (folder: string) => void mkdirSync(folder, { recursive: true, mode: 0o700 })
   take = async () => {}
   facts = (): AccountFacts => ({ kind: 'same' })
@@ -91,6 +94,16 @@ export class MacAccount implements Account {
 
   async ready(): Promise<void> {
     this.ids = (await this.find()) ?? (await this.make())
+    await this.mustBeNoAdministrator()
+  }
+
+  async isThere(): Promise<boolean> {
+    this.ids = await this.find()
+    if (this.ids) await this.mustBeNoAdministrator()
+    return this.ids !== null
+  }
+
+  private async mustBeNoAdministrator(): Promise<void> {
     const groups = (await must(this.run_, ['/usr/bin/id', '-Gn', this.name], 'The groups of the account cannot be read')).split(/\s+/)
     if (groups.includes('admin') || groups.includes('wheel')) throw new Problem(`The account "${this.name}" of this Mac is one of its administrators. Workspaces do not run as such an account: take it out of the group "admin".`)
   }
@@ -156,6 +169,11 @@ export class WindowsAccount implements Account {
     const password = `${Buffer.from(crypto.getRandomValues(new Uint8Array(30))).toString('base64url')}-Aa1`
     await this.host.ask(['account', this.name], password)
     this.password = password
+  }
+
+  async isThere(): Promise<boolean> {
+    this.host ??= await windowsHost(this.folder)
+    return (await this.host.ask(['account-there', this.name])) === 'yes'
   }
 
   async give(folder: string): Promise<void> {

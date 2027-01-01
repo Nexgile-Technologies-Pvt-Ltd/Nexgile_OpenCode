@@ -204,6 +204,15 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
   const [gateway, browse, rpc, health] = (await freePorts(4)) as [number, number, number, number]
   writeWhole(join(folder, KEEPER), JSON.stringify({ port: control.port!, word, pid: process.pid }))
 
+  // this program started another one in the meantime, which did not see that this one begins, or somebody took the folder away: two would write to the same disk
+  const isMine = setInterval(() => {
+    if (readIn(folder, KEEPER, KeeperFile)?.word === word) return
+    clearInterval(isMine)
+    log.warn('keeper.replaced', { workspace: what.workspaceId, instance: what.runnerInstanceId })
+    phase = 'stopping'
+    stop(0)
+  }, 1_000)
+
   const over = new AbortController()
   const gatewayCommand: Command = { ...what.gateway, env: { ...what.gateway.env, ...gatewayVariables({ gateway, browse }, what.gateway.env) } }
   let guard: Child | null = null
@@ -261,7 +270,8 @@ export async function keep({ folder, account, isSignedIn, log }: KeeperOptions):
   await Promise.race([guarding, Bun.sleep(5_000)])
   if (guard) await endTree((guard as Child).pid)
   door.stop()
-  writeWhole(join(folder, ENDED), JSON.stringify({ exitCode, endedAt: new Date().toISOString(), message } satisfies EndedFile))
+  clearInterval(isMine)
+  if (readIn(folder, KEEPER, KeeperFile)?.word === word) writeWhole(join(folder, ENDED), JSON.stringify({ exitCode, endedAt: new Date().toISOString(), message } satisfies EndedFile))
   await control.stop(true)
 }
 
