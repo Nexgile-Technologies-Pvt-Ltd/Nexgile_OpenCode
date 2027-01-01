@@ -65,6 +65,8 @@ function numbers(seed: number): () => number {
 const numberOf = async (text: string, values: unknown[] = []): Promise<number> => ((await a.sql.unsafe(`select count(*)::int as n from ${text}`, values as never)) as unknown as [{ n: number }])[0].n
 const inMap = (round: string): Promise<number> => numberOf(`company_map_entries where org_id = $1 and entry_id like $2`, [a.x.A, `round-${round}-%`])
 const proposals = (round: string) => Array.from({ length: MANY }, (_, at) => ({ kind: 'word', content: { title: `Round ${round} ${at}`, description: 'Of a test.' }, from: 'a page' }))
+const cameIn = async (): Promise<number> => ((await a.sql`
+  select coalesce(sum((details->>'added')::int), 0)::int as n from audit_events where org_id = ${a.x.A} and action = 'company_map.drafts_put' and details->>'from' like 'mcp-%'`) as unknown as [{ n: number }])[0].n
 /** What a program that is gone held is free a minute later, and twenty seconds later nobody says any more that its question runs. */
 async function laterOn(): Promise<void> {
   await a.sql`update idempotency_keys set attempt_started_at = attempt_started_at - interval '61 seconds' where state = 'in_progress'`
@@ -113,8 +115,8 @@ test(`${KILLS} kills while a tool proposes: every proposal is there once, and ne
     const { answer } = await again(other.port, 'company_map_propose', args)
     expect([round, new Set(answer.proposals.map(({ entry }: { entry: string }) => entry)).size, answer.proposals.filter(({ became }: { became: string }) => became === 'not_taken'), await inMap(String(round))]).toEqual([round, MANY, [], MANY])
   }
-  // one entry on the record for each call that changed something
-  expect(await numberOf(`audit_events where org_id = $1 and action = 'company_map.drafts_put'`, [a.x.A])).toBe(KILLS + 2)
+  // on the record each of them came in once. A call that was sent again says there that it brought nothing new
+  expect(await cameIn()).toBe((KILLS + 2) * MANY)
   expect(await numberOf(`company_map_entries where org_id = $1 and entry_id like 'round-%' and state <> 'draft'`, [a.x.A])).toBe(0)
   console.info(`[use-8] ${KILLS} kills within ${Math.round(takes * 1.5)} ms of a call with ${MANY} proposals: ${cut} answers were lost, ${kept} of them after everything was written`)
   expect(cut).toBeGreaterThan(KILLS / 5)
@@ -157,7 +159,7 @@ test(`PostgreSQL of the platform is away for ${AWAY_SECONDS} seconds in the midd
   const { process: program, port } = await start(own.href)
   try {
     const should = (await again(port, 'data_ask', { question: TURNOVER_OF_OPEN })).answer.rows
-    const logged = await numberOf(`audit_events where org_id = $1 and action = 'company_map.drafts_put'`, [a.x.A])
+    const before = await cameIn()
     for (let round = 1; round <= 3; round++) {
       const args = { proposals: proposals(`away-${round}`), requestId: `postgres-away-${round}` }
       const both = [use(port, 'company_map_propose', args), use(port, 'data_ask', { question: TURNOVER_OF_OPEN })]
@@ -170,7 +172,7 @@ test(`PostgreSQL of the platform is away for ${AWAY_SECONDS} seconds in the midd
       await again(port, 'company_map_propose', args)
       expect([round, await inMap(`away-${round}`), (await again(port, 'data_ask', { question: TURNOVER_OF_OPEN })).answer.rows]).toEqual([round, MANY, should])
     }
-    expect(await numberOf(`audit_events where org_id = $1 and action = 'company_map.drafts_put'`, [a.x.A])).toBe(logged + 3)
+    expect(await cameIn()).toBe(before + 3 * MANY)
   } finally {
     program.kill('SIGKILL')
     proxy.stop()
