@@ -187,7 +187,7 @@ export type MatchEntry = Entry<'matches'>
  * @example
  * export const callersAndAccounts = match('callers-and-accounts', {
  *   title: 'Callers and accounts', from: { object: caller }, to: { object: account },
- *   compare: [{ as: 'name', from: ['name'], to: ['company'] }, { as: 'town', from: ['town'], to: ['town'] }],
+ *   compare: [{ as: 'name', from: ['name'], to: ['account_name'] }, { as: 'town', from: ['town'], to: ['town'] }],
  *   state: 'draft', source: { kind: 'person', ref: 'The head of the support' }, owner: role('support-head'), valid: { from: '2027-01-01', until: null },
  * })
  */
