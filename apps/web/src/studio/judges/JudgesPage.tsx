@@ -35,7 +35,7 @@ import { HowBad } from './HowBad'
 import { JudgeList, type JudgePlace } from './JudgeList'
 import { JudgePanel, NewJudge, OwnJudge } from './JudgePanel'
 import { JudgingWords } from './JudgingCost'
-import { Card, Refused } from './parts'
+import { Card, CardLevel, Refused } from './parts'
 import { hasUnsavedProgram, ProgramPage } from './ProgramPage'
 import { programIn } from './program-draft'
 import { judgesProblem } from './words'
@@ -184,7 +184,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
     if (isReady) onShown()
   }, [isReady, open, onShown])
   return (
-    <>
+    <CardLevel.Provider value={2}>
       <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
@@ -275,7 +275,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
           }}
         />
       )}
-    </>
+    </CardLevel.Provider>
   )
 }
 

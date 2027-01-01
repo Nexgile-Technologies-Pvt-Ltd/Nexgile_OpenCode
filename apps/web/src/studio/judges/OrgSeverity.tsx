@@ -63,7 +63,7 @@ export function OrgSeverity({ client, orgId, judge, severity: { now, ready, isOw
   const problem = draft && severityProblem(t, draft, counts)
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border px-3 py-3" data-org-severity={isOwn ? 'own' : 'ready'}>
-      <h4 id={id} className="font-semibold">{t('studio.judges.severity.title')}</h4>
+      <h3 id={id} className="font-semibold">{t('studio.judges.severity.title')}</h3>
       {!isOpen && (
         <ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
           {rangesOf(now as JudgeSeverity, counts).map((range) => <li key={range.severity} className="flex items-center gap-2 tabular-nums">{markWords(t, counts, range)} <SeverityMark severity={range.severity} /></li>)}

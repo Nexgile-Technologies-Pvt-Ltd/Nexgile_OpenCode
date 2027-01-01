@@ -1,5 +1,5 @@
 /** Small pieces of the pages about judges (QUA-1). */
-import { useId, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
@@ -21,13 +21,17 @@ export function Refused({ error, problemOf = judgesProblem }: { error: unknown; 
   return problem.silent ? null : <RequestError problem={problem} />
 }
 
+/** The level of the heading of a card: 3, or 2 on a page that has no heading of its own between the name of the project and its cards. */
+export const CardLevel = createContext<2 | 3>(3)
+
 /** `aside`: what stands at the end of the line of the title. */
 export function Card({ title, name, heading, aside, children }: { title: ReactNode; name: string; heading?: RefObject<HTMLHeadingElement>; aside?: ReactNode; children: ReactNode }) {
   const id = useId()
+  const Title = `h${useContext(CardLevel)}` as const
   return (
     <section aria-labelledby={id} className={CARD} data-judges-part={name}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h3 id={id} ref={heading} tabIndex={heading && -1} dir="auto" className={`${SECTION_TITLE} min-w-0`}>{title}</h3>
+        <Title id={id} ref={heading} tabIndex={heading && -1} dir="auto" className={`${SECTION_TITLE} min-w-0`}>{title}</Title>
         {aside}
       </div>
       {children}

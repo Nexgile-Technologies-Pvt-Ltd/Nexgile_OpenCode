@@ -48,7 +48,7 @@ export function NextRound({ orgSlug, projectId, users, wishes, choice, onChoice,
   const why = place && whyNotThere(place)
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-simulate-part="next">
-      <h3 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.rounds.next.title')}</h3>
+      <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.rounds.next.title')}</h2>
       <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => { event.preventDefault(); start() }}>
         <div className="grid min-w-0 grid-cols-2 gap-2">
           <button type="button" onClick={() => setChoosing(true)} aria-haspopup="dialog" className={`${FIELD} min-h-9 w-full py-1 text-start hover:bg-fill-hover`} data-choose-who="">
