@@ -41,6 +41,17 @@ const RELEASE = newestOf(released)
 /** Our two lines as they stand in a text, of whatever version, key and look. */
 const OUR_LINES = /<script src="[^"\n]*\/button\/feedback-[^"\n]*"[^>\n]*><\/script>\n<nexgile-feedback [^\n]*><\/nexgile-feedback>/g
 
+/**
+ * The sender with its work item, both held. Two who press at once are one after the other: the second finds the item of the first. The item is held before
+ * the sender, as by somebody who deletes it: that clears it here, and the two would wait for each other.
+ */
+async function lockWithItem(tx: OrgTx, senderId: string): Promise<SenderRow> {
+  await tx.named('feedback.sender_item_turn')`select pg_advisory_xact_lock(hashtextextended(${`feedback_sender_item:${senderId}`}, 0))`
+  await tx.named('feedback.sender_item_lock')`
+    select id from work_items where org_id = ${tx.orgId} and id = (select work_item_id from feedback_senders where org_id = ${tx.orgId} and id = ${senderId}) for no key update`
+  return lockSender(tx, senderId)
+}
+
 export async function workItemOfSender(
   tx: OrgTx,
   env: FeedbackEnv & { workItems: WorkItemsContext; origin: string },
@@ -157,8 +168,7 @@ export function feedbackConnectHandlers(deps: AppDeps, envOf: (ctx: RequestConte
       audit: { none: FEEDBACK_OWN_AUDIT },
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        // two who press at once are one after the other: the second finds the item of the first
-        const row = await lockSender(tx, params.senderId)
+        const row = await lockWithItem(tx, params.senderId)
         traceProject(ctx, row.projectId)
         const actor = { ...actorOf(ctx), ...personOf(ctx) }
         await check(tx, actor, 'workItem.write', { projectId: row.projectId })
