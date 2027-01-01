@@ -9,14 +9,14 @@ clean up. Everything here is behind `cloud.company_map` (off by default). Nothin
 For each field that several systems of a thing have, the entry of the thing can say which one leads:
 
 ```yaml
-customer:
-  in:
-    crm: { object: account, key: account_no, strip: 'C-', zeros: none }
-    erp: { object: debtor, key: kunnr, zeros: none, fields: { name: name1 } }
-  leading: crm
-  leads:
-    name: crm
-    country: erp
+id: customer
+in:
+  crm: { object: account, key: account_no, strip: 'C-', zeros: none }
+  erp: { object: debtor, key: kunnr, zeros: none, fields: { name: name1 } }
+leading: crm
+leads:
+  name: crm
+  country: erp
 ```
 
 `leading` is the system that leads the thing: its records are the things, and a record that only another system has is none of them. `leads` names for a field the system whose value counts. A field

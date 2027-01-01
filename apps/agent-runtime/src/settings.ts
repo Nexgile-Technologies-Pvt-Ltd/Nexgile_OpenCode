@@ -512,7 +512,7 @@ export const AREA_VALUES = {
     .refine((checks) => Object.keys(checks).length <= MOST_CHECKS, `has more than ${MOST_CHECKS}`),
 }
 
-function schemas({ folder, env }: SettingsSource) {
+export function schemas({ folder, env }: SettingsSource) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
   const secret = secretsFrom({ folder, env })
 

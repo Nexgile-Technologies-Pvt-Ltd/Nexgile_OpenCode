@@ -193,7 +193,8 @@ In the program they are `runtime.approvals` and `runtime.questions`, and the clo
 ```ts
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer } from '@nexgile/agent-runtime/people'
 
-const deps = { store, record, engine, clock, log } // record: StoredRunRecord, engine: PostgresEngine
+// record: StoredRunRecord, engine: PostgresEngine, content: createContentChecks of '@nexgile/agent-runtime/content-checks', which looks at what people write
+const deps = { store, record, engine, content, clock, log }
 const approvals = new PostgresApprovals(deps)
 const questions = new PostgresQuestions(deps)
 const mail = { mailer: smtpMailer({ url, from, requireTls: true }), address: 'https://agents.example.com' }

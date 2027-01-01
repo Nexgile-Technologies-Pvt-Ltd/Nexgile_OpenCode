@@ -158,7 +158,7 @@ id: ask-sales
 title: Ask about customers, orders and tickets
 connection: shop
 call:
-  question: [order, order_line, product]
+  question: [order, order-line, product]
   across: [crm, support]
   things: [customer]
   limit: 200

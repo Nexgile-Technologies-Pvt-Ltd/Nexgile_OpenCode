@@ -761,6 +761,7 @@ A press can also replace the button that has the keyboard, such as "Take back" b
 `e2e/buttons.e2e.ts` and `e2e/heard.e2e.ts` test in every browser what a page gives to a screen reader. Whether a person hears it is another question, and this command answers it with [Orca](https://orca.gnome.org), the screen reader of Linux:
 
 ```sh
+cd apps/agent-console
 bun run build
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:by-ear --project=firefox      # or chromium
 ```
