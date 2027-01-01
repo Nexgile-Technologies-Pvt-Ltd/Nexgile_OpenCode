@@ -658,10 +658,8 @@
     "shell-quote": "^1.8.3",
     "smol-toml": "1.9.1",
     "yaml": "^2.9.1",
-    "@earendil-works/pi-agent-core": "1.12.0",
     "@earendil-works/pi-ai": "1.12.0",
     "@earendil-works/pi-codemode": "1.12.0",
-    "@earendil-works/pi-coding-agent": "1.12.0",
     "beautiful-mermaid": "*",
     "marked": "^17.0.6",
     "marked-cjk-friendly": "0.1.4",
@@ -673,6 +671,8 @@
     "zod": ">=4.0.0"
   },
   "devDependencies": {
+    "@earendil-works/pi-agent-core": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
     "@nexgile/agent-resources": "workspace:*",
     "@types/shell-quote": "^1.7.5"
   }

@@ -89,7 +89,8 @@ describe("the kit's manifest", () => {
   it('stays a reasonable size', () => {
     const total = manifest.files.reduce((sum, entry) => sum + bytesOf(entry).length, 0)
     // 7 MB: the app-artifact modules (ART-66, about 1.35 MB) and the Lucide icons (ART-63) together pass the old 6 MB.
-    expect(total).toBeLessThan(7 * 1024 * 1024)
+    // 8 MB: Mermaid 11.16.1 has 3.6 MB where 11.10.0 had 2.7, and older versions have known weaknesses.
+    expect(total).toBeLessThan(8 * 1024 * 1024)
   })
 })
 
