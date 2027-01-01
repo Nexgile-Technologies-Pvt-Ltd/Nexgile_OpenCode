@@ -528,7 +528,8 @@ test('with the keyboard only, at a browser zoom of 200 %: the period, a month be
   await page.keyboard.press('ArrowRight')
   await expect(page).not.toHaveURL(/period=/)
   await tabTo(page, page.locator('[data-use-earlier]'))
-  // what there is before is known once the month is read
+  // what there is before is known once the month is read; the address changes before the page does, which still shows the week then
+  await expect(page.locator('[data-use-period]')).toHaveAttribute('data-use-period', 'month')
   await expect(page.locator('[data-use-earlier]')).toHaveAttribute('aria-disabled', 'false')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-use-earlier]')).toBeFocused()
