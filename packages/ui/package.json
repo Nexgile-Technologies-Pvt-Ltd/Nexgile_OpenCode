@@ -86,6 +86,7 @@
     "./older-browsers": "./src/lib/older-browsers.ts",
     "./paste-instead": "./src/lib/paste-instead.ts",
     "./from-right": "./src/lib/from-right.ts",
+    "./from-right-looks": "./src/lib/from-right-looks.ts",
     "./plain-copy": "./src/lib/plain-copy.ts",
     "./straight-address": "./src/lib/straight-address.ts",
     "./one-step": "./src/lib/one-step.ts",

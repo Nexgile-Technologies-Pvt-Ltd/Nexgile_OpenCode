@@ -45,6 +45,18 @@ describe('signs that nobody sees', () => {
     expect(written('IN\u180bV')).toBe('IN[U+180B]V')
   })
 
+  test('a name in Arabic that a sentence holds in its place keeps the two signs around it, and nothing else can hide there', () => {
+    const name = '\u0634\u0631\u0643\u0629 4711'
+    expect(written(`Anna pays \u2068${name}\u2069 12.50 EUR`)).toBe(`Anna pays \u2068${name}\u2069 12.50 EUR`)
+    expect(written(`\u200e\u2068${name}\u2069, 3 Jan 2027`)).toBe(`\u200e\u2068${name}\u2069, 3 Jan 2027`)
+    expect(written(`\u2068${name}\u202e\u2069`)).toBe(`\u2068${name}[U+202E]\u2069`)
+    expect(written(`\u2068${name}\u200eINV\u2069`)).toBe(`\u2068${name}[U+200E]INV\u2069`)
+    // a name that needs none, one sign alone, and a pair within a pair
+    expect(written('\u2068INV\u2069')).toBe('[U+2068]INV[U+2069]')
+    expect(written(`\u2068${name}`)).toBe(`[U+2068]${name}`)
+    expect(written(`\u2068\u2068${name}\u2069\u2069`)).toBe(`[U+2068]\u2068${name}\u2069[U+2069]`)
+  })
+
   test('the parts are the whole text', () => {
     for (const text of ['a\u200bb', '👨\u200d👩\u200d👧\u200b', '\u200b'.repeat(3), 'x\ud83d👍'])
       expect(partsOf(text).map((part) => part.text).join('')).toBe(text)

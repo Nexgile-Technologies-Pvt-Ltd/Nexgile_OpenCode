@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { test as base, type BrowserContext } from '@playwright/test'
 import { composedTyping, withComposedTyping } from '@nexgile/ui/composed-typing'
+import { savesSigns } from '@nexgile/ui/from-right-looks'
 import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
@@ -78,6 +79,9 @@ export const test = base.extend<{ quiet: void; everyPart: void; isRefusal: RegEx
       context.on('weberror', (error) => note(String(error.error())))
       context.on('console', (message) => {
         if (message.type() === 'error') note(message.text())
+      })
+      context.on('request', (request) => {
+        if (savesSigns(request)) mistakes.push(`${request.method()} ${request.url()} saves the signs that hold a name in its place on the screen (docs/agents/console.md, "Names from right to left")`)
       })
       await use()
       await looksAtEnd(context.pages(), title)

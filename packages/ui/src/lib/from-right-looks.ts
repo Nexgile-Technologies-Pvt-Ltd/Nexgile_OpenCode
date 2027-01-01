@@ -1,9 +1,24 @@
-/** Names and texts of people in Arabic inside the sentences of the Console (`@nexgile/ui/from-right`): a page whose answers are full of them, and what stands in the wrong place on it. */
-import type { Page } from '@playwright/test'
+/**
+ * For browser tests: names and texts of people in Arabic inside the sentences of the Console and of Studio (`from-right.ts`). A page whose answers are full of them,
+ * and what stands in the wrong place on it.
+ */
+
+/** What is needed of Playwright's `Page`, which this package does not depend on. */
+interface Answer { headers(): Record<string, string>; json(): Promise<unknown> }
+interface Route {
+  request(): { method(): string; headers(): Record<string, string>; url(): string }
+  fallback(): Promise<void>
+  fetch(): Promise<Answer>
+  fulfill(answer: { response: never; json?: unknown }): Promise<void>
+}
+interface Page {
+  route(url: RegExp, run: (route: Route) => Promise<void>): Promise<unknown>
+  evaluate<Result>(run: () => Result): Promise<Result>
+}
 
 const LETTERS = 'ابتثجحخدذرزسشصضطظعغفقكلمنه'
 /** What is a name of a thing for programs, or is read by the page itself. */
-const NOT_OF_PEOPLE = /^(?:id|key|code|kind|state|status|type|path|url|address|href|pattern|expression|cron|query|sql|body|yaml|json|example|script|format|language|locale|zone|timezone)$|(?:At|Id|Url|Path)$/i
+const NOT_OF_PEOPLE = /^(?:id|key|code|kind|state|status|type|path|url|address|href|pattern|expression|cron|query|sql|body|yaml|json|example|script|format|language|locale|zone|timezone|content|source|etag|slug|scopes?|legal.*|document.*version)$|(?:At|Id|Url|Path|_at|_id)$/i
 
 /** "Refund 4711" in letters that run from right to left. Only what has more than one word: a single one can be a name for programs. */
 function turned(value: unknown, key = ''): unknown {
@@ -13,15 +28,16 @@ function turned(value: unknown, key = ''): unknown {
   return value.replace(/[\p{L}\p{N}]/gu, (one) => LETTERS[(one.toLowerCase().codePointAt(0)! * 7) % LETTERS.length]!)
 }
 
-/** From now on each answer of the Runtime has its names and texts in Arabic letters. */
-export async function answerInArabic(page: Page): Promise<void> {
-  await page.route(/\/api\/v1\//, async (route) => {
+/** From now on each answer of the server has its names and texts in Arabic letters. `but`: answers that stay, such as who is signed in. */
+export async function answerInArabic(page: Page, { but }: { but?: RegExp } = {}): Promise<void> {
+  const answer = async (route: Route): Promise<void> => {
     const request = route.request()
-    if (request.method() !== 'GET' || request.headers().accept?.includes('event-stream')) return route.fallback()
+    if (request.method() !== 'GET' || request.headers().accept?.includes('event-stream') || but?.test(request.url())) return route.fallback()
     const response = await route.fetch()
-    if (!response.headers()['content-type']?.startsWith('application/json')) return route.fulfill({ response })
-    await route.fulfill({ response, json: turned(await response.json()) })
-  })
+    const isJson = response.headers()['content-type']?.startsWith('application/json')
+    await route.fulfill({ response: response as never, ...(isJson && { json: turned(await response.json()) }) })
+  }
+  await page.route(/\/api\/v1\//, answer)
 }
 
 /** Lines of the page on which a word of ours or a number stands on the wrong side of such a name, as they are written. */
@@ -60,3 +76,10 @@ export const misplaced = (page: Page): Promise<string[]> =>
     }
     return found
   })
+
+/**
+ * Whether a request would save the signs that hold such a name in its place on the screen. They are for the eyes only: a text of ours with a name goes into a field, and from
+ * there to the server. The name can be cut off behind so many letters, and then the second sign is gone.
+ */
+export const savesSigns = (request: { method(): string; postData?(): string | null }): boolean =>
+  request.method() !== 'GET' && /\u2068[^\u2069]{0,2000}?[\u0590-\u08ff]/.test(request.postData?.() ?? '')

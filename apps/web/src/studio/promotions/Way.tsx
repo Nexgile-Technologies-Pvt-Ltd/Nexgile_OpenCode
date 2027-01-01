@@ -11,6 +11,7 @@ import { formatList, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { apart } from '../../shell/display'
 import { reasonOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
@@ -54,7 +55,7 @@ export const branchWords = (t: TFunction, branch: StudioProjectStep['branch']): 
 
 function Step({ step, isHere, values, around, orgSlug }: { step: StudioProjectStep; isHere: boolean; values: readonly StudioStepValue[]; around: Around; orgSlug: string }) {
   const { t } = useTranslation()
-  const own = values.filter(({ differs }) => differs).flatMap((value) => { const cell = value.cells.find((one) => one.step === step.id); return cell && cell.state === 'value' ? [`${shortName(around, value)} ${cellWords(around, value, cell)}`] : [] })
+  const own = values.filter(({ differs }) => differs).flatMap((value) => { const cell = value.cells.find((one) => one.step === step.id); return cell && cell.state === 'value' ? [`${apart(shortName(around, value))} ${cellWords(around, value, cell)}`] : [] })
   return (
     <li className={`flex min-w-0 flex-1 basis-0 flex-col gap-1 rounded-lg border px-4 py-3 ${isHere ? 'border-accent bg-accent-tint' : 'border-border bg-sunken'}`} data-way-step={step.name} data-here={isHere || undefined}>
       <p className="flex min-w-0 flex-wrap items-center gap-2">

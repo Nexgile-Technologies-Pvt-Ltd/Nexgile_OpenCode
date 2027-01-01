@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
+import { inItsPlace } from '@nexgile/ui/from-right'
 import type { PageBarPage } from './fixtures/page-bar-entry'
 
 const fixture = await browserPage(join(import.meta.dir, 'fixtures/page-bar-entry.tsx'))
@@ -157,7 +158,7 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
       const button = page.locator('[data-everybody-here]')
       expect(await button.innerText()).toContain('+37')
       expect(await page.getByRole('button', { name: '37 more people' }).count()).toBe(1)
-      expect(await button.getAttribute('title')).toStartWith('anna Berg, لينا حداد, María del Carmen')
+      expect(await button.getAttribute('title')).toStartWith(`anna Berg, ${inItsPlace('لينا حداد')}, María del Carmen`)
       expect(await button.getAttribute('title')).toEndWith('and 17 more people')
       await button.click()
       const list = page.locator('[data-everybody]')

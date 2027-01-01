@@ -418,6 +418,19 @@ describe('RequestGuard', () => {
     for (let i = 0; i < 25; i++) c.emit('request', request(`https://example.com/${i}`))
     expect(() => guard.check()).toThrow('… and 5 more')
   })
+
+  it('fails on a name that is sent with the signs that hold it in its place, and not on the name alone', () => {
+    const c = page()
+    const guard = new RequestGuard(allowed).attach(c)
+    const sends = (body: unknown) => c.emit('request', { ...request('http://localhost:5180/api/v1/projects', 'POST'), postData: () => JSON.stringify(body) })
+    sends({ title: 'شركة النور (copy)' })
+    // signs that somebody typed themselves, around something else
+    sends({ title: '\u2068Nova\u2069 (copy)' })
+    expect(() => guard.check()).not.toThrow()
+    // cut off behind 200 letters: the second sign is gone
+    sends({ title: '\u200e\u2068شركة ' })
+    expect(() => guard.check()).toThrow('POST http://localhost:5180/api/v1/projects')
+  })
 })
 
 describe('defaultAllowedOrigins', () => {

@@ -186,7 +186,7 @@ function Drawn({ area, run, followed: { events }, words, times, starts, again, a
                 <START_ICON aria-hidden="true" className="size-4" />
                 {t('picture.start')}
               </span>
-              <span dir="auto" className="truncate text-[0.8125rem]">{t('picture.start.by', { who: visible(run.startedBy.name ?? run.startedBy.id), at: times.time(run.createdAt) })}</span>
+              <span className="truncate text-[0.8125rem]">{t('picture.start.by', { who: visible(run.startedBy.name ?? run.startedBy.id), at: times.time(run.createdAt) })}</span>
             </StartBox>
             <StepsOnPicture picture={picture} on={on} placed={arrangement.steps} lanes={arrangement.lanes} chosen={rounds} slow={slow} current={current} open={open?.key ?? null} found={found} onActive={setActive} onOpen={choose} words={words} />
           </PictureRoom>

@@ -11,6 +11,7 @@
  * `fixtures.ts` makes both automatic fixtures (`consoleGuard`, `requestGuard`).
  */
 import { originOf, type StackUrls } from './stack.ts'
+import { savesSigns } from '@nexgile/ui/from-right-looks'
 
 /**
  * GitHub's pages a nightly run opens (`NEXGILE_E2E_NIGHTLY=1`, real GitHub): sign-in, the App's
@@ -256,6 +257,7 @@ export interface ConsoleSource {
 interface RequestLike {
   url(): string
   method(): string
+  postData?(): string | null
 }
 
 export interface RequestSource {
@@ -355,6 +357,7 @@ export class RequestGuard {
   /** Every request, in order: `METHOD url`. */
   readonly requests: string[] = []
   private readonly outside: string[] = []
+  private readonly unseen: string[] = []
 
   /** `allowed`: origins (or addresses, whose origin is taken) every test may reach. */
   constructor(allowed: readonly string[]) {
@@ -366,6 +369,7 @@ export class RequestGuard {
       const url = request.url()
       this.requests.push(`${request.method()} ${url}`)
       if (!this.isAllowed(url)) this.outside.push(url)
+      if (savesSigns(request)) this.unseen.push(`${request.method()} ${url}`)
     })
     return this
   }
@@ -390,8 +394,11 @@ export class RequestGuard {
     return this.outside.filter(url => !this.isAllowed(url))
   }
 
-  /** Throws naming every request outside the allowed origins. */
+  /** Throws naming every request outside the allowed origins, and every one that saves the signs around a name. */
   check(): void {
+    if (this.unseen.length > 0) {
+      throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
+    }
     const refused = [...new Set(this.refused())]
     if (refused.length === 0) return
     const origins = [...new Set(refused.map(url => { try { return originOf(url) } catch { return url } }))]

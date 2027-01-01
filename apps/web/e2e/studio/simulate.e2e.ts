@@ -7,6 +7,7 @@
  * - Long and strange names, a long list, a slow and a broken service, a sign-in that ends, the keyboard, axe in both themes, 390 and 320 px.
  */
 import type { Page } from '@playwright/test'
+import { sentenceInPlace } from '@nexgile/ui/from-right'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
@@ -381,7 +382,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(simulatePath(org, project))
   await isShown(page)
-  await expect(page.getByRole('heading', { name: `${STRANGE} · wants ${STRANGE}?` })).toBeVisible()
+  await expect(page.getByRole('heading', { name: sentenceInPlace(`${STRANGE} · wants ${STRANGE}?`, [STRANGE, `${STRANGE}?`]) })).toBeVisible()
   for (const width of [1440, 1280, 1024, 720]) {
     await page.setViewportSize({ width, height: 800 })
     await expectNoSidewaysScroll(page, `${width} px`)

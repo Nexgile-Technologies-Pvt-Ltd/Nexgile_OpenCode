@@ -10,6 +10,7 @@ import { memberAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIM
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { apart } from '../../shell/display'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useFlagOffByDefault } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -88,7 +89,7 @@ function Row({ agent, orgSlug, mayEdit }: { agent: StudioAgentItem; orgSlug: str
             </ul>
           </Said>
         )}
-        {helpers.length > 0 && <Said label={t('studio.agents.helpers')}>{helpers.slice(0, MOST).join(', ')} {more(helpers.length)}</Said>}
+        {helpers.length > 0 && <Said label={t('studio.agents.helpers')}>{helpers.slice(0, MOST).map(apart).join(', ')} {more(helpers.length)}</Said>}
         {model && <Said label={t('studio.agents.model')}>{model}</Said>}
         {release && <Said label={t('studio.agents.release')}>{t('studio.agents.releaseAt', { version: release.version, date: formatDate(release.at) })}</Said>}
         {places.length > 0 && (

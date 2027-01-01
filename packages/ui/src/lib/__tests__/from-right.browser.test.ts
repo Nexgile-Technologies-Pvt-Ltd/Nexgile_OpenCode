@@ -4,10 +4,9 @@
  * Needs Chromium (`npx playwright install chromium`); without it the tests of the page are skipped with that reason.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
-import { inItsPlace, outOfItsPlace } from '../from-right'
+import { inItsPlace, outOfItsPlace, sentenceInPlace } from '../from-right'
 
 const ARABIC = 'شركة النور'
 const HEBREW = 'חברת אור'
@@ -33,6 +32,43 @@ describe('a text that somebody wrote', () => {
   })
 })
 
+describe('a finished sentence', () => {
+  const held = (name: string) => `\u2068${name}\u2069`
+  const first = (name: string) => `\u200e${held(name)}`
+
+  test('holds a name when a number or another such name stands right behind it', () => {
+    expect(sentenceInPlace(`Of ${ARABIC}, 3 Jan 2027`, [ARABIC, '3 Jan 2027'])).toBe(`Of ${held(ARABIC)}, 3 Jan 2027`)
+    expect(sentenceInPlace(`In “${ARABIC}” (${HEBREW})`, [ARABIC, HEBREW])).toBe(`In “${held(ARABIC)}” (${held(HEBREW)})`)
+    expect(sentenceInPlace(`For ${ARABIC}: €12.50`, [ARABIC])).toBe(`For ${held(ARABIC)}: €12.50`)
+    // the page can put a number behind the sentence
+    expect(sentenceInPlace(`Released by ${ARABIC}.`, [ARABIC])).toBe(`Released by ${held(ARABIC)}.`)
+    // the same name twice, once with a word of ours behind it
+    expect(sentenceInPlace(`Was ${ARABIC} (2) and is ${ARABIC} now`, [ARABIC])).toBe(`Was ${held(ARABIC)} (2) and is ${ARABIC} now`)
+  })
+
+  test('that begins with a name says that it is ours, and a name alone does not', () => {
+    expect(sentenceInPlace(`${ARABIC} opened it.`, [ARABIC])).toBe(`${first(ARABIC)} opened it.`)
+    expect(sentenceInPlace(`3. “${ARABIC}” (${HEBREW})`, [ARABIC, HEBREW])).toBe(`3. “${first(ARABIC)}” (${held(HEBREW)})`)
+    expect(sentenceInPlace(`“${ARABIC}”.`, [ARABIC])).toBe(`“${held(ARABIC)}”.`)
+    expect(sentenceInPlace(`Müller ${ARABIC} opened it.`, [`Müller ${ARABIC}`])).toBe(`Müller ${ARABIC} opened it.`)
+    expect(outOfItsPlace(`${first(ARABIC)} opened it.`)).toBe(`${ARABIC} opened it.`)
+    // in another sentence, and a second time
+    expect(sentenceInPlace(`${first(ARABIC)} opened it: ${HEBREW} (2)`, [`${first(ARABIC)} opened it`, HEBREW])).toBe(`${first(ARABIC)} opened it: ${held(HEBREW)} (2)`)
+  })
+
+  test('stays letter for letter as it is when nothing in it changes places', () => {
+    for (const same of [`From “${ARABIC}” in the app store`, `3 rows of ${ARABIC} (the large one)`, 'Anna, 3 Jan 2027', ARABIC.slice(0, 3)]) expect(sentenceInPlace(same, [ARABIC, 'Anna', 3])).toBe(same)
+  })
+
+  test('holds the longer of two names whole, and nothing that is held already', () => {
+    const long = `${ARABIC} ${HEBREW}`
+    expect(sentenceInPlace(`In ${long} 7, ${ARABIC} 8`, [ARABIC, long])).toBe(`In ${held(long)} 7, ${held(ARABIC)} 8`)
+    expect(sentenceInPlace(`In ${held(ARABIC)}: ${HEBREW} (4)`, [held(ARABIC), HEBREW])).toBe(`In ${held(ARABIC)}: ${held(HEBREW)} (4)`)
+    // what is held stands between a name and its number
+    expect(sentenceInPlace(`In ${HEBREW} ${held(ARABIC)} 4`, [HEBREW, held(ARABIC)])).toBe(`In ${held(HEBREW)} ${held(ARABIC)} 4`)
+  })
+})
+
 async function launch(): Promise<Browser | string> {
   if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
   try {
@@ -51,12 +87,14 @@ afterAll(async () => {
 })
 
 describe.skipIf(typeof browser === 'string')('in a page', () => {
-  const code = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '..', 'plain-copy.ts'), 'utf8')).replace(/^export /gm, '')
+  const made = Bun.build({ entrypoints: [join(import.meta.dir, '../plain-copy.ts')], format: 'esm', target: 'browser' }).then(({ outputs }) => outputs[0]!.text())
 
   async function inPage<T>(text: string, look: (page: Awaited<ReturnType<Browser['newPage']>>) => Promise<T>): Promise<T> {
     const page = await (browser as Browser).newPage()
     try {
-      await page.setContent(`<!doctype html><html><body><p id="said"></p><textarea id="field"></textarea><script>${code}\ninstallPlainCopy()</script></body></html>`)
+      // a module runs when the page is there
+      const code = (await made).replace(/export \{[^}]*\};?/, 'installPlainCopy()')
+      await page.setContent(`<!doctype html><html><body><p id="said"></p><textarea id="field"></textarea><script type="module">${code}</script></body></html>`)
       await page.evaluate((one) => (document.getElementById('said')!.textContent = one), text)
       return await look(page)
     } finally {
@@ -119,6 +157,22 @@ describe.skipIf(typeof browser === 'string')('in a page', () => {
     expect(copied.got).toContain(`${ARABIC}\t12.50`)
     expect(copied.got).not.toMatch(/[\u2068\u2069]/)
     expect([copied.stays, copied.last]).toEqual([inItsPlace(ARABIC), inItsPlace(ARABIC)])
+  })
+
+  test('what stands in an editor is the text of whoever writes there: it is copied with its signs, and the editor sees no change', async () => {
+    const changes = await inPage(`Anna pays ${inItsPlace(ARABIC)} 12.50 EUR`, async (page) => {
+      await page.evaluate(() => {
+        const said = document.getElementById('said')!
+        said.contentEditable = 'true'
+        document.body.dataset.changes = '0'
+        new MutationObserver((all) => (document.body.dataset.changes = String(all.length))).observe(said, { characterData: true, subtree: true })
+        getSelection()!.selectAllChildren(said)
+      })
+      await page.keyboard.press('ControlOrMeta+c')
+      await page.waitForTimeout(50)
+      return await page.evaluate(() => document.body.dataset.changes)
+    })
+    expect(changes).toBe('0')
   })
 
   test('half a name is copied as half a name', async () => {

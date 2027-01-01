@@ -12,6 +12,7 @@ import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
+import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
@@ -181,7 +182,7 @@ export const yesAnswer: Phrase = (value, say) => {
 /** One line of an email that says what the question is about. */
 export const mailFact: Phrase = (value, say) => {
   const { label, value: own } = fieldsOf(value)
-  return `${any(label, say)}: ${any(own, say)}`
+  return `${apart(any(label, say))}: ${any(own, say)}`
 }
 /** A tool that people without an account may have, and how they prove first that the result is theirs. */
 export const visitorTool: Phrase = (value, say) => {
@@ -357,7 +358,7 @@ export const callPerson: Phrase = (value, say) => {
 export const where: Phrase = (value, say) => {
   const { column, field, is, value: other, case: ofCase, today, or_empty } = fieldsOf(value)
   const with_ = ofCase !== undefined ? say.t('studio.changes.value.ofCase', { field: raw(ofCase) }) : today === undefined ? (other === undefined ? '' : any(other, say)) : say.t('studio.changes.value.today')
-  const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
+  const said = `${apart(raw(column ?? field))} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
   return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
 }
 /** How much newer documents count more in a search (KNW-9): "much, by the day it was made", or "after 90 days half as much, never below 0.3". */
@@ -743,11 +744,11 @@ export const system: Phrase = (value, say) => {
 }
 export const expectedAction: Phrase = (value, say) => {
   const { action, times, with: input } = fieldsOf(value)
-  return `${raw(action)}${given(input, say)}: ${count('times')(times, say)}`
+  return `${apart(raw(action))}${given(input, say)}: ${count('times')(times, say)}`
 }
 export const otherChange: Phrase = (value) => {
   const { connection, place } = fieldsOf(value)
-  return `${raw(connection)}, ${raw(place)}`
+  return `${apart(raw(connection))}, ${raw(place)}`
 }
 
 // --- Judges -----------------------------------------------------------------------------------------------------------------------------

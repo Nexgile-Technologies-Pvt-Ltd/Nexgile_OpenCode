@@ -97,8 +97,21 @@ export function withoutStrange(text: string, write: (sign: string) => string = (
 /** `U+202E` */
 export const nameOfSign = (sign: string): string => `U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`
 
-/** The text with each sign that nobody sees written out by `write`: as `[U+202E]`. */
-export const written = (text: string, write: (sign: string) => string = (sign) => `[${nameOfSign(sign)}]`): string => partsOf(text).map((part) => (part.isUnseen ? write(part.text) : part.text)).join('')
+/** A name in Arabic or Hebrew that a page of ours holds in its place in a sentence, with two signs around it, and one more before it at the beginning (`@nexgile/ui/from-right`). */
+const HELD = /(\u200e?\u2068[^\n\u2068\u2069]*\u2069)/
+
+/**
+ * The text with each sign that nobody sees written out by `write`: as `[U+202E]`. Two signs that hold such a name in its place stay as they are, so that
+ * a sentence of ours can stand in another one; around a name that needs none they are written out like every other.
+ */
+export const written = (text: string, write: (sign: string) => string = (sign) => `[${nameOfSign(sign)}]`): string => {
+  const plain = (part: string): string => partsOf(part).map((one) => (one.isUnseen ? write(one.text) : one.text)).join('')
+  const held = (part: string): string => {
+    const from = part.indexOf('\u2068') + 1
+    return `${part.slice(0, from)}${plain(part.slice(from, -1))}\u2069`
+  }
+  return text.split(HELD).map((part, at) => (at % 2 === 1 && FROM_RIGHT.test(part) ? held(part) : plain(part))).join('')
+}
 
 /** The same for a name, in which a blank of another width looks like the one of the keyboard: `[U+00A0]rounds`. */
 export const nameWritten = (name: string): string => written(name).replace(/[^\P{Zs} ]/gu, (blank) => `[${nameOfSign(blank)}]`)

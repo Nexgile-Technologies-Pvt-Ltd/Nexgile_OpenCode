@@ -5,6 +5,7 @@ import { HELD, inItsPlace } from '@nexgile/ui/from-right'
 
 /** A part of a sentence that is held in its place. Who writes the two signs around a name that needs none of them reads them on the page, like every other sign. */
 function held(part: string): string {
+  if (!part.startsWith('\u2068')) return `${written(part[0]!)}${held(part.slice(1))}`
   const name = part.slice(1, -1)
   return inItsPlace(name) === name ? written(part) : inItsPlace(written(name))
 }
