@@ -31,6 +31,8 @@ export type Question =
       values: ReadonlyMap<string, Scalar | Scalar[] | null>
       /** A program has read it with a parser of this SQL and has written it anew, so nobody looks at its words here once more (WIS-4). Such an answer can have two columns with one name. */
       isRead?: true
+      /** Each table of it stands in a list that the database works out first. Then no index helps to find the partner of a row, and looking through the whole list for each row can take hours. */
+      isInLists?: true
     }
 
 /** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */

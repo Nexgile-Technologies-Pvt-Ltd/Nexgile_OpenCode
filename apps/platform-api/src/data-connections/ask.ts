@@ -207,6 +207,8 @@ interface Read {
   statement: string
   used: store.TableRow[]
   sql: string
+  /** Each table stands in the list of the rows that whoever asks may see (statement/rows.ts). */
+  isInLists: boolean
   names: string[]
   notes: string[]
   paths: string[][]
@@ -233,7 +235,7 @@ async function readStatement(row: store.ConnectionRow, tables: readonly store.Ta
     if (isWithOwn && who.own === null) throw new NoAnswer('refused', 'rows_own_account', isByPage ? 'Each person asks this system with their own sign-in, and you have not signed in there yet. You can do it under Settings, Databases.' : 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.')
     if (isWithOwn && who.own!.isEnded) throw new NoAnswer('refused', 'rows_own_account', 'Your sign-in to this system is over, so nothing was asked. Sign in again under Settings, Databases.')
     return {
-      row, statement, used: used.map(({ path }) => looked.tables.get(path)!), sql, paths: used.map(({ path }) => [...path]), names: used.map(({ path }) => path.slice(-2).join('.')),
+      row, statement, used: used.map(({ path }) => looked.tables.get(path)!), sql, isInLists: used.every(({ rows }) => rows !== undefined), paths: used.map(({ path }) => [...path]), names: used.map(({ path }) => path.slice(-2).join('.')),
       notes: [
         ...(isWithOwn ? [`${OWN_ROWS}: it was asked with your own ${isByPage ? 'sign-in to this system' : 'account of this database'}.`] : []),
         ...(row.rowRules.by === 'database' && own.length > 0 ? [`${OWN_ROWS}: ${own.map(({ path }) => path.at(-1)).join(', ')}. The database itself says which ones they are. There can be others, and nothing here counts them.`] : []),
@@ -651,7 +653,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
   /** The source is asked: first how much it would read, and then for the rows. */
   async function asked(turn: Turn): Promise<Asked> {
     const own = read!
-    const { names, notes, sql, person } = own
+    const { names, notes, sql, isInLists, person } = own
     let bytes: number | null
     try {
       bytes = await stated(env, orgId, own, AbortSignal.any([signal, stop.signal]), taken, turn)
@@ -695,7 +697,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     let gone: Awaited<ReturnType<typeof whyGone>> = null
     let ms = 0
     try {
-      answer = await env.sessions.read(placeFor(env, orgId, own, turn), { sql, rows: row.limits.rows, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
+      answer = await env.sessions.read(placeFor(env, orgId, own, turn), { sql, rows: row.limits.rows, isInLists, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
       turn.give('there')
     } catch (error) {
       if (signal.aborted) no = new NoAnswer('stopped', 'stopped', 'The question was stopped.', bytes)

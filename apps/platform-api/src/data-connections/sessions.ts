@@ -209,10 +209,10 @@ export class DataSessions {
   }
 
   /** `person`: whom the rules of the database itself hear about, and the tables that have to have one. */
-  read(open: Turned, { sql, rows, questionId, person = null, taken }: { sql: string; rows: number; questionId: string; person?: Reader | null; taken?: Taken | undefined }, signal: AbortSignal): Promise<RawAnswer> {
+  read(open: Turned, { sql, rows, isInLists = false, questionId, person = null, taken }: { sql: string; rows: number; isInLists?: boolean; questionId: string; person?: Reader | null; taken?: Taken | undefined }, signal: AbortSignal): Promise<RawAnswer> {
     const timeoutMs = open.limits.seconds * 1000
     return this.run(open, signal, (session) =>
-      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
+      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true, ...(isInLists && { isInLists }) }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
   }
 
   /** For the list of what is in it. With one place among those of everybody it asks one question after the other. */

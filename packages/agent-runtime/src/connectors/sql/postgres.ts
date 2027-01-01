@@ -18,6 +18,11 @@ import { tooManyBytes } from './warehouse/asked.ts'
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
 /** What the database shall write, whatever its own settings are. */
+/**
+ * For tables that stand in lists. A condition of the statement stands in the list and around it, so the database counts it two times and expects one row where there are a thousand. Then it
+ * would read the whole other list for each of them. Asked of `pg_settings`, because not everything that speaks this protocol has the setting.
+ */
+const WITHOUT_LOOPS = "(select set_config(name, 'off', true) from pg_settings where name = 'enable_nestloop')"
 const FORMS: Record<string, string> = { TimeZone: 'UTC', DateStyle: 'ISO, YMD', IntervalStyle: 'iso_8601', bytea_output: 'hex', extra_float_digits: '1', lc_monetary: 'C' }
 /** A session that waits between two statements longer than this has lost its program. */
 const IDLE_MS = 15_000
@@ -231,7 +236,7 @@ class PostgresSession implements Session {
       await this.run('begin isolation level repeatable read read only')
       const names = Object.keys(own)
       const start = await this.run(
-        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, pg_backend_pid(), ${BEHIND}`,
+        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, ${request.question.kind === 'query' && request.question.isInLists ? `${WITHOUT_LOOPS}, ` : ''}pg_backend_pid(), ${BEHIND}`,
         names.flatMap((name) => [name, own[name]!]),
       )
       const [pid, behind = null] = start[0]!.slice(-2)

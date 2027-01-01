@@ -2,12 +2,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
+import type { Session } from '../driver.ts'
 import { SqlSettingsSchema, createSqlConnector } from '../index.ts'
 import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
-import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
+import { estimateOf, expectOwnLine, queryOf, withSession } from './own-line-tests.ts'
 import { AROUND, BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
 let shop: Shop
@@ -514,6 +515,14 @@ describe('a database that is not as it was', () => {
 test('a line that somebody else opens is used, and what they say when there is none is said', async () => {
   const settings = SqlSettingsSchema.parse(shop.settings)
   await expectOwnLine(settings, { password: SECRET }, { host: settings.host!, port: settings.port! })
+})
+
+test('no list is read once for each row of another one: that took 100 seconds in place of 0.1, and holds only for such a question', async () => {
+  const loops = (session: Session, more: object) => session.read({ question: { ...queryOf("select current_setting('enable_nestloop') as loops"), ...more }, person: null, limit: 5, timeoutMs: 5_000 }, AbortSignal.timeout(5_000))
+  await withSession(SqlSettingsSchema.parse(shop.settings), { password: SECRET }, {}, async (session) => {
+    expect((await loops(session, { isInLists: true })).rows).toEqual([['off']])
+    expect((await loops(session, {})).rows).toEqual([['on']])
+  })
 })
 
 test('how much a query would read is said before it runs, and nothing is read for it', async () => {
