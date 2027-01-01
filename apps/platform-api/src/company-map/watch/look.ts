@@ -136,8 +136,8 @@ export function printsNow({ needs, look }: { needs: readonly string[]; look: Sou
 /** Writes down what was found: what each entry was right with, and what changed for it. */
 export async function keepJudged(tx: OrgTx, { look }: Pick<Situation, 'look'>, judged: readonly Judged[]): Promise<void> {
   const prints = new Map<string, SourceTable>()
-  const rows = judged.map(({ key, source, digest, tables, rightAt, finding, right, same, names, told, isNews, needs, shares }): Watched => ({
-    shares, key, source, digest, tables: finding === null ? printsNow({ needs, look }, prints) : tables, rightAt, finding, right, same, names, told: finding && isNews ? toldAs(finding) : told,
+  const rows = judged.map(({ key, source, digest, tables, rightAt, finding, right, same, names, found, told, isNews, needs, shares }): Watched => ({
+    shares, key, source, digest, tables: finding === null ? printsNow({ needs, look }, prints) : tables, rightAt, finding, right, same, names, found, told: finding && isNews ? toldAs(finding) : told,
   }))
   await keepPrints(tx, prints)
   await putWatched(tx, rows)

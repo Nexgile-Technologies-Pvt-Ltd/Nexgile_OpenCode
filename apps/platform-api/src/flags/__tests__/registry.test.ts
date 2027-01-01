@@ -193,6 +193,7 @@ describe('the registry', () => {
       'ai.dictation.modelFile': 'cloud.dictation_languages',
       // CMP-1: the company map
       'companyMap.answerChanges': 'cloud.company_map',
+      'companyMap.askRepair': 'cloud.company_map',
       'companyMap.change': 'cloud.company_map',
       'companyMap.compare': 'cloud.company_map',
       'companyMap.create': 'cloud.company_map',
@@ -1256,6 +1257,7 @@ describe('the registry', () => {
       'companyMap.ask.forgetAll',
       'companyMap.ask.questions',
       'companyMap.ask.start',
+      'companyMap.askRepair',
       'companyMap.change',
       'companyMap.compare',
       'companyMap.create',

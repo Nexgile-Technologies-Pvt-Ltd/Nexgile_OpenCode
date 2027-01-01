@@ -11554,6 +11554,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.sourceChanges': companySourcesFixture(),
   'companyMap.answerChanges': companySourceFixture(() => ({ body: { mark: 'made-up', answers: [{ id: 'made-up', is: 'right' }] } })),
   'companyMap.lookAgain': companySourceFixture(() => ({ body: {} })),
+  'companyMap.askRepair': companySourceFixture(() => ({ body: {} })),
   'companyMap.list': companyMapFixture({ namesNothing: true }),
   'companyMap.settings': companyMapFixture({ namesNothing: true, body: () => ({ peopleForFinal: 1 }) }),
   'companyMap.events': companyMapFixture({ namesNothing: true }),

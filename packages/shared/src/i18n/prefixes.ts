@@ -603,6 +603,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.ask.why.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.waits.*': 'apps/web/src/company-map/ask/AskPage.tsx',
   // CMP-8: what changed in a source, what it hits, what it means until somebody answers, and what came of an answer.
+  'companyMap.changes.because.*': 'apps/web/src/company-map/sources/changes.ts',
   'companyMap.changes.column.*': 'apps/web/src/company-map/sources/changes.ts',
   'companyMap.changes.done.*': 'apps/web/src/company-map/sources/changes.ts',
   'companyMap.changes.kinds.*': 'apps/web/src/company-map/sources/changes.ts',

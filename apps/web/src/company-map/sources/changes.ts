@@ -1,5 +1,5 @@
 /** What the box about a source that changed says (CMP-8, #2440; docs/cloud/company-map-changes.md), worked out of what the platform found. The words are those of docs/cloud/company-map-words.md. */
-import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
+import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapRepairAsked, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { activeLanguage, dateTimeFormat, formatNumber } from '../../format'
@@ -58,8 +58,9 @@ function partnersOf({ state, partners }: CompanyMapSourceChange): Omit<Sentence,
   return { key: partners.is === 0 ? 'companyMap.changes.partners.none' : 'companyMap.changes.partners.only', values }
 }
 
-/** What speaks for the new name. Of a table "the same place" means that it has the same columns. */
+/** What speaks for the new name, where one is named. Of a table "the same place" means that it has the same columns. What the agent found says so, also beside others that fit. */
 export function whyFits({ isLikely, fits: [fit], column }: Pick<CompanyMapSourceChange, 'isLikely' | 'fits' | 'column'>): string | null {
+  if (fit?.because) return `companyMap.changes.because.${fit.because}`
   if (!isLikely || !fit) return null
   if (column === null) return fit.isAtSamePlace ? 'companyMap.changes.fits.table' : null
   return fit.isAtSamePlace && fit.isSameType ? 'companyMap.changes.fits.both' : fit.isAtSamePlace ? 'companyMap.changes.fits.place' : 'companyMap.changes.fits.type'
@@ -79,9 +80,18 @@ export function countsOf({ hits: { entries, kinds, uses } }: Pick<CompanyMapSour
 /** What it means for the entries until somebody answers. */
 export const meansNow = ({ state, until }: Pick<CompanyMapSourceChange, 'state' | 'until'>): { key: string; until: string | null } => ({ key: `companyMap.changes.means.${state}`, until: state === 'asked' || state === 'waiting' ? until : null })
 
-/** Those that one press can answer with the same words: each has exactly one name that fits. */
+/** Which of the names that fit is chosen: the one that somebody picked, and before that the one that the agent found. -1: none yet. */
+export function chosenFit(change: Pick<CompanyMapSourceChange, 'table' | 'column' | 'fits' | 'isLikely'>, picked: string | null): number {
+  const at = picked === null ? -1 : change.fits.findIndex((fit) => fitText(change, fit) === picked)
+  return at !== -1 ? at : picked === null && (change.isLikely || change.fits[0]?.because) ? 0 : -1
+}
+/** What came of the question to the agent. */
+export const repairWords = ({ found }: Pick<CompanyMapRepairAsked, 'found'>, name: string, t: TFunction): string =>
+  (found === 0 ? t('companyMap.changes.repair.none', { source: name }) : t('companyMap.changes.repair.found', { source: name, count: found, number: formatNumber(found) }))
+
+/** Those that one press can answer with the same words: each has exactly one name that fits, or one that the agent found. */
 export const allTheSame = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] =>
-  changes.flatMap(({ id, isLikely, answers }): Answer[] => (isLikely && answers.includes('same') ? [{ id, is: 'same', fit: 0 }] : []))
+  changes.flatMap(({ id, isLikely, fits, answers }): Answer[] => ((isLikely || fits[0]?.because) && answers.includes('same') ? [{ id, is: 'same', fit: 0 }] : []))
 /** And those of a source that is as it was. */
 export const allAgain = ({ changes }: Pick<CompanyMapSourceChanges, 'changes'>): Answer[] => changes.flatMap(({ id, answers }): Answer[] => (answers.includes('again') ? [{ id, is: 'again' }] : []))
 
@@ -98,5 +108,10 @@ export const badgeOf = (changes: readonly CompanyMapSourceChanges[]): ReadonlyMa
 export function changesProblem(error: unknown): DataProblem {
   const reason = reasonOf(error)
   if (reason === 'changed') return { key: 'companyMap.changes.refused.changed', isOld: true }
-  return sourceProblem(error)
+  return reason && Object.hasOwn(OF_THE_MODEL, reason) ? { key: OF_THE_MODEL[reason]! } : sourceProblem(error)
+}
+/** Why the agent could not be asked. */
+const OF_THE_MODEL: Readonly<Record<string, string>> = {
+  no_model: 'companyMap.ask.problem.noModel', credentials: 'companyMap.ask.problem.credentials', balance: 'companyMap.ask.problem.balance', busy: 'companyMap.ask.problem.busy', model: 'companyMap.changes.refused.model', answer: 'companyMap.changes.refused.model',
+  budget: 'companyMap.changes.refused.budget', limit: 'companyMap.changes.refused.budget', org_limit: 'companyMap.changes.refused.budget',
 }

@@ -75,7 +75,7 @@ export interface SourceChange extends Change {
 }
 
 /** More of them are a guess and no help. */
-const MOST_FITS = 5
+export const MOST_FITS = 5
 
 /** What an entry needs, and how it was when the entry was right. Without `before` only what is missing now is told: whatever else is odd was so when somebody approved it, and is no change. */
 export function sourceChanges(need: DatabaseNeed, before: SourceBefore | null, now: SourceNow, title: string): SourceChange[] {
@@ -207,6 +207,9 @@ function fitsFor(column: string, old: SourceTable, now: SourceTable, engine: Dat
   const fits = here.length > 0 ? here.map((one) => fit(one, true)) : added.filter(({ type }) => type === own.type).map((one) => fit(one, false))
   return { fits: fits.sort((a, b) => Number(b.isSameType) - Number(a.isSameType)).slice(0, MOST_FITS), isLikely: false }
 }
+
+/** Two types as a database writes them that hold the same sort of value: `varchar(3)` and `nvarchar(80)`. */
+export const isSameSort = (one: string, other: string, engine: DatabaseEngine): boolean => JSON.stringify(writtenType(one, engine)) === JSON.stringify(writtenType(other, engine))
 
 /** Between which two columns one stands that are in both lists. */
 function gapOf({ columns }: SourceTable, column: string, others: ReadonlySet<string>): string {

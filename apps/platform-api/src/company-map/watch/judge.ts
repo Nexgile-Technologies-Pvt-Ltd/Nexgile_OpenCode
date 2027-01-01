@@ -5,7 +5,7 @@
  * What is looked at is the text that counts, or that counted until it was stopped. A draft beside it gives no answer to anybody, so it is not looked at.
  */
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { sourceChanges, tablesFor, withNewPlace, type Renamed, type SourceBefore, type SourceChange, type SourceNow, type SourceTable } from '@nexgile/agent-ontology/evidence'
+import { type Fit, sourceChanges, tablesFor, withNewPlace, type Renamed, type SourceBefore, type SourceChange, type SourceNow, type SourceTable } from '@nexgile/agent-ontology/evidence'
 import type { TableName } from '@nexgile/agent-ontology/from-sql'
 import { DAY, decide } from '@nexgile/agent-ontology/watch'
 import { COMPANY_MAP_LIMITS as L, type CompanyMapKey, type CompanyMapKind } from '@nexgile/platform-client'
@@ -72,6 +72,8 @@ export const toldAs = ({ state, seen }: Pick<Finding, 'state' | 'seen'>): string
 
 const rowName = (key: CompanyMapKey, source: string): string => `${nameOf(key)} ${source}`
 
+const isThere = ({ table, column }: Pick<Fit, 'table' | 'column'>, now: SourceNow): boolean => now.tables.some((one) => placeKey(one) === placeKey(table) && (column === null || one.columns.some(({ name }) => name === column)))
+
 /** What was counted for the text that an entry has now. Of another text it says nothing. */
 function pairsOf({ key, digest }: Pick<WatchedText, 'key' | 'digest'>, { counts }: Pick<SourceLook, 'counts'>): readonly PairCount[] {
   const count = counts.get(nameOf(key))
@@ -131,7 +133,7 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   const countedAt = fell.length > 0 && fell.length === changes.length ? look.counts.get(nameOf(key))?.countedAt : null
   const at = countedAt && countedAt > readAt ? countedAt : readAt
   const decision = decide(changes, earlier, { at, digest: text.digest, askForMs: ASK_FOR_MS })
-  const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], names: row?.names ?? [], told: row?.told ?? null, shares }
+  const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], names: row?.names ?? [], found: (row?.found ?? []).filter(({ fit }) => isThere(fit, now)), told: row?.told ?? null, shares }
   if (decision) {
     const finding: Finding = { state: decision.state, seen: decision.seen, until: decision.until, foundAt: earlier?.foundAt ?? lookedAt, changes }
     return { ...base, tables: row?.tables ?? [], rightAt: row?.rightAt ?? null, finding, stops: decision.state === 'stopped' && !isStopped, isNews: decision.state !== 'waiting' && row?.told !== toldAs(finding) }
@@ -141,5 +143,5 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
     const finding: Finding = { ...row!.finding!, state: 'back', until: null }
     return { ...base, tables: row!.tables, rightAt: row!.rightAt, finding, stops: false, isNews: row!.told !== toldAs(finding) }
   }
-  return { ...base, tables: [], rightAt: readAt, finding: null, right: [], same: [], told: null, stops: false, isNews: false }
+  return { ...base, tables: [], rightAt: readAt, finding: null, right: [], same: [], found: [], told: null, stops: false, isNews: false }
 }

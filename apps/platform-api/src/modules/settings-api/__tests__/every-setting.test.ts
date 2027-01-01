@@ -58,7 +58,7 @@ const DOING: Record<string, readonly RouteId[]> = {
   'that somebody looks at the picture of the company map right now': ['companyMapGraph.here'],
   'how far one person is in a tour of the company map or of Cowork': ['companyMapTours.keep', 'coworkTours.keep'],
   'an earlier state of the company map counts again, and whoever brings it back has read what changes': ['companyMapVersions.back'],
-  'what somebody says about a change of a source of the company map, and a look at it before its turn': ['companyMap.answerChanges', 'companyMap.lookAgain'],
+  'what somebody says about a change of a source of the company map, and a look at it before its turn, or what the agent holds for a new name': ['companyMap.answerChanges', 'companyMap.askRepair', 'companyMap.lookAgain'],
   'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
   'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'repositoryRights.look', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],

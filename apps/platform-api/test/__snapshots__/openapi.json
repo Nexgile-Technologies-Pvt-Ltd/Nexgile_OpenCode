@@ -25045,13 +25045,30 @@
                                       },
                                       "isSameType": {
                                         "type": "boolean"
+                                      },
+                                      "because": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "language",
+                                              "short",
+                                              "words",
+                                              "columns"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "table",
                                       "column",
                                       "isAtSamePlace",
-                                      "isSameType"
+                                      "isSameType",
+                                      "because"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -25275,6 +25292,9 @@
                                       "again"
                                     ]
                                   }
+                                },
+                                "isForAgent": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -25291,7 +25311,8 @@
                                 "state",
                                 "until",
                                 "hits",
-                                "answers"
+                                "answers",
+                                "isForAgent"
                               ],
                               "additionalProperties": false
                             }

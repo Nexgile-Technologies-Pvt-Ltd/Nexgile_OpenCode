@@ -181,6 +181,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.ask.forgetAll` (DELETE /api/v1/orgs/:orgId/company-map/ask/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.questions` (GET /api/v1/orgs/:orgId/company-map/ask/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.start` (GET /api/v1/orgs/:orgId/company-map/ask) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
+| `companyMap.askRepair` (POST /api/v1/orgs/:orgId/company-map/source-changes/:source/repair) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.change` (PUT /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.compare` (POST /api/v1/orgs/:orgId/company-map/drafts/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.create` (POST /api/v1/orgs/:orgId/company-map/entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |

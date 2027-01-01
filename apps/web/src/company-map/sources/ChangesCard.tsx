@@ -20,7 +20,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { draftOfTable, entriesOfSource, entryPath } from '../paths'
-import { type Answer, allAgain, allTheSame, changesProblem, countsOf, dayOf, doneWords, fitText, meansNow, tableText, whatHappened, whyFits } from './changes'
+import { type Answer, allAgain, allTheSame, changesProblem, chosenFit, countsOf, dayOf, doneWords, fitText, meansNow, repairWords, tableText, whatHappened, whyFits } from './changes'
 
 /** The entries change with a press here, and a source that is read again tells it within the half minute. */
 const REREAD_MS = 20_000
@@ -84,6 +84,7 @@ function ChangesCard({ changes: of, may, onDone, onOld }: CardProps) {
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [isAll, setAll] = useState(false)
+  const [isAsking, setAsking] = useState(false)
   const { busy, error, run } = useStep()
   const { source, foundAt, readAt, isBeingRead, changes, total, newTables, mark: seen } = of
   const name = shortName(of.name)
@@ -100,6 +101,10 @@ function ChangesCard({ changes: of, may, onDone, onOld }: CardProps) {
   const look = () => run(async () => {
     await platform.call('companyMap.lookAgain', { params, body: {} })
     onOld()
+  })
+  const repair = () => run(async () => {
+    setAsking(true)
+    try { onDone(repairWords(await platform.call('companyMap.askRepair', { params, body: {} }), apart(name), t)) } finally { setAsking(false) }
   })
   const [same, again] = [allTheSame(of), allAgain(of)]
   const shown = isAll ? changes : changes.slice(0, FIRST)
@@ -121,9 +126,11 @@ function ChangesCard({ changes: of, may, onDone, onOld }: CardProps) {
         <div className="flex min-w-0 flex-wrap gap-2">
           {again.length > 1 && <PrimaryButton className={SMALL} disabled={busy} onClick={() => press(again)} data-all-again="">{t('companyMap.changes.allAgain')}</PrimaryButton>}
           {same.length > 1 && <PrimaryButton className={SMALL} disabled={busy} onClick={() => press(same)} data-all-same="">{t('companyMap.changes.allSame')}</PrimaryButton>}
+          {changes.some(({ isForAgent }) => isForAgent) && <SecondaryButton className={SMALL} disabled={busy} onClick={repair} data-ask-repair="">{t('companyMap.changes.repair.ask')}</SecondaryButton>}
           {may.look && <SecondaryButton className={SMALL} disabled={busy || isBeingRead} onClick={look} data-look-again="">{t('companyMap.changes.look')}</SecondaryButton>}
         </div>
       </div>
+      {isAsking && <p role="status" className="text-label-sm text-secondary" data-asking-repair="">{t('companyMap.changes.repair.asking')}</p>}
       <Refused error={error} describe={changesProblem} />
       <table className="w-full min-w-0 text-label @max-[44rem]:block" aria-labelledby={id}>
         <thead className="@max-[44rem]:sr-only">
@@ -163,12 +170,13 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const id = useId()
-  const [fit, setFit] = useState('')
+  const [picked, setPicked] = useState<string | null>(null)
   const { id: of, answers, fits, hits, isLikely, state } = change
   const { key, names, values } = whatHappened(change)
   const marks = Object.fromEntries(Object.entries(names).map(([name]) => [name, mark(name)]))
   const sentence = t(key, { ...names, ...values })
   const why = whyFits(change)
+  const fit = chosenFit(change, picked)
   const isChoice = answers.includes('same') && !isLikely
   const named = hits.entries.slice(0, hits.total + hits.others <= NAMED ? NAMED : 1)
   const counts = countsOf(change, named.length, t)
@@ -183,9 +191,9 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
         {isChoice && (
           <span className="mt-1.5 flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-fit`} className="text-label-sm text-secondary">{t('companyMap.changes.which')}</label>
-            <select id={`${id}-fit`} value={fit} disabled={busy} onChange={({ target }) => setFit(target.value)} className={`${FIELD} h-9 w-full max-w-72 font-mono text-label-sm pointer-coarse:h-11`} data-which="">
+            <select id={`${id}-fit`} value={fit === -1 ? '' : fitText(change, fits[fit]!)} disabled={busy} onChange={({ target }) => setPicked(target.value)} className={`${FIELD} h-9 w-full max-w-72 font-mono text-label-sm pointer-coarse:h-11`} data-which="">
               <option value="">{t('studio.map.questions.form.choose')}</option>
-              {fits.map((one, n) => <option key={fitText(change, one)} value={n}>{fitText(change, one)}</option>)}
+              {fits.map((one) => <option key={fitText(change, one)} value={fitText(change, one)}>{fitText(change, one)}</option>)}
             </select>
           </span>
         )}
@@ -201,7 +209,7 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
       <td className={CELL}>
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           {answers.includes('again') && <SecondaryButton className={SMALL} disabled={busy} aria-describedby={`${id}-what`} onClick={() => onPress({ id: of, is: 'again' })} data-answer="again">{t('companyMap.changes.again')}</SecondaryButton>}
-          {answers.includes('same') && <SecondaryButton className={SMALL} disabled={busy || (isChoice && fit === '')} aria-describedby={`${id}-what`} onClick={() => onPress({ id: of, is: 'same', fit: isChoice ? Number(fit) : 0 })} data-answer="same">{t('companyMap.changes.same')}</SecondaryButton>}
+          {answers.includes('same') && <SecondaryButton className={SMALL} disabled={busy || fit === -1} aria-describedby={`${id}-what`} onClick={() => onPress({ id: of, is: 'same', fit })} data-answer="same">{t('companyMap.changes.same')}</SecondaryButton>}
           {answers.includes('right') && <SecondaryButton className={SMALL} disabled={busy} aria-describedby={`${id}-what`} onClick={() => onPress({ id: of, is: 'right' })} data-answer="right">{t('companyMap.changes.right')}</SecondaryButton>}
           {answers.length === 0 && <ShellLink href={go} className={GO} aria-label={t('companyMap.changes.openFor', { what: sentence })} data-open-hits="">{t('companyMap.changes.open')}</ShellLink>}
         </span>

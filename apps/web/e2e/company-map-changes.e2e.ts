@@ -13,7 +13,7 @@ import { closeShop, setDatabases } from './support/databases.ts'
 import { inBothThemes, recordOf, shot, WIDE } from './support/databases-page.ts'
 import { card, done as mapDone, field, readEntry, sendDrafts } from './support/company-map.ts'
 import { answer, approved, box, connectErp, CUSTOMER, customerOf, type Erp, inErp, INVOICE, line, numberOf, readAgain, said, stateOf, wide, words } from './support/company-map-changes.ts'
-import { setCompanyMap } from './support/company-map-ask.ts'
+import { questionOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { pathOf, row, sourcesOf } from './support/company-sources.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { said as inLanguage, setLanguages } from './support/languages.ts'
@@ -199,6 +199,70 @@ test('several names that fit, another type, two people who answer the same, and 
   for (const key of ['object/customer', 'object/invoice']) expect(await stateOf(page, org, key), key).toBe('approved')
 })
 
+test('the agent is asked for a repair: what it found is chosen with its reason, a person says that it is the same, and an editor asks without deciding', async ({ page, org, addMember, browser, consoleGuard, scriptedModel }) => {
+  consoleGuard.allow(/status of (409|503)/)
+  await addMember(org, 'admin@acme.test', 'admin')
+  await addMember(org, 'editor@acme.test', 'editor')
+  const source = await withEntries(page, org)
+  await inErp(source, 'alter table dbo."KNA1" drop column "LAND1", add column "REGION" varchar(3), add column "COUNTRY" varchar(3)')
+  await readAgain(page, org)
+  await open(page, org)
+  const land = line(page, 'KNA1.LAND1')
+  const ask = box(page).locator('[data-ask-repair]')
+  await expect(land.locator('[data-answer="same"]')).toBeDisabled()
+
+  // nobody can be asked yet
+  await ask.click()
+  await expect(box(page).getByText(en('companyMap.ask.problem.noModel'))).toBeVisible()
+
+  let found = '[]'
+  let holdUntil: Promise<void> = Promise.resolve()
+  const questions: string[] = []
+  await useModel(org, await scriptedModel((body) => {
+    questions.push(questionOf(body))
+    return { content: `{"found":${found}}`, holdUntil }
+  }))
+  await ask.click()
+  await expect(said(page)).toBeFocused()
+  await expect(said(page)).toContainText(words('repair.none', { source: 'ERP' }))
+  await expect(ask).toBeVisible()
+
+  found = '[{"id":"1","is":"COUNTRY","because":"language"}]'
+  let go = () => {}
+  holdUntil = new Promise((resolve) => { go = resolve })
+  await asPerson(browser, 'editor@acme.test', async (eddie) => {
+    await open(eddie, org)
+    await expect(answer(eddie, 'KNA1.LAND1', 'same')).toHaveCount(0)
+    await box(eddie).locator('[data-ask-repair]').click()
+    await expect(box(eddie).locator('[data-asking-repair]')).toBeVisible()
+    await expect(box(eddie).locator('[data-ask-repair]')).toBeDisabled()
+    await shot(eddie, 'asking')
+    go()
+    await expect(said(eddie)).toBeFocused()
+    await expect(box(eddie).locator('[data-ask-repair]')).toHaveCount(0)
+    await expect(line(eddie, 'KNA1.LAND1')).toContainText(words('because.language'))
+    await expect(line(eddie, 'KNA1.LAND1').locator('[data-others-decide]')).toBeVisible()
+  })
+  expect(questions).toHaveLength(2)
+  expect(questions[1]).toContain('"LAND1"')
+  // the rows of the shop stay in the shop
+  expect(questions[1]).not.toMatch(/(?:Customer|Town) \d|DE|FR/)
+  expect(await stateOf(page, org, 'object/customer')).toContain('outdated')
+
+  await page.reload()
+  await expect(land.locator('[data-which]')).toHaveValue('COUNTRY')
+  await expect(land).toContainText(words('because.language'))
+  await expect(land.locator('[data-answer="same"]')).toBeEnabled()
+  await shot(page, 'repair')
+  await inBothThemes(page)
+  expect(await layoutProblems(page)).toEqual([])
+  await land.locator('[data-answer="same"]').click()
+  await expect(said(page)).toBeFocused()
+  const { content } = await platformClient(page.request).call('companyMap.get', { params: { orgId: org.id, kind: 'object', entryId: 'customer' } })
+  expect((content as { fields: Record<string, { column?: string }> }).fields.country!.column).toBe('COUNTRY')
+  for (const key of ['object/customer', 'number/customers-abroad']) expect(await stateOf(page, org, key), key).toBe('approved')
+})
+
 test('120 columns with new names: five stand there, all on one press, and two presses answer them', async ({ page, org, addMember, consoleGuard }) => {
   consoleGuard.allow(/status of 500|Failed to load resource/)
   await addMember(org, 'admin@acme.test', 'admin')
@@ -371,11 +435,10 @@ test('@speed 1,000 entries rest on one column that is gone: the page stands with
   await approved(page, org, [['object', CUSTOMER]])
   const { request } = await signedInRequestContext('admin@acme.test')
   try {
-    const COUNTRIES = ['DE', 'FR', 'US']
     const ids = Array.from({ length: 1_000 }, (_, n) => `customers-${n}`)
     for (let from = 0; from < ids.length; from += 250) {
       const some = ids.slice(from, from + 250)
-      await sendDrafts(page, org, some.map((id, n) => ({ kind: 'number', content: numberOf(id, `Customers ${from + n}`, 'customer', `count(country = '${COUNTRIES[n % 3]!}')`) })))
+      await sendDrafts(page, org, some.map((id, n) => ({ kind: 'number', content: numberOf(id, `Customers ${from + n}`, 'customer', `count(country != 'C${from + n}')`, { source: { kind: 'person', ref: id } }) })))
       for (let at = 0; at < some.length; at += L.together) {
         const entries = await Promise.all(some.slice(at, at + L.together).map(async (id) => { const { digest: seen, revision } = await readEntry(page, org, `number/${id}`); return { kind: 'number' as const, id, seen, revision } }))
         await platformClient(request).call('companyMap.decideMany', { params: { orgId: org.id }, body: { decision: 'approve', entries } })

@@ -142,6 +142,7 @@ describe("prefix registry", () => {
       "companyMap.ask.step.*": "apps/web/src/company-map/ask/ask-words.ts",
       "companyMap.ask.waits.*": "apps/web/src/company-map/ask/AskPage.tsx",
       "companyMap.ask.why.*": "apps/web/src/company-map/ask/ask-words.ts",
+      "companyMap.changes.because.*": "apps/web/src/company-map/sources/changes.ts",
       "companyMap.changes.column.*": "apps/web/src/company-map/sources/changes.ts",
       "companyMap.changes.done.*": "apps/web/src/company-map/sources/changes.ts",
       "companyMap.changes.kinds.*": "apps/web/src/company-map/sources/changes.ts",

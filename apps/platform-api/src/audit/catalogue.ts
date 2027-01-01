@@ -11073,6 +11073,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person had the tables of a source read again before their turn, to see whether the entries of the company map are still right.',
     sample: { source: 'erp' },
   },
+  'company_map.repair_asked': {
+    targetType: 'organization',
+    details: z.strictObject({ source: SourceKey, asked: Count, found: Count }),
+    description: 'A person asked the agent for the new names of columns and tables that are gone in a source: about how many it was asked, and for how many it found one. Nothing in the company map changed by it: a person says afterwards that it is the same.',
+    sample: { source: 'erp', asked: 2, found: 1 },
+  },
   'company_map.entry_tried': {
     targetType: 'organization',
     details: z.strictObject({ entry: CompanyEntryName, from: ProgramOfMap, passed: Count, failed: Count, notKnown: Count }),

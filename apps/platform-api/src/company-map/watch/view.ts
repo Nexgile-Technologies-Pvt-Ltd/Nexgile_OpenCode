@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { type Fit, type SourceChange, tablesFor } from '@nexgile/agent-ontology/evidence'
+import { type Fit, MOST_FITS, type SourceChange, tablesFor } from '@nexgile/agent-ontology/evidence'
 import { COMPANY_MAP_CHANGE_LIMITS as L, COMPANY_MAP_KINDS, COMPANY_MAP_USE_PARTS, type CompanyMapChangeAnswer, type CompanyMapKey, type CompanyMapSourceChange, type CompanyMapSourceChanges, type CompanyMapUsePart } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
 import { readyToRead } from '../../data-connections/statement/reads.ts'
@@ -25,7 +25,7 @@ import { placeKey } from './judge.ts'
 import { engineOf, keysOfSource, wayToLookAt } from './look.ts'
 import { needsOfEntries } from './needs.ts'
 import { withQuery } from './query.ts'
-import { type KnownTable, readLooks, type Watched, watchedOf, type WatchState } from './store.ts'
+import { type FoundName, type KnownTable, readLooks, type Watched, watchedOf, type WatchState } from './store.ts'
 
 const DAY = 86_400_000
 const shortDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
@@ -34,10 +34,12 @@ const idOf = ({ code, table, column, is, place, partners }: SourceChange, state:
   // how many keys find a partner depends on the rule of an entry, so two entries never share such a change
   shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(partners ? [nameOf(key), place] : [])])
 
+/** What could be the new one. `because`: the agent found it, and why. */
+type FoundFit = Fit & { because?: FoundName['because'] }
 /** A change with the entries that it hits. */
 export interface ChangeGroup {
   id: string
-  change: SourceChange
+  change: Omit<SourceChange, 'fits'> & { fits: FoundFit[] }
   state: WatchState
   until: Date | null
   foundAt: Date
@@ -60,8 +62,9 @@ function groupsOf(rows: readonly Watched[]): ChangeGroup[] {
   const groups = new Map<string, ChangeGroup>()
   for (const row of rows) {
     const { state, until, foundAt, changes } = row.finding!
-    for (const change of changes) {
-      const id = idOf(change, state, row.key)
+    for (const one of changes) {
+      const id = idOf(one, state, row.key)
+      const change = withFound(one, row.found)
       const known = groups.get(id)
       if (!known) groups.set(id, { id, change, state, until, foundAt, rows: [row] })
       else {
@@ -75,6 +78,13 @@ function groupsOf(rows: readonly Watched[]): ChangeGroup[] {
   }
   return [...groups.values()].sort((a, b) => WORST.indexOf(a.state) - WORST.indexOf(b.state) || inOrder.compare(placeOfChange(a.change), placeOfChange(b.change)))
 }
+/** What the agent found stands first. Where nothing else fits, it is as good a guess as that of a program, and a person decides in the same way. */
+function withFound(change: SourceChange, found: readonly FoundName[]): ChangeGroup['change'] {
+  const one = change.code === 'gone' ? found.find(({ from }) => from.column === change.column && placeKey(from.table) === placeKey(change.table)) : undefined
+  if (!one) return change
+  const others = change.fits.filter(({ table, column }) => column !== one.fit.column || placeKey(table) !== placeKey(one.fit.table))
+  return { ...change, fits: [{ ...one.fit, because: one.because }, ...others].slice(0, MOST_FITS), isLikely: others.length === 0 }
+}
 /** F2 before F10, as people count. */
 const inOrder = new Intl.Collator('en', { numeric: true })
 const placeOfChange = ({ table, column }: SourceChange): string => `${placeKey(table)}\0${column ?? ''}`
@@ -84,6 +94,10 @@ const isByHand = ({ call }: EntryContent): boolean => isGroup(call) && typeof ca
 
 /** What somebody can say to a change. While a second look is waited for nothing was decided yet, but who knows the new name can say it. */
 const answersTo = ({ change, state }: ChangeGroup, isAllByHand: boolean): CompanyMapChangeAnswer[] => (state === 'back' ? ['again'] : [...(change.fits.length > 0 && !isAllByHand ? ['same' as const] : []), ...(change.code === 'gone' ? [] : ['right' as const])])
+
+/** What is gone and has no name yet that a program is sure of, and that the agent was not asked about. Of a text that a person wrote by hand nobody changes a name. */
+export const isForAgent = ({ change, state, rows }: ChangeGroup, hits: SeenChanges['hits']): boolean =>
+  change.code === 'gone' && state !== 'back' && !change.isForbidden && !change.isLikely && !change.fits.some(({ because }) => because !== undefined) && rows.some(({ key }) => { const hit = hits.get(nameOf(key)); return hit !== undefined && !hit.isCut && !isByHand(hit.text.content) })
 
 /** `of`: only this source, by one of its keys; it is there also when nothing changed. */
 export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: OrgTx, viewer: Viewer, of?: string): Promise<SeenChanges> {
@@ -129,14 +143,14 @@ export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: O
           const byHand = names.filter((name) => isByHand(hits.get(name)!.text.content)).length
           const { change: { code, table, column, was, is, fits, isLikely, isForbidden }, id, state, until } = group
           return {
-            id, code: code as CompanyMapSourceChange['code'], table, column, was, is, fits, isLikely, isForbidden: isForbidden === true, partners: partners.get(id) ?? null, state, until: until?.toISOString() ?? null,
+            id, code: code as CompanyMapSourceChange['code'], table, column, was, is, fits: fits.map(({ because, ...fit }) => ({ ...fit, because: because ?? null })), isLikely, isForbidden: isForbidden === true, partners: partners.get(id) ?? null, state, until: until?.toISOString() ?? null,
             hits: {
               total: names.length, entries: names.slice(0, L.hits).map((name) => { const { kind, content } = hits.get(name)!.text; return { kind, id: content.id, title: titleOf(content) } }),
               others: othersOf(names).length, byHand,
               kinds: COMPANY_MAP_KINDS.flatMap((kind) => { const count = [...names, ...othersOf(names)].filter((name) => name.startsWith(`${kind}/`)).length; return count > 0 ? [{ kind, count }] : [] }),
               uses: usesOfThese([...names, ...othersOf(names)]),
             },
-            answers: mayAnswer(viewer) ? answersTo(group, byHand === names.length) : [],
+            answers: mayAnswer(viewer) ? answersTo(group, byHand === names.length) : [], isForAgent: mayLook(viewer) && isForAgent(group, hits),
           }
         }),
         total: shown.length, newTables: { total: newTables.length, tables: newTables.slice(0, L.tables) },

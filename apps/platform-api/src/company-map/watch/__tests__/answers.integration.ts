@@ -56,8 +56,8 @@ describe('it is the same', () => {
     const list = await now()
     expect(list).toMatchObject({ source: erp, name: `ERP ${count}`, total: 1, newTables: { total: 0 }, isBeingRead: false })
     expect(list.changes).toEqual([{
-      id: expect.any(String), code: 'gone', table: { schema: 'public', name: 'invoices' }, column: 'amount', was: 'numeric(12,2)', is: null, isLikely: true, isForbidden: false, partners: null, state: 'stopped', until: null, answers: ['same'],
-      fits: [{ table: { schema: 'public', name: 'invoices' }, column: 'total', isAtSamePlace: true, isSameType: true }],
+      id: expect.any(String), code: 'gone', table: { schema: 'public', name: 'invoices' }, column: 'amount', was: 'numeric(12,2)', is: null, isLikely: true, isForbidden: false, partners: null, state: 'stopped', until: null, answers: ['same'], isForAgent: false,
+      fits: [{ table: { schema: 'public', name: 'invoices' }, column: 'total', isAtSamePlace: true, isSameType: true, because: null }],
       hits: {
         total: 2, others: 1, byHand: 0, entries: [{ kind: 'object', id: `invoice-${count}`, title: 'Invoice' }, { kind: 'number', id: `turnover-${count}`, title: expect.any(String) }],
         kinds: expect.arrayContaining([{ kind: 'object', count: 1 }, { kind: 'link', count: 1 }, { kind: 'number', count: 1 }]), uses: [],

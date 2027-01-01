@@ -1,6 +1,6 @@
 /**
  * The routes of the changes of the sources (`COMPANY_MAP_CHANGE_ROUTES`, docs/cloud/company-map-changes.md). Everybody sees the changes of the sources that they may ask; who may approve says what
- * they mean, signed in and never with a token; who may write has a source read again. A source that is not for somebody is one that is not there.
+ * they mean, signed in and never with a token; who may write has a source read again, or asks the agent for the new name of what is gone. A source that is not for somebody is one that is not there.
  */
 import type { COMPANY_MAP_CHANGE_ROUTES } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
@@ -10,6 +10,8 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { askerOf } from '../access.ts'
+import { wikiModels } from '../../wiki/model.ts'
+import { MAP_ASK_SOURCE } from '../ask/answer.ts'
 import { deciderOf } from '../routes.ts'
 import { record } from '../service.ts'
 import { sourceByKey } from '../sources/store.ts'
@@ -18,6 +20,7 @@ import { answerChanges } from './answers.ts'
 import { type WatchEnv, watchEnv } from './env.ts'
 import { readAgain } from './jobs.ts'
 import { keysOfSource, wayToLookAt } from './look.ts'
+import { askRepair } from './repair.ts'
 import { lockWatch, readLook, wantCountsOf } from './store.ts'
 import { mayAnswer, mayLook, seenChanges } from './view.ts'
 
@@ -25,9 +28,12 @@ const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const ANSWERS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 /** Each one goes to a database of the organisation. */
 const LOOKS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
+/** Each one is a question to a model, which costs money. */
+const REPAIRS: RateLimitRule = { key: 'user', limit: 6, windowSeconds: 60 }
 const OWN_ROWS = { none: 'writes its own company_map.* rows in the transaction of the change (none when nothing changed)' } as const
 
 export function mapChangeHandlers(deps: AppDeps, env: WatchEnv = watchEnv(deps)): Handlers<typeof COMPANY_MAP_CHANGE_ROUTES> {
+  const models = wikiModels(deps, { work: 'other', source: MAP_ASK_SOURCE, fakeModel: 'nexgile-fake-repair' })
   return {
     'companyMap.sourceChanges': {
       authz: { action: 'company_map.read', orgFrom: 'params.orgId' }, rateLimit: READS, audit: null,
@@ -56,6 +62,11 @@ export function mapChangeHandlers(deps: AppDeps, env: WatchEnv = watchEnv(deps))
         if (isOrdered) await record(env, tx, act, 'company_map.source_looked_at', { source: source.key })
         return { isOrdered }
       },
+    },
+    'companyMap.askRepair': {
+      // it waits for a model, and holds no transaction while it does
+      authz: { action: 'company_map.write', orgFrom: 'params.orgId', transaction: 'authz-only' }, rateLimit: REPAIRS, audit: OWN_ROWS,
+      handle: (ctx, { params }) => askRepair(env, models, deciderOf(ctx), { orgId: params.orgId, source: params.source, signal: ctx.signal }),
     },
   }
 }

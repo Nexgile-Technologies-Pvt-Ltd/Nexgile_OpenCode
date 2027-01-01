@@ -3,9 +3,9 @@
  * types, what changed about them, and how many keys find a partner. Never a row or a key of a source.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import type { Renamed, SourceChange, SourceTable } from '@nexgile/agent-ontology/evidence'
+import type { Fit, Renamed, SourceChange, SourceTable } from '@nexgile/agent-ontology/evidence'
 import type { FindingState } from '@nexgile/agent-ontology/watch'
-import type { CompanyMapKey } from '@nexgile/platform-client'
+import type { CompanyMapFitSign, CompanyMapKey } from '@nexgile/platform-client'
 import { textArray } from '../../modules/directory/store.ts'
 import { textList } from '../../studio/lists.ts'
 import { nameOf } from '../needs.ts'
@@ -37,6 +37,12 @@ export interface Finding {
 }
 /** A change of which somebody said that the entry is right all the same: the place, and how it is there. */
 export type StillRight = Pick<SourceChange, 'place' | 'is'>
+/** A name that the agent found for what is gone, and why it is the one. */
+export interface FoundName {
+  from: Renamed['from']
+  fit: Fit
+  because: CompanyMapFitSign
+}
 export interface Watched {
   key: CompanyMapKey
   source: string
@@ -50,6 +56,8 @@ export interface Watched {
   same: Renamed[]
   /** What had another name once and was said to be the same, the last one at the end: somebody can bring an older text back. */
   names: Renamed[]
+  /** What the agent holds for the new name of something that is gone. It changes nothing until a person says that it is the same. */
+  found: FoundName[]
   /** The changes of which somebody has a message. */
   told: string | null
   /** How many of its keys found a partner when it was right (partners.ts). Null: nobody has counted yet, or there is nothing to count. */
@@ -84,7 +92,7 @@ export const setNextLook = (tx: OrgTx, sourceId: string, at: Date | null) => tx.
 
 // ── what is watched ──────────────────────────────────────────────────────────
 
-interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same' | 'names'> {
+interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same' | 'names' | 'found'> {
   kind: CompanyMapKey['kind']
   id: string
   state: WatchState | null
@@ -92,10 +100,10 @@ interface WatchedRow extends Omit<Watched, 'key' | 'finding' | 'right' | 'same' 
   until: Date | null
   foundAt: Date | null
   changes: SourceChange[] | null
-  answers: Partial<Pick<Watched, 'right' | 'same' | 'names'>> | null
+  answers: Partial<Pick<Watched, 'right' | 'same' | 'names' | 'found'>> | null
 }
 const fromRow = ({ kind, id, source, digest, tables, rightAt, state, seen, until, foundAt, changes, answers, told, shares }: WatchedRow): Watched => ({
-  key: { kind, id }, source, digest, tables, rightAt, finding: state === null ? null : { state, seen: seen!, until, foundAt: foundAt!, changes: changes! }, right: answers?.right ?? [], same: answers?.same ?? [], names: answers?.names ?? [], told, shares,
+  key: { kind, id }, source, digest, tables, rightAt, finding: state === null ? null : { state, seen: seen!, until, foundAt: foundAt!, changes: changes! }, right: answers?.right ?? [], same: answers?.same ?? [], names: answers?.names ?? [], found: answers?.found ?? [], told, shares,
 })
 const watchedColumns = (tx: OrgTx) => tx.fragment`kind, entry_id as id, source, digest, to_jsonb(tables) as tables, right_at as "rightAt", state, seen, until, found_at as "foundAt", changes, answers, told, partners as shares`
 
@@ -108,9 +116,9 @@ export async function watchedOf(tx: OrgTx, sources: readonly string[] | null, { 
 
 export async function putWatched(tx: OrgTx, rows: readonly Watched[]): Promise<void> {
   for (let from = 0; from < rows.length; from += 500) {
-    const values = rows.slice(from, from + 500).map(({ key: { kind, id }, source, digest, tables, rightAt, finding, right, same, names, told, shares }) => ({
+    const values = rows.slice(from, from + 500).map(({ key: { kind, id }, source, digest, tables, rightAt, finding, right, same, names, found, told, shares }) => ({
       kind, entry_id: id, source, digest, tables, right_at: rightAt, state: finding?.state ?? null, seen: finding?.seen ?? null, until: finding?.until ?? null, found_at: finding?.foundAt ?? null, changes: finding?.changes ?? null,
-      answers: right.length + same.length + names.length > 0 ? { right, same, names } : null, told, partners: shares,
+      answers: right.length + same.length + names.length + found.length > 0 ? { right, same, names, ...(found.length > 0 && { found }) } : null, told, partners: shares,
     }))
     await tx.named('company_map.put_watched')`
       insert into company_map_watched (org_id, kind, entry_id, source, digest, tables, right_at, state, seen, until, found_at, changes, answers, told, partners)
