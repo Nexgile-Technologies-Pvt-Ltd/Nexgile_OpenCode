@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
-import { askThree, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
+import { askThree, dice, inOneDatabase, namingMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves } from '@nexgile/data-across/bench'
 import { putTogether } from '@nexgile/data-across/join'
 import type { DataConnection, DataConnectionBody, DataSystem } from '@nexgile/platform-client'
 import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
@@ -118,7 +118,7 @@ function withoutFilled(rows: Lines, differs: readonly string[], { tables, keys, 
 }
 
 /** `open`: where the customers of the CRM and the tickets of the support lie. The invoices are in a PostgreSQL. `questions`: so many have an answer from more than one source. */
-export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>, questions: number, { kind = 'plain' }: { kind?: ChanceKind } = {}): void {
+export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop; support: ChanceShop; close(): Promise<unknown> }>, questions: number, { kind = 'plain', isSmall = false }: { kind?: ChanceKind; /** Each table has no row, one, or a few. */ isSmall?: boolean } = {}): void {
   const own = ownMap(kind)
   const tables = Object.keys(own.objects)
   describe(`questions by chance over ${title}`, () => {
@@ -135,6 +135,8 @@ export function chanceTests(title: string, open: () => Promise<{ crm: ChanceShop
       anyCapitals = [...(crm.ignoresCase ? [keyOf('crm')] : []), ...(support.ignoresCase ? [keyOf('support')] : [])]
       isAny = anyCapitals.length > 0
       const plain = threeSources(SEED + 4, 80)
+      const roll = dice(SEED + 5)
+      if (isSmall) for (const [id, all] of Object.entries(plain)) plain[id] = all.slice(0, roll.one([0, 1, 1, 5]))
       const moved = kind === 'plain' ? plain : withMoves(plain, SEED)
       const { contact, ...others } = moved
       const given = kind === 'names' ? { ...others, person: contact! } : moved
