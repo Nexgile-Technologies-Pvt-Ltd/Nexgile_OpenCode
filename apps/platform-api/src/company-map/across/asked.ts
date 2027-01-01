@@ -6,9 +6,12 @@
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapKey, DataAcross, DataAcrossPart, DataAcrossReason, DataQuestionState } from '@nexgile/platform-client'
 import { inSteps } from '../../data-connections/steps.ts'
+import { textArray } from '../../modules/directory/store.ts'
 
 /** A part, as it is kept. */
-export interface PartRecord extends Omit<DataAcrossPart, 'connection' | 'title' | 'bytes'> {
+export interface PartRecord extends Omit<DataAcrossPart, 'connection' | 'title' | 'bytes' | 'by'> {
+  /** Not there in those of before the panel. */
+  by?: string | null
   connectionId: string
   /** What people call the source, and what it was asked about. */
   name: string
@@ -98,11 +101,14 @@ export interface AcrossPage {
   sessionId?: string
   after?: { at: Date; id: string }
   limit: number
+  /** What somebody else asked is there only when each of its sources is open for them, and when it was asked: a refusal says something about what its person may see. */
+  looksAt: LooksAt
 }
-export async function pageOfAcross(tx: OrgTx, { workspaceId, sessionId, after, limit }: AcrossPage): Promise<AcrossRow[]> {
+export async function pageOfAcross(tx: OrgTx, { workspaceId, sessionId, after, limit, looksAt: { userId, manages, open } }: AcrossPage): Promise<AcrossRow[]> {
   const rows = await tx.named('data_across.page')<AcrossRow>`
     select ${columns(tx)} from data_questions_across q
     where q.org_id = ${tx.orgId} and q.workspace_id = ${workspaceId} and (${sessionId ?? null}::text is null or q.session_id = ${sessionId ?? null}::text or q.chat_id = ${sessionId ?? null}::text)
+      and (${manages} or q.user_id = ${userId}::uuid or (json_array_length(q.parts) > 0 and not exists (select 1 from json_array_elements(q.parts) part where not part->>'connectionId' = any(${textArray([...open])}::text[]))))
       and (${after?.at ?? null}::timestamptz is null or (q.asked_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.asked_at desc, q.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -130,6 +136,9 @@ export interface LooksAt {
   /** The connections that they may ask now. */
   open: ReadonlySet<string>
 }
+/** Whether somebody may know of it, when they are where it was asked (`pageOfAcross` says the same for many). */
+export const mayKnow = ({ person, parts }: Pick<AcrossRow, 'person' | 'parts'>, { userId, manages, open }: LooksAt): boolean =>
+  manages || (userId !== null && person.id === userId) || (parts.length > 0 && parts.every(({ connectionId }) => open.has(connectionId)))
 /** What a part reads, costs and gives is for its person and for whoever looks after the connections, where not everybody gets the same rows. */
 export function acrossView(row: AcrossRow, { userId, manages, open }: LooksAt): DataAcross {
   const { mapVersionAt, uses, parts, at, ...more } = row
@@ -148,15 +157,15 @@ export function acrossView(row: AcrossRow, { userId, manages, open }: LooksAt): 
     parts: parts.map((part) => {
       const from = parts.find(({ id }) => id === part.waitsFor)
       // how many keys another source gave says something about that one
-      return partView(from && !mayLook(from.connectionId) ? { ...part, keys: null } : part, { mayLook: mayLook(part.connectionId), isTheirs, manages, isRunning: row.state === 'running' })
+      return partView(from && !mayLook(from.connectionId) ? { ...part, keys: null, by: null } : part, { mayLook: mayLook(part.connectionId), isThere: open.has(part.connectionId), isTheirs, manages, isRunning: row.state === 'running' })
     }),
   }
 }
-function partView({ connectionId, name, title, statedBytes, readBytes, ownRows, ...part }: PartRecord, { mayLook, isTheirs, manages, isRunning }: { mayLook: boolean; isTheirs: boolean; manages: boolean; isRunning: boolean }): DataAcrossPart {
+function partView({ connectionId, name, title, statedBytes, readBytes, ownRows, by = null, ...part }: PartRecord, { mayLook, isThere, isTheirs, manages, isRunning }: { mayLook: boolean; /** Null for its id: it was taken out since. */ isThere: boolean; isTheirs: boolean; manages: boolean; isRunning: boolean }): DataAcrossPart {
   // whoever was in the middle of it is gone
   const state = part.state === 'running' && !isRunning ? 'stopped' : part.state
-  if (!mayLook) return { ...part, state, connection: null, title: null, reason: null, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null }
-  const of = { ...part, state, connection: { id: connectionId, name }, title, bytes: readBytes ?? statedBytes }
+  if (!mayLook) return { ...part, state, connection: null, title: null, by: null, reason: null, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null }
+  const of = { ...part, state, connection: { id: isThere ? connectionId : null, name }, title, by, bytes: readBytes ?? statedBytes }
   if (!ownRows || manages) return of
   if (!isTheirs) return { ...of, message: null, rows: null, keys: null, questions: 0, bytes: null, usd: null, calls: null, ms: null }
   const steps = (value: number | null): number | null => (value === null ? null : inSteps(value))

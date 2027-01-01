@@ -300,7 +300,7 @@ export async function rulesOf(tx: OrgTx, row: store.ConnectionRow, statements: r
  * ACR-3: a digest of what these statements give somebody now: whose rows, over which account, and with whom they read the answer. As long as it is the same, rows that they gave a moment ago may
  * still be theirs. Null: one of them would not be asked any more.
  */
-export async function givenNow(tx: OrgTx, row: store.ConnectionRow, statements: readonly string[], asking: Pick<Asking, 'userId' | 'manages' | 'workspaceId' | 'sessionId' | 'chatId' | 'isForOthers'>, at: Date): Promise<string | null> {
+export async function givenNow(tx: OrgTx, row: store.ConnectionRow, statements: readonly string[], asking: Pick<Asking, 'userId' | 'manages' | 'workspaceId' | 'sessionId' | 'chatId' | 'isForOthers' | 'readers'>, at: Date): Promise<string | null> {
   const who = await whoAsks(tx, row, asking)
   const hash = createHash('sha256')
   try {

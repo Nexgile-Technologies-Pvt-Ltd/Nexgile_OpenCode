@@ -132,6 +132,16 @@ describe('there is no card', () => {
     expect(problem(make({ checkColumn: 'n' }, source(['n'], [['1']]), second(['n'], [[null]])))).toContain('gave NULL')
     expect(problem(make({ labelColumn: 'w', row: 'all' }, source(['w', 'n'], WEEKS, { isCut: true }), second(['n'], [['1']])))).toContain('their sum says nothing')
   })
+  test('a second question in the names of the company map may give the parts: their sum is the second way', () => {
+    const parts = (rows: Array<Array<string | null>>, more: { isCut?: boolean } = {}): AnswerSource => ({ ...second(['region', 'n'], rows, more), across: { id: 'bbbbbbbbbbbb' } })
+    const one = source(['n'], [['12.50']])
+    expect(card(make({}, one, parts([['North', '10.25'], ['South', null], [null, '2.25']]))).check).toMatchObject({ state: 'same', value: '12.50', because: null })
+    expect(problem(make({}, one, parts([['North', '10.25'], ['South', '2.26']])))).toContain('12.50 and 12.51, which is the sum of the 2 rows of the second one')
+    expect(card(make({ because: 'Two regions overlap' }, one, parts([['North', '10.25'], ['South', '2.26']]))).check).toMatchObject({ state: 'differs', value: '12.51', because: 'Two regions overlap' })
+    // not all of them are here, or which column it is stays open
+    expect(problem(make({}, one, parts([['North', '10.25'], ['South', '2.25']], { isCut: true })))).toContain('several rows without the label_column')
+    expect(problem(make({}, one, { ...second(['n', 'm'], [['1', '2'], ['3', '4']]), across: { id: 'b' } }))).toContain('Several columns of the second question have numbers')
+  })
   test('the sum of rows keeps its digits, with cents and below zero', () => {
     const look = { labelColumn: 'w', row: 'all' as const }
     expect(card(make(look, source(['w', 'n'], [['a', '0.10'], ['b', '0.2'], ['c', '-0.05'], ['d', null]]), second(['n'], [['0.25']]))).check.state).toBe('same')

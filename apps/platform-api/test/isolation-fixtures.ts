@@ -554,6 +554,26 @@ const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) =>
     return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: database.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
   },
 })
+/** A question of A over several sources (ACR-3), asked in a workspace of A, and its one part at a database. */
+async function aQuestionAcross(ctx: TwoOrgContext) {
+  const [database, ws] = [await aDatabase(ctx), await aWorkspace(ctx)]
+  await aAccess(ctx, ws.id, ctx.members.A.viewer.userId, 'viewer')
+  const id = Bun.randomUUIDv7()
+  const now = new Date(ctx.world.clock.now)
+  const part = { id: 'p0', connectionId: database.id, name: `Secret source ${n}`, title: `Secret thing ${n}`, waitsFor: null, by: null, isAddedUp: false, isFirstLines: false, state: 'ok', reason: null, message: null, rows: 4711, keys: null, questions: 1, statedBytes: null, readBytes: null, usd: null, calls: null, ms: 5, ownRows: false }
+  await ctx.world.t.admin`
+    insert into data_questions_across (org_id, id, user_id, workspace_id, title, question, state, uses, parts, row_count, ms, asked_at, seen_at)
+    values (${ctx.orgA.id}, ${id}, ${ctx.members.A.admin.userId}, ${ws.id}, ${`Secret question over ${n}`}, ${`select secret_field_${n} from secret_entry_${n}`}, 'ok', '[]'::json, ${JSON.stringify([part])}::text::json, 1, 5, ${now}, ${now})`
+  await ctx.world.t.admin`update data_questions set across_id = ${id}, part = 'p0' where id = ${database.question}`
+  return { id, workspaceId: ws.id, ids: [...database.ids, ws.id, id, part.name, part.title, `Secret question over ${n}`, `secret_field_${n}`, `secret_entry_${n}`] }
+}
+const acrossFixture = (more: Record<string, string> = {}): IsolationFixture => ({
+  setup: async (ctx) => {
+    const { id, ids } = await aQuestionAcross(ctx)
+    const params = { questionId: id, ...more }
+    return { input: { params: { orgId: A(ctx), ...params } }, ids, mixed: { params: { orgId: B(ctx), ...params } } }
+  },
+})
 /** A source of A's company map (CMP-3) that a Runtime reaches, with one of its tables, and a second database of that Runtime that is in no source yet. */
 async function aCompanySource(ctx: TwoOrgContext) {
   const [id, way, runtimeId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
@@ -7978,6 +7998,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [...database.ids, ws.id], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
     },
   },
+  // ACR-3: one question over several sources
+  'data.across.ofWorkspace': {
+    setup: async (ctx) => {
+      const { workspaceId, ids } = await aQuestionAcross(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId } }, ids, mixed: { params: { orgId: B(ctx), workspaceId } } }
+    },
+  },
+  'data.across.get': acrossFixture(),
+  'data.across.sent': acrossFixture({ part: 'p0' }),
   // ACR-5: who sees which rows
   'data.people': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
   'data.putPerson': {

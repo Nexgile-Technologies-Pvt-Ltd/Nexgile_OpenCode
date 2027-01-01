@@ -51,6 +51,28 @@ A card over several sources cannot be kept as a page and asked again yet (USE-3)
 A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
 before the switch was turned on gets the tools with its next message.
 
+## How it was worked out
+
+The view **Data** beside a chat shows the plan of the last answer over several sources, and the button **How it was worked out** at a card shows the plan of that answer. The plan has one
+step for each source, in the order in which they were asked, and a last step for what was put together here.
+
+- A step names the source and what it was asked about in the words of the map, for how many values of which field when it was asked for those that another step found, how many rows came,
+  how long it took, what it read and how it ended. While the question runs, the steps fill up.
+- **What was sent to …** opens the statements of that source. Where a statement held keys of another source, their number stands in place of them.
+- Below stands the question in the words of the map, with links to the entries that it rests on.
+- When a source said no, its step has the reason, and the last step says that nothing was put together.
+
+Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questionId` with the scope `data:read` ([API tokens](api-tokens.md)).
+
+### Who sees it
+
+| Who | What they see |
+| --- | --- |
+| Whoever asked | Everything. Of a source that was closed for them since, the step says only that there was one |
+| Who looks after the databases (`data.manage`) | Everything, also the name of a source that was taken out |
+| Others in the workspace of the chat | The same, as long as every source of the question is open for them, and without the numbers of a source in which each person gets their own rows. Of a question in which one source is closed for them, or which was refused before a source was asked, they see nothing |
+| Everybody else | The same answer as for an id that nobody has |
+
 ## Limits
 
 | Limit | Value |
@@ -74,8 +96,6 @@ Never kept: a row, a number of the answer, and the keys that went from one sourc
 Neither the question nor a key stands in a log line or in the audit log. The record is kept for 180 days and is in the exports ([data inventory](../privacy/data-inventory.md)).
 
 In the folder of the chat, in the workspace of the person, stand the rows of an answer as a file, as they do for a question to one database: the card and the table are drawn from it.
-
-Somebody else who looks at the record sees of it what they may see: nothing of a source that is not open for them, and no numbers of a source in which each person gets their own rows.
 
 ## A question that is sent twice
 

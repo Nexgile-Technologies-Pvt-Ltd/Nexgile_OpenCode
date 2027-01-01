@@ -13,6 +13,7 @@ import { COMPANY_MAP_FLAG, sourcesEnv } from '../../sources/env.ts'
 import { takeInWhatIsNew } from '../../sources/jobs.ts'
 import { acrossById, type AcrossRow } from '../asked.ts'
 import { askAcross, type AskingAcross, type AskedAcross } from '../ask.ts'
+import { acrossHandlers } from '../handlers.ts'
 import { acrossRunnerHandlers } from '../runner-routes.ts'
 
 export const CUSTOMERS = 400
@@ -68,7 +69,7 @@ const heldBack = (reader: string, ...tables: string[]): string => tables.map((ta
 
 export async function acrossWorld() {
   let deps!: AppDeps
-  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env) } }), openShop(), openShop()])
+  const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env) } }), openShop(), openShop()])
   await crmShop.admin.query(`
     create table sales.accounts (account_no text primary key, name text not null, region text, email text);
     create table sales.complaints (id int primary key, account_no text, state text);

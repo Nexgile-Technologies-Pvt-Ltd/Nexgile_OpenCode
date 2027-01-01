@@ -542,6 +542,8 @@ export interface QuestionPage {
   sessionId?: string
   /** Only what this person asked. */
   askedBy?: string
+  /** Only those of this part of a question over several sources. */
+  across?: InAcross
   state?: DataQuestionState
   query?: string
   after?: { at: Date; id: string }
@@ -549,12 +551,13 @@ export interface QuestionPage {
   /** Only of connections that are open for them. */
   asker: Asker
 }
-export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, sessionId, askedBy, state, query, after, limit, asker }: QuestionPage): Promise<QuestionRow[]> {
+export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, sessionId, askedBy, across, state, query, after, limit, asker }: QuestionPage): Promise<QuestionRow[]> {
   const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.questions_page')<QuestionRow>`
     select ${questionColumns(tx)} from data_questions q
     where q.org_id = ${tx.orgId} and (${connectionId ?? null}::uuid is null or q.connection_id = ${connectionId ?? null}::uuid) and (${workspaceId ?? null}::uuid is null or q.workspace_id = ${workspaceId ?? null}::uuid)
       and (${sessionId ?? null}::text is null or q.session_id = ${sessionId ?? null}::text) and (${askedBy ?? null}::uuid is null or q.user_id = ${askedBy ?? null}::uuid) and (${state ?? null}::text is null or q.state = ${state ?? null}::text)
+      and (${across?.id ?? null}::uuid is null or (q.across_id = ${across?.id ?? null}::uuid and q.part = ${across?.part ?? null}::text))
       and (q.title || ' ' || q.statement) ilike all (${textArray(words)}::text[]) and (${asker.manages} or exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id and ${isOpenFor(tx, asker)}))
       and (${after?.at ?? null}::timestamptz is null or (q.asked_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.asked_at desc, q.id desc limit ${limit}`

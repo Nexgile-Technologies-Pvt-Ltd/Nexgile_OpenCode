@@ -227,6 +227,7 @@ import { wikiHandlers } from './wiki/handlers.ts'
 import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
+import { acrossHandlers } from './company-map/across/handlers.ts'
 import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -382,6 +383,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...tunnelHandlers(deps),
     ...tunnelRunnerHandlers(deps),
     ...dataHandlers(deps),
+    ...acrossHandlers(deps),
     ...sourceHandlers(deps),
     ...companyMapHandlers(deps),
     ...companyMapGraphHandlers(deps),

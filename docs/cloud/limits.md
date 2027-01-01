@@ -264,6 +264,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `customerKey.return` (POST /api/v1/orgs/:orgId/customer-key/return) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
 | `customerKey.set` (PUT /api/v1/orgs/:orgId/customer-key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
 | `customerKey.use` (POST /api/v1/orgs/:orgId/customer-key/use) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-9 |
+| `data.across.get` (GET /api/v1/orgs/:orgId/data-questions-across/:questionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ACR-3 |
+| `data.across.ofWorkspace` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions-across) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ACR-3 |
+| `data.across.sent` (GET /api/v1/orgs/:orgId/data-questions-across/:questionId/parts/:part/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ACR-3 |
 | `data.addNote` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/notes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-5 |
 | `data.addSchedule` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.ask` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

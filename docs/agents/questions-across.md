@@ -2,7 +2,7 @@
 
 "Which customers of the CRM have open invoices in the ERP?" No single database can answer that. A **plan** says which source is asked for which part and in which order, and the parts meet in one place: the **closed process**. This page says how a plan is made, what the closed process does, what holds it back, what the limits are and what somebody reads when there is no answer. It is for the people who run a Runtime or the platform, and for developers who use it.
 
-Nothing asks it yet: the questions of an agent and of Cowork over several sources come with the next tasks of the plan (#2424, ACR-3 and ACR-4), behind their switch. Questions about one source are on [their own page](questions.md) and stay as they are.
+Cowork asks with it ([one question over several sources](../cloud/questions-over-several-sources.md), behind the switch `cloud.company_map`). The questions of an agent of the Runtime come with ACR-4 of the plan (#2424). Questions about one source are on [their own page](questions.md) and stay as they are.
 
 ## The plan
 

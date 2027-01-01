@@ -69,12 +69,18 @@ export function statementOf({ row, tables }: Place, part: PlanPart, asks: Checke
 }
 
 /** One part, as it is at this moment. */
-export const recordOf = ({ id, connection, title, keys, asks, isFirstLines }: PlanPart, places: ReadonlyMap<string, Place>): PartRecord => {
+export const recordOf = ({ id, connection, title, keys, asks, isFirstLines }: PlanPart, places: ReadonlyMap<string, Place>, parts: readonly PlanPart[]): PartRecord => {
   const { row } = places.get(connection)!
   return {
-    id, connectionId: row.id, name: row.name, title: title.slice(0, 500), waitsFor: keys?.part ?? null, isAddedUp: asks.isGrouped, isFirstLines, state: 'waiting', reason: null, message: null, rows: null, keys: null, questions: 0,
+    id, connectionId: row.id, name: row.name, title: title.slice(0, 500), waitsFor: keys?.part ?? null, by: keys && byOf(keys, parts), isAddedUp: asks.isGrouped, isFirstLines, state: 'waiting', reason: null, message: null, rows: null, keys: null, questions: 0,
     statedBytes: null, readBytes: null, usd: null, calls: null, ms: null, ownRows: false,
   }
+}
+/** The fields of the other part whose values choose the rows of this one, as people call them. */
+function byOf({ part, pairs }: NonNullable<PlanPart['keys']>, parts: readonly PlanPart[]): string {
+  const other = parts.find(({ id }) => id === part)!
+  const names = pairs.flatMap(({ field }) => other.made.find((one) => one.field === field)?.of ?? [field]).map((field) => other.fields[field]?.title ?? field)
+  return [...new Set(names)].join(', ').slice(0, 300)
 }
 const plus = (one: number | null, other: number | null): number | null => (one === null ? other : one + (other ?? 0))
 /** One more question of it has ended. */

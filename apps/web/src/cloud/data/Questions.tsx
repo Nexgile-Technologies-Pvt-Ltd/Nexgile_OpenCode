@@ -47,12 +47,13 @@ function OneQuestion({ orgId, question, isWithPeople, chatPath }: { orgId: strin
           <Pill said={endOf(question)} />
         </span>
       </button>
-      {isOpen && <div id={id} className="min-w-0 pb-3 ps-6"><Whole orgId={orgId} question={question} chatPath={chatPath} /></div>}
+      {isOpen && <div id={id} className="min-w-0 pb-3 ps-6"><WholeQuestion orgId={orgId} question={question} chatPath={chatPath} /></div>}
     </li>
   )
 }
 
-function Whole({ orgId, question: short, chatPath }: { orgId: string; question: DataQuestion; chatPath: string | null }) {
+/** One of them with all that is known of it. */
+export function WholeQuestion({ orgId, question: short, chatPath }: { orgId: string; question: DataQuestion; chatPath: string | null }) {
   const { t } = useTranslation()
   const connectionId = short.connection.id
   const read = useAnswer(isShortened(short) && connectionId !== null ? `${short.id}|${short.state}` : null, async (signal) => (await platform.call('data.question', { params: { orgId, connectionId: connectionId!, questionId: short.id } }, { signal })).question)

@@ -41,7 +41,7 @@ const LIMIT: ReadonlySet<DataReason> = new Set(['bytes', 'day', 'no_estimate', '
 const CLOSED: ReadonlySet<DataReason> = new Set(['hidden_column', 'no_table', 'no_column', 'look_at_view', 'lost_rule', 'no_right', 'rows_not_set', 'rows_no_value', 'rows_nobody', 'rows_others_read', 'rows_own_account'])
 export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (reason === null ? 'other' : AWAY.has(reason) ? 'away' : LIMIT.has(reason) ? 'limit' : CLOSED.has(reason) ? 'closed' : 'other')
 
-const NO_NUMBER = { no_rows: 'The database was asked and gave no row this time, so there is no number.', no_value: 'The database was asked and has no value for this now: for example there is nothing to add up, or nothing to divide by.' } as const
+export const NO_NUMBER = { no_rows: 'The database was asked and gave no row this time, so there is no number.', no_value: 'The database was asked and has no value for this now: for example there is nothing to add up, or nothing to divide by.' } as const
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
 const sourceOf = ({ question, answer }: Asked, manages: boolean): AnswerSource | null => {

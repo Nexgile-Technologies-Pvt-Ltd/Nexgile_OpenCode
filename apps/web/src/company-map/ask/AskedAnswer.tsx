@@ -120,7 +120,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
           said={connection && <span className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={connection.name} data-asked-source="">{connection.name}</span>}
           actions={
             <>
-              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
+              <Suspense fallback={null}><AnswerActions place={{ client: platform, orgId: place.orgId, slug: place.slug, workspaceId: null }} card={card} first={card} chat={null} onCard={() => {}} onKept={null} onWorkedOut={null} onlyKeep={t('companyMap.ask.keep')} /></Suspense>
               {place.goOn && <GoOn goOn={() => place.goOn!(answer)} />}
               {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>

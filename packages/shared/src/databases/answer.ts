@@ -238,6 +238,13 @@ function compare(first: Read, asked: AnswerSource, checked: AnswerSource, look: 
     const said = [...wrong.map(({ label, value: mine }) => `${label}: ${mine ?? 'NULL'} and ${other.get(label) ?? 'nothing'}`), ...missing.map((label) => `${label}: nothing and ${other.get(label) ?? 'NULL'}`)];
     return { isSame: false, value: last, words: `${said.length} of the rows differ, for example ${said.slice(0, 5).join('; ')}` };
   }
+  // a question in the names of the company map cannot add up its own rows, so its parts are added up here
+  const parts = checked.across && first.value !== null && rows.length > 1 && !checked.rows.isCut ? rows.map((row) => row[value] ?? null).filter((one) => one !== null) : null;
+  if (parts && parts.length > 0) {
+    const sum = sumOf(parts);
+    const isSame = isSameNumber(first.value!, sum);
+    return { isSame, value: sum, words: isSame ? `both give ${first.value}, the second one as the sum of its ${rows.length} rows` : `${first.value} and ${sum}, which is the sum of the ${rows.length} rows of the second one` };
+  }
   if (rows.length > 1) return { problem: 'The second question gave several rows without the label_column of the first one. Give it the same column, or let it count the one number.' };
   const second = rows[0]![value]!;
   if (second === null) return { problem: 'The second question gave NULL, so it proves nothing. Count in another way.' };

@@ -53,7 +53,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
   const away = Map.groupBy(tables.flatMap((table) => connectionsOf(table).flatMap((key) => { const { name, row } = places.get(key)!; return row === null ? [{ table: table.name, why: name }] : [] })), ({ why }) => why)
   return {
     tables: askable.tables.length, rules: told.rules, text: told.text, unknown: told.unknown,
-    notes: await notesFor(env, tx, who.userId, tables, places, 'words' in looksFor ? looksFor.words : ''),
+    notes: await notesFor(env, tx, who, tables, places, 'words' in looksFor ? looksFor.words : ''),
     away: [...away].map(([why, all]) => ({ tables: all.map(({ table }) => table), why })),
   }
 }
@@ -62,8 +62,8 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
 const saysMore = ({ isDisputed, scope }: KeptNote): number => (isDisputed ? 2 : scope === undefined ? 1 : 0)
 
 /** What people say about these tables, each by the name that it has in a question, and about the words. */
-async function notesFor(env: DataEnv, tx: OrgTx, userId: string, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string): Promise<ToldMap['notes']> {
-  const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now())
+async function notesFor(env: DataEnv, tx: OrgTx, { userId, readers }: Viewer & { userId: string }, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string): Promise<ToldMap['notes']> {
+  const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers)
   const said = wordsOf(words)
   const found = new Map<string, KeptNote>()
   for (const [key, { row }] of places) {

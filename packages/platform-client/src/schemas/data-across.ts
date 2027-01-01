@@ -6,13 +6,15 @@
  * GET  /api/v1/orgs/:orgId/data-questions-across/:questionId                           data.across.get           data.ask
  * GET  /api/v1/orgs/:orgId/data-questions-across/:questionId/parts/:part/questions     data.across.sent          data.ask
  *
- * A person sees their own, and whoever looks after the connections (`data.manage`) sees all. Of a source that is not open for a person any more there is no name, no number and no statement.
+ * A person sees their own, and whoever looks after the connections (`data.manage`) sees all. Who is in the workspace of a chat sees what others asked there, as long as every source of it is
+ * open for them. Of a source that is not open for a person any more there is no name, no number and no statement.
  * While `cloud.data_agent` or `cloud.company_map` is off every route answers 403 `feature_disabled`.
  */
 import { z } from 'zod'
-import { Id, Timestamp } from './common.ts'
+import { defineRoute } from '../define.ts'
+import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import { COMPANY_MAP_KINDS, CompanyMapVersionMark } from './company-map.ts'
-import { DATA_LIMITS, DATA_QUESTION_STATES, DATA_REASONS } from './data-connections.ts'
+import { DATA_LIMITS, DATA_QUESTION_STATES, DATA_REASONS, DataQuestion } from './data-connections.ts'
 
 export const DATA_ACROSS_LIMITS = {
   /** Of a question in the names of the map. */
@@ -50,6 +52,8 @@ export const DataAcrossPart = z.strictObject({
   title: z.string().max(500).nullable(),
   /** The part whose rows say what this one is asked for. */
   waitsFor: z.string().max(10).nullable(),
+  /** By which field its rows belong to those of that part, as people call it: `Customer number`. */
+  by: z.string().max(300).nullable(),
   /** Its source has added up already, or gives only the first lines. */
   isAddedUp: z.boolean(),
   isFirstLines: z.boolean(),
@@ -97,3 +101,24 @@ export const DataAcross = z.strictObject({
   at: Timestamp,
 })
 export type DataAcross = z.infer<typeof DataAcross>
+
+// ── routes ──────────────────────────────────────────────────────────────────
+
+const Org = z.strictObject({ orgId: Id })
+const OfQuestion = Org.extend({ questionId: Id })
+const at = '/api/v1/orgs/:orgId/data-questions-across/:questionId' as const
+const reads = { auth: 'session_or_token', scopes: ['data:read'], scope: 'org' } as const
+
+export const DATA_ACROSS_ROUTES = {
+  /** For the panel beside a chat, the newest first. `sessionId`: of this chat and of those that worked for it. */
+  'data.across.ofWorkspace': defineRoute({
+    id: 'data.across.ofWorkspace', method: 'GET', path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions-across', params: Org.extend({ workspaceId: Id }),
+    query: PageQuery.extend({ sessionId: z.string().min(1).max(200).optional() }), response: Page(DataAcross), auth: 'session', scope: 'org',
+  }),
+  'data.across.get': defineRoute({ id: 'data.across.get', method: 'GET', path: at, params: OfQuestion, response: z.strictObject({ question: DataAcross }), ...reads }),
+  /** What was sent to the source of a part, in the order of its questions. Where a statement held keys of the part before, their number stands in their place. */
+  'data.across.sent': defineRoute({
+    id: 'data.across.sent', method: 'GET', path: `${at}/parts/:part/questions`, params: OfQuestion.extend({ part: z.string().regex(/^p\d{1,3}$/) }), response: z.strictObject({ items: z.array(DataQuestion).max(DATA_ACROSS_LIMITS.questionsOfPart) }), ...reads,
+  }),
+} as const
+export type DataAcrossRouteId = keyof typeof DATA_ACROSS_ROUTES

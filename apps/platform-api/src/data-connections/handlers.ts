@@ -36,7 +36,8 @@ import * as store from './store.ts'
 import { connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
 
 type Routes = typeof ROUTES
-type DataRouteId = Extract<keyof Routes, `data.${string}`>
+/** But those of a question over several sources: they have a place of their own (company-map/across/handlers.ts). */
+type DataRouteId = Exclude<Extract<keyof Routes, `data.${string}`>, `data.across.${string}`>
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }

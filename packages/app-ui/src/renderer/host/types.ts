@@ -376,12 +376,17 @@ export interface HostDatabases {
   /** The same, as it is known. */
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
-  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+  Panel: ComponentType<{
+    sessionId: string | undefined
+    isWorking: boolean
+    /** ACR-3: the answer over several sources whose way somebody asked for, and how often. Null: nobody did, so the panel shows the last one. */
+    worked: { id: string; turn: number } | null
+  }>
   /**
    * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
-  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
+  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null; /** ACR-3: shows how an answer over several sources was worked out. Null: there is no panel where this answer stands. */ onWorkedOut: ((id: string) => void) | null }>
   /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
   KeptPage: ComponentType<{ pageId: string; title: string }>
 }

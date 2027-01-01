@@ -31,7 +31,7 @@ function world(question: string, { rows = 1_000, says }: { rows?: number; says: 
   if (!planned.ok) throw new Error(planned.message)
   const places = new Map<string, Place>([['crm', { row: connection('crm', rows), tables: new Map([['account', describe_('accounts')]]) }], ['erp', { row: connection('erp', rows), tables: new Map([['invoice', describe_('invoices')]]) }]])
   const part = planned.plan.parts.find((one) => one.connection === 'erp')!
-  const records = new Map(planned.plan.parts.map((one) => [one.id, recordOf(one, places)]))
+  const records = new Map(planned.plan.parts.map((one) => [one.id, recordOf(one, places, planned.plan.parts)]))
   const sent: AskOfPart[] = []
   let changes = 0
   const source = partsSource({
@@ -50,7 +50,7 @@ function world(question: string, { rows = 1_000, says }: { rows?: number; says: 
     for await (const piece of source.ask(part_, keys && { columns: pair!.columns, rule: pair!.rule, keys }, new AbortController().signal)) got.push(...piece)
     return got
   }
-  return { part, source, sent, record: records.get(part.id)!, all, changes: () => changes }
+  return { part, parts: planned.plan.parts, places, source, sent, record: records.get(part.id)!, all, changes: () => changes }
 }
 const BY_NAME = 'select a.name, sum(i.amount) as total from invoice i join account a on a.account_no = i.customer_no group by a.name'
 /** Only what belongs to some of the accounts. */
@@ -58,6 +58,14 @@ const NARROW = BY_NAME.replace(' group by', " where a.region = 'North' group by"
 const keys = (count: number, long = 6): string[] => Array.from({ length: count }, (_, at) => String(at).padStart(long, '0'))
 
 describe('the keys of a part', () => {
+  test('are called what people call the fields that they come from, and never what a column is called', () => {
+    const { part, parts, places, record } = world(NARROW, { says: () => ({}) })
+    const first = parts.find(({ keys: waits }) => waits === null)!
+    expect([record.waitsFor, record.by]).toEqual([first.id, 'account_no'])
+    const named = parts.map((one) => (one.id === record.waitsFor ? { ...one, fields: { ...one.fields, account_no: { ...one.fields.account_no!, title: 'Number of the customer' } } } : one))
+    expect(recordOf(part, places, named).by).toBe('Number of the customer')
+    expect(recordOf(first, places, parts).by).toBeNull()
+  })
   test('go into one question as long as it is not too long, and into more of them when it is, each key once', async () => {
     const few = world(NARROW, { says: () => ({ rows: 1 }) })
     await few.all(few.part, keys(1_500))

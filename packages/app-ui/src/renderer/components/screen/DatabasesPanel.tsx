@@ -8,6 +8,7 @@ import { Maximize2, Minimize2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { browserDockTabsAtom, EMPTY_DOCK_TABS } from '@/atoms/browser-dock'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
+import { workedOutAtom } from '@/atoms/worked-out'
 import type { HostDatabases } from '@/host'
 import { DockFrame } from '../browser/DockFrame'
 import { PanelButton } from './ScreenPanel'
@@ -23,6 +24,7 @@ export function DatabasesPanel({ dockId, sessionId, databases: { Panel }, leadin
   const [docks, setDocks] = useAtom(browserDockTabsAtom)
   const expanded = docks[dockId]?.expanded ?? false
   const isWorking = useAtomValue(sessionMetaMapAtom).get(sessionId ?? '')?.isProcessing ?? false
+  const worked = useAtomValue(workedOutAtom)[dockId] ?? null
   return (
     <DockFrame data-databases-panel="" role="region" aria-label={t('cloud.databases.name')} expanded={expanded} resizeLabel={t('cloud.databases.resizePanel')}>
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle px-2 py-1.5">
@@ -36,7 +38,7 @@ export function DatabasesPanel({ dockId, sessionId, databases: { Panel }, leadin
         </PanelButton>
         <PanelButton label={t('cloud.databases.closePane')} onClick={onClose}><X /></PanelButton>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3"><Panel sessionId={sessionId} isWorking={isWorking} /></div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3"><Panel sessionId={sessionId} isWorking={isWorking} worked={worked} /></div>
     </DockFrame>
   )
 }

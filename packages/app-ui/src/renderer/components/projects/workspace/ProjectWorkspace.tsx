@@ -109,6 +109,7 @@ import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/c
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
+import { WorkedOutPlace } from '@/components/databases/WorkedOutPlace'
 import { ThreadAppsProvider } from '@/components/projects/threads/ThreadApp'
 import { ThreadMachinesContext } from '@/components/projects/threads/ThreadOwnMachine'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
@@ -740,6 +741,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
     <ThreadMachinesContext.Provider value={threadMachines}>
     <ThreadAppsProvider workspaceId={workspaceId} projectSlug={slug} available={state?.appsAvailable === true} openUrl={openThreadUrl}>
+    <WorkedOutPlace dockId={browserDockId} onOpen={closePanel}>
     <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       {/* On a phone an open thread has the page to itself: its own header leads back here */}
@@ -848,6 +850,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </WorkedOutPlace>
     </ThreadAppsProvider>
     </ThreadMachinesContext.Provider>
     </MarkdownLinkScope>

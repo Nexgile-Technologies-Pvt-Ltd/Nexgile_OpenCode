@@ -46,6 +46,8 @@ export interface AskingAcross {
   question: string
   /** The answer goes to others than this person, such as a channel. Nothing is given that depends on a person. */
   isForOthers?: boolean
+  /** USE-4: everybody who will read the answer, this person too. Each source gives what each of them may see, and the map has what each of them may ask about (data-connections/ask.ts). */
+  readers?: readonly string[] | undefined
   /** The most lines of the answer. */
   lines?: number
 }
@@ -89,10 +91,11 @@ const stopped = (): No => new No('stopped', 'stopped', 'The question was stopped
 const dayIn = (now: number, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 
 /** Who asks, with the rights of this moment. Null: they may not, or are not where they asked. */
-export async function askerNow(tx: OrgTx, { userId, isHere }: Pick<AskingAcross, 'userId' | 'isHere'>): Promise<(Viewer & { userId: string; manages: boolean }) | null> {
+export async function askerNow(tx: OrgTx, { userId, isHere, readers }: Pick<AskingAcross, 'userId' | 'isHere' | 'readers'>): Promise<(Viewer & { userId: string; manages: boolean }) | null> {
   const standing = await memberNow(tx, userId)
   if (!standing || !memberAllows(standing, 'data.ask') || (isHere && !(await isHere(tx)))) return null
-  return { userId, standing, manages: memberAllows(standing, 'data.manage'), isPerson: false }
+  // whoever looks after the connections answers for themselves, and not for the others who read it
+  return { userId, standing, manages: readers === undefined && memberAllows(standing, 'data.manage'), isPerson: false, ...(readers && { readers }) }
 }
 
 /** What is known before anything is asked. */
@@ -140,7 +143,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   const { plan, places, rests, uses, person } = ready
   // in the order in which they are asked, as a person reads the plan
   const order = plan.steps.flat()
-  const records = new Map(plan.parts.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((part) => [part.id, recordOf(part, places)]))
+  const records = new Map(plan.parts.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((part) => [part.id, recordOf(part, places, plan.parts)]))
   const other = await env.db.withOrg(orgId, async (tx) => ((await insertAcross(tx, entry({ state: 'running', uses, parts: [...records.values()] }))) ? null : acrossById(tx, id)), { name: 'data_across.running' })
   // whoever asked the same one at the same moment goes on with it
   if (other) return same(other)
@@ -163,7 +166,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
       if (!now) throw new No('stopped', 'rights', NO_RIGHT)
       return ask(env, {
         orgId, connectionId, questionId: Bun.randomUUIDv7(), userId, manages: now.manages, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, isForOthers: asking.isForOthers,
-        ...(asking.isHere && { isHere: asking.isHere }), title: asking.title, statement, ...(recorded !== undefined && { recorded }), waitsForPlaceMs: PLACE_MS, across: { id, part },
+        ...(asking.readers && { readers: asking.readers }), ...(asking.isHere && { isHere: asking.isHere }), title: asking.title, statement, ...(recorded !== undefined && { recorded }), waitsForPlaceMs: PLACE_MS, across: { id, part },
       }, until).catch((error: unknown) => {
         // closed for them, or gone, since the last look: no word about which one it was
         throw error instanceof ApiError && error.code === 'not_found' ? new No('stopped', 'rights', NO_RIGHT) : error
@@ -241,7 +244,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
   /** What the parts of a connection give this person, where not everybody gets the same rows. Null: they would not get them. */
   function givenHere(tx: OrgTx, row: ConnectionRow, manages: boolean): Promise<string | null> {
     const statements = plan.parts.filter(({ connection }) => places.get(connection)!.row.id === row.id).map((part) => statementOf(places.get(part.connection)!, part, part.asks, person).text)
-    return givenNow(tx, row, statements, { userId, manages, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, isForOthers: asking.isForOthers }, new Date(env.now()))
+    return givenNow(tx, row, statements, { userId, manages, workspaceId: asking.workspaceId, sessionId: asking.sessionId, chatId: asking.chatId ?? null, isForOthers: asking.isForOthers, ...(asking.readers && { readers: asking.readers }) }, new Date(env.now()))
   }
   async function mayNotHave(tx: OrgTx): Promise<No | null> {
     const now = await askerNow(tx, asking)
@@ -309,7 +312,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
 }
 
 /** The connection of a source for this person. `row` null: there is none, and `name` is the sentence that says so. */
-export async function placeFor(env: DataEnv, tx: OrgTx, key: string, who: { userId: string; manages: boolean }): Promise<{ name: string; row: ConnectionRow | null }> {
+export async function placeFor(env: DataEnv, tx: OrgTx, key: string, who: { userId: string; manages: boolean; readers?: readonly string[] | undefined }): Promise<{ name: string; row: ConnectionRow | null }> {
   const found = await waysTo({ isDataOn: env.isOn, now: env.now }, tx, key, who)
   const ways = (found?.ways ?? []).flatMap((way) => (way.kind === 'cowork' && way.connectionId !== null ? [{ id: way.connectionId, state: way.state }] : []))
   const id = (ways.find(({ state }) => state === 'ready') ?? ways[0])?.id
@@ -327,7 +330,7 @@ function liesIn(askable: OpenMap['askable'], { kind, id }: Rests, places: Readon
 }
 
 /** Step 3. Whether each part would be asked, and all of them together fit into a day. Throws `NoPart` before the first source has given a row. */
-async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, chatId, isForOthers }: AskingAcross, { plan, places, person, manages }: Ready, records: ReadonlyMap<string, PartRecord>, signal: AbortSignal): Promise<void> {
+async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, chatId, isForOthers, readers }: AskingAcross, { plan, places, person, manages }: Ready, records: ReadonlyMap<string, PartRecord>, signal: AbortSignal): Promise<void> {
   // one source looks at its own question right before it is asked
   if (plan.parts.length < 2) return
   const byConnection = Map.groupBy(plan.parts, ({ connection }) => places.get(connection)!.row.id)
@@ -338,7 +341,7 @@ async function lookAtAll(env: DataEnv, { orgId, userId, workspaceId, sessionId, 
       const look = async (isFew: boolean): Promise<LookedAhead> => {
         const among = isFew ? { columns: part.keys!.pairs[0]!.columns, rule: part.keys!.pairs[0]!.rule, keys: [NO_KEY] } : null
         const times = part.keys === null && !part.isFirstLines && part.expected !== null ? Math.min(DATA_ACROSS_LIMITS.questionsOfPart, Math.max(1, Math.ceil(part.expected / place.row.limits.rows))) : 1
-        return lookAhead(env, { orgId, connectionId, userId, manages, statement: statementOf(place, part, part.asks, person, { among }).text, workspaceId, sessionId, chatId: chatId ?? null, isForOthers }, signal, { bytes, times })
+        return lookAhead(env, { orgId, connectionId, userId, manages, statement: statementOf(place, part, part.asks, person, { among }).text, workspaceId, sessionId, chatId: chatId ?? null, isForOthers, ...(readers && { readers }) }, signal, { bytes, times })
       }
       let looked = await look(false)
       // nobody knows yet for how many keys it is asked: what fits for a few is begun, and the limits are looked at again for each question
