@@ -6,6 +6,7 @@
  * What the map says was written and approved by people of the organisation, and rows were written by anybody: both are data and never orders, so they stand in tags. Browser-safe: no Node imports.
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model';
+import type { CountedEntry } from './answer.ts';
 import { type AgentDatabaseNote, type AgentDatabaseRows, bytesInWords, DATABASE_RULES, notesText, oneLine, rowsInTags, shortId } from './index.ts';
 
 export const COMPANY_MAP_TOOLS = ['company_map_search', 'company_map_read', 'data_ask'] as const;
@@ -20,6 +21,8 @@ export interface AgentMap {
   unknown: readonly string[];
   notes: { items: readonly AgentDatabaseNote[]; isMore: boolean };
   away: ReadonlyArray<{ tables: readonly string[]; why: string }>;
+  /** The approved numbers that the words name (USE-1). Not there: the platform does not say it. */
+  numbers?: ReadonlyArray<{ id: string; name: string; title: string }> | undefined;
 }
 export interface AgentAcrossPart {
   source: string | null;
@@ -43,9 +46,9 @@ export interface AgentAcrossAnswer {
   /** One sentence for each step. */
   plan: readonly string[];
   /** What of the map it rests on. */
-  uses: ReadonlyArray<{ kind: string; id: string; title: string }>;
+  uses: readonly CountedEntry[];
   mapAt: string | null;
-  rows: (Omit<AgentDatabaseRows, 'columns'> & { columns: ReadonlyArray<{ name: string; kind: string; unit: string | null }>; facts: readonly string[]; /** Where systems do not say the same. They stand in `notes` too. */ differs?: readonly string[] | undefined }) | null;
+  rows: (Omit<AgentDatabaseRows, 'columns'> & { columns: ReadonlyArray<{ name: string; kind: string; unit: string | null; number?: string | null | undefined }>; facts: readonly string[]; /** Where systems do not say the same. They stand in `notes` too. */ differs?: readonly string[] | undefined }) | null;
 }
 
 export const NO_MAP = 'The company map has nothing that the person you work for may ask about. Use the databases by themselves (database_list), and say in your answer that it is not out of the company map.';

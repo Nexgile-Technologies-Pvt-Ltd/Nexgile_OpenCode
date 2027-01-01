@@ -144,7 +144,12 @@ test('@slow a chat asks two sources with one question, and the panel beside it s
   await page.reload()
   await expect(answer).toBeVisible({ timeout: 60_000 })
   await expect(plan(page)).toHaveCount(0)
-  await say(page, 'Question three: is it there?')
-  await expect(page.getByText('Question three is answered.').first()).toBeVisible({ timeout: 90_000 })
-  expect(seen.at(-1)!.hasMap).toBe(false)
+  // the runner hears of a switch with its next heartbeat: a turn before that still has the tools, and the platform says no to what they ask
+  await expect(async () => {
+    const before = seen.length
+    await say(page, 'Question three: is it there?')
+    await expect.poll(() => seen.length, { timeout: 30_000 }).toBeGreaterThan(before)
+    await expect(page.getByText('Question three is answered.').first()).toBeVisible({ timeout: 30_000 })
+    expect(seen.at(-1)!.hasMap).toBe(false)
+  }).toPass({ timeout: 90_000, intervals: [5_000] })
 })

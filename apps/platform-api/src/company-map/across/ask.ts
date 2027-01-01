@@ -466,7 +466,9 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   // of numbers every table stands here, also one that is asked only when the others have answered
   const asked = question.across?.objects ?? [...new Set([...[...plans.values()].flatMap(({ parts }) => parts), ...(beside?.parts ?? [])].flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const rests = restsOn(map, question, asked)
-  return { question, askable, beside, plans, planOf, places, rests, uses: rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one) => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places) })), person: { id: userId, email }, manages: who.manages }
+  const inThings = new Set(rests.flatMap(({ kind, id }) => (kind === 'thing' ? (askable.tables.find((table) => table.id === id)?.thing?.parts.map(({ table }) => table.id) ?? []) : [])))
+  const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(askable, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }) }))
+  return { question, askable, beside, plans, planOf, places, rests, uses, person: { id: userId, email }, manages: who.manages }
 }
 
 /** The connection of a source for this person. `row` null: there is none, and `name` is the sentence that says so. */

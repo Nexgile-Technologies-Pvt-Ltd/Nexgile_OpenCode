@@ -394,6 +394,7 @@ export const DatabaseAnswerSchema = z.object({
   why: answerText('Why the number is as it is, in one or two sentences, when you found out with a question.'),
   because: answerText('Only when the two ways differ though both are right, or when there is no second way: the reason.'),
   notes: z.array(z.string()).nullable().optional().describe('The ids of the notes that you went by.'),
+  not_from_map: answerText('Only after you were told that the company map has an approved number for the question: why that one cannot answer it, in one sentence. The card shows it.'),
   does_not_say: answerText('Instead of a number: why the data does not have the answer, for example "No table has the reason of a return".'),
 });
 

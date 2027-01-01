@@ -3,7 +3,7 @@
  * card in a chat, and the pages that somebody kept. On desktop there is nothing of it: the card has its statement and its file, and a kept page says where it is.
  */
 import * as React from 'react'
-import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataPageContext } from '@nexgile/ui'
+import { type AnswerPlace, DataAnswerActionsContext, type DataAnswerActionsProps, DataAnswerEntryContext, DataPageContext } from '@nexgile/ui'
 import { pageBlock } from '@nexgile/shared/databases/answer'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { databasesOfHost, useDatabasesOffered } from '@/host'
@@ -36,7 +36,9 @@ export function DatabaseAnswers({ children }: { children: React.ReactNode }) {
   const databases = databasesOfHost()
   return (
     <DataAnswerActionsContext.Provider value={isOffered && databases ? AnswerActions : null}>
-      <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+      <DataAnswerEntryContext.Provider value={databases?.useMapEntry() ?? null}>
+        <DataPageContext.Provider value={databases?.KeptPage ?? null}>{children}</DataPageContext.Provider>
+      </DataAnswerEntryContext.Provider>
     </DataAnswerActionsContext.Provider>
   )
 }

@@ -121,9 +121,13 @@ describe('who sees it', () => {
     expect(all.map(({ text }) => text).join('\n')).not.toMatch(/ERP|nvoice|turnover|debtor/i)
     // their own stays theirs, without the source that is closed
     const mine = (await a.ask(BY_REGION)).question.id
+    const customerIn = async () => (await ofOne(a.editor, mine)).map.uses.find(({ kind }) => kind === 'thing')
+    expect(await customerIn()).toMatchObject({ id: 'customer', sources: 2, approvedAt: expect.any(String) })
     await a.set(a.erp, { audience: { of: 'people', people: [mia.userId] } })
     const less = await ofOne(a.editor, mine)
     const closed = less.parts.find(({ connection }) => connection === null)!
+    // in how many sources it lies is said of those that they may ask
+    expect(await customerIn()).toMatchObject({ sources: 1 })
     expect(closed).toMatchObject({ title: null, by: null, rows: null, keys: null, questions: 0, bytes: null, ms: null, message: null })
     expect((await get(a.editor, at(mine, `/parts/${closed.id}/questions`))).status).toBe(404)
     expect((await get(a.editor, at(mine, `/parts/${less.parts.find(({ connection }) => connection !== null)!.id}/questions`))).status).toBe(200)

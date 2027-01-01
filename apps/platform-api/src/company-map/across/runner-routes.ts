@@ -42,10 +42,11 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
           const who = await askerNow(tx, { userId: body.personId, isHere: (now) => isIn(now, workspaceId, body.personId) })
           const told = who && (await tellMap(env, tx, who, body.what === 'search' ? { words: body.words } : { names: body.names }))
           if (!told) return NO_MAP
-          const { notes, text, away, ...more } = told
+          const { notes, text, away, meant, ...more } = told
           return {
             ...more, text: text.slice(0, RUNNER_MAP_LIMITS.textChars), away: away.slice(0, 50).map(({ tables, why }) => ({ tables: tables.slice(0, 200), why: why.slice(0, 1_000) })),
             notes: { items: notes.items.slice(0, RUNNER_DATA_LIMITS.notes).map((note) => noteFor({ ...note, fits: true })), isMore: notes.isMore },
+            numbers: meant.numbers.slice(0, RUNNER_MAP_LIMITS.meanings).map(({ id, name, title }) => ({ id, name, title })),
           }
         }, { name: 'data_across.map_of_session' })
       },
@@ -91,7 +92,7 @@ export function answerFor({ question, answer }: AskedAcross, { userId, manages }
     parts: parts.map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
     plan: answer?.plan ?? [],
     rows: answer && {
-      columns: answer.columns.map(({ title, kind, unit }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: [...answer.differs.map((one) => one.slice(0, 2_000)), ...answer.notes].slice(0, 100), ...(answer.differs.length > 0 && { differs: answer.differs.map((one) => one.slice(0, 2_000)).slice(0, 20) }),
+      columns: answer.columns.map(({ title, kind, unit, number }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit, number })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: [...answer.differs.map((one) => one.slice(0, 2_000)), ...answer.notes].slice(0, 100), ...(answer.differs.length > 0 && { differs: answer.differs.map((one) => one.slice(0, 2_000)).slice(0, 20) }),
     },
   }
 }

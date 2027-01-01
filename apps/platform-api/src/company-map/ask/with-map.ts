@@ -122,6 +122,7 @@ function sourceOf(asked: AskedAcross, { userId, manages, readers }: AskingMap, i
     id: answer.id, connection: sourcesOf(answer).join(', '), statement: asked.question.question, at: asked.question.at.toISOString(), tables: [], bytes: bytesOf(answer), usd: usdOf(answer), across: { id: answer.id },
     rows: isCount ? { ...rest, columns: [{ name: HOW_MANY, kind: 'integer', unit: null }], rows: [[String(lines.length)]], isCut: false }
       : { ...rest, rows: inWords(asked.answer!), isCut: isCut && !isWhole(asked) },
+    uses: answer.uses, mapAt: answer.mapAt,
   }
 }
 /** What was read of a source that does not give everybody the same rows. Which ones these are, the source knows. */

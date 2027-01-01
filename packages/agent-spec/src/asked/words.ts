@@ -41,6 +41,12 @@ export class Question {
     return parts.length === 1 ? [...this.words].some((one) => isFormOf(one, parts[0]!)) : this.text.includes(` ${parts.join(' ')} `)
   }
 
+  /** Of one word that is made of several, the last one: "Jahresumsatz" is an "Umsatz", and "Umsatzsteuer" is none. */
+  hasHead(word: string): boolean {
+    const [head, ...others] = wordsOf(word)
+    return head !== undefined && others.length === 0 && head.length >= 5 && [...this.words].some((one) => one.length - head.length > 2 && one.endsWith(head))
+  }
+
   /** How well each of them fits. A word that all of them have tells them not apart. `isEnough`: it says all the same that they are about the same thing as the question. */
   fits(all: ReadonlyArray<readonly Term[]>, isEnough = all.length === 1): number[] {
     const sums = all.map(() => 0)

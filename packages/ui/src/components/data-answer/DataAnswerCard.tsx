@@ -1,18 +1,19 @@
 /**
  * The answer to a question about data (WIS-5, docs/cloud/data-questions.md): the number with its unit, the time it is about, the change, a chart, why, the statement,
  * what it read, and the notes that it went by. It says whether the number was counted in two ways, in words and not by colour alone. The same card stands in a chat
- * and on a page that was kept; what can be done with it is given from outside (`actions`).
+ * and on a page that was kept; what can be done with it is given from outside (`actions`). With the company map it says what of it counted (USE-1): the program knows that, and never a model.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
-import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import { BadgeCheck, ChevronRight, Download, FileSpreadsheet, FileText } from 'lucide-react'
+import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
 import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
 import { csvFileText } from '../charts/chart-spec'
 import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table-export'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
+import { DataAnswerEntryContext } from './actions'
 import { AnswerChart } from './AnswerChart'
 import { changeOf, isSafe, numberInWords, priceInWords, sizeInWords, unitBeside } from './answer-format'
 
@@ -40,7 +41,10 @@ const OPEN_LINES = 12
 export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatementClosed = false, className }: DataAnswerCardProps) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
-  const { kind, value, unit, check, points, why, notes } = card
+  const { kind, value, unit, check, points, why } = card
+  const isReadable = React.useContext(DataAnswerEntryContext) !== null
+  // what an entry says stands behind its name, where somebody can press on it
+  const notes = card.notes.filter(({ entry }) => entry === undefined || !isReadable || !card.counted?.some((one) => `${one.kind}/${one.id}` === entry))
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const beside = unitBeside(unit)
@@ -63,17 +67,20 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
           </div>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {said}
-            {kind !== 'nothing' && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
+            {card.checkedNumber !== undefined && <span className="inline-flex items-center gap-1 rounded-full bg-success-tint px-2.5 py-0.5 text-caption font-medium text-success" data-answer-checked-number={card.checkedNumber}><BadgeCheck aria-hidden className="size-3.5" />{t('dataAnswer.checkedNumber')}</span>}
+            {kind !== 'nothing' && !(card.checkedNumber !== undefined && check.state === 'none') && <span className={cn('rounded-full px-2.5 py-0.5 text-caption font-medium', CHECKS[check.state])} data-answer-check={check.state}>{t(`dataAnswer.check.${check.state}`)}</span>}
           </span>
         </div>
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
+        {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
         {card.differs && card.differs.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} />}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
         {check.state === 'differs' && check.value !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t('dataAnswer.other', { value: numberInWords(check.value, unit, language) })}{check.because !== null && ` ${check.because}`}</div>}
         {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
-        {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed} isOfMap={card.across !== undefined} />}
+        {card.counted && <Counted counted={card.counted} at={card.mapAt ?? card.askedAt} />}
+        {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed || card.counted !== undefined} isOfMap={card.across !== undefined} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
             {actions}
@@ -88,6 +95,53 @@ export function DataAnswerCard({ card, actions, said, hasTitle = false, isStatem
         </div>
       )}
     </figure>
+  )
+}
+
+const inWords = (titles: readonly string[], language: string): string => new Intl.ListFormat(language, { type: 'conjunction' }).format(titles)
+
+/** The company has approved numbers for this question, and the agent took none of them. */
+function NotTaken({ notTaken: { numbers, why } }: { notTaken: NonNullable<AnswerCard['notTaken']> }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <div className="rounded-md bg-info-tint px-3 py-2 text-label wrap-anywhere" data-answer-not-taken={numbers.map(({ id }) => id).join(' ')}>
+      {t('dataAnswer.notTaken', { count: numbers.length, titles: inWords(numbers.map(({ title }) => title), i18n.resolvedLanguage ?? i18n.language) })}{why !== null && ` ${t('dataAnswer.notTakenWhy', { why })}`}
+    </div>
+  )
+}
+
+const PILL = 'inline-flex min-h-7 max-w-full items-center rounded-full bg-accent-tint px-2.5 py-0.5 text-start text-label-sm font-medium text-accent wrap-anywhere pointer-coarse:min-h-11'
+/** What of the company map counted. Where the host can read the map, each of them opens what it says and who approved it. */
+function Counted({ counted, at }: { counted: readonly CountedOnCard[]; at: string | null }) {
+  const { t, i18n } = useTranslation()
+  const Entry = React.useContext(DataAnswerEntryContext)
+  const id = React.useId()
+  const [open, setOpen] = React.useState<string | null>(null)
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const nameOf = ({ kind, id: entry }: CountedOnCard) => `${kind}/${entry}`
+  const labelOf = ({ title, sources = 0 }: CountedOnCard) => (sources > 1 ? t('dataAnswer.countedIn', { title, number: new Intl.NumberFormat(language).format(sources) }) : t('dataAnswer.countedApproved', { title }))
+  const shown = counted.find((one) => nameOf(one) === open)
+  const isNew = counted.filter((one) => one.isNew)
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-answer-counted="">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span id={id} className="text-label-sm text-secondary">{t('dataAnswer.counted')}</span>
+        <ul role="list" aria-labelledby={id} className="contents">
+          {counted.map((one) => {
+            const name = nameOf(one)
+            return (
+              <li key={name} className="flex min-w-0" data-counted={name}>
+                {Entry
+                  ? <button type="button" dir="auto" aria-expanded={open === name} aria-controls={open === name ? `${id}-entry` : undefined} onClick={() => setOpen(open === name ? null : name)} className={cn(PILL, 'hover:bg-accent-tint-strong focus-visible:outline-2 focus-visible:outline-focus-ring', open === name && 'ring-1 ring-accent')}>{labelOf(one)}</button>
+                  : <span dir="auto" className={PILL}>{labelOf(one)}</span>}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+      {Entry && shown && <div id={`${id}-entry`} className="min-w-0 rounded-md border border-subtle bg-sunken px-3 py-2" data-counted-open={open!}><Entry key={open} entry={shown} at={at} /></div>}
+      {isNew.length > 0 && <div className="text-label-sm text-secondary wrap-anywhere" data-answer-new="">{t('dataAnswer.isNew', { titles: inWords(isNew.map(({ title }) => title), language) })}</div>}
+    </div>
   )
 }
 

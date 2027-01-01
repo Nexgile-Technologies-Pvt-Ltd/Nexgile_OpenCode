@@ -71,6 +71,14 @@ export const DataAnswerCard = z.strictObject({
   across: z.strictObject({ id: Id }).optional(),
   /** There is a company map, and this statement is not out of it. */
   outsideMap: z.literal(true).optional(),
+  /** What of the company map it rests on (USE-1). `isNew`: approved after the last answer of the chat that rested on it. */
+  counted: z.array(z.strictObject({ kind: z.string().max(40), id: z.string().max(200), title: z.string().max(300), approvedAt: z.string().max(40).optional(), sources: z.number().int().min(0).optional(), isNew: z.literal(true).optional() })).max(40).optional(),
+  /** When the version of the map was approved with which it was asked. */
+  mapAt: z.string().max(40).optional(),
+  /** The approved number of the map that stands there as it is. */
+  checkedNumber: z.string().max(200).optional(),
+  /** Approved numbers that the question names and that were not taken. */
+  notTaken: z.strictObject({ numbers: z.array(z.strictObject({ id: z.string().max(200), title: z.string().max(300) })).max(20), why: Text.nullable() }).optional(),
 })
 export type DataAnswerCard = z.infer<typeof DataAnswerCard>
 

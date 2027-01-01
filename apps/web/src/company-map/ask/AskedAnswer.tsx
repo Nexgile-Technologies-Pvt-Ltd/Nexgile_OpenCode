@@ -2,13 +2,13 @@
  * One question of Ask and what came of it (USE-10, docs/cloud/company-map-ask.md): what is done now, the number on its card with what can be done next, or why there is
  * none and what can be asked instead. The page of Ask and the chat of Cowork show the same.
  */
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, MessageSquareWarning, MoveRight } from 'lucide-react'
 import type { MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
-import { ANSWER_BUTTON, DataAnswerCard } from '@nexgile/ui/data-answer'
+import { ANSWER_BUTTON, DataAnswerCard, DataAnswerEntryContext, type DataAnswerEntryProps } from '@nexgile/ui/data-answer'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { withCoworkStrings } from '../../app-strings'
 import { WhyNot } from '../../cloud/data/kept-parts'
@@ -23,6 +23,7 @@ const MessageRuleBeforeSend = lazy(() => import('@/components/app-shell/input/st
 const AnswerActions = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/AnswerActions')))
 const WorkedOutBelow = lazy(withCoworkStrings(i18n, () => import('../../cloud/data/WorkedOut')))
 const WrongDialog = lazy(() => import('./WrongDialog'))
+const FromTheMap = lazy(() => import('../chat/FromTheMap'))
 
 export interface AskedPlace {
   orgId: string
@@ -113,12 +114,14 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
   const { t } = useTranslation()
   const [isWrong, setWrong] = useState(false)
   const [isWorkedOut, setWorkedOut] = useState(false)
+  const { orgId, slug } = place
+  const Entry = useMemo(() => function EntryOfMap(props: DataAnswerEntryProps) { return <Suspense fallback={null}><FromTheMap show="entry" place={{ client: platform, orgId, slug }} {...props} /></Suspense> }, [orgId, slug])
   const { card, connection, result, reasons, closest, which, no } = answer
   if (result === 'card' && card) {
     const from = connection?.name ?? card.connection
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-asked-answer="">
-        <DataAnswerCard
+        <DataAnswerEntryContext.Provider value={Entry}><DataAnswerCard
           card={card} hasTitle isStatementClosed
           // with the company map it can be out of several sources, which the card names
           said={from !== '' && <span dir="auto" className="max-w-60 truncate rounded-full bg-fill-selected px-2.5 py-0.5 text-caption font-medium text-secondary" title={from} data-asked-source="">{from}</span>}
@@ -129,7 +132,7 @@ function Answer({ book, asked: { id }, answer, place, onAsk, onWrong, onWritten 
               {connection && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => { onWrong(); setWrong(true) }} data-this-is-wrong=""><MessageSquareWarning aria-hidden="true" />{t('companyMap.ask.wrong')}</button>}
             </>
           }
-        />
+        /></DataAnswerEntryContext.Provider>
         {isWorkedOut && card.across && <Suspense fallback={null}><WorkedOutBelow place={{ client: platform, orgId: place.orgId, slug: place.slug }} id={card.across.id} /></Suspense>}
         {isWrong && connection && (
           <Suspense fallback={null}>
