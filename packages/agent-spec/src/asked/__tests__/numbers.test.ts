@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { company, number, object } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, type CheckedQuestion, checkQuestion, exampleOf, OWN_DAY, rulesFor, shapeOf, tellNamed, tellTables } from '../index.ts'
+import { type Askable, askableOf, type CheckedQuestion, checkQuestion, exampleOf, factsOf, OWN_DAY, rulesFor, shapeOf, tellNamed, tellTables } from '../index.ts'
 
 const CONNECTIONS = ['crm', 'erp', 'support', 'warehouse']
 const askable = (map: MapForNumbers = company(), { roles = ['sales'], ids = Object.keys(map.objects), connections = CONNECTIONS }: { roles?: string[]; ids?: string[]; connections?: string[] } = {}): Askable =>
@@ -66,6 +66,14 @@ describe('a query about a number over several sources', () => {
     expect(wanted('SELECT orders, orders + 1, round(orders / 7, 2) FROM order HAVING orders > 3 ORDER BY orders DESC')).toHaveLength(1)
   })
 
+  test('is added up over the lines of an answer only when it is a single sum, and two times are compared by its own day', () => {
+    const facts = (query: string, lines: string[][]) => factsOf(asked(query), lines, false)
+    expect(facts('SELECT region, turnover, claims_per_thousand FROM customer GROUP BY region', [['East', '100.00', '2'], ['North', '250.50', '4'], ['South', '50.00', '9']])).toEqual([
+      'Turnover of all 3 lines together: 400.50 EUR.', 'Turnover is highest for North (250.50 EUR, which is 62.5 % of all) and lowest for South (50.00 EUR).',
+    ])
+    expect(facts("SELECT date_trunc('quarter'), orders FROM order WHERE during('2025-Q1', '2026-Q1') GROUP BY 1", [['2025-Q1', '40'], ['2026-Q1', '50']]).join(' ')).toContain('10 more, which is 25 %')
+  })
+
   test('chooses the rows of every sum, each along its own way', () => {
     expect(wanted("SELECT claims_per_thousand FROM customer c WHERE c.region = 'North' AND (c.country = 'DE' OR NOT c.is_test)")).toEqual([{ id: 'claims-per-thousand', where: ['p0:account,buyer', 'p1:account,buyer'] }])
     const { across, where } = asked("SELECT turnover FROM customer c JOIN order o ON o.buyer_no = c.account_no AND o.channel = 'web' WHERE c.region = 'North'")
@@ -82,6 +90,42 @@ describe('a query about a number over several sources', () => {
     const found = check('SELECT channel, kilos FROM order GROUP BY channel', askable(map))
     expect(found.ok && found.question).not.toHaveProperty('across')
     expect(found.ok && found.question.used.numbers).toEqual(['kilos'])
+  })
+
+  describe('numbers of single tables', () => {
+    const map = company()
+    map.numbers = { // none of them is over a thing
+      kilos: number('kilos', { title: 'Kilos', object: 'order', formula: 'sum(weight)', day: 'ordered_on', unit: 'kg' }),
+      letters: number('letters', { title: 'Letters', object: 'letter', formula: 'count()', day: 'written_at', unit: 'letters' }),
+    }
+    const over = askable(map)
+    test('stand beside each other when they are of several tables, and each brings its own rows', () => {
+      expect(wanted('SELECT region, kilos, letters FROM customer GROUP BY region', over)).toEqual([{ id: 'kilos', by: ['account.region'] }, { id: 'letters', by: ['account.region'] }])
+      expect(wanted("SELECT date_trunc('month'), kilos / letters AS each WHERE during('2026') GROUP BY 1", over)).toEqual([{ id: 'kilos', day: 'month', days: ['2026-01-01/2026-12-31'] }, { id: 'letters', day: 'month', days: ['2026-01-01/2026-12-31'] }])
+      // one alone that is not in FROM, which was refused before
+      expect(wanted('SELECT region, kilos FROM customer GROUP BY region', over)).toEqual([{ id: 'kilos', by: ['account.region'] }])
+      expect(rulesFor(over)).toContain('Numbers of the company may stand beside each other')
+      map.numbers = { kilos: map.numbers['kilos']! }
+      expect(rulesFor(askable(map))).not.toContain('beside each other, also when')
+    })
+    test('are an ordinary query whenever they were one', () => {
+      for (const query of ['SELECT letters', 'SELECT channel, kilos FROM order GROUP BY channel', 'SELECT c.region, kilos FROM customer c JOIN order o ON o.buyer_no = c.account_no GROUP BY c.region']) {
+        const found = check(query, over)
+        expect([query, found.ok && found.question.across]).toEqual([query, undefined])
+      }
+      // and a package for one database knows nothing of this
+      const { overThings: _, ...alone } = over
+      expect(refused('SELECT kilos, letters FROM order', alone)).toContain('"letters" is worked out from letter, which is not in this query.')
+    })
+    test('say what is wrong', () => {
+      expect(refused('SELECT regin, kilos, letters FROM customer GROUP BY regin', over)).toContain('Did you mean region?')
+      expect(refused('SELECT kilos, letters, sum(pieces) FROM order_line', over)).toContain('"sum" goes through the rows of a table')
+      // one number: the query lacks its table, and that is what it hears
+      expect(refused('SELECT kilos, sum(pieces) FROM order_line', over)).toContain('"kilos" is worked out from order, which is not in this query.')
+      const { objects } = map
+      const closed = askable({ ...map, objects: { ...objects, letter: { ...objects['letter']!, questions: { ...objects['letter']!.questions!, rows: [{ who: 'role:finance', all: true }] } } }, numbers: { ...over.overThings!.map.numbers } })
+      expect(refused('SELECT kilos, letters FROM order', closed)).toBe('no_rows: The person who asks may see no row of "Letters". Say so, and do not look for another way.')
+    })
   })
 
   test('has one shape for the same question with other values', () => {
@@ -157,6 +201,13 @@ describe('whoever may not ask every source', () => {
     expect(refused('SELECT region, sold FROM customer GROUP BY region', askable(map))).toContain('no_rows: "Sold" leads to "region" over a source that the person who asks may not ask.')
   })
 
+  test('gets no number that only passes a closed table on its way, and its tables name that one too', () => {
+    // from a line over its order and the buyer of the ERP to the region of the CRM
+    const north = (map: ReturnType<typeof company>) => { map.numbers['sold-north'] = number('sold-north', { title: 'Sold in the North', thing: 'product', formula: 'sum(order_line.pieces)', where: 'customer.region == "North"' }); return askable(map) }
+    expect(asked('SELECT sold_north', north(company())).across.objects).toEqual(['account', 'buyer', 'order', 'order-line'])
+    for (const id of ['order', 'buyer', 'account', 'order-line']) expect([id, refused('SELECT sold_north', north(closed(id)))]).toEqual([id, expect.stringContaining('no_rows: "Sold in the North" is made of several sources')])
+  })
+
   test('hears that they see only some rows, of each table that is asked', () => {
     const map = company()
     map.objects['account'] = { ...map.objects['account']!, questions: { ...map.objects['account']!.questions!, rows: [{ who: 'role:sales', where: 'country == "DE"' }] } }
@@ -221,7 +272,7 @@ describe('what a model is told', () => {
   })
 
   test('rules about them only where there is one that somebody may ask', () => {
-    expect(rulesFor(askable())).toContain('Some numbers of the company are made of several systems')
+    expect(rulesFor(askable())).toContain('Numbers of the company may stand beside each other')
     const none = company()
     for (const id of Object.keys(none.objects)) none.objects[id] = { ...none.objects[id]!, questions: { ...none.objects[id]!.questions!, rows: [{ who: 'role:finance', all: true }] } }
     expect(rulesFor(askable(none))).not.toContain('made of several systems')

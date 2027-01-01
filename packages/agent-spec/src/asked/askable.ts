@@ -3,7 +3,7 @@
  * not exist for the model, and `check.ts` says no to it.
  */
 import type { Expr } from '../expr/tree.ts'
-import { type AcrossNumber, checkAcross, checkNumber, checkRows, isNever, type Columns, type MapForNumbers, Reach } from '../meanings/index.ts'
+import { type AcrossNumber, checkAcross, checkNumber, checkRows, isNever, isObjectPlace, type Columns, type MapForNumbers, placeId, Reach, type Step } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
@@ -181,8 +181,10 @@ function overThings(entries: MapEntries, ids: readonly string[], things: MapForN
   })
   return { numbers, map, reach }
 }
-/** Every table that is asked for it. */
-export const objectsOfNumber = ({ parts }: Pick<AcrossNumber, 'parts'>): string[] => [...new Set(parts.flatMap((part) => [part.object, ...part.ways.keys(), ...(part.with ? [part.with.object] : [])]))]
+/** Every table that is asked for it, also one that it only passes on its way. */
+export const objectsOfNumber = ({ parts }: Pick<AcrossNumber, 'parts'>): string[] =>
+  [...new Set(parts.flatMap((part) => [part.object, ...[...part.ways.values()].flatMap(objectsOnWay), ...(part.with ? [part.with.object] : [])]))]
+export const objectsOnWay = (way: readonly Step[]): string[] => way.flatMap(({ from, to }) => [from, to]).filter(isObjectPlace).map(placeId)
 
 /** A link that somebody made for a thing comes before one that goes to its part in one source. */
 function linksOfThings(links: MapEntries['links'], tables: ReadonlyMap<string, AskableTable>, isInUse: InUse, things: Readonly<Record<string, MapThing>>, plain: readonly AskableLink[]): AskableLink[] {

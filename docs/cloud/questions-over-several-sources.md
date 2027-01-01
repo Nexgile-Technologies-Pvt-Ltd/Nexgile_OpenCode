@@ -20,6 +20,19 @@ person may see is not in the question.
 6. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
    in the meantime, there is no answer, and the sentence says so.
 
+## Numbers that are made of several sources
+
+"Claims for every 1,000 orders", the turnover with the customers of a region that only the CRM knows, or the turnover beside the complaints of each region: a question about such
+[numbers of the map](../agents/questions.md#a-number-over-several-sources) is asked like every other one, and everything on this page holds for it. Two things are different inside:
+
+- **Each sum has a plan of its own**, so that no row counts twice, and a program puts the sums together. All of them are one question: one line in the record with the parts of all
+  plans, one look at all sources before the first one is asked, and one answer or none.
+- **Some parts are known only when others have answered.** An amount in two currencies is asked for once more, by month and currency, together with the rates. Such a part is looked at right
+  before it is asked, and then stands in the record like the others.
+
+Whoever may not ask one of the sources gets no number, and the sentence names the number and not the source. The record also names what the number is made of: the other numbers, links and
+things behind it. When one of these entries is changed while the question runs, there is no answer.
+
 ## All or nothing
 
 One part without an answer, and there is no number. The sentence names the source and its reason: "ERP" gave no answer, so there is none to the whole question. What the other sources gave
@@ -78,7 +91,7 @@ Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questi
 | Limit | Value |
 | --- | --- |
 | Letters of a question | 6,000 |
-| Parts of a question | 20 |
+| Parts of a question | 20, and 60 in all for numbers that are made of several sources |
 | Words that are looked up in the map at once | 2,000 letters |
 | Tables that are read at once | 10 |
 | Questions to one source for one part | 60. A source gives so many rows at once as its connection says, and a part that needs more comes in portions |

@@ -2,6 +2,12 @@
 import { listed } from './expand.ts'
 import type { Plan, PlanPart } from './types.ts'
 
+/** The plans of a question about numbers that are made of several sources: each of their sums has one. */
+export function tellPlans(plans: readonly Plan[], nameOf?: (connection: string) => string): string[] {
+  const each = plans.flatMap((plan) => { const all = tellPlan(plan, nameOf); return plan.last === null ? all : all.slice(0, -1) })
+  return [...new Set(each), 'Each sum is worked out by itself, so that no row counts twice. At the end a program puts the sums together, and nothing of the rows is kept.']
+}
+
 /** One sentence for each part, in the order in which they are asked. `nameOf`: what people call a connection. */
 export function tellPlan({ parts, steps, last }: Plan, nameOf: (connection: string) => string = (connection) => connection): string[] {
   const byId = new Map(parts.map((part) => [part.id, part]))

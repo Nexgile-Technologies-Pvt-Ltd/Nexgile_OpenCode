@@ -15,7 +15,7 @@ import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
 import { closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsOfNumber, sourceNames, tablesOfNumber, type Node } from './needs.ts'
+import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
 import { newVersion } from './quality/gate-store.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
@@ -313,7 +313,7 @@ function columnsOf(entry: CompanyEntry, objects: ReadonlyMap<string, Node>) {
 }
 
 const namesOf = (kind: CompanyMapKind, contents: readonly EntryContent[], known: ReadonlyMap<string, Node>): string[] =>
-  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...(kind === 'number' ? tablesOfNumber(one, known) : [])].map(nameOf)))]
+  [...new Set(contents.flatMap((one) => [...namesIn(kind, one, known), ...tablesBehind(kind, one, known)].map(nameOf)))]
 
 /** The columns of an object, for the queries that name it. */
 const fieldsOf = (tx: OrgTx, kind: SqlFragment, content: SqlFragment) => tx.fragment`case when ${kind} = 'object' and json_typeof(${content}->'fields') = 'object' then (select jsonb_agg(lower(f)) from json_object_keys(${content}->'fields') f) end as fields`
@@ -341,13 +341,21 @@ async function readNodes(tx: OrgTx, table: MapTable, names: readonly string[]): 
  * objects. Entries that come in together know each other.
  */
 async function objectsOf(tx: OrgTx, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Map<string, Node>> {
-  const numbers = entries.filter(({ kind, content }) => kind === 'number' && typeof content.thing === 'string')
+  const overThings = entries.filter(({ kind, content }) => kind === 'example' || (kind === 'number' && typeof content.thing === 'string'))
   const here = asNodes(entries.filter(({ kind }) => kind === 'object' || kind === 'thing'))
-  const known = await readNodes(tx, table, [...new Set([...entries.filter(({ kind }) => kind === 'thing' || kind === 'example' || kind === 'match'), ...numbers].flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
+  const known = await readNodes(tx, table, [...new Set([...entries.filter(({ kind }) => kind === 'thing' || kind === 'match'), ...overThings].flatMap(({ kind, content }) => namesIn(kind, content)).map(nameOf))])
   for (const [name, node] of here) known.set(name, node)
-  const more = [...new Set(numbers.flatMap(({ content }) => partsOfNumber(content, known)))].filter((name) => !known.has(name))
+  const more = [...new Set(overThings.flatMap(({ kind, content }) => partsBehind(kind, content, known)))].filter((name) => !known.has(name))
   for (const [name, node] of await readNodes(tx, table, more)) known.set(name, node)
   return known
+}
+
+/** The entries that this one names, as far as they are open, and what `namesIn` has to know to say which these are: for a query over a thing also the columns of its objects. */
+export async function readNamed(tx: OrgTx, kind: CompanyMapKind, content: EntryContent, open: OpenSources): Promise<{ rows: MapRow[]; known: Map<string, Node> }> {
+  const rows = await readEntries(tx, namesIn(kind, content), open)
+  const known = asNodes(rows.map(({ entry }) => entry))
+  if (kind === 'example') for (const [name, node] of asNodes((await readEntries(tx, partsBehind(kind, content, known).filter((name) => !known.has(name)).map(keyOfName), open)).map(({ entry }) => entry))) known.set(name, node)
+  return { rows, known }
 }
 
 /** What the objects need that the parts of things are of, to say which parts somebody sees. */

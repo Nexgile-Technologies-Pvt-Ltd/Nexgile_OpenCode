@@ -6,7 +6,7 @@ import type { Expr, Spot } from '../expr/tree.ts'
 import { allOf, type AskedNumber, columnsIn, partsOf } from '../meanings/index.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { parseQuery, type AskedExpr, type AskedJoin, type AskedQuery } from './parse.ts'
-import { checkNumbers } from './numbers.ts'
+import { checkBeside, checkNumbers } from './numbers.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
@@ -129,7 +129,8 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const overThings = checkNumbers(text, parsed.query, askable, options)
   if (overThings) return overThings
   const first = new Check(text, parsed.query, askable, options, null).run()
-  if (!first.ok || first.always === null) return first
+  if (!first.ok) return checkBeside(text, parsed.query, askable, options, first)
+  if (first.always === null) return first
   // what holds for every number of the query is a condition of its rows, so that an index can help and no group stands there with nothing in it
   return new Check(text, parsed.query, askable, options, first.always).run()
 }

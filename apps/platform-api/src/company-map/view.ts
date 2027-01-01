@@ -17,7 +17,7 @@ import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources,
 import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
-import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
+import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
 import type { VersionAt } from './versions/store.ts'
 
 /** Somebody who looks at the map, and what has to be known about the map for it. */
@@ -142,8 +142,9 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const proposals = await openProposals(tx, open, entry)
   const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, isCut)
   const nameFor = await namesOfPeople(tx, [...(row.approvers ?? []), row.leaving?.by ?? null])
-  const there = new Map((await readEntries(tx, namesIn(key.kind, content), open)).map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
-  const names = namesIn(key.kind, content, asNodes([...there.values()].map((other) => other.entry)))
+  const { rows, known } = await readNamed(tx, key.kind, content, open)
+  const there = new Map(rows.map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
+  const names = namesIn(key.kind, content, known)
   return {
     ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
     revision: row.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : row.digest, updatedAt: row.updatedAt.toISOString(),

@@ -6,7 +6,8 @@
  */
 import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries } from '@nexgile/agent-spec/asked'
+import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf } from '@nexgile/agent-spec/asked'
+import { isObjectPlace, placeId, type Step } from '@nexgile/agent-spec/meanings'
 import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
@@ -78,16 +79,30 @@ const seenBySource = (table: AskableTable): AskableTable => ({
 
 /** The objects in whose tables the rows of a question lie: of a thing, those of its parts. */
 export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: CheckedQuestion): AskableTable[] {
+  // the tables of numbers that are made of several sources are those of their sums, whatever the query names
+  if (question.across) { const all = everyObjectOf(tables); return question.across.objects.flatMap((id) => all.get(id) ?? []) }
   const named = new Set(everyTableOf(question).map(({ id }) => id))
   const objects = tables.filter(({ id }) => named.has(id)).flatMap((table) => (table.thing ? table.thing.parts.map(({ table: part }) => part) : [table]))
   return [...new Map(objects.map((table) => [table.id, table])).values()]
+}
+
+/** The entries over which a question about numbers of several sources goes, though it does not name them: the numbers in a number, and the links and things on the way of each sum. */
+function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
+  if (!across) return []
+  const ways = across.asked.flatMap(({ number, wanted }): Array<readonly Step[]> => [
+    ...number.parts.flatMap((part) => [...part.ways.values()]), ...wanted.splits.flatMap((split) => [...split.ways.values()]), ...[...(wanted.where?.ways.values() ?? [])].flatMap((ways) => [...ways.values()]),
+  ])
+  return [
+    ...across.asked.flatMap(({ number }) => number.numbers.map((id) => ({ kind: 'number', id }) as const)),
+    ...ways.flat().flatMap(({ from, to, link }) => [...(link === null ? [] : [{ kind: 'link', id: link } as const]), ...[from, to].flatMap((place) => (isObjectPlace(place) ? [] : [{ kind: 'thing', id: placeId(place) } as const]))]),
+  ]
 }
 
 /** What an answer rests on: the things and links that the question names, the numbers, and the objects that were asked. */
 export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries'>, question: CheckedQuestion, asked: readonly string[]): Rests[] {
   const things = everyTableOf(question).flatMap(({ id }) => (askable.tables.find((table) => table.id === id)?.thing ? [{ kind: 'thing', id } as const] : []))
   const keys: CompanyMapKey[] = [
-    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const),
+    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question),
   ]
   return [...new Map(keys.flatMap((key) => { const entry = entries.get(nameOf(key)); return entry ? [[nameOf(key), entry] as const] : [] })).values()]
 }

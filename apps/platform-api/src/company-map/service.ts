@@ -30,7 +30,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
-import { asksOfNumber, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsOfNumber } from './needs.ts'
+import { asksOfThings, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
 import {
@@ -252,14 +252,13 @@ export async function onlyOpen({ tx, open }: Pick<Looking, 'open'> & { tx: OrgTx
   const had = new Set(before ? ownNeeds(kind, before, known).flatMap((condition) => condition.split('|')) : [])
   if (!open.all) for (const source of ownNeeds(kind, content, known).flatMap((condition) => condition.split('|'))) if (!open.keys.has(source) && !had.has(source)) throw invalid('content', `There is no source "${source}" that you can ask.`)
   const named = new Set(before ? namesIn(kind, before).map(nameOf) : [])
-  for (const key of namesIn(kind, content, known)) if (!known.has(nameOf(key)) && !named.has(nameOf(key))) throw invalid('content', `The map has no ${WORDS[key.kind]} "${key.id}".`)
-  if (kind !== 'number' || open.all) return
   // a thing is there for whoever may ask one of its sources, and its fields are not
-  const names = partsOfNumber(content, known)
-  const parts = asNodes((await readEntries(tx, names.map(keyOfName), open)).map(({ entry }) => entry))
+  const parts = asNodes((await readEntries(tx, kind === 'example' || (kind === 'number' && !open.all) ? partsBehind(kind, content, known).map(keyOfName) : [], open)).map(({ entry }) => entry))
   const all = new Map([...known, ...parts])
-  for (const ask of asksOfNumber(content)) {
-    if (objectsFor(ask, all).every((id) => parts.has(`object/${id}`))) continue
+  for (const key of namesIn(kind, content, kind === 'example' ? all : known)) if (!known.has(nameOf(key)) && !named.has(nameOf(key))) throw invalid('content', `The map has no ${WORDS[key.kind]} "${key.id}".`)
+  if (open.all) return
+  for (const ask of asksOfThings(kind, content, all)) {
+    if (objectsFor(ask, all).every((id) => all.has(`object/${id}`))) continue
     throw invalid('content', ask.field === null ? `How many there are of the thing "${ask.id}" is in a source that you cannot ask.` : `The thing "${ask.id}" has no field "${ask.field}" that you can ask.`)
   }
 }

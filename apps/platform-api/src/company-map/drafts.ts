@@ -12,7 +12,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { changesJson } from '../studio/ontology/view.ts'
 import { ApiError } from '../http/errors.ts'
 import { isOpen, openSources, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, nameOf, namesIn, ownNeeds, tablesOfNumber } from './needs.ts'
+import { asNodes, nameOf, namesIn, ownNeeds, tablesBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { memberNamed } from './people.ts'
 import { mapIsFull, record, type Doer, type MapEnv } from './service.ts'
@@ -110,7 +110,7 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
     if (Buffer.byteLength(written) > FIND_BYTES || !noBidiControls(written) || !(await digestOf({ kind: find.kind as MapEntry['kind'], content: { ...content, id: 'x' } }))) { result.notReadable++; continue }
     const asked = { ...content, id: 'x' }
     if (!isOpen(open, ownNeeds(find.kind, asked, seen))) { result.noSuchSource++; continue }
-    const named: CompanyMapKey[] = [...namesIn(find.kind, asked, known), ...(find.kind === 'number' && !open.all ? tablesOfNumber(asked, known) : [])]
+    const named: CompanyMapKey[] = [...namesIn(find.kind, asked, known), ...(open.all ? [] : tablesBehind(find.kind, asked, known))]
     names.set(place, named.map(nameOf).filter((name) => !seen.has(name)))
     result.finds.push({ ...find, content } as Find)
     result.places.push(place)

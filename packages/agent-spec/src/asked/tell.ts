@@ -43,13 +43,13 @@ const ACROSS_RULES = [
   '- The tables lie in several systems, and one query may bring them together along the links. A program asks each system for its part. Where a table says that it brings several systems together, take it and not the table of one of them.',
   "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It is the only SELECT that may stand inside of the query, and it stands alone or with AND.",
 ].join('\n')
-/** Only where the company has such numbers. */
+/** Only where the company has numbers that are made of several sources, or numbers of several tables. */
 const OVER_THINGS_RULES = [
-  '- Some numbers of the company are made of several systems, and their lines say so. Ask them alone, or beside other numbers of the company: SELECT region, claims_per_order, turnover FROM customer GROUP BY region. FROM and JOIN only name the tables by whose columns you split or choose: each number brings its own rows, and no row counts twice. Beside them there is no sum, count or average of your own, and no EXISTS.',
-  "- Each part of such a number has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth.",
+  '- Numbers of the company may stand beside each other, also when they are of different tables or systems, or are made of several, as their lines say: SELECT region, claims_per_order, turnover FROM customer GROUP BY region. FROM and JOIN only name the tables by whose columns you split or choose: each number brings its own rows, and no row counts twice. Beside them there is no sum, count or average of your own, and no EXISTS.',
+  "- Each of these numbers has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth.",
   '- A line without a name holds what belongs to none of the others, such as the orders of a customer whom the other system does not know. Leave it in the answer, and say what it is.',
 ].join('\n')
-export const rulesFor = ({ isAcross, overThings }: Pick<Askable, 'isAcross' | 'overThings'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}${overThings?.numbers.some(({ number }) => number !== null) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
+export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcross' | 'overThings' | 'numbers'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}${overThings && (overThings.numbers.some(({ number }) => number !== null) || new Set(numbers.map(({ table }) => table)).size > 1) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
 
 /** What stands in the instructions. */
 export interface TablesTold {

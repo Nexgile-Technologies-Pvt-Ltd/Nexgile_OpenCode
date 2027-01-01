@@ -162,7 +162,8 @@ A number that is made of several can be split by what all of them lead to.
 
 ### In a question
 
-It is written like every other number of the company, alone or beside others:
+It is written like every other number of the company, alone or beside others. Numbers of two tables can stand beside each other in the same way, such as the turnover of the ERP beside the
+claims of Support, though neither of them is made of several sources:
 
 ```sql
 SELECT region, claims_per_thousand, turnover FROM customer WHERE during('last quarter') GROUP BY region ORDER BY turnover DESC

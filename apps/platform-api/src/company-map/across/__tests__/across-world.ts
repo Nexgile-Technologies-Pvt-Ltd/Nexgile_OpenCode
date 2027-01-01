@@ -67,7 +67,9 @@ const HOLD = `
   create function sales.waits() returns boolean language plpgsql volatile security definer as $$ begin perform pg_advisory_lock_shared(7); perform pg_advisory_unlock_shared(7); return true; end $$;`
 const heldBack = (reader: string, ...tables: string[]): string => tables.map((table) => `alter table ${table} enable row level security; create policy waits on ${table} for select to ${reader} using (sales.waits());`).join('\n')
 
-export async function acrossWorld() {
+type Shop = Awaited<ReturnType<typeof openShop>>
+/** `more`: other tables in the two databases, before Cowork knows them. */
+export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined) {
   let deps!: AppDeps
   const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env) } }), openShop(), openShop()])
   await crmShop.admin.query(`
@@ -85,6 +87,7 @@ export async function acrossWorld() {
   await crmShop.admin.query('insert into sales.complaints select * from unnest($1::int[], $2::text[], $3::text[])', [COMPLAINTS.map((_, at) => at + 1), COMPLAINTS.map(({ customer }) => accountNo(customer)), COMPLAINTS.map(({ state }) => state)])
   await erpShop.admin.query('insert into sales.debtors select no, 1000 from unnest($1::text[]) no', [all.map(debtorNo)])
   await erpShop.admin.query(`insert into sales.invoices select * from unnest($1::int[], $2::text[], $3::numeric[], $4::date[])`, [INVOICES.map(({ no }) => no), INVOICES.map(({ customer }) => debtorNo(customer)), INVOICES.map(({ cents }) => euros(cents)), INVOICES.map(({ no }) => `2026-${String(1 + (no % 12)).padStart(2, '0')}-15`)])
+  await more({ crmShop, erpShop })
   await Promise.all([crmShop.admin.query('analyze'), erpShop.admin.query('analyze')])
   const crm = await x.connected(crmShop.body({ name: 'CRM' }))
   const erp = await x.connected(erpShop.body({ name: 'ERP' }))

@@ -48,6 +48,10 @@ export interface Ask {
 /** Why there is no number, in words for whoever asked. It is never a number that is nearly right. */
 export class NoNumber extends Error {
   override readonly name = 'NoNumber'
+  /** `too_much`: with less in one question there would be one. */
+  constructor(message: string, readonly why: 'not_possible' | 'too_much' = 'not_possible') {
+    super(message)
+  }
 }
 
 const and = (all: readonly (Expr | null | undefined)[]): Expr | null =>

@@ -21,6 +21,8 @@ export const DATA_ACROSS_LIMITS = {
   questionChars: 6_000,
   /** Sources of one question: its tables are at most so many. */
   parts: 20,
+  /** Of a question about numbers that are made of several sources: each of their sums goes through its own table. */
+  partsOfNumbers: 60,
   /** Questions to one source for one part: a source gives only so many rows at once, and takes only so many keys. */
   questionsOfPart: 60,
   /** Entries of the map that one question rests on. */
@@ -91,7 +93,7 @@ export const DataAcross = z.strictObject({
   sessionId: z.string().max(200).nullable(),
   /** With which version of the map it was worked out, and what of it. */
   map: z.strictObject({ version: CompanyMapVersionMark.nullable(), uses: z.array(DataAcrossUse).max(DATA_ACROSS_LIMITS.uses) }),
-  parts: z.array(DataAcrossPart).max(DATA_ACROSS_LIMITS.parts),
+  parts: z.array(DataAcrossPart).max(DATA_ACROSS_LIMITS.partsOfNumbers),
   /** The closed process. Null: one source answered alone, or nothing was put together. `bytes` went through it, `memoryBytes` is the most that it had at one moment. */
   together: z.strictObject({ ms: Count, bytes: Count, memoryBytes: Count }).nullable(),
   /** Lines of the answer. */

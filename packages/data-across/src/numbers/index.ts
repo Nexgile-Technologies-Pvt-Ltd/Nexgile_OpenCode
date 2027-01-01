@@ -56,12 +56,22 @@ export async function answerNumbers(question: AcrossQuestion, { tables, overThin
   return { ...answer, notes: [...question.notes, ...answer.notes] }
 }
 
+/**
+ * What a question will ask of the sources as far as it is known before the first of them has answered, so that whoever asks can look at all of it first. What it asks then hangs on the answers:
+ * an amount is asked for by its currency and month only where there is more than one currency.
+ */
+export async function firstQuestions(question: AcrossQuestion, askable: Pick<Askable, 'tables' | 'overThings'>): Promise<CheckedQuestion[]> {
+  const all = new Map<string, CheckedQuestion>()
+  await answerNumbers(question, askable, async (one) => { all.set(JSON.stringify(one), one); return { rows: [], more: false } })
+  return [...all.values()]
+}
+
 export function asking({ map, tables, today, run, limit = MOST_GROUPS }: NumbersAsked): Ask {
   const around: Around = { map, tables: objectsOf(tables), today, limit }
   const objects = [...around.tables.values()]
   const all = async (question: CheckedQuestion, what: string): Promise<readonly Row[]> => {
     const { rows, more } = await run(question, objects)
-    if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`)
+    if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`, 'too_much')
     return rows
   }
   return {

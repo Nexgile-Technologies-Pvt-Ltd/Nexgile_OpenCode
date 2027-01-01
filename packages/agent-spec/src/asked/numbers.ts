@@ -6,10 +6,10 @@
  * Whatever would count a row twice, or leave a source out without a word, is refused with the reason.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, checkAcross, columnsIn, DAY_SPLITS, type DaySpan, type DaySplit, type FieldAt, isObjectPlace, isWay, mapColumns, placeId, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
-import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, type OverThings } from './askable.ts'
+import { type AcrossNumber, type AskedNumber, checkAcross, columnsIn, DAY_SPLITS, type DaySpan, type DaySplit, type FieldAt, isWay, mapColumns, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings } from './askable.ts'
 import type { CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
-import { unitIn } from './days.ts'
+import { TODAY, unitIn } from './days.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import type { AskedExpr, AskedJoin, AskedQuery } from './parse.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
@@ -42,6 +42,19 @@ export function checkNumbers(text: string, query: AskedQuery, askable: Askable, 
   if (!overThings || overThings.numbers.length === 0) return null
   const check = new Numbers(text, query, askable, overThings, options)
   return check.isAboutOne() ? check.run() : null
+}
+
+/**
+ * Numbers of several tables beside each other, such as the turnover and the claims of each region. An ordinary query refuses them, because its tables are joined before anything is added up. Here each
+ * of them brings its own rows. `plain` is what the ordinary check has said, and stays when this is about something else.
+ */
+export function checkBeside(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions, plain: QuestionCheck): QuestionCheck {
+  const { overThings } = askable
+  if (plain.ok || !overThings) return plain
+  const check = new Numbers(text, query, askable, overThings, options)
+  const tables = check.tablesOfOthers()
+  const beside = tables.size === 0 ? plain : check.run()
+  return beside.ok || tables.size > 1 ? beside : plain
 }
 
 class Numbers {
@@ -93,27 +106,31 @@ class Numbers {
 
   // which numbers it asks for
 
-  /** Whether one of the numbers stands where sums stand. */
-  isAboutOne(): boolean {
+  /** Whether one of the numbers that are made of several sources stands where sums stand. */
+  isAboutOne(): boolean { return this.standing((name) => this.scope.acrossNamed(name)).length > 0 }
+  /** The tables of the other numbers that stand there. */
+  tablesOfOthers(): Set<string> { return new Set(this.standing((name) => this.scope.numberNamed(name)).flatMap(({ table }) => table ?? [])) }
+
+  private standing(named: (name: string) => Mentioned | null): Mentioned[] {
     const { items, having, orderBy, from, joins } = this.query
     const tables = new Map([...(from ? [from] : []), ...joins].flatMap(({ name, as }): Array<[string, AskableTable]> => {
       const hits = found(name, this.scope.askable.tables, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
       return hits.length === 1 ? [[wordOf(as ?? name), hits[0]!]] : []
     }))
     const hasColumn = (table: AskableTable, name: string): boolean => Object.keys(table.fields).some((one) => wordOf(one) === wordOf(name))
-    const isOne = (expr: AskedExpr): boolean => {
+    const oneOf = (expr: AskedExpr): Mentioned | null => {
       const called = calledIn(expr)
-      if (called !== null) return this.scope.acrossNamed(called) !== null
-      if (expr.kind !== 'name') return false
-      const number = this.scope.acrossNamed(expr.name)
-      if (number === null) return false
+      if (called !== null) return named(called)
+      if (expr.kind !== 'name') return null
+      const number = named(expr.name)
+      if (number === null) return null
       // a column that is called like the title of a number is that column. One with the very name of it is a question back
-      if (expr.table === null) return wordOf(number.name) === wordOf(expr.name) || ![...tables.values()].some((table) => hasColumn(table, expr.name))
+      if (expr.table === null) return wordOf(number.name) === wordOf(expr.name) || ![...tables.values()].some((table) => hasColumn(table, expr.name)) ? number : null
       const table = tables.get(wordOf(expr.table))
-      return table !== undefined && table.id === number.table && !hasColumn(table, expr.name)
+      return table !== undefined && table.id === number.table && !hasColumn(table, expr.name) ? number : null
     }
-    const isIn = (expr: AskedExpr): boolean => isOne(expr) || insideOf(expr).some(isIn)
-    return [...items.map(({ expr }) => expr), ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].some(isIn)
+    const allIn = (expr: AskedExpr): Mentioned[] => { const one = oneOf(expr); return one ? [one] : insideOf(expr).flatMap(allIn) }
+    return [...items.map(({ expr }) => expr), ...(having ? [having] : []), ...orderBy.map(({ expr }) => expr)].flatMap(allIn)
   }
 
   /** A number of the map, also one of a single table: beside the others it is worked out like them. */
@@ -140,7 +157,8 @@ class Numbers {
     if (before) return before
     const known = this.over.numbers.find((one) => one.id === id)
     const number = known ? known.number : checkAcross(id, this.over.map, this.over.reach).number
-    if (number === null && !known) return this.fail('not_allowed', `"${title}" cannot stand beside a number of several sources. Ask for it in a query of its own.`, spot)
+    if (number === null && !known) return this.fail('not_allowed', `"${title}" cannot stand beside numbers of other tables. Ask for it in a query of its own.`, spot)
+    if (number !== null && !known && objectsOfNumber(number).some((object) => this.isClosed(object))) return this.fail('no_rows', `The person who asks may see no row of "${title}". Say so, and do not look for another way.`, spot)
     if (number === null || objectsOfNumber(number).some((object) => this.isClosed(object))) return this.fail('no_rows', `"${title}" is made of several sources, and the person who asks may not ask all of them. So there is no number for them: a part of it would look like the whole. Say so, and do not look for another way.`, spot)
     this.numbers.set(id, number)
     return number
@@ -501,7 +519,7 @@ class Numbers {
     const way = this.over.reach.to(part.object, object, over)
     if (!isWay(way)) throw new Error(`Nothing leads from "${part.object}" to "${object}".`)
     if (before !== undefined && bare(before) !== bare(way)) this.fail('two_meanings', `"${title}" stands in a table to which "${this.titleOf(part.number)}" leads in two ways, and only one of them can be meant in a question. Ask without it.`, spot)
-    const objects = [object, ...way.flatMap(({ from, to }) => [from, to]).filter(isObjectPlace).map(placeId)]
+    const objects = [object, ...objectsOnWay(way)]
     if (objects.some((one) => this.isClosed(one))) this.fail('no_rows', `"${this.titleOf(part.number)}" leads to "${title}" over a source that the person who asks may not ask. So there is no number for them. Say so, and do not look for another way.`, spot)
     for (const one of objects) this.asked.add(one)
     for (const { link } of way) if (link !== null) this.links.add(link)
@@ -531,11 +549,11 @@ class Numbers {
   }
 }
 
-/** `claims()`, `measure(claims)` */
-function calledIn(expr: AskedExpr): string | null {
+/** `claims()`, `measure(claims)`: the name of the number. Null: it is no number, or a function such as `count()` and `now()`. */
+export function calledIn(expr: AskedExpr): string | null {
   if (expr.kind !== 'call') return null
   const [of, ...more] = expr.args
-  if (of === undefined) return Object.hasOwn(FUNCTIONS, expr.name) ? null : expr.name
+  if (of === undefined) return Object.hasOwn(FUNCTIONS, expr.name) || TODAY.has(expr.name) ? null : expr.name
   return MEASURES.has(expr.name) && more.length === 0 && (of.kind === 'name' || of.kind === 'text') ? (of.kind === 'name' ? of.name : of.value) : null
 }
 /** What stands directly in an expression. */

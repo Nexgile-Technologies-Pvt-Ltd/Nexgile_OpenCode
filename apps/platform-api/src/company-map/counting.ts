@@ -12,7 +12,7 @@ import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
 import { DATABASE, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, nameOf, namesIn } from './needs.ts'
+import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { versionAt } from './versions/store.ts'
 import { countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
@@ -81,16 +81,21 @@ async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; vers
   const notHere = (keys: readonly CompanyMapKey[]) => [...new Map(keys.filter((key) => !counted.has(nameOf(key))).map((key) => [nameOf(key), key])).values()]
   const others = isAll ? [] : await readTexts(tx, open, { keys: notHere(entries.flatMap(({ kind, content }) => namesIn(kind, content))), ...at })
   for (const [name, node] of asNodes(others)) counted.set(name, node)
+  // the columns of a thing are those of its objects
+  const parts = entries.flatMap(({ kind, content }) => (kind === 'example' ? partsBehind(kind, content, counted).map(keyOfName) : []))
+  for (const [name, node] of asNodes(isAll ? [] : await readTexts(tx, open, { keys: notHere(parts), ...at }))) counted.set(name, node)
   const named = entries.map(({ kind, content }) => notHere(namesIn(kind, content, counted)))
   // where the table of a query does not count, nobody knows its columns: a word of the query is a number when the map has one with this name
   const words = notHere(named.flatMap((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind }) => kind === 'number') : [])))
   const numbers = new Set((await readEntries(tx, words)).map(({ entry }) => entry.content.id))
-  // a table in a formula is the thing of this name, when the map has one that does not count
-  const tables = named.flatMap((keys, index) => (entries[index]!.kind === 'number' ? keys.filter(({ kind }) => kind === 'object') : []))
-  const things = new Set((await readEntries(tx, tables.map(({ id }) => ({ kind: 'thing', id })))).map(({ entry }) => entry.content.id))
+  // a table in a formula or a query is the thing of this name, when the map has one that does not count
+  const isOfThings = (index: number): boolean => entries[index]!.kind === 'number' || entries[index]!.kind === 'example'
+  const tables = named.flatMap((keys, index) => (isOfThings(index) ? keys.filter(({ kind }) => kind === 'object') : []))
+  const inMap = new Set((await readEntries(tx, tables.flatMap(({ id }) => [{ kind: 'thing', id }, { kind: 'object', id }] as const))).map(({ entry: { kind, content } }) => nameOf({ kind, id: content.id })))
   return named.map((keys, index) => {
-    if (entries[index]!.kind === 'number') return keys.map((key) => (key.kind === 'object' && things.has(key.id) ? { kind: 'thing', id: key.id } : key))
-    return entries[index]!.kind === 'example' ? keys.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : keys
+    const isExample = entries[index]!.kind === 'example'
+    const meant = isOfThings(index) ? keys.map((key) => (key.kind === 'object' && inMap.has(`thing/${key.id}`) && !(isExample && inMap.has(nameOf(key))) ? { kind: 'thing' as const, id: key.id } : key)) : keys
+    return isExample ? meant.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : meant
   })
 }
 
