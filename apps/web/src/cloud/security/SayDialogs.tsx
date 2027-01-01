@@ -136,7 +136,7 @@ const NOBODY_LEFT_OUT: ReadonlySet<string> = new Set()
 export function SayAssignee({ client, orgId, finding, onClose, onSay }: { client: Pick<PlatformClient, 'call'>; orgId: string; finding: CodeFinding; onClose(): void; onSay(userId: string | null): Promise<void> }) {
   const { t } = useTranslation()
   const people = useOrgPeople(client, orgId)
-  const [person, setPerson] = useState<Pickable | null>(finding.assignee && { ...finding.assignee, email: null, accountDeleted: false })
+  const [person, setPerson] = useState<Pickable | null>(finding.assignee && { ...finding.assignee, email: null })
   const [typed, setTyped] = useState('')
   const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep()
