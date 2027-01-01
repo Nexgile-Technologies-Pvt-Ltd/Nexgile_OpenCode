@@ -6,7 +6,7 @@
  * - Connect one: only workspaces in which the person may work, only channels in which one can live, each refusal in words, pressed twice.
  * - When it reports, changed by two at once. What holds one: taken over, let go on. Taken out.
  * - 200 of them, 1,000 workstreams and channels, names of 200 characters, from right to left and with signs of HTML.
- * - The keyboard alone, 390 px, zoom 200 %, axe in both themes. The switch off, and somebody who may not change it.
+ * - The keyboard alone, 390 px, zoom 200 %, axe in both themes. The switch off, and somebody who may not change it. In German, wide and on a phone.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -15,7 +15,11 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { answerChat, homeOf, PEOPLE, roomOf, setChatPrograms, teamWorld, type ChatWorld } from './support/chat-programs.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { GOAL_FLAG } from './support/goals.ts'
+import { said, setLanguages } from './support/languages.ts'
+import { hasLoaded, layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
@@ -320,3 +324,45 @@ test('is not there without its switch, and for somebody who may not change it', 
 })
 
 const answersProgram = (world: Partial<ChatWorld>) => world.list!.items[0]!
+
+test.describe('for somebody who reads German', () => {
+  test.use({ orgOwner: freshOwner('german') })
+
+  test('the card, its form and each reason are in German, and everything has its place', async ({ page, org }) => {
+    await setLanguages(page.request, org, true)
+    await platformClient(page.request).call('me.update', { body: { language: 'de' } })
+    const de = (key: string, values?: Record<string, string | number>) => said('de', `web.chatPrograms.homes.${key}`, values)
+    const world = buildWorld()
+    const [orders, backend, management, , old] = world.rooms!
+    await answerChat(page, org, { ...world, homes: [
+      homeOf(world.rooms!.find((one) => one.name === 'build')!, 'Schnellere Übersetzung', { lastAt: new Date(Date.now() - 2 * 86_400_000).toISOString() }),
+      homeOf(orders!, 'Left behind', { held: 'nobody', owner: null }), homeOf(backend!, 'Read by all', { held: 'public' }), homeOf(management!, 'With another company', { held: 'shared' }),
+      homeOf(old!, 'Without its bot', { held: 'left' }), homeOf(orders!, 'Bot paused', { held: 'paused' }), homeOf(orders!, 'Put away', { held: 'archived' }), homeOf(orders!, 'Deleted', { held: 'gone' }),
+      homeOf(orders!, 'Ruht', { workstream: { projectId: 'ruht', name: 'Ruht', isPaused: true } }),
+    ] })
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/o/${org.slug}/settings/chat-programs`)
+      await hasLoaded(page)
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+      await expect(card(page).getByRole('heading', { name: de('title') })).toBeVisible()
+      await expect(line(page, 'Schnellere Übersetzung')).toContainText(/montags|Montag/i)
+      await expect(line(page, 'Schnellere Übersetzung')).toContainText('9:00')
+      for (const [name, held] of [['Left behind', 'nobody'], ['Read by all', 'public'], ['With another company', 'shared'], ['Without its bot', 'left'], ['Bot paused', 'paused'], ['Put away', 'archived'], ['Deleted', 'gone']]) {
+        await expect(home(page, name!).locator('[data-chat-home-held]')).toHaveText(de(`held.${held}`))
+      }
+      await expect(home(page, 'Ruht')).toContainText(de('paused'))
+      expect(await layoutProblems(page)).toEqual([])
+      await shot(page, `german-${width}`)
+      await page.locator('[data-chat-home-connect]').click()
+      await expect(dialog(page, 'chat-home').getByText(de('roomHint'))).toBeVisible()
+      await expect(pick(page, 'workspace').getByRole('option').first()).toHaveText(de('chooseWorkspace'))
+      await expectNoSeriousViolations(page)
+      expect(await layoutProblems(page)).toEqual([])
+      await shot(page, `german-form-${width}`)
+      await page.keyboard.press('Escape')
+      // in the page and its form stands no text of the English page any more
+      for (const key of ['title', 'connect', 'takeOver', 'goOn', 'held.nobody', 'held.shared']) await expect(card(page).getByText(words(key), { exact: true })).toHaveCount(0)
+    }
+  })
+})
