@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { setChatPrograms } from './support/chat-programs.ts'
 import { turnDoors } from './support/door.ts'
 import { expect, signedInRequestContext, signInAs } from './support/fixtures.ts'
+import { fakeGitlabAnswers, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
 import { EIGHT_WEEKS, GOAL_FLAG, goalAddress, goalOf, writeGoal } from './support/goals.ts'
 import { agentOf, madeUpIncidents, setIncidents } from './support/incidents.ts'
 import { MADE_UP_CHATS } from './support/made-up-chats.ts'
@@ -56,6 +57,7 @@ const minuteOf = (ms: number) => new Date(Math.ceil(ms / 60_000) * 60_000)
 const TYPES = TASK_TRIGGER_TYPES.filter((type) => !process.env.WAYS || process.env.WAYS.split(',').includes(type))
 
 test('@slow one task for each way to start one; each happens three times, and each time there is one run with its reason and its cost', async ({ page, startsWorkspace: ws, fakeGithub, requestGuard }) => {
+  test.skip(!await fakeGitlabAnswers(), NEEDS_FAKE_GITLAB)
   test.setTimeout(1_800_000)
   page.setDefaultTimeout(30_000)
   requestGuard.allow('https://host.docker.internal:4112')
