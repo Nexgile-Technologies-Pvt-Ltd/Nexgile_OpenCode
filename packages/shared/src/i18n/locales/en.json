@@ -76356,6 +76356,8 @@
   "web.incidents.form.anotherPlaceholder": "Another one",
   "web.incidents.form.budget": "At most for one incident",
   "web.incidents.form.budgetHint": "US dollars for the AI model.",
+  "web.incidents.form.budgetLess": "Your organisation allows at most {{amount}} for one. That counts.",
+  "web.incidents.form.budgetLess_personalSpace": "Your own limits allow at most {{amount}} for one. That counts.",
   "web.incidents.form.changeTitle": "Change the agent",
   "web.incidents.form.channel": "Channel",
   "web.incidents.form.channelHint": "The channels that the chat program is in.",

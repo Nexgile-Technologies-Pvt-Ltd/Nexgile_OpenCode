@@ -3,6 +3,7 @@
  * twice or forgotten; the job `incidents.tell` brings it there: through the organisation's own chat program (cowork/chat, which sends it with its own order
  * and pace) or to the address of a webhook. An address that does not answer is asked again for some hours; one that is gone stands on the agent until it takes a message again.
  */
+import { plain } from '@nexgile/agent-runtime/chat'
 import type { OrgTx } from '@nexgile/db'
 import type { IncidentMessageKind, IncidentProblem } from '@nexgile/platform-client'
 import { placeInRoom } from '../cowork/chat/kinds.ts'
@@ -59,7 +60,10 @@ async function toChannel(tx: OrgTx, env: IncidentsEnv, agent: AgentRow, message:
   const { text, links } = message.content
   // a channel that shows no reports hears that there is one
   const shown = room.showsReports ? text : text.split(/(?<=[.!?…]) /)[0]!
-  await sayInChat(tx, { programId: room.programId, place, slot: `incident:${message.id}`, kind: 'say', content: { text: [shown, links.map(({ label, url }) => `[${label.replace(/[[\]\\]/g, '')}](${url.replace(/[()\s]/g, encodeURIComponent)})`).join(' · ')].filter(Boolean).join('\n') } }, now)
+  // the text of a chat message is Markdown: what an alarm or an agent wrote is only words there
+  const lines = shown.split('\n').map(plain)
+  const at = links.map(({ label, url }) => `[${plain(label)}](${url.replace(/[()\s]/g, encodeURIComponent)})`).join(' · ')
+  await sayInChat(tx, { programId: room.programId, place, slot: `incident:${message.id}`, kind: 'say', content: { text: [...lines, at].filter(Boolean).join('\n\n') } }, now)
   await enqueueSend(tx, { programId: room.programId, place })
   return null
 }

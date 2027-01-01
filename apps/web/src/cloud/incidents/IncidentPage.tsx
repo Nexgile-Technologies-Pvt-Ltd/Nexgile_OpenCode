@@ -102,6 +102,8 @@ function Alarms({ incident, orgSlug }: { incident: Incident; orgSlug: string }) 
   const { t } = useTranslation()
   const id = useId()
   const more = incident.alarms - incident.alarmList.length
+  // somebody deleted them in Specs
+  if (incident.alarmList.length === 0) return null
   return (
     <section className={`${CARD} flex flex-col gap-2 p-4 sm:p-5`} aria-labelledby={id} data-alarms={incident.alarms}>
       <h2 id={id} className={HEADING}>{t('web.incidents.alarmList.title')}</h2>
@@ -130,7 +132,8 @@ export function IncidentPage({ client, orgId, orgSlug, id, agents }: { client: I
   const [look, repair, make] = [useStep(), useStep(), useStep()]
   const [again, put] = [read.again, read.put]
   const works = incident !== null && isAtWork(incident)
-  const refresh = useCallback(() => again(), [again])
+  const agentsAgain = agents.again
+  const refresh = useCallback(() => { again(); agentsAgain() }, [again, agentsAgain])
   usePeriodicRefresh(refresh, works ? REFRESH_WORKS_MS : REFRESH_MS)
   const back = <ShellLink href={incidentsPath(orgSlug)} className={PROJECT_BACK} data-all-incidents=""><ArrowLeft aria-hidden="true" className="size-4 rtl:-scale-x-100" />{t('web.incidents.title')}</ShellLink>
   if (!incident) {

@@ -98,7 +98,7 @@ function earlierText(incident: IncidentDbRow, earlier: readonly EarlierRow[]): s
   }
   return [...(incident.report ? [one({ ...incident, report: incident.report }, 'This incident, the last time somebody looked')] : []), ...earlier.map((row) => one(row)), 'It may have another cause this time: check it.'].join('\n\n')
 }
-function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly IncidentAlarmRow[], total: number, code: readonly Code[], earlier: readonly EarlierRow[], now: Date): Omit<StartThreadInput, 'key'> {
+function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly IncidentAlarmRow[], total: number, code: readonly Code[], earlier: readonly EarlierRow[], mostUsd: number, now: Date): Omit<StartThreadInput, 'key'> {
   const [first, ...others] = code
   const merges = mergesOf(alarms)
   const reads = [
@@ -127,7 +127,8 @@ function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly In
     permissionMode: 'safe',
     openPullRequest: false,
     sources: agent.sources,
-    budgetUsd: agent.budgetUsd,
+    // the organisation may allow less for one thread than the agent was given: then that counts, and the alarm is looked into all the same
+    budgetUsd: Math.min(agent.budgetUsd, mostUsd),
     timeZone: agent.timeZone,
     alarmRules: { looks: true, secrets: agent.secrets, readCommands: agent.readCommands },
   }
@@ -151,17 +152,20 @@ const callerOf = async (tx: OrgTx, env: Pick<IncidentsEnv, 'publicUrl'>, inciden
 
 // ── the thread that looks ───────────────────────────────────────────────────
 
-/** Why nobody is to look at all, before anything is asked of the threads. */
-async function reasonNot(tx: OrgTx, incident: IncidentDbRow, agent: AgentRow | null, now: Date): Promise<IncidentWhy | null> {
+/**
+ * Why nobody is to look at all, before anything is asked of the threads. Whoever asks for it by hand is not kept from it by an agent that is turned off, an alarm that is over or the number for a
+ * day. Everything else holds for them too: an agent without its workspace never works in another one.
+ */
+async function reasonNot(tx: OrgTx, incident: IncidentDbRow, agent: AgentRow | null, isAsked: boolean, now: Date): Promise<IncidentWhy | null> {
   if (!agent) return 'agent_gone'
-  if (!agent.isOn) return 'agent_off'
+  if (!agent.isOn && !isAsked) return 'agent_off'
   // the page Automations promises whoever pauses there that nothing begins by itself, and nothing by hand
   if (await readOrgPause(tx)) return 'paused'
-  if (incident.overAt) return 'over_before'
+  if (incident.overAt && !isAsked) return 'over_before'
   if (!agent.actsFor) return 'no_person'
   if (!agent.workspaceId) return 'no_workspace'
   // those that somebody asked for count too, but nobody is refused what they ask for
-  return ((await lookedToday(tx, now)).get(agent.id) ?? 0) >= agent.perDay ? 'day_full' : null
+  return !isAsked && ((await lookedToday(tx, now)).get(agent.id) ?? 0) >= agent.perDay ? 'day_full' : null
 }
 
 /** Whether a person asked for this round: then it begins also when the alarm is over, and beyond the number for a day. */
@@ -176,9 +180,8 @@ export async function beginLook(env: IncidentsEnv, orgId: string, incidentId: st
       if (incident?.state !== 'waiting' || incident.round !== round) return null
       const now = new Date(env.now())
       const agent = await readAgent(tx, incident.agentId)
-      const reason = env.enabled(orgId) ? await reasonNot(tx, incident, agent, now) : 'switched_off'
-      const isAsked = await wasAsked(tx, incidentId, round)
-      if (reason && !(isAsked && (reason === 'over_before' || reason === 'day_full' || reason === 'agent_off'))) return void (await notLooked(tx, env, incident, reason, now))
+      const reason = env.enabled(orgId) ? await reasonNot(tx, incident, agent, await wasAsked(tx, incidentId, round), now) : 'switched_off'
+      if (reason) return void (await notLooked(tx, env, incident, reason, now))
       const alarms = await alarmsOf(tx, incidentId, TOLD_ALARMS)
       const wait = env.times.mergesMs - (now.getTime() - incident.createdAt.getTime())
       if (wait > 0 && round === 1 && alarms.some((a) => a.service && !a.isLookedAt)) return void (await enqueueBegin(tx, incidentId, round, now.getTime() + Math.min(wait, 5_000)))
@@ -186,7 +189,7 @@ export async function beginLook(env: IncidentsEnv, orgId: string, incidentId: st
       const code = await codeOf(tx, agent!, incident, mergesOf(alarms))
       if (code.length === 0) return void (await notLooked(tx, env, incident, 'no_repository', now))
       const earlier = await earlierOf(tx, incident, new Date(now.getTime() - 90 * 24 * HOUR_MS))
-      return { agent: agent!, code, caller: await callerOf(tx, env, incident, agent!.actsFor!), input: lookInput(incident, agent!, alarms, count!.n, code, earlier, now) }
+      return { agent: agent!, code, caller: await callerOf(tx, env, incident, agent!.actsFor!), input: lookInput(incident, agent!, alarms, count!.n, code, earlier, await env.mostUsd(tx), now) }
     },
     { name: 'incidents.begin' },
   )
@@ -327,8 +330,9 @@ export async function beginRepair(env: IncidentsEnv, orgId: string, incidentId: 
       if (!userId) return no(isAllowed ? 'no_person' : 'agent_off')
       const [repositoryId] = incident.repositoryIds
       if (incident.repairBy === null && (await readOrgPause(tx))) return no('paused')
+      if (incident.repairBy === null && !agent?.workspaceId) return no('no_workspace')
       if (!isRepairable(incident.report) || !repositoryId) return no('no_repository')
-      return { caller: await callerOf(tx, env, incident, userId), title: incident.report.title, text: reportText(incident.report), workspaceId: incident.repairBy === null ? (agent?.workspaceId ?? null) : null, timeZone: agent?.timeZone ?? 'UTC', repositoryId }
+      return { caller: await callerOf(tx, env, incident, userId), title: incident.report.title, text: reportText(incident.report), workspaceId: incident.repairBy === null ? agent!.workspaceId : null, timeZone: agent?.timeZone ?? 'UTC', repositoryId }
     },
     { name: 'incidents.repair' },
   )
