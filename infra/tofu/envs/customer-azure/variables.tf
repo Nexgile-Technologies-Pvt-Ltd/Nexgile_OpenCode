@@ -8,7 +8,7 @@ variable "customer" {
 }
 
 variable "web_headers_files" {
-  description = "The _headers.json files of the version's web build, relative to this folder (docs/cloud/web-cdn.md)."
+  description = "The _headers.json files of the version's web build, relative to this folder (docs/cloud/deploy.md, "Web build values")."
   type = object({
     app    = optional(string, "../../../../apps/web/dist/_headers.json")
     frames = optional(string, "../../../../apps/web/dist-frames/_headers.json")

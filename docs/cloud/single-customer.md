@@ -1,62 +1,313 @@
 # An installation for one customer (CTL-10)
 
-Most customers use the hosted product at one cloud for every organisation. Some may not share a database with
-anybody, or need everything in their own cloud account. The product's parts run there too; this page is the described
-offer: **who runs it, how it is updated, and how it reaches the company's network.**
+Most customers use the product that we host, where many organisations share one cloud. Some may not share a database with
+anybody, or need everything in a cloud account of their own. They get an installation of their own: the same product,
+from the same images, for one organisation alone.
 
-> **Status.** The platform side (the one-organisation mode, the outgoing-connection list) runs and is tested. The
-> infrastructure is the same `infra/tofu` modules the hosted product uses, composed for one customer. A **real**
-> installation in a real cloud account — the first owner's one-time link, the closed-off walk, the upgrade and the
-> restore drill against live infrastructure — costs money and real accounts, so it stands with its steps in the owner
-> issue [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). Where a step below was
-> tried only against a made-up service, it says so.
+| You are | Read |
+|---|---|
+| deciding whether you want one | [What an installation is](#what-an-installation-is), [What it costs in a month](#what-it-costs-in-a-month), [Who does what](#who-does-what) |
+| building one | [Before you begin](#before-you-begin), then [Building one](#building-one), step by step |
+| running one | [Nothing goes home](#nothing-goes-home), [Versions](#versions-update-check-go-back), [Watching](#watching), [Backup and restore](#backup-and-restore) |
+
+> **Tried with made-up services.** Every part runs in tests: the plan for both clouds against made-up providers, the
+> platform with the settings that OpenTofu gives it, the secrets against a made-up `aws` and `az`, the first set-up of
+> the database against a real PostgreSQL, the link of the first Owner in a browser. Nobody has built one in a real cloud
+> account yet: that costs money, and its steps wait in the owner issue
+> [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). Whoever does it first may have to
+> repair a step of this page.
 
 ## What an installation is
 
-One customer gets its own:
+One customer gets its own of everything, all in one account at AWS or Azure, which is the customer's or ours:
 
-- **database** (PostgreSQL), **object storage**, **keys** (a key management service), **secrets**, **container
-  registry**, the **platform** (platform-api and the web app) and the **runners** that run workspaces, a **domain**
-  with TLS, and **mail** — all in one cloud account, the customer's or ours.
-- The platform runs in **single-organisation mode** (below): one organisation, the customer's own sign-in, no sign-up.
-- Everything the installation sends out is on a **named list**, each with a switch, so nothing goes home that the
-  customer did not allow.
+| Part | What it is |
+|---|---|
+| The platform and the web app | One organisation, at `https://app.<your domain>`. Nobody can sign up |
+| Workspaces | Each in a small virtual machine of its own, on machines that come and go with the work |
+| Database, files, keys, secrets | PostgreSQL 16, the cloud's file storage, each encrypted with a key of the installation |
+| Email | The cloud's mail service for your domain, a mail server of yours, or none |
+| Names and certificates | Two domains of yours. The certificates renew themselves |
+| Warnings | The cloud writes an email when something is not well, or when the month costs more than you said |
 
-It is the same product, the same images and the same code as the hosted one. Nothing is forked.
+What it does not have is anything of ours in between: no account of ours, no deploy of ours that reaches into it, no copy of
+its backups with us. Whom it talks to outside is [one list](#nothing-goes-home), and each line has a switch.
 
-## The infrastructure (`infra/tofu`)
-
-The hosted environments are written for [OpenTofu](https://opentofu.org) as modules, one implementation per cloud
-(`aws`, `gcp`, `azure`, `oci`), chosen by a setting (`cloud`); see [`infra/tofu/README.md`](../../infra/tofu/README.md)
-and [infrastructure.md](infrastructure.md). A single-customer installation is the same modules, composed the way
-[`infra/tofu/envs/staging`](../../infra/tofu/envs/staging) composes them, with **one small file of values for each
-customer** (the customer's name, domain, region, sizes, budget and the list of addresses it may reach). **AWS and
-Azure first**, because those two clouds have every module an installation needs (`network`, `kms`, `secrets`,
-`registry`, `object-storage`, `postgres`, `cluster`, `api-service`, `runner-hosts`, `dns-tls`, `budgets`).
-
-`tofu validate`, `tofu plan` against made-up (mocked) providers, and the policy checks (`trivy config`) run without a
-cloud account, so a change to the composition is checked before it ever touches real infrastructure. Applying it to a
-real account is #2294.
+**How it reaches your network.** Everything leaves from a few fixed addresses (`tofu output leaves_from`), which your
+firewall, Git server or model service can let in. A Git server, a model or a database that only your own network reaches is
+connected through a network link that you make between the two networks (the installation has the range
+`10.60.0.0/16`, or the one that you give it with `cidr`), or through the [relay for inner systems](inner-systems.md), which
+needs no open door. If everything has to leave through a proxy of yours, name it with `proxy`.
 
 ## The platform in single-organisation mode
 
-Set `PLATFORM_SINGLE_ORG=1` ([platform-api.md](platform-api.md)). It is a **setting of the installation, not a
-feature switch** — it is how the product runs for one customer, and it is on from the first start. What changes:
+`PLATFORM_SINGLE_ORG=1` ([platform-api.md](platform-api.md)) is how the product runs for one customer. It is a setting of the
+installation, not a switch of a feature, and it is on from the first start:
 
-- **No signing up.** A first sign-in makes an account only for someone the organisation has already **invited**
-  (members join the one organisation by invitation). Everyone else is refused with `signup_closed`. People who already
-  have an account still sign in.
+- **Nobody signs up.** A first sign-in makes an account only for somebody who was invited. Everybody else reads that they
+  are not invited yet and whom to ask.
+- **The company's own sign-in, and no other way in.** The platform does not start without the address of it
+  (`PLATFORM_OIDC_ISSUER`, `PLATFORM_OIDC_CLIENT_ID`), and refuses to start with the sign-in by email switched on.
+  [Single sign-on](single-sign-on.md) of the organisation works as usual.
+- **The first Owner comes in with a link that works once** ([below](#8-the-first-owner)).
 - **No second organisation, no personal space.** `POST /api/v1/orgs` and `POST /api/v1/me/personal-space` answer
-  `403 single_org`. The one organisation is set up when the installation is built.
-- **The company's sign-in.** Point `PLATFORM_OIDC_*` at the customer's identity provider; with
-  [single sign-on](single-sign-on.md) the organisation can require it. Links and text use the customer's domain
-  (`PLATFORM_PUBLIC_URL`).
-- **Everything else is unchanged.** The same sign-in, roles, permission modes, approvals, limits and the same audit
-  log as the hosted product. A test (`apps/platform-api/test/single-org-mode.integration.ts`) runs both modes against
-  the same database and fails if the mode leaks into the hosted product, or if the guards are taken out.
+  `403 single_org`, and the pages do not offer them.
+- **Your name, not ours.** Links in emails and pages begin with your domain, and where the hosted product says "your
+  Nexgile account" or "write to our support", yours says "your company account" and "whoever runs this installation".
 
-The first owner is bootstrapped from a one-time link when the installation is built. That link needs a real
-installation to try end to end, so its steps are in #2294; until then it is marked "tried with a made-up service".
+Everything else is the same as in the hosted product: roles, permission modes, approvals, limits and the audit log. Tests
+(`apps/platform-api/test/single-org-mode.integration.ts`, `first-owner.integration.ts`) fail when one of them is left out.
+
+## Before you begin
+
+Decide and collect these first. The step that needs each one is in the last column.
+
+| What | Notes | Step |
+|---|---|---|
+| An account of its own | An AWS account or an Azure subscription with nothing else in it, and a person who is its administrator | 1 |
+| A region | And a second one for the copy of the database and the files. [Not every region has everything](#a-region-without-one-of-the-services) | 1 |
+| Two domains | One for the product, such as `nexgile.shop.example`, and one **on another registered name** for what agents make, such as `nexgile-shown.example`: a page that an agent wrote must never read a cookie of the product. Somebody has to be able to delegate both | 3 |
+| The company's sign-in | A client of your identity provider for OpenID Connect, with the redirect address `https://app.<domain>/api/v1/auth/callback`: its issuer, client id and client secret | 2, 6 |
+| A size | `small` for up to 50 people, `medium` for 250, `large` for 1,000. Every number can be changed later | 2 |
+| A limit for the month | [What it costs](#what-it-costs-in-a-month). The cloud warns at 50, 80 and 100 percent of it; it never switches anything off | 2 |
+| Who gets the warnings | At least one address that somebody reads at night too | 2 |
+| Email | The cloud's own mail service, a mail server of yours, or none | 2, 6 |
+
+**Quotas.** A new account may run only a few machines. Ask the cloud for enough processors of the general-purpose kind before
+you begin, because an answer can take a day. For the product itself it is about 10 (`small`), 20 (`medium`) or 50 (`large`),
+and for the workspaces the processors of `host` times `max_hosts` of your size: 32, 160 or 640.
+
+**On your computer:** this repository at the version that you install, [Bun](https://bun.sh) 1.4.4 or later with
+`bun install` done, [OpenTofu](https://opentofu.org) 1.13.10 (no other version is accepted), `kubectl`, [ORAS](https://oras.land)
+for the images, and the tool of the cloud: `aws` (version 2), or `az` with its extension `communication` and `kubelogin`. Sign
+in to the account as its administrator.
+
+In the steps below `shop1` is the name of the installation. It is one to six lower-case letters and digits, it is in the name of
+every part, and it stays for good: some of those names exist only once in the whole world.
+
+## Building one
+
+Each step may be done again when it stopped half way: it goes on where it was. Plan a day, most of it waiting for the
+delegation of the domains and for the cloud: a cluster or a database takes it a quarter of an hour and more.
+
+### 1. A place for the state
+
+OpenTofu remembers what it made in a file. Each installation has its own, in its own account.
+
+On AWS:
+
+```sh
+aws s3api create-bucket --bucket nexgile-custshop1-tofu-state --region eu-central-1 \
+  --create-bucket-configuration LocationConstraint=eu-central-1       # in us-east-1 without this line
+aws s3api put-bucket-versioning --bucket nexgile-custshop1-tofu-state --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket nexgile-custshop1-tofu-state \
+  --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+```
+
+On Azure:
+
+```sh
+az group create --name nexgile-custshop1-state --location germanywestcentral
+az storage account create --name nexgilecustshop1state --resource-group nexgile-custshop1-state --location germanywestcentral \
+  --sku Standard_ZRS --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false
+az storage account blob-service-properties update --account-name nexgilecustshop1state \
+  --resource-group nexgile-custshop1-state --enable-versioning true
+az role assignment create --role "Storage Blob Data Contributor" --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --scope "$(az storage account show --name nexgilecustshop1state --query id -o tsv)"
+az storage container create --account-name nexgilecustshop1state --name tofu-state --auth-mode login
+```
+
+### 2. The file of the installation
+
+Everything about one customer stands in one small file. Git ignores it, because a customer's name does not belong into this
+repository: keep it where you keep such things.
+
+```sh
+cd infra/tofu/envs/customer-aws            # or customer-azure; every tofu command below runs here
+cp customers/example.tfvars customers/shop1.tfvars
+cp customers/example.backend.hcl customers/shop1.backend.hcl
+```
+
+Fill in both. [`variables.tf`](../../infra/tofu/single-customer/variables.tf) says what each value means and what it is when
+you leave it out. **Delete the two lines with the images for now.** Put the address of your own computer into
+`administrator_addresses`, as `["198.51.100.7/32"]`: without it neither the cluster nor, on Azure, the key vault answers
+you. Take it out again at the end.
+
+```sh
+tofu init -reconfigure -backend-config=customers/shop1.backend.hcl
+```
+
+A wrong value stops here or at the next command, with a sentence that says which one. Nothing is made before you answer `yes`.
+
+### 3. The ground, and your domains
+
+The cluster comes first, because OpenTofu has to read it before it can plan the rest. On Azure, one more line goes before
+it, for the group that holds everything:
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars -target=azurerm_resource_group.installation      # Azure alone
+```
+
+Then on AWS:
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars \
+  -target=module.installation.module.budgets \
+  -target=module.installation.module.cluster \
+  -target=module.installation.module.registry \
+  -target=module.installation.module.secrets.aws_secretsmanager_secret.this \
+  -target=module.installation.module.secrets.aws_secretsmanager_secret_policy.this \
+  -target=module.installation.module.dns.aws_route53_zone.this \
+  -target=module.installation.module.dns_frames.aws_route53_zone.this
+```
+
+or on Azure:
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars \
+  -target=module.installation.module.budgets \
+  -target=module.installation.module.cluster \
+  -target=module.installation.module.registry \
+  -target=module.installation.module.secrets.azurerm_key_vault_secret.this \
+  -target=module.installation.module.dns.azurerm_dns_zone.this \
+  -target=module.installation.module.dns_frames.azurerm_dns_zone.this
+```
+
+Now whoever owns the domains delegates both of them to the name servers that these two print (on Azure
+`azurerm_dns_zone` instead of `aws_route53_zone`):
+
+```sh
+tofu state show 'module.installation.module.dns.aws_route53_zone.this'           # name_servers of the product's domain
+tofu state show 'module.installation.module.dns_frames.aws_route53_zone.this'    # and of the other one
+```
+
+Go on when `dig +short NS nexgile.shop.example` answers with them from anywhere. Without it the apply of step 5 waits for the
+certificates for more than an hour and then stops.
+
+### 4. The images
+
+The two images of the version go into the registry of the installation, so that it starts without asking anybody outside.
+Their digests stay the same, which is how you know that they are ours.
+
+```sh
+tofu output registry                       # where each image goes
+oras login …                               # the registry of the version, and the one of the installation (below)
+oras copy --recursive <our registry>/platform-api@sha256:<digest> <registry of platform-api>:<version>
+oras copy --recursive <our registry>/cloud-runner@sha256:<digest> <registry of cloud-runner>:<version>
+```
+
+To sign in to the installation's registry: on AWS
+`aws ecr get-login-password --region eu-central-1 | oras login --username AWS --password-stdin 111111111111.dkr.ecr.eu-central-1.amazonaws.com`,
+on Azure `az acr login --name <registry> --expose-token --query accessToken -o tsv | oras login --username 00000000-0000-0000-0000-000000000000 --password-stdin <registry>.azurecr.io`.
+
+Then write both images into `customers/shop1.tfvars`, by digest, as in the example:
+`platform_image = "<registry of platform-api>@sha256:<digest>"` and `runner_image` likewise.
+
+### 5. Everything else
+
+```sh
+tofu apply -var-file=customers/shop1.tfvars
+```
+
+This makes the database, the storage, the platform, the machines for workspaces, the front door and the warnings. The
+platform does not run yet: its secrets are empty. Two things may stop it, and both go on when you run it again:
+
+- **Azure, with the cloud's own mail service:** it refuses the domain as a sender until somebody asked it to look at the
+  records. They are there already:
+  `for what in Domain SPF DKIM DKIM2; do az communication email domain initiate-verification --domain-name nexgile.shop.example --email-service-name nexgile-custshop1-mail --resource-group nexgile-custshop1 --verification-type $what; done`
+- **A quota** that is too small (above).
+
+**On Azure, let the front door in, once.** It asks for private connections to the two sites and to the platform, and sends them
+nothing until somebody agreed ([One-time steps by cloud](infrastructure.md#one-time-steps-by-cloud) has the two commands, with
+`custshop1` for `<env>`).
+
+### 6. The secrets
+
+OpenTofu made an empty entry for each secret and never sees a value. One command fills those that can be made: keys, tokens, the
+passwords of the database, the certificate between the platform and the workspaces.
+
+```sh
+bun infra/single-customer/first-start.ts secrets --cloud aws            # in the root of the repository; or --cloud azure
+```
+
+It ends with a list of those that only you have. Put each of them into a file with the name of the secret, in a folder that only you can
+read, and run it again with that folder:
+
+```sh
+umask 077; mkdir ~/shop1-secrets
+$EDITOR ~/shop1-secrets/PLATFORM_OIDC_CLIENT_SECRET
+bun infra/single-customer/first-start.ts secrets --cloud aws --from ~/shop1-secrets
+rm -r ~/shop1-secrets
+```
+
+It leaves alone what has a value, prints none, and may run at any time. To change a value later, see
+[Secrets](infrastructure.md#secrets).
+
+#### Email
+
+`PLATFORM_SMTP_URL` is the address of the mail server with its user:
+
+- *The cloud's own, AWS.* In the console under Amazon SES, **SMTP settings**, **Create SMTP credentials** makes the user. The
+  value is `smtp://<user>:<password>@email-smtp.<region>.amazonaws.com:587?requireTLS=true`, with `/` and `+` of the password
+  written as `%2F` and `%2B`. A new account may write only to addresses that it checked: ask for
+  [production access](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html), which a person at AWS answers
+  within a day.
+- *The cloud's own, Azure.* Make an application in Microsoft Entra, give it the right to send, and add an **SMTP Username** for it
+  to the communication service ([Microsoft's steps](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/email/send-email-smtp/smtp-authentication)).
+  The value is `smtp://<user name>:<secret of the application>@smtp.azurecomm.net:587?requireTLS=true`.
+- *A mail server of yours* (`mail = { service = "own" }`): `smtps://<user>:<password>@<host>:465`.
+- *None* (`mail = { service = "none" }`): the secret does not exist. [Without a mail server](#without-a-mail-server) says what
+  changes.
+
+### 7. The database, and the first start
+
+The database answers the platform's own machines and nobody else, so its first set-up runs there. Point `kubectl` at the cluster
+and start it:
+
+```sh
+aws eks update-kubeconfig --name nexgile-custshop1 --region eu-central-1                                       # AWS
+az aks get-credentials --name nexgile-custshop1 --resource-group nexgile-custshop1 && kubelogin convert-kubeconfig -l azurecli   # Azure
+
+bun infra/single-customer/first-start.ts database --cloud aws           # or --cloud azure
+kubectl rollout restart deployment/platform-api --namespace nexgile-platform-api
+kubectl rollout status  deployment/platform-api --namespace nexgile-platform-api
+```
+
+It makes the roles and their passwords, runs every migration and says what it did. When the last
+command says `successfully rolled out`, the platform runs.
+
+Copy the files of the web app into the two places that `tofu output sites` names. They are built once for each version, with the names
+of the installation in them ([deploy.md](deploy.md#web-build-values)).
+
+### 8. The first Owner
+
+Nobody can sign up, so the first person comes in with a link that works once:
+
+```sh
+bun infra/deploy/task.ts -- admin installation first-owner \
+  --name "Shop" --slug shop --email olivia@shop.example --operator you@shop.example
+```
+
+It prints one address, `https://app.nexgile.shop.example/invite#token=…`. Send it to that person over a way that you trust. They
+open it, sign in with the company's sign-in, and are the Owner of the organisation, which is made at that moment.
+
+- It works for the address that it was made for, once, for 7 days.
+- Run the command again before it was used, and the older link stops working. Once there is an Owner, the command says so and
+  changes nothing.
+- Both the making and the using stand in the audit log (`installation.first_owner_link_made`, `installation.first_owner_joined`).
+
+From here on everything happens in the product: the Owner invites the others, and a second Owner first, connects Git and the AI models
+([setup.md](setup.md)), and looks at **Settings, Sign-in and data**, where the card **An installation of your own** shows whom it talks to.
+
+### 9. Check, and close the door behind you
+
+1. Open `https://app.nexgile.shop.example` in a private window: it offers the company's sign-in alone. Sign in with somebody who was not
+   invited: they are refused.
+2. Start a workspace and send a message.
+3. **Confirm the warnings.** Each address in `alert_recipients` got an email from the cloud that asks to confirm: on AWS two of them, because the
+   look from outside is measured in another region. Until somebody presses the link in both, nobody is told anything.
+4. Take your own address out of `administrator_addresses`, run `tofu apply` once more, and put the file and the one beside it where you keep
+   such things. The next person needs both.
 
 ## Nothing goes home
 
@@ -130,34 +381,99 @@ Migrations are tested from the **last three versions** forward to today, and one
 of the machine (`bun run test:platform`); the real upgrade and rollback against a live installation are in #2294.
 How long an old version is supported and the exact windows are the customer's contract.
 
-## Watching, backup and restore, and the monthly cost
+## Watching
 
-- **Watching.** The same metrics, traces and alerts as the hosted product ([alerts-and-incidents.md](alerts-and-incidents.md),
-  [the collector](../../infra/tofu/modules/otel-collector)), pointed at the customer's own backend or ours by setting.
-- **Backup and restore.** The same daily database dump, point-in-time recovery and the restore drill
-  ([backups.md](backups.md), [the runbooks](../runbooks)); for one installation the drill restores into a throwaway
-  copy and checks it, as staging's weekly drill does. The real drill against a live installation is #2294.
-- **What it costs a month.** Worked out from the cloud's price list of the day for the installation's sizes: the
-  database instance and storage, the cluster's nodes, the object storage, the egress, the keys and the load balancer.
-  The `budgets` module sets a monthly budget and alerts at 50, 80 and 100 percent. A worked example for a small
-  installation belongs in #2294, where real prices and sizes are known.
+The cloud itself watches the installation and writes an email to `alert_recipients`. Nothing of it goes to us. `tofu output watched` lists
+what it looks at:
+
+| The email says | What it means | What to do |
+|---|---|---|
+| `app-answers` | `https://app.<domain>` did not answer three looks in a row, from several places in the world | `kubectl get pods --namespace nexgile-platform-api`. Pods that do not run: `kubectl logs deployment/platform-api --namespace nexgile-platform-api` names a wrong setting or a secret in its first lines. All run: look at the front door and the domain |
+| `database-answers` (Azure) | The database does not answer | Azure's page of the server says whether it repairs it by itself. With a standby (`medium`, `large`) that takes one or two minutes |
+| `database-event` (AWS) | The database changed over to its standby, failed or ran out of space | After a change-over nothing: the platform connects again by itself. Otherwise the event names the reason |
+| `database-storage` | Less than a tenth of the disk is free | The disk grows by itself up to `database_max_gb`. Raise that number in the file and apply |
+| `database-cpu` | The database used more than 85 percent of its processors for a quarter of an hour | Once is no reason. Every day: take the next `database` in `sizes` and apply in a quiet hour |
+| `backup-failed` (AWS) | A backup, or its copy in the second region, was not made | AWS Backup, **Jobs**, says why. Start one by hand until it works: you are without a copy from that day |
+| `failed-requests` (Azure) | More than 5 of 100 requests failed for a quarter of an hour | As `app-answers`. `part-not-healthy` at the same time says that Azure itself has a problem |
+| `part-not-healthy` (Azure) | Azure says that one of the parts is not well | Azure's **Service Health** says what and until when |
+| The budget | 50, 80 or 100 percent of `monthly_budget_usd` is used, or will be at the end of the month | Compare with [the table](#what-it-costs-in-a-month). Most of it is open workspaces: `max_hosts`, and the [limits of the organisation](limits.md) |
+
+To see more, send the numbers of the platform to a monitoring of your own (`telemetry_endpoint`, over OTLP). It never gets texts of
+chats or code. [alerts-and-incidents.md](alerts-and-incidents.md) has the rules that we use for the hosted product, to copy from.
+
+**Once a year**, look at two dates: the client secret of your sign-in, which most identity providers let end, and the
+certificate between the platform and the workspaces, which ends ten years after the first start
+([a new one](../runbooks/runner-tickets.md#runner-ca-expiring)).
+
+## Backup and restore
+
+On AWS the database can be put back to any minute of the last 14 days, and to one minute of each of the last 35; on Azure to any minute of the last
+35. With `backup_region` a second copy of
+the database and the files is kept there. The steps are the ones of the hosted product ([backups.md](backups.md), [the runbooks](../runbooks));
+for one installation the drill restores into a throwaway copy and checks it. Do it once before people rely on the installation, and
+then twice a year. The drill against a real cloud stands in #2294.
+
+## What it costs in a month
+
+Worked out on 1 January 2027 from the price lists that both clouds publish, in US dollars, without tax and without a discount:
+
+| Size | People | AWS, Frankfurt: nobody works | a usual month | Azure, Frankfurt: nobody works | a usual month |
+|---|---|---|---|---|---|
+| `small` | 50 | 669 | 1,126 | 1,559 | 2,130 |
+| `medium` | 250 | 1,185 | 3,344 | 3,340 | 6,164 |
+| `large` | 1,000 | 2,173 | 10,593 | 4,415 | 16,831 |
+
+- **A usual month** is an assumption: everybody works 20 days and has a workspace open for 4 hours of each. Most of the money is the machines for
+  open workspaces, so somebody who leaves theirs open costs more than somebody who works a lot.
+- **Azure costs more when nobody works**, because it always keeps the first machines for workspaces (`min_hosts`) and its front door has a
+  fixed price of about 330 dollars.
+- **Not in it:** the AI models, which you pay to whoever runs them, and our price for the product.
+- Without a second copy in another region (`backup_region` left out) it is a little less.
+
+Prices change. This prints the same table, line by line, from the lists of today, for any region:
+
+```sh
+bun scripts/single-customer-cost.ts --cloud aws --region eu-central-1 --size medium
+```
+
+## A region without one of the services
+
+Not every region sells everything. The command above is the quickest look: a part that the region does not have has no price there, and the
+command stops and names it. A plan does not notice it; an apply stops at that part and goes on once you changed the file.
+
+| Missing in the region | What to do |
+|---|---|
+| The mail service | `mail = { service = "own" }` or `"none"` in the file. Everything else stays |
+| The second region takes no copies, or opens on request only (on Azure for example Germany North) | Another `backup_region`, or none: then the copies stay in the first region, in other buildings of it |
+| The machines for workspaces | Another `host` in `sizes`. If the cloud has none there that can run a virtual machine inside (AWS) or sandboxed pods (Azure), the region cannot hold workspaces: take another one. We do not run them with less separation |
+| Two zones | The region cannot hold an installation: the database needs a second building for its standby |
+| The kind of machine for the database | Another `database` in `sizes`, of the same family one generation before |
 
 ## Who does what
 
-| Step | We (Nexgile) | The customer |
+"You" is the customer, or whoever runs the installation for them.
+
+| What | We | You |
 |---|---|---|
-| The cloud account | — | provides it (or we host in ours, by contract) |
-| The infrastructure (`tofu apply`) | provide and run the modules | approve the account, the domain and the sizes |
-| The domain and TLS | the `dns-tls` module | delegates the domain |
-| The identity provider | wire `PLATFORM_OIDC_*` | provides the company sign-in |
-| The first owner | the one-time bootstrap link | opens it, invites the rest |
-| Secrets (keys, tokens) | name them; never see the values | set the values in the secret store |
-| Updates | publish images and migrations | choose when to apply (or we do, by contract) |
-| Watching, backup, the restore drill | provide and run | choose where telemetry and backups go |
-| The outgoing-connection list | provide it, keep the guard green | approve which addresses are allowed |
+| The account at the cloud and its bill | Ours only if the contract says so | yours |
+| The modules, the images, the migrations, this page | make and test them | |
+| Building it, steps 1 to 9 | help, or do it with an access that you give and take back | do it |
+| Domains and their delegation | | yours |
+| The company's sign-in | | its client, its secret, who may use it |
+| Secrets | name them; never see one | fill them, change them |
+| The first Owner, and everybody after | | invites them |
+| A new version | publish it, say what changes, [support it for its time](#versions-update-check-go-back) | choose when, and do it |
+| Watching, and getting up at night | answer questions in the time of the contract | read the warnings and act |
+| Backup and the drill | say how | do it |
+| Whom it talks to outside | keep the list true | switch what you do not want |
+| A weakness in the product | tell you, and publish a version | install it |
+| The data in it | have none of it, and no way in | yours. What the law asks of whoever keeps data is yours too |
+
+If you need help with something that has happened, send us the reference that the page shows, not a copy of the data.
 
 ## Not part of this
 
-A **real** installation — a real cloud account, real money, the end-to-end closed-off walk, the live upgrade and
-restore — stands in the owner issue [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294)
-with its steps. This page and the settings above are "tried with a made-up service" until somebody runs them for real.
+- **Google Cloud and Oracle Cloud.** The modules exist ([cloud-providers.md](../cloud-providers.md)), but nobody put them together for one
+  customer yet.
+- **Servers of your own without a cloud.** The product runs on one machine for a trial, not for a company.
+- **More than one organisation.** That is the hosted product.

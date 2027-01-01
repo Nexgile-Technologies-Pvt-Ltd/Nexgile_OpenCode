@@ -135,6 +135,9 @@ locals {
       RUNNER_K8S_VOLUME_KEY_ID = module.kms.key_ids["data"]
       RUNNER_K8S_PLATFORM_URL  = local.api_internal_url
     },
+    # A database at AWS is certified by AWS's own authority, which no program
+    # trusts by itself (sslmode=verify-full refuses it without this).
+    var.cloud == "aws" ? { NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem" } : {},
     local.proxy_settings,
   )
 }

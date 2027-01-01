@@ -103,6 +103,9 @@ infra/
 !infra/notices/databases.txt
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
+# CTL-10: the roles of an installation's database, and whom a database at AWS is certified by (platform-api image)
+!infra/db/bootstrap-roles.sql
+!infra/db/aws-database-authorities.pem
 # OPS-13: the abuse detector's blocklist (platform-api image)
 !infra/abuse/blocklist.txt
 # RUN-09's runner profile, which platform-api checks when the Docker runner provider is chosen, and its egress gateway,

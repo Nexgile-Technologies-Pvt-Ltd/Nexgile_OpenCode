@@ -333,6 +333,12 @@ export function table(lines: readonly Line[]): string {
 
 export const SIZES_FILE = join(import.meta.dir, '..', 'infra', 'tofu', 'single-customer', 'main.tf')
 
+/** What the person at the command reads when a price is missing: a region does not sell everything. */
+export function said(reason: unknown, cloud: 'aws' | 'azure', region: string): string {
+  const words = reason instanceof Error ? reason.message : String(reason)
+  return `error: ${words}, in the region ${region} of ${cloud === 'aws' ? 'AWS' : 'Azure'}. If the region does not have it, see "A region without one of the services" in docs/cloud/single-customer.md.`
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({ options: { cloud: { type: 'string' }, region: { type: 'string' }, size: { type: 'string' }, 'no-second-copy': { type: 'boolean' } } })
   const { cloud, region } = values
@@ -340,13 +346,17 @@ if (import.meta.main) {
     console.error('bun scripts/single-customer-cost.ts --cloud aws|azure --region <region> [--size small|medium|large] [--no-second-copy]')
     process.exit(2)
   }
+  const stop = (reason: unknown): never => {
+    console.error(said(reason, cloud, region))
+    process.exit(1)
+  }
   const sizes = readSizes(readFileSync(SIZES_FILE, 'utf8'), cloud)
   const names = (Object.keys(sizes) as SizeName[]).filter((name) => !values.size || name === values.size)
-  const azure = cloud === 'azure' ? await azurePrices(region) : undefined
+  const azure = cloud === 'azure' ? await azurePrices(region).catch(stop) : undefined
   for (const name of names) {
     const lines = azure
       ? azureLines(sizes[name], USE.people[name], !values['no-second-copy'], azure)
-      : awsLines(sizes[name], USE.people[name], !values['no-second-copy'], await awsPrices(region, sizes[name].database))
+      : awsLines(sizes[name], USE.people[name], !values['no-second-copy'], await awsPrices(region, sizes[name].database).catch(stop))
     console.log(`\n### ${name}, ${USE.people[name]} people, ${cloud === 'aws' ? 'AWS' : 'Azure'} ${region}, ${new Date().toISOString().slice(0, 10)}\n\n${table(lines)}`)
   }
 }

@@ -111,7 +111,7 @@ export interface Kubectl {
   sleep(ms: number): Promise<void>
 }
 
-const systemKubectl: Kubectl = {
+export const systemKubectl: Kubectl = {
   run(args, input) {
     const r = spawnSync('kubectl', args, { encoding: 'utf-8', input, maxBuffer: 64 * 1024 * 1024 })
     if (r.error) throw new TaskError(`kubectl could not run: ${r.error.message}`)
@@ -130,9 +130,39 @@ export function jobOutcome(job: { status?: { conditions?: { type: string; status
   return null
 }
 
+export interface Said {
+  out(text: string): void
+  err(line: string): void
+}
+
+/** Starts a Job (`buildTaskJob`), waits until it ends and hands on what it printed. `created` runs once the cluster took it. True when it succeeded. */
+export async function runJob(job: Json, what: string, command: string, io: Said, kubectl: Kubectl = systemKubectl, now: () => Date = () => new Date(), created?: (job: { name: string; uid: string }) => void): Promise<boolean> {
+  const { name, namespace } = job.metadata as { name: string; namespace: string }
+  const { activeDeadlineSeconds } = job.spec as { activeDeadlineSeconds: number }
+  const made = kubectl.run(['create', '--filename', '-', '--output', created ? 'json' : 'name'], JSON.stringify(job))
+  if (made.status !== 0) throw new TaskError(`the cluster refused the task: ${made.stderr.trim()}`)
+  created?.({ name, uid: (JSON.parse(made.stdout) as { metadata: { uid: string } }).metadata.uid })
+  io.err(`${what} started in ${namespace}: ${command}`)
+
+  // Until the Job ends; activeDeadlineSeconds ends it at the latest, and the cluster marks it failed.
+  const deadline = now().getTime() + (activeDeadlineSeconds + 120) * 1000
+  let outcome: { ok: boolean; reason: string } | null = null
+  while (!outcome) {
+    const r = kubectl.run(['get', 'job', name, '--namespace', namespace, '--output', 'json'])
+    if (r.status === 0) outcome = jobOutcome(JSON.parse(r.stdout))
+    if (!outcome && now().getTime() > deadline) outcome = { ok: false, reason: 'no result within the timeout' }
+    if (!outcome) await kubectl.sleep(2000)
+  }
+  const logs = kubectl.run(['logs', `job/${name}`, '--namespace', namespace])
+  if (logs.status === 0) io.out(logs.stdout)
+  else io.err(`could not read the task's output: ${logs.stderr.trim()}`)
+  io.err(`${what} ${outcome.ok ? 'completed' : `failed: ${outcome.reason}`}`)
+  return outcome.ok
+}
+
 export async function runTask(
   argv: string[],
-  io: { out(text: string): void; err(line: string): void },
+  io: Said,
   kubectl: Kubectl = systemKubectl,
   now: () => Date = () => new Date(),
 ): Promise<0 | 1 | 2> {
@@ -159,25 +189,7 @@ export async function runTask(
     const name = taskName(service, now())
     const job = buildTaskJob(JSON.parse(got.stdout) as Deployment, { service, name, command, args, timeoutSeconds })
 
-    const created = kubectl.run(['create', '--filename', '-', '--output', 'name'], JSON.stringify(job))
-    if (created.status !== 0) throw new TaskError(`the cluster refused the task: ${created.stderr.trim()}`)
-    io.err(`task ${name} started in ${namespace}: ${[...command, ...args].join(' ')}`)
-
-    // Until the Job ends; activeDeadlineSeconds ends it at the latest, and the cluster marks it failed.
-    const deadline = now().getTime() + (timeoutSeconds + 120) * 1000
-    let outcome: { ok: boolean; reason: string } | null = null
-    while (!outcome) {
-      const r = kubectl.run(['get', 'job', name, '--namespace', namespace, '--output', 'json'])
-      if (r.status === 0) outcome = jobOutcome(JSON.parse(r.stdout))
-      if (!outcome && now().getTime() > deadline) outcome = { ok: false, reason: 'no result within the timeout' }
-      if (!outcome) await kubectl.sleep(2000)
-    }
-
-    const logs = kubectl.run(['logs', `job/${name}`, '--namespace', namespace])
-    if (logs.status === 0) io.out(logs.stdout)
-    else io.err(`could not read the task's output: ${logs.stderr.trim()}`)
-    io.err(`task ${name} ${outcome.ok ? 'completed' : `failed: ${outcome.reason}`}`)
-    return outcome.ok ? 0 : 1
+    return (await runJob(job, `task ${name}`, [...command, ...args].join(' '), io, kubectl, now)) ? 0 : 1
   } catch (err) {
     const e = err instanceof TaskError ? err : new TaskError(err instanceof Error ? err.message : String(err))
     io.err(`error: ${e.message}`)

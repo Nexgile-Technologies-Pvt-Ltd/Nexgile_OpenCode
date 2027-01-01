@@ -223,7 +223,11 @@ module "api" {
     OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
     GITHUB_API_URL                 = "https://api.github.com"
     PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
-    }, var.telemetry ? tomap({
+    }, var.cloud == "aws" ? tomap({
+      # A database at AWS is certified by AWS's own authority, which no program
+      # trusts by itself (sslmode=verify-full refuses it without this).
+      NODE_EXTRA_CA_CERTS = "/app/infra/db/aws-database-authorities.pem"
+    }) : tomap({}), var.telemetry ? tomap({
       # OPS-04: request spans to the environment's collector, and the address
       # PLT-07 gives runners for theirs (RUN-12).
       NEXGILE_OTEL_ENABLED        = "1"

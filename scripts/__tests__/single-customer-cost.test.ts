@@ -1,7 +1,7 @@
 /** What an installation for one customer costs in a month (CTL-10), with made-up price lists in the form of the two clouds. */
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { awsLines, awsPrice, awsRows, azureLines, azurePrice, fields, hostHours, HOURS, readSizes, SIZES_FILE, table, USE, type AzureRow, type Prices, type SizeName } from '../single-customer-cost.ts'
+import { awsLines, awsPrice, awsRows, azureLines, azurePrice, fields, hostHours, HOURS, readSizes, said, SIZES_FILE, table, USE, type AzureRow, type Prices, type SizeName } from '../single-customer-cost.ts'
 
 const tf = readFileSync(SIZES_FILE, 'utf8')
 /** Every price is `usd`; a name that no list fills would be undefined, and the sum NaN. */
@@ -106,4 +106,11 @@ describe("Microsoft's list", () => {
     expect(() => azurePrice(rows, 'Disk')).toThrow('2 prices for Disk')
     expect(() => azurePrice(rows, 'Disk', 'Other')).toThrow('0 prices for Disk (Other)')
   })
+})
+
+it('a part that a region does not sell is told in one sentence, with what to do', () => {
+  let reason: unknown
+  try { azurePrice([], 'Hot ZRS Data Stored') } catch (e) { reason = e }
+  expect(said(reason, 'azure', 'germanynorth')).toBe('error: Microsoft\'s list has 0 prices for Hot ZRS Data Stored, in the region germanynorth of Azure. If the region does not have it, see "A region without one of the services" in docs/cloud/single-customer.md.')
+  expect(readFileSync(new URL('../../docs/cloud/single-customer.md', import.meta.url), 'utf8')).toContain('\n## A region without one of the services\n')
 })
