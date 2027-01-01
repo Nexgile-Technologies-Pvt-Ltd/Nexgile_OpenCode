@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
 import { StreamWay } from '../../../../notifications/stream-way'
-import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, pageOfAgent, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
+import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, pageOfAgent, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, UNSEEN_MS, type ChatClient } from '../store'
 import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -27,7 +27,7 @@ interface Stream {
 }
 
 /** A platform whose answer, steps and streams the test gives; time goes on with `pass`. */
-function platform(message: AgentChatMessage = answer(), pages: Array<{ items: AgentChatStep[]; nextCursor: string | null } | Error> = []) {
+function platform(message: AgentChatMessage = answer(), pages: Array<{ items: AgentChatStep[]; nextCursor: string | null } | Error> = [], seen = true) {
   const streams: Stream[] = []
   const reads: string[] = []
   /** What the platform was asked of a helper, and its answers in their order: a value, a failure, or one that is given later. */
@@ -37,6 +37,7 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
   let clock = 0
   let handles = 0
   const network = new EventTarget()
+  const sight = { seen, looks: new Set<() => void>() }
   const client = {
     async call(route: string, input: { params?: { helperId?: string }; query?: { cursor?: string } }) {
       if (route === 'specs.agentChats.get') return { chat, messages: [server.message] }
@@ -78,6 +79,11 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
   const store = createChatStore({
     client, orgId: ORG, projectId: PROJECT, network,
     way: new StreamWay(),
+    visible: () => sight.seen,
+    onSight: (then) => {
+      sight.looks.add(then)
+      return () => void sight.looks.delete(then)
+    },
     setTimer: (fn, ms) => {
       timers.set(++handles, { fn, at: clock + ms })
       return handles
@@ -100,8 +106,13 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
     await store.open(CHAT)
     await settle()
   }
+  /** Somebody goes to another tab, or comes back to this one. */
+  const look = (seen: boolean) => {
+    sight.seen = seen
+    for (const then of sight.looks) then()
+  }
   const steps = () => (store.snapshot().steps?.[ANSWER]?.items ?? []).map((s) => `${s.position} ${s.state}`)
-  return { client, store, streams, reads, asked, server, network, timers, pass, opened, steps, message: () => store.snapshot().messages[0]! }
+  return { client, store, streams, reads, asked, server, network, sight, look, timers, pass, opened, steps, message: () => store.snapshot().messages[0]! }
 }
 
 describe('what an answer does comes with its stream', () => {
@@ -305,6 +316,54 @@ describe('the connection breaks', () => {
     p.server.message = answer({ status: 'done', text: 'I look. It is there!', seq: 5, finishedAt: at(9) })
     await p.pass(1_000)
     expect([p.message().text, p.message().status, p.store.snapshot().current?.streaming, p.timers.size, p.streams.length]).toEqual(['I look. It is there!', 'done', false, 0, 1])
+  })
+
+  test('a tab that nobody sees gives its stream back, and goes on where it was when somebody looks', async () => {
+    const p = platform()
+    await p.opened()
+    p.streams[0]!.send('step', { seq: 7, step: step(1) })
+    await settle()
+    // only past it, on the way to another tab
+    p.look(false)
+    await p.pass(UNSEEN_MS - 1)
+    p.look(true)
+    await p.pass(UNSEEN_MS * 2)
+    expect([p.streams.length, p.streams[0]!.aborted]).toEqual([1, false])
+
+    p.look(false)
+    await p.pass(UNSEEN_MS)
+    expect([p.streams[0]!.aborted, again(p)]).toEqual([true, false])
+    // nothing opens it in the background: no silence, no network that comes back, no chat that is read again
+    p.network.dispatchEvent(new Event('offline'))
+    p.network.dispatchEvent(new Event('online'))
+    await p.pass(STREAM_SILENCE_MS * 2)
+    await p.opened()
+    expect(p.streams.length).toBe(1)
+
+    p.look(true)
+    await settle()
+    await p.pass(BREAK_SAID_AFTER_MS)
+    expect([p.streams.length, p.streams[1]!.aborted, again(p)]).toEqual([2, false, false])
+    p.streams[1]!.send('step', { seq: 8, step: step(2) })
+    await settle()
+    expect(p.steps()).toEqual(['1 done', '2 done'])
+  })
+
+  test('it goes on after the last event that it has; a tab that was opened behind another one opens its stream when somebody looks', async () => {
+    const p = platform(undefined, undefined, false)
+    await p.opened()
+    expect(p.streams.length).toBe(0)
+    p.look(true)
+    await settle()
+    p.streams[0]!.send('step', { seq: 7, step: step(1) })
+    await settle()
+    p.look(false)
+    await p.pass(UNSEEN_MS)
+    p.look(true)
+    await settle()
+    expect(p.streams.map((s) => s.lastEventId)).toEqual([`${ANSWER}:0`, `${ANSWER}:7`])
+    p.store.stop()
+    expect([p.sight.looks.size, p.timers.size]).toEqual([0, 0])
   })
 
   test('the answer ended, or the chat was closed: nothing is said and nothing waits', async () => {
