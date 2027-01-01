@@ -1,6 +1,7 @@
 /**
  * EVR-5: collects the texts that the app shows through `builtIn` (packages/shared/src/i18n/built-in.ts) into en.json: the errors of the AI service, the entries of the
- * directory, the recipes, the looks of a creation, the reports that the app writes for a thread, and the skills that come with the app. A text that is gone leaves every language.
+ * directory, the recipes, the looks of a creation, the reports that the app writes for a thread, the skills that come with the app, what the platform says of a chat program that
+ * is connected, what stands in the field for a key, and the name of the plan. A text that is gone leaves every language.
  *
  *   bun run i18n:words            writes en.json; `bun run i18n:translate` does it first
  *   bun run i18n:words --check    only says what is not collected yet
@@ -9,8 +10,12 @@ import { Glob, YAML } from 'bun'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import matter from 'gray-matter'
+import { SLACK } from '../../apps/platform-api/src/cowork/chat/slack/kind'
+import { TEAMS, TEAMS_PROBLEMS } from '../../apps/platform-api/src/cowork/chat/teams/kind'
 import { ERROR_SENTENCES, ERROR_SENTENCES_PERSONAL } from '../../packages/shared/src/agent/error-sentences'
 import { ERROR_DEFINITIONS } from '../../packages/shared/src/agent/errors'
+import { ORG_PRESETS } from '../../packages/shared/src/config/provider-presets'
+import { DECISION_PROVIDER_PRESETS } from '../../packages/shared/src/decisions/providers'
 import { DESIGN_STYLES } from '../../packages/shared/src/artifacts/design-styles'
 import { getBuiltinRegistry } from '../../packages/shared/src/catalog/builtin'
 import { TRANSLATED_LANGUAGES } from '../../packages/shared/src/i18n/app-languages'
@@ -36,6 +41,12 @@ export function builtInWords(): Record<string, string> {
     ...recipes.flatMap(({ title, goal, params = [], nodes = [] }) => [title, goal, ...params.map(({ description }) => description), ...nodes.map((node) => node.title)]),
     ...DESIGN_STYLES.map(({ mood }) => mood),
     ...Object.values(REPORTS_OF_THE_APP),
+    ...[SLACK, TEAMS].flatMap(({ rights, ways }) => [...rights.map(({ why }) => why), ...ways.flatMap(({ fields }) => fields.flatMap(({ label, hint, isLong }) => [hint, isLong ? label : undefined]))]),
+    ...TEAMS_PROBLEMS,
+    // the plan of an installation that names none (apps/platform-api/src/modules/usage/quotas.ts)
+    'Default',
+    // "sk-..." shows how a key begins, the others say something
+    ...[...ORG_PRESETS.map(({ placeholder }) => placeholder), ...Object.values(DECISION_PROVIDER_PRESETS).map(({ keyPlaceholder }) => keyPlaceholder)].filter((text) => text?.includes(' ')),
     ...files('skills/*/SKILL.md').map((text) => matter(text).data.description as string | undefined),
   ].filter((text): text is string => typeof text === 'string' && text.trim() !== '')
   return Object.fromEntries([

@@ -23,6 +23,7 @@ import { SettingsGuide } from '../components/SettingsGuide'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -116,7 +117,7 @@ function PlanBlock() {
       {state.status === 'ready' && (
         <div className="flex flex-col gap-3" data-usage-plan={state.data.plan.id}>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
-            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{state.data.plan.name}</span>
+            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{builtIn(state.data.plan.name)}</span>
             <span className="text-secondary">{t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
           </p>
           <dl className="grid grid-cols-1 gap-x-8 text-label-sm sm:grid-cols-2 2xl:grid-cols-3">

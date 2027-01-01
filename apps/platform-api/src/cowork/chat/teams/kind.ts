@@ -9,7 +9,7 @@
  * https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload
  */
 import type { Channel } from '@nexgile/agent-runtime/chat'
-import { placeOfRoom, placeUnder, readCertificate, READS_CHANNEL, TeamsWorkChannel } from '@nexgile/agent-runtime/chat/teams'
+import { CERTIFICATE_PROBLEMS, placeOfRoom, placeUnder, readCertificate, READS_CHANNEL, TeamsWorkChannel } from '@nexgile/agent-runtime/chat/teams'
 import { type ChatProgramField, COWORK_THREAD_LIMITS } from '@nexgile/platform-client'
 import type { ChatProgramKind, ChatWay, KindDeps, OpenProgram, PreparesFor } from '../kinds.ts'
 import { BOT_NAME, TEAMS_RIGHTS, teamsAppFile } from './app.ts'
@@ -39,16 +39,26 @@ const BOTH = [
   field('tenant', 'Tenant', 'App Tenant ID on the same page, or the domain of the tenant, such as contoso.onmicrosoft.com. With the domain, people see here which company it is.'),
 ]
 
-/** What one can see without asking Microsoft. */
+/** What one can see without asking Microsoft, as the page shows it below the field. */
+const PROBLEMS = {
+  appId: `This is no Microsoft App ID. It is a number such as ${EXAMPLE}.`,
+  tenant: 'This is no tenant. Give the App Tenant ID, or a domain such as contoso.onmicrosoft.com.',
+  secretId: 'This is the number of the secret ("Secret ID"). The secret itself stands beside it, under "Value".',
+  secretSpace: 'There is a space or a line break in this secret. Copy only what stands under "Value".',
+} as const
+const ofTheText = (problem: string) => `This text ${problem}.`
+/** What the pages show in the language of whoever reads them (EVR-5, `scripts/i18n/built-in-words.ts`). */
+export const TEAMS_PROBLEMS = [...Object.values(PROBLEMS), ...Object.values(CERTIFICATE_PROBLEMS).map(ofTheText)]
+
 function problem(name: string, value: string, now: Date): string | null {
-  if (name === 'appId') return GUID.test(value) ? null : `This is no Microsoft App ID. It is a number such as ${EXAMPLE}.`
-  if (name === 'tenant') return GUID.test(value) || DOMAIN.test(value) ? null : 'This is no tenant. Give the App Tenant ID, or a domain such as contoso.onmicrosoft.com.'
+  if (name === 'appId') return GUID.test(value) ? null : PROBLEMS.appId
+  if (name === 'tenant') return GUID.test(value) || DOMAIN.test(value) ? null : PROBLEMS.tenant
   if (name === 'secret') {
-    if (GUID.test(value)) return 'This is the number of the secret ("Secret ID"). The secret itself stands beside it, under "Value".'
-    return /\s/.test(value) ? 'There is a space or a line break in this secret. Copy only what stands under "Value".' : null
+    if (GUID.test(value)) return PROBLEMS.secretId
+    return /\s/.test(value) ? PROBLEMS.secretSpace : null
   }
   const read = readCertificate(value)
-  if ('problem' in read) return `This text ${read.problem}.`
+  if ('problem' in read) return ofTheText(read.problem)
   return read.until <= now ? `This certificate ended on ${read.until.toISOString().slice(0, 10)}. Make a new one.` : null
 }
 

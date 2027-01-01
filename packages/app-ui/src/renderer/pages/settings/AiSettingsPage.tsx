@@ -10,6 +10,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -2321,7 +2322,7 @@ export default function AiSettingsPage() {
                     : t("settings.ai.decisions.apiKeyDescGeneric")}
                   value={decisionKeyDraft}
                   onChange={setDecisionKeyDraft}
-                  placeholder={decisionPreset?.keyPlaceholder}
+                  placeholder={builtIn(decisionPreset?.keyPlaceholder)}
                   action={(
                     <Button
                       size="md"

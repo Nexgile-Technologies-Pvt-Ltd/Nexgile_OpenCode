@@ -21,6 +21,7 @@
  */
 import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from './components/SettingsLoading'
@@ -333,7 +334,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
           id={`${id}-key`}
           type="password"
           value={form.apiKey}
-          placeholder={preset?.keyPlaceholder}
+          placeholder={builtIn(preset?.keyPlaceholder)}
           disabled={busy}
           {...KEY_FIELD}
           aria-invalid={shown('apiKey') ? true : undefined}
