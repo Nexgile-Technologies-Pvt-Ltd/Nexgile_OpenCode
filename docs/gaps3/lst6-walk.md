@@ -97,7 +97,7 @@
 
 ## What else LST-6 owns (begun as the gaps close)
 
-- **One guide index** — `docs/cloud/README.md` leading to every new guide, plus `docs/cloud-features.md` and the agent help pages.
+- **One guide index** — [`docs/cloud/README.md`](../cloud/README.md) leads to all 136 cloud guides, grouped by area, plus `docs/cloud-features.md` and the switch list. _Done._
 - **The list of switches** with a proposal: which to turn on first, for whom, and what to watch.
 - **The Cowork start page** — does a person find the new things? A short tour that can be closed.
 - **The final comment on #2293** — 74 lines, the numbers of the walks, and what needs the owner.
