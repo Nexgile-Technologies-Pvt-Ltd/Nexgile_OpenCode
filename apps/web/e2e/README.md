@@ -76,6 +76,18 @@ focus to a button that is still locked or not there yet, the focus is lost, and 
 the top of the page again. Run a changed page once with it when its code moves the focus after an answer. A test that
 measures time fails with it, and that says nothing.
 
+### Over a slow line
+
+```bash
+NEXGILE_E2E_LATE_ANSWERS=900 bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
+```
+
+The answer to each question of a page then comes up to 900 ms later (`packages/ui/src/lib/late-answers.ts`). How much later hangs on its
+address, so the answers of one page come in another order than on your computer, and in the same one in each run. It shows
+what somebody meets who types, chooses or presses while a page still loads: a word that an answer throws away, a list in
+which something else is chosen, a button that says too early that there is nothing. The same works for the tests of the Console
+(`apps/agent-console/e2e`). A test that measures time fails with it, and so does one that says itself what an answer is and when it comes.
+
 ### Every press once more
 
 ```bash
