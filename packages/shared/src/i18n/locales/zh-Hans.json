@@ -6540,7 +6540,6 @@
   "companyMap.plain.ruleWhen": "{{name}} {{how}} {{value}}",
   "companyMap.plain.thingLeads": "有哪些由 {{source}} 说明。",
   "companyMap.plain.thing_other": "{{name}} 在 {{count}} 处已知，且各处相同：{{parts}}。",
-  "companyMap.plain.word": "说“{{name}}”的人指的是 {{other}}。",
   "companyMap.plain.wordMeans": "“{{name}}”的意思是：{{meaning}}",
   "companyMap.quality.askedAt": "提问于 {{time}}。",
   "companyMap.quality.came.failed": "–",

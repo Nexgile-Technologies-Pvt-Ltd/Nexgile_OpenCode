@@ -7144,7 +7144,6 @@
   "companyMap.plain.thing_many": "{{name}} se conoce en {{count}} lugares y es igual en todos: {{parts}}.",
   "companyMap.plain.thing_one": "{{name}} se conoce en {{count}} lugar: {{parts}}.",
   "companyMap.plain.thing_other": "{{name}} se conoce en {{count}} lugares y es igual en todos: {{parts}}.",
-  "companyMap.plain.word": "Quien dice «{{name}}» se refiere a {{other}}.",
   "companyMap.plain.wordMeans": "«{{name}}» significa: {{meaning}}",
   "companyMap.quality.askedAt": "Se preguntó {{time}}.",
   "companyMap.quality.came.failed": "–",

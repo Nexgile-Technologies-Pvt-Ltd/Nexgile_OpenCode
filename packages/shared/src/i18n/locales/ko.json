@@ -6540,7 +6540,6 @@
   "companyMap.plain.ruleWhen": "{{name}} {{how}} {{value}}",
   "companyMap.plain.thingLeads": "어떤 항목이 있는지는 {{source}}이(가) 알려 줍니다.",
   "companyMap.plain.thing_other": "{{name}}은(는) {{count}}곳에서 알려져 있으며, 모두 같은 내용입니다: {{parts}}.",
-  "companyMap.plain.word": "“{{name}}”이라고 하면 {{other}}을 뜻합니다.",
   "companyMap.plain.wordMeans": "“{{name}}”의 뜻: {{meaning}}",
   "companyMap.quality.askedAt": "{{time}}에 질문했습니다.",
   "companyMap.quality.came.failed": "–",

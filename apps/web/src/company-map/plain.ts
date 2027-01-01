@@ -227,9 +227,11 @@ const thing: Sentences = ({ t, content, named, name }) => {
 const word: Sentences = ({ t, content, named, name }) => {
   const stands_for = fieldsOf(content.stands_for)
   const [asThing, asNumber] = [textOf(stands_for.thing), textOf(stands_for.number)]
-  const stands = asThing !== null ? named.titleOf({ kind: 'thing', id: asThing }) : asNumber !== null ? named.titleOf({ kind: 'number', id: asNumber }) : null
   // what a word means, a person has said in its description: there is no field that could say it better
-  return [stands !== null ? t('companyMap.plain.word', { name, other: stands }) : textOf(content.description) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.description) })]
+  // a word and its number are often called the same, so the sentence says which of the two is meant
+  if (asThing !== null) return [t('companyMap.plain.wordThing', { name, other: named.titleOf({ kind: 'thing', id: asThing }) })]
+  if (asNumber !== null) return [t('companyMap.plain.wordNumber', { name, other: named.titleOf({ kind: 'number', id: asNumber }) })]
+  return [textOf(content.description) !== null && t('companyMap.plain.wordMeans', { name, meaning: textOf(content.description) })]
 }
 
 const match: Sentences = ({ t, content, named }) => {

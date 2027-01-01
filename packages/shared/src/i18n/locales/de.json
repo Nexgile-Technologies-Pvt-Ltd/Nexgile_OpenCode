@@ -6842,7 +6842,6 @@
   "companyMap.plain.thingLeads": "Welche es gibt, sagt {{source}}.",
   "companyMap.plain.thing_one": "{{name}} ist an {{count}} Stelle bekannt: {{parts}}.",
   "companyMap.plain.thing_other": "{{name}} ist an {{count}} Stellen bekannt und überall dasselbe: {{parts}}.",
-  "companyMap.plain.word": "Wer „{{name}}“ sagt, meint {{other}}.",
   "companyMap.plain.wordMeans": "„{{name}}“ bedeutet: {{meaning}}",
   "companyMap.quality.askedAt": "Gefragt {{time}}.",
   "companyMap.quality.came.failed": "–",

@@ -7144,7 +7144,6 @@
   "companyMap.plain.thing_many": "{{name}} est connu à {{count}} endroits, et c’est le même partout : {{parts}}.",
   "companyMap.plain.thing_one": "{{name}} est connu à {{count}} endroit : {{parts}}.",
   "companyMap.plain.thing_other": "{{name}} est connu à {{count}} endroits, et c’est le même partout : {{parts}}.",
-  "companyMap.plain.word": "Qui dit « {{name}} » parle de {{other}}.",
   "companyMap.plain.wordMeans": "« {{name}} » signifie : {{meaning}}",
   "companyMap.quality.askedAt": "Demandé {{time}}.",
   "companyMap.quality.came.failed": "–",

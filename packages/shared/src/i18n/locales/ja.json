@@ -6540,7 +6540,6 @@
   "companyMap.plain.ruleWhen": "{{name}} {{how}} {{value}}",
   "companyMap.plain.thingLeads": "どれがあるかは {{source}} が示します。",
   "companyMap.plain.thing_other": "{{name}} は {{count}} か所で知られており、すべて同じです: {{parts}}。",
-  "companyMap.plain.word": "「{{name}}」と言うときは {{other}} を指します。",
   "companyMap.plain.wordMeans": "「{{name}}」の意味: {{meaning}}",
   "companyMap.quality.askedAt": "{{time}}に質問。",
   "companyMap.quality.came.failed": "–",

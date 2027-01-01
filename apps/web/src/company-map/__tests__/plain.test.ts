@@ -143,8 +143,10 @@ describe('the other kinds', () => {
     expect(says('number', 'Buyers', { thing: 'buyer', formula: 'count()', where: 'state == "AT"', day: 'day' }, read)).toEqual(['Buyers is the number of “Buyer”. Each “Buyer” counts once.', 'Only those count where Country is “AT”.', 'For a month or a year, the day that counts is Order day.'])
   })
   test('a word that stands for a thing or a number, and one that only means something', () => {
-    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means Buyer.'])
-    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means Turnover.'])
+    expect(says('word', 'Client', { stands_for: { thing: 'buyer' } })).toEqual(['Whoever says “Client” means the thing “Buyer”.'])
+    expect(says('word', 'Sales', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Sales” means the number “Turnover”.'])
+    // the word is often called as its number is
+    expect(says('word', 'Turnover', { stands_for: { number: 'turnover' } })).toEqual(['Whoever says “Turnover” means the number “Turnover”.'])
     expect(says('word', 'Key account', { description: 'A customer with more than 100 orders a year.' })).toEqual(['“Key account” means: A customer with more than 100 orders a year.'])
   })
 })
