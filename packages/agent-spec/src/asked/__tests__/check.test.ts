@@ -237,6 +237,7 @@ describe('numbers', () => {
   })
 
   test('two currencies are never added up, and one is when the question names it', () => {
+    expect(said('select c.name, sum(i.amount) from customer c join invoice i on i.customer = c.customer_no group by c.name')[0]).toContain("Write WHERE i.currency = 'EUR', or GROUP BY i.currency.")
     expect(said('select sum(amount) from invoice')[0]).toStartWith('wrong_currency: These amounts are in the currency that "currency" names in each row')
     expect(columns("select sum(amount) from invoice where currency = 'CHF'")).toEqual([['Invoice amount', 'number', 'CHF', 'sum']])
     // nobody may add the lines of this one up

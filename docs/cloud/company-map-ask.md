@@ -86,6 +86,11 @@ It takes at most seven questions to the model and two and a half minutes. All li
 What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
 one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
 
+**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose.
+
+**How many there are.** The number can be how many rows come back: one for each customer whose invoices are more than the limit. They are counted here, up to 10,000, also when a source gives fewer at
+once, and nobody gets to see them. `SELECT count(*) FROM (…)` means the same.
+
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. After that 0 is an answer like any other.
 

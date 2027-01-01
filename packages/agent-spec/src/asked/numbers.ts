@@ -294,7 +294,7 @@ class Numbers {
     return false
   }
   private needsDays(spot: Spot): void {
-    for (const { noDays } of this.numbers.values()) if (noDays !== null) this.fail('not_allowed', noDays, spot)
+    for (const { noDays } of this.numbers.values()) if (noDays !== null) this.fail('not_allowed', `${noDays} Here, leave this number out and count over the tables: count(*), with EXISTS and NOT EXISTS over the days of another table.`, spot)
   }
 
   /** `during('last month')` is about the own day of each number, and everything else about columns. */

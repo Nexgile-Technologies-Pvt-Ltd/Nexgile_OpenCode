@@ -87,6 +87,10 @@ export function isOfOneDay(question: string, statement: string): boolean {
   return days.length > 0 && !MOVES.test(statement) && (named.size === 0 || days.some((day) => !named.has(day.slice(0, 4)) && !named.has(String(Number(day.slice(0, 4)) - 1))))
 }
 
+const A_TIME = /(?<!\d)(?:19|20)\d\d(?!\d)|\b(?:last|this|past|previous)\s+(?:\d+\s+)?(?:day|week|month|quarter|year|season)s?\b|\byesterday\b|(?<!\p{L})(?:letzte|diese|vorige|vergangene)[nmrs]?\s+(?:\d+\s+)?(?:Tage?|Wochen?|Monate?|Quartale?|Jahre?)[ns]?(?!\p{L})|(?<!\p{L})gestern(?!\p{L})/iu
+/** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
+export const timeIn = (question: string): string | null => A_TIME.exec(question)?.[0] ?? null
+
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
 /** The days and years that a statement is about, for the words of its time. */
 export const daysIn = (statement: string): string => (withoutComments(statement).match(DATE) ?? []).join(' ')

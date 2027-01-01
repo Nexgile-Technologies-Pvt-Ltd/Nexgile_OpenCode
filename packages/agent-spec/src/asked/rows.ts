@@ -94,7 +94,7 @@ export class Rows {
         return value.expr
       }
       case 'call': return this.called(expr)
-      case 'rows': return this.fail('not_allowed', 'EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON.', expr)
+      case 'rows': return this.fail('not_allowed', 'EXISTS and IN (SELECT …) stand in WHERE, with AND before and behind them, and never inside of OR, CASE, FILTER or ON. NOT EXISTS is true for a row whose column is empty too, so it needs no OR for these.', expr)
       default: return this.fail('wrong_type', 'A condition has to stand here, such as region = \'DE\'.', expr)
     }
   }

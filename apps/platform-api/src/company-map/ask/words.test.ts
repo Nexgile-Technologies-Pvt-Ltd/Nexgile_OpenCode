@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, unseenIn } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, timeIn, unseenIn } from './words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -11,6 +11,12 @@ describe('words of a model on a card', () => {
     expect(shown('percent', 40, 'none', known())).toBe('percent')
     expect(shown('EUR', 40, 'none', known())).toBe('EUR')
     for (const unit of ['318 customers', 'thousand customers', 'customers of orders_old', 'https://x.example', '<b>customers</b>', '**customers**', 'm@x.example', '', '   ', 'x'.repeat(41), 7, null]) expect(shown(unit, 40, 'none', known())).toBeNull()
+  })
+  test('a question names a time by a year or by words, and not by a number of something else', () => {
+    for (const [question, time] of [
+      ['What was our turnover in 2026?', '2026'], ['Margin of the last quarter by region', 'last quarter'], ['How many orders in the last 30 days?', 'last 30 days'], ['Wie viel Umsatz im letzten Quartal?', 'letzten Quartal'], ['Umsatz in diesem Jahr', 'diesem Jahr'],
+      ['Was kam gestern?', 'gestern'], ['How many customers owe us more than 20269 euros?', null], ['How long does it take to pay, by month?', null], ['Who is a customer now?', null], ['Our lasting yearly contracts', null],
+    ] as const) expect([question, timeIn(question)]).toEqual([question, time])
   })
   test('a period has only days and years that the question or the statement has', () => {
     const time = known().add(daysIn("where d >= '2026-11-01' and d < '2026-12-01'"))

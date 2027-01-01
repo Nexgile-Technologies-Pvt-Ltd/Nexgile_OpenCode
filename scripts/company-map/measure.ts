@@ -9,6 +9,7 @@
  *   --runs 3               how often. Every run is written down, never the best one alone
  *   --people all|one       also the two people who may not see everything (all, and with a real model one)
  *   --only a,b             these questions
+ *   --show                 below each answer that is not right: what was asked, what came and what is known
  *   --write                adds the runs to docs/agents/company-map-measured.json and writes its table anew
  *   --most 5               stops before it has cost more than so many US dollars
  *
@@ -24,7 +25,7 @@ import { scriptedAgent, type Plants } from './agent.ts'
 import { propose } from './proposals.ts'
 import { countUp, kindOf, resultOf, type Expected, type Result } from './count.ts'
 import { addRuns, mistakesIn, saidOf, type Run } from './runs.ts'
-import { openMeasuredWorld, readOneSource, readOverTheMap, WAYS, type MeasuredWorld, type RealModel, type Way } from './world.ts'
+import { openMeasuredWorld, readOneSource, readOverTheMap, WAYS, type Came, type MeasuredWorld, type RealModel, type Way } from './world.ts'
 
 const AT_ONCE = { scripted: 6, real: 4 } as const
 
@@ -39,6 +40,8 @@ export interface Measure {
   plants?: Plants
   /** Also what the programs propose for the map. */
   proposals?: boolean
+  /** Below each answer that is not right: what was asked, what came and what is known. */
+  show?: boolean
   say?: (line: string) => void
 }
 
@@ -50,6 +53,13 @@ async function each<T, R>(all: readonly T[], atOnce: number, work: (one: T) => P
 }
 const place = (sorted: readonly number[], share: number): number => sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)] ?? 0
 
+/** What was asked, what came and what is known, for whoever repairs it. */
+function shownOf({ answer, out }: Came, should: Expected): string {
+  const card = answer?.card
+  const came = !answer ? JSON.stringify(out) : !card ? [answer.which?.question, ...(answer.which?.options ?? []), ...answer.reasons.map(({ why, of }) => `${why} ${of ?? ''}`), answer.no?.message].filter(Boolean).join(' | ') : card.points ? card.points.labels.map((label, at) => `${label}=${card.points!.series.map(({ values }) => values[at]).join('/')}`).join('; ') : card.value
+  const known = 'rows' in should ? should.rows.map((rows) => rows.map(([name, value]) => (name === null ? value : `${name}=${value}`)).join('; ')).join(' | or ') : 'closed' in should ? `closed: ${should.closed.join()}` : 'nobody knows it'
+  return `       asked: ${(card?.statement ?? '').replace(/\s+/g, ' ')}\n       came:  ${String(came).slice(0, 400)}\n       right: ${known.slice(0, 400)}`
+}
 /** What somebody gets who steps into a trap of this question. */
 async function wrongRows(world: MeasuredWorld, question: Question): Promise<Map<string, Row[]>> {
   return withClient(world.truthUrl, async (client) => {
@@ -59,7 +69,7 @@ async function wrongRows(world: MeasuredWorld, question: Question): Promise<Map<
   })
 }
 
-export async function measure({ way, model, runs, people, only, seed = FIXED_NUMBER, most = Infinity, plants, proposals: isProposing = false, say = () => undefined }: Measure): Promise<Run[]> {
+export async function measure({ way, model, runs, people, only, seed = FIXED_NUMBER, most = Infinity, plants, proposals: isProposing = false, show = false, say = () => undefined }: Measure): Promise<Run[]> {
   const isWanted = ({ id }: { id: string }): boolean => only === undefined || only.includes(id)
   const [allQuestions, allUnanswerable] = [readQuestions(), readUnanswerable()]
   const [questions, unanswerable] = [allQuestions.filter(isWanted), allUnanswerable.filter(isWanted)]
@@ -96,6 +106,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
           ofTraps: () => ('wrong' in question ? wrongRows(world, question) : Promise.resolve(new Map<string, Row[]>())), ofAll: mail === whole || !('wrong' in question) ? [] : rowsOf(whole, question),
         })
         if (model) say(`${result.verdict.padEnd(6)} ${result.id} ${result.why ?? ''} ${result.trap ?? ''} ${(came.ms / 1_000).toFixed(1)} s ${came.answer?.card?.value ?? came.answer?.reasons.map(({ why }) => why).join() ?? ''}`)
+        if (show && result.verdict !== 'right') say(shownOf(came, should))
         return result
       })
       const spent = await world.spent()
@@ -116,7 +127,7 @@ export async function measure({ way, model, runs, people, only, seed = FIXED_NUM
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { model: { type: 'string' }, key: { type: 'string' }, preset: { type: 'string', default: 'deepseek' }, way: { type: 'string' }, runs: { type: 'string' }, people: { type: 'string' }, only: { type: 'string' }, number: { type: 'string' }, most: { type: 'string', default: '5' }, write: { type: 'boolean', default: false } },
+    options: { model: { type: 'string' }, key: { type: 'string' }, preset: { type: 'string', default: 'deepseek' }, way: { type: 'string' }, runs: { type: 'string' }, people: { type: 'string' }, only: { type: 'string' }, show: { type: 'boolean' }, number: { type: 'string' }, most: { type: 'string', default: '5' }, write: { type: 'boolean', default: false } },
   })
   const wrongUse = (sentence: string): never => { console.error(sentence); process.exit(2) }
   const whole = (name: 'runs' | 'number', otherwise: number): number => { const text = values[name]; return text === undefined ? otherwise : /^\d{1,9}$/.test(text) ? Number(text) : wrongUse(`--${name} is a whole number`) }
@@ -130,7 +141,7 @@ if (import.meta.main) {
   const say = (line: string): void => void process.stdout.write(`${line}\n`)
   const runs: Run[] = []
   for (const way of ways) runs.push(...await measure({
-    way, model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: whole('runs', values.model ? 3 : 1), people: people as 'all' | 'one', seed: whole('number', FIXED_NUMBER), most: Number(values.most) / ways.length, ...(values.only ? { only: values.only.split(',') } : { proposals: !values.model && way === 'tables' }), say,
+    way, model: values.model ? { id: values.model, preset: values.preset, apiKey: apiKey! } : null, runs: whole('runs', values.model ? 3 : 1), people: people as 'all' | 'one', seed: whole('number', FIXED_NUMBER), most: Number(values.most) / ways.length, ...(values.only ? { only: values.only.split(',') } : { proposals: !values.model && way === 'tables' }), show: values.show === true, say,
   }))
   if (values.write) { if (values.only) wrongUse('A part of the questions is not written down: leave --only out'); say(`Written: ${addRuns(runs)}`) }
   process.exit(0)

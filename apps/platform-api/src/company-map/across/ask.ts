@@ -61,6 +61,8 @@ export interface AskingAcross {
   readers?: readonly string[] | undefined
   /** The most lines of the answer. */
   lines?: number
+  /** Nobody reads the lines: whoever asks wants to know how many there are. So there may be more of them than a source gives at once, and no other source is asked about single ones. */
+  isForCount?: boolean
   /** Told how its parts are, each time that one of them is another way than before: for whoever waits (USE-8). */
   onParts?: (parts: readonly PartRecord[]) => void
   /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet, or one that is only tried (tried.ts). Undefined: what counts now. */
@@ -217,7 +219,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     await whatIsGiven(first)
     await lookAtAll(env, asking, ready, first, signal)
     const { question, beside } = ready
-    const all = isAcross(question) ? await numbers(question) : await linesOf(first[0]!)
+    const all = isAcross(question) ? await numbers(question) : asking.isForCount ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const width = question.columns.length
@@ -329,6 +331,12 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
       const why = source.why() ?? error
       throw why instanceof NoPart ? noPart(one, why) : why
     }
+  }
+  /** All lines up to the limit, in as many steps as the source needs for them. */
+  async function everyOneOf(one: Planned, most: number): Promise<Lines> {
+    if (one.plan.last !== null) return linesOf(one)
+    const { rows, more } = await everyLineOf(one, most)
+    return { columns: [...one.plan.columns], rows, isCut: more, notes: [] }
   }
   async function several({ plan, source }: Planned, until: AbortSignal): Promise<Lines> {
     const result = await runPlan(plan, source, { asker: person, signal: until })
@@ -444,7 +452,7 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
   const { askable } = map
-  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax) }
+  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax) }
   const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
     // it can name something that gives no answer since its source changed: that is no mistake in the question
@@ -470,8 +478,8 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     return { found, email: user?.email ?? null }
   }, { name: 'data_across.places' })
 
-  // the answer has no more lines than the smallest of its sources gives at once: one less, because one more says whether there are others
-  const lines = Math.min(...[...found.values()].flatMap(({ row }) => (row ? [Math.max(1, row.limits.rows - 1)] : [])), checked.question.limit)
+  // an answer that somebody reads has no more lines than the smallest of its sources gives at once: one less, because one more says whether there are others
+  const lines = asking.isForCount ? checked.question.limit : Math.min(...[...found.values()].flatMap(({ row }) => (row ? [Math.max(1, row.limits.rows - 1)] : [])), checked.question.limit)
   const question: CheckedQuestion = { ...checked.question, limit: lines }
   const rowsOf = (object: string): number | null => [...found.values()].map(({ tables }) => tables.get(object)?.rows ?? null).find((rows) => rows !== null) ?? null
   const places = new Map<string, Place>()
@@ -492,7 +500,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   }
   /** A table in a source that can be asked. */
   const tableIn = (object: string) => [...found.values()].flatMap(({ row, tables }) => (row ? (tables.get(object) ?? []) : []))[0] ?? null
-  let beside = isAcross(question) ? null : besideHere(question, askable.tables, (object) => { const table = tableIn(object); return table && { table: table.described, hidden: table.hidden } })
+  let beside = isAcross(question) || asking.isForCount ? null : besideHere(question, askable.tables, (object) => { const table = tableIn(object); return table && { table: table.described, hidden: table.hidden } })
   if (beside) {
     // what cannot be asked with the keys of its records is asked as it was written
     try { planOf(beside.question) } catch (error) { if (!(error instanceof No)) throw error; beside = null }

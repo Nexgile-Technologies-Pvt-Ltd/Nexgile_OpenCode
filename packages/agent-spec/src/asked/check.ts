@@ -514,8 +514,10 @@ class Check {
       const currency = holder === null ? undefined : (this.fixed.get(holder) ?? fixedOf(both(conditions)).get(holder))
       const isKey = this.keys.some((key) => key.kind === 'field' && key.field === holder)
       if (currency === undefined && !isKey) {
-        const name = holder!.slice(holder!.indexOf('.') + 1)
-        this.fail('wrong_currency', `These amounts are in the currency that "${name}" names in each row, and two currencies are never added up. Write WHERE ${name} = 'EUR', or GROUP BY ${name}.`, of)
+        // another table of the query can have a column with this name too
+        const { used, name } = this.columnAt(holder!)
+        const written = this.scope.used.length > 1 ? `${used.called}.${name}` : name
+        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. Write WHERE ${written} = 'EUR', or GROUP BY ${written}.`, of)
       }
       money = { currency: currency ?? null, holder }
     }

@@ -51,13 +51,21 @@ describe('the lines of a query', () => {
     expect((await ask(query('orders > 0'), { map })).notes).toEqual(['"Orders for each claim" has no number in 1 of these 3 lines, because it is divided by something that is 0 there. Say so, and do not write 0.'])
   })
 
+  test('of the largest are never what belongs to nobody, and it says what that is', async () => {
+    const { lines: found, notes } = await ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover LIMIT 1')
+    expect(found).toEqual(['South | 160'])
+    expect(notes.slice(0, 1)).toEqual([expect.stringMatching(/^What belongs to no "[^"]+" is in none of these lines: "Turnover" 7\.77 EUR\. Say so\.$/)])
+    // where it is not cut off, it stands there, and nothing has to be said twice
+    expect((await ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover DESC LIMIT 3')).notes.join()).not.toContain('belongs to no')
+  })
+
   test('stand in the order of the query, what is empty at the end, and ties by their groups', async () => {
-    expect(await lines('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover')).toEqual(['- | 7.77', 'South | 160', 'North | 330.1'])
+    expect(await lines('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover')).toEqual(['South | 160', 'North | 330.1', '- | 7.77'])
     expect(await lines('SELECT region, orders FROM customer GROUP BY region ORDER BY region DESC')).toEqual(['South | 1', 'North | 3', '- | 1'])
     expect(await lines('SELECT country, orders FROM customer GROUP BY country ORDER BY orders DESC')).toEqual(['AT | 2', 'DE | 2', 'IT | 1'])
     const map = company()
     map.numbers['orders-per-claim'] = number('orders-per-claim', { title: 'Orders for each claim', thing: 'customer', formula: 'orders / claims' })
-    for (const way of ['', ' DESC']) expect((await lines(`SELECT region, orders_per_claim FROM customer GROUP BY region ORDER BY orders_per_claim${way}`, { map })).at(-1)).toBe('South | -')
+    for (const way of ['', ' DESC']) expect((await lines(`SELECT region, orders_per_claim FROM customer GROUP BY region ORDER BY orders_per_claim${way}`, { map })).slice(-2)).toEqual(['South | -', '- | 0.5'])
   })
 
   test('go by the letters of a language, and not by the numbers of their signs', async () => {

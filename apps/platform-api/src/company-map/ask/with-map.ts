@@ -66,29 +66,45 @@ const LOST = 'The question was asked, and its answer was lost on the way. Ask on
 
 /** One small question with the names of the map, whose rows a model looks at. */
 export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt }: AskingMap, { title, query, isCount = false }: Pick<MapQuestion, 'title' | 'query' | 'isCount'>, signal: AbortSignal): Promise<AskedAcross> =>
-  askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, ...(isCount && { lines: DATA_LIMITS.rowsMax }), ...(readers && { readers }) }, signal)
+  askAcross(env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
 
 /** Throws `forbidden` when they may not ask any more. */
-export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query, checkQuery, look, noteIds, isCount = false, isAgain }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+  const { query, isCount } = countedIn(said, isOfRows)
+  const other = checkQuery === null ? null : countedIn(checkQuery, isOfRows)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
-  const [first, second] = await Promise.allSettled([lookInMap(env, asking, { title, query, isCount }, signal), checkQuery === null ? null : lookInMap(env, asking, { title: wayTitle(title), query: checkQuery, isCount }, signal)])
+  const [first, second] = await Promise.allSettled([lookInMap(env, asking, { title, query, isCount }, signal), other && lookInMap(env, asking, { title: wayTitle(title), ...other }, signal)])
   if (first.status === 'rejected') throw first.reason
   if (second.status === 'rejected') throw second.reason
-  const [asked, checked] = [first.value, second.value]
+  const asked = first.value
+  // what people approved is used as it is: what a model counts beside it says nothing about it, and can only take a right number away
+  const checked = asked.answer !== null && !isCount && isApproved(asked.answer, look) ? null : second.value
   for (const one of [asked, checked]) if (one && one.question.state !== 'ok') return noNumber(one)
   if (asked.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
 
   // as many rows as the query itself lets through, or as it makes up, are counted by nobody
-  if (isCount && [asked, checked].some((one) => one && (one.answer!.isCut || isWhole(one) || /\bcase\b/i.test(one.question.question)))) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
-  const named = isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const, checkColumn: checked && HOW_MANY } : withNames(look, asked.answer, checked?.answer ?? null)
+  const areRows = [...(isCount ? [asked] : []), ...(checked && other?.isCount ? [checked] : [])]
+  if (areRows.some((one) => one.answer!.isCut || isWhole(one) || /\bcase\b/i.test(one.question.question))) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
+  const byName = withNames(look, asked.answer, checked?.answer ?? null)
+  const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
   const { notes, stopped } = noteIds.length === 0 ? { notes: [], stopped: null } : await env.db.withOrg(asking.orgId, async (tx) => notesNow(tx, env, { connectionId: (await connectionsFor(tx, asking)).map(({ id }) => id), userId: asking.userId, readers: asking.readers }, noteIds), { name: 'map_ask.notes_of_map' })
   if (stopped) return { no: stopped, isForModel: false }
-  const made = makeAnswer({ look: named, asked: sourceOf(asked, asking, isCount), checked: checked && sourceOf(checked, asking, isCount), notes, isAgain })
+  const made = makeAnswer({ look: checked === null ? { ...named, checkColumn: null, checkedHow: null, because: named.because ?? '' } : named, asked: sourceOf(asked, asking, isCount), checked: checked && sourceOf(checked, asking, other?.isCount === true), notes, isAgain })
   if ('problem' in made) return made.code ? { no: { why: made.code, message: NO_NUMBER[made.code] }, isForModel: true } : { no: { why: 'other', message: made.problem.slice(0, 2_000) }, isForModel: true }
   const part = partOf(asked)
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...made.card, connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   return { card, part, numbers: asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [queryName(id)] : [])), days: daysOf(asked.answer) }
+}
+
+/**
+ * Whether the number is how many rows come back. `SELECT count(*) FROM (…)` says so itself, and its rows are asked for without it. And a query that counts already gives one row with the number, also
+ * when somebody said that the rows are to be counted.
+ */
+export function countedIn(query: string, isOfRows: boolean): { query: string; isCount: boolean } {
+  const inside = /^\s*select\s+count\s*\(\s*\*\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s*\(\s*(select\b[\s\S]*)\)\s*(?:(?:as\s+)?[\w"]+)?\s*;?\s*$/i.exec(query)?.[1]
+  if (inside !== undefined) return { query: inside.trim(), isCount: true }
+  return { query, isCount: isOfRows && !(/^\s*select\s+(?:round\s*\(\s*)?count\s*\(/i.test(query) && !/\bgroup\s+by\b/i.test(query)) }
 }
 
 /** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */
@@ -135,6 +151,13 @@ const partOf = ({ question: { parts } }: AskedAcross): RowsPart[] => [...new Set
 /** The days that "last month" stood for: words of the program, for the time on the card. */
 const daysOf = ({ facts }: AcrossAnswer): string => facts.filter((fact) => /^"[^"]*" is (?:19|20)\d\d-\d\d-\d\d/.test(fact)).join(' ')
 
+/** Whether the number of the answer is one of the company, as it stands in the map. */
+function isApproved({ columns }: AcrossAnswer, { valueColumn, labelColumn, seriesColumn }: DataAnswerLook): boolean {
+  const beside = [labelColumn, seriesColumn].map((name) => nameIn({ columns }, name))
+  const numbers = columns.filter(({ from, title }) => !('key' in from) && !beside.includes(title))
+  const named = nameIn({ columns }, valueColumn)
+  return (named === null ? (numbers.length === 1 ? numbers[0]! : null) : columns.find(({ title }) => title === named))?.number != null
+}
 const keyOf = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 /** The name that a column has in the answer, for what a model calls it: `sales_office` for "Sales office", and a number by its id. What nobody knows stays, so that somebody is told. */
 function nameIn({ columns }: Pick<AcrossAnswer, 'columns'>, said: string | null): string | null {
