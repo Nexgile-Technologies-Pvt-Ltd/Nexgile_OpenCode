@@ -16,7 +16,7 @@ import type { OrgTx } from '@nexgile/db'
 import {
   mayThere, SHARED_CHAT_LIMITS, type SharedChat, type SharedChatAnswerRequest, SharedChatAnswerResult, type SharedChatCan, type SharedChatEntries, type SharedChatEntriesQuery,
   type SharedChatGiveRequest, type SharedChatHides, type SharedChatList, type SharedChatLook, type SharedChatOfChat, type SharedChatOpened, type SharedChatPerson, type SharedChatRule, type SharedChatRules, type SharedChatRulesRequest,
-  type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich, type SharedChatWhom,
+  type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich, type SharedChatWhom, type SharedChatWorksThere,
 } from '@nexgile/platform-client'
 import { type SharedChatAskedLook, SharedChatLooked, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -58,7 +58,7 @@ export const SWEEP: Mover = { userId: '', actor: { type: 'system', id: 'shared_c
 
 const conflict = (reason: string, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 const changedMeanwhile = () => conflict('changed_meanwhile', 'Somebody else changed this meanwhile. Look at it as it is now, then change it.')
-const notThere = () => new ApiError('not_found', 'This chat is not shared with you, or not any more.')
+const notThere = (worksThere?: SharedChatWorksThere) => new ApiError('not_found', 'This chat is not shared with you, or not any more.', { details: worksThere })
 
 type Action = 'shared_chat.given' | 'shared_chat.changed' | 'shared_chat.taken' | 'shared_chat.ended' | 'shared_chat.hidden' | 'shared_chat.opened' | 'shared_chat.said' | 'shared_chat.answered'
 const record = <A extends Action>(deps: Pick<SharesDeps, 'auditSink'>, tx: OrgTx, by: Mover, action: A, sharedChatId: string, details: AuditDetailsOf<A>) =>
@@ -281,14 +281,17 @@ export async function end(deps: SharesDeps, { orgId, sharedChatId }: One, by: Pe
 
 // ── whoever reads ───────────────────────────────────────────────────────────
 
-/** What the reader may do there; `not_found` for one that was never shared with them, and for one that is over: the answer says no more than that. */
+/** What the reader may do there; `not_found` for one that was never shared with them, and for one that is over. Only who works in its workspace is told more: which chat it is. */
 async function opened({ rights }: Pick<SharesDeps, 'rights'>, tx: OrgTx, by: Person, chat: SharedChatRow | null, now: Date): Promise<{ chat: SharedChatRow; place: SharedPlace; json: SharedChatOpened }> {
   const place = chat && (await placeOf(tx, chat.id, by.userId, now))
-  if (!chat || !place || (await isRuledOut(tx, chat.workspaceId, place.givenBy))) throw notThere()
+  const isGiven = place !== null && chat !== null && !(await isRuledOut(tx, chat.workspaceId, place.givenBy))
+  const inWorkspace = chat && (await placeFor(tx, chat.workspaceId, by.userId))
+  if (!chat || (!isGiven && !inWorkspace)) throw notThere()
   // CTL-5: an agent's work tells of the code that it read
   const closed = await rights.whyNotIn(tx, chat.workspaceId, by.userId)
-  if (closed) throw closed
-  const inWorkspace = await placeFor(tx, chat.workspaceId, by.userId)
+  if (closed) throw isGiven ? closed : notThere()
+  // Whoever shared it and tries their own link, for example: they have the chat itself
+  if (!place || !isGiven) throw notThere({ chat: { workspaceId: chat.workspaceId, chatId: chat.chatId } })
   return {
     chat, place,
     json: {

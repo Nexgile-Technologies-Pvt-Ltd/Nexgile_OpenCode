@@ -274,6 +274,10 @@ export type SharedChatNow = z.infer<typeof SharedChatNow>
 export const SharedChatWaiting = z.object({ id: Id, text: z.string(), at: Timestamp })
 export type SharedChatWaiting = z.infer<typeof SharedChatWaiting>
 
+/** In the `details` of a 404 for somebody whom the chat was not given, but who works in its workspace: the chat itself. */
+export const SharedChatWorksThere = z.object({ chat: z.object({ workspaceId: Id, chatId: z.string() }) })
+export type SharedChatWorksThere = z.infer<typeof SharedChatWorksThere>
+
 export const SharedChatOpened = z.object({
   id: Id,
   title: Title,
