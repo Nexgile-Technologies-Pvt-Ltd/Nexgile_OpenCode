@@ -18,7 +18,7 @@ import { areaPath } from '../state/address.ts'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from './index.ts'
 
 // the list and what stands behind it come when somebody opens them: a start with one of these pages has to stay small
-const LIST = { path: 'memory/list', load: async () => (await withLateTexts(import('../memory/pages/MemoryList.tsx'), 'agents.list', 'changes', 'documents', 'inbox.problem', 'inbox.values', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryRepair', 'memoryService', 'memoryTry', 'oldKinds', 'setting', 'settingsOff')).MemoryList }
+const LIST = { path: 'memory/list', load: async () => (await withLateTexts(import('../memory/pages/MemoryList.tsx'), 'agents.list', 'changes', 'documents', 'inbox.field', 'inbox.problem', 'inbox.values', 'keeps', 'memories', 'memories.owners', 'memory', 'memoryRepair', 'memoryService', 'memoryTry', 'oldKinds', 'setting', 'settingsOff')).MemoryList }
 const MINE = { path: 'memory/mine', load: async () => (await withLateTexts(import('../memory/pages/MyMemory.tsx'), 'agents.list', 'documents', 'inbox.problem', 'inbox.values', 'memories', 'memories.owners', 'memory')).MyMemory }
 const WAITING = { path: 'memory/waiting', load: async () => (await withLateTexts(import('../memory/pages/WaitingPage.tsx'), 'agents.list', 'documents', 'inbox.problem', 'inbox.values', 'keeps', 'memories', 'memories.owners', 'memory')).WaitingPage }
 const UNUSED = { path: 'memory/unused', load: async () => (await withLateTexts(import('../memory/pages/UnusedPage.tsx'), 'agents.list', 'documents', 'inbox.problem', 'inbox.values', 'memories', 'memories.owners', 'memory')).UnusedPage }
@@ -29,7 +29,7 @@ const ONE = { path: 'memory/one', load: async () => (await withLateTexts(import(
 const WHERE = { path: 'memory/where', load: async () => (await withLateTexts(import('../memory/pages/WherePage.tsx'), 'agents.list', 'changes', 'documents', 'inbox.problem', 'inbox.values', 'memories', 'memories.owners', 'memory', 'memoryService', 'memoryService.join', 'setting', 'settingsOff')).WherePage }
 const DIFFERENCES = { path: 'memory/service', load: async () => (await withLateTexts(import('../memory/pages/ServiceDifferences.tsx'), 'agents.list', 'changes', 'documents', 'inbox.problem', 'inbox.values', 'memories', 'memories.owners', 'memory', 'memoryService')).ServiceDifferences }
 const KEPT = { path: 'memory/values', load: async () => (await withLateTexts(import('../kept/pages/KeptList.tsx'), 'agents.list', 'inbox.values', 'keeps', 'memories', 'memory')).KeptList }
-const ONE_KEPT = { path: 'memory/value', load: async () => (await withLateTexts(import('../kept/pages/KeptPage.tsx'), 'documents', 'inbox.problem', 'inbox.values', 'keeps', 'memory', 'sending', 'starts.form')).KeptPage }
+const ONE_KEPT = { path: 'memory/value', load: async () => (await withLateTexts(import('../kept/pages/KeptPage.tsx'), 'documents', 'inbox.field', 'inbox.problem', 'inbox.values', 'keeps', 'memory', 'sending', 'starts.form')).KeptPage }
 
 /** Below the page, and there with the part "More for the memory" alone. Anything else there is the id of what an agent remembers. */
 const OF_PART = ['activity', 'me', 'repair', 'service', 'try', 'unused', 'values', 'waiting', 'where']
