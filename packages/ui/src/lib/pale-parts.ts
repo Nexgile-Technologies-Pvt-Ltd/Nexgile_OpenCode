@@ -126,8 +126,10 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
       if (one.matches('[contenteditable="true"], [role="menu"], [role="dialog"]:has([role^="menuitem"]), [role="listbox"], [data-stand-in], :is(h1, h2, h3)[tabindex="-1"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
       // the entry under the mouse is the one where the mouse is
       if (one.matches(':is([role="option"], [role^="menuitem"]):hover')) continue
+      // a link or a button of a card lies over the whole card with what stands before or after its words: the card has the line then
+      const covered = ['::before', '::after'].some((part) => getComputedStyle(one, part).position === 'absolute' && getComputedStyle(one, part).content !== 'none') ? (one as HTMLElement).offsetParent : null
       // the line can be drawn by the thing itself, by what stands before or after its words, by what is in it, by what lies over it, or by the box around a field
-      const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, one.nextElementSibling, ...(one === active ? [] : framesOn(one))].filter((at) => at != null).map((at): [Element] => [at])]
+      const drawn: Array<[Element, string?]> = [[one], [one, '::before'], [one, '::after'], ...[...one.querySelectorAll('*'), one.parentElement, one.parentElement?.parentElement, covered, one.nextElementSibling, ...(one === active ? [] : framesOn(one))].filter((at) => at != null).map((at): [Element] => [at])]
       const seen = drawn.map(([at, part]) => {
         const style = getComputedStyle(at, part)
         if (part && style.content === 'none') return 1

@@ -140,6 +140,15 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
   })
 
+  test('a button that lies over its whole card has its line around the card, however deep it stands in it', async () => {
+    const card = (line: string, over = 'position: absolute; inset: 0') => `<style>.card { position: relative; width: 200px; height: 80px } .over:focus-visible { outline: none } .over::after { content: ""; ${over} } .card:has(:focus-visible) { box-shadow: 0 0 0 2px ${line} }</style>
+      <div class="card"><div><div><h2><button class="over">Agreed</button></h2></div></div></div>`
+    expect(await found(card('#1a73e8'), 1)).toEqual([])
+    expect(await found(card('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): button "Agreed" (.over)'])
+    // one that is small in its card shows its own line
+    expect(await found(card('#1a73e8', 'display: inline'), 1)).toEqual(['the line of the focus is too pale (1.0 on #ffffff): button "Agreed" (.over)'])
+  })
+
   test('a part of a drawing has its words and its line in the drawing, and a part that changes its colours after the page is looked at once more', async () => {
     const drawing = (line: string) => `<style>.part:focus-visible { outline: none } .part:focus-visible rect { stroke: ${line}; stroke-width: 3 }</style><svg width="90" height="30"><g class="part" role="button" tabindex="0" aria-label="Basket"><rect width="80" height="20" fill="#eee"/><text x="4" y="14">Basket</text></g></svg>`
     expect(await found(drawing('#1a73e8'), 1)).toEqual([])

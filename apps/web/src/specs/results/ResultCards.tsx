@@ -63,7 +63,7 @@ function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNu
   return (
     <section
       aria-labelledby={`result-${name}`}
-      className={`${CARD} ${isFailed ? '' : 'hover:border-foreground/25 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-accent'}`}
+      className={`${CARD} ${isFailed ? '' : 'hover:border-foreground/25 has-[:is(a,button):focus-visible]:ring-2 has-[:is(a,button):focus-visible]:ring-accent'}`}
       data-result={name}
       data-result-state={n.state}
     >
