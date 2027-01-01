@@ -31,7 +31,7 @@ Open **Map**. An empty map shows four steps, and below them a made-up company, L
 1. Press **Connect a source**. On the page **Sources** press it once more, and choose **Connect a database** under **In Cowork**. You are now under **Settings**, **Databases**, and the form is open.
 2. Choose the kind of system. Enter a name as people call it in a chat, such as `crm`, and one line that says what is in it. Then the address and the account. A database without encryption says so under **More settings**.
 3. Press **Connect**. The platform looks whether the account can only read, and says **Only reading, proven**. One that can change something is refused, and the message names the table.
-4. Under **What may be seen** tick the schemas and tables that may be asked, and press **Save**. Until then nobody can ask anything. What you leave out is there for nobody. Hide columns that are nobody's business, such as a bank account.
+4. Under **What may be seen** tick the schemas and tables that may be asked, and press **Save**. Until then nobody can ask anything. What you leave out is there for nobody. Is there a column that is nobody's business, such as a bank account? Press **Columns** beside its table, and choose **Nothing** for it. There is none? Then go on.
 5. Still on this page, under **Who can ask**: everybody may ask who may ask databases in a chat. Press **Change** to begin with yourself and the people of the area.
 6. Press **Connect a database** and do the same for the second system.
 

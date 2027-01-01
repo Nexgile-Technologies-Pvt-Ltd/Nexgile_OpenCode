@@ -67,6 +67,11 @@ describe('the page', () => {
   test('somebody with a right of an own role finds the button', () => {
     expect(hrefs(draw({ org: { slug: 'acme', role: 'editor', rights: ['data.manage'] }, tabs: ALL }).step('sources'))).toEqual(['/o/acme/map/sources'])
   })
+  test('does not count a source whose database somebody has deleted', () => {
+    const { step } = draw({ sources: [{ name: 'CRM', state: 'gone' }, { name: 'ERP', state: 'ready' }, { name: 'Support', state: 'unreachable' }] })
+    expect(step('sources').replace(/<[^>]+>/g, '|')).toContain('2 are connected: ERP and Support.')
+    expect(draw({ sources: [{ name: 'CRM', state: 'gone' }, { name: 'ERP', state: 'gone' }] }).step('sources')).toMatch(/data-step-state="next"[\s\S]*None is connected yet\./)
+  })
   test('names the sources that are there, and not all of many', () => {
     const named = (many: number) => draw({ sources: Array.from({ length: many }, (_, at) => ({ name: `Source ${at + 1}` })) }).step('sources').replace(/<[^>]+>/g, '|')
     expect(named(0)).toContain('None is connected yet.')
