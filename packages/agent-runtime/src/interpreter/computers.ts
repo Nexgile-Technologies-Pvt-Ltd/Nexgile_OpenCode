@@ -14,7 +14,7 @@ import { agentRequest, askedByRules, type AskedByRules, mustFit } from './attemp
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { StepProblem } from './problems.ts'
-import { type Done, hasActed, OVERDUE, type Work } from './work.ts'
+import { type Done, hasActed, OVERDUE, together, type Work } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
 
 /** What a step needs of `StoredComputers`. */
@@ -49,7 +49,8 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
     return begins()
   })
   if (begun === null) return OVERDUE
-  const { value, rests } = input as { value: JsonObject; rests: readonly string[] }
+  const { value, rests: ofInput } = input as { value: JsonObject; rests: readonly string[] }
+  let rests = ofInput
   const budgets = sharedBudgets(budgetsOver(start, pkg, ctx.retries), pkg, agents)
   const actor: Actor = { kind: 'agent', id: step.agent }
   const rules = rulesOf(step, { sends: ask !== undefined && !reads, writes: step.files === true })
@@ -103,6 +104,8 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
       return { kind: 'done', ...kept }
     }
     ;({ retries, ...asks } = kept)
+    // its files are there for the next attempt, and go out with what that one says
+    if ('observationIds' in result) rests = together(rests, result.observationIds)
   }
 }
 
