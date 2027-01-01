@@ -140,3 +140,41 @@ test('whoever is taken out while they look sees no more of it and is not seen; w
     await expect(who(page)).toHaveCount(0)
   })
 })
+
+test('two hours in a tab that nobody looks at: nothing is asked for, nobody sees this person, and the map is as it is now when they come back', async ({ page, browser, org, addMember }) => {
+  await addMember(org, EDITOR, 'editor')
+  await page.clock.install()
+  await openGraph(page, org, 'entry=object/parcel')
+  const shows = (state: 'visible' | 'hidden'): Promise<void> => page.evaluate((now) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => now })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => now === 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+  const asked: string[] = []
+  page.on('request', (request) => { if (/\/company-map\/(graph|events)/.test(request.url())) asked.push(`${request.method()} ${new URL(request.url()).pathname.split('/company-map')[1]}`) })
+  await asOther(browser, org, EDITOR, async (eddie) => {
+    await expect(facesAt(eddie, 'object/parcel')).toHaveText('OO', SOON)
+    const before = await stands(page)
+    await shows('hidden')
+    await page.clock.fastForward('02:00:00')
+    await expect(who(eddie)).toHaveCount(0, { timeout: 5_000 })
+    await rename(eddie, 'object/parcel', 'Parcel of Eddie')
+    await rename(eddie, 'object/ticket', 'Ticket of Eddie')
+    await save(eddie).click()
+    await expect(changes(eddie).locator('[data-changes-saved]')).toBeVisible({ timeout: 20_000 })
+    expect(asked).toEqual([])
+    await expect(page.locator('[data-map-entry] h2')).toHaveText('Parcel')
+
+    const then = Date.now()
+    await shows('visible')
+    await page.clock.runFor(1_000)
+    await expect(page.locator('[data-map-entry] h2')).toHaveText('Parcel of Eddie', { timeout: 10_000 })
+    await expect(box(page, 'object/ticket')).toHaveAttribute('aria-label', /^Ticket of Eddie,/)
+    console.log(`[company map] after two hours in the background the map is as it is now after ${Date.now() - then} ms`)
+    expect(await stands(page)).toBe(before)
+    await expect(facesAt(eddie, 'object/parcel')).toHaveText('OO', { timeout: 5_000 })
+    // one line, and not one for each time that it would have been due
+    expect(asked.filter((one) => one.endsWith('/events'))).toHaveLength(1)
+    expect(asked.length).toBeLessThan(8)
+  })
+})

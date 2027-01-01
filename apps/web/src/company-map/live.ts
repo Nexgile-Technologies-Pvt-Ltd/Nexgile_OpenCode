@@ -71,7 +71,11 @@ export class MapLive {
       else if (!this.stream) this.follow()
     }
     document.addEventListener('visibilitychange', onVisible)
-    this.ends = [() => document.removeEventListener('visibilitychange', onVisible), onComesBack(() => { this.letGo(); this.follow() })]
+    this.ends = [() => document.removeEventListener('visibilitychange', onVisible), onComesBack(() => {
+      this.letGo()
+      // a computer that wakes up, or is online again, with this tab in the background: nobody looks yet
+      if (document.visibilityState !== 'hidden') this.follow()
+    })]
     this.follow()
   }
 

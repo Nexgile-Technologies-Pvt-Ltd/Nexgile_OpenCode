@@ -110,6 +110,33 @@ describe('the stream of the map', () => {
     expect(opened).toHaveLength(2)
   })
 
+  test('stays closed in a page that nobody looks at when the computer wakes up or is online again, until somebody looks', async () => {
+    const browser = globalThis as { window?: unknown }
+    const was = browser.window
+    browser.window = new EventTarget()
+    try {
+      const { opened, live } = server()
+      const end = live.subscribe(() => {})
+      await settle()
+      ;(browser.window as EventTarget).dispatchEvent(new Event('online'))
+      await settle()
+      expect(opened).toHaveLength(2)
+      page.visibilityState = 'hidden'
+      page.dispatchEvent(new Event('visibilitychange'))
+      jest.advanceTimersByTime(60_000)
+      ;(browser.window as EventTarget).dispatchEvent(new Event('online'))
+      await settle()
+      expect([opened.length, opened[1]!.signal.aborted]).toEqual([2, true])
+      page.visibilityState = 'visible'
+      page.dispatchEvent(new Event('visibilitychange'))
+      await settle()
+      expect(opened).toHaveLength(3)
+      end()
+    } finally {
+      browser.window = was
+    }
+  })
+
   test('has a name for each stream, and tells who looks only to whoever asks for it', async () => {
     const { opened, live } = server()
     const heard: string[] = []

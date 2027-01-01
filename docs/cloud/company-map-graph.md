@@ -155,7 +155,8 @@ minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, 
 
 Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`; the way between two entries has `way.test.ts` and `apps/web/e2e/company-map-way.e2e.ts`. A large map has
 `packages/agent-picture/src/map/__tests__/far.test.ts`, `packages/agent-ontology/src/graph/__tests__/short.test.ts` (an entry read alone gives the same map as reading all of it, in 300 maps made by
-chance), `parts.integration.ts` and `apps/web/e2e/company-map-large.e2e.ts`; several people have `looking.integration.ts` and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
+chance), `parts.integration.ts`, `apps/web/e2e/company-map-large.e2e.ts` and, with the real service, `company-map-large-real.e2e.ts` (`LARGE=10000` for 20,000 entries); several people have `looking.integration.ts`,
+`together-killed.integration.ts` (one of two copies of the service is killed while both save; `KILLS=30`) and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
 `packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
 `save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.
