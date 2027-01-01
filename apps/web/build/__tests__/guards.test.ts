@@ -109,10 +109,11 @@ describe('studioAtStart (STU-1)', () => {
     expect(actions.length).toBeGreaterThan(5)
     expect(actions.filter(action => texts.some(text => text === action || text.startsWith(`${action}_`)))).toEqual([])
   })
+  // the company map shows its entries with the parts of Studio's map, and its page brings their texts along (`MAP_BOUNDARIES`)
   test('no file outside of the area names a text of Studio: it would load with the app, and the build stops only then', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     const source = join(import.meta.dir, '..', '..', 'src')
-    const outside = readdirSync(source, { recursive: true, encoding: 'utf8' }).map(name => name.replaceAll('\\', '/')).filter(name => /\.tsx?$/.test(name) && !name.startsWith('studio/') && !name.includes('__tests__/'))
+    const outside = readdirSync(source, { recursive: true, encoding: 'utf8' }).map(name => name.replaceAll('\\', '/')).filter(name => /\.tsx?$/.test(name) && !name.startsWith('studio/') && !name.startsWith('company-map/') && !name.includes('__tests__/'))
     expect(outside.length).toBeGreaterThan(500)
     const named = outside.flatMap(name => [...readFileSync(join(source, name), 'utf8').matchAll(/(["'`])(studio\.[\w.]+)\1/g)].filter(([, , key]) => texts.some(text => text === key || text.startsWith(`${key}_`))).map(([, , key]) => `${name}: ${key}`))
     expect(named).toEqual([])

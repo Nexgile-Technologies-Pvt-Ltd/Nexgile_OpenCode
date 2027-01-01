@@ -222,19 +222,20 @@ export function studioTextsNobodyNames(messages: Readonly<Record<string, string>
 
 /**
  * The texts whose key a module of the web app puts together (`DYNAMIC_KEYS`) in a way that `keysNamed` does not see, such as `` `${KEY}.title` ``
- * with the beginning in a constant: they too would come with the shared app's chunk only.
+ * with the beginning in a constant: they too would come with the shared app's chunk only. `isInBuild`: whether a module of the web app is part of
+ * this build. A page that is written and that no other one opens yet is not, and nobody misses its texts.
  */
-export function textsBuiltUnseen(messages: Readonly<Record<string, string>>, codes: Iterable<string>): string[] {
+export function textsBuiltUnseen(messages: Readonly<Record<string, string>>, codes: Iterable<string>, isInBuild: (file: string) => boolean = () => true): string[] {
   const isNamed = keysNamed(messages)(codes)
-  return Object.keys(messages).filter((key) => isBuiltByWeb(key) && !isNamed(key))
+  const isBuiltHere = dynamicIn('apps/web/', isInBuild)
+  return Object.keys(messages).filter((key) => isBuiltHere(key) && !isNamed(key))
 }
 
-const dynamicIn = (folder: string) => {
-  const names = Object.entries(DYNAMIC_KEYS).filter(([, file]) => file.startsWith(folder)).map(([key]) => key)
+const dynamicIn = (folder: string, isInBuild: (file: string) => boolean = () => true) => {
+  const names = Object.entries(DYNAMIC_KEYS).filter(([, file]) => file.startsWith(folder) && isInBuild(file)).map(([key]) => key)
   return (key: string) => names.some((name) => (name.endsWith('*') ? key.startsWith(name.slice(0, -1)) : key === name))
 }
 const isWrittenByServer = dynamicIn('apps/platform-api/')
-const isBuiltByWeb = dynamicIn('apps/web/')
 
 /** The JavaScript for a chunk's placeholder: `JSON.parse` of a string literal, which engines read faster than an object. */
 const asModuleValue = (messages: object) => JSON.stringify(JSON.stringify(messages))
@@ -267,6 +268,8 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
   const settingsBoundaries = options.settingsBoundaries ?? SETTINGS_BOUNDARIES
   let build = false
   let split: ReturnType<typeof splitMessages> | undefined
+  /** Said for every chunk with texts: to find it again for each of them took ten minutes. */
+  let fault = ''
   const english = () => JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>
   const translated = new Map<string, Record<string, string>>()
   const textsOf = (language: TranslatedLanguage) => {
@@ -280,9 +283,11 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
     configResolved(config) {
       build = config.command === 'build'
       split = undefined
+      fault = ''
     },
     buildStart() {
       split = undefined
+      fault = ''
       translated.clear()
     },
     resolveId(source, importer) {
@@ -319,6 +324,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
       if (!id) return null
       const other = partOfModule(id)
       const part = other?.part ?? PARTS[id as keyof typeof PARTS]
+      if (fault) this.error(fault)
       if (!split) {
         const graph = new Map<string, GraphModule>()
         const entries: string[] = []
@@ -340,10 +346,15 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
         const cowork = reached(from(coworkBoundaries), [...specsBoundaries, ...studioBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
         const map = reached(from(mapBoundaries), [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
         const settings = reached(from(settingsBoundaries), [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...boundaries])
-        const all = [...shell, ...specs, ...app, ...studio, ...cowork, ...map, ...settings]
+        // most modules are in several of them
+        const all = new Set([...shell, ...specs, ...app, ...studio, ...cowork, ...map, ...settings])
         const lost = from(studioBoundaries).length > 0 ? studioTextsNobodyNames(messages, all) : []
-        if (from(specsBoundaries).length > 0) lost.push(...textsBuiltUnseen(messages, all).filter((key) => !lost.includes(key)))
-        if (lost.length > 0) this.error(`No module names these texts, so the pages that need them would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`)
+        const files = new Set([...graph.keys()].map(normalise).map(module => module.slice(module.lastIndexOf('/apps/web/') + 1)))
+        if (from(specsBoundaries).length > 0) lost.push(...textsBuiltUnseen(messages, all, file => files.has(file)).filter((key) => !lost.includes(key)))
+        if (lost.length > 0) {
+          fault = `No module names these texts, so the pages that need them would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`
+          this.error(fault)
+        }
         split = splitMessages(messages, shell, specs, app, studio, cowork, settings, map)
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is

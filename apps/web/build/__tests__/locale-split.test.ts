@@ -118,6 +118,11 @@ describe('splitMessages', () => {
     const messages = { 'specs.agent.chat.helpers.line.begins': 'It begins', 'specs.agent.chat.helpers.state.done': 'done', 'specs.typo': 'Not in DYNAMIC_KEYS' }
     expect(textsBuiltUnseen(messages, ["const KEY = 'specs.agent.chat.helpers'; t(`${KEY}.line.begins`); t(`specs.agent.chat.helpers.state.${state}`)"])).toEqual(['specs.agent.chat.helpers.line.begins'])
     expect(textsBuiltUnseen(messages, ["t('specs.agent.chat.helpers.line.begins'); t(`specs.agent.chat.helpers.state.${state}`)"])).toEqual([])
+    // the page that puts it together is written, and no other page opens it yet
+    const asked: string[] = []
+    expect(textsBuiltUnseen(messages, [], (file) => { asked.push(file); return false })).toEqual([])
+    expect(asked.length).toBeGreaterThan(0)
+    expect(asked.filter((file) => !file.startsWith('apps/web/'))).toEqual([])
   })
 
   test('no page of this app has a text that its strings would miss at first', async () => {
