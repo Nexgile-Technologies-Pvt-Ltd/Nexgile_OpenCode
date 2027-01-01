@@ -78,8 +78,10 @@ function daysIn(sql: Sql): number | null {
 /** So many fields that are each made of the next one. */
 const DEEPEST = 20
 
-/** The database whose SQL it is, when the format says so. `datediff(a, b)` counts from `b` to `a` in Databricks, and has a unit in front elsewhere. Both divide whole numbers exactly. */
-export type Engine = 'snowflake' | 'databricks'
+/** The database whose SQL it is, when the format says so. `datediff(a, b)` counts from `b` to `a` in Databricks, and has a unit in front elsewhere. All of them divide whole numbers exactly, and the open language of Apache Ossie asks for it. */
+export type Engine = 'snowflake' | 'databricks' | 'ossie'
+/** A DECIMAL without a size has no place behind the point there. In others it has all of them, or the language does not say it. */
+export const cutsDecimals = (engine: Engine | null): boolean => engine === 'snowflake' || engine === 'databricks'
 
 export class Rows {
   readonly names: Names<Sql>
@@ -474,7 +476,7 @@ export class Rows {
         const [, type, , after] = /^([a-z0-9 ]+)(?:\((\d+)(?:,(\d+))?\))?$/.exec(sql.type) ?? []
         if (type === undefined || !/^(?:decimal|numeric|number|float\d*|double(?: precision)?|real|money|bignumeric|(?:big|small|tiny)?int(?:eger)?\d*|signed)$/.test(type)) throw new Untold('changes_values', sql.type)
         // decimal(18) has no place behind the point, and so has int: each row is rounded
-        const isWhole = /int|signed/.test(type) || (/^(?:decimal|numeric|number)$/.test(type) && (after === undefined ? sql.type.includes('(') || type !== 'numeric' || this.engine !== null : after === '0'))
+        const isWhole = /int|signed/.test(type) || (/^(?:decimal|numeric|number)$/.test(type) && (after === undefined ? sql.type.includes('(') || type !== 'numeric' || cutsDecimals(this.engine) : after === '0'))
         if ((isWhole || (after !== undefined && after !== '0')) && !this.isWhole(inside)) {
           if (isWhole || Number(after) < 4) throw new Untold('changes_values', sql.type)
         }

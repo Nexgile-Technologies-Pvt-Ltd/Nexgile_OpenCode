@@ -32,7 +32,7 @@ function formatOfOne({ path, text }: ModelFile): ModelFormat | null {
   const names = outside(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
   const has = (...wanted: string[]) => wanted.every((name) => names.has(name))
   if (has('compatibilityLevel') || (has('model') && /"model"\s*:\s*\{/.test(text) && /"tables"\s*:\s*\[/.test(text))) return 'power_bi'
-  if (has('semantic_model') && /\bdatasets\b/.test(text)) return 'ossie'
+  if (has('datasets') || (has('semantic_model') && /\bdatasets\b/.test(text))) return 'ossie'
   if (has('semantic_models')) return 'dbt'
   if (has('source') && (has('measures') || has('dimensions') || has('fields'))) return 'databricks'
   if (has('tables') && /\bbase_table\b/.test(text)) return 'snowflake'

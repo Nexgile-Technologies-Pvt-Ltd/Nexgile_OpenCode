@@ -288,6 +288,7 @@ class Reader {
         })
       case 'date':
       case 'timestamp':
+      case 'timestamp_ntz':
         // DATE '2026-01-31', and never a column that is called "date"
         if (after.is !== 'text') break
         this.at += 2
@@ -386,12 +387,22 @@ type AnyName = Extract<Sql, { is: 'name' | 'hole' }>
 /** The same formula with something else in the place of each name. */
 export function withNames(sql: Sql, change: (name: AnyName) => Sql): Sql {
   if (sql.is === 'name' || sql.is === 'hole') return change(sql)
+  if (sql.is === 'call') { const unit = unitAt(sql); return { ...sql, args: sql.args.map((arg, at) => (at === unit ? arg : withNames(arg, change))), ...(sql.only ? { only: withNames(sql.only, change) } : {}) } }
   const other = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(other)
     if (typeof value !== 'object' || value === null) return value
     return 'is' in value ? withNames(value as Sql, change) : Object.fromEntries(Object.entries(value).map(([key, one]) => [key, other(one)]))
   }
   return Object.fromEntries(Object.entries(sql).map(([key, value]) => [key, other(value)])) as unknown as Sql
+}
+
+const UNIT = /^(?:year|quarter|month|week|day|hour|minute|second|millisecond|microsecond|nanosecond)s?$|^(?:yy|yyyy|qq|q|mm|mon|wk|ww|dd|d|hh|mi|ss|ms|us|ns)$/i
+/** Where the unit of `datediff(day, a, b)` stands. It is written as a name, and is none. */
+function unitAt({ name, args }: Extract<Sql, { is: 'call' }>): number {
+  const isUnit = (at: number): boolean => { const arg = args[at]; return arg?.is === 'name' && arg.parts.length === 1 && !arg.parts[0]!.isQuoted && UNIT.test(arg.parts[0]!.text) }
+  if (/^(?:date_?diff|timestamp_?diff|date_?add|date_?sub|timestamp_?add)$/.test(name) && args.length === 3) return isUnit(0) ? 0 : isUnit(2) ? 2 : -1
+  if (/^(?:date_part|extract|date_trunc)$/.test(name) && args.length === 2) return isUnit(0) ? 0 : name === 'date_trunc' && isUnit(1) ? 1 : -1
+  return -1
 }
 
 /** The formula itself and everything that stands in it, from the left to the right. */

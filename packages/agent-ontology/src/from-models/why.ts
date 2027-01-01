@@ -58,6 +58,7 @@ export const REASONS = {
   orders: { text: 'Instructions for another program are not taken over', instead: 'nothing' },
   display: { text: 'How something is shown, sorted or folded', instead: 'nothing' },
   speed: { text: 'How the other program makes it fast', instead: 'nothing' },
+  other_language: { text: 'Is written in the language of another program: {name}', instead: 'write' },
   another_file: { text: 'Stands in another file: {name}', instead: 'other_file' },
   filter_alone: { text: 'A filter with a name. A number of the map has its filter in it', instead: 'write' },
   test: { text: 'Checks the data, and says nothing about its meaning', instead: 'nothing' },

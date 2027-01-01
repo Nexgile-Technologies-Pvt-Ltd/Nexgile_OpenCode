@@ -8,7 +8,7 @@ import { hasDivision, isSum } from '../formula.ts'
 import { all, any, call, column, columnName, count, isYes, math, minus, not, number, ZERO, type ColumnName } from '../tree.ts'
 import { Untold } from '../why.ts'
 import { partsIn, type Sql } from './parse.ts'
-import { asCase, OR_ELSE, Rows, type Engine } from './rows.ts'
+import { asCase, cutsDecimals, OR_ELSE, Rows, type Engine } from './rows.ts'
 
 /** One value of a row with the rows for which it counts. A value of null is left out, as every function of SQL does. */
 interface Piece {
@@ -55,9 +55,9 @@ export class Formula {
         throw new Untold('not_readable', `"${sql.is === 'name' ? sql.parts.map(({ text }) => text).join('.') : 'a field'}" has another value in each row, and nothing says what to make of them`)
       }
       case 'cast': {
-        if (/^(?:numeric|float\d*|double(?: precision)?|real|money)$/.test(sql.type) && (this.rows.engine === null || sql.type !== 'numeric')) return this.outside(sql.of, when)
+        if (/^(?:numeric|float\d*|double(?: precision)?|real|money)$/.test(sql.type) && (!cutsDecimals(this.rows.engine) || sql.type !== 'numeric')) return this.outside(sql.of, when)
         // without a size it has all digits in some databases, and none behind the point in others
-        if (/^(?:decimal|numeric|number)$/.test(sql.type)) { this.notes.add('rounded', this.rows.engine === null ? '0 places in some databases' : '0 places'); return this.outside(sql.of, when) }
+        if (/^(?:decimal|numeric|number)$/.test(sql.type)) { this.notes.add('rounded', cutsDecimals(this.rows.engine) ? '0 places' : '0 places in some databases'); return this.outside(sql.of, when) }
         const places = /^(?:decimal|numeric|number)\(\d+,(\d+)\)$/.exec(sql.type)?.[1] ?? (/^(?:big|small|tiny)?int|^decimal\(\d+\)$|^numeric\(\d+\)$/.test(sql.type) ? '0' : null)
         if (places === null) throw new Untold('no_number')
         this.notes.add('rounded', `${places} places`)
