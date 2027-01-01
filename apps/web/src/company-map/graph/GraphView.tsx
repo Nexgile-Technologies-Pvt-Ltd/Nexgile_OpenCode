@@ -1,0 +1,284 @@
+/** The company map as a graph (GRF-1, docs/cloud/company-map-graph.md): the picture or the list, what is shown of it, and the entry that is open. */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Download, List, Minus, Plus, Printer, SlidersHorizontal, Waypoints, X } from 'lucide-react'
+import { FIRST_KINDS, GRAPH_KINDS, type GraphEntry, graphKey, graphOf } from '@nexgile/agent-ontology/graph'
+import type { MapMark, Place } from '@nexgile/agent-picture/map'
+import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
+import { formatDate, formatNumber } from '../../format'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useMedia } from '../../specs/hooks/use-media'
+import '../../specs/components/print-sheet.css'
+import { useSayFacts } from '../facts'
+import { EmptyMap } from '../EmptyMap'
+import { isFiltered, searchOf, type Wanted, wantedOf } from './address'
+import { Beside } from './Beside'
+import { FindField } from './FindField'
+import { MapList } from './MapList'
+import { MapPicture, type PictureHandle, STEP } from './MapPicture'
+import './map-print.css'
+import { underOf, useShown, whereIs } from './picture'
+import { EVERYTHING, ShowCard } from './ShowCard'
+import type { MapAnswer, MapRead, MapView } from './source'
+import { printSvg, savePng, saveSvg } from './take'
+import { kindWord, nameOf, stateWord } from './words'
+
+export interface GraphViewProps {
+  read: Omit<MapRead, 'answer'> & { answer: MapAnswer }
+  /** The name of the organisation, for what somebody takes along. */
+  name: string
+  /** What stands behind `?` in the address. */
+  search: string
+  /** `isStep`: Back comes back to what was before. */
+  go(search: string, isStep: boolean): void
+  hrefOf(search: string): string
+  /** More about the open entry. */
+  aboutOf?(entry: GraphEntry): ReactNode
+}
+/** Beside the picture there is room for what is open. */
+const WIDE = '(min-width: 64rem)'
+const ROOMY = '(min-width: 40rem)'
+const LOW = '(max-height: 32rem)'
+const BUTTON = 'inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium shadow-lift-1 outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:min-w-11 aria-pressed:bg-accent-tint aria-pressed:text-accent'
+
+export function GraphView({ read, name, search, go, hrefOf, aboutOf }: GraphViewProps) {
+  const { t } = useTranslation()
+  const { answer, error, isReading, again, keep } = read
+  const { entries, people, mayWrite } = answer
+  const wanted = useMemo(() => wantedOf(search), [search])
+  const [isWide, isRoomy, isLow] = [useMedia(WIDE), useMedia(ROOMY), useMedia(LOW)]
+  const { graph, folded, scene, fresh } = useShown(t, answer, wanted, isWide || isRoomy ? 1.6 : 0.8)
+  const everything = useMemo(() => graphOf(entries, { kinds: GRAPH_KINDS, isApart: wanted.isApart }), [entries, wanted.isApart])
+  const view: MapView = wanted.by ?? 'none'
+  const picture = useRef<PictureHandle>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  /** On a small screen: the filters lie over the picture. */
+  const [isChoosing, setIsChoosing] = useState(false)
+  const [problem, setProblem] = useState<'png' | 'places' | null>(null)
+  const waiting = useMemo(() => entries.filter(({ state }) => state !== 'approved').length, [entries])
+  useSayFacts({ entries: entries.length, waiting: mayWrite ? waiting : null })
+
+  const change = useCallback((to: Partial<Wanted>, isStep = false): void => go(searchOf({ ...wanted, ...to }), isStep), [wanted, go])
+  const hrefOfEntry = useCallback((key: string): string => hrefOf(searchOf({ ...wanted, entry: key })), [wanted, hrefOf])
+  const at = useMemo(() => (wanted.entry === null ? null : whereIs(entries, graph, wanted.entry)), [entries, graph, wanted.entry])
+  // in a folded group, the group is what is seen of it
+  const group = at?.key == null ? undefined : folded.groups.find(({ isFolded, boxes }) => isFolded && boxes.some(({ key }) => key === at.key))
+  const marked = at?.key == null ? null : (group?.key ?? at.key)
+  const isOpen = wanted.entry !== null
+
+  // --- Places ---------------------------------------------------------------------------------------------------------------------------------
+  const keepPlaces = async (places: ReadonlyMap<string, Place>): Promise<void> => {
+    unkept.current = new Map([...unkept.current, ...places])
+    const all = unkept.current
+    const isKept = await keep(view, all)
+    if (isKept && unkept.current === all) unkept.current = new Map()
+    setProblem((before) => (isKept ? (before === 'places' ? null : before) : 'places'))
+  }
+  /** What could not be kept, for the next try. */
+  const unkept = useRef<ReadonlyMap<string, Place>>(new Map())
+  useEffect(() => { unkept.current = new Map() }, [view])
+  // who may write keeps where the boxes stand for everybody, so that the next new entry finds them there. Not from a small screen, whose picture is high and narrow
+  const keptFor = useRef<unknown>(null)
+  useEffect(() => {
+    if (!mayWrite || !isWide || fresh.size === 0 || keptFor.current === fresh) return
+    keptFor.current = fresh
+    void keep(view, fresh)
+  }, [fresh, mayWrite, isWide, view, keep])
+
+  // --- Where somebody is led -------------------------------------------------------------------------------------------------------------------
+  /** What somebody pressed in the picture is under their hand: it moves only when the entry would lie over it. What they came to by a link, by looking for it or by Back is brought to them. */
+  const pressed = useRef<string | null>(null)
+  const led = useRef<string | null>(null)
+  useEffect(() => {
+    if (wanted.isList || marked === null || led.current === marked) return
+    led.current = marked
+    if (pressed.current === wanted.entry) picture.current?.bring(marked)
+    else picture.current?.goTo(marked)
+  }, [marked, wanted.isList, wanted.entry])
+  useEffect(() => { if (marked === null || wanted.isList) led.current = null }, [marked, wanted.isList])
+  /** Opened with the keyboard, by looking for it, or by a link of the entry that was open and is gone: the focus goes to the entry. */
+  const withKeys = useRef(false)
+  useLayoutEffect(() => {
+    if (isOpen && withKeys.current) heading.current?.focus()
+    withKeys.current = false
+  }, [wanted.entry, isOpen])
+  const choose = (key: string | null): void => {
+    pressed.current = key
+    if (key === null) return void (isOpen && change({ entry: null }, true))
+    const isByKeys = document.activeElement instanceof HTMLElement && document.activeElement.dataset.stop === key
+    setIsChoosing(false)
+    if (key === wanted.entry) return void (isByKeys && heading.current?.focus())
+    withKeys.current = isByKeys
+    change({ entry: key }, true)
+  }
+  const close = (): void => {
+    change({ entry: null }, true)
+    // whoever closes it is where they came from: at its box, or at its row
+    if (!wanted.isList && marked !== null && scene.box.has(marked)) picture.current?.focus(marked)
+    else document.querySelector<HTMLElement>(`[data-list-row="${CSS.escape(wanted.entry ?? '')}"] a`)?.focus()
+  }
+  const findOne = (key: string): void => {
+    pressed.current = led.current = null
+    setIsChoosing(false)
+    if (key === wanted.entry) {
+      heading.current?.focus()
+      if (marked !== null) picture.current?.goTo(marked)
+    } else withKeys.current = true
+    change({ entry: key, words: '' }, key !== wanted.entry)
+  }
+  const toGroup = (key: string): void => {
+    const one = folded.groups.find((other) => other.key === key)
+    if (one) change({ folded: one.isFolded ? wanted.folded.filter((other) => other !== one.name) : [...wanted.folded, one.name] })
+  }
+
+  // --- What is taken along ---------------------------------------------------------------------------------------------------------------------
+  const title = t('companyMap.title')
+  const foot = (): string[] => [
+    `${title}, ${t('companyMap.graph.take.foot', { org: name, date: formatDate(new Date().toISOString()) })}`,
+    [...(isFiltered(wanted) ? [t('companyMap.graph.take.shows', { shown: formatNumber(shownCount), all: formatNumber(entries.length) })] : []), ...(graph.boxes.some(({ state }) => state !== 'approved') || graph.lines.some(({ state }) => state !== 'approved') ? [t('companyMap.graph.take.broken')] : [])].join('. '),
+  ].filter(Boolean)
+  const fileName = `${t('companyMap.graph.take.fileName')}-${new Date().toISOString().slice(0, 10)}`
+  const take = async (as: 'png' | 'svg' | 'print'): Promise<void> => {
+    setProblem(null)
+    if (as === 'png') {
+      const png = await picture.current?.png(foot())
+      return png ? savePng(png, fileName) : setProblem('png')
+    }
+    const svg = picture.current?.svg(title, foot())
+    if (!svg) return
+    if (as === 'svg') saveSvg(svg, fileName)
+    else await printSvg(svg, title).catch(() => setProblem('png'))
+  }
+
+  const shownKeys = useMemo(() => new Set([...graph.boxes.flatMap(({ key, parts }) => [key, ...parts.map(graphKey)]), ...graph.lines.flatMap(({ key, entry }) => (entry ? [key] : []))]), [graph])
+  const shownCount = shownKeys.size
+  if (entries.length === 0) return <EmptyMap />
+
+  const boxes = new Map(graph.boxes.map((box) => [box.key, box]))
+  const groups = new Map(scene.boxes.filter(({ holds }) => holds !== undefined).map((box) => [box.key, box]))
+  const labelOf = (key: string): string => {
+    const box = boxes.get(key)
+    const closed = groups.get(key)
+    if (closed) return t('companyMap.graph.group.unfold', { name: `${closed.title}, ${closed.under}` })
+    if (!box) return t('companyMap.graph.group.fold', { name: scene.groups.find((one) => one.key === key)?.title ?? '' })
+    const lines = scene.box.get(key)?.lines ?? 0
+    return [t('companyMap.graph.boxLabel', { title: nameOf(box.entry), kind: kindWord(t, box.kind), state: stateWord(t, box.state) }), ...box.sources, t('companyMap.graph.boxLines', { count: lines })].join(', ')
+  }
+  const tipOf = (mark: MapMark): string[] => {
+    if (mark.is === 'group' || groups.has(mark.key)) return [labelOf(mark.key)]
+    const box = boxes.get(mark.key)
+    if (box) return [nameOf(box.entry), underOf(t, box), stateWord(t, box.state)]
+    const line = graph.lines.find(({ key }) => key === mark.key)
+    const [from, to] = [boxes.get(line?.from ?? ''), boxes.get(line?.to ?? '')]
+    return line?.entry && from && to ? [`${nameOf(from.entry)} ${nameOf(line.entry)} ${nameOf(to.entry)}`, stateWord(t, line.state)] : []
+  }
+
+  const nothing = (
+    <div className="flex flex-col items-center gap-3 px-4 py-10 text-center" data-map-nothing="">
+      <p className="text-label text-secondary">{t('companyMap.graph.nothing')}</p>
+      <SecondaryButton onClick={() => change(EVERYTHING)}>{t('companyMap.graph.showAll')}</SecondaryButton>
+    </div>
+  )
+  const entry = isOpen && (
+    <Beside
+      at={at} entries={entries} isApart={wanted.isApart} people={people} hrefOf={hrefOfEntry} onClose={close} onFollow={() => { withKeys.current = true }} headingRef={heading}
+      onShow={() => change({ ...EVERYTHING, kinds: at && !FIRST_KINDS.includes(at.entry.kind) ? [...FIRST_KINDS, at.entry.kind] : FIRST_KINDS })}
+      {...(wanted.isList && { onGraph: () => change({ isList: false }, true) })}
+    >
+      {at && aboutOf?.(at.entry)}
+    </Beside>
+  )
+  const show = (end?: ReactNode): ReactNode => <ShowCard entries={entries} people={people} wanted={wanted} groups={folded.groups} onChange={(to) => change(to)} end={end} />
+  const sheet = isWide ? null : isOpen ? entry : isChoosing ? show(<button type="button" aria-label={t('companyMap.graph.filter.close')} onClick={() => setIsChoosing(false)} className="grid size-8 place-items-center rounded-lg text-secondary outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11" data-close-show=""><X aria-hidden="true" className="size-4" /></button>) : null
+  const inset = { top: 52, left: 0, right: sheet && isRoomy ? 344 : 0, bottom: 12 }
+  // max-h-[60%] of the sheet, and the space below it
+  const lid = sheet && !isRoomy ? 0.62 : 0
+
+  /** On a tablet with an entry open there is room for the signs of the buttons above the list, beside the field. */
+  const words = wanted.isList && sheet && isRoomy ? 'sr-only' : ''
+
+  const find = <FindField all={everything} shown={shownKeys} words={wanted.words} onWords={(words) => change({ words })} onFound={wanted.isList ? null : (one) => findOne(graphKey(one))} className="w-60 max-w-full" />
+  const end = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><button type="button" className={BUTTON} aria-label={t('companyMap.graph.take.label')} title={t('companyMap.graph.take.label')} data-map-take=""><Download aria-hidden="true" className="size-4" /></button></DropdownMenuTrigger>
+      <StyledDropdownMenuContent align="end">
+        <StyledDropdownMenuItem onSelect={() => void take('png')} data-take="png"><Download aria-hidden="true" />{t('companyMap.graph.take.png')}</StyledDropdownMenuItem>
+        <StyledDropdownMenuItem onSelect={() => void take('svg')} data-take="svg"><Download aria-hidden="true" />{t('companyMap.graph.take.svg')}</StyledDropdownMenuItem>
+        {/* the browser prints what is there when the menu has gone */}
+        <StyledDropdownMenuItem onSelect={() => setTimeout(() => void take('print'))} data-take="print"><Printer aria-hidden="true" />{t('companyMap.graph.take.print')}</StyledDropdownMenuItem>
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
+  )
+  const showButton = !isWide && <button type="button" className={BUTTON} aria-pressed={isChoosing && !isOpen} onClick={() => { setIsChoosing(!isChoosing || isOpen); if (isOpen) change({ entry: null }, true) }} title={t('companyMap.graph.show')} data-open-show=""><SlidersHorizontal aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.show')}</span></button>
+
+  return (
+    <div
+      className={`flex h-full min-w-0 gap-3 p-3 ${isLow ? 'min-h-[24rem]' : 'min-h-[20rem]'}`} data-map-view={wanted.isList ? 'list' : 'graph'}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !(isOpen || isChoosing)) return
+        event.preventDefault()
+        if (isOpen) close()
+        else setIsChoosing(false)
+      }}
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+        {error !== null && <Trouble text={t('companyMap.failed.newer')} action={t('companyMap.failed.again')} isBusy={isReading} onAction={again} />}
+        {problem === 'places' && <Trouble text={t('companyMap.graph.notKept')} action={t('companyMap.failed.again')} isBusy={false} onAction={() => void keepPlaces(unkept.current)} />}
+        {problem === 'png' && <Notice>{t('companyMap.graph.take.failed')}</Notice>}
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+          <div className="absolute inset-x-2.5 top-2.5 z-10 flex min-w-0 items-start justify-between gap-2" style={sheet && isRoomy ? { right: 344 } : undefined}>
+            {find}
+            <div className="flex shrink-0 gap-1.5">
+              {wanted.isList ? <>{showButton}<button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={() => change({ isList: false }, true)} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.asGraph')}</span></button></> : end}
+            </div>
+          </div>
+          {wanted.isList ? (
+            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} all={entries.length} chosen={wanted.entry} people={people} hrefOf={hrefOfEntry} onGroup={toGroup} nothing={nothing} />
+          ) : (
+            <MapPicture
+              handle={picture} scene={scene} chosen={marked} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayWrite && !isFiltered(wanted)}
+              labelOf={labelOf} tipOf={tipOf} onChoose={choose} onGroup={toGroup} onMoved={(key, to) => void keepPlaces(new Map([[key, to]]))}
+            >
+              {scene.boxes.length === 0 && <div className="absolute inset-0 grid place-items-center">{nothing}</div>}
+              <div className="absolute bottom-2.5 left-2.5 flex max-w-[calc(100%-1.25rem)] flex-wrap items-center gap-1.5">
+                <button type="button" className={BUTTON} aria-label={t('companyMap.graph.closer')} title={t('companyMap.graph.closer')} onClick={() => picture.current?.closer(STEP)} data-map-closer=""><Plus aria-hidden="true" className="size-4" /></button>
+                <button type="button" className={BUTTON} aria-label={t('companyMap.graph.farther')} title={t('companyMap.graph.farther')} onClick={() => picture.current?.closer(1 / STEP)} data-map-farther=""><Minus aria-hidden="true" className="size-4" /></button>
+                <button type="button" className={BUTTON} aria-label={t('companyMap.graph.fitLabel')} onClick={() => picture.current?.showAll()} data-map-fit="">{t('companyMap.graph.fit')}</button>
+                <button type="button" className={BUTTON} onClick={() => change({ isList: true }, true)} data-map-as="list"><List aria-hidden="true" className="size-4" />{t('companyMap.graph.asList')}</button>
+                {showButton}
+              </div>
+              {(isWide || (isRoomy && !sheet)) && <Legend graph={graph} />}
+            </MapPicture>
+          )}
+          {sheet && <div className="absolute inset-x-1.5 bottom-1.5 z-10 max-h-[60%] overflow-y-auto overscroll-contain rounded-xl shadow-elev-2 sm:inset-x-auto sm:top-1.5 sm:right-1.5 sm:max-h-none sm:w-[21rem]" data-map-sheet="">{sheet}</div>}
+        </div>
+      </div>
+      {isWide && <aside className="-m-1 flex w-80 shrink-0 flex-col gap-3 overflow-y-auto p-1" data-map-side="">{entry}{show()}</aside>}
+    </div>
+  )
+}
+
+function Trouble({ text, action, isBusy, onAction }: { text: string; action: string; isBusy: boolean; onAction(): void }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className="min-w-0 flex-1"><Notice>{text}</Notice></div>
+      <SecondaryButton onClick={onAction} disabled={isBusy}>{action}</SecondaryButton>
+    </div>
+  )
+}
+
+/** Only what is in the picture is explained. */
+function Legend({ graph: { boxes, lines } }: { graph: ReturnType<typeof graphOf> }) {
+  const { t } = useTranslation()
+  const states = new Set([...boxes, ...lines].map(({ state }) => state))
+  const rows = [
+    { name: 'approved', isThere: true, look: 'border-solid border-[var(--border-control)]' },
+    { name: 'proposed', isThere: states.has('draft') || states.has('tested'), look: 'border-dashed border-[var(--info-solid)]' },
+    { name: 'outdated', isThere: states.has('outdated'), look: 'border-dotted border-[var(--destructive-solid)]' },
+  ] as const
+  return (
+    <ul role="list" aria-label={t('companyMap.graph.legend.label')} className="pointer-events-none absolute right-2.5 bottom-2.5 flex h-9 items-center gap-3 rounded-lg border border-border bg-raised px-3 text-label-sm shadow-lift-1" data-map-legend="">
+      {rows.map(({ name, isThere, look }) => isThere && <li key={name} className="flex items-center gap-1.5"><span aria-hidden="true" className={`w-6 border-t-2 ${look}`} />{t(`companyMap.graph.legend.${name}`)}</li>)}
+    </ul>
+  )
+}

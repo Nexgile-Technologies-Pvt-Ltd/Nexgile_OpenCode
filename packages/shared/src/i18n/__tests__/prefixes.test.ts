@@ -129,9 +129,13 @@ describe("prefix registry", () => {
     expect(DYNAMIC_KEYS).toEqual({
       "builtIn.*": "packages/shared/src/i18n/built-in.ts",
       "cloud.cowork.direct.*": "apps/web/src/cloud/agents/DirectChatHeader.tsx",
+      "companyMap.graph.beside.*": "apps/web/src/company-map/graph/Beside.tsx",
+      "companyMap.graph.legend.*": "apps/web/src/company-map/graph/GraphView.tsx",
+      "companyMap.kind.*": "apps/web/src/company-map/graph/words.ts",
       "companyMap.kinds.*": "apps/web/src/company-map/FiltersBar.tsx",
       "companyMap.plain.link.*": "apps/web/src/company-map/plain.ts",
       "companyMap.risk.*": "apps/web/src/company-map/EntryCard.tsx",
+      "companyMap.state.*": "apps/web/src/company-map/graph/words.ts",
       "companyMap.why.*": "apps/web/src/company-map/EntryCard.tsx",
       "companyMap.write.about.*": "apps/web/src/company-map/write/NewEntry.tsx",
       "companyMap.write.link.*": "apps/web/src/company-map/write/LinkFields.tsx",

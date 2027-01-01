@@ -23,8 +23,10 @@ export interface Wanted {
   /** The objects of a thing stand beside it. */
   isApart: boolean
   isList: boolean
+  /** What somebody looks for. In the list only what fits is left. */
+  words: string
 }
-export const NOTHING_WANTED: Wanted = { entry: null, by: null, folded: [], kinds: FIRST_KINDS, states: STATES, source: null, area: null, owner: null, isApart: false, isList: false }
+export const NOTHING_WANTED: Wanted = { entry: null, by: null, folded: [], kinds: FIRST_KINDS, states: STATES, source: null, area: null, owner: null, isApart: false, isList: false, words: '' }
 
 const KEY = /^[a-z]+\/[^/]+$/
 const listed = <T extends string>(text: string | null, known: readonly T[], else_: readonly T[]): readonly T[] => {
@@ -50,12 +52,13 @@ export function wantedOf(search: string): Wanted {
     owner: given.get('owner'),
     isApart: given.get('apart') === '1',
     isList: given.get('view') === 'list',
+    words: (given.get('q') ?? '').slice(0, 200),
   }
 }
 /** The same as text, without what is as at the beginning. */
 export function searchOf(wanted: Wanted): string {
   const to = new URLSearchParams()
-  const { entry, by, folded, kinds, states, source, area, owner, isApart, isList } = wanted
+  const { entry, by, folded, kinds, states, source, area, owner, isApart, isList, words } = wanted
   if (isList) to.set('view', 'list')
   if (by) to.set('by', by)
   if (by) for (const name of folded) to.append('fold', name)
@@ -63,6 +66,7 @@ export function searchOf(wanted: Wanted): string {
   if (!isSame(states, STATES)) to.set('states', STATES.filter((state) => states.includes(state)).join(','))
   for (const [name, value] of [['source', source], ['area', area], ['owner', owner]] as const) if (value !== null) to.set(name, value)
   if (isApart) to.set('apart', '1')
+  if (words) to.set('q', words)
   if (entry) to.set('entry', entry)
   return to.toString()
 }

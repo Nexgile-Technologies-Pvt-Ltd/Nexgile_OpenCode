@@ -100,6 +100,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   devRunner: null,
   devRunnerCreation: null,
   devPieces: null,
+  devMap: null,
   notFound: 'web.titles.notFound',
 }
 

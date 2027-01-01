@@ -61,7 +61,7 @@ const MOST_NAMES = 40
 /** From here on a box shows what is in it. */
 const OPENS = 1.25
 const ROW = 17
-const HEAD = 44
+const HEAD = 62
 
 const edgeOf = (state: MapState, look: MapLook): string => (state === 'draft' ? look.draft : state === 'outdated' ? look.outdated : look.edge)
 const DASH: Record<MapState, readonly number[] | undefined> = { plain: undefined, draft: [5, 4], outdated: [2, 3] }
@@ -122,6 +122,9 @@ export function alongAt([from, middle, to]: readonly [Point, Point, Point], part
   return { x: back * back * from.x + 2 * back * part * middle.x + part * part * to.x, y: back * back * from.y + 2 * back * part * middle.y + part * part * to.y }
 }
 
+/** Its first letter is one of a script that is written from right to left: so "…" and a number stand at the side where a reader expects them. */
+export const isFromRight = (text: string): boolean => /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(text)
+
 /** As much of a text as fits, with "…" when something is left out. */
 export function cut(text: string, width: number, measure: (text: string) => number): string {
   if (measure(text) <= width) return text
@@ -163,9 +166,11 @@ export function wordsOf(scene: Scene, zoom: number, marked: MapMarked, measure: 
   const isNear = zoom >= NEAR
   const size = Math.max(Math.min(WORD * zoom, WORD), 10)
   const taken = new Map<string, Rect[]>()
+  // a word has its size on the screen, so from far away it covers much of the picture: the cells grow with it, and it always lies in a few of them
+  const cell = 160 / Math.min(zoom, 1)
   const cells = ({ x, y, width, height }: Rect): string[] => {
     const names: string[] = []
-    for (let c = Math.floor(x / 160); c <= Math.floor((x + width) / 160); c++) for (let r = Math.floor(y / 160); r <= Math.floor((y + height) / 160); r++) names.push(`${c} ${r}`)
+    for (let c = Math.floor(x / cell); c <= Math.floor((x + width) / cell); c++) for (let r = Math.floor(y / cell); r <= Math.floor((y + height) / cell); r++) names.push(`${c} ${r}`)
     return names
   }
   const take = (rect: Rect): void => {
@@ -241,7 +246,7 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
   while (gap > 40) gap /= 2
   const zero = onScreen(camera, size, { x: 0, y: 0 })
   shapes.push({ is: 'dots', x: ((zero.x % gap) + gap) % gap, y: ((zero.y % gap) + gap) % gap, gap, fill: look.dot })
-  for (const group of scene.groups) shapes.push(...groupShapes(group, camera, size, look, measure))
+  for (const group of scene.groups) shapes.push(...groupShapes(group, camera, size, look, marked, measure))
   const isStrong = ({ key, from, to }: SceneLine): boolean => key === marked.chosen || from === marked.chosen || to === marked.chosen || marked.way.has(key) || key === marked.pointed
   const strong: Shape[] = []
   for (const line of scene.lines) {
@@ -265,7 +270,8 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
     const height = text.length * (letters + 2) + 2
     const rect = { x: at.x - width / 2, y: at.y - height / 2, width, height }
     if (!isSeen(rect)) continue
-    shapes.push({ is: 'rect', ...rect, r: Math.min(height / 2, 8), fill: look.ground })
+    const isInGroup = scene.groups.some((group) => x > group.left && y > group.top && x < group.left + group.width && y < group.top + group.height)
+    shapes.push({ is: 'rect', ...rect, r: Math.min(height / 2, 8), fill: isInGroup ? look.group : look.ground })
     const fill = line.state === 'draft' ? look.draftText : line.state === 'outdated' ? look.outdatedText : isStrong(line) ? look.accent : look.second
     text.forEach((one, i) => shapes.push({ is: 'text', x: at.x, y: rect.y + 1 + (i + 0.5) * (letters + 2), text: one, size: letters, weight: 450, fill, align: 'center' }))
   }
@@ -285,14 +291,28 @@ export function shapesOf(scene: Scene, camera: Camera, size: Size, look: MapLook
   return shapes
 }
 
-function groupShapes(group: SceneGroup, camera: Camera, size: Size, look: MapLook, measure: Measure): Shape[] {
+/** The strip with the name of a group, on the screen: a press there folds the group. */
+export function headOf(group: SceneGroup, camera: Camera, size: Size): Rect {
   const { x, y } = onScreen(camera, size, { x: group.left, y: group.top })
-  const [width, height] = [group.width * camera.zoom, group.height * camera.zoom]
+  return { x, y, width: group.width * camera.zoom, height: Math.max(40 * camera.zoom, 20) }
+}
+function groupShapes(group: SceneGroup, camera: Camera, size: Size, look: MapLook, marked: MapMarked, measure: Measure): Shape[] {
+  const { x, y, width, height: head } = headOf(group, camera, size)
+  const near = Math.min(camera.zoom, 1)
   const letters = Math.max(Math.min(15 * camera.zoom, 15), 11)
-  const title = cut(group.title, width - 16, (one) => measure(one, letters, 600))
+  const pad = Math.max(16 * near, 6)
+  const isLit = marked.pointed === group.key
+  const middle = y + head / 2 + 2 * near
+  const note = group.note ?? ''
+  const noteWide = note ? measure(note, letters, 400) + 10 : 0
+  const title = cut(group.title, width - 2 * pad - letters - 6, (one) => measure(one, letters, 600))
+  const titleWide = measure(title, letters, 600)
+  const hasNote = note !== '' && pad * 2 + letters + 6 + titleWide + noteWide <= width
   return [
-    { is: 'rect', x, y, width, height, r: Math.max(18 * Math.min(camera.zoom, 1), 4), fill: look.group, stroke: look.groupEdge, wide: 1 },
-    { is: 'text', x: x + Math.max(18 * Math.min(camera.zoom, 1), 6), y: y + Math.max(24 * camera.zoom, 10), text: title, size: letters, weight: 600, fill: look.second, align: 'left' },
+    { is: 'rect', x, y, width, height: group.height * camera.zoom, r: Math.max(18 * near, 4), fill: look.group, stroke: isLit ? look.accent : look.groupEdge, wide: 1 },
+    { is: 'icon', x: x + pad - 2, y: middle - letters / 2 - 1, size: letters + 2, name: 'fold', stroke: isLit ? look.accent : look.second },
+    { is: 'text', x: x + pad + letters + 4, y: middle, text: title, size: letters, weight: 600, fill: look.text, align: 'left' },
+    ...(hasNote ? [{ is: 'text', x: x + pad + letters + 4 + titleWide + 10, y: middle, text: note, size: letters, weight: 400, fill: look.second, align: 'left' } as const] : []),
   ]
 }
 
@@ -314,10 +334,10 @@ function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marke
   const under = Math.max(UNDER * Math.min(zoom, 1.05), 10)
   const hasUnder = box.under !== '' && box.height * zoom >= title + under + 10
   const icon = title + 1
-  const hasIcon = rect.width > 70
+  const hasIcon = rect.width > 100
   const room = rect.width - 2 * pad - (hasIcon ? icon + 6 : 0)
   // a box that has become higher keeps its head above
-  const head = Math.min(rect.height, box.height * Math.min(zoom, 1.1))
+  const head = Math.min(rect.height, box.height * Math.min(zoom, OPENS))
   const middle = rect.y + head / 2
   const y = hasUnder ? middle - under * 0.62 : middle
   const x = rect.x + pad
@@ -335,7 +355,7 @@ function boxShapes(box: SceneBox, rect: Rect, zoom: number, look: MapLook, marke
 
 // --- What lies under a point ------------------------------------------------------------------------------------------------------------------
 
-export type MapMark = { is: 'box'; key: string } | { is: 'line'; key: string }
+export type MapMark = { is: 'box'; key: string } | { is: 'line'; key: string } | { is: 'group'; key: string }
 export const isSameMark = (a: MapMark | null, b: MapMark | null): boolean => a?.is === b?.is && a?.key === b?.key
 
 /** `slack`: so many pixels beside it still mean it. */
@@ -364,7 +384,12 @@ export function markAt(scene: Scene, camera: Camera, size: Size, at: Point, slac
       before = next
     }
   }
-  return best?.mark ?? null
+  if (best) return best.mark
+  const group = scene.groups.find((one) => {
+    const head = headOf(one, camera, size)
+    return at.x >= head.x && at.x <= head.x + head.width && at.y >= head.y && at.y <= head.y + head.height
+  })
+  return group ? { is: 'group', key: group.key } : null
 }
 function fromPiece(point: Point, from: Point, to: Point): number {
   const [x, y] = [to.x - from.x, to.y - from.y]

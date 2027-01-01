@@ -92,6 +92,7 @@ export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/securi
 /** The company map (#2424): its page, and what other pages open of it, with everything they open (`withMapStrings`). Its texts begin with `companyMap.`. */
 export const MAP_BOUNDARIES: readonly string[] = [
   '/apps/web/src/company-map/MapPage.tsx',
+  '/apps/web/src/dev/MapPage.tsx',
 ]
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of

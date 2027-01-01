@@ -91,6 +91,7 @@ export type ShellRouteName =
   | 'devRunner'
   | 'devRunnerCreation'
   | 'devPieces'
+  | 'devMap'
 
 export interface ShellPageProps {
   /** The values of the pattern's `:name` parts (and `*` for the rest of a `/*` pattern). */
@@ -224,6 +225,8 @@ const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
       { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
       // UIK-3: every shared piece in all its states, light and dark (docs/specs/screen-pieces.md)
       { name: 'devPieces', pattern: '/dev/pieces', page: lazy(withSpecsStrings(i18n, () => import('../dev/PiecesPage'))), signIn: false, area: 'specs', fullScreen: true },
+      // GRF-1: the graph of the company map with made-up entries of any number (docs/cloud/company-map-graph.md)
+      { name: 'devMap', pattern: '/dev/map', page: lazy(withMapStrings(i18n, () => import('../dev/MapPage'))), signIn: false, area: 'map', fullScreen: true },
     ]
   : []
 
