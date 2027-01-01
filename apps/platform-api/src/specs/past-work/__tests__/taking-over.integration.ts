@@ -544,6 +544,10 @@ describe('taken over', () => {
   // the page is read while the history is still being written, before PostgreSQL has counted what is there
   for (const known of LATE_STATISTICS) {
     test(`the page of thousands is quick before PostgreSQL knows its tables: ${known}`, async () => {
+      // tables that nobody has counted are new ones. The tests before this one leave 40,000 items here, and with these numbers PostgreSQL may look through
+      // all of them for each row that refers to one
+      await w.t.admin`delete from work_items where org_id = ${A}`
+      await w.t.admin`vacuum work_items`
       const empty = await project()
       const features: Array<{ id: string; name: string }> = []
       for (let i = 1; i <= 20; i++) features.push({ id: await feature(empty, `Area ${i}`), name: `Area ${i}` })
