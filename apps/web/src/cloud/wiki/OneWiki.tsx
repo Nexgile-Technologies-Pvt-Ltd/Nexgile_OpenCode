@@ -93,10 +93,12 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
 
   // the page that somebody opened gets the focus once it is there, and the part that the address names is brought into sight
   const shown = useRef<string | null>(null)
+  // its text can be there before the wiki around it, and is drawn only with it
+  const drawn = wiki ? page : null
   const goTo = useCallback((isAgain: boolean) => {
-    if (!page) return
+    if (!drawn) return
     const anchor = anchorOf(window.location.hash)
-    const place = `${page.slug}#${anchor}`
+    const place = `${drawn.slug}#${anchor}`
     if (!isAgain && shown.current === place) return
     const isFirst = shown.current === null
     shown.current = place
@@ -106,7 +108,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
     focused?.focus({ preventScroll: true })
     if (target) target.scrollIntoView({ block: 'start' })
     else if (!isFirst) heading.current?.scrollIntoView({ block: 'center' })
-  }, [page])
+  }, [drawn])
   useLayoutEffect(() => goTo(false), [goTo, hash])
   useEffect(() => onLinkWithin(() => goTo(true)), [goTo])
 

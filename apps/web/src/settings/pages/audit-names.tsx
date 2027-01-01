@@ -70,7 +70,7 @@ export function AuditThingOption({ thing }: { thing: AuditThing }) {
   return <Named named={thing.named} kind={`${word(thing.type)}, ${t('web.settings.audit.filters.thingLast', { date: formatShortDateTime(thing.lastAt, i18n.language) })}`} />
 }
 
-/** What an action means. What stands between backticks is a name of the record. */
+/** What an action means, as the platform's list of actions says it: in English (`docs/cloud/audit-log.md`), so what it stands in says `lang="en"`. What stands between backticks is a name of the record. */
 export function AuditMeans({ means }: { means: string }): ReactNode {
   return means.split('`').map((part, at) => (at % 2 === 0 ? <Fragment key={at}>{part}</Fragment> : <code key={at} className="font-mono text-caption">{part}</code>))
 }
