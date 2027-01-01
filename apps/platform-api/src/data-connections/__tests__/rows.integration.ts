@@ -283,6 +283,10 @@ describe('each person with an account of their own', () => {
     expect((await enter(mia, `mia_${shop.reader}`)).body.error.details.reason).toBe('not_own_account')
     await x.change(desk.id, { rows: { by: 'own_account', tables: [own('crm', 'deals'), all('crm', 'free')] } })
     expect((await enter(mia, `mia_${shop.reader}`)).status).toBe(200)
+    // the clock by which its times are read is no other place
+    const { sign_in: _, ...settings } = (await x.get(desk.id)).settings as Record<string, string | number>
+    await x.change(desk.id, { place: { way: 'password', settings: { ...settings, time_zone: 'Europe/Berlin' }, relaySystemId: null } })
+    expect([await left(), (await x.get(desk.id)).state, await count(desk.id, 'select count(*) from deals', mia)]).toEqual([[mia.userId], 'ready', 10])
     await x.change(desk.id, { place: { way: 'password', settings: { ...shop.settings(), host: 'localhost' }, relaySystemId: null, secret: { password: PASSWORD } } })
     await x.work()
     expect(await left()).toEqual([])

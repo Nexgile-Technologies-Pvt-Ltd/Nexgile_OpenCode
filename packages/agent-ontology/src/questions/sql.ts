@@ -151,7 +151,8 @@ const postgres: QuestionSql = {
     return sort.type.startsWith('numeric(') ? `${name} <> 'NaN'` : sort.type.startsWith('numeric') ? within(name, '-1e131071', '1e131071') : within(name, "'-Infinity'", "'Infinity'")
   },
   holdsNone: ({ type }) => (type.startsWith('numeric(') ? 'beside the empty' : /^(?:real|double precision|numeric)/.test(type) ? 'at both ends' : null),
-  same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
+  // whoever gave a column this type said that capitals do not count in it, and each report of the company counts it so
+  same: (name, sort, text) => (CITEXT.test(sort.type) ? `lower(${postgres.text(name, sort)}) = lower(${text()})` : `${postgres.text(name, sort)} = ${text()}`),
   ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : CITEXT.test(type) ? `${place()}::text::${type}` : null),
   // a question looks for nothing outside of the schemas that it names, and the equal sign of this type lives in the schema of the type
   isOne: (name, { type }, values) => {
@@ -482,3 +483,10 @@ const redshift: QuestionSql = {
 }
 
 export const QUESTION_SQL: Readonly<Record<AskedEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, ...APP_SQL }
+
+const { isOne: _, ...withoutOwnSign } = postgres
+/**
+ * For a program that reads each statement before it sends it, and lets nothing through that can have a function of the company behind it, as an equal sign of a schema can. A value without a type takes
+ * the one of the column beside it, so PostgreSQL finds the sign of such a type by itself where its schema is in the path of the account. Where it is not, both are compared as texts.
+ */
+export const CHECKED_SQL: typeof QUESTION_SQL = { ...QUESTION_SQL, postgresql: { ...withoutOwnSign, ownType: (sort, text, place) => (CITEXT.test(sort.type) ? place() : postgres.ownType!(sort, text, place)) } }

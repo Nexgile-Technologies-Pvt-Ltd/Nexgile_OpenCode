@@ -27,7 +27,7 @@ import { costsOf } from './costs.ts'
 import { beginCheck, isUnsaid } from './check.ts'
 import { type DataEnv, dataEnv, isThere, MAP_FLAG, SECRET_LABEL } from './env.ts'
 import { dropOwnAccounts } from './own-accounts.ts'
-import { accountOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
+import { accountOf, clockOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
 import { noteHandlers, type NoteKit } from './notes-handlers.ts'
 import { pageHandlers } from './pages-handlers.ts'
 import { checkedRowRules, rowRulesText } from './rows-choice.ts'
@@ -167,7 +167,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
           if (next.name.toLowerCase() !== row.name.toLowerCase()) await nameIsFree(tx, next.name, id)
           const confirms = body.confirmsReading === true && saysReading(row, place)
           const fields = [
-            ...(next.name === row.name ? [] : ['name' as const]), ...(next.about === row.about ? [] : ['about' as const]), ...(place?.isMoved ? ['place' as const] : []), ...(place?.isNewSecret ? ['secret' as const] : []),
+            ...(next.name === row.name ? [] : ['name' as const]), ...(next.about === row.about ? [] : ['about' as const]), ...(place?.isMoved || place?.isOtherClock ? ['place' as const] : []), ...(place?.isNewSecret ? ['secret' as const] : []),
             ...(isSame(seenOf(next.seen), seenOf(row.seen)) ? [] : ['seen' as const]), ...(isSame(next.hidden.map(ruleOf), row.hidden.map(ruleOf)) ? [] : ['hidden' as const]), ...(isSame(markedOf(next.trustedViews), markedOf(row.trustedViews)) ? [] : ['views' as const]),
             ...(isSame(limitsOf(next.limits), limitsOf(row.limits)) ? [] : ['limits' as const]), ...(next.calls?.question === row.calls?.question && next.calls?.day === row.calls?.day ? [] : ['calls' as const]), ...(isSame(budgetOf(next.budget), budgetOf(row.budget)) ? [] : ['budget' as const]), ...(confirms ? ['only_reads' as const] : []), ...(next.price.perHour === row.price.perHour && next.price.perTerabyte === row.price.perTerabyte ? [] : ['price' as const]),
             ...(next.audience === row.audience && (people === null || isSame([...people].sort(), before)) ? [] : ['people' as const]), ...(next.isPaused === row.isPaused ? [] : ['paused' as const]),
@@ -175,7 +175,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
           ]
           if (place?.isMoved && next.rowRules.by === 'own_account' && (place.signsIn || ownAccountBy(row.system, place.way) === null)) throw invalid('body.place.way', 'has no account for a person, and each person asks this database with their own. Choose first who sees which rows')
           if (fields.length === 0) return false
-          await store.updateConnection(tx, id, { ...next, confirmedBy: confirms ? person(ctx) : null, place: place && (place.isMoved || place.isNewSecret) ? place : null, at: now() })
+          await store.updateConnection(tx, id, { ...next, confirmedBy: confirms ? person(ctx) : null, place: place && (place.isMoved || place.isNewSecret) ? place : null, clock: place?.isOtherClock ? place.settings : null, at: now() })
           if (fields.includes('people')) await store.putPeople(tx, id, people ?? [])
           if (fields.some((field) => field === 'seen' || field === 'hidden' || field === 'views' || field === 'rows')) await chooseAgain(tx, id, next)
           // what somebody entered for one place goes to no other one
@@ -330,8 +330,9 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps), source
     const { place, relay, secret, signsIn } = await placeOf(ctx, tx, { system: row.system, way: given.way, settings: given.settings, relaySystemId: given.relaySystemId }, given.secret, 'body.place')
     // another address behind the same name of the relay is another machine
     const isSameWay = (relay?.systemId ?? null) === row.relaySystemId && (relay?.digest ?? null) === row.relayDigest
-    const isMoved = !isSameWay || place.way !== before.way || !isSame(Object.entries(place.settings).sort(), Object.entries(before.settings).sort())
-    const next = { way: place.way, settings: place.settings, relay, isMoved, signsIn }
+    const placeOnly = ({ settings: { time_zone: _, ...settings } }: Place) => Object.entries(settings).sort()
+    const isMoved = !isSameWay || place.way !== before.way || !isSame(placeOnly(place), placeOnly(before))
+    const next = { way: place.way, settings: place.settings, relay, isMoved, isOtherClock: clockOf(place) !== clockOf(before), signsIn }
     if (secret === null) return { ...next, account: null, secret: row.secretSetAt === null ? undefined : null, isNewSecret: false }
     if (secret === undefined) {
       if (!isSameWay || !goesToTheSame(place, before) || row.secretSetAt === null) throw invalid('body.place.secret', 'is needed again, because the address, the certificate or the way to sign in is not the same as before')

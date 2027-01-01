@@ -23,9 +23,12 @@ const HINTS: ReadonlySet<string> = new Set([
   'snowflake.host', 'bigquery.host', 'databricks.host', 'redshift.host', 'postgresql.host', 'sqlserver.host', 'snowflake.role', 'redshift.role',
   'port', 'warehouse', 'warehouse_id', 'project', 'location', 'account', 'ca', 'user', 'token_url', 'scope', 'tenant', 'sign_in_url', 'region', 'cluster', 'workgroup', 'external_id',
   'key', 'private_key', 'private_key_password', 'certificate', 'certificate_password', 'session_token', 'person_setting',
-  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone',
+  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone', 'database.time_zone',
 ])
-export const hintKey = (system: DataSystem, field: string): string | null => (HINTS.has(`${system}.${field}`) ? `web.data.hints.${system}.${field}` : HINTS.has(field) ? `web.data.hints.${field}` : null)
+export function hintKey(system: DataSystem, field: string): string | null {
+  const own = [`${system}.${field}`, ...(isDataApp(system) ? [] : [`database.${field}`]), field].find((name) => HINTS.has(name))
+  return own === undefined ? null : `web.data.hints.${own}`
+}
 export const fieldKey = (field: string): string => `web.data.fields.${field}`
 
 const DATABASES = DATA_SYSTEMS.filter((system) => !isDataApp(system))

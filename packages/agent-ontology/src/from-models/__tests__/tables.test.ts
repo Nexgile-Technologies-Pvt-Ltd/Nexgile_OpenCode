@@ -1,5 +1,6 @@
 /** What the product keeps of a table of a source, as the readers of models take it. */
 import { describe, expect, test } from 'bun:test'
+import { writtenType } from '../../from-sql/written.ts'
 import { kindOfType } from '../sql/column.ts'
 import { describedFrom, knownTable, type ReadTable } from '../tables.ts'
 
@@ -38,5 +39,10 @@ describe('the kind of a type, by its name in any system', () => {
     ['text', 'text ntext bpchar citext xml name varchar(3) character nvarchar(max) STRING clob'], ['list', 'text[] integer[] ARRAY<INT64> list'], ['moment', 'timestamptz timestamp_ntz(9) datetime2 smalldatetime'], ['binary', 'bytea bytes BINARY(16) longblob'],
     ['boolean', 'bool boolean bit'], ['date', 'date DATE'], ['json', 'jsonb variant STRUCT<a> map super'], ['uuid', 'uuid uniqueidentifier'], ['time', 'time time(3)'],
   ])('%s', (kind, types) => { for (const type of types.split(' ')) expect([type, kindOfType(type)]).toEqual([type, kind as never]) })
+  test('with the schema of an extension of PostgreSQL in front, and nowhere else', () => {
+    expect(['public.citext', '"My types".citext', 'extensions.vector(3)', 'public.geometry(Point,4326)', 'shop.citext_old', 'shop.mood'].map((type) => writtenType(type, 'postgresql').kind)).toEqual(['text', 'text', 'json', 'json', 'other', 'other'])
+    expect(writtenType('public.citext[]', 'postgresql')).toEqual({ kind: 'list', items: 'text' })
+    expect(writtenType('public.citext', 'sqlserver').kind).toBe('other')
+  })
   test('nothing for what nobody knows here', () => { for (const type of ['interval', 'int4range', 'geography', 'bit varying(3)', '', 'made_by_us']) expect([type, kindOfType(type)]).toEqual([type, undefined]) })
 })

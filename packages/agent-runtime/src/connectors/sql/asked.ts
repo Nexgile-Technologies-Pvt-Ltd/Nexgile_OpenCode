@@ -4,7 +4,7 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { hiddenIn, NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
+import { hiddenIn, NotWritten, pipelineText, QUESTION_SQL, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
 import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
@@ -99,6 +99,8 @@ export type MadeQuestion = Made & {
   lines(rows: ReadonlyArray<ReadonlyArray<string | null>>): Array<Array<string | null>>
   /** How many lines the answer has at the most. */
   limit: number
+  /** What it takes for granted, for whoever reads the answer. */
+  takesForGranted: string[]
   /** It can be written in a plainer way too, for when this one does not get through or not to the end. */
   early?: WrittenPipeline['early'] | undefined
 }
@@ -130,17 +132,19 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
         limit,
+        takesForGranted: [],
         early,
       }
     }
     const sql = QUESTION_SQL[settings.system]
-    const { parts, values, read, shown = { parts, values }, early } = writeQuestion(sql, { ...asks, limit }, byAlias, asking, { isPlain })
+    const { parts, values, read, shown = { parts, values }, early, withoutZone } = writeQuestion(sql, { ...asks, limit }, byAlias, asking, { isPlain })
     return {
       question: { kind: 'query', parts: parts.map((part) => (typeof part === 'number' ? { parameter: String(part) } : part)), values: new Map(values.map((value, at) => [String(at), value])) },
       asked: { system: settings.system, sql: shown.parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values: shown.values, mostBytes },
       allowed: mostBytes === null ? null : { mostBytes, tables: new Map([...byAlias].map(([as, { table }]) => [as, { schema: table.schema, name: table.name }])) },
       lines: (rows) => (early?.isOne && rows.length === 0 ? [[null]] : rows).map((cells) => read(cells)),
       limit,
+      takesForGranted: settings.time_zone === undefined ? sayWithoutZone(withoutZone, new Map([...byAlias].map(([as, { fields }]) => [as, { title: everyTableOf(asks).find((one) => one.as === as)!.id, fields }]))) : [],
       early: early && { isWholeTo: early.isWhole ? null : 0 },
     }
   } catch (error) {

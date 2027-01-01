@@ -202,7 +202,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
   /** The query of this database for a question that a model asks. */
   async function madeOf(asks: AskedOperation, name: string, found: Awaited<ReturnType<typeof poolOf>>, isPlain: boolean, signal: AbortSignal): Promise<MadeQuestion & { isKept: boolean; notes(said: RawAnswer['hides']): string[] }> {
     const { tables, unseen, isKept } = await untilOver(found.tables.of(asks.tables, () => systemOf(found.settings).reader(asksOver(found, signal), name)), signal)
-    return { ...madeFor(asks, tables, found.settings, isPlain), isKept, notes: (said) => [...hidingIn(asks, tables, said), ...unseenIn(asks, unseen)] }
+    const made = madeFor(asks, tables, found.settings, isPlain)
+    return { ...made, isKept, notes: (said) => [...hidingIn(asks, tables, said), ...unseenIn(asks, unseen), ...made.takesForGranted] }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
