@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CompanyMapDraftRun, type CompanyMapDraftRuns, DATA_NOTE_LIMITS, type DataTableEntry, MAP_DRAFT_UNKNOWN, MapAnswer, MapAskLine } from '@nexgile/platform-client'
 import { parse } from 'yaml'
-import { dataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
+import { dataWorld, type DataWorld, HERE } from '../../apps/platform-api/src/data-connections/__tests__/data-world.ts'
 import { acrossRunnerHandlers } from '../../apps/platform-api/src/company-map/across/runner-routes.ts'
 import { addPaper } from '../../apps/platform-api/src/company-map/drafting/__tests__/papers-world.ts'
 import { askAcross } from '../../apps/platform-api/src/company-map/across/ask.ts'
@@ -72,10 +72,12 @@ export interface MeasuredWorld {
   truthUrl: string
   /** Each system with an account that only reads. */
   readerUrls: Readonly<Record<SystemName, string>>
+  /** Each system as whoever looks after it. */
+  ownerUrls: Readonly<Record<SystemName, string>>
   /** Lets the agent draft the map, as the first of its people, and answers what it asks (DRF-1, #2446). The map has to be empty for a fair count. */
   draft(order: DraftOrder): Promise<DraftCame>
-  /** What it is made of, for the other places in which the same people ask (`places.ts`). */
-  inside: { x: Awaited<ReturnType<typeof dataWorld>>; app: WorldApp; people: ReadonlyMap<string, Person> }
+  /** What it is made of, for the other places in which the same people ask (`places.ts`), and for the walk in which all of them ask at once (PRV-4, #2479). */
+  inside: Inside
   /** Another AI tool that one of its people connected at `/mcp`, with what it may ask for of the company map (USE-8, #2472). It sends a message of the protocol and hears the answer. */
   otherTool(mail: (typeof ASKERS)[number]): Promise<(method: string, params?: object) => Promise<Record<string, any>>>
   /** Somebody writes this into a system: a row, a comment. */
@@ -91,6 +93,30 @@ export interface MeasuredWorld {
   /** Somebody does something in the company map, and `app.call` sends it: who asks the questions, who looks after the map, and who approves. */
   inMap<T>(who: 'asker' | 'keeper' | 'approver', method: string, path: string, body?: unknown): Promise<T>
   close(): Promise<void>
+}
+export interface Inside {
+  x: DataWorld
+  app: WorldApp
+  people: ReadonlyMap<string, Person>
+  /** The id of the connection to each system. */
+  connections: Readonly<Record<SystemName, string>>
+}
+export interface WorldOptions {
+  way: Way
+  model: RealModel | null
+  seed?: number
+  size?: 'small' | 'full'
+  say?: (line: string) => void
+  /** Where the systems lie when that is not the PostgreSQL of the platform, as its administrator. */
+  sourcesUrl?: string
+  /** Something stands before the systems: the address of it. */
+  before?: (places: Readonly<Record<SystemName, { host: string; port: number }>>) => Promise<Readonly<Record<SystemName, { host: string; port: number }>>>
+  /** What the clock says. Usually it is the evening on which the data of Lumina Lamps ends, for whoever asks what is open "at the moment". */
+  at?: number
+  /** Each system gives everybody who may ask it all of its rows. Only then a program with a token gets a number: it is no person, so it has no rows of its own. */
+  everyRow?: boolean
+  /** Another map than the right one. */
+  entries?: ReturnType<typeof mapEntries>
 }
 export interface DraftOrder {
   /** Without it the programs draft alone. */
@@ -151,11 +177,9 @@ export function mapEntries(): Array<{ kind: string; content: Record<string, unkn
 
 /** In Berlin it is one minute before midnight, the evening on which the data of Lumina Lamps ends. The last parcels have left, and "this month" ends now. */
 const LAST_MINUTE = Date.parse('2026-12-31T22:59:00Z')
-/** `at`: what the clock says, for whoever asks what is open "at the moment". `entries`: another map than the right one.
- * `everyRow`: each system gives everybody who may ask it all of its rows. Only then a program with a token gets a number: it is no person, so it has no rows of its own. */
-export async function openMeasuredWorld({ way, model, seed, size = 'small', everyRow = false, entries = mapEntries(), at = LAST_MINUTE, say = () => undefined }: { way: Way; model: RealModel | null; seed?: number; size?: 'small' | 'full'; everyRow?: boolean; entries?: ReturnType<typeof mapEntries>; at?: number; say?: (line: string) => void }): Promise<MeasuredWorld> {
-  const adminUrl = process.env.TEST_DATABASE_URL
-  if (!adminUrl) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL of this machine whose login may make databases, such as postgres://postgres@127.0.0.1:5433/postgres (docs/cloud/database.md)')
+export async function openMeasuredWorld({ way, model, seed, size = 'small', everyRow = false, entries = mapEntries(), at = LAST_MINUTE, say = () => undefined, sourcesUrl, before = async (places) => places }: WorldOptions): Promise<MeasuredWorld> {
+  const adminUrl = sourcesUrl ?? process.env.TEST_DATABASE_URL
+  if (!adminUrl || !process.env.TEST_DATABASE_URL) throw new Error('Set TEST_DATABASE_URL to a PostgreSQL of this machine whose login may make databases, such as postgres://postgres@127.0.0.1:5433/postgres (docs/cloud/database.md)')
   const company = makeCompany({ size, ...(seed !== undefined && { seed }) })
   const end = `${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`
   const databases = Object.fromEntries(SYSTEMS.map((system) => [system, `lumina_${system}_${end}`])) as Record<SystemName, string>
@@ -184,14 +208,17 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
       people.set(mail, person)
     }
     const url = new URL(adminUrl)
+    const places = await before(Object.fromEntries(SYSTEMS.map((system) => [system, { host: url.hostname, port: Number(url.port || 5432) }])) as Record<SystemName, { host: string; port: number }>)
+    const connections = {} as Record<SystemName, string>
     for (const system of SYSTEMS) {
       const closed = PEOPLE.filter(({ mail, mayNotAsk }) => isAsker(mail) && mayNotAsk.includes(system)).map(({ mail }) => mail)
       const open = [...people].filter(([mail]) => !closed.includes(mail as never)).map(([, { userId }]) => userId)
       const byRegion = everyRow ? undefined : BY_REGION[system]
       const login = byRegion ? LOGINS.person : LOGINS.reader
       const { id } = await x.connected({
-        name: NAMES[system], about: ABOUT[system], system: 'postgresql', way: 'password', settings: { host: url.hostname, port: Number(url.port || 5432), database: databases[system], user: login.name, tls: 'off' }, secret: { password: login.password },
+        name: NAMES[system], about: ABOUT[system], system: 'postgresql', way: 'password', settings: { ...places[system], database: databases[system], user: login.name, tls: 'off' }, secret: { password: login.password },
       } as never, { seen: { schemas: [SCHEMAS[system]], tables: [] }, audience: closed.length === 0 ? { of: 'everyone', people: [] } : { of: 'people', people: open } })
+      connections[system] = id
       if (byRegion) {
         // a view reads with the rights of whoever made it, so nobody can say of its rows whose they are: it stays closed (docs/cloud/data-rows.md)
         const seen = (await x.call(x.P.admin, 'GET', `${x.at(id)}/tables?limit=100`, undefined, 200)).items as DataTableEntry[]
@@ -222,7 +249,7 @@ export async function openMeasuredWorld({ way, model, seed, size = 'small', ever
     })
     if (made.status !== 201) throw new Error(`The connection to the model was not made: ${made.status}`)
     return {
-      company, scripted, readerUrls, close, truthUrl: whole.url, addEntry, inside: { x, app, people },
+      company, scripted, readerUrls, ownerUrls, close, truthUrl: whole.url, addEntry, inside: { x, app, people, connections },
       async inMap(who, method, path, body) {
         const answer = await app.call({ asker: people.get(ASKERS[0])!, keeper: x.P.admin, approver: x.P.owner }[who], method, `/api/v1/orgs/${x.A}/company-map${path}`, body)
         if (answer.status >= 300) throw new Error(`${method} ${path} answered ${answer.status} ${answer.text.slice(0, 600)}`)

@@ -86,6 +86,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/schedules-killed.integration.ts': 371,
   'apps/agent-runtime/src/__tests__/salesforce-killed.integration.ts': 311,
   'infra/load/cowork/walk.integration.ts': 300,
+  'infra/load/company-map/walk.integration.ts': 295,
   'apps/platform-api/test/area-routes.integration.ts': 298,
   'apps/agent-runtime/src/__tests__/studio-improving-killed.integration.ts': 296,
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 296,

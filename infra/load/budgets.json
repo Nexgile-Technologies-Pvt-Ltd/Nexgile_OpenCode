@@ -286,6 +286,26 @@
         { "id": "cowork-given-up", "metric": "cowork.given_up", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "things that nobody took within ten minutes" }
       ],
       "record": ["cowork.requests", "cowork.to_the_run.p95_ms", "cowork.messages_per_second", "cowork.slowest_repair_ms", "cowork.answers_read", "cowork.gave_way_at.all", "cowork.gave_way_at.people", "cowork.gave_way_at.messages", "cowork.gave_way_at.threads", "cowork.gave_way_at.pullRequests", "cowork.gave_way_at.previews", "cowork.gave_way_at.waitingCalls", "cowork.threads_at_work", "cowork.waited_for_a_connection", "cowork.streams"]
+    },
+    "M1": {
+      "title": "Company map: many at once, and things that break",
+      "thresholds": [
+        { "id": "map-over-sources", "metric": "map.two_sources_over.p95_ms", "op": "<", "value": 3000, "unit": "ms", "source": "driver", "describe": "a question over two systems, beyond the time in which a system worked, p95" },
+        { "id": "map-answers", "metric": "map.without_answer", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "questions without an answer, while nothing was broken" },
+        { "id": "map-wrong", "metric": "map.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "answers that are not the known one, also while something was broken" },
+        { "id": "map-kept-answers", "metric": "map.kept_answer.p95_ms", "op": "<", "value": 120000, "unit": "ms", "source": "driver", "describe": "a kept answer, from the full hour at which all of them are due until it was said, p95" },
+        { "id": "map-drafts", "metric": "map.drafts_failed", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "drafts that failed, while nothing was broken" },
+        { "id": "map-memory", "metric": "map.memory_growth", "op": "<", "value": 0.1, "unit": "ratio", "source": "driver", "describe": "how much more memory a program had at the end than after the first quarter" },
+        { "id": "map-works-again", "metric": "map.works_again_ms", "op": "<", "value": 30000, "unit": "ms", "source": "driver", "describe": "until questions are answered again, after the slowest trouble" },
+        { "id": "map-in-time", "metric": "map.not_right_in_time", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "troubles after which something stayed wrong" },
+        { "id": "map-differs", "metric": "map.differs", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "questions, kept answers and entries of the audit log that were lost, done twice or left in the middle" },
+        { "id": "map-half-answers", "metric": "map.half_answers", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "half and double answers, and none without a sentence, when one question is broken at a moment of chance" },
+        { "id": "map-leaks", "metric": "map.leaks", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "answers to somebody of another organisation" },
+        { "id": "map-rows-kept", "metric": "map.rows_kept", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "places where a value of a source was found afterwards" },
+        { "id": "map-left-behind", "metric": "map.left_behind", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "processes, questions and statements that are still there when nobody asks any more" },
+        { "id": "map-restored", "metric": "map.restored_wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "tables and answers of a platform out of its backup that are not as before" }
+      ],
+      "record": ["map.asked", "map.one_source.p95_ms", "map.two_sources.p95_ms", "map.three_sources.p95_ms", "map.number.p95_ms", "map.kept_answers", "map.drafts_done", "map.memory_mb.api-1", "map.memory_mb.api-2", "map.memory_mb.worker", "map.memory_mb.closed", "map.processors.api-1", "map.processors.api-2", "map.processors.worker", "map.closed_processes", "map.connections_to_sources", "map.connections_to_database", "map.breaks", "map.restored_rows"]
     }
   }
 }

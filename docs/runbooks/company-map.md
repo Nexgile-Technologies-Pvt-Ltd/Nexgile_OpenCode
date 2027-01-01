@@ -110,6 +110,27 @@ Answers by the clock and drafts are not lost: another worker goes on with them. 
 The jobs are `company_map.draft` and `company_map.draft_due`. A draft that somebody has to answer is in the state `asking` and never late. One whose source is away waits longer each time, for about eight hours, and is not late either.
 Everything that a draft has found is kept, so the next worker goes on where the last one stopped.
 
+### What breaks, and what puts itself right
+
+Each of these was made to happen under load, alone and two at a time ([M1](../../infra/load/README.md)). Nobody got half an answer or a wrong number, nothing was done twice, and nothing of it has to be cleaned up afterwards.
+
+| What breaks | What people read | What happens by itself | What is left for you |
+| --- | --- | --- | --- |
+| A source does not answer, or its line is cut in the middle | which source gave no answer, and that it could not be reached or its line ended | it is asked again with the next question, and answers as soon as it is there | nothing |
+| A source sleeps, is slow, or sends one row each second | the answer, later. After the time limit of the connection: that it took too long | the question is ended in the source too | nothing. Its owner can raise the limit of the connection |
+| A source refuses the account (a new password, an account that is locked or has run out) | that the account of this connection is refused there | it is tried again after 1, 4 and 16 minutes and then every hour, so that we do not lock the account | nothing. Whoever looks after the source enters the new password, or presses **Check now** |
+| A source refuses one table, or has it no more | which table it shows no more, and which thing lies in it | it is looked for again after 1, 4 and 16 minutes, an hour, and then ever more seldom | nothing. Whoever looks after the source gives the right back and presses **Check now** |
+| One program that answers is killed | the page asks again at the other one and gets the one answer. In a chat: that the question was lost | the other copies go on. What the killed one had begun ends after 90 seconds | find out why: [DataQuestionsLost](#dataquestionslost) |
+| The worker is killed at the full hour | nothing. Their answer comes some seconds later | the next worker goes on, and each time is said once | [no worker at all](platform-tickets.md) |
+| The closed processes are killed, mostly because the container has no memory left | that the machine has no memory left at the moment, and to ask again | the next question has a new process | more memory, or one more copy: [sizes](../agents/sizing.md#the-company-map) |
+| Very many questions over several sources at once | the answer, later: 8 are put together at once in each program | they wait in their order | nothing. Is it so each day, one more copy |
+| The database of the platform is away for 30 seconds | the answer, later. After 45 seconds: that it is not possible at the moment | questions wait for it, and answers by the clock go on | [database.md](database.md) when it stays away |
+| The disk of that database is full | that it is not possible at the moment | it goes on as soon as there is room | [database.md](database.md) |
+| The runner of a chat is gone | nothing: nobody is there | the question ends, in the source too | nothing |
+| The clock of one machine is three minutes wrong | nothing | times are taken from what the programs agree on in the database | set the clock |
+| An update while people ask, with two versions beside each other | the answer: a program that is told to end takes no new question and ends those that it has | nothing has to be done | nothing |
+| The platform is made anew out of its backup | the map, kept answers, drafts and the record as they were at that moment | answers by the clock go on from there | [restore-database.md](restore-database.md) |
+
 ## When to escalate
 
 - `failed` stays after a rollback, or a number turns out to be wrong: call the owner of PRV-4, and switch `cloud.company_map` off for that organisation until it is understood.
