@@ -109,7 +109,7 @@ describe('words', () => {
     expect(codes(de, swap('ontology/words/key-account.yaml', 'title: Key account', 'title: gift'))).toEqual(['SAME_WORD'])
   })
   test('capitals and blanks make no other word', () => {
-    expect(codes(swap(TURNOVER, 'also: [revenue, sales]', 'also: [revenue, "  key   ACCOUNT "]'))).toEqual(['SAME_WORD'])
+    expect(codes(swap(TURNOVER, 'also: [revenue, sales]', 'also: [revenue, "  key   ACCOUNT "]'))).toEqual(['BLANK_AT_AN_END', 'SAME_WORD'])
   })
 })
 

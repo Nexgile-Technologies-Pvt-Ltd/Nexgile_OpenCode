@@ -5,6 +5,7 @@ import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
 import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 import { CurrencySchema, ExpressionSchema } from './values.ts'
 
 export const ObjectFieldSchema = dataSchemaWith({
@@ -54,7 +55,7 @@ export const ObjectSchema = z
       else if (!fits) ctx.addIssue({ code: 'custom', message: `"${name}" ${part === 'rate' ? 'is no number. Name a field with "type: string" and "format: decimal"' : part === 'since' ? 'holds no day. Name a field with "format: date"' : 'is no text. Name a field that holds the currency, such as USD'}.`, path: ['rates', part] })
     }
     value.key.forEach((name, index) => {
-      if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".`, path: ['key', index] })
+      if (!Object.hasOwn(value.fields, name)) ctx.addIssue({ code: 'custom', message: `"${name}" is a part of the key, but there is no such field in "fields".${didYouMean(name, Object.keys(value.fields))}`, path: ['key', index] })
       if (value.key.indexOf(name) !== index) ctx.addIssue({ code: 'custom', message: `"${name}" stands here twice.`, path: ['key', index] })
     })
   })

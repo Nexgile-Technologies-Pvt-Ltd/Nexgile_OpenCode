@@ -7,6 +7,7 @@ import type { ObjectData } from './data.ts'
 import { type FormField, formShape } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
+import { didYouMean } from './unknown-field.ts'
 import { AnswerTimeSchema, durationMs, TemplateSchema } from './values.ts'
 
 /** The languages in which the Runtime can write around the words of the package: the greeting, the button, the page. */
@@ -172,8 +173,8 @@ export const yesInForm = ({ form, outside }: { form: readonly FormField[]; outsi
   if (!outside.yes) return
   const { field, is } = outside.yes
   const found = form.find(({ id }) => id === field)
-  if (found?.kind !== 'choice') ctx.addIssue({ code: 'custom', message: found ? `The field "${field}" has no choices, so nobody can say which answer is a yes.` : `The form has no field "${field}".`, path: ['outside', 'yes', 'field'] })
-  else if (!found.options.some(({ value }) => value === is)) ctx.addIssue({ code: 'custom', message: `The field "${field}" has no choice "${is}".`, path: ['outside', 'yes', 'is'] })
+  if (found?.kind !== 'choice') ctx.addIssue({ code: 'custom', message: found ? `The field "${field}" has no choices, so nobody can say which answer is a yes.` : `The form has no field "${field}".${didYouMean(field, form.map(({ id }) => id))}`, path: ['outside', 'yes', 'field'] })
+  else if (!found.options.some(({ value }) => value === is)) ctx.addIssue({ code: 'custom', message: `The field "${field}" has no choice "${is}".${didYouMean(is, found.options.map(({ value }) => value))}`, path: ['outside', 'yes', 'is'] })
 }
 
 /** Beside `deadline`: people of the area are asked at the end of those outside, so that is not later than the deadline. */

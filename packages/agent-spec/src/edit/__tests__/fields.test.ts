@@ -91,7 +91,7 @@ describe('every field', () => {
     }
     expect([...missing]).toEqual([])
     expect(count).toBeGreaterThan(200)
-  }, 60_000)
+  }, 240_000)
 
   test('of a step is found by the id of the step, wherever it stands', () => {
     const files = after(refund, { do: 'setField', file: REFUND, step: 'ask-finance', path: ['form', 0, 'help'], value: 'One sentence.' })

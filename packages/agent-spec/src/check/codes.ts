@@ -118,6 +118,16 @@ export const CODES = codes({
     says: 'A word holds a letter of another alphabet that looks like a Latin one.',
     why: 'An address or a fixed value reads as the right one and is another. A rule that asks for it never fits.',
   },
+  BLANK_AT_AN_END: {
+    group: 'signs', severity: 'warning',
+    says: 'A name or a text begins or ends with a blank. It came along when somebody copied it.',
+    why: 'The table "incident " is another one than "incident" for the system that is asked, and a value with a blank is never the one that a rule compares it with.',
+  },
+  TEXT_CUT_OFF: {
+    group: 'signs', severity: 'warning',
+    says: 'A text without quotes has a "#" in it, and what stands behind it is a comment.',
+    why: '`title: Order #5` is the title "Order". People and agents read half a sentence, and nobody sees in the file that the rest is lost.',
+  },
   SAME_TITLE: {
     group: 'signs', severity: 'warning',
     says: 'Two choices of a field, two fields beside each other, two ways of a step, or two actions, agents or workflows have the same title.',
