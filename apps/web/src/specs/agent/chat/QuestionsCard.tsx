@@ -112,7 +112,7 @@ export function QuestionsCard(props: QuestionsCardProps) {
         <div role="status" className="flex min-w-0 flex-col gap-1 border-t border-border pt-2 text-label-sm" data-questions-unsent="">
           <p className="font-medium">{t('specs.agent.chat.course.unsent')}</p>
           {unsent.map((words, i) => (
-            <p key={i} className="whitespace-pre-wrap wrap-anywhere">
+            <p key={i} className="whitespace-pre-wrap wrap-anywhere" data-typed-words="">
               {words}
             </p>
           ))}

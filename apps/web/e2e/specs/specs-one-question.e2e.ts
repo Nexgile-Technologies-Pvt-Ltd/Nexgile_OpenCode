@@ -18,6 +18,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { AgentChatQuestion } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { holds } from '../support/waits.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -406,6 +407,8 @@ test('an answer that does not reach the server is said and not lost; a slow one 
     await isSent(second, 'Three people')
     await expect(chatOn(second).locator('[data-questions-unsent]')).toContainText('Four people, with a stamp')
     await expect(chatOn(page).locator('[data-questions-unsent]')).toHaveCount(0)
+    // said once: the card for what was typed in a form that closed leaves it out (shell/closed-typing.ts)
+    await holds(() => second.locator('[data-kept-typing]').count(), 0, 1_000, 'the card of what was typed')
     await expect(chatOn(second).locator('[data-chat-message="person"]')).toHaveCount(2)
   })
 })

@@ -73,6 +73,20 @@ describe.skipIf(fixture.isMissing)('a form that closes', () => {
     })
   }, 60_000)
 
+  test('into a card that says itself what was not sent: nothing is said twice', async () => {
+    await atForms(async (page) => {
+      await type(page, '#first-text')
+      await page.evaluate((words) => {
+        const card = document.createElement('p')
+        card.setAttribute('data-typed-words', '')
+        card.textContent = words
+        document.body.append(card)
+      }, WORDS)
+      await from(page, 'close', 'first')
+      expect(await given(page)).toEqual([])
+    })
+  }, 60_000)
+
   test('and is drawn again with the same words: nothing was lost', async () => {
     await atForms(async (page) => {
       await type(page, '#first-text')

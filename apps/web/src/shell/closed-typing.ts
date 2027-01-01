@@ -6,7 +6,7 @@
  *   sent, or it was let go. What the last thing was that they did is all that is needed to tell the two apart: `typed`, or `pressed`.
  * - A press that the server refused counts for nothing (`refused`): "Somebody was faster" is said, and the form is gone for the same reason.
  * - A form that is drawn anew with the same words lost nothing, so the page has a moment (`SETTLED_MS`) to show them again. A page that is gone
- *   and a side sheet of something that is gone show the words themselves (`wasTold`).
+ *   and a side sheet of something that is gone show the words themselves (`wasTold`), and so does what has `data-typed-words`.
  */
 import { dialogOf, heldBefore, isForKeeping, KEPT_FROM_CHARS, labelOf, PAGES, queryOf, readKeptTyping, storage, typedGone, wasTold, writeKeptTyping, type KeptField, type KeptTyping, type StorageLike } from './kept-typing'
 import { answerListeners } from './refused-request'
@@ -23,7 +23,9 @@ function onAnswer(status: number): void {
 }
 
 const isFieldOf = (target: EventTarget | null): boolean => target instanceof Element && target.closest('input, textarea, label') !== null
-const standsSomewhere = (text: string): boolean => [...document.querySelectorAll<Field>('textarea, input')].some((field) => field.value === text)
+const standsSomewhere = (text: string): boolean =>
+  [...document.querySelectorAll<Field>('textarea, input')].some((field) => field.value === text) ||
+  [...document.querySelectorAll('[data-typed-words]')].some((shown) => shown.textContent?.trim() === text.trim())
 
 /** `onGone`: the words, and the page that they were typed on. Returns the way out. */
 export function watchClosed(onGone: (page: string, fields: KeptField[]) => void, where: Document = document): () => void {
