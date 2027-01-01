@@ -250,6 +250,8 @@ a screen is, and `specs/specs-screen-measures.e2e.ts` holds every page of a proj
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+The stack jobs of `web-e2e.yml` have no runner containers. `web-e2e-workspaces.yml` runs the files with that word every night on a stack that has them,
+so look there, and not at the run of a push, for whether such a test is green.
 `support/gitlab.ts` (RUN-19) is the stack's fake GitLab (`bun run cloud:dev --gitlab=fake`, `stack.fakeGitlab`):
 `fakeGitlabAnswers()` (its health check over HTTPS, trusting the fake's own certificate in `infra/.data/fake-gitlab/tls/`;
 a test skips without it with `NEEDS_FAKE_GITLAB`), `fakeGitlabToken()` (its group token, read from
