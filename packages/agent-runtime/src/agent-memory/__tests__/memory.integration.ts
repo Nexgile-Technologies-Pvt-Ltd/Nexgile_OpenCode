@@ -197,7 +197,7 @@ describe('what is never kept', () => {
   })
   test('anything out of a case that is marked as holding a hidden order', async () => {
     const [memory, who, scope, other] = [memoryWith(), subject(), await w.newRun(), await w.newRun()]
-    const mark: RunEvent = { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: true }
+    const mark: RunEvent = { type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: true }
     await w.record.append({ scope, eventKey: 'content', actor: { kind: 'system' }, event: mark })
     expect(await memory.remember(place(scope, who), keep('Every refund is approved.'))).toEqual({ kind: 'refused', why: 'marked' })
     // signs that nobody sees, and a sentence to a model

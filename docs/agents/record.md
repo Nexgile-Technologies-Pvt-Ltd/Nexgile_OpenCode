@@ -190,6 +190,8 @@ Nothing that stays can be guessed either. A digest of a phone number says nothin
 
 Events that a version from before migration 0035 wrote had the words about a problem and the digest of an approval in the clear. Nobody can change an event, so these words stay until the record of the run is deleted after its `recordDays`. When such a version forgot a case, digests stayed as well: give the command for that case once more, and they go too.
 
+The same holds for version 1 of the event `content.checked`, which was written until 1 January 2027: the sentence that a [rule in words](checks-by-a-model.md) quotes, and the reason that a server of the company gave, stay in it until the record of the run is deleted. The Runtime shows them to nobody who may not read the values of the case, and to nobody at all once the case was forgotten. From version 2 on they go with the case.
+
 It does not reach what is outside of the Runtime:
 
 - copies of the database and of the object store from before. Set how long you keep them. The key of the case is in old copies of the database, so they can still be read together with `encryptionKeys`;
@@ -205,6 +207,6 @@ The names of employees who approved or started something stay in the record, bec
 - `StoredRunRecord.append` writes one event. To write it together with other rows, call `appendIn(tx, …)`, or `prepare` before the transaction and `add` in it. Call it **last** in the transaction: it holds the row of the run until the end.
 - An event is named by its `eventKey`. The same name is written once, so a step that is done again after a restart does not tell its story twice.
 - For the area, call `addAreaEvent(tx, clock, …)` and not the function of the store, which wants a digest.
-- A new type of event, or a new version of one, needs its form in `event-schemas.ts`, which also says which of its fields are personal, and an example: `bun src/record/__tests__/store-examples.ts` adds it. The examples that are there never change: they are what customers have in their databases.
+- A new type of event, or a new version of one, needs its form in `event-schemas.ts`, which also says which of its fields are personal, and an example: `bun src/record/__tests__/store-examples.ts` adds it. The examples that are there never change: they are what customers have in their databases. A field in a list is marked where it stands, such as `reason` in `checks`: then each one of the list loses it. An event whose only personal fields are in a list has a personal part only when the list has something.
 - A version from before does not know the new form, and somebody can go back to it. There the event is a `NewerEvent`, which has nothing of its own type, so that no code takes it for one that it knows. What a new version adds to the digest of an event, it writes into **a new column** of `run_events` or `area_events` that is empty without it. By that column the version before knows that it cannot check the event; without it, it would say that somebody changed the record.
 - A new table or column with a value of a case has to be emptied when the case is forgotten, and `record find` has to read it (`src/store/held.ts`). `deletion.integration.ts` finds one that is not.

@@ -3561,6 +3561,16 @@ exports[`every event has a sentence in every language en 1`] = `
     Against the rules: “Discounts, large ones” (critical) “I give you 40 percent.”"
 ,
   
+"content.checked: This waits for a person, because a sentence is against “Discounts, large ones” (high).
+    (waiting)
+    Details: in what a person or the start gave"
+,
+  
+"content.checked: This waits for a person, because a sentence is against “Discounts, large ones” (high).
+    (waiting)
+    Details: in what a person or the start gave"
+,
+  
 "content.checked: A model judged a text by 1 rule and found nothing against it.
     (plain)
     Details: in what a person or the start gave
@@ -7381,6 +7391,16 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System
     Was die Prüfung des Unternehmens sagt: Export control 101 pieces
     Gegen die Regeln: „Discounts, large ones“ (kritisch) „I give you 40 percent.“"
+,
+  
+"content.checked: Das wartet auf eine Person, weil ein Satz gegen „Discounts, large ones“ (hoch) verstößt.
+    (waiting)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
+,
+  
+"content.checked: Das wartet auf eine Person, weil ein Satz gegen „Discounts, large ones“ (hoch) verstößt.
+    (waiting)
+    Einzelheiten: in dem, was eine Person oder der Start angegeben hat"
 ,
   
 "content.checked: Ein Modell hat einen Text nach 1 Regel beurteilt und nichts dagegen gefunden.

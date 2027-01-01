@@ -1756,7 +1756,7 @@ interface OtherAgentAnswered {
 }
 
 /** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
-interface ContentChecked {
+interface ContentChecked1 {
   type: 'content.checked'
   v: 1
   /** The step whose value it was; null for the input of the run. */
@@ -1778,6 +1778,13 @@ interface ContentChecked {
   /** From here on, an action of the run that changes something waits for a person. */
   raisesApproval: boolean
 }
+
+/** The same, and the reasons, the sentences and the words of `checks` go with the personal data of the case: version 1 kept them. */
+interface ContentChecked2 extends Omit<ContentChecked1, 'v'> {
+  v: 2
+}
+
+type ContentChecked = ContentChecked1 | ContentChecked2
 
 /** In a long conversation the agent has not heard every message word for word (CHT-5). Without this event it has. */
 interface ConversationHeard {
@@ -1997,7 +2004,7 @@ export const RUN_EVENTS = {
   'outside.opened': [1],
   'outside.answered': [1, 2],
   'outside.ended': [1],
-  'content.checked': [1],
+  'content.checked': [1, 2],
   'database.asked': [1],
   'database.put_together': [1],
   'other_agent.told': [1],

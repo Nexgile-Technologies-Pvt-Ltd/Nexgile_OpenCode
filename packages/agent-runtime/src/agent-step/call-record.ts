@@ -71,7 +71,7 @@ export class CallRecord {
     if (saysSomething(note) && noted !== this.noted) {
       this.noted = noted
       const place = 'to_model'
-      events.push({ type: 'content.checked', v: 1, step, requestKey: null, place, ...keptNote(note) })
+      events.push({ type: 'content.checked', v: 2, step, requestKey: null, place, ...keptNote(note) })
     }
     for (const one of shown) {
       if (this.notedShown.get(one.file) === JSON.stringify(one)) continue

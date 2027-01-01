@@ -883,8 +883,9 @@ type CheckOfRule = NonNullable<EventOf<'content.checked'>['checks']>[number]
 /** `“Promises a return” (high)` */
 const ruleOf = ({ check, judged }: CheckOfRule, words: Words): string =>
   words.t('runs.content.rule', { rule: judged?.question && isQuestionId(judged.question) ? nameOfQuestion(judged.question, words.texts.language) : check, severity: words.t(`severity.${judged?.severity ?? 'high'}`) })
-/** Each sentence that is against a rule, and why a model says so. */
-function judgedFact(judged: readonly CheckOfRule[], words: Words): Fact | null {
+/** Each sentence that is against a rule, and why a model says so. None stands there for somebody who may not read it, or after it was deleted. */
+function judgedFact(all: readonly CheckOfRule[], words: Words): Fact | null {
+  const judged = all.filter((one) => one.judged!.sentence !== '')
   if (judged.length === 0) return null
   return { label: words.t('runs.fact.againstRules'), values: judged.map((one) => ({ name: ruleOf(one, words), value: `${words.quoted(one.judged!.sentence)}${one.reason === null ? '' : ` ${one.reason}`}` })) }
 }

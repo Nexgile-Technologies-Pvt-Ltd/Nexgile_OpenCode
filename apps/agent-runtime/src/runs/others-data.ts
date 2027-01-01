@@ -90,6 +90,12 @@ export async function isTalkOfOther(runtime: Pick<Runtime, 'store'>, area: strin
   return talk !== null && talk.personId !== person
 }
 
+type Checked = Extract<RunEvent, { type: 'content.checked' }>
+/** What a server of the company or a rule in words has said stands there: a reason, and the sentence. */
+const quotes = (event: Checked): boolean => (event.checks?.length ?? 0) > 0
+/** What the run was started with was looked at. */
+const isOfInput = ({ step, requestKey, place }: Checked): boolean => step === null && requestKey === null && place === 'input'
+
 /** `reads`: the keys of what was looked for. */
 function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
   switch (event.type) {
@@ -154,6 +160,9 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     // the same for the files and the commands on its workbench
     case 'workbench.did':
       return true
+    // what was found is said in kinds and numbers, and a rule in words quotes the sentence
+    case 'content.checked':
+      return quotes(event)
     // how many words, and none of them
     case 'file.read':
     case 'file.rows':
@@ -178,7 +187,6 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'approval.decided':
     case 'outside.opened':
     case 'outside.ended':
-    case 'content.checked':
     case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
@@ -231,8 +239,8 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
   // other run has read, so everything counts
   const isShared = [...own, ...failed].some((one) => one.runId !== runId)
   const here = failed.filter((one) => one.runId === runId)
-  const [free, { first, questions }] = isShared
-    ? [new Set<string>(), { first: null, questions: new Set<number>() }]
+  const [free, { first, questions, requests }] = isShared
+    ? [new Set<string>(), { first: null, questions: new Set<number>(), requests: new Set<string>() }]
     // a rule whose step is not over yet does not say on what it rests either
     : await store.inArea(area, async (tx) => [await rulesWithout(tx, runId, [...receipts]), await askedAfter(tx, runId, [...receipts])] as const, 'runs.others_data')
   // an agent hears the words with which the system of this person has refused, and no step says that it rests on them
@@ -298,6 +306,9 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // a test holds what the systems answered
         case 'case.given_out':
           return true
+        // the sentence can be one of the answer, which is looked at before the event that brings it
+        case 'content.checked':
+          return quotes(event) && (isOfInput(event) ? isShared : isAll(number) || (event.requestKey !== null && (requests.has(event.requestKey) || refused.has(event.requestKey))) || (number > begun && !(event.step !== null && free.has(event.step))))
         case 'run.started':
         case 'file.given':
         case 'file.came':
@@ -358,7 +369,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const receipts = new Set(own)
   const sentences = pack ? openSentences(pack, run) : new Set<string>()
   // what an agent has heard of a system that refused it stands in no list of reads
-  const { steps, before, foreign, heard } = await store.inArea(area, async (tx) => {
+  const { steps, before, foreign, requests, heard } = await store.inArea(area, async (tx) => {
     const failed = (await failedRequests(tx, [runId])).get(runId) ?? []
     const first = failed.find((one) => one.runId === runId && one.isOfAgent && !(one.tool.kind === 'read' && one.forPerson === person && accessOf(pack, one.tool.id) === 'person'))?.number
     return { ...(await restingOn(tx, runId, { own, reads, person, until: first })), heard: first }
@@ -368,6 +379,12 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
     isIn(event, number) {
       if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.deleted' || event.type === 'results.left' || event.type === 'file.corrected' || event.type === 'file.piece_corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
+      // an answer is looked at before the event that says whose it is
+      if (event.type === 'content.checked') {
+        if (isOfInput(event)) return !run.isInner
+        if (event.place === 'from_outside' && event.requestKey !== null) return requests.has(event.requestKey)
+        return isBefore(number) && (event.step === null ? number < (foreign ?? Infinity) : steps.has(event.step))
+      }
       // the query can repeat what was read before with an account of the application
       if (event.type === 'database.asked') return event.person === person && isBefore(number)
       if (event.type === 'question.answered' || event.type === 'plan.told') return event.person === person

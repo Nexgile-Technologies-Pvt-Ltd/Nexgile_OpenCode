@@ -3329,6 +3329,73 @@
       },
       "private": null,
       "digest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a"
+    },
+    {
+      "number": 124,
+      "key": "example-124",
+      "at": "2026-12-04T10:02:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "content.checked",
+      "v": 2,
+      "previousDigest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a",
+      "details": {
+        "type": "content.checked",
+        "v": 2,
+        "step": null,
+        "requestKey": null,
+        "place": "input",
+        "verdict": "ask",
+        "found": [
+          {
+            "kind": "email",
+            "rule": "hide",
+            "count": 1,
+            "paths": [
+              "/letter"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "check": "company-check",
+            "says": "note"
+          },
+          {
+            "check": "Discounts, large ones",
+            "says": "ask",
+            "judged": {
+              "question": null,
+              "rule": "Nobody offers or asks for more than 20 percent off.",
+              "sets": [
+                "orders"
+              ],
+              "severity": "high",
+              "path": "/letter",
+              "asks": "finance-lead"
+            }
+          },
+          {
+            "check": "company-check-2",
+            "says": "refuse",
+            "isAway": true
+          }
+        ],
+        "judging": {
+          "asked": 3,
+          "calls": 1,
+          "costUsd": "0.0004",
+          "tookMs": 412,
+          "without": null
+        },
+        "marks": [],
+        "gaps": [],
+        "raisesApproval": true
+      },
+      "private": "AAGmZHhPPMf1EoGs664nho4QuCdDFHj3QtkrgcmEb7IP2xWSkhw9Vj+95PB/VmtL6vYNTZnOy9v4M1JhV+jaCvCBFHVisYRN8zDSR6oxNbK6VkxGJpnJMdHnk6kqQFXbaWLoWA3lKgjHPG3A0F3LKi/BXn14GJ5bGqXlAC3Mlx5TEAXXLlFjCROIcgNZqCg7/uv1USay/qXmWzq54phvcDKaLukjFQhrE147fO3E7jkqo0btlQotaiNUZTzsXXAQ//YMksagDZQqTYQiHzsiQPJBE+9gJrMQ03Dy4Ch1ikSkKk4SdkhV0U5JsCyirfmm6HffS+aGr0SdDK9QojaEwLKxdD2m6N1Co4vIlLkys4jEVzA=",
+      "digest": "eee8a6aa9a5a7ee9223c258a0b640646cecf30127f50dbe8d1357b8a21710688"
     }
   ]
 }

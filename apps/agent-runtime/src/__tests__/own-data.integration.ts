@@ -114,6 +114,23 @@ describe('a run in the name of Mia, who has no role for values', () => {
     expect(await wholeOf(run, who.mia)).toContain(LETTER)
   })
 
+  test('the sentence that a rule in words quotes is hers when it is of what she gave, of her own reads, or of a step that rests on nothing else', async () => {
+    const run = await runFor(who.mia)
+    const checked = (at: { step: string | null; requestKey: string | null; place: 'input' | 'from_outside' | 'to_system' }, sentence: string | null): RunEvent => ({
+      type: 'content.checked', v: 2, ...at, verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false,
+      ...(sentence !== null && { checks: [{ check: 'Discounts', says: 'warn' as const, reason: null, judged: { question: null, rule: 'No discount.', sets: [], severity: 'low' as const, path: '', sentence, words: null } }] }),
+    })
+    const answerOf = (read: string) => ({ step: null, requestKey: `read/${read}-${run}`, place: 'from_outside' as const })
+    await add(run, [checked({ step: null, requestKey: null, place: 'input' }, LETTER), checked(answerOf('mail'), MAIL)])
+    const own = await mail(run)
+    await add(run, [checked({ step: 'read-letter', requestKey: null, place: 'from_outside' }, MAIL), ...step('read-letter', 'agent', { text: MAIL }, [own]), checked({ step: null, requestKey: 'tell', place: 'to_system' }, MAIL), checked(answerOf('invoice'), OTHERS)])
+    const other = await invoice(run)
+    await add(run, [checked(answerOf('invoice'), null), checked({ step: 'decide', requestKey: null, place: 'from_outside' }, OTHERS), ...step('decide', 'agent', { text: OTHERS }, [own, other]), checked({ step: null, requestKey: 'book', place: 'to_system' }, OTHERS)])
+    expect(await shown(run, who.mia)).toEqual(['run.started', 'content.checked', 'content.checked', 'action.done mail', 'content.checked read-letter', 'step.finished read-letter', 'content.checked', 'content.checked'])
+    const said = await wholeOf(run, who.mia)
+    expect([said.includes(OTHERS), said.split(MAIL).length > 4, said.includes(LETTER)]).toEqual([false, true, true])
+  })
+
   test('that has read with an account of the application too: what rests on it is not there', async () => {
     const run = await runFor(who.mia)
     const [own, other] = [await mail(run), await invoice(run)]

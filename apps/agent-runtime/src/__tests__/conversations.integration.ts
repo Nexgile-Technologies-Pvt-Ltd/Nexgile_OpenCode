@@ -10,6 +10,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { asksFor, decide, helpdeskIn, HelpdeskWorld, type Says, Talker, wordsOf } from './helpdesk.ts'
 import { ALL_ON } from './all-parts.ts'
+import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -177,6 +178,11 @@ describe('who sees it', () => {
     world.script = ({ answers }) => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : `${SECRET} answer`)
     const first = await mia.begin(`${SECRET} question`)
     await mia.answer(first)
+    // a rule in words quotes the sentence that is against it
+    await addEvents(program, await scopeOf(program, first.run), [{
+      type: 'content.checked', v: 2, step: 'answer', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false,
+      checks: [{ check: 'Discounts', says: 'warn', reason: `It says ${SECRET}`, judged: { question: null, rule: 'No discount.', sets: [], severity: 'low', path: '', sentence: `${SECRET} sentence`, words: SECRET } }],
+    }])
     const path = `/conversations/${first.conversation}`
     const missing = `/conversations/${crypto.randomUUID()}`
     const asks: Array<[string, string, unknown?]> = [
@@ -193,7 +199,7 @@ describe('who sees it', () => {
       const { body: run } = await other.ask('GET', `/runs/${first.run}`)
       expect(run).toMatchObject({ values: 'conversation', state: 'done', workflow: 'chat:refunds' })
       const { body: told } = await other.ask('GET', `/runs/${first.run}/events`)
-      expect(told.events.filter(({ values }: { values: string }) => values === 'conversation').map(({ event }: { event: { type: string } }) => event.type)).toEqual(expect.arrayContaining(['run.started', 'action.asked', 'action.done', 'step.finished', 'run.finished']))
+      expect(told.events.filter(({ values }: { values: string }) => values === 'conversation').map(({ event }: { event: { type: string } }) => event.type)).toEqual(expect.arrayContaining(['run.started', 'action.asked', 'action.done', 'step.finished', 'run.finished', 'content.checked']))
       const { body: file } = await other.ask('GET', `/runs/${first.run}/export`)
       for (const all of [run, told, file, (await other.ask('GET', '/runs?search=MARKER')).body, (await other.ask('GET', '/all-conversations')).body, (await other.ask('GET', '/runs?with=facts')).body]) expect(JSON.stringify(all)).not.toContain(SECRET)
       // what was read is a part of the answer

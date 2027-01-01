@@ -114,7 +114,7 @@ export async function runCode(desk: CodeDesk, call: CodeCall): Promise<CodeAnswe
   const list = folder?.list ?? files.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes) }))
   await write(desk, call, 'asked', { type: 'code.asked', v: 1, step, requestKey: key, language, writtenBy, program, files: list.map(({ name, bytes, digest }) => ({ name, bytes, digest })), sites: [...sites] })
   const { answer, way, limits, notes } = await untilOver(desk, call, until)
-  for (const note of notes) await write(desk, call, note.place === 'to_system' ? 'content-in' : 'content-out', { type: 'content.checked', v: 1, step: null, requestKey: key, ...note })
+  for (const note of notes) await write(desk, call, note.place === 'to_system' ? 'content-in' : 'content-out', { type: 'content.checked', v: 2, step: null, requestKey: key, ...note })
   const ran = answer.kind === 'ended' || answer.kind === 'broke_off' ? answer : null
   await write(desk, call, 'ended', {
     type: 'code.ended', v: 1, step, requestKey: key,

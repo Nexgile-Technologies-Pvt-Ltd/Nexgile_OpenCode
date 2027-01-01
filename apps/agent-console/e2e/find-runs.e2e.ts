@@ -133,7 +133,7 @@ test('by what stands in the record: Studio leads here from a proof, and an area 
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
     { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },
-    { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
+    { type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
     { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' },
   ] })
   const page = await open(bench, context, 'vista', ['auditor'], '?proof=texts')

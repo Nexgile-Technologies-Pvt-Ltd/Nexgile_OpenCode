@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { RunScope } from '../../contracts/index.ts'
+import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { type Body, closeBody } from '../../case-tests/body.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
@@ -933,6 +933,30 @@ describe('the personal data of a case', () => {
     await deletePersonalData(options, 'finance', scope.caseId, by)
     const later = { ...(await w.newRun()) }
     expect(await ledger.claim({ ...claim, scope: later })).toMatchObject({ kind: 'key_reused', attempt: { state: 'done', input: {}, output: null, key: [] } })
+  })
+
+  test('takes the sentence with it that a rule in words has quoted, and the reason of a server of the company: which rule it was stays', async () => {
+    const scope = await fullRun()
+    const judged = (sentence: string, words: string | null) => ({ question: null, rule: 'No discount over 20 percent.', sets: ['orders'], severity: 'high' as const, path: '/letter', sentence, words })
+    const checked = (checks: Extract<RunEvent, { type: 'content.checked' }>['checks']) => ({
+      type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'ask', found: [], ...(checks && { checks }), marks: [], gaps: [], raisesApproval: true,
+    }) satisfies RunEvent
+    const write = (eventKey: string, event: RunEvent) => w.record.append({ scope, eventKey, actor: { kind: 'system' }, event })
+    const said = [{ check: 'exports', says: 'note' as const, reason: `${ADA} lives there` }, { check: 'Discounts', says: 'ask' as const, reason: null, judged: judged(`${ADA} gets 40 percent off.`, `${ADA} gets 40 percent`) }]
+    await write('with', checked(said))
+    await write('without', checked(undefined))
+    const stored = async () => (await w.sql`select key, details::text as details, private is not null as has_private from run_events where run_id = ${scope.runId} and type = 'content.checked' order by number`) as Array<{ key: string; details: string; has_private: boolean }>
+    // it never stands in the half that stays, and an event that quotes nothing has no other half
+    expect((await stored()).map(({ key, details, has_private }) => [key, details.includes('Ada'), has_private])).toEqual([['with', false, true], ['without', false, false]])
+    const read = async () => (await w.record.read({ ...scope, after: 0, limit: 100 })).flatMap(({ event, personalDataDeleted = false }) => (event.type === 'content.checked' ? [{ event, personalDataDeleted }] : []))
+    expect(await read()).toEqual([{ event: checked(said), personalDataDeleted: false }, { event: checked(undefined), personalDataDeleted: false }])
+    await deletePersonalData(options, 'finance', scope.caseId, by)
+    expect(await read()).toEqual([
+      { event: checked([{ check: 'exports', says: 'note', reason: null }, { check: 'Discounts', says: 'ask', reason: null, judged: judged('', null) }]), personalDataDeleted: true },
+      { event: checked(undefined), personalDataDeleted: false },
+    ])
+    expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
+    expect(await verifyRecord(check, scope)).toMatchObject({ problem: null })
   })
 
   test('leaves of the details of a problem only who said it and at which step', async () => {

@@ -237,7 +237,7 @@ test('an agent of another kit asks no model of ours: its tools say that it worke
   const [other, trial, parent, inner] = [await w.newRun('sales'), await w.newRun('sales'), await w.newRun('sales'), await w.newRun('sales')]
   await w.sql`update runs set is_test = true where id = ${trial.runId}`
   await w.sql`update runs set parent_run_id = ${parent.runId} where id = ${inner.runId}`
-  const said: RunEvent = { type: 'content.checked', v: 1, step: 'read', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false }
+  const said: RunEvent = { type: 'content.checked', v: 2, step: 'read', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false }
   await then(other, said, at('2027-02-06T12:00:00Z'), undefined, { kind: 'agent', id: 'guest' })
   await by(trial, 'reader', '1')
   await by(parent, 'reader', '1')

@@ -29,7 +29,7 @@ const work = (tool: string, model: string, usd: string): Array<RunEvent | [Actor
   { type: 'action.done', v: 1, requestKey: `decide/${tool}`, receipt: 'r', output: {}, allowedBy: [], saw: null },
 ]
 /** Something was found in a text of the run. */
-const FOUND: RunEvent = { type: 'content.checked', v: 1, step: 'decide', requestKey: null, place: 'to_model', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false }
+const FOUND: RunEvent = { type: 'content.checked', v: 2, step: 'decide', requestKey: null, place: 'to_model', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false }
 async function made(options: { caseKey: string; found?: boolean; at?: Date; by?: { kind: StarterKind; id: string }; tool?: string; model?: string; usd?: string; tookMs?: number; end?: 'failed'; forPerson?: string; parentRunId?: string; release?: { id: string; package: string }; area?: string }): Promise<string> {
   const { by = { kind: 'person', id: who.operator.id }, usd = '0.10', area = 'finance' } = options
   const events = refundEvents(by, who.approver.id)
