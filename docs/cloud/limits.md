@@ -213,6 +213,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.match.run` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/runs) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.stop` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.paperChanges` (GET /api/v1/orgs/:orgId/company-map/paper-changes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.places` (GET /api/v1/company-map/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.quality.add` (POST /api/v1/orgs/:orgId/company-map/quality/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.change` (PATCH /api/v1/orgs/:orgId/company-map/quality/questions/:questionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.get` (GET /api/v1/orgs/:orgId/company-map/quality) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |

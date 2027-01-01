@@ -546,6 +546,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.terminalProgram.HAND_OVER,
   RPC_CHANNELS.terminalProgram.FOLDER_PARTS,
   RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
+  RPC_CHANNELS.terminalProgram.CLOUD_MAP,
 
   // chatToComputer — a chat of a cloud workspace comes into a folder of this computer, with this computer's Nexgile Cloud account (CLI-6)
   RPC_CHANNELS.chatToComputer.GET_OVERVIEW,

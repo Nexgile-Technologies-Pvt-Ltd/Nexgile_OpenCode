@@ -25,6 +25,8 @@ Somebody who wants a number types a question and gets an answer with what it res
   number: after the page was loaded again the last card is counted again by itself, an earlier one when somebody presses **Count it again**. The model of the chat does not get the
   number, and it is told that it does not have it.
 
+- **In a terminal and in a script**, with [`nexgile data "turnover of December"`](../terminal/data.md): the same question, with the sign-in of the computer or with a token.
+
 **Go on in Cowork** on a card begins a chat that knows the question, the answer, how it was counted and which source it is from. What no source can answer, such as a reason or a list, can go
 to Cowork too: **Ask it in Cowork** puts the question into its box. Both are there for whoever may start a workspace.
 
@@ -142,8 +144,10 @@ who wrote. `readers` are all the people who will read the answer, such as those 
 | `POST /api/v1/orgs/:orgId/company-map/ask` | asks. The answer comes as lines of JSON: steps, then one `answer` or one `error` |
 | `GET …/ask/questions` | their own questions, the newest first, with a search |
 | `DELETE …/ask/questions`, `DELETE …/ask/questions/:questionId` | deletes what the person asked: all of it, or one |
+| `GET /api/v1/company-map/places` | in which organisations a program can ask for whoever it works for, and where not, why |
 
-They take a browser session and no token.
+They take a browser session. Two take a program too ([the terminal](../terminal/data.md); USE-2): `POST …/company-map/ask` and the list of places, with the sign-in of a computer or a personal token that has `data:read`. A token
+is refused while **Other AI tools may use the company map** is off (403, `closed`), and the token of a service always (403, `no_person`), because nobody's sources would be open for it.
 
 ## When something is wrong
 

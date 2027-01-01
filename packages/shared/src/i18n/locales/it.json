@@ -21175,7 +21175,6 @@
   "web.apiTokens.scopes.companyMapAsk": "Chiedi i numeri della mappa aziendale che scegli qui, e nient'altro. Non dà righe, né nulla che dipenda da una persona.",
   "web.apiTokens.scopes.companyMapRead": "Leggi la mappa aziendale: cosa conta lì, tra le fonti che la persona di questo token può interrogare.",
   "web.apiTokens.scopes.companyMapWrite": "Proponi voci per la mappa aziendale. Ognuna è una bozza finché una persona non la approva.",
-  "web.apiTokens.scopes.dataRead": "Leggi quali database possono interrogare le chat, con i nomi delle loro tabelle e colonne, e cosa ha chiesto loro la persona di questo token.",
   "web.apiTokens.scopes.directorySync": "Aggiungi, modifica e disattiva le persone e i gruppi della directory della tua azienda, e nient'altro. Questo token si crea in Accesso singolo.",
   "web.apiTokens.scopes.feedbackWrite": "Invia feedback alle caselle di feedback di Specs che questo token può vedere (per il modulo di feedback o lo strumento di supporto di un prodotto).",
   "web.apiTokens.scopes.incidentsRead": "Leggi cosa hanno scoperto gli agenti sugli allarmi dei progetti Specs che questo token può vedere.",

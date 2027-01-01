@@ -75,8 +75,8 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   // WIS-1: scopes of their own, because the search shows lines of the code; `repos:read` gives the names of the repositories only
   { scope: 'code_index:read', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexRead', minRole: 'viewer' },
   { scope: 'code_index:write', area: 'repositories', descriptionKey: 'web.apiTokens.scopes.codeIndexWrite', minRole: 'admin', opens: ['git.installation.manage'] },
-  // WIS-4: what a chat can ask, and the record of the questions. No scope asks one: whoever asks is a person in front of their chat, or in the app
-  { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataRead', minRole: 'editor', opens: ['data.ask'] },
+  // WIS-4: what a chat can ask, and the record of the questions. USE-2, USE-8: with the company map it asks too, as its person does (`companyMap.ask`, `data_ask` at `/mcp`)
+  { scope: 'data:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.dataAsk', minRole: 'editor', opens: ['data.ask'] },
   // CMP-1: what counts in the company map, of the sources that the token's person may ask; and drafts for it. No scope approves one
   { scope: 'company_map:read', area: 'organization', descriptionKey: 'web.apiTokens.scopes.companyMapRead', minRole: 'viewer' },
   { scope: 'company_map:write', area: 'organization', descriptionKey: 'web.apiTokens.scopes.companyMapWrite', minRole: 'editor', opens: ['company_map.write'] },

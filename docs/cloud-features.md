@@ -24,7 +24,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Served by runner | 874 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 180 | |
+| Not offered | 181 | |
 
 ### Planned, by issue
 
@@ -2329,7 +2329,7 @@ Works in the cloud:
 
 ### terminalProgram
 
-4 channels: 0 work, 4 not offered.
+5 channels: 0 work, 5 not offered.
 
 Not offered:
 
@@ -2339,6 +2339,7 @@ Not offered:
 | `terminalProgram:handOver` | The desktop app takes the place of the engine that the program for the terminal started on the same computer (CLI-1). |
 | `terminalProgram:folderParts` | The program for the terminal asks which hooks and MCP servers a folder of its computer brings, and which of them the person allowed (CLI-1). |
 | `terminalProgram:cloudThreads` | The program for the terminal starts and follows threads in the cloud (CLI-2) with the sign-in of its computer; the web app asks the API itself. |
+| `terminalProgram:cloudMap` | The program for the terminal asks the company map (USE-2) with the sign-in of its computer; the web app asks the API itself (`companyMap.ask`). |
 
 ### chatToComputer
 

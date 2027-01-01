@@ -8209,6 +8209,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // USE-10: what somebody of A asked the company map
   'companyMap.ask.start': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.ask': { setup: async (ctx) => { const { id, ids } = await aMapQuestion(ctx); return { input: { params: { orgId: A(ctx) }, body: { id: Bun.randomUUIDv7(), question: 'What does A have?' } }, ids, mixed: { params: { orgId: B(ctx) }, body: { id: Bun.randomUUIDv7(), question: 'What does A have?', follows: id } } } } },
+  // USE-2: B hears of its own organisation alone
+  'companyMap.places': { setup: async (ctx) => ({ input: {}, ids: [A(ctx), ctx.orgA.slug], expect: 200 }) },
   'companyMap.ask.questions': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.ask.forgetAll': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aMapQuestion(ctx)).ids }) },
   'companyMap.draftRuns.list': mapDraftFixture(({ orgId }) => ({ params: { orgId } })),

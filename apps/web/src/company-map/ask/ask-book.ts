@@ -7,6 +7,7 @@
  * - **The words stay.** What became of a question stands beside its words, and "Try again" sends them again.
  */
 import { type BudgetEnd, type CoworkRulesKnown, type CoworkRulesLine, MAP_ASK_STEPS, type MapAnswer, type MapAskBody, type MapAskStep } from '@nexgile/platform-client'
+import { ASK_AGAIN_MS, AskLineBroken, readAskLines } from '@nexgile/platform-client/ask-lines'
 import { budgetEndWords, budgetWords } from '../../budgets/refusal'
 import type { AgentsProblem } from '../../cloud/agents/agents-errors'
 import { codeOf, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
@@ -42,10 +43,6 @@ export interface Asked {
 
 export type SendQuestion = (body: MapAskBody, signal: AbortSignal) => Promise<Response>
 
-/** Of a question that is on its way: nobody waits for ever for a line that says nothing. The platform says something every few seconds. */
-const QUIET_MS = 45_000
-/** After a line that broke. Another copy of the platform takes a question over after 20 seconds. */
-const AGAIN_MS = [500, 3_000, 10_000, 20_000]
 const RULES_LET_THROUGH = 500
 
 const PROBLEMS: Readonly<Record<string, string>> = {
@@ -93,46 +90,19 @@ export function refusalOf(error: unknown): AskProblem {
 /** Whether nobody of ours said no: the line broke, or the platform restarts. */
 const isBroken = (error: unknown): boolean => {
   const [code, status] = [codeOf(error), statusOf(error)]
-  return error instanceof Broken || code === 'network' || code === 'timeout' || code === 'unavailable' || (code === undefined && status === undefined) || (status !== undefined && status >= 500)
+  return error instanceof AskLineBroken || code === 'network' || code === 'timeout' || code === 'unavailable' || (code === undefined && status === undefined) || (status !== undefined && status >= 500)
 }
-class Broken extends Error {}
-
-type Line = { step?: { do: MapAskStep; source: string | null }; answer?: MapAnswer; error?: string; end?: BudgetEnd } & Partial<CoworkRulesLine>
 type End = { answer: MapAnswer } | { problem: AskProblem } | { asks: RulesAsk }
 
-/** The lines of an answer as they come. It ends with the one that says what became of the question; a stream that ends before it is broken. */
-export async function readLines(response: Response, signal: AbortSignal, { onStep, onRules, quietMs = QUIET_MS }: { onStep(step: Asked['step']): void; onRules(kept: RulesKept): void; quietMs?: number }): Promise<End> {
-  const reader = response.body?.getReader()
-  if (!reader) throw new Broken()
-  const decoder = new TextDecoder()
-  let rest = ''
-  let quiet: ReturnType<typeof setTimeout> | undefined
-  try {
-    for (;;) {
-      const next = await Promise.race([
-        reader.read(),
-        new Promise<never>((_, reject) => { quiet = setTimeout(() => reject(new Broken()), quietMs) }),
-      ]).finally(() => clearTimeout(quiet))
-      signal.throwIfAborted()
-      if (next.done) throw new Broken()
-      rest += decoder.decode(next.value, { stream: true })
-      const lines = rest.split('\n')
-      rest = lines.pop()!
-      for (const text of lines) {
-        if (text.trim() === '') continue
-        const line = JSON.parse(text) as Line
-        if (line.error !== undefined) return { problem: problemOf(line.error, line.end) }
-        if (line.answer) return { answer: line.answer }
-        if (line.ruled === 'asks') return { asks: line as RulesAsk }
-        if (line.ruled === 'refused') return { problem: refusedBy(line as Extract<CoworkRulesLine, { ruled: 'refused' }>) }
-        if (line.ruled === 'kept') onRules(line as RulesKept)
-        // a newer platform may do something that this page has no word for
-        if (line.step) onStep((MAP_ASK_STEPS as readonly string[]).includes(line.step.do) ? line.step : { do: 'read', source: null })
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {})
-  }
+/** What became of a question, out of the lines of its answer, in words that say what to do. */
+export async function readLines(response: Response, signal: AbortSignal, { onStep, onRules, quietMs }: { onStep(step: Asked['step']): void; onRules(kept: RulesKept): void; quietMs?: number }): Promise<End> {
+  const end = await readAskLines(response, signal, {
+    // a newer platform may do something that this page has no word for
+    onStep: (step) => onStep((MAP_ASK_STEPS as readonly string[]).includes(step.do) ? step : { do: 'read', source: null }), onRules, ...(quietMs !== undefined && { quietMs }),
+  })
+  if ('error' in end) return { problem: problemOf(end.error, end.end) }
+  if ('answer' in end) return end
+  return end.ruled === 'asks' ? { asks: end } : { problem: refusedBy(end) }
 }
 
 /** What is said of a question that a rule for messages stopped: in the words of the chat in Cowork. */
@@ -279,7 +249,7 @@ export class AskBook {
       } catch (error) {
         // whoever stopped it knows
         if (signal.aborted) return { problem: problemOf('provider') }
-        const wait = AGAIN_MS[turn]
+        const wait = ASK_AGAIN_MS[turn]
         if (!isBroken(error) || wait === undefined) return { problem: refusalOf(error) }
         this.put(id, { step: { do: 'wait', source: null } })
         await (this.o.wait ?? sleep)(wait, signal)

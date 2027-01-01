@@ -1892,6 +1892,8 @@ export const RPC_CHANNELS = {
     FOLDER_PARTS: 'terminalProgram:folderParts',
     /** (CloudThreadsCall) → CloudThreadsAnswer: threads in the cloud (CLI-2) with this computer's sign-in there, whose tokens stay in the engine */
     CLOUD_THREADS: 'terminalProgram:cloudThreads',
+    /** (CloudMapCall) → CloudMapAnswer: a question to the company map (USE-2) with this computer's sign-in at Nexgile Cloud; the token stays in the engine, and nothing of the answer is kept */
+    CLOUD_MAP: 'terminalProgram:cloudMap',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
@@ -2048,6 +2050,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
   // CLI-2: a call that waits for a change of a thread, or gets all that it changed
   [RPC_CHANNELS.terminalProgram.CLOUD_THREADS]: 170_000,
+  // USE-2: the platform gives a question two and a half minutes
+  [RPC_CHANNELS.terminalProgram.CLOUD_MAP]: 170_000,
   // A page's button may run a script, which gets a minute
   [RPC_CHANNELS.pages.EXECUTE_ACTION]: 75_000,
   // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files

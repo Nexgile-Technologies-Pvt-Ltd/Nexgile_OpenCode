@@ -9,17 +9,21 @@ import type { Remote } from './folder'
 
 export type Organisation = CoworkThreadPlace['organisation']
 
-const REFUSED: Record<NonNullable<CoworkThreadPlace['refused']>, string> = {
-  off: 'threads from outside the app are not switched on there',
-  rights: 'you may not start threads there, or no workspace was named for the token',
-  closed: 'an administrator has closed this way in. What is there can still be read and stopped',
+/** Of the organisation itself, for everybody and everything. */
+export const ORGANISATION_REFUSED = {
   suspended: 'it is suspended',
   own_key: 'its own key, under which its data lies, cannot be used at the moment',
   sso_required: 'it wants the sign-in of the company: open it in the browser once',
   address_refused: 'it does not let anybody in from the network address of this computer',
 }
+const REFUSED: Record<NonNullable<CoworkThreadPlace['refused']>, string> = {
+  off: 'threads from outside the app are not switched on there',
+  rights: 'you may not start threads there, or no workspace was named for the token',
+  closed: 'an administrator has closed this way in. What is there can still be read and stopped',
+  ...ORGANISATION_REFUSED,
+}
 
-const named = ({ organisation }: CoworkThreadPlace): string => `${clean(organisation.name)} (${clean(organisation.slug)})`
+export const named = ({ organisation }: Pick<CoworkThreadPlace, 'organisation'>): string => `${clean(organisation.name)} (${clean(organisation.slug)})`
 const reasons = (places: CoworkThreadPlace[]): string => places.map((one) => `${named(one)}: ${REFUSED[one.refused!]}.`).join('\n')
 
 /** The organisations of the caller, or the one that was asked for by its id, its short name or its name. */
@@ -29,6 +33,11 @@ export async function placesOf(cloud: CloudClient, org: string | undefined, remo
     if (!items.length) throw new FailedError('You belong to no organisation there yet.')
     return items
   }
+  return called(items, org)
+}
+
+/** The ones with this id, short name or name. */
+export function called<T extends Pick<CoworkThreadPlace, 'organisation'>>(items: T[], org: string): T[] {
   const wanted = org.toLowerCase()
   const found = items.filter(({ organisation: { id, slug, name } }) => [id, slug, name].some((one) => one.toLowerCase() === wanted))
   if (!found.length) throw new UsageError(`You do not belong to an organisation ${clean(org)}.${items.length ? ` There are: ${items.map((one) => clean(one.organisation.slug)).join(', ')}.` : ''}`)
@@ -74,7 +83,7 @@ export interface Target {
 /** One of several organisations: a person says which, a script names it. */
 export type Choose = (title: string, options: string[]) => Promise<number | null>
 
-async function one<T extends CoworkThreadPlace>(places: T[], what: string, choose: Choose | null): Promise<T> {
+export async function one<T extends Pick<CoworkThreadPlace, 'organisation'>>(places: T[], what: string, choose: Choose | null): Promise<T> {
   if (places.length === 1) return places[0]!
   const at = choose ? await choose(`${what} In which organisation?`, places.map(named)) : null
   if (at === null) throw new UsageError(`${what} Say in which organisation: --org ${places.map((one) => clean(one.organisation.slug)).join(' or --org ')}`)

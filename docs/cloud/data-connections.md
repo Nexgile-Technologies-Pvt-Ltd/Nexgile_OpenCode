@@ -163,7 +163,8 @@ An answer shows under **The plan** what it cost each of its sources: how long it
 At first every Owner, Admin and Editor. A connection can be for some people only: for everybody else it is not there. An organisation with
 [roles of its own](roles.md) gives the right **Ask databases** to whom it likes.
 
-Personal and service tokens with the scope `data:read` read the connections and the names in them ([API tokens](api-tokens.md)). No token asks a database.
+Personal and service tokens with the scope `data:read` read the connections and the names in them ([API tokens](api-tokens.md)). A token asks a database
+only through the [company map](company-map-ask.md#for-a-program-of-the-platform).
 
 ## In a chat
 

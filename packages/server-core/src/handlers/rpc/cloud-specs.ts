@@ -13,6 +13,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudTunnel, CloudTunnelTarget, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { CloudMapAnswer } from '@nexgile/shared/cloud/company-map'
 import type { CloudThreadsAnswer } from '@nexgile/shared/cloud/threads'
 import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -20,6 +21,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
 import type { DesktopOrgPlugins } from '../../cloud/desktop-org-plugins'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
+import { CloudMap } from '../../cloud/cloud-map'
 import { CloudThreads } from '../../cloud/cloud-threads'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
 import type { ChatsToCloud } from '../../chat-moves/to-cloud'
@@ -48,6 +50,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
   RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
+  RPC_CHANNELS.terminalProgram.CLOUD_MAP,
 ] as const
 
 /** As people call their system: the page on which they allow a program names it. */
@@ -223,6 +226,9 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
   // CLI-2: threads in the cloud from the terminal; the token stays here
   const threads = new CloudThreads({ account: service.account, clientName: 'terminal-cloud' })
   server.handle(RPC_CHANNELS.terminalProgram.CLOUD_THREADS, async (_ctx, call: unknown): Promise<CloudThreadsAnswer> => threads.call(call))
+  // USE-2: a question to the company map from the terminal, in the same way
+  const map = new CloudMap({ account: service.account, clientName: 'terminal-data' })
+  server.handle(RPC_CHANNELS.terminalProgram.CLOUD_MAP, async (_ctx, call: unknown): Promise<CloudMapAnswer> => map.call(call))
   // CLI-4: the `nexgile` program reaches a workspace with SSH; it gets the ticket of one connection, never the sign-in
   server.handle(RPC_CHANNELS.cloudAccount.OPEN_TUNNEL, async (_ctx, at: unknown, to: unknown): Promise<CloudTunnel> =>
     service.openTunnel(tunnelPlaceOf(at), tunnelTargetOf(to)))

@@ -3,7 +3,7 @@
  * question without a workspace (`createClient`'s `routesOf`). The schemas of every route take a browser nearly half a second. `routes.ts` holds these too.
  */
 import { COMPANY_MAP_ROUTES } from './schemas/company-map.ts'
-import { MAP_ASK_ROUTES } from './schemas/company-map-ask.ts'
+import { MAP_ASK_ROUTES, MAP_PLACE_ROUTES } from './schemas/company-map-ask.ts'
 import { COMPANY_MAP_CHANGE_ROUTES } from './schemas/company-map-changes.ts'
 import { MAP_DRAFT_ROUTES } from './schemas/company-map-draft-runs.ts'
 import { COMPANY_MAP_FILE_ROUTES } from './schemas/company-map-files.ts'
@@ -26,6 +26,7 @@ export const COMPANY_MAP_AREA_ROUTES = {
   ...COMPANY_MAP_ROUTES,
   ...COMPANY_MAP_GRAPH_ROUTES,
   ...MAP_ASK_ROUTES,
+  ...MAP_PLACE_ROUTES,
   ...MAP_DRAFT_ROUTES,
   ...MAP_LEADS_ROUTES,
   ...MAP_MATCH_ROUTES,

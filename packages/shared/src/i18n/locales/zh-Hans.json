@@ -19406,7 +19406,6 @@
   "web.apiTokens.scopes.companyMapAsk": "只提问你在此选择的公司地图数字，不提问其他内容。它不提供行，也不提供任何取决于个人的内容。",
   "web.apiTokens.scopes.companyMapRead": "读取公司地图：此令牌对应的人员可查询的来源中，哪些在那里有效。",
   "web.apiTokens.scopes.companyMapWrite": "为公司地图提议条目。在有人批准之前，每个条目都是草稿。",
-  "web.apiTokens.scopes.dataRead": "读取对话可以查询哪些数据库（含其表和列的名称），以及此令牌对应的人向它们提问了什么。",
   "web.apiTokens.scopes.directorySync": "添加、更改和停用公司目录中的人员和群组，仅此而已。此令牌在单点登录下创建。",
   "web.apiTokens.scopes.feedbackWrite": "向此令牌可见的 Specs 反馈收件箱发送反馈（用于产品自己的反馈表单或支持工具）。",
   "web.apiTokens.scopes.incidentsRead": "读取智能体就此令牌可见的 Specs 项目的告警所发现的内容。",

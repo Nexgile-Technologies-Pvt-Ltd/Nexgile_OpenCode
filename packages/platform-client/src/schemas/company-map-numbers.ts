@@ -36,6 +36,8 @@ export const CompanyMapNumberOffer = z.strictObject({
   id: NumberId,
   title: z.string().max(L.titleChars),
   description: z.string().nullable(),
+  /** What people also say for it: a program finds it by these words too (USE-2). Left out by a platform of before. */
+  also: z.array(z.string().max(300)).max(100).optional(),
   /** `EUR`, `days`, `%` */
   unit: z.string().max(200).nullable(),
   /** Why it cannot be asked for some days, or by day, week, month, quarter and year. Null: it can. */

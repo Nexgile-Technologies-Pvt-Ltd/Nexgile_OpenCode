@@ -18,7 +18,7 @@
  *
  * Connected apps (`/api/v1/me/oauth-grants`, grants.ts) lists the signed-in person's grants and revokes one.
  */
-import { COWORK_OAUTH_SCOPES, deviceUserCode, isCoworkOAuthScope, isMapOAuthScope, MAP_OAUTH_SCOPES, TERMINAL_PROGRAM_FLAG, type Routes } from '@nexgile/platform-client'
+import { COWORK_OAUTH_SCOPES, deviceUserCode, isCoworkOAuthScope, isMapOAuthScope, MAP_OAUTH_SCOPES, type OAuthClientKind, TERMINAL_PROGRAM_FLAG, type Routes } from '@nexgile/platform-client'
 import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -95,9 +95,9 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
   /** USE-8: the same for those of the company map. */
   const mapOpen = () => mapScopesOpen(deps.flags)
   /** The names of the person's organisations in which the scopes of `asked` count. */
-  const placesOf = async (userId: string, asked: readonly string[]): Promise<ToolPlaces> => {
+  const placesOf = async (userId: string, asked: readonly string[], kind: OAuthClientKind): Promise<ToolPlaces> => {
     const threads = asked.some(isCoworkOAuthScope) ? (await organisationsWithThreads(deps, mcpStore, userId)).organisations : []
-    const maps = asked.some(isMapOAuthScope) ? (await organisationsWithMap(deps, mcpStore, { userId })).organisations : []
+    const maps = asked.some(isMapOAuthScope) ? (await organisationsWithMap(deps, mcpStore, { userId, isOurs: kind === 'first_party' })).organisations : []
     return { cowork: threads.map(({ name }) => name), map: maps.map(({ name }) => name), mapScopes: mapScopesOf(maps) }
   }
   /** CLI-1: nobody is told of signing in with a code while no organisation has the terminal program. */
@@ -127,7 +127,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       audit: null,
       async handle(ctx) {
         ctx.responseHeaders.set('Cache-Control', METADATA_CACHE_CONTROL)
-        return protectedResourceMetadata(config.publicUrl, '/api', coworkOpen(), deviceOpen())
+        return protectedResourceMetadata(config.publicUrl, '/api', coworkOpen(), deviceOpen(), mapOpen())
       },
     },
     'oauth.resourceMetadataGateway': {
@@ -269,7 +269,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
             db: deps.db,
             publicUrl: config.publicUrl,
             isOpen: deviceOpen(),
-            coworkOpen: coworkOpen(),
+            turnedOn: { cowork: coworkOpen(), map: mapOpen() },
             log: ctx.log,
             now: new Date(deps.now()),
             askedFrom: trustedAddress(ctx.clientIp, ctx.headers.get('x-forwarded-for'), config.trustProxyHops),
@@ -305,7 +305,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
         const request = await openRequest(deps.db, signedIn(ctx), params.requestId, new Date(deps.now()))
         if (!request) throw new ApiError('not_found')
         const device = isDeviceRequest(request) ? await deviceOf(deps.db, request.id, whereFrom(ctx.principal)?.address ?? null) : null
-        return consentView(request, await placesOf(signedIn(ctx), request.scopes), device)
+        return consentView(request, await placesOf(signedIn(ctx), request.scopes, request.clientKind), device)
       },
     },
     'oauth.requests.decide': {
@@ -315,7 +315,9 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
       async handle(ctx, { params, body }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const now = new Date(deps.now())
-        const places = await placesOf(signedIn(ctx), [...COWORK_OAUTH_SCOPES, ...MAP_OAUTH_SCOPES])
+        const request = await openRequest(deps.db, signedIn(ctx), params.requestId, now)
+        if (!request) throw new ApiError('not_found')
+        const places = await placesOf(signedIn(ctx), [...COWORK_OAUTH_SCOPES, ...MAP_OAUTH_SCOPES], request.clientKind)
         const result = await decideRequest(deps.db, deps.auditSink, signedIn(ctx), params.requestId, {
           allow: body.allow,
           scopes: body.scopes,

@@ -8,6 +8,10 @@
  * DELETE /api/v1/orgs/:orgId/company-map/ask/questions             companyMap.ask.forgetAll data.ask, and their own alone
  * DELETE /api/v1/orgs/:orgId/company-map/ask/questions/:questionId companyMap.ask.forget    data.ask, and their own alone
  *
+ * USE-2 (#2466): a program on somebody's computer, signed in as them or with a token of theirs that has `data:read`, asks the same way (docs/terminal/data.md):
+ *
+ * GET    /api/v1/company-map/places                                companyMap.places       data:read or company_map:ask: in which organisations it can ask, and where not, why
+ *
  * What is kept of a question: its words, and how it was counted. Never a number, a row or a word of the answer: an answer is counted again when somebody opens it, with the
  * rights of that moment. While `cloud.company_map` is off every route answers 403 `feature_disabled`.
  */
@@ -133,16 +137,43 @@ export type MapAskBody = z.input<typeof MapAskBody>
 const Org = z.strictObject({ orgId: Id })
 const at = '/api/v1/orgs/:orgId/company-map/ask' as const
 const people = { auth: 'session', scope: 'org' } as const
+/** Of a person. The token of a service has none, whose rights would say what it may be told. */
+const asks = { auth: 'session_or_token', scopes: ['data:read'], scope: 'org' } as const
 
 export const MAP_ASK_ROUTES = {
   'companyMap.ask.start': defineRoute({ id: 'companyMap.ask.start', method: 'GET', path: at, params: Org, response: MapAskStart, ...people }),
   'companyMap.ask': defineRoute({
     id: 'companyMap.ask', method: 'POST', path: at, params: Org, body: MapAskBody, response: { kind: 'stream', contentTypes: ['application/x-ndjson'] }, maxBodyBytes: 64 * 1024,
-    idempotency: { refuse: 'the answer holds numbers of a customer; the id in the body does what a key would do' }, ...people,
+    idempotency: { refuse: 'the answer holds numbers of a customer; the id in the body does what a key would do' }, ...asks,
   }),
   'companyMap.ask.questions': defineRoute({
     id: 'companyMap.ask.questions', method: 'GET', path: `${at}/questions`, params: Org, query: PageQuery.extend({ query: z.string().trim().min(1).max(200).optional() }), response: Page(MapAskQuestion), ...people,
   }),
   'companyMap.ask.forgetAll': defineRoute({ id: 'companyMap.ask.forgetAll', method: 'DELETE', path: `${at}/questions`, params: Org, response: z.strictObject({ forgotten: z.number().int().min(0) }), ...people }),
   'companyMap.ask.forget': defineRoute({ id: 'companyMap.ask.forget', method: 'DELETE', path: `${at}/questions/:questionId`, params: Org.extend({ questionId: Id }), response: z.strictObject({ forgotten: z.number().int().min(0) }), ...people }),
+} as const
+
+/**
+ * `off`: the company map or questions to databases are switched off there. `rights`: the role, or the token, may not ask. `closed`: an administrator keeps programs out that are not ours, and
+ * this is a token. The others are the organisation's own rules for everybody.
+ */
+export const MAP_PLACE_REFUSALS = ['off', 'rights', 'closed', 'suspended', 'own_key', 'sso_required', 'address_refused'] as const
+export type MapPlaceRefusal = (typeof MAP_PLACE_REFUSALS)[number]
+export const MapPlace = z.strictObject({
+  organisation: z.strictObject({ id: Id, slug: z.string(), name: z.string() }),
+  /** Null: whoever calls can ask there. */
+  refused: z.enum(MAP_PLACE_REFUSALS).nullable(),
+})
+export type MapPlace = z.infer<typeof MapPlace>
+export const MapPlaces = z.strictObject({
+  /** In whose name it asks: the person, or what a token is called. */
+  as: z.strictObject({ kind: z.enum(['person', 'token']), name: z.string().max(300) }),
+  /** A token that asks only the numbers that a person chose for it (`companyMapNumbers.*`): it has no way to ask in words. */
+  onlyNumbers: z.boolean(),
+  items: z.array(MapPlace).max(100),
+})
+export type MapPlaces = z.infer<typeof MapPlaces>
+/** Not behind the switch, which is one of each organisation: the answer says where it is off. */
+export const MAP_PLACE_ROUTES = {
+  'companyMap.places': defineRoute({ id: 'companyMap.places', method: 'GET', path: '/api/v1/company-map/places', response: MapPlaces, auth: 'session_or_token', scopes: ['data:read', 'company_map:ask'], scope: 'user' }),
 } as const

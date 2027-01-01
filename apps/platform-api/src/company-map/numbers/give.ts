@@ -78,7 +78,7 @@ export async function listNumbers(env: DataEnv, tx: OrgTx, asks: Asks, { search,
   for (const offer of page) {
     const mine = chosen?.find((one) => one.id === offer.id)
     numbers.push({
-      id: offer.id, title: offer.title, description: offer.description, unit: offer.unit, noDays: offer.noDays,
+      id: offer.id, title: offer.title, description: offer.description, also: offer.also.map((word) => word.slice(0, 300)).slice(0, 100), unit: offer.unit, noDays: offer.noDays,
       splits: offer.splits.filter(({ by, isPrivate }) => !mine || (mine.by.includes(by) && !isPrivate)).map(({ by, title, way, isPrivate }) => ({ by, title, way: [...way], isPrivate })),
       noToken: mine && grew(offer, mine) ? GREW(offer.title) : await whyNot(offer),
     })
