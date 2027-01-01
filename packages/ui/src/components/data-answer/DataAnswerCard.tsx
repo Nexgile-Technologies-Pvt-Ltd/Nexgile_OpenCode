@@ -93,7 +93,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
         {card.outsideMap && <div className="text-label text-secondary wrap-anywhere" data-answer-outside-map="">{t('dataAnswer.outsideMap')}</div>}
         {card.notTaken && <NotTaken notTaken={card.notTaken} />}
         {card.ownRows && <div className="text-label text-secondary wrap-anywhere" data-answer-own-rows="">{t('dataAnswer.ownRows')}</div>}
-        {card.differs && card.differs.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
+        {card.differs && card.differs.length > 0 && <ul className="!m-0 flex list-none flex-col gap-1 p-0 text-label text-secondary wrap-anywhere" data-answer-systems="">{card.differs.map((one) => <li key={one}>{one}</li>)}</ul>}
         {points && <AnswerChart points={points} unit={unit} row={row} language={language} title={card.question} marks={marks} />}
         {older && <div className="text-label text-secondary wrap-anywhere" data-answer-older={card.older!.labels.length}>{t(older.key, older.values)}</div>}
         {below}

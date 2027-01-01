@@ -2,7 +2,7 @@
  * The company map from a chat of the desktop app (USE-2, docs/desktop/company-map.md), with the real app, the real program for the terminal and the local stack: one company in two systems, and a
  * scripted model on each side. A made-up cloud is in `apps/electron/e2e/company-map-ask.e2e.ts`.
  *
- * - Ten questions have the same value in Ask, in the terminal and in a chat of the desktop app. The agent of the chat hears none of them, no file of the app holds one, and each question stands in the
+ * - Ten questions have the same value in Ask, in the terminal and in a chat of the desktop app, and the same stands beside it: where it comes from, and what has no partner (ACR-6). The agent of the chat hears none of them, no file of the app holds one, and each question stands in the
  *   record of its person.
  * - After the app was closed a card is counted again by the platform, which knows the question; with the switch off it says so.
  * - Somebody who may not ask has no tool and no row, and the platform refuses what comes past the app.
@@ -20,14 +20,14 @@ import { filesWith, picture } from '../../electron/e2e/support/move-shop.ts'
 import { closeSettings, openSettingsPage } from '../../electron/e2e/support/settings-dialog.ts'
 import { stagingBrowser } from '../../electron/e2e/support/staging-browser.ts'
 import { setFlag } from './support/admin.ts'
-import { answersWith, openAsk, setCompanyMap, useModel } from './support/company-map-ask.ts'
+import { answersWith, asked, openAsk, setCompanyMap, useModel } from './support/company-map-ask.ts'
 import { shot, WIDE } from './support/databases-page.ts'
 import { setDatabases } from './support/databases.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { inTheApp, type Json, onTheCard, TEN, type Value, valueOf } from './support/ten-questions.ts'
+import { besideOf, inTheApp, type Json, onTheCard, TEN, type Value, valueOf } from './support/ten-questions.ts'
 import { TerminalComputer } from './support/terminal-program.ts'
 import { twoSources, type TwoSources } from './support/two-sources.ts'
 
@@ -90,6 +90,9 @@ test('ten questions have the same value in the web app, in the terminal and in a
 
     const client = platformClient(page.request)
     const same: Array<[string, Value, Value, Value]> = []
+    // some invoices are of a customer whom the other system does not know: each place says so in the same words
+    await sources!.inErp("insert into sales.invoices select 900000 + n, '0000999999', 7.5, date '2026-12-02' from generate_series(1, 60) n")
+    const missing: string[] = []
     await openAsk(page, org)
     for (const [question] of TEN) {
       const inTheWeb = await inTheApp(page, question)
@@ -98,10 +101,17 @@ test('ten questions have the same value in the web app, in the terminal and in a
       const card = await askInChat(window, question)
       await expect(card, question).toHaveAttribute('data-asked-state', 'card', { timeout: 60_000 })
       await expect(card.locator('[data-asked-organisation]')).toHaveText(org.name)
-      same.push([question, inTheWeb, valueOf(JSON.parse(out) as Json), await onTheCard(card)])
+      const inTheTerminal = JSON.parse(out) as Json
+      same.push([question, inTheWeb, valueOf(inTheTerminal), await onTheCard(card)])
+      const beside = await besideOf(asked(page).filter({ hasText: question }).last())
+      expect([question, await besideOf(card)]).toEqual([question, beside])
+      for (const says of beside.missing) expect(inTheTerminal.notes, question).toContain(says)
+      missing.push(...beside.missing)
     }
     await testInfo.attach('three-ways.json', { body: JSON.stringify(same, null, 2), contentType: 'application/json' })
     for (const [question, inTheWeb, inTheTerminal, inTheChat] of same) expect([question, inTheTerminal, inTheChat]).toEqual([question, inTheWeb, inTheWeb])
+    // nobody knows the region of such a customer. Of an open complaint it is known: there is none
+    expect(missing).toEqual([expect.stringContaining('60 of 1,260 rows of “Invoice” in ERP (4.8%) have no “Customer” in Support')])
     // the approved number is called so in each of them
     await expect(cards(window).first().locator('[data-answer-checked-number="turnover"]')).toBeVisible()
     await picture(window, 'live-chat')

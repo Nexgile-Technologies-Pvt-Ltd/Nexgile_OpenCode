@@ -61,7 +61,7 @@ export function AnswerChart({ points, unit, row, language, title, marks = NO_MAR
         : form === 'columns' ? <Columns labels={points.labels} values={own.values} written={written} strong={strong} title={title} marks={marks} />
         : form === 'bars' ? <Bars labels={points.labels} values={own.values} written={written} strong={strong} title={title} marks={marks} />
         : <Shared points={points} unit={unit} row={row} language={language} title={title} marks={marks} isLine={form === 'line'} />}
-      {marks.length > 0 && <ul className="m-0 mt-1.5 flex list-none flex-col gap-0.5 p-0 text-label-sm text-secondary" data-answer-marks="">{marks.map(({ text }, at) => <li key={at} className="flex min-w-0 items-start gap-2 !ps-0"><span aria-hidden className="mt-0.5 h-3.5 shrink-0 border-s-2 border-dashed border-foreground/60" /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}</ul>}
+      {marks.length > 0 && <ul className="!m-0 !mt-1.5 flex list-none flex-col gap-0.5 p-0 text-label-sm text-secondary" data-answer-marks="">{marks.map(({ text }, at) => <li key={at} className="flex min-w-0 items-start gap-2 !ps-0"><span aria-hidden className="mt-0.5 h-3.5 shrink-0 border-s-2 border-dashed border-foreground/60" /><span className="min-w-0 wrap-anywhere">{text}</span></li>)}</ul>}
       {points.isCut && <div className="mt-1 text-label-sm text-secondary" data-more-rows="">{t('dataAnswer.moreRows')}</div>}
     </div>
   )
