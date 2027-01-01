@@ -179,6 +179,13 @@ describe('what ends it on the way', () => {
       expect(JSON.stringify(w.model.asked)).not.toContain('hidden-7@')
       expect(got.answer?.card?.value).toBe('1')
       expect((await w.list()).items[0]!.question).toMatch(/^How many customers have the address \[email 1 \w{5}\]\?$/)
+      // and what stands in a note, in the statement of the question before and in the rows that it looks at
+      await w.x.call(w.P.editor, 'POST', `${w.x.at(w.sales.id)}/notes`, { about: { term: 'test customer' }, note: 'The one of hidden-3@acme.test.' }, 201)
+      w.model.reset(first([['look_at_rows', { source: 'shop', title: 'Addresses', sql: 'select email from sales.customers order by id limit 9' }]], [count()]))
+      expect((await w.ask('And all of them?', { follows: got.id })).answer?.card?.value).toBe('200')
+      expect(w.told()).toMatch(/\[email \d+ \w{5}\]/)
+      expect(JSON.stringify(w.model.asked)).toContain('test customer')
+      expect(JSON.stringify(w.model.asked)).not.toMatch(/hidden-\d+@/)
     } finally {
       await w.w.t.admin`delete from message_rule_hits`
       await w.w.t.admin`delete from org_message_rules`

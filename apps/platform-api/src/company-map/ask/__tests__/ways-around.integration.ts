@@ -163,6 +163,13 @@ describe('the question of somebody else', () => {
       values (${w.A}, ${id}, ${colleague.userId}, 'And by city?', ${'0'.repeat(64)}, ${mine.id}, 'failed', now(), now())`
     await w.ask(undefined, { id, who: colleague })
     expect(JSON.stringify(w.model.asked)).not.toContain('secret sale')
+    const further = Bun.randomUUIDv7()
+    await w.w.t.admin`insert into company_map_asked (org_id, id, person_id, question, question_key, follows, state, created_at, ended_at)
+      values (${w.A}, ${further}, ${colleague.userId}, 'And of these?', ${'1'.repeat(64)}, ${id}, 'failed', now(), now())`
+    w.model.reset(first([count()]))
+    await w.ask(undefined, { id: further, who: colleague })
+    expect(JSON.stringify(w.model.asked)).toContain('And by city?')
+    expect(JSON.stringify(w.model.asked)).not.toContain('secret sale')
   })
   test('a page that somebody keeps under the same words says how it is counted, and nothing else of it stands on the card', async () => {
     w.model.reset(first([count()]))
@@ -183,6 +190,15 @@ describe('the question of somebody else', () => {
     const got = await w.ask('How many people work here?')
     expect(got.answer).toMatchObject({ result: 'none', isAgain: false })
     expect(`${got.body}${JSON.stringify(w.model.asked)}`).not.toMatch(/hr\.people|board room/)
+    // nor does it stand in front of an older one of theirs
+    w.model.reset(first([count()]))
+    const open = (await w.ask('How many are there?')).answer!.card!
+    await w.x.call(w.P.editor, 'POST', `/api/v1/orgs/${w.A}/data-pages`, { id: Bun.randomUUIDv7(), title: 'How many people work here?', look: open.look, asked: open.asked, checked: open.checked }, 200)
+    await w.w.t.admin`update data_pages set updated_at = updated_at - interval '1 day' where connection_id <> ${board.id}`
+    await w.w.t.admin`delete from company_map_asked`
+    w.model.reset()
+    expect((await w.ask('How many people work here?')).answer).toMatchObject({ isAgain: true, card: { value: '200' } })
+    expect(w.model.asked).toHaveLength(0)
   })
 })
 
