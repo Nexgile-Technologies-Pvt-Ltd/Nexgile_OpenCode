@@ -376,6 +376,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.push.devices.try` (POST /api/v1/me/push/devices/:deviceId/try) | person | 10 | 10 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `me.push.get` (GET /api/v1/me/push) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `me.push.settings.set` (PUT /api/v1/me/push/settings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
+| `me.secrets.delete` (DELETE /api/v1/orgs/:orgId/me/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
+| `me.secrets.list` (GET /api/v1/orgs/:orgId/me/secrets) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
+| `me.secrets.put` (PUT /api/v1/orgs/:orgId/me/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
 | `me.sessions.list` (GET /api/v1/me/sessions) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revoke` (DELETE /api/v1/me/sessions/:sessionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revokeOthers` (POST /api/v1/me/sessions/revoke-others) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
@@ -508,6 +511,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `personSources.ofWorkspace` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/person-sources/:slug) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `personSources.people` (GET /api/v1/orgs/:orgId/person-sources/:sourceId/people) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `personSources.update` (PATCH /api/v1/orgs/:orgId/person-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personalSecrets.end` (DELETE /api/v1/orgs/:orgId/personal-secrets/:secretId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
+| `personalSecrets.list` (GET /api/v1/orgs/:orgId/personal-secrets) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
+| `personalSecrets.rules` (GET /api/v1/orgs/:orgId/personal-secret-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
+| `personalSecrets.setRules` (PUT /api/v1/orgs/:orgId/personal-secret-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-8 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `previews.apps` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/apps) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
@@ -652,6 +659,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.personGitRead` (POST /internal/v1/runner/person-git/read) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personSourceStates` (POST /internal/v1/runner/person-sources/states) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `runner.personSources` (POST /internal/v1/runner/person-sources) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `runner.personalSecrets` (POST /internal/v1/runner/personal-secrets) | runner instance | 3,600 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-8 |
 | `runner.previews.create` (POST /internal/v1/runner/previews) | organisation | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.publicCode` (POST /internal/v1/runner/public-code) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-7 |
@@ -3028,6 +3036,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `machines.pair` | request | 32 KiB | — | 413 `payload_too_large` | MCH-9 |
 | A request body of `mcp.post` | request | 2 MiB | — | 413 `payload_too_large` | HND-01 |
 | A request body of `me.push.devices.add` | request | 8 KiB | — | 413 `payload_too_large` | EVR-1 |
+| A request body of `me.secrets.put` | request | 512 KiB | — | 413 `payload_too_large` | CTL-8 |
 | A request body of `messageRules.create` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
 | A request body of `messageRules.forAll` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
 | A request body of `messageRules.try` | request | 7,252,651 bytes | — | 413 `payload_too_large` | CTL-13 |
@@ -3078,6 +3087,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.personGitRead` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personSourceStates` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
 | A request body of `runner.personSources` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
+| A request body of `runner.personalSecrets` | request | 1 MiB | — | 413 `payload_too_large` | CTL-8 |
 | A request body of `runner.previews.create` | request | 1 MiB | — | 413 `payload_too_large` | SHW-2 |
 | A request body of `runner.publicCode` | request | 1 MiB | — | 413 `payload_too_large` | SCN-7 |
 | A request body of `runner.publicCodeCheck` | request | 8 MiB | — | 413 `payload_too_large` | SCN-7 |
@@ -3301,6 +3311,9 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Sign-ins to cloud accounts ([cloud-sign-in.md](cloud-sign-in.md)) | organisation | 1,000 | at once | 422 `limit_reached` (`details.limit`: `cloud_sign_ins`) | MCH-13 |
 | Repositories, or sets of rules, of one sign-in to a cloud account | sign-in | 200 | at once | 400 `validation_failed` | MCH-13 |
 | Tokens for cloud accounts that one piece of work gets together | request | 50 | — | The first ones by the names of the sign-ins; a command gets any other by its audience | MCH-13 |
+| Secrets of their own ([personal-secrets.md](personal-secrets.md)) | person in an organisation | 100 | at once | 422 `limit_reached` (`details.limit`: `personal_secrets`) | CTL-8 |
+| All secrets of one person together, because each command gets them | person in an organisation | 524.3 KB | at once | 422 `limit_reached` (`details.limit`: `personal_secrets_bytes`) | CTL-8 |
+| Workspaces, or repositories, of one secret of a person | secret | 50 | at once | 400 `validation_failed` | CTL-8 |
 | Rules for messages ([message-rules.md](message-rules.md)) | organisation | 200 | at once | 422 `limit_reached` (`details.limit`: `message_rules`) | CTL-13 |
 | What all rules for messages look for, together | organisation | 2.1 MB | at once | 422 `limit_reached` (`details.limit`: `message_rules_bytes`) | CTL-13 |
 | Places that get a set of rules together | request | 100 | — | 400 `validation_failed` | CTL-6 |

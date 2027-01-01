@@ -48,9 +48,10 @@ function SourceList({ area }: { area: string }) {
         <div className="mb-4 max-w-3xl">
           <Notice kind="bad" title={t('sources.unseen')}>
             <ul className="mt-1 list-disc ps-5">
-              {unseen.map(({ kind, name, since, tries }) => (
+              {unseen.map(({ kind, name, since, tries, why }) => (
                 <li key={`${kind} ${name}`} className="break-words">
                   {t('sources.unseen.one', { source: t(`sources.source.${kind}`, { name: visible(name) }), at: momentIn(language, Date.parse(since)), count: tries })}
+                  {why && <span lang="en" className="block">{visible(why)}</span>}
                 </li>
               ))}
             </ul>

@@ -2,11 +2,13 @@
  * The pages of `two-weeks.integration.ts` as people see them: a real browser opens the steps of the walk in the Console of the living Runtime and in Studio, as operator, builder and head of a unit
  * (END-2, #2212). Each page shows what the routes say, holds no serious accessibility finding, is not wider than its window, and writes no mistake into the log of the browser.
  */
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
+import { CONSOLE_FOLDER } from '../../../../../agent-runtime/src/console.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import * as world from './real-world.ts'
 import { ask, inStudio, NAMES, s } from './two-weeks.ts'
@@ -72,6 +74,8 @@ const freePort = () => new Promise<number>((resolve) => {
 
 let consoleAt = ''
 export async function openPages(): Promise<void> {
+  // Without it the Runtime answers each of its pages "There is no such page", which says nothing of the reason
+  if (!existsSync(join(CONSOLE_FOLDER, 'index.html'))) throw new Error('The Console is not built: bun run --cwd apps/agent-console build')
   const [platform, inside] = openDoors()
   consoleAt = inside!
   const port = await freePort()

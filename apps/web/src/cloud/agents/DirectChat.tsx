@@ -139,7 +139,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   useEffect(() => { follow.current = true }, [active, busy])
   useEffect(() => {
     const pane = transcript.current
-    if (pane && follow.current) pane.scrollTop = pane.scrollHeight
+    if (!pane || !follow.current) return
+    // An answer about code is long, and what counts stands first: it is read from its question on
+    const question = last?.code && !pending ? [...pane.querySelectorAll('.home-chat-bubble')].at(-1) : undefined
+    pane.scrollTop = question ? pane.scrollTop + question.getBoundingClientRect().top - pane.getBoundingClientRect().top - 16 : pane.scrollHeight
   }, [active, pending, last])
   useEffect(() => {
     if (!busy && !asks && workspaceVisibility.isActive()) input.current?.focus()

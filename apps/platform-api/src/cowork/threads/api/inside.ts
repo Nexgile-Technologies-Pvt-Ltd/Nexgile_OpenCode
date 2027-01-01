@@ -61,7 +61,8 @@ async function readInside(caller: DoorCaller, threadId: string, request: { what:
 }
 
 const messageJson = (m: OutsideThreadMessage): CoworkThreadMessage => ({
-  id: m.id, from: m.from, name: m.name?.slice(0, 300) ?? null, door: m.door?.slice(0, 30) ?? null, text: m.text, cut: m.cut === true, interim: m.interim === true, at: m.at,
+  // steps come only to whoever asks for them (`steps`), and nobody does here
+  id: m.id, from: m.from === 'step' ? 'agent' : m.from, name: m.name?.slice(0, 300) ?? null, door: m.door?.slice(0, 30) ?? null, text: m.text, cut: m.cut === true, interim: m.interim === true, at: m.at,
 })
 
 export async function readMessages(caller: DoorCaller, threadId: string, { after, limit }: { after?: string; limit: number }): Promise<CoworkThreadMessages> {

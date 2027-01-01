@@ -5610,6 +5610,56 @@
    ]
   },
   {
+   "kind": "personal-secrets",
+   "name": "personal_secrets",
+   "title": "Whether people may have secrets of their own, for which names, and whose value counts when both have the name",
+   "one": true,
+   "may": [
+    "change"
+   ],
+   "isProtected": false,
+   "scopes": {
+    "read": "settings_secrets:read",
+    "write": "settings_secrets:write"
+   },
+   "fields": [
+    {
+     "name": "allowed",
+     "as": "allowed",
+     "words": "Whether people may have secrets of their own.",
+     "type": "bool",
+     "required": true
+    },
+    {
+     "name": "names",
+     "as": "names",
+     "words": "Only these names; `*` stands for any signs, `?` for one. Empty: every name.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Z0-9_*?]+$"
+     },
+     "maxItems": 50,
+     "required": true,
+     "more": "At most 50."
+    },
+    {
+     "name": "wins",
+     "as": "wins",
+     "words": "Whose value a command gets when a person and the organisation have the same name.",
+     "type": "string",
+     "enum": [
+      "person",
+      "organization"
+     ],
+     "required": true,
+     "more": "One of `person` or `organization`."
+    }
+   ]
+  },
+  {
    "kind": "personal-data",
    "name": "personal_data",
    "title": "What happens to personal data in files that are read",

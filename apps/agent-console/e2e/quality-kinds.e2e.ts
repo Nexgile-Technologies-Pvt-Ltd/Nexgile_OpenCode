@@ -359,9 +359,15 @@ for (const [area, language, theme] of [['talk-english', 'en', 'light'], ['talk-g
     for (const path of ['quality?kind=answer', 'quality?kind=talk', 'quality?kind=call', 'quality/judged', `conversations/${id}`]) {
       await page.goto(`${bench.address}/areas/${area}/${path}`)
       await expect(main(page)).toContainText(language === 'en' ? /Gave the right values|Reached the goal|Answers the question/ : /./)
-      for (const width of [1440, 1280, 640, 390, 320]) {
+      for (const width of [1440, 1280, 768, 640, 390, 320]) {
         await page.setViewportSize({ width, height: 900 })
         await fits(page)
+        // no name of a day below the chart stands on the next one
+        const gaps = await page.locator('[data-days]').evaluateAll((charts) => charts.flatMap((chart) => {
+          const days = [...chart.children].filter((day) => day.getClientRects().length > 0).map((day) => day.getBoundingClientRect())
+          return days.slice(1).map(({ left }, index) => left - days[index]!.right)
+        }))
+        expect(gaps.filter((gap) => gap < 6)).toEqual([])
       }
       await expectAccessible(page)
       await page.setViewportSize({ width: 1280, height: 900 })

@@ -95196,13 +95196,20 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "why": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "kind",
                           "name",
                           "since",
-                          "tries"
+                          "tries",
+                          "why"
                         ],
                         "additionalProperties": false
                       }

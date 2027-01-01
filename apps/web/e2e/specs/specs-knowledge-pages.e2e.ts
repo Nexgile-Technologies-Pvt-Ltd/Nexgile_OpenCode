@@ -121,6 +121,10 @@ test('a folder becomes a page, gets pages below it, moves with them, and all of 
   })
 
   await test.step('deleted with what is below it, after its number was told; brought back from the message', async () => {
+    // somebody else reads a page below it meanwhile
+    const reader = await page.context().newPage()
+    await reader.goto(new URL((await rowOf(page, 'Survey').getByRole('link').getAttribute('href'))!, page.url()).href)
+    await expect(barTitle(reader)).toHaveText('Survey')
     await barAction(page, 'Delete')
     await expect(page.locator('[data-knowledge-delete-counts]')).toContainText('2 pages')
     await expectNoSeriousViolations(page)
@@ -128,8 +132,13 @@ test('a folder becomes a page, gets pages below it, moves with them, and all of 
     await expect(news(page)).toContainText('Research was deleted, with 2 pages below it.')
     await expectLines(page, ['Ours', '  Archive'])
     expect(await shop.files()).toEqual([])
+    await expect(reader.locator('[data-knowledge-file-gone]')).toBeVisible()
     await news(page).getByRole('button', { name: 'Bring back' }).click()
     await expect(barTitle(page)).toHaveText('Research')
+    // and has it again without loading the page anew
+    await expect(editorContent(reader)).toBeVisible()
+    await expect(reader.locator('[data-knowledge-file-gone]')).toHaveCount(0)
+    await reader.close()
     await expect(news(page)).toContainText('Research is back.')
     await expectLines(page, ['Ours', '  Archive', '    Research', '      Survey', '      Interviews'])
     await expect(editorContent(page)).toContainText('Survey has the numbers.')

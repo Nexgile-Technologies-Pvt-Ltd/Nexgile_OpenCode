@@ -2688,7 +2688,10 @@ The base tables:
   which channel of a chat program, who looks after it there, when its summary comes, how it stood when its workspace spoke last, and what the next summary is compared with. A row goes with its
   channel, its program or its workspace. `cowork_chat_conversations.home_id` and `runner_thread` say which workstream a conversation belongs to, and which of its threads.
   `0767_cowork_chat_homes_index.sql` indexes them without a lock: one conversation for each thread. Expand only: a new table, and two columns that may be empty.
-- `0768_repository_rights.sql` (CTL-5, [who sees which repository](repository-rights.md)) adds, on the tenant convention with `guest_limit`, four tables. `repository_rights`: whether a Git
+- `0768_personal_secrets.sql` (CTL-8, [secrets of your own](personal-secrets.md)) adds, on the tenant convention with `guest_limit`: `personal_secrets`, a variable of one person
+  with its value encrypted with the organisation's key; `personal_secret_places`, the workspaces and repositories that one is for; and `personal_secret_rules`, what the
+  organisation allows. A person's rows go with their membership. Expand only: new tables.
+- `0769_repository_rights.sql` (CTL-5, [who sees which repository](repository-rights.md)) adds, on the tenant convention with `guest_limit`, four tables. `repository_rights`: whether a Git
   server said that a person may read a repository. `repository_rights_looks`: when it was asked for that person, and why it gave no answer. `workspace_access_held`: the places of people in
   workspaces that hold a repository which they may not read; such a row is taken out of `workspace_access` and goes back there. `workspace_repository_allowances`: whom an owner let in by
   name. All of them go with the membership, the repository and the workspace. `org_git_settings` gets `repositories_by`. Expand only: new tables, and a column with its default.

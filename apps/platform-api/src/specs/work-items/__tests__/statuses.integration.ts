@@ -369,6 +369,40 @@ describe('the list', () => {
     expect(after.items.filter((s) => s.category === 'done')).toHaveLength(1)
   })
 
+  test('names that are read the same are the same name', async () => {
+    for (const twin of ['tried AT the counter', 'Tried\u00a0at the counter', 'Tried\u200b at  the counter', 'Ｔried at the counter']) {
+      const res = await replace([...builtIn(), { name: 'Tried at the counter', category: 'in_progress' }, { name: twin, category: 'ready' }], { status: 400 })
+      expect(JSON.stringify(res.body)).toContain('body.statuses.8.name')
+    }
+  })
+
+  test('a status is deleted while an item goes into it: the item stays where it was, and whoever comes first with the item keeps the status until then', async () => {
+    const l = WorkItemStatusList.parse((await replace([...builtIn(), { name: 'At the counter', category: 'in_progress' }])).body)
+    const counter = byName(l, 'At the counter')
+    const [a, b] = [await anItem('Into it'), await anItem('Into it too')]
+    const asked: Array<Promise<{ status: number; body: unknown }>> = []
+    await w.t.admin.begin(async (tx) => {
+      await tx`delete from spec_work_item_statuses where id = ${counter}`
+      asked.push(api(P.editor, 'PATCH', item(a.key), { version: a.version, statusId: counter }), api(P.editor, 'POST', `${org()}/spec-projects/${projectP}/work-items`, { title: 'New in it', statusId: counter }))
+      await Bun.sleep(400)
+    })
+    for (const { status, body } of await Promise.all(asked)) {
+      expect(status).toBe(400)
+      expect(JSON.stringify(body)).toContain('must be a status of this project')
+    }
+    expect(await itemNow(a.key)).toMatchObject({ status: 'backlog', version: a.version })
+
+    // many at once: every item is in a status that there is
+    const again = WorkItemStatusList.parse((await replace([...(await current()), { name: 'At the counter', category: 'in_progress' }])).body)
+    const next = byName(again, 'At the counter')
+    const without = (await current()).filter((e) => e.id !== next)
+    const [put, ...items] = await Promise.all([api(P.admin, 'PUT', statusesOf(), { statuses: without }), api(P.editor, 'PATCH', item(b.key), { version: b.version, statusId: next }), ...Array.from({ length: 6 }, (_, i) => api(P.editor, 'POST', `${org()}/spec-projects/${projectP}/work-items`, { title: `New ${i}`, statusId: next }))])
+    expect(put!.status).toBe(200)
+    expect(items.map((r) => r!.status).filter((s) => ![200, 201, 400].includes(s))).toEqual([])
+    const lost = (await w.t.admin`select number from work_items i where org_id = ${A} and project_id = ${projectP} and not exists (select 1 from spec_work_item_statuses s where s.id = i.status_id and s.category = i.status)`) as unknown[]
+    expect(lost).toEqual([])
+  })
+
   test('a deleted status moves its items to the first status left in its category, without a new version; reset', async () => {
     const l = WorkItemStatusList.parse((await replace([...builtIn().map((e) => (e.category === 'in_review' ? { ...e, name: 'QA' } : e)), { name: 'Ready for release', category: 'in_review' }])).body)
     const release = byName(l, 'Ready for release')

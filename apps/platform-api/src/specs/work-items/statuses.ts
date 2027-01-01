@@ -58,17 +58,22 @@ export async function customStatuses(tx: OrgTx, projectId: string): Promise<Stat
   return rows.sort(byBoardOrder)
 }
 
-/** One status of the project, or null (another project's, or none). */
+/**
+ * One status of the project, or null (another project's, or none). It stays until the item is written: whoever deletes it at this moment
+ * waits, and whoever deletes it already is waited for.
+ */
 export async function statusOfProject(tx: OrgTx, projectId: string, statusId: string): Promise<StatusRow | null> {
   const rows = await tx.named('specs.work_item_statuses.read')<StatusRow>`
-    select ${STATUS_COLUMNS(tx)} from spec_work_item_statuses s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${statusId}`
+    select ${STATUS_COLUMNS(tx)} from spec_work_item_statuses s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${statusId}
+    for key share`
   return rows[0] ?? null
 }
 
 /** The status new items start in, or null in a project without its own statuses. */
 export async function defaultStatus(tx: OrgTx, projectId: string): Promise<StatusRow | null> {
   const rows = await tx.named('specs.work_item_statuses.default')<StatusRow>`
-    select ${STATUS_COLUMNS(tx)} from spec_work_item_statuses s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.is_default`
+    select ${STATUS_COLUMNS(tx)} from spec_work_item_statuses s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.is_default
+    for key share`
   return rows[0] ?? null
 }
 

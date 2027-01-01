@@ -341,6 +341,7 @@ export const FIELD_WORDS: Readonly<Record<SettingsKind, Readonly<Record<string, 
     setId: 'The id of the set of rules that it belongs to. Left out: it holds for the whole organisation',
   },
   'message-rules-for-all': { contact: 'Whom somebody asks whose message was refused. Empty: the administrators', exceptions: 'Names, addresses and numbers that everybody may read, such as `support@example.com`', excerpts: 'Whether the record keeps some words around what was found' },
+  'personal-secrets': { allowed: 'Whether people may have secrets of their own', names: 'Only these names; `*` stands for any signs, `?` for one. Empty: every name', wins: 'Whose value a command gets when a person and the organisation have the same name' },
   'cloud-sign-ins': {
     settings: 'The cloud, and the names that it gave',
     'settings.cloud': 'Which cloud it is; the other fields belong to one cloud each',

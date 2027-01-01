@@ -1060,6 +1060,11 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
     person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
     person_sources: ['kind', 'name', 'address'],
+    // own-secrets.json (CTL-8's part, modules/personal-secrets/privacy.ts): the names of the person's own secrets, and what each is for
+    personal_secrets: ['id', 'name', 'everywhere', 'ends_at', 'version', 'created_at', 'updated_at', 'used_at'],
+    personal_secret_places: ['workspace_id', 'repository_id'],
+    workspaces: ['name'],
+    repositories: ['full_name'],
     // address-refusals.json and ways-back.json (CTL-4's part, modules/address-lists/privacy.ts): when the person came from an address that is not in a list, and the way back of an Owner
     org_address_refusals: ['org_id', 'refused', 'caller', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
     org_address_ways_back: ['org_id', 'sent_at', 'used_at', 'let_in_until'],

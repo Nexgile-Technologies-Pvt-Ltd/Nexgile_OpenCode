@@ -37,6 +37,7 @@ import { KnowledgeConnectionCredentialBody, KnowledgeConnectionUpdateBody, Knowl
 import { KnowledgeLabelCreateBody, KnowledgeLabelSettingsBody, KnowledgeLabelUpdateBody } from './knowledge-labels.ts'
 import { UpdateMemberBody } from './members.ts'
 import { CreateMessageRuleBody, SetMessageRulesForAllBody } from './message-rules.ts'
+import { SetPersonalSecretRulesBody } from './personal-secrets.ts'
 import { SetPublicCodeSettingsBody } from './public-code.ts'
 import { PutOrgModelWordsBody } from './model-words.ts'
 import {
@@ -188,6 +189,7 @@ export const SETTINGS_KINDS = {
   'message-rules': { area: 'rules', page: 'message-rules', may: all, key: 'name', refs: { setId: 'rule-sets' } },
   'message-rules-for-all': { area: 'rules', page: 'message-rules', one: true, may: change, sets: ['exceptions'] },
   'cloud-sign-ins': { area: 'secrets', page: 'cloud-sign-in', may: all, key: 'name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['repositoryIds', 'ruleSetIds'] },
+  'personal-secrets': { area: 'secrets', page: 'secrets', one: true, may: change, sets: ['names'] },
   'personal-data': { area: 'rules', page: 'knowledge', one: true, may: change },
   'secret-files': { area: 'rules', page: 'knowledge', one: true, may: change },
   recordings: { area: 'rules', page: 'knowledge', one: true, may: change },
@@ -403,6 +405,7 @@ export const SETTINGS_VALUES = {
   'message-rules': z.strictObject(CreateMessageRuleBody.shape),
   'message-rules-for-all': SetMessageRulesForAllBody.omit({ expectedVersion: true }),
   'cloud-sign-ins': z.strictObject(CreateCloudSignInBody.shape),
+  'personal-secrets': SetPersonalSecretRulesBody.omit({ expectedVersion: true }),
   'rule-places': z.strictObject({ setId: Id, place: z.enum(RULE_PLACES), /** The id of the place; of a door, its name. */ placeId: z.string().min(1).max(100), workspaceId: Id.nullable().default(null) }),
   'personal-data': PersonalDataSettingsBody.shape.policy,
   'secret-files': RefuseSecretFilesSettings,

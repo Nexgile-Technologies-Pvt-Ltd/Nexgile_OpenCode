@@ -72,7 +72,7 @@ export function endTurnGit(this: SessionManager, managed: ManagedSession): void 
 function askForAccount(this: SessionManager, managed: ManagedSession, ask: AccountAsk): void {
   const waits = managed.messages.findLast(message => message.gitAccount?.status === 'waiting' && message.gitAccount.server === ask.host && message.gitAccount.person.id === ask.personId)
   if (waits?.gitAccount?.needs === ask.needs) return
-  const card: GitAccountCard = { provider: ask.provider, server: ask.host, needs: ask.needs, person: authorOf(managed, ask.personId), url: ask.page, status: 'waiting' }
+  const card: GitAccountCard = { provider: ask.provider, server: ask.host, needs: ask.needs, person: authorOf(managed, ask.personId), url: ask.page, status: 'waiting', ...(ask.isBots && { isBots: true }) }
   const message: Message = waits ?? { id: `gitaccount-${generateMessageId()}`, role: 'info', content: '', timestamp: this.monotonic() }
   message.gitAccount = card
   message.content = `Waits for a Git account: ${card.person.name}, ${ask.host}`

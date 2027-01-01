@@ -313,7 +313,7 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   const url = form.locator('[data-item-external-url]')
   const add = form.getByRole('button', { name: en('specs.workItems.page.add') })
   await expect(add).toBeDisabled()
-  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'example.com/ABC-1', `https://example.com/${'a'.repeat(2_100)}`]) {
+  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'the page of ABC-1', `https://example.com/${'a'.repeat(2_100)}`]) {
     await url.fill(refused)
     await url.press('Enter')
     await expect(form.getByRole('alert'), refused).toHaveText(en('specs.workItems.page.externalLinkRefused', { max: '2,048' }))
@@ -353,7 +353,8 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(form).toHaveCount(0)
   await openForm()
   await expect(url).toHaveValue('')
-  await url.fill('https://www.figma.com/file/abc?node-id=1')
+  // as people write an address: without https://
+  await url.fill(' www.figma.com/file/abc?node-id=1')
   await add.click()
   await expect(row).toHaveCount(2)
   await expect(row.nth(1).locator('[data-item-link-url]')).toHaveText('https://www.figma.com/file/abc?node-id=1')
@@ -378,6 +379,14 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   await expect(row).toHaveCount(1)
   await expect(row.first().locator('[data-item-link-url]')).toContainText('www.figma.com')
   expect((await itemOf(team, made.key)).links.map(l => l.kind === 'external' ? l.ref.url : null)).toEqual(['https://www.figma.com/file/abc?node-id=1'])
+
+  // somebody else took the last one away a moment ago: that is what was wanted, and nothing went wrong
+  const [left] = (await itemOf(team, made.key)).links
+  await clientOf(team).call('specs.workItems.removeLink', { params: { orgId: team.orgId, key: made.key, linkId: left!.id } })
+  team.people[EDITOR]!.consoleGuard.allow(/\/links\/[^/]+$/)
+  await row.first().locator(UNLINK).click()
+  await expect(row).toHaveCount(0)
+  await expect(editor.getByRole('alert')).toHaveCount(0)
 })
 
 /** WI-3: the requirements of the Context test, with the heading an item links to. */

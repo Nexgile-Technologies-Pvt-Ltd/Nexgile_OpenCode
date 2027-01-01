@@ -26,7 +26,7 @@ export const SETTINGS_KIND_NAMES = [
   'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'dictation', 'helpers', 'cowork-specs', 'web-search', 'pictures', 'skills-library',
   'knowledge-connections', 'knowledge-sources', 'person-sources', 'outside-actions', 'publish-targets', 'data-connections', 'chat-programs',
   'chat-rooms', 'ticket-answers', 'ticket-starts', 'budgets', 'group-budgets', 'budget-raises', 'group-choices', 'agent-limits', 'rule-sets',
-  'rule-places', 'message-rules', 'message-rules-for-all', 'cloud-sign-ins', 'personal-data', 'secret-files', 'recordings', 'real-test-data',
+  'rule-places', 'message-rules', 'message-rules-for-all', 'cloud-sign-ins', 'personal-secrets', 'personal-data', 'secret-files', 'recordings', 'real-test-data',
   'accept-one-by-one', 'labels', 'label-defaults', 'approval-templates', 'spec-templates', 'requirement-cases', 'spec-terms', 'spec-topics', 'quality-entries',
   'standards', 'security', 'security-sources', 'security-projects', 'public-code', 'security-searches', 'environments', 'machine-pools',
   'automation-pause', 'automations', 'incident-agents',

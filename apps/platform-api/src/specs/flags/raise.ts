@@ -13,11 +13,11 @@
  * - Nothing else is written: no text of the document, and no decision of anybody else.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { CommentAnchor, RaisedFlags, ReviewWalkAnswer } from '@nexgile/platform-client'
+import type { RaisedFlags, ReviewWalkAnswer } from '@nexgile/platform-client'
 import { wordOverlap, wordsOf } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import type { readLiveDocument } from '../collab/index.ts'
-import { insertThread, lockThreadsOf, writeDecision, type CommentActor, type CommentsEnv } from '../comments.ts'
+import { insertThread, lockThreadsOf, rangeAnchor, writeDecision, type CommentActor, type CommentsEnv } from '../comments.ts'
 import { placeFlags, type PlacedFlag } from './place.ts'
 import { isOpenFlag, type ProposalFlag, type SettledFlag } from './stored.ts'
 import { markOf } from './threads.ts'
@@ -137,7 +137,7 @@ async function raiseInTx(env: RaiseEnv, tx: OrgTx, actor: CommentActor, document
     const at = placed[n]?.anchor ?? null
     try {
       const { id } = await insertThread(env.comments, tx, actor, documentId, {
-        anchor: at ? ({ type: 'range', start: at.start, end: at.end, quote: at.quote } as CommentAnchor) : { type: 'document' },
+        anchor: at ? rangeAnchor(at) : { type: 'document' },
         body: flag.question,
         mentions: [],
         kind: flag.kind,

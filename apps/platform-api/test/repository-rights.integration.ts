@@ -378,6 +378,8 @@ describe('places in workspaces', () => {
     // one of two is not enough
     const half = await allowed(id, p.max, [pay])
     expect(half).toMatchObject({ allowed: [{ id: pay }], closed: { why: 'not_linked' }, repositories: [{ id: main, fullName: 'shop/web/orders' }] })
+    // the list of closed places says what is allowed already: to allow one more is to send them all
+    expect((await closed(p.owner)).items.find((r) => r.workspace.id === id && r.person.userId === p.max.userId)).toMatchObject({ allowed: [{ id: pay, fullName: 'shop/web/pay' }], repositories: [{ id: main }] })
     const none = await allowed(id, p.olivia, [])
     expect(none).toMatchObject({ allowed: [], closed: { why: 'no_access' }, repositories: [{ id: pay }] })
     expect(await x.placesOf(id)).toEqual(['max closed:not_linked', 'olivia closed:no_access', 'rita owner'])

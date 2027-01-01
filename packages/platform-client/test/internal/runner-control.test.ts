@@ -162,7 +162,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's two),three and MCH-13's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, PRQ-7's two, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five, SHW-2's, CLI-5's, SHW-6's and CLI-8's and SCN-7's three, CTL-13's three, MCH-13's and CTL-8's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.webEditor.settings': 'POST /internal/v1/runner/editor-settings',
@@ -170,6 +170,7 @@ describe('the routes', () => {
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
       'runner.identityTokens': 'POST /internal/v1/runner/identity-tokens',
+      'runner.personalSecrets': 'POST /internal/v1/runner/personal-secrets',
       'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',
       'runner.protectorKey': 'GET /internal/v1/runner/protector-key',
       'runner.publicCode': 'POST /internal/v1/runner/public-code',
@@ -209,6 +210,7 @@ describe('the routes', () => {
       'runner.commitSigningSign': 'POST /internal/v1/runner/commit-signing/sign',
       'runner.personGitPull': 'POST /internal/v1/runner/person-git/pull',
       'runner.personGitRead': 'POST /internal/v1/runner/person-git/read',
+      'runner.personGitBot': 'POST /internal/v1/runner/person-git/bot',
       'runner.spend': 'POST /internal/v1/runner/spend',
       'runner.tasks': 'POST /internal/v1/runner/tasks',
       'runner.threadMachines': 'GET /internal/v1/runner/thread-machines',

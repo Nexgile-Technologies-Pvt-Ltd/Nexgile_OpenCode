@@ -5,12 +5,13 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { RepositoriesPage, WorkspaceAccessAnswer, WorkspaceAccessList, type WorkspaceAccessEntry } from '@nexgile/platform-client'
+import { MyPersonalSecrets, RepositoriesPage, WorkspaceAccessAnswer, WorkspaceAccessList, type WorkspaceAccessEntry } from '@nexgile/platform-client'
 import { standingIn } from '../src/authz/own-roles.ts'
 import { repositoriesFor } from '../src/cowork/chat/repositories.ts'
 import { Access } from '../src/cowork/task-triggers/access.ts'
 import { peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
+import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
 import { rightsWorld, type RightsWorld } from './helpers/rights-world.ts'
 import { addMember, uniqueEmail, type Person } from './helpers/two-orgs.ts'
 
@@ -50,6 +51,54 @@ const withoutPay = async (fn: () => Promise<void>) => {
 }
 const NAME = 'shop/web/pay'
 const closedAt = (why: string) => ({ why, provider: 'gitlab', baseUrl: x.hosts.GitLab.baseUrl, host: expect.any(String) })
+
+describe('secrets of one person (CTL-8)', () => {
+  test('are for the repositories that they may read, and what is for a workspace stays while it is closed for them', async () => {
+    const stop = registerPersonalSecretHooks()
+    const { admin } = x.g.w.t
+    await admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.personal_secrets', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await x.app.deps.flags.refresh()
+    try {
+      const ws = await x.workspace(p.rita, [main, pay], [[p.max, 'editor']])
+      const put = (who: Person, to: { workspaceIds?: string[]; repositoryIds?: string[] }) => x.call(who, 'PUT', url('/me/secrets/MY_KEY'), { value: 'made-up', everywhere: false, endsAt: null, expectedVersion: null, ...to })
+      const placesOf = async (who: Person) => {
+        const { items } = MyPersonalSecrets.parse((await x.call(who, 'GET', url('/me/secrets'))).body)
+        return items.map((s) => [...s.workspaces.map((w) => w.id), ...s.repositories.map((r) => r.id)])
+      }
+      expect((await put(p.olivia, { repositoryIds: [pay] })).status).toBe(404)
+      expect((await put(p.olivia, { repositoryIds: [main] })).status).toBe(200)
+      expect(await placesOf(p.olivia)).toEqual([[main]])
+      expect((await put(p.rita, { workspaceIds: [ws], repositoryIds: [pay] })).status).toBe(200)
+      expect(await placesOf(p.rita)).toEqual([[ws, pay]])
+      await withoutPay(async () => {
+        later(61)
+        await x.sweep()
+        expect(await x.placesOf(ws)).toContain('rita closed:no_access')
+        // the workspace has its name still; the repository is not there for her
+        expect(await placesOf(p.rita)).toEqual([[ws]])
+      })
+      later(61)
+      await x.sweep()
+      expect(await x.placesOf(ws)).toContain('rita owner')
+      expect(await placesOf(p.rita)).toEqual([[ws, pay]])
+      // whoever is taken off the list while their place is closed has nothing for it any more
+      const second = await x.workspace(p.olivia, [main], [[p.rita, 'editor']])
+      expect((await x.call(p.rita, 'PUT', url('/me/secrets/MY_KEY'), { everywhere: false, endsAt: null, expectedVersion: 1, workspaceIds: [second] })).status).toBe(200)
+      await x.unlink(p.rita, 'GitLab')
+      await x.rights.settled()
+      await x.sweep()
+      expect(await x.placesOf(second)).toContain('rita closed:not_linked')
+      expect(await placesOf(p.rita)).toEqual([[second]])
+      expect((await x.call(p.olivia, 'DELETE', url(`/workspaces/${second}/access/${p.rita.userId}`))).status).toBe(204)
+      expect(await placesOf(p.rita)).toEqual([[]])
+    } finally {
+      stop()
+      await admin`delete from feature_flags where key = 'cloud.personal_secrets'`
+      await admin`delete from personal_secrets where org_id = ${x.org.id}`
+      await x.app.deps.flags.refresh()
+    }
+  })
+})
 
 describe('who comes into a workspace', () => {
   const access = (ws: string, who?: Person) => url(`/workspaces/${ws}/access${who ? `/${who.userId}` : ''}`)

@@ -553,6 +553,20 @@ Azure or Vault with a token that lasts minutes.
 - **After a leak of the platform's key**: `bun scripts/keys.ts rotate-signing --identity --immediate` in the platform's machine. Every token that was given
   is then refused as soon as a cloud reads the keys again.
 
+### cloud.personal_secrets
+
+Not a kill switch: the rollout of secrets of one person (CTL-8, [the guide](../cloud/personal-secrets.md)), off by default. While it is on for an organisation, people
+save passwords and keys for their own commands under Account, and an Owner or Admin says what is allowed.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.personal_secrets --enabled true --allow-org <slug> …`. A workspace whose runner is older than
+  the feature gives nobody anything until its next start.
+- **Turn it off when** a command shows a value of somebody else, or commands miss variables of the workspace. `bun run admin flags kill cloud.personal_secrets …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What stops**: 403 `feature_disabled` for the routes of both pages, and a running workspace takes everything back with its next heartbeat (30 seconds): commands that
+  start from then on have none, programs that run already keep what they began with. Nothing is deleted. If a value came to somebody else, its person has to change it where
+  it is good.
+- **How to see that it works**: `personal_secret.delivered` in the audit log says which names of whom a workspace got.
+
 ### cloud.languages
 
 Not a kill switch: the rollout of the app in other languages (EVR-5, [the guide](../translations.md)), off by default. While it is on for an organisation, its

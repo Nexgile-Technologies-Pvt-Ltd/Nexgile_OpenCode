@@ -82,6 +82,17 @@ test('an answer has lines to click on, says what it rests on, and is copied with
   await expect(panel(page)).toHaveCount(0)
   await expect(link(page, PLACES[0]!.at)).toBeFocused()
 
+  // with the keys alone: back from the box to the last button of the answer, and on to its places
+  await input(page).focus()
+  for (let i = 0; i < 8 && !(await answers(page).evaluate((one) => one.contains(document.activeElement))); i++) await page.keyboard.press('Shift+Tab')
+  await expect(answers(page).getByRole('button', { name: words('copy') })).toBeFocused()
+  for (let i = 0; i < 8 && !(await link(page, PLACES[2]!.at).evaluate((one) => one === document.activeElement)); i++) await page.keyboard.press('Shift+Tab')
+  await expect(link(page, PLACES[2]!.at)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(panel(page).getByRole('button', { name: en('common.close') })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(link(page, PLACES[2]!.at)).toBeFocused()
+
   if (await allowClipboard(page)) {
     await answers(page).getByRole('button', { name: words('copy') }).click()
     await expect(answers(page).getByRole('button', { name: en('common.copied') })).toBeVisible()
@@ -170,6 +181,19 @@ test('what is not in the index, or old, or could not be read, is said beside the
   await expect(answers(page).last().locator('[data-code-notes]')).toContainText(words('notLinked'))
   await link.click()
   await expect(page).toHaveURL(/\/account\/git-accounts/)
+})
+
+test('a long answer is read from its question on, and the next question is in sight again', async ({ page, org }) => {
+  const long = `Begins here, at \`${PLACES[0]!.at}\`.\n\n${Array.from({ length: 40 }, (_, i) => `${i + 1}. One more thing that is worth to be known.`).join('\n')}\n\nEnds here.`
+  await madeUpCode(page, { says: () => answered(long) })
+  await open(page, org)
+  for (const [n, question] of ['Everything about mails?', 'And everything about refunds?'].entries()) {
+    await ask(page, question)
+    await expect(answers(page)).toHaveCount(n + 1)
+    await expect(chat(page).locator('.home-chat-bubble').last()).toBeInViewport({ ratio: 1 })
+    await expect(answers(page).last().getByText('Begins here')).toBeInViewport({ ratio: 1 })
+    await expect(answers(page).last().getByText('Ends here.')).not.toBeInViewport()
+  }
 })
 
 test('nothing in the index: who can change it is told how, the others whom to ask, and the chat answers all the same', async ({ page, org }) => {
@@ -329,8 +353,10 @@ for (const width of [390, 360]) {
     await expect(over).toBeVisible()
     await expect(over.getByRole('button', { name: en('common.close') })).toBeFocused()
     // what is under it cannot be reached
-    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
-    expect(await page.evaluate(() => !!document.activeElement?.closest('[data-direct-chat]'))).toBe(false)
+    for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) {
+      await page.keyboard.press(key)
+      expect(await page.evaluate(() => !!document.activeElement?.closest('[data-direct-chat]')), key).toBe(false)
+    }
     await expectNoSidewaysScroll(page, 'a place on a phone')
     await shot(page, `phone-${width}-place`)
     await expectNoSeriousViolations(page)

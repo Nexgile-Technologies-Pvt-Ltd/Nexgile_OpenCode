@@ -77,6 +77,7 @@ create table workspace_repository_allowances (
   foreign key (org_id, repository_id) references repositories (org_id, id) on delete cascade
 );
 create index workspace_repository_allowances_workspace_idx on workspace_repository_allowances (workspace_id);
+create index workspace_repository_allowances_user_idx on workspace_repository_allowances (org_id, user_id);
 create index workspace_repository_allowances_repository_idx on workspace_repository_allowances (org_id, repository_id);
 
 alter table repository_rights enable row level security;

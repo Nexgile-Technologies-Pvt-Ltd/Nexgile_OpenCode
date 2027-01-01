@@ -787,6 +787,15 @@
   "person_source_tries": {
     "optional": true
   },
+  "personal_secrets": {
+    "optional": true
+  },
+  "personal_secret_places": {
+    "optional": true
+  },
+  "personal_secret_rules": {
+    "optional": true
+  },
   "web_editor_profiles": {
     "optional": true
   },

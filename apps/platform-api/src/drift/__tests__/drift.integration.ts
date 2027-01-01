@@ -772,6 +772,9 @@ describe('the routes', () => {
     expect(first.body.items[0]).toMatchObject({ repository: { id: repoId.alpha, fullName: REPO.alpha }, pullRequest: { url: expect.stringContaining(`/${REPO.alpha}/pull/`) } })
     expect((await w.call(P.ownerB, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=2`)).status).toBe(404)
     expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=2&cursor=bm90IGEgY3Vyc29y`)).status).toBe(400)
+    // the form of one of ours with a day that there is not
+    const noDay = Buffer.from(`2026-99-99T00:00:00Z|${Bun.randomUUIDv7()}`).toString('base64url')
+    expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=2&cursor=${noDay}`)).status).toBe(400)
   })
 })
 

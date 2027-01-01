@@ -79,15 +79,19 @@ export function replacedIn(line: string, { from, to }: { from: number; to: numbe
 /** The end of a sentence, and the blank behind it. */
 const SENTENCE_END = /[.!?](?=\s|$)/g
 
-/**
- * Whether a quote stands at `at`..`after` with all of its sentence. Criteria are alike ("… 15 minutes THEN the system SHALL …"), so a few words
- * beside it are no proof that it is the same place.
- */
-export function standsInItsSentence(text: string, at: number, after: number, beside: Beside): boolean {
+/** The sentence of a quote, before and after it, as far as it was quoted. */
+export function sentenceAround(beside: Beside): { start: string; rest: string } {
   const { prefix, suffix } = inItsLine(beside)
   const ends = [...prefix.matchAll(SENTENCE_END)]
   const start = ends.length > 0 ? prefix.slice(ends.at(-1)!.index + 1).trimStart() : prefix
   const [end] = suffix.matchAll(SENTENCE_END)
-  const rest = end ? suffix.slice(0, end.index + 1) : suffix
-  return text.slice(0, at).endsWith(start) && text.startsWith(rest, after)
+  return { start, rest: end ? suffix.slice(0, end.index + 1) : suffix }
+}
+
+/**
+ * Whether a quote stands at `at`..`after` with all of its sentence. Criteria are alike ("… 15 minutes THEN the system SHALL …"), so a few words
+ * beside it are no proof that it is the same place.
+ */
+export function standsIn(text: string, at: number, after: number, { start, rest }: { start: string; rest: string }): boolean {
+  return at >= start.length && text.startsWith(start, at - start.length) && text.startsWith(rest, after)
 }
