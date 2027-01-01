@@ -67,7 +67,7 @@ async function roleRow(tx: OrgTx, workspaceId: string, userId: string): Promise<
       'deleted' in (w.desired_state, coalesce(p.desired_state, '')) or w.state in ('deleting', 'deleted') or coalesce(p.state in ('deleting', 'deleted'), false) as is_going
     from workspaces w
       left join workspaces p on p.id = w.thread_of
-      left join workspace_access a on a.workspace_id = coalesce(w.thread_of, w.id) and a.user_id = ${userId}
+      left join workspace_access a on a.workspace_id = case when w.thread_of is null then w.id else w.thread_of end and a.user_id = ${userId}
       left join memberships m on m.org_id = w.org_id and m.user_id = ${userId} and ${isActiveRow(tx)}
     where w.id = ${workspaceId}`
   return rows[0] ?? null

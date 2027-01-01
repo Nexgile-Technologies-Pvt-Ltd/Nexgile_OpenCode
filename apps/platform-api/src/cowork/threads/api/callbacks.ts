@@ -142,30 +142,31 @@ async function hostRows(tx: OrgTx, id: string | null = null): Promise<HostRow[]>
 const newSecret = (): string => `whsec_${randomBytes(32).toString('base64')}`
 const lockHosts = (tx: OrgTx) => tx.named('cowork.callback_hosts_lock')`select pg_advisory_xact_lock(hashtextextended(${`cowork_callback_hosts:${tx.orgId}`}, 0))`
 
-/** `reader`: whose threads are named in the list. */
-async function hostJson(tx: OrgTx, h: HostRow, reader: string): Promise<CallbackHost> {
-  const calls = await tx.named('cowork.callback_host_calls')<CallRow & { title: string }>`
-    select ${CALL(tx)}, t.title from cowork_thread_calls c
-      join cowork_thread_callbacks b on b.org_id = c.org_id and b.thread_id = c.thread_id
-      join cowork_threads t on t.org_id = c.org_id and t.id = c.thread_id
-      join workspaces w on w.id = t.workspace_id and w.org_id = t.org_id
-      join workspace_access a on a.workspace_id = t.workspace_id and a.org_id = t.org_id and a.user_id = ${reader}
-    where c.org_id = ${tx.orgId} and b.host_id = ${h.id} and w.state not in ('deleted', 'deleting')
-    order by c.created_at desc, c.id desc limit 20`
-  return {
+/** `reader`: whose threads are named in the list. The last calls of all of these hosts are read in one question. */
+async function hostsJson(tx: OrgTx, hosts: readonly HostRow[], reader: string): Promise<CallbackHost[]> {
+  if (hosts.length === 0) return []
+  const calls = await tx.named('cowork.callback_host_calls')<CallRow & { title: string; hostId: string }>`
+    select last.* from unnest(${`{${hosts.map((h) => h.id).join(',')}}`}::uuid[]) as h (id) cross join lateral (
+      select ${CALL(tx)}, t.title, b.host_id as "hostId" from cowork_thread_calls c
+        join cowork_thread_callbacks b on b.org_id = c.org_id and b.thread_id = c.thread_id
+        join cowork_threads t on t.org_id = c.org_id and t.id = c.thread_id
+        join workspaces w on w.id = t.workspace_id and w.org_id = t.org_id
+        join workspace_access a on a.workspace_id = t.workspace_id and a.org_id = t.org_id and a.user_id = ${reader}
+      where c.org_id = ${tx.orgId} and b.host_id = h.id and w.state not in ('deleted', 'deleting')
+      order by c.created_at desc, c.id desc limit 20) last
+    order by last."createdAt" desc, last.id desc`
+  const ofHost = Map.groupBy(calls, (c) => c.hostId)
+  return hosts.map((h) => ({
     id: h.id, host: h.host, secretEnds: h.secretEnds,
     oldSecretUntil: h.oldSecretUntil && h.oldSecretUntil.getTime() > callbacksEnv().now() ? iso(h.oldSecretUntil) : null,
     addedBy: h.addedBy ? { userId: h.addedBy, name: h.addedByName } : null,
     addedAt: iso(h.createdAt),
-    calls: calls.map((c) => ({ ...callJson(c), title: c.title })),
-  }
+    calls: (ofHost.get(h.id) ?? []).map((c) => ({ ...callJson(c), title: c.title })),
+  }))
 }
+const hostJson = async (tx: OrgTx, h: HostRow, reader: string): Promise<CallbackHost> => (await hostsJson(tx, [h], reader))[0]!
 
-export async function listHosts(tx: OrgTx, reader: string): Promise<CallbackHost[]> {
-  const out: CallbackHost[] = []
-  for (const h of await hostRows(tx)) out.push(await hostJson(tx, h, reader))
-  return out
-}
+export const listHosts = async (tx: OrgTx, reader: string): Promise<CallbackHost[]> => hostsJson(tx, await hostRows(tx), reader)
 
 async function theHost(tx: OrgTx, id: string): Promise<HostRow> {
   const [row] = await hostRows(tx, id)

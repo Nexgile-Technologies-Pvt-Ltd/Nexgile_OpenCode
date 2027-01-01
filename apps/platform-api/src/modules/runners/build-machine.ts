@@ -15,6 +15,7 @@ import { ApiError } from '../../http/errors.ts'
 import { lockMembership } from './access.ts'
 import { type AgentWorkspaceDeps, firstOwner, retire } from './agent-workspace.ts'
 import { checkCapacity } from './capacity.ts'
+import { hasMachine } from './has-machine.ts'
 import { countRunning, insertEvent, insertWorkspace, lockOrgLimits } from './store.ts'
 
 export const BUILD_MACHINE_ACTOR = { type: 'system' as const, id: 'environments' }
@@ -70,6 +71,6 @@ export const retireBuildMachine = (deps: Pick<AgentWorkspaceDeps, 'auditSink'>, 
 
 async function buildsRunning(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('runners.builds_running')<{ n: number }>`
-    select count(*)::int as n from workspaces where org_id = ${tx.orgId} and kind = 'environment_build' and desired_state = 'running' and state not in ('failed', 'deleting', 'deleted')`
+    select count(*)::int as n from workspaces w where org_id = ${tx.orgId} and ${hasMachine(tx)} and kind = 'environment_build' and desired_state = 'running' and state not in ('failed', 'deleting', 'deleted')`
   return row?.n ?? 0
 }

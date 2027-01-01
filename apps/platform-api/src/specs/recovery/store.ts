@@ -317,7 +317,7 @@ export async function countDesignsToCome(tx: OrgTx, runIds: readonly string[]): 
         and exists (select 1 from recovery_documents d where d.org_id = a.org_id and d.area_id = a.id and d.kind = 'feature')
         and not exists (select 1 from recovery_documents d where d.org_id = a.org_id and d.area_id = a.id and d.kind = 'system_design')))
       and not exists (select 1 from recovery_areas p where p.org_id = a.org_id and p.run_id = a.run_id and p.page_key = 'designs:' || a.id)
-      and (a.branch is null or exists (select 1 from jsonb_array_elements_text(a.branch -> 'features') b join recovery_features f on f.org_id = a.org_id and f.id = b::uuid where not f.later))
+      and (a.branch is null or exists (select 1 from unnest(array(select x::uuid from jsonb_array_elements_text(a.branch -> 'features') x)) b (id) join recovery_features f on f.org_id = a.org_id and f.id = b.id where not f.later))
     group by a.run_id`
   return new Map(rows.map((r) => [r.runId, r.n]))
 }

@@ -77,7 +77,7 @@ export async function whoIsIt(db: Db, orgId: string, userId: string, by: SignIn 
   }
   const [row] = await db.withOrg(orgId, (tx) => tx.named('tunnels.token')<{ kind: 'personal' | 'service'; scopes: string[]; role: 'admin' | 'editor' | 'viewer' | null; isPersonThere: boolean }>`
     select t.kind, t.scopes, t.service_role as role, coalesce(u.disabled_at is null and u.suspended_at is null and u.deleted_at is null, false) as "isPersonThere"
-    from api_tokens t left join users u on u.id = coalesce(t.user_id, t.created_by)
+    from api_tokens t left join users u on u.id = case when t.user_id is null then t.created_by else t.user_id end
     where t.org_id = ${tx.orgId} and t.id = ${by.token} and t.revoked_at is null and t.expires_at > ${at} and coalesce(t.user_id, t.created_by) = ${userId}`, { name: 'tunnels.token' })
   if (!row || (row.kind === 'personal' && !row.isPersonThere)) return null
   const rights = row.kind === 'service' && ownRolesOn(orgId) ? await rightsOfToken(db, orgId, by.token) : []

@@ -4,6 +4,7 @@
  */
 import { createJobQueue, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { MachineKind, WorkspaceDesiredState, WorkspaceState } from '@nexgile/platform-client'
+import { hasMachine } from '../has-machine.ts'
 import type { Took } from './estimate.ts'
 import type { BlockedBy, LineKind, LineRank } from './order.ts'
 
@@ -233,15 +234,23 @@ const REMOVAL_MS = 5 * 60_000
  */
 export async function machines(tx: OrgTx, at: Date): Promise<MachineRow[]> {
   return tx.named('runners.line_machines')<MachineRow>`
-    select w.id, home.name, w.kind, home.id as "homeId", w.spec_project_id as "projectId", w.owner_user_id as "ownerUserId", w.desired_state as "desiredState", w.state, w.state_changed_at as "stateChangedAt",
+    select w.id, case when w.thread_of is null then w.name else coalesce((select home.name from workspaces home where home.org_id = w.org_id and home.id = w.thread_of), w.name) end as name,
+      w.kind, coalesce(w.thread_of, w.id) as "homeId", w.spec_project_id as "projectId", w.owner_user_id as "ownerUserId", w.desired_state as "desiredState", w.state, w.state_changed_at as "stateChangedAt",
       w.last_active_at as "lastActiveAt", w.next_wake_at as "nextWakeAt", w.desired_state <> 'running' as "isDraining"
-    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
-    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and (
-      runner_capacity_holds(w.desired_state, w.state) = 1 or w.state in ('provisioning', 'starting', 'running')
-      or (w.state = 'deleting' and w.state_changed_at > ${new Date(at.getTime() - REMOVAL_MS)}
-        and exists (select 1 from runner_instances i where i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null)))
+    from workspaces w where w.org_id = ${tx.orgId} and ${takesPlace(tx, at)}
     order by w.id`
 }
+
+/** How many they are. */
+export async function machineCount(tx: OrgTx, at: Date): Promise<number> {
+  const rows = await tx.named('runners.line_machine_count')<{ n: number }>`select count(*)::int as n from workspaces w where w.org_id = ${tx.orgId} and ${takesPlace(tx, at)}`
+  return rows[0]?.n ?? 0
+}
+
+const takesPlace = (tx: OrgTx, at: Date) => tx.fragment`${hasMachine(tx)} and (
+  runner_capacity_holds(w.desired_state, w.state) = 1 or w.state in ('provisioning', 'starting', 'running')
+  or (w.state = 'deleting' and w.state_changed_at > ${new Date(at.getTime() - REMOVAL_MS)}
+    and exists (select 1 from runner_instances i where i.org_id = w.org_id and i.workspace_id = w.id and i.stopped_at is null)))`
 
 /** Which of these workspaces run on a machine of the organisation (MCH-9), and not in our environment. */
 export async function onOwnMachines(tx: OrgTx, workspaceIds: readonly string[]): Promise<Set<string>> {

@@ -51,7 +51,7 @@ async function personOf(tx: OrgTx, turn: TurnOver): Promise<{ userId: string | n
 async function isOutsider(tx: OrgTx, turn: TurnOver, userId: string, work: SpendWork): Promise<boolean> {
   if (work !== 'chat' && work !== 'thread') return false
   const rows = await tx.named('own_use.outsider')`
-    select 1 from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+    select 1 from workspaces w join workspaces home on home.org_id = w.org_id and home.id = case when w.thread_of is null then w.id else w.thread_of end
     where w.org_id = ${tx.orgId} and w.id = ${turn.workspaceId} and home.kind = 'interactive' and not exists (${accessOf(tx, userId, tx.fragment`home.id`)})`
   return rows.length > 0
 }

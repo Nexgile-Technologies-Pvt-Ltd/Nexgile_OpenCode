@@ -5,6 +5,8 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import * as store from '../index.ts'
+import { sqlOf } from '../internal.ts'
+import { runFamily } from '../run-family.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 const COUNT = 60
@@ -125,4 +127,23 @@ test('fifty messages of a conversation with 500 are looked at in the time of one
   console.log(`[families] of ${MESSAGES} messages: one ${one.toFixed(0)} ms, fifty ${fifty.toFixed(0)} ms`)
   // it was ten times as long, when each of them looked at the whole conversation
   expect(fifty).toBeLessThan(3 * one + 20)
+}, 60_000)
+
+test('a run that repeats another one, or was started by one, is followed up without a look at the other runs of the area', async () => {
+  const first = await addTestRun(t.store, 'finance', { releaseId, workflow: 'refund', at: AT })
+  const again = await addTestRun(t.store, 'finance', { releaseId, workflow: 'refund', at: AT })
+  const below = await addTestRun(t.store, 'finance', { releaseId, workflow: 'refund', at: AT })
+  await owner`update runs set repeats_run_id = ${first}, origin_run_id = ${first}, origin_at = ${AT} where id = ${again}`
+  await owner`update runs set parent_run_id = ${again} where id = ${below}`
+  const { family, read } = await inFinance(async (tx) => {
+    const sql = sqlOf(tx)
+    // the table is small here, and reading it whole once would be right
+    await sql`select set_config(name, 'off', true) from unnest(array['enable_seqscan', 'enable_hashjoin', 'enable_mergejoin']) name`
+    const count = async () => (await sql<Array<{ n: number }>>`select (pg_stat_get_xact_tuples_returned('runs'::regclass) + pg_stat_get_xact_tuples_fetched('runs'::regclass))::int as n`)[0]!.n
+    const before = await count()
+    const family = await sql<Array<{ id: string }>>`with recursive ${runFamily(tx, below)} select id from family`
+    return { family: family.map(({ id }) => id).sort(), read: (await count()) - before }
+  })
+  expect(family).toEqual([first, again, below].sort())
+  expect(read).toBeLessThan(50) // all of them are more than 560
 }, 60_000)

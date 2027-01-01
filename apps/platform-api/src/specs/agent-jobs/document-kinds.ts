@@ -658,7 +658,7 @@ async function draftsAtHand(env: AgentJobsEnv, job: AgentJobRow): Promise<string
     job.orgId,
     async (tx) => {
       const rows = await tx.named('specs.agent_jobs.quoted_files')<{ id: string }>`
-        select distinct f.id from agent_jobs j cross join lateral jsonb_array_elements(coalesce(j.knowledge_used, '[]'::jsonb)) as u (used) join knowledge_files f on f.id = (u.used ->> 'fileId')::uuid and f.org_id = j.org_id
+        select distinct f.id from agent_jobs j cross join lateral jsonb_to_recordset(coalesce(j.knowledge_used, '[]'::jsonb)) as u ("fileId" uuid) join knowledge_files f on f.id = u."fileId" and f.org_id = j.org_id
         where j.id = ${job.id} and j.org_id = ${tx.orgId} and f.status <> 'deleted'`
       return rows.length > 0 ? stateNote(tx, rows.map((r) => r.id), 'at_hand') : null
     },

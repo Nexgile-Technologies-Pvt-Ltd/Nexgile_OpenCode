@@ -39,6 +39,7 @@ const REPEAT_MS = 3_600_000
 export const LINK_SECONDS = 60
 /** Callers that are counted in memory between two writes; what is more is left out of the page, never let in. */
 const COUNTED_MAX = 20_000
+const WRITTEN_AT_ONCE = 1_000
 
 interface Loaded {
   organisation: string
@@ -297,11 +298,16 @@ export class AddressLists {
     for (const [orgId, all] of byOrg) {
       try {
         await db.withOrg(orgId, async (tx) => {
-          for (const [, one] of all) {
+          // all of them in one question: an organisation that refuses a whole network has thousands at a time
+          for (let i = 0; i < all.length; i += WRITTEN_AT_ONCE) {
+            const rows = all.slice(i, i + WRITTEN_AT_ONCE).map(([, { orgId: _orgId, ...one }]) => ({ id: Bun.randomUUIDv7(), ...one }))
             await tx.named('address_lists.count')`
               insert into org_address_refusals (org_id, id, refused, caller, who, user_id, app, address, user_agent, times, first_at, last_at)
-              select ${orgId}, ${Bun.randomUUIDv7()}, ${one.refused}, ${one.caller}, ${one.who}, (select id from users where id = ${one.userId}), ${one.token}, ${one.address}::inet, ${one.userAgent}, ${one.times}, ${one.first}, ${one.last}
+              select ${orgId}, min(one.id::text)::uuid, one.refused, min(one.caller), one.who, min(u.id::text)::uuid, min(one.token), one.address, one."userAgent", least(sum(one.times), 2000000000)::int, min(one.first), max(one.last)
+              from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as one (id uuid, refused boolean, caller text, who uuid, "userId" uuid, token text, address inet, "userAgent" text, times int, first timestamptz, last timestamptz)
+                left join users u on u.id = one."userId"
               where exists (select 1 from organizations where id = ${orgId})
+              group by one.refused, one.who, one.address, one."userAgent"
               on conflict (org_id, refused, who, address, user_agent) do update set times = least(org_address_refusals.times::bigint + excluded.times, 2000000000), last_at = greatest(org_address_refusals.last_at, excluded.last_at)`
           }
         }, { name: 'address_lists.count' })

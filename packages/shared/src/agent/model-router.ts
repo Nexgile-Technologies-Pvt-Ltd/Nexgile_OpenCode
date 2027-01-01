@@ -52,15 +52,14 @@ const toId = (model: ModelDefinition | string): string => typeof model === 'stri
 const searchText = (model: ModelDefinition | string): string =>
   (typeof model === 'string' ? model : `${model.id} ${model.name ?? ''} ${model.shortName ?? ''}`).toLowerCase()
 
-/** Whole-token match, so "gemini" is not "mini" and "promo" is not "pro". */
-const hasToken = (text: string, tokens: readonly string[]) =>
-  tokens.some(token => new RegExp(`(^|[^a-z0-9])${token}([^a-z0-9]|$)`).test(text))
+/** Whole-token match, so "gemini" is not "mini" and "promo" is not "pro". Made once: a server ranks thousands of models for one page. */
+const anyOf = (tokens: readonly string[]) => new RegExp(`(?:^|[^a-z0-9])(?:${tokens.join('|')})(?:[^a-z0-9]|$)`)
 
-const LOW_TOKENS = ['haiku', 'mini', 'nano', 'flash', 'lite', 'small', 'tiny', 'fast', 'instant', 'luna', 'micro']
+const LOW = anyOf(['haiku', 'mini', 'nano', 'flash', 'lite', 'small', 'tiny', 'fast', 'instant', 'luna', 'micro'])
 // Gemini 4 names its sizes after elements: Hydrogen and Helium at Flash prices, Neon and Carbon above them.
-const MID_TOKENS = ['sonnet', 'medium', 'plus', 'turbo', 'terra', 'base', 'hydrogen', 'helium']
-const HIGH_TOKENS = ['opus', 'pro', 'large', 'max', 'ultra', 'sol', 'astra', 'neon', 'argon', 'carbon', 'reasoning', 'thinking']
-const TOP_TOKENS = ['fable']
+const MID = anyOf(['sonnet', 'medium', 'plus', 'turbo', 'terra', 'base', 'hydrogen', 'helium'])
+const HIGH = anyOf(['opus', 'pro', 'large', 'max', 'ultra', 'sol', 'astra', 'neon', 'argon', 'carbon', 'reasoning', 'thinking'])
+const TOP = anyOf(['fable'])
 
 /**
  * Rough capability rank from a model's name: 1 small, 2 mid-sized, 3 large, 4 top. Undefined when
@@ -68,10 +67,10 @@ const TOP_TOKENS = ['fable']
  */
 export function modelCapabilityRank(model: ModelDefinition | string): number | undefined {
   const text = searchText(model)
-  if (hasToken(text, TOP_TOKENS)) return 4
-  if (hasToken(text, LOW_TOKENS)) return 1
-  if (hasToken(text, HIGH_TOKENS)) return 3
-  if (hasToken(text, MID_TOKENS)) return 2
+  if (TOP.test(text)) return 4
+  if (LOW.test(text)) return 1
+  if (HIGH.test(text)) return 3
+  if (MID.test(text)) return 2
   // Parameter counts: "llama-3.1-8b" is small, "qwen-72b" large.
   const params = /(^|[^a-z0-9])(\d+(?:\.\d+)?)b([^a-z0-9]|$)/.exec(text)
   if (params) {

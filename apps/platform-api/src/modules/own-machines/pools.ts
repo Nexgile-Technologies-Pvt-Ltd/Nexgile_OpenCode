@@ -141,13 +141,18 @@ export const isOfPerson = (kind: MachineKind): boolean => kind === 'interactive'
  * thread has a copy of the disk of its workspace, and so the repositories of it.
  */
 export async function placedWorkspaces(tx: OrgTx, workspaceIds: readonly string[] | null = null): Promise<PlacedWorkspace[]> {
+  // of all of them the repositories are read once: a large company has more than a hundred thousand workspaces. `case` and not `coalesce`, see docs/cloud/database.md
+  const isAll = workspaceIds === null
+  const home = tx.fragment`case when w.thread_of is null then w.id else w.thread_of end`
   const rows = await tx.named('machines.placed')<RawPlaced>`
+    ${isAll ? tx.fragment`with lies as materialized (select workspace_id, array_agg(repository_id::text) as ids from workspace_repositories where org_id = ${tx.orgId} group by workspace_id)` : tx.fragment``}
     select w.id, w.name, w.kind, coalesce(w.system, 'linux') as system, w.owner_user_id as "ownerId", u.display_name as "ownerName", w.desired_state = 'running' as "isRunning",
-      array(select r.repository_id::text from workspace_repositories r where r.org_id = w.org_id and r.workspace_id = coalesce(w.thread_of, w.id)) as "repositoryIds",
+      ${isAll ? tx.fragment`coalesce(lies.ids, '{}')` : tx.fragment`array(select r.repository_id::text from workspace_repositories r where r.org_id = w.org_id and r.workspace_id = ${home})`} as "repositoryIds",
       w.own_machine_id as "machineId", m.pool_id as "machinePoolId", case when w.own_machine_id is null then w.own_machine_pool_id end as "waitsFor",
       w.volume_ref is not null or w.provider_ref is not null or w.thread_of is not null or w.desired_state = 'running' or w.state not in ('stopped', 'pending', 'failed') as "isInCloud"
     from workspaces w left join own_machines m on m.org_id = w.org_id and m.id = w.own_machine_id left join users u on u.id = w.owner_user_id
-    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and w.desired_state <> 'deleted' and (${workspaceIds === null} or w.id = any(${[...(workspaceIds ?? [])]}::uuid[]))
+      ${isAll ? tx.fragment`left join lies on lies.workspace_id = ${home}` : tx.fragment``}
+    where w.org_id = ${tx.orgId} and w.state <> 'deleted' and w.desired_state <> 'deleted' ${isAll ? tx.fragment`` : tx.fragment`and w.id = any(${[...workspaceIds]}::uuid[])`}
     order by lower(w.name), w.id`
   return rows.map((r) => ({
     id: r.id,

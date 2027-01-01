@@ -258,7 +258,7 @@ export async function readersOfFile(tx: OrgTx, fileId: string): Promise<Knowledg
   const [file] = await tx.named('knowledge.readers.of_file')<{ rule: KnowledgeReadersRule | null; shared: boolean; kind: string; state: FileAccess['state']; people: number | null }>`
     select s.readers_rule as rule, s.shared, s.kind, f.access_state as state, case when f.readers_id is not null then knowledge_list_people(f.readers_id) end as people
     from knowledge_files f left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id
-      join knowledge_sources s on s.org_id = f.org_id and s.id = coalesce(f.source_id, m.source_id)
+      join knowledge_sources s on s.org_id = f.org_id and s.id = case when f.source_id is null then m.source_id else f.source_id end
     where f.id = ${fileId} and f.org_id = ${tx.orgId}`
   if (!file || file.kind === API_SOURCE) return null
   return { rule: ruleOf(file.rule), people: file.state === 'open' ? null : Number(file.people ?? 0), shared: file.shared }

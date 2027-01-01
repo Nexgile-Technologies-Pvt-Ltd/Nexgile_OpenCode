@@ -50,8 +50,16 @@ export interface Places {
 
 const byName = (a: PoolRule, b: PoolRule) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)
 
+/** The rules by name: a change of a pool asks the same ones about every workspace of the organisation. */
+const sorted = new WeakMap<readonly PoolRule[], PoolRule[]>()
+function inOrder(rules: readonly PoolRule[]): PoolRule[] {
+  let pools = sorted.get(rules)
+  if (!pools) sorted.set(rules, (pools = [...rules].sort(byName)))
+  return pools
+}
+
 export function placesFor(rules: readonly PoolRule[], work: Work): Places {
-  const pools = [...rules].sort(byName)
+  const pools = inOrder(rules)
   const names = (p: PoolRule) => p.usedBy === 'listed' && (work.repositoryIds.some((id) => p.repositoryIds.has(id)) || (work.userId !== null && p.userIds.has(work.userId)))
   // each one that somebody wants for itself has to be satisfied: the repositories one by one, then the person
   const wants: Array<{ rule: PlaceRule; pools: PoolRule[] }> = []
