@@ -16,6 +16,7 @@ import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { listOf, usableText } from '../../from-sql/model.ts'
 import { nameKey, stemsOf, standsIn } from '../../papers/stems.ts'
+import { lookingBack } from './back.ts'
 import { evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
 import { calledIn, isQuantity, namesMoney } from './names.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
@@ -139,8 +140,9 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
 export function withLimit(number: ModelNumber, limit: string, map: MapForNumbers): ModelNumber | null {
   if (number.limit === null) return number
   const { formula, where } = number.limit
-  const { where: _before, ...rest } = number.said
-  const said: SaidNumber = { ...rest, formula: formula.replace(LIMIT, limit), ...(where !== null && { where: where.replace(LIMIT, limit) }) }
+  const { where: _before, looks_back: _back, ...rest } = number.said
+  const asked: SaidNumber = { ...rest, formula: formula.replace(LIMIT, limit), ...(where !== null && { where: where.replace(LIMIT, limit) }) }
+  const said = lookingBack(asked)
   const measure = measureIn(said, map)
   return measure && { ...number, said, measure, limit: null }
 }
@@ -229,13 +231,17 @@ class Reader {
     for (const one of [inFormula, ...(inWhere ? [inWhere] : [])]) this.proves(one.expr, { home, proof, sentences })
     this.countsWhatItSays(title, inFormula.text, { home, at, days: dayAt ? [dayAt] : used.filter(({ schema }) => isDay(schema)) })
 
-    const objects = this.withNeeds(inFormula.expr, { home, used, dayAt, rates })
+    const ownDay = dayAt && this.nameOf(home, dayAt)
+    // "in the last 90 days" is counted up to the day that somebody asks for, and so this day is the one of the number
+    const back = isOfOthers(formula) ? null : lookingBack({ ...(home.thing && { thing: home.thing.id }), formula: filled(inFormula.text), ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) })
+    const backFrom = back?.looks_back === undefined ? null : back.day!
+    const objects = this.withNeeds(inFormula.expr, { home, used, dayAt: dayAt ?? (backFrom === null ? null : at(backFrom)), rates })
     const currencies = new Set(added.flatMap(({ schema }) => ('currency' in schema && schema.currency ? [schema.currency] : [])))
     const unit = this.unitOf(said.unit, proof, rates?.into ?? null, currencies)
-    const ownDay = dayAt && this.nameOf(home, dayAt)
+    const rows = back?.looks_back !== undefined ? back : { ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) }
     const now: SaidNumber = {
-      ...(home.thing ? { thing: home.thing.id } : { object: home.object.id }), formula: filled(inFormula.text), ...(inWhere && { where: filled(inWhere.text) }), ...(unit !== null && { unit }),
-      ...(rates && { rates: { object: rates.object.id, ...(rates.day !== null && rates.day !== ownDay && { day: rates.day }) } }), ...(ownDay !== null && { day: ownDay }),
+      ...(home.thing ? { thing: home.thing.id } : { object: home.object.id }), formula: filled(inFormula.text), ...(rows.where !== undefined && { where: rows.where }), ...(unit !== null && { unit }),
+      ...(rates && { rates: { object: rates.object.id, ...(rates.day !== null && rates.day !== ownDay && { day: rates.day }) } }), ...(rows.day !== undefined && { day: rows.day }), ...(back?.looks_back !== undefined && { looks_back: back.looks_back }),
     }
     const map: MapForNumbers = { ...this.given.map, objects: { ...this.given.map.objects, ...Object.fromEntries([...this.changedBefore(), ...objects].map((one) => [one.id, one])) }, numbers: this.numbersWith(id, title, now) }
     const { number, problems } = checkAcross(id, map, new Reach(map))
@@ -280,8 +286,10 @@ class Reader {
     const isOwn = (text: string, isFormula: boolean): boolean => (namesInText(text, { over: 'thing', isFormula }) ?? []).every(({ name, isNumber }) => !isNumber && (!name.includes('.') || this.names.object(name.slice(0, name.indexOf('.')))?.id === object.id))
     const isMixed = addedIn(parsed(formula)).some((name) => { const at = this.fieldAt(alone, name); return at !== null && this.holderOf(at) !== null })
     const isAlone = isOwn(formula, true) && isOwn(day, false) && !isMixed
-    if (isAlone && isOwn(where, false)) return [alone]
     const ways = thingsFrom(this.reach, map, object.id)
+    // what counts "in the last 90 days" looks back from any day, and only a number over a thing can
+    const looksBack = lookingBack({ thing: over, formula, where: where.replaceAll(MARK, '1'), ...(day !== '' && { day }) }).looks_back !== undefined
+    if (isAlone && isOwn(where, false)) return [...(looksBack ? ways.toSorted((one, other) => one.length - other.length).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ ...alone, thing: way.thing })) : []), alone]
     const all = isAlone ? conditionsIn(where) : null
     // the thing that the number names itself comes first: the order of its lines, and not their product
     const named = new Set([formula, where, day].flatMap((text, at) => (namesInText(text, { over: 'thing', isFormula: at === 0 }) ?? []).flatMap(({ name }) => this.names.thing(name.slice(0, Math.max(0, name.indexOf('.'))))?.id ?? [])))

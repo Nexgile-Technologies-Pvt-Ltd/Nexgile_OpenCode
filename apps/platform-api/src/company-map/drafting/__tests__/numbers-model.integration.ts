@@ -80,6 +80,18 @@ describe('what a handbook says and no view counts', () => {
     expect(JSON.stringify(run)).not.toMatch(OF_A_ROW)
   }, 90_000)
 
+  test('"in the last 90 days" is counted up to the day that somebody asks for, and not from today alone', async () => {
+    const ACTIVE = 'A customer is active with an order in the last 90 days.'
+    const own = await addPaper(w, { name: 'who-is-active.md', text: `# Who is active\n\n## Active customers\n\n${ACTIVE}\n` })
+    w.model.says = model((got) => [{ name: 'active_customers', title: 'Active customers', over: 'sales_order', formula: 'count_different(customer)', where: 'state != "cancelled" and days_between(ordered_on, today()) < 90', unit: 'customers', sentences: [sentence(got, 'in the last 90 days')] }], { meanings: [{ word: 'Active customers', quote: ACTIVE }] })
+    const run = await drafted({ papers: [{ kind: 'file', id: own }] })
+    // the 90 days that end with the month that is over, and not with today
+    const first = new Date(Date.parse(`${LAST.to}T00:00:00Z`) - 89 * 86_400_000).toISOString().slice(0, 10)
+    const active = new Set(orders.filter(({ ordered_on, state }) => ordered_on >= first && ordered_on <= LAST.to && state !== 'cancelled').map(({ customer }) => customer))
+    expect(byTitle(run, 'Active customers')).toMatchObject({ state: 'proposed', day: 'sales_order.ordered_on', where: 'sales_order.state != "cancelled" and days_between(sales_order.ordered_on, today()) < 90', tried: { ...LAST, value: String(active.size) } })
+    expect(await entryOf('active-customers')).toMatchObject({ where: 'sales_order.state != "cancelled"', day: 'sales_order.ordered_on', looks_back: '90 days' })
+  }, 90_000)
+
   test('counted as a view counts it, it is one number with both places and the words of people', async () => {
     w.model.says = model((got) => [{ name: 'turnover', is: 'n0', title: 'Turnover', over: 'sales_order', formula: 'sum(net)', where: 'state != "cancelled"', day: 'ordered_on', unit: 'EUR', sentences: [sentence(got, 'orders of the same time')] }])
     const run = await drafted()

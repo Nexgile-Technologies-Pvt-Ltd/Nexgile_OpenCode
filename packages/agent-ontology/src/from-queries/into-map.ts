@@ -21,7 +21,7 @@ export interface MapAt {
 }
 
 /** The part of a number that a query can say. Its name and its words come from somebody else. */
-export type SaidNumber = Pick<PackageNumber, 'object' | 'thing' | 'formula' | 'where' | 'unit' | 'rates' | 'day'>
+export type SaidNumber = Pick<PackageNumber, 'object' | 'thing' | 'formula' | 'where' | 'unit' | 'rates' | 'day' | 'looks_back'>
 export interface InMap {
   ok: true
   said: SaidNumber
