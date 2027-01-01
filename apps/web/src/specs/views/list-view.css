@@ -234,7 +234,7 @@
   place-items: center;
   border-radius: 50%;
   background: var(--accent-tint-strong);
-  color: var(--accent-text);
+  color: var(--foreground); /* the tint lies over the tint of a chosen row */
   font-size: .5625rem;
   font-weight: 600;
 }

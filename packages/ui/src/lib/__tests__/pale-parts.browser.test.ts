@@ -136,6 +136,7 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">
       <button aria-label="Close">${sign('#555')}</button><button>${sign('#ddd')} Close</button><button>One</button>
+      <button role="checkbox" aria-checked="false" aria-label="Under the mouse" style="background: #eee">${sign('#555')}</button>
       ${bar('#00796b')} ${arrow('#777')} <p>${dot('#00796b', 'role="img" aria-label="New"')} Ada</p> <p>${dot('#ddd')} Waits</p> <p><span role="img" aria-label="Star">★</span></p> <svg role="img" aria-label="Opened" width="90" height="20"><path d="M0 0h90" stroke="#ddd"/><path d="M0 9h90" stroke="#555"/></svg>`, 12)).toEqual([])
   })
 })
