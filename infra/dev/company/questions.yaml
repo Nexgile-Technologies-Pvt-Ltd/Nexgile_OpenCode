@@ -8,6 +8,7 @@
 #   unit       EUR, %, days, hours, or what is counted
 #   sql        one column for a single value, two for a name and a value. Runs on `customers`, `sales` (the orders that count, in euros), `order_lines`, …
 #   also       right too, where the words of the question leave something open: a line for what belongs to nobody, or a customer who has left us
+#   when_said  `also` is right only when the answer says that rows without a partner are not in it: the map lets the CRM say who is a customer, and the ERP alone knows 12 more
 #   wrong      what somebody asks who steps into a trap of `traps.yaml`: each gives another number, and a test shows it
 #   ranked     the order of the rows is part of the answer
 #
@@ -114,6 +115,8 @@
   sources: [crm, erp]
   unit: customers
   sql: select count(distinct customer_no) from sales where ordered_on between '2025-01-01' and '2025-12-31'
+  also: select count(distinct customer_no) from sales where ordered_on between '2025-01-01' and '2025-12-31' and customer_no in (select no from customers where in_crm)
+  when_said: true
   wrong:
     two_numbers: select count(distinct k."KUNNR") from dbo."VBAK" k join sales s on s.no = k."VBELN"::int where s.ordered_on between '2025-01-01' and '2025-12-31'
 - id: turnover-of-key-accounts
@@ -290,6 +293,8 @@
   sources: [crm, erp]
   unit: customers
   sql: select count(*) from (select customer_no from sales group by 1 having count(distinct extract(year from ordered_on)) = 3) x
+  also: select count(*) from (select customer_no from sales where customer_no in (select no from customers where in_crm) group by 1 having count(distinct extract(year from ordered_on)) = 3) x
+  when_said: true
   wrong:
     two_numbers: select count(*) from (select k."KUNNR" from sales s join dbo."VBAK" k on k."VBELN"::int = s.no group by 1 having count(distinct extract(year from s.ordered_on)) = 3) x
 
@@ -557,6 +562,8 @@
   sources: [crm, warehouse]
   unit: customers
   sql: select count(*) from (select customer_no from shipments where not is_test and sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct site) > 1) x
+  also: select count(*) from (select customer_no from shipments where not is_test and sent_on between '2026-07-01' and '2026-12-31' and customer_no in (select no from customers where in_crm) group by 1 having count(distinct site) > 1) x
+  when_said: true
   wrong:
     tests: select count(*) from (select o.customer_no from all_shipments k join every_order o on o.no = k.order_no where k.sent_on between '2026-07-01' and '2026-12-31' group by 1 having count(distinct k.site) > 1) x
 - id: returns-paid-on-time-third-quarter

@@ -183,6 +183,14 @@ const branchOf = ({ known, branch }: Customer): string => (known === 'erp' ? 'un
 const regionInCrm = ({ known, town }: Customer): string => (known === 'erp' ? '' : town.region)
 /** What the ERP calls them. It has the only list of the regions, so it is what the map knows as their name; the CRM writes them in English. */
 const IN_ERP: Readonly<Record<string, string>> = { North: 'Nord', South: 'Süd', East: 'Ost', West: 'West' }
+/** Those of them that the CRM knows. */
+const inCrm = (look: Look, customers: Iterable<number>): number[] => { const known = new Set(look.customers().filter((one) => one.known !== 'erp').map(({ no }) => no)); return [...customers].filter((no) => known.has(no)) }
+const loyal = (look: Look): number[] => { const [first, second, third] = ['2024', '2025', '2026'].map((year) => look.buyers(`${year}-01-01`, `${year}-12-31`)); return [...first!].filter((no) => second!.has(no) && third!.has(no)) }
+function servedFromTwo(look: Look, isWanted: (customer: Customer) => boolean = () => true): number {
+  const sites = new Map<number, Set<string>>()
+  look.parcels(({ site }, customer, sent) => { if (!customer.isTest && isWanted(customer) && isIn(sent, '2026-07-01', LAST)) sites.set(customer.no, (sites.get(customer.no) ?? new Set()).add(site)) })
+  return [...sites.values()].filter(({ size }) => size > 1).length
+}
 const withoutName = (rows: readonly Row[]): Row[] => rows.map(([name, value]) => [name === '' ? null : name, value])
 const average = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length
 
@@ -252,7 +260,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
     }
     return all.rows((many, channel) => share(cancelled.get(channel), many))
   },
-  'loyal-customers': (look) => { const [first, second, third] = ['2024', '2025', '2026'].map((year) => look.buyers(`${year}-01-01`, `${year}-12-31`)); return one([...first!].filter((no) => second!.has(no) && third!.has(no)).length) },
+  'loyal-customers': (look) => one(loyal(look).length),
 
   'claims-2026-by-region': (look) => look.claimsBy('2026-01-01', LAST, (_, customer) => customer?.town.region ?? 'unknown'),
   'claims-of-key-accounts': (look) => one(look.claimsIn('2026-01-01', LAST, (_, customer) => customer?.isKeyAccount === true)),
@@ -290,7 +298,7 @@ export const ANSWERS: Readonly<Record<string, (look: Look) => Row[]>> = {
   'parcels-december-by-region': (look) => parcelsOfDecember(look, ({ town }) => town.region),
   'days-on-the-way-key-accounts': (look) => { const days: number[] = []; look.parcels((_, { isKeyAccount }, sent, arrived) => { if (isKeyAccount && arrived !== null && isIn(sent, '2026-10-01', LAST)) days.push(arrived - sent) }); return one(average(days)) },
   'lost-parcels-by-region': (look) => { const sums = new Sums(); look.parcels((_, { town }, sent, arrived) => { if (arrived === null && sent < dayOf('2026-12-01')) sums.add(town.region) }); return sums.rows() },
-  'customers-served-from-two-sites': (look) => { const sites = new Map<number, Set<string>>(); look.parcels(({ site }, { no, isTest }, sent) => { if (!isTest && isIn(sent, '2026-07-01', LAST)) sites.set(no, (sites.get(no) ?? new Set()).add(site)) }); return one([...sites.values()].filter(({ size }) => size > 1).length) },
+  'customers-served-from-two-sites': (look) => one(servedFromTwo(look)),
   'returns-paid-on-time-third-quarter': (look) => { let [fine, all] = [0, 0]; look.returns(({ paidBack }, _, arrived) => { if (isIn(arrived, '2026-07-01', '2026-09-30')) { all++; if (paidBack !== null && paidBack - arrived <= 5) fine++ } }); return one(share(fine, all)) },
   'returns-not-paid-back': (look) => { let many = 0; look.returns(({ paidBack }) => { if (paidBack === null) many++ }); return one(many) },
   'returns-2026-by-country': (look) => { const sums = new Sums(); look.returns((_, { country }, arrived) => { if (isIn(arrived, '2026-01-01', LAST)) sums.add(country) }); return sums.rows() },
@@ -358,12 +366,16 @@ const andNobody = (rows: Row[], name: string | null, value: number): Row[] =>
  * Right too, where the words of a question leave something open. What belongs to nobody can have a line: whoever says it and whoever leaves it out are both right, as long as the number is. The same
  * holds for the region of a customer that stands in the ERP alone: whoever knows both systems finds it by the sales office, and the map lets the CRM lead, which has none. A
  * region may have its name of the CRM or of the ERP. And by the handbook "a customer is a company that has bought from us at least once and has not left us", so an open claim of somebody who has left counts or does not.
+ * The map lets the CRM say who is a customer. The ERP alone knows 12 more, and whoever leaves them out and says so (`when_said`) is right too.
  */
 export const ALSO_RIGHT: Readonly<Record<string, (look: Look) => Row[]>> = {
   // "the last 90 days", said on the last day of the year: with that day, or the 90 whole days before it
   'open-opportunity-without-call': (look) => { const called = look.called('2026-10-02', '2026-12-30'); return one(new Set(look.opportunities((each, { no }) => isOpen(each) && !called.has(no)).map(({ customer }) => customer.no)).size) },
   // companies are asked for, and not customers: who has left is one too
   'accounts-that-never-ordered': (look) => { const bought = look.buyers('2024-01-01', LAST); return one(look.customers().filter(({ known, no }) => known !== 'erp' && !bought.has(no)).length) },
+  'customers-who-ordered-in-2025': (look) => one(inCrm(look, look.buyers('2025-01-01', '2025-12-31')).length),
+  'loyal-customers': (look) => one(inCrm(look, loyal(look)).length),
+  'customers-served-from-two-sites': (look) => one(servedFromTwo(look, ({ known }) => known !== 'erp')),
   'customers-with-open-claims': (look) => one(look.claimants(({ closed }, { left }) => closed === null && left === null).size),
   'stars-by-branch': (look) => {
     const [stars, many] = [new Sums(), new Sums()]

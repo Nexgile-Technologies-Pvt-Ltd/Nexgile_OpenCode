@@ -4,6 +4,7 @@
  */
 import { wordsOf } from '@nexgile/agent-spec/asked'
 import { detectLanguage } from '@nexgile/spec-model/text-language'
+import type { KeptNote } from '../../data-connections/notes.ts'
 import type { TableNames } from '../across/told.ts'
 
 /** "claim" and "claims", "client" and "clients": one of them is the other with at most two letters more. */
@@ -25,6 +26,24 @@ export function namedInMap(told: string, words: string): { name: string; title: 
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
   const said = wordsOf(question)
   return tables.find(({ words }) => words.some((own) => { const all = wordsOf(own); return all.length > 0 && all.every((one) => said.some((word) => isSame(one, word))) }))?.name ?? null
+}
+
+/**
+ * "Open opportunities of quiet customers" asked as customers without an order, where the map says that a quiet customer is one whom nobody has called. Only a name of several words: one alone, such as
+ * "customer", stands in nearly every question. `numbers`: those of the company that the query uses. Null: no such word is in the question, or the query says it, or it is a table or a number of the map, whose name says what counts.
+ */
+export function explainedInMap({ notes, names, text }: { notes: { items: ReadonlyArray<Pick<KeptNote, 'term' | 'note' | 'entry' | 'stopped' | 'isDisputed'>> }; names: readonly TableNames[]; text: string }, question: string, query: string, numbers: readonly string[] = []): { term: string; note: string } | null {
+  // a number of the company whose own line has the word counts what it means
+  const lines = text.split('\n').filter((line) => numbers.some((number) => line.startsWith(`- ${number} `) || line.startsWith(`- ${number}:`)))
+  const [said, written] = [wordsOf(question), wordsOf([query.replaceAll('_', ' '), ...lines].join(' '))]
+  for (const { term, note, entry, stopped, isDisputed } of notes.items) {
+    if (term === null || !entry?.startsWith('word/') || stopped !== undefined || isDisputed) continue
+    const own = wordsOf(term)
+    if (own.length < 2 || !isNamed(own, said) || isNamed(own, written)) continue
+    if (names.some(({ words }) => words.some((word) => wordsOf(word).join(' ') === own.join(' '))) || namedInMap(text, term) !== null) continue
+    return { term, note }
+  }
+  return null
 }
 
 /** "customers with an open claim", "Kunden, die …": whom the question chooses. */

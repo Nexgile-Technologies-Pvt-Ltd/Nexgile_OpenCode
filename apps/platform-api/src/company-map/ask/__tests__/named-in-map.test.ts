@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { askedAbout, namedInMap, notChosen, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, explainedInMap, namedInMap, notChosen, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -42,6 +42,22 @@ test('says nothing where orders are meant, where one table is asked, and of word
   expect(notChosen(TABLES, 'How many customers who ordered lately do we have?', 'SELECT active_customers FROM order')).toBeNull()
   for (const question of ['What did people with an open claim buy?', 'Turnover with an open claim', 'customers', '']) expect([question, notChosen(TABLES, question, OF_ORDERS)]).toEqual([question, null])
   expect(notChosen([], 'customers with a claim', OF_ORDERS)).toBeNull()
+})
+test('sees which word of the question the company has explained, and the query does not say', () => {
+  const word = (term: string, more: object = {}) => ({ term, note: `What ${term} means.`, entry: `word/${term.toLowerCase().replaceAll(' ', '-')}`, ...more })
+  const map = (...items: Array<ReturnType<typeof word>>) => ({ notes: { items }, names: TABLES, text: TOLD })
+  const quiet = word('Quiet customer')
+  for (const question of ['What are the open opportunities of quiet customers worth?', 'turnover of each Quiet Customer']) expect([question, explainedInMap(map(quiet), question, OF_ORDERS)]).toEqual([question, { term: 'Quiet customer', note: 'What Quiet customer means.' }])
+  // the query says it, or only a half of it is in the question
+  expect(explainedInMap(map(word('Key account')), 'turnover of key accounts', 'SELECT turnover FROM customer WHERE key_account')).toBeNull()
+  const line = { ...map(word('Running contract')), text: '- contract_fees (in EUR): Fees of contracts. What the contracts that run now bring.\n- running_fees: Fees. Of each running contract.' }
+  expect(explainedInMap(line, 'what do running contracts bring', 'SELECT running_fees FROM contract', ['running_fees'])).toBeNull()
+  expect(explainedInMap(line, 'what do running contracts bring', 'SELECT contract_fees FROM contract', ['contract_fees'])?.term).toBe('Running contract')
+  for (const question of ['Turnover of customers', 'a quiet week', '']) expect([question, explainedInMap(map(quiet), question, OF_ORDERS)]).toEqual([question, null])
+  // one word alone, what a table or a number of the map is called, a note of somebody, and what is stopped or disputed
+  for (const other of [word('Customer'), word('Customer in the ERP'), word('Open claims'), { ...quiet, entry: undefined as never }, word('Quiet customer', { stopped: 'outdated' }), word('Quiet customer', { isDisputed: true })]) {
+    expect([other, explainedInMap(map(other), 'open claims of a quiet customer in the ERP', OF_ORDERS)]).toEqual([other, null])
+  }
 })
 test('takes no time over a long question', () => {
   const from = performance.now()
