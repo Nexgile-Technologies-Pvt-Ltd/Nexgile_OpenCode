@@ -2271,6 +2271,7 @@
   "chat.localFolders.question.more_other": "{{count}} more questions wait.",
   "chat.localFolders.question.no": "No",
   "chat.localFolders.question.notKept": "This computer cannot keep it to the folders: it can reach everything that you can.",
+  "chat.localFolders.question.protected": "What stands there can start programs on this computer or change what agents may do. So you are asked each time.",
   "chat.localFolders.question.run": "Run this command on your computer?",
   "chat.localFolders.question.until": "Without an answer it is not done. It waits until {{time}}.",
   "chat.localFolders.question.write": "Change this file on your computer?",

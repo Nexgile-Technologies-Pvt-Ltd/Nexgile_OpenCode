@@ -31,7 +31,7 @@ import { type BegunWrite, ComputerRefusal, LocalFiles, reasonOf, type SharedFold
 import { mayPick, plainly } from './paths'
 
 /** What a rule of the app says to a command or a change. */
-export type RuleSays = { effect: 'deny' | 'ask'; words: string } | null
+export type RuleSays = { effect: 'deny' | 'ask'; words: string; /** The place starts programs or says what agents may do. */ isProtected?: true } | null
 
 export interface LocalFoldersOptions {
   /** Of this program alone. */
@@ -624,7 +624,7 @@ export class LocalFolders {
         const before = await files.lookBeforeWrite(found, what.expects)
         const rule = this.o.ruleOf({ kind: 'write', path: found.real })
         if (rule?.effect === 'deny') throw new ComputerRefusal('rule', rule.words)
-        if (share.asksBeforeWrite || rule) await this.ask(one, { kind: 'write', about: found.path, folder: found.folder.path, isSandboxed: true, isNew: before === null, bytes: what.bytes }, from, signal)
+        if (share.asksBeforeWrite || rule) await this.ask(one, { kind: 'write', about: found.path, folder: found.folder.path, isSandboxed: true, isNew: before === null, bytes: what.bytes, ...(rule?.isProtected && { isProtected: true }) }, from, signal)
         return { said: await files.write(what, content, signal, noted) }
       }
       case 'run': {
@@ -661,7 +661,7 @@ export class LocalFolders {
   }
 
   /** Only a person at this computer answers this. Whoever asks from the cloud cannot. */
-  private async ask(one: Running, about: Pick<FolderQuestion, 'kind' | 'about' | 'folder' | 'isSandboxed' | 'isNew' | 'bytes'>, from: ComputerCaller, signal: AbortSignal): Promise<void> {
+  private async ask(one: Running, about: Pick<FolderQuestion, 'kind' | 'about' | 'folder' | 'isSandboxed' | 'isNew' | 'bytes' | 'isProtected'>, from: ComputerCaller, signal: AbortSignal): Promise<void> {
     if (this.questions.size >= QUESTIONS) throw new ComputerRefusal('too_many', 'Other questions wait for the person at the computer.')
     signal.throwIfAborted()
     one.asks = true

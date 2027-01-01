@@ -22,6 +22,7 @@ While it is open, the sign of the app in the bar of the system has a dot, and it
 | --- | --- |
 | To read a file, list a folder, search | nowhere: you picked the folder |
 | To change a file | in the chat, as for any change; a rule of the chat can allow it for longer |
+| To change a hook or a setting of Git (`.git`), or the settings of agents, their hooks and servers (`.claude`, `.nexgile`, `.mcp.json`) | at the computer as well, each time: what stands there can start programs, or change what agents may do |
 | To run a command | at the computer, each time. The words of the command, the folder and the chat stand there. After five minutes without an answer it counts as a No |
 
 What a chat did stands under **What was done** in the same place, also what was refused. The list stays on the computer (the last
