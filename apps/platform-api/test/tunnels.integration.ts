@@ -577,6 +577,7 @@ describe('a right that is lost ends the line that is open', () => {
     ['they signed out on that computer', 'not_allowed', ({ refreshToken }) => revokeToken(w.t.db, refreshToken, null, new Date(w.clock.now))],
     ['the account was suspended', 'not_allowed', ({ person }) => w.t.admin`update users set suspended_at = ${new Date(w.clock.now)}, suspended_reason = 'test', suspended_by = 'test' where id = ${person.userId}`],
     ['the organisation was suspended', 'not_allowed', () => w.t.admin`update organizations set suspended_at = ${new Date(w.clock.now)}, suspended_reason = 'test', suspended_by = 'test' where id = ${A.id}`, () => w.t.admin`update organizations set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${A.id}`],
+    ['the own key of the organisation was refused', 'not_allowed', () => w.t.admin`update organizations set key_locked_at = ${new Date(w.clock.now)} where id = ${A.id}`, () => w.t.admin`update organizations set key_locked_at = null where id = ${A.id}`],
     ['an administrator switched it off', 'off', () => rules({ isOn: false, ownKeys: false }), () => rules({ isOn: true, ownKeys: false })],
     ['the operator switched it off', 'off', () => switched(false), () => switched(true)],
     ['they are in another network now', 'outside', async () => { outside.isOn = true }],

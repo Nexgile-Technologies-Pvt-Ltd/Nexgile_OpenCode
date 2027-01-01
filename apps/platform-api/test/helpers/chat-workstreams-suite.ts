@@ -600,18 +600,19 @@ export function chatWorkstreamsSuite<F extends ChatFake>(tag: string, make: (now
       expect(W.errors).toEqual([])
     })
 
-    test('the organisation is suspended: nothing goes in or out, and nothing is caught up on afterwards that is old', async () => {
+    test.each(['it is suspended', 'its own key is refused'])('the organisation is halted, %s: nothing goes in or out, and nothing is caught up on afterwards that is old', async (why) => {
       const l = await lives()
-      const suspended = (is: boolean) => W.T.w.t.admin`update organizations set suspended_at = ${is ? new Date(W.T.w.clock.now) : null}, suspended_reason = ${is ? 'abuse' : null}, suspended_by = ${is ? 'ops@nexgile.test' : null} where id = ${W.T.A}`
+      const halted = (is: boolean) => why === 'its own key is refused' ? W.T.w.t.admin`update organizations set key_locked_at = ${is ? new Date(W.T.w.clock.now) : null} where id = ${W.T.A}` : W.T.w.t.admin`
+        update organizations set suspended_at = ${is ? new Date(W.T.w.clock.now) : null}, suspended_reason = ${is ? 'abuse' : null}, suspended_by = ${is ? 'ops@nexgile.test' : null} where id = ${W.T.A}`
       R.thread(l.of, { id: 'thr_s', title: 'Runs on', running: true } as never)
       await later(MINUTE)
-      await suspended(true)
+      await halted(true)
       const { status } = await W.post(W.fake.write({ by: who.dana, in: spot(l), text: 'Go on with the tests' }))
       expect(status).toBe(404)
       R.finished(l.of, 'thr_s', 'Done.')
       await flow()
       expect(begun(l.in)).toEqual([])
-      await suspended(false)
+      await halted(false)
       expect(R.read).toEqual([])
       expect(R.calls.filter(({ call }) => call.do === 'say')).toEqual([])
     })
