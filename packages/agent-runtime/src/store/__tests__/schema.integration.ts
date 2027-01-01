@@ -382,6 +382,25 @@ describe('the rights of the program', () => {
     expect(keys.filter((k) => !['areas', 'people', 'studio_trust'].includes(k.to) && !k.def.startsWith('FOREIGN KEY (area_id,'))).toEqual([])
     expect(keys.length).toBeGreaterThan(20)
   })
+
+  test('what belongs to a run, a case or a conversation has an index for it, so that years of an area are not read to find it', async () => {
+    // The program never asks for these rows by this column. To ask by it, add the index and take the line away: without it, every row of the area is read.
+    const notAskedBy = [
+      // found by its run, or by its place in the order of the area
+      'action_attempts.case_id', 'agent_memory_proposals.case_id', 'computers.case_id', 'workbenches.case_id', 'run_news.run_id', 'run_news_unnumbered.run_id', 'unsent_events.run_id',
+      // only says where something comes from
+      'cases.run_id', 'class_marks.run_id', 'conversations.first_run_id', 'kept_entries.run_id', 'public_proofs.conversation_id', 'quality_round_scores.run_id', 'run_series.run_id', 'runs.origin_run_id', 'source_answers.run_id',
+      'channel_events.conversation', 'channel_talks.conversation',
+      // a person asks for each of them by hand, so they stay few
+      'class_changes.run_id',
+    ]
+    const without = (await owner`
+      select c.relname || '.' || a.attname as place from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.attname ~ '(^|_)(run_id|case_id|conversation_id|conversation)$'
+        and not exists (select 1 from pg_index i where i.indrelid = c.oid and i.indisvalid and a.attnum = any((string_to_array(i.indkey::text, ' ')::int2[])[1:2])
+          and (i.indpred is null or pg_get_expr(i.indpred, i.indrelid) = '(' || a.attname || ' IS NOT NULL)'))`) as Array<{ place: string }>
+    expect(without.map(({ place }) => place).sort()).toEqual(notAskedBy.sort())
+  })
 })
 
 test('the rules for the owner alone, which a restore into the database of another login leaves out, are made again', async () => {
